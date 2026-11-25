@@ -475,7 +475,7 @@ describe('AgentesPageComponent', () => {
       ]);
     });
 
-    it('un error que salió bien después va atenuado y con «Resuelto: salió bien después.»', () => {
+    it('un error que salió bien después: «Resuelto: después salió bien.» bajo el nombre y solo el estado atenuado', () => {
       abrir();
       responder([
         crearEjecucion({ id: 4, estado: 'Error', candidaturaId: 20 }),
@@ -485,13 +485,39 @@ describe('AgentesPageComponent', () => {
 
       const [sinResolver, , resuelto] = filas();
       expect(resuelto.classList).toContain('agentes__ejecucion--resuelta');
-      expect(resuelto.querySelector('.opacity-60')).not.toBeNull();
+      // Atenuada solo la tarjeta de estado: el nombre, la hora, el enlace y el aviso, a contraste completo
+      const atenuados = [...resuelto.querySelectorAll('.opacity-60')];
+      expect(atenuados).toEqual([resuelto.querySelector('app-estado-ejecucion')]);
       const aviso = resuelto.querySelector('.agentes__resuelto')!;
-      expect(aviso.textContent!.trim()).toBe('Resuelto: salió bien después.');
-      // El aviso no va atenuado
-      expect(aviso.closest('.opacity-60')).toBeNull();
+      expect(aviso.textContent!.trim()).toBe('Resuelto: después salió bien.');
+      // Justo debajo del nombre y la hora, antes del enlace
+      expect(aviso.previousElementSibling!.querySelector('h4')).not.toBeNull();
+      expect(aviso.nextElementSibling!.getAttribute('href')).toBe('/candidaturas/12');
+      expect(resuelto.querySelector('.agentes__relanzada')).toBeNull();
       expect(sinResolver.querySelector('.agentes__resuelto')).toBeNull();
       expect(sinResolver.querySelector('.opacity-60')).toBeNull();
+    });
+
+    it('un error sin resolver que ya se volvió a lanzar lo dice debajo; el último de su tarea, no', () => {
+      abrir();
+      responder([
+        crearEjecucion({ id: 4, estado: 'Error' }),
+        crearEjecucion({ id: 3, estado: 'Error', candidaturaId: 20 }),
+        crearEjecucion({ id: 2, estado: 'Error' }),
+        crearEjecucion({ id: 1, estado: 'Cancelada' }),
+      ]);
+
+      const avisos = filas().map(
+        (f) => f.querySelector('.agentes__relanzada')?.textContent!.trim() ?? null,
+      );
+      expect(avisos).toEqual([null, null, 'Ya se volvió a lanzar: mira la más reciente.', null]);
+      const relanzada = filas()[2];
+      expect(botones(relanzada, 'Reintentar')).toHaveLength(0);
+      expect(relanzada.querySelector('.opacity-60')).toBeNull();
+      // Debajo del error
+      expect(relanzada.querySelector('.agentes__relanzada')!.previousElementSibling!.tagName).toBe(
+        'APP-ESTADO-EJECUCION',
+      );
     });
 
     it('«Ver en Importación» solo en la última lectura del registro, si terminó bien', () => {
@@ -543,13 +569,20 @@ describe('AgentesPageComponent', () => {
           candidaturaId: 22,
           fechaAlta: '2026-11-22T10:00:00Z',
         }),
+        // Resuelto por la 3: ni cuenta ni pasa el filtro
+        crearEjecucion({
+          id: 1,
+          estado: 'Error',
+          candidaturaId: 21,
+          fechaAlta: '2026-11-23T08:00:00Z',
+        }),
       ]);
     }
 
-    it('arriba, las tareas de hoy y cuántas no han salido; los errores de otro día no cuentan', () => {
+    it('arriba, las tareas de hoy y cuántas siguen sin resolver; los errores de otro día y los resueltos no cuentan', () => {
       conTareas();
 
-      expect(recuento()).toBe('Hoy: 3 tareas · 1 no ha salido');
+      expect(recuento()).toBe('Hoy: 4 tareas · 1 sin resolver');
     });
 
     it('los chips son botones con aria-pressed y empieza en «Todas»', () => {
@@ -557,22 +590,23 @@ describe('AgentesPageComponent', () => {
 
       expect(chips().map((c) => [c.textContent!.trim(), c.getAttribute('aria-pressed')])).toEqual([
         ['Todas', 'true'],
-        ['No han salido', 'false'],
+        ['Sin resolver', 'false'],
         ['En marcha', 'false'],
       ]);
-      expect(filas()).toHaveLength(4);
+      expect(filas()).toHaveLength(5);
       expect(sinFiltro()).toBe('');
     });
 
-    it('«No han salido» deja los errores de cualquier día y «En marcha», lo que está en cola o en curso', () => {
+    it('«Sin resolver» deja los errores sin resolver de cualquier día y «En marcha», lo que está en cola o en curso', () => {
       conTareas();
 
-      chip('No han salido').click();
+      chip('Sin resolver').click();
       fixture.detectChanges();
-      expect(chip('No han salido').getAttribute('aria-pressed')).toBe('true');
+      expect(chip('Sin resolver').getAttribute('aria-pressed')).toBe('true');
       expect(
         filas().map((f) => f.querySelector('[data-estado]')!.getAttribute('data-estado')),
       ).toEqual(['Error', 'Error']);
+      expect(elemento().querySelector('.agentes__resuelto')).toBeNull();
       expect(elemento().querySelectorAll('.agentes__dia')).toHaveLength(2);
 
       chip('En marcha').click();
@@ -581,21 +615,75 @@ describe('AgentesPageComponent', () => {
         filas().map((f) => f.querySelector('[data-estado]')!.getAttribute('data-estado')),
       ).toEqual(['EnCurso']);
       // El recuento es del día, no de lo filtrado
-      expect(recuento()).toBe('Hoy: 3 tareas · 1 no ha salido');
+      expect(recuento()).toBe('Hoy: 4 tareas · 1 sin resolver');
 
       chip('Todas').click();
       fixture.detectChanges();
-      expect(filas()).toHaveLength(4);
+      expect(filas()).toHaveLength(5);
+    });
+
+    it('con «Sin resolver» puesto, al reintentar se ve la tarea nueva y la vieja dice que ya se volvió a lanzar', async () => {
+      abrir();
+      responder([
+        crearEjecucion({ id: 2, estado: 'Ok', candidaturaId: 20 }),
+        crearEjecucion({ id: 1, estado: 'Error' }),
+      ]);
+      chip('Sin resolver').click();
+      fixture.detectChanges();
+      expect(filas()).toHaveLength(1);
+
+      botones(filas()[0], 'Reintentar')[0].click();
+      http
+        .expectOne(`${URL_EJECUCIONES}/1/reintentar`)
+        .flush(crearEjecucion({ id: 3 }), { status: 202, statusText: 'Accepted' });
+      await Promise.resolve();
+      responder([
+        crearEjecucion({ id: 3 }),
+        crearEjecucion({ id: 2, estado: 'Ok', candidaturaId: 20 }),
+        crearEjecucion({ id: 1, estado: 'Error' }),
+      ]);
+
+      expect(chip('Sin resolver').getAttribute('aria-pressed')).toBe('true');
+      expect(
+        filas().map((f) => f.querySelector('[data-estado]')!.getAttribute('data-estado')),
+      ).toEqual(['EnCola', 'Error']);
+      expect(filas()[1].querySelector('.agentes__relanzada')).not.toBeNull();
+      fixture.destroy();
+      // La nueva quedó en seguimiento: el servicio sigue preguntando hasta que termine
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      http.expectOne(`${URL_EJECUCIONES}/3`).flush(crearEjecucion({ id: 3, estado: 'Ok' }));
+    });
+
+    it('a medianoche de Madrid, con la página abierta, lo de «Hoy» pasa a «Ayer» y el recuento se pone a cero', () => {
+      abrir();
+      // El uso sigue diciendo el 23: manda el reloj, no lo que vino con el uso
+      responder([crearEjecucion({ estado: 'Error' })]);
+      const dia = () => elemento().querySelector('.agentes__dia h3')!.textContent!.trim();
+      expect(dia()).toBe('Hoy');
+      expect(recuento()).toBe('Hoy: 1 tarea · 1 sin resolver');
+
+      // De las 11:01 a pasada la medianoche
+      vi.advanceTimersByTime(13 * 60 * 60 * 1000);
+      fixture.detectChanges();
+
+      expect(dia()).toBe('Ayer');
+      expect(recuento()).toBe('Hoy: ninguna tarea');
     });
 
     it('si el filtro no deja nada, lo dice en un role="status"', () => {
       abrir();
-      responder([crearEjecucion({ estado: 'Ok' })]);
+      responder([
+        crearEjecucion({ id: 2, estado: 'Ok' }),
+        crearEjecucion({ id: 1, estado: 'Error' }),
+      ]);
+      expect(elemento().querySelector('.agentes__recuento')!.textContent!.trim()).toBe(
+        'Hoy: 2 tareas · todo salió bien',
+      );
 
-      chip('No han salido').click();
+      chip('Sin resolver').click();
       fixture.detectChanges();
       expect(filas()).toHaveLength(0);
-      expect(sinFiltro()).toBe('Ninguna tarea ha fallado.');
+      expect(sinFiltro()).toBe('No queda nada sin resolver.');
       expect(elemento().querySelector('.agentes__sin-filtro')!.getAttribute('role')).toBe('status');
 
       chip('En marcha').click();
@@ -653,8 +741,9 @@ describe('AgentesPageComponent', () => {
       http.expectOne(URL_ESTADO).flush({ title: 'Fallo' }, { status: 500, statusText: 'Error' });
       fixture.detectChanges();
 
-      expect(resultado()).not.toBe('');
-      expect(resultado()).not.toBe(TEXTO_SIGUE_RECHAZADO);
+      expect(resultado()).toBe(
+        'Ha ocurrido un error inesperado (código 500). Vuelve a probar en un momento.',
+      );
 
       boton().click();
       fixture.detectChanges();
@@ -714,10 +803,8 @@ describe('AgentesPageComponent', () => {
     async function compruebaQueQuedaRechazada(): Promise<void> {
       fixture.detectChanges();
       await Promise.resolve();
-      // La tarea perdida pide refrescar: como mucho sale una petición del uso, y la lista no se pide
-      const usos = http.match(URL_ESTADO);
-      expect(usos.length).toBeLessThanOrEqual(1);
-      usos.forEach((uso) => uso.flush(null, PROHIBIDO));
+      // La tarea perdida pide refrescar: sale una petición del uso, y la lista no se pide
+      http.expectOne(URL_ESTADO).flush(null, PROHIBIDO);
       fixture.detectChanges();
 
       expect(elemento().querySelector('.agentes__motivo')!.textContent).toContain(TEXTO_RECHAZADOS);

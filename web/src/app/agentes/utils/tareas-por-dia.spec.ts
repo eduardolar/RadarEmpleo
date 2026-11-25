@@ -1,5 +1,14 @@
+import { EjecucionAgente } from '../interfaces/ejecucion.interface';
 import { crearEjecucion } from './ejecucion-de-prueba';
-import { agruparPorDia, erroresResueltos, pasaElFiltro, recuentoDeHoy } from './tareas-por-dia';
+import {
+  agruparPorDia,
+  erroresRelanzados,
+  erroresResueltos,
+  filtrarTareas,
+  horaDeAlta,
+  recuentoDeHoy,
+} from './tareas-por-dia';
+import { ultimasDeCadaTarea } from './ultimas-ejecuciones';
 
 describe('tareas por día', () => {
   const HOY = '2026-11-23';
@@ -28,17 +37,57 @@ describe('tareas por día', () => {
     });
   });
 
-  it('pasaElFiltro: «No han salido» son los errores y «En marcha», en cola y en curso', () => {
-    const estados = ['EnCola', 'EnCurso', 'Ok', 'Error', 'Cancelada'] as const;
+  it('erroresRelanzados: los errores sin resolver con una más reciente de la misma tarea y candidatura', () => {
+    const lista = [
+      crearEjecucion({ id: 6, estado: 'EnCurso', candidaturaId: 20 }),
+      crearEjecucion({ id: 5, estado: 'Error', candidaturaId: 20 }),
+      crearEjecucion({ id: 4, estado: 'Error', candidaturaId: 21 }),
+      crearEjecucion({ id: 3, estado: 'Ok' }),
+      crearEjecucion({ id: 2, estado: 'Error' }),
+      crearEjecucion({ id: 1, estado: 'Cancelada', candidaturaId: 20 }),
+    ];
 
-    expect(estados.filter((estado) => pasaElFiltro({ estado }, 'todas'))).toEqual(estados);
-    expect(estados.filter((estado) => pasaElFiltro({ estado }, 'no-han-salido'))).toEqual([
-      'Error',
+    // La 4 es la última de la suya, la 2 ya está resuelta y la 1 no es un error
+    expect([
+      ...erroresRelanzados(lista, ultimasDeCadaTarea(lista), erroresResueltos(lista)),
+    ]).toEqual([5]);
+  });
+
+  describe('filtrarTareas', () => {
+    const lista = [
+      crearEjecucion({ id: 8, estado: 'EnCola', candidaturaId: 20 }),
+      crearEjecucion({ id: 7, estado: 'EnCurso', candidaturaId: 23 }),
+      crearEjecucion({ id: 6, estado: 'Cancelada', candidaturaId: 20 }),
+      crearEjecucion({ id: 5, estado: 'Error', candidaturaId: 20 }),
+      crearEjecucion({ id: 4, estado: 'Error', candidaturaId: 21 }),
+      crearEjecucion({ id: 3, estado: 'Ok', candidaturaId: 22 }),
+      crearEjecucion({ id: 2, estado: 'Error', candidaturaId: 22 }),
+    ];
+    const ids = (filtro: Parameters<typeof filtrarTareas>[1]) =>
+      filtrarTareas(lista, filtro, erroresResueltos(lista)).map((e) => e.id);
+
+    it('«Todas» no quita nada y «En marcha» deja lo que está en cola o en curso', () => {
+      expect(ids('todas')).toEqual([8, 7, 6, 5, 4, 3, 2]);
+      expect(ids('en-marcha')).toEqual([8, 7]);
+    });
+
+    it('«Sin resolver» deja los errores no resueltos y lo que está en marcha de esas mismas tareas', () => {
+      // La 8 es el reintento de la 5; la 7 está en marcha pero su tarea no tiene ningún error
+      expect(ids('sin-resolver')).toEqual([8, 5, 4]);
+    });
+  });
+
+  it('una fecha que no vale no tira nada: va a «Sin fecha», sin hora y fuera del recuento', () => {
+    const rota = crearEjecucion({ id: 2, estado: 'Error', fechaAlta: 'ayer por la tarde' });
+    const lista = [rota, crearEjecucion({ id: 1, estado: 'Ok', candidaturaId: 20 })];
+
+    expect(agruparPorDia(lista, HOY).map((g) => [g.titulo, g.tareas.map((e) => e.id)])).toEqual([
+      ['Sin fecha', [2]],
+      ['Hoy', [1]],
     ]);
-    expect(estados.filter((estado) => pasaElFiltro({ estado }, 'en-marcha'))).toEqual([
-      'EnCola',
-      'EnCurso',
-    ]);
+    expect(horaDeAlta(rota)).toBe('');
+    expect(horaDeAlta(lista[1])).toBe('11:00');
+    expect(recuentoDeHoy(lista, HOY, new Set(), 50)).toBe('Hoy: 1 tarea');
   });
 
   describe('agruparPorDia', () => {
@@ -145,24 +194,53 @@ describe('tareas por día', () => {
   });
 
   describe('recuentoDeHoy', () => {
-    it('cuenta solo lo de hoy, con el singular y el plural', () => {
-      const ayer = crearEjecucion({ estado: 'Error', fechaAlta: '2026-11-22T10:00:00Z' });
+    const recuento = (lista: EjecucionAgente[], limite = 50) =>
+      recuentoDeHoy(lista, HOY, erroresResueltos(lista), limite);
 
-      expect(recuentoDeHoy([ayer], HOY)).toBe('Hoy: ninguna tarea');
-      expect(recuentoDeHoy([crearEjecucion({ estado: 'Ok' }), ayer], HOY)).toBe('Hoy: 1 tarea');
-      expect(recuentoDeHoy([crearEjecucion({ estado: 'Error' }), ayer], HOY)).toBe(
-        'Hoy: 1 tarea · 1 no ha salido',
+    it('cuenta solo lo de hoy y, de los fallos, los que siguen sin resolver', () => {
+      const ayer = crearEjecucion({
+        id: 1,
+        estado: 'Error',
+        candidaturaId: 30,
+        fechaAlta: '2026-11-22T10:00:00Z',
+      });
+
+      expect(recuento([ayer])).toBe('Hoy: ninguna tarea');
+      expect(recuento([crearEjecucion({ id: 2, estado: 'Ok' }), ayer])).toBe('Hoy: 1 tarea');
+      expect(recuento([crearEjecucion({ id: 2, estado: 'Error' }), ayer])).toBe(
+        'Hoy: 1 tarea · 1 sin resolver',
       );
       expect(
-        recuentoDeHoy(
-          [
-            crearEjecucion({ estado: 'Error' }),
-            crearEjecucion({ estado: 'Error' }),
-            crearEjecucion({ estado: 'EnCurso' }),
-          ],
-          HOY,
-        ),
-      ).toBe('Hoy: 3 tareas · 2 no han salido');
+        recuento([
+          crearEjecucion({ id: 4, estado: 'Error', candidaturaId: 20 }),
+          crearEjecucion({ id: 3, estado: 'Error', candidaturaId: 21 }),
+          crearEjecucion({ id: 2, estado: 'EnCurso' }),
+        ]),
+      ).toBe('Hoy: 3 tareas · 2 sin resolver');
+    });
+
+    it('un fallo que salió bien después no cuenta; si están todos resueltos, «todo salió bien»', () => {
+      const resuelto = [
+        crearEjecucion({ id: 3, estado: 'Ok' }),
+        crearEjecucion({ id: 2, estado: 'Error' }),
+      ];
+
+      expect(
+        recuento([...resuelto, crearEjecucion({ id: 1, estado: 'Ok', candidaturaId: 20 })]),
+      ).toBe('Hoy: 3 tareas · todo salió bien');
+      expect(
+        recuento([crearEjecucion({ id: 4, estado: 'Error', candidaturaId: 20 }), ...resuelto]),
+      ).toBe('Hoy: 3 tareas · 1 sin resolver');
+    });
+
+    it('si lo de hoy llena la lista, «o más»: puede haber tareas que no han llegado', () => {
+      const lista = [3, 2, 1].map((id) => crearEjecucion({ id, estado: 'Ok', candidaturaId: id }));
+
+      expect(recuento(lista, 3)).toBe('Hoy: 3 o más tareas');
+      expect(recuento(lista, 4)).toBe('Hoy: 3 tareas');
+      expect(
+        recuento([crearEjecucion({ id: 9, estado: 'Error', candidaturaId: 9 }), ...lista], 4),
+      ).toBe('Hoy: 4 o más tareas · 1 sin resolver');
     });
   });
 });

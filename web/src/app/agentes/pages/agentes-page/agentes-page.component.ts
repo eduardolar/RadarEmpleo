@@ -15,15 +15,18 @@ import { RouterLink } from '@angular/router';
 import { SistemaService } from '../../../core/services/sistema.service';
 import { CabeceraPagina } from '../../../shared/components/cabecera-pagina/cabecera-pagina';
 import { EnlaceVolver } from '../../../shared/components/enlace-volver/enlace-volver';
-import { diaMadrid, horaMadrid } from '../../../shared/utils/fechas-madrid';
+import { FechaActualService } from '../../../shared/services/fecha-actual.service';
+import { diaMadrid } from '../../../shared/utils/fechas-madrid';
 import { EstadoEjecucion } from '../../components/estado-ejecucion/estado-ejecucion';
-import { AgentesService } from '../../services/agentes.service';
+import { AgentesService, LIMITE_HISTORIAL } from '../../services/agentes.service';
 import {
   agruparPorDia,
+  erroresRelanzados,
   erroresResueltos,
   FILTROS_TAREAS,
   FiltroTareas,
-  pasaElFiltro,
+  filtrarTareas,
+  horaDeAlta,
   recuentoDeHoy,
 } from '../../utils/tareas-por-dia';
 import {
@@ -55,6 +58,7 @@ import { ultimasDeCadaTarea } from '../../utils/ultimas-ejecuciones';
 export default class AgentesPageComponent {
   private readonly sistema = inject(SistemaService);
   private readonly agentes = inject(AgentesService);
+  private readonly fechaActual = inject(FechaActualService);
 
   protected readonly info = this.sistema.info;
   protected readonly sinConexion = computed(() => this.sistema.estado() === 'sin-conexion');
@@ -106,20 +110,24 @@ export default class AgentesPageComponent {
 
   protected readonly ultimas = computed(() => ultimasDeCadaTarea(this.historial() ?? []));
   protected readonly resueltos = computed(() => erroresResueltos(this.historial() ?? []));
+  protected readonly relanzados = computed(() =>
+    erroresRelanzados(this.historial() ?? [], this.ultimas(), this.resueltos()),
+  );
 
   protected readonly filtros = FILTROS_TAREAS;
   protected readonly filtro = signal<FiltroTareas>('todas');
-  /** El día de Madrid que da la API con el uso; mientras no llega, el de este reloj */
-  private readonly hoy = computed(() => this.gasto()?.hoy ?? diaMadrid(new Date()));
-  protected readonly recuento = computed(() => recuentoDeHoy(this.historial() ?? [], this.hoy()));
+  /** El día de Madrid del reloj, no el que vino con el uso: a medianoche cambia con la página abierta */
+  private readonly hoy = computed(() => diaMadrid(this.fechaActual.ahora()));
+  protected readonly recuento = computed(() =>
+    recuentoDeHoy(this.historial() ?? [], this.hoy(), this.resueltos(), LIMITE_HISTORIAL),
+  );
   protected readonly dias = computed(() => {
-    const filtro = this.filtro();
     return agruparPorDia(
-      (this.historial() ?? []).filter((e) => pasaElFiltro(e, filtro)),
+      filtrarTareas(this.historial() ?? [], this.filtro(), this.resueltos()),
       this.hoy(),
     );
   });
-  protected readonly hora = horaMadrid;
+  protected readonly hora = horaDeAlta;
 
   private refrescoPendiente = false;
   private destruida = false;
@@ -155,12 +163,19 @@ export default class AgentesPageComponent {
         });
       }
     });
-    // El destino no existe hasta que se pinta el bloque nuevo: se espera a que aparezca
+    // El destino no existe hasta que se pinta el bloque nuevo: se espera a que aparezca. Si la página
+    // cambia antes y ese bloque ya no va a salir, se olvida: no debe robar el foco más tarde
     effect(() => {
       const destino = this.focoPendiente();
+      if (destino === null) {
+        return;
+      }
+      const sale = this.info() !== null && this.disponibles() === (destino === 'uso');
       const elemento = destino === 'uso' ? this.tituloUso() : this.textoMotivo();
-      if (destino !== null && elemento) {
+      if (sale && elemento) {
         elemento.nativeElement.focus();
+      }
+      if (!sale || elemento) {
         untracked(() => this.focoPendiente.set(null));
       }
     });

@@ -354,7 +354,9 @@ describe('textoEstado', () => {
   });
 
   it('cancelada sin empezar: no ha usado nada; empezada, con su uso si se sabe', () => {
-    expect(texto({ estado: 'Cancelada' })).toBe('Cancelada antes de empezar. No ha usado nada.');
+    expect(texto({ estado: 'Cancelada' })).toBe(
+      'Cancelada antes de empezar. No ha usado nada de tu tope.',
+    );
     expect(texto({ estado: 'Cancelada', inicio: '2026-11-23T10:00:00Z', costeUsd: 0.15 })).toBe(
       'Cancelada antes de terminar · uso estimado: 1 % del tope de hoy',
     );

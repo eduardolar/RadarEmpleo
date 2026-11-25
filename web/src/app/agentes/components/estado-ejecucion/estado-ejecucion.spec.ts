@@ -154,7 +154,7 @@ describe('EstadoEjecucion', () => {
         'cancelada antes de empezar',
         { estado: 'Cancelada' },
         'Cancelada',
-        'Cancelada antes de empezar. No ha usado nada.',
+        'Cancelada antes de empezar. No ha usado nada de tu tope.',
       ],
       [
         'cancelada en curso, con su uso',

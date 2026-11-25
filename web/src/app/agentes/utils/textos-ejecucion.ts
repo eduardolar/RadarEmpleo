@@ -187,7 +187,7 @@ export const TEXTO_RECHAZADOS =
 
 /** Lo que dice /agentes cuando «Volver a comprobar» vuelve a dar 403 */
 export const TEXTO_SIGUE_RECHAZADO =
-  'Sigue sin poder usarse Claude desde aquí. Prueba otra vez dentro de un momento.';
+  'Claude sigue sin poder usarse desde aquí. Prueba otra vez en un momento.';
 
 /** Por qué no se pueden usar los agentes desde aquí, para /agentes (sin /api/agentes/estado, que daría 403) */
 export function motivoSinAgentes(
@@ -337,7 +337,7 @@ function textoCancelada(
   deHoy: boolean,
 ): string {
   if (ejecucion.inicio === null) {
-    return 'Cancelada antes de empezar. No ha usado nada.';
+    return 'Cancelada antes de empezar. No ha usado nada de tu tope.';
   }
   const uso = usoEstimado(ejecucion, topeUsd, deHoy);
   return uso === null ? 'Cancelada antes de terminar.' : `Cancelada antes de terminar · ${uso}`;
