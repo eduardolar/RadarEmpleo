@@ -51,6 +51,13 @@ public sealed class CanalKestrelTests : IDisposable
 
     private static HttpClient Cliente(int puerto) => new() { BaseAddress = new Uri($"http://localhost:{puerto}") };
 
+    /// <summary>
+    /// Para los 413: con <c>Expect: 100-continue</c> el cliente espera la respuesta antes de mandar el cuerpo, pero por
+    /// defecto solo 1 s; con el CI cargado lo mandaría igual y el servidor podría cortar la conexión a medias. Aquí, 30 s.
+    /// </summary>
+    private static HttpClient ClienteQueEspera(int puerto) =>
+        new(new SocketsHttpHandler { Expect100ContinueTimeout = TimeSpan.FromSeconds(30) }) { BaseAddress = new Uri($"http://localhost:{puerto}") };
+
     [Fact]
     public async Task PorElLocal_LosAgentesResponden()
     {
@@ -117,7 +124,7 @@ public sealed class CanalKestrelTests : IDisposable
     [Fact]
     public async Task UnCuerpoDeMasDe30MB_Da413()
     {
-        using var http = Cliente(_puertoLocal);
+        using var http = ClienteQueEspera(_puertoLocal);
         using var peticion = new HttpRequestMessage(HttpMethod.Post, "/api/candidaturas")
         {
             Content = new ByteArrayContent(new byte[31_000_000]) { Headers = { ContentType = new("application/json") } }
@@ -143,7 +150,7 @@ public sealed class CanalKestrelTests : IDisposable
     [InlineData("/api/rastreos/ofertas/1/ignorar")]
     public async Task UnPostSinDatos_ConUnCuerpoDeMasDe1KB_Da413(string url)
     {
-        using var http = Cliente(_puertoLocal);
+        using var http = ClienteQueEspera(_puertoLocal);
         using var peticion = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = new StringContent($$"""{"relleno":"{{new string('x', PeticionVacia.TamanoMaximo)}}"}""", Encoding.UTF8, "application/json")
