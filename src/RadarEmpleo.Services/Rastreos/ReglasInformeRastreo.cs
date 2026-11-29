@@ -39,18 +39,31 @@ public static partial class ReglasInformeRastreo
         return deFuera;
     }
 
+    /// <summary>Lo que se le dice a Eduardo de una oferta apartada porque su enlace no es de un portal de la lista.</summary>
+    public const string MotivoEnlaceDeFuera = "El enlace no es de un portal conocido: ábrelo con cuidado.";
+
+    /// <summary>La oferta está en el informe pero no en la respuesta de Claude: el informe y la respuesta tienen que decir lo mismo.</summary>
+    public const string MotivoNoEstaEnLaRespuesta = "No estaba en la respuesta de Claude.";
+
+    /// <summary>El rastreo no acabó bien (salida no válida, cancelado, sin tiempo…): nadie ha validado lo que trae su informe.</summary>
+    public const string MotivoRastreoSinTerminar = "El rastreo no terminó bien y nadie ha comprobado esta oferta.";
+
     /// <summary>
-    /// De las ofertas leídas en el informe (sus enlaces), las que no se dan por buenas: su enlace no es de la lista, o no es
-    /// el de ninguna oferta de la salida de Claude (<paramref name="enlacesDeLaSalida"/>): el informe y la respuesta tienen
-    /// que decir lo mismo. Se comparan con <see cref="Enlaces.ParaComparar"/>. Devuelve los enlaces tal como están en el informe.
+    /// Por qué una oferta guardada de un informe de la app no se da por buena, o null si se da: su enlace no es de la lista
+    /// (<see cref="MotivoEnlaceDeFuera"/>, que es lo primero que se mira); no hay salida que valga
+    /// (<paramref name="enlacesDeLaSalida"/> a null, <see cref="MotivoRastreoSinTerminar"/>); o no es el enlace de ninguna
+    /// oferta de la salida (<see cref="MotivoNoEstaEnLaRespuesta"/>). Los de la salida van ya en la forma de
+    /// <see cref="ParaCruzar"/>.
     /// </summary>
-    public static IReadOnlyList<string> OfertasParaRevisar(IEnumerable<string> enlacesDelInforme, IEnumerable<string> enlacesDeLaSalida)
-    {
-        var deLaSalida = enlacesDeLaSalida.Select(Enlaces.ParaComparar).OfType<string>().ToHashSet(StringComparer.Ordinal);
-        return enlacesDelInforme
-            .Where(e => !DominiosRastreo.EsDeLaLista(e) || Enlaces.ParaComparar(e) is not { } clave || !deLaSalida.Contains(clave))
-            .ToList();
-    }
+    public static string? MotivoParaApartar(string enlace, IReadOnlySet<string>? enlacesDeLaSalida) =>
+        !DominiosRastreo.EsDeLaLista(enlace) ? MotivoEnlaceDeFuera
+        : enlacesDeLaSalida is null ? MotivoRastreoSinTerminar
+        : Enlaces.ParaComparar(enlace) is { } clave && enlacesDeLaSalida.Contains(clave) ? null
+        : MotivoNoEstaEnLaRespuesta;
+
+    /// <summary>Los enlaces de la salida de Claude en la forma en que se comparan (<see cref="Enlaces.ParaComparar"/>).</summary>
+    public static IReadOnlySet<string> ParaCruzar(IEnumerable<string> enlacesDeLaSalida) =>
+        enlacesDeLaSalida.Select(Enlaces.ParaComparar).OfType<string>().ToHashSet(StringComparer.Ordinal);
 
     // Los mismos que AnalizadorRastreo: la puntuación con la que acaba una frase no es parte del enlace.
     private static readonly char[] FinalesDeEnlace = ['.', ',', ';', ':', '!', '?', '»', '”', '’', '*', '_'];

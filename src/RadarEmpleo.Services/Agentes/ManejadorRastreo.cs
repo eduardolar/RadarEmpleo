@@ -92,6 +92,9 @@ public sealed class ManejadorRastreo(IDbContextFactory<AppDbContext> factory, IL
         var prompt = PromptRastreo.Montar(new DatosRastreo(perfil, vistas, Desde(hoy, ultimo), hoy, nombre));
         var argumentos = ConstructorArgumentos.Construir(Definicion, Prompts.Esquema(Definicion),
             new ValoresArgumentos(contexto.CarpetaDatos, nombre));
+        // Apuntado en la ejecución: si no acaba bien y el archivo se queda, la app sabe que ese informe es suyo.
+        await db.EjecucionesAgente.Where(e => e.Id == ejecucion.Id)
+            .ExecuteUpdateAsync(c => c.SetProperty(e => e.ParametrosJson, NombreInformeRastreo.AParametros(nombre)), cancelacion);
         _nombre = nombre;
         return PreparacionTarea.ConClaude(contexto.Peticion(Definicion, argumentos, prompt));
     }
@@ -106,37 +109,54 @@ public sealed class ManejadorRastreo(IDbContextFactory<AppDbContext> factory, IL
         return ultimoRastreo is not { } ultimo || ultimo < limite ? limite : ultimo > hoy ? hoy : ultimo;
     }
 
+    /// <summary>
+    /// Si el informe está, se lee y queda con origen App y su ejecución <b>también cuando esto acaba en Error</b> (la salida
+    /// no vale): entonces todas sus ofertas quedan dejadas de lado, para que un «Buscar» posterior no las dé por buenas.
+    /// </summary>
     public async Task<ResultadoTarea> AplicarAsync(EjecucionAgente ejecucion, RespuestaClaude respuesta, CancellationToken cancelacion)
     {
-        var resultado = Validar(respuesta.SalidaEstructurada);
         var nombre = _nombre ?? throw new InvalidOperationException("El rastreo se aplica con el manejador que lo ha preparado.");
+        ResultadoRastreo? resultado = null;
+        ReglaNegocioException? salidaNoValida = null;
+        try
+        {
+            resultado = Validar(respuesta.SalidaEstructurada);
+        }
+        catch (ReglaNegocioException error)
+        {
+            salidaNoValida = error;
+        }
 
         // El que la app dejó escribir, no otro. Si no está, no es UTF-8 (no sale entre los leídos) o es enorme, no hay informe.
         var ruta = $"{RutasCurriculum.CarpetaInformesRastreo}/{nombre}";
         var informe = (await lector.LeerInformesRastreoAsync(cancelacion)).Informes
             .FirstOrDefault(i => string.Equals(i.RutaRelativa, ruta, StringComparison.OrdinalIgnoreCase));
-        if (informe is null || !ReglasInformeRastreo.CabeEnElTamano(informe.Texto)) throw new ReglaNegocioException(MensajeSinInforme);
+        if (informe is not null && !ReglasInformeRastreo.CabeEnElTamano(informe.Texto)) informe = null;
 
-        await rastreos.EscanearAsync();
-        var marcado = await rastreos.MarcarDeLaAppAsync(informe.RutaRelativa, ejecucion.Id)
-            ?? throw new ReglaNegocioException(MensajeSinInforme);
+        RastreoRevisadoDto? revisado = null;
+        if (informe is not null)
+        {
+            await rastreos.EscanearAsync();
+            // Se decide sobre las ofertas guardadas y en la misma toma del cerrojo que el marcado. Sin salida que valga, todas.
+            revisado = await rastreos.MarcarDeLaAppYApartarAsync(informe.RutaRelativa, ejecucion.Id,
+                resultado?.Ofertas.Select(o => o.Enlace).ToList());
+        }
+        if (salidaNoValida is not null) throw salidaNoValida;
+        if (informe is null || revisado is null) throw new ReglaNegocioException(MensajeSinInforme);
 
-        // Las ofertas del informe con un enlace de fuera de los portales, o que la respuesta no trae, no se dan por buenas.
-        var enlacesSalida = resultado.Ofertas.Select(o => o.Enlace).ToList();
-        var delInforme = AnalizadorRastreo.AnalizarInforme(informe.RutaRelativa, informe.Texto).Rastreos
-            .SelectMany(r => r.Ofertas).Select(o => o.Enlace);
-        var apartadas = await rastreos.DejarDeLadoAsync(marcado.RastreoId, ReglasInformeRastreo.OfertasParaRevisar(delInforme, enlacesSalida));
-        var deFuera = ReglasInformeRastreo.EnlacesDeFuera([informe.Texto, .. enlacesSalida]).Count;
-
-        return new ResultadoTarea(Resumen(Math.Max(0, marcado.Ofertas - apartadas), resultado.PortalesSinRevisar.Count, deFuera, apartadas),
+        var deFuera = ReglasInformeRastreo.EnlacesDeFuera([informe.Texto, .. resultado!.Ofertas.Select(o => o.Enlace)]).Count;
+        return new ResultadoTarea(Resumen(revisado.Pendientes, resultado.PortalesSinRevisar.Count, deFuera, revisado.ApartadasPorEnlace,
+                revisado.ApartadasPorOtroMotivo),
             JsonSerializer.Serialize(resultado, Guardado));
     }
 
     /// <summary>
-    /// «12 ofertas nuevas en el rastreo de hoy.» y, si los hay, «2 portales sin revisar.», «3 enlaces de fuera de los
-    /// portales: míralos con cuidado.» y «He dejado de lado 2 ofertas por su enlace.». Pura.
+    /// «12 ofertas nuevas en el rastreo de hoy.» (las que quedan pendientes) y, si los hay, «2 portales sin revisar.»,
+    /// «3 enlaces de fuera de los portales: míralos con cuidado.», «He apartado 2 ofertas porque su enlace no es de un portal
+    /// conocido: míralas antes de descartarlas.» y «He apartado 1 oferta que no estaba en la respuesta de Claude: mírala
+    /// antes de descartarla.». Pura.
     /// </summary>
-    public static string Resumen(int ofertas, int portalesSinRevisar, int enlacesDeFuera, int apartadas)
+    public static string Resumen(int ofertas, int portalesSinRevisar, int enlacesDeFuera, int apartadasPorEnlace, int apartadasSinRespuesta)
     {
         var texto = ofertas switch
         {
@@ -156,11 +176,17 @@ public sealed class ManejadorRastreo(IDbContextFactory<AppDbContext> factory, IL
             1 => " 1 enlace de fuera de los portales: míralo con cuidado.",
             var n => $" {n} enlaces de fuera de los portales: míralos con cuidado."
         };
-        return texto + apartadas switch
+        texto += apartadasPorEnlace switch
         {
             0 => "",
-            1 => " He dejado de lado 1 oferta por su enlace.",
-            var n => $" He dejado de lado {n} ofertas por su enlace."
+            1 => " He apartado 1 oferta porque su enlace no es de un portal conocido: mírala antes de descartarla.",
+            var n => $" He apartado {n} ofertas porque su enlace no es de un portal conocido: míralas antes de descartarlas."
+        };
+        return texto + apartadasSinRespuesta switch
+        {
+            0 => "",
+            1 => " He apartado 1 oferta que no estaba en la respuesta de Claude: mírala antes de descartarla.",
+            var n => $" He apartado {n} ofertas que no estaban en la respuesta de Claude: míralas antes de descartarlas."
         };
     }
 

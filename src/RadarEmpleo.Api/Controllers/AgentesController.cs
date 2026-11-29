@@ -69,8 +69,8 @@ public class AgentesController(AgentesService agentes, DisponibilidadAgentes dis
     /// <summary>
     /// Lanza con Claude un rastreo de ofertas nuevas: 202 con la ejecución y su <c>Location</c>, o 200 con la que ya estaba
     /// en cola o en curso. 409 sin carpeta Curriculum, sin perfil de búsqueda (o con el perfil vacío) o con el tope de hoy.
-    /// Deja su informe en <c>rastreos\</c> y no toca el registro: al terminar bien, la ejecución trae el <c>rastreoId</c>
-    /// del rastreo nuevo.
+    /// Deja su informe en <c>rastreos\</c> y no toca el registro: al terminar, la ejecución trae el <c>rastreoId</c> del
+    /// rastreo nuevo (también si acaba en Error con el informe ya escrito: entonces sus ofertas quedan apartadas).
     /// </summary>
     [HttpPost("rastreo")]
     [RequestSizeLimit(PeticionVacia.TamanoMaximo)]
@@ -78,6 +78,7 @@ public class AgentesController(AgentesService agentes, DisponibilidadAgentes dis
     [ProducesResponseType<EjecucionAgenteDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
     public async Task<ActionResult<EjecucionAgenteDto>> Rastreo(PeticionVacia cuerpo, CancellationToken cancelacion) =>
         Encolada(await agentes.EncolarAsync(TareaAgente.Rastreo, cancelacion: cancelacion));

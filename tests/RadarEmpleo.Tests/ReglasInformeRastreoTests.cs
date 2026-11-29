@@ -52,6 +52,16 @@ public class ReglasInformeRastreoTests
     [InlineData("https://jobs.lever.co./x")]
     [InlineData("ftp://jobs.lever.co/x")]
     [InlineData("jobs.lever.co/x")]
+    [InlineData("https://usuario@jobs.lever.co/x")]
+    [InlineData("https://usuario:clave@www.infojobs.net/x")]
+    [InlineData(@"https://jobs.lever.co\@otro.example/x")]
+    [InlineData(@"https://otro.example\jobs.lever.co/x")]
+    [InlineData(@"https:\\jobs.lever.co\x")]
+    // IDN: una «о» cirílica en «jobs» y una «ı» sin punto en «infojobs» no son los servidores de la lista.
+    [InlineData("https://j\u043Ebs.lever.co/x")]
+    [InlineData("https://www.\u0131nfojobs.net/x")]
+    [InlineData("https://xn--jbs-5cd.lever.co/x")]
+    [InlineData("https://jobs.lever.co\u3002otro.example/x")]
     [InlineData("//jobs.lever.co/x")]
     public void EsDeLaLista_LoDemas_No(string? enlace)
     {
@@ -85,23 +95,34 @@ public class ReglasInformeRastreoTests
     }
 
     [Fact]
-    public void OfertasParaRevisar_LasDeFueraDeLaListaYLasQueNoEstanEnLaSalida()
+    public void MotivoParaApartar_PrimeroElEnlaceDeFuera_LuegoSiHaySalidaYSiEstaEnElla()
     {
-        string[] delInforme = [DeLever, "https://ejemplo.com/ofertas/9001", DeInfojobs, "https://jobs.lever.co/empresa-ficticia/solo-en-el-informe"];
         // La de InfoJobs está en la salida con otra caja y la barra final: es la misma. La 9001 está, pero no es de la lista.
-        string[] deLaSalida = [DeLever, "https://ejemplo.com/ofertas/9001", "https://WWW.infojobs.net/oferta-inventada/2/"];
+        var deLaSalida = ReglasInformeRastreo.ParaCruzar([DeLever, "https://ejemplo.com/ofertas/9001", "https://WWW.infojobs.net/oferta-inventada/2/", "no es un enlace"]);
 
-        var paraRevisar = ReglasInformeRastreo.OfertasParaRevisar(delInforme, deLaSalida);
-
-        Assert.Equal(["https://ejemplo.com/ofertas/9001", "https://jobs.lever.co/empresa-ficticia/solo-en-el-informe"], paraRevisar);
+        Assert.Null(ReglasInformeRastreo.MotivoParaApartar(DeLever, deLaSalida));
+        Assert.Null(ReglasInformeRastreo.MotivoParaApartar(DeInfojobs, deLaSalida));
+        Assert.Equal("El enlace no es de un portal conocido: ábrelo con cuidado.",
+            ReglasInformeRastreo.MotivoParaApartar("https://ejemplo.com/ofertas/9001", deLaSalida));
+        Assert.Equal("No estaba en la respuesta de Claude.",
+            ReglasInformeRastreo.MotivoParaApartar("https://jobs.lever.co/empresa-ficticia/solo-en-el-informe", deLaSalida));
+        Assert.Equal(ReglasInformeRastreo.MotivoNoEstaEnLaRespuesta, ReglasInformeRastreo.MotivoParaApartar(DeLever, ReglasInformeRastreo.ParaCruzar([])));
     }
 
     [Fact]
-    public void OfertasParaRevisar_SinSalida_Todas_YSiCuadran_Ninguna()
+    public void MotivoParaApartar_SinSalidaQueValga_Todas()
     {
-        Assert.Equal([DeLever, DeInfojobs], ReglasInformeRastreo.OfertasParaRevisar([DeLever, DeInfojobs], []));
-        Assert.Empty(ReglasInformeRastreo.OfertasParaRevisar([DeLever, DeInfojobs], [DeInfojobs, DeLever]));
-        Assert.Empty(ReglasInformeRastreo.OfertasParaRevisar([], [DeLever]));
+        Assert.Equal("El rastreo no terminó bien y nadie ha comprobado esta oferta.", ReglasInformeRastreo.MotivoParaApartar(DeLever, null));
+        // El enlace de fuera se dice antes: es lo que más importa.
+        Assert.Equal(ReglasInformeRastreo.MotivoEnlaceDeFuera, ReglasInformeRastreo.MotivoParaApartar("https://ejemplo.com/ofertas/9001", null));
+    }
+
+    [Fact]
+    public void LosMotivos_CabenEnLaColumna()
+    {
+        Assert.All(
+            new[] { ReglasInformeRastreo.MotivoEnlaceDeFuera, ReglasInformeRastreo.MotivoNoEstaEnLaRespuesta, ReglasInformeRastreo.MotivoRastreoSinTerminar },
+            m => Assert.InRange(m.Length, 1, RadarEmpleo.Domain.OfertaRastreo.LargoMotivoApartada));
     }
 
     /// <summary>Hoy es el 29/11/2026: como mucho se busca desde el 15/11 y nunca desde un día que no ha llegado.</summary>
@@ -131,18 +152,25 @@ public class ReglasInformeRastreoTests
     }
 
     [Theory]
-    [InlineData(12, 0, 0, 0, "12 ofertas nuevas en el rastreo de hoy.")]
-    [InlineData(1, 0, 0, 0, "1 oferta nueva en el rastreo de hoy.")]
-    [InlineData(0, 0, 0, 0, "Ninguna oferta nueva en el rastreo de hoy.")]
-    [InlineData(3, 1, 0, 0, "3 ofertas nuevas en el rastreo de hoy. 1 portal sin revisar.")]
-    [InlineData(3, 2, 0, 0, "3 ofertas nuevas en el rastreo de hoy. 2 portales sin revisar.")]
-    [InlineData(3, 0, 1, 0, "3 ofertas nuevas en el rastreo de hoy. 1 enlace de fuera de los portales: míralo con cuidado.")]
-    [InlineData(1, 2, 3, 2,
-        "1 oferta nueva en el rastreo de hoy. 2 portales sin revisar. 3 enlaces de fuera de los portales: míralos con cuidado. He dejado de lado 2 ofertas por su enlace.")]
-    [InlineData(0, 0, 1, 1,
-        "Ninguna oferta nueva en el rastreo de hoy. 1 enlace de fuera de los portales: míralo con cuidado. He dejado de lado 1 oferta por su enlace.")]
-    public void Resumen_DiceLasOfertasYSoloLoQueHay(int ofertas, int portales, int deFuera, int apartadas, string esperado)
+    [InlineData(12, 0, 0, 0, 0, "12 ofertas nuevas en el rastreo de hoy.")]
+    [InlineData(1, 0, 0, 0, 0, "1 oferta nueva en el rastreo de hoy.")]
+    [InlineData(0, 0, 0, 0, 0, "Ninguna oferta nueva en el rastreo de hoy.")]
+    [InlineData(3, 1, 0, 0, 0, "3 ofertas nuevas en el rastreo de hoy. 1 portal sin revisar.")]
+    [InlineData(3, 2, 0, 0, 0, "3 ofertas nuevas en el rastreo de hoy. 2 portales sin revisar.")]
+    [InlineData(3, 0, 1, 0, 0, "3 ofertas nuevas en el rastreo de hoy. 1 enlace de fuera de los portales: míralo con cuidado.")]
+    [InlineData(1, 2, 3, 2, 0,
+        "1 oferta nueva en el rastreo de hoy. 2 portales sin revisar. 3 enlaces de fuera de los portales: míralos con cuidado. He apartado 2 ofertas porque su enlace no es de un portal conocido: míralas antes de descartarlas.")]
+    [InlineData(0, 0, 1, 1, 0,
+        "Ninguna oferta nueva en el rastreo de hoy. 1 enlace de fuera de los portales: míralo con cuidado. He apartado 1 oferta porque su enlace no es de un portal conocido: mírala antes de descartarla.")]
+    [InlineData(2, 0, 0, 0, 1,
+        "2 ofertas nuevas en el rastreo de hoy. He apartado 1 oferta que no estaba en la respuesta de Claude: mírala antes de descartarla.")]
+    [InlineData(2, 0, 1, 1, 3,
+        "2 ofertas nuevas en el rastreo de hoy. 1 enlace de fuera de los portales: míralo con cuidado. He apartado 1 oferta porque su enlace no es de un portal conocido: mírala antes de descartarla. He apartado 3 ofertas que no estaban en la respuesta de Claude: míralas antes de descartarlas.")]
+    public void Resumen_DiceLasOfertasYSoloLoQueHay(int ofertas, int portales, int deFuera, int porEnlace, int sinRespuesta, string esperado)
     {
-        Assert.Equal(esperado, ManejadorRastreo.Resumen(ofertas, portales, deFuera, apartadas));
+        var resumen = ManejadorRastreo.Resumen(ofertas, portales, deFuera, porEnlace, sinRespuesta);
+
+        Assert.Equal(esperado, resumen);
+        Assert.InRange(resumen.Length, 1, RadarEmpleo.Domain.EjecucionAgente.LargoResumen);
     }
 }

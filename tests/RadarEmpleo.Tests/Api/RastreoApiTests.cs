@@ -13,6 +13,7 @@ using RadarEmpleo.Services;
 using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Curriculum;
+using RadarEmpleo.Services.Rastreos;
 
 namespace RadarEmpleo.Tests.Api;
 
@@ -102,8 +103,37 @@ public sealed class RastreoApiTests : IDisposable
         // El coste real, no el presupuesto entero.
         Assert.Equal(1.20m, ejecucion.GetProperty("costeUsd").GetDecimal());
         Assert.False(ejecucion.GetProperty("costeEstimado").GetBoolean());
-        Assert.Equal(JsonValueKind.Null, ejecucion.GetProperty("rastreoId").ValueKind);
     }
+
+    /// <summary>«Buscar» en la bandeja y, después, todas las ofertas de todos los rastreos, por la API.</summary>
+    private async Task<(ResultadoEscaneoDto Escaneo, List<(RastreoDetalleDto Rastreo, OfertaRastreoDto Oferta)> Ofertas)> BuscarAsync()
+    {
+        var respuesta = await _http.PostAsync("/api/rastreos/escanear", new StringContent("{}", Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        var escaneo = (await respuesta.Content.ReadFromJsonAsync<ResultadoEscaneoDto>(FabricaApi.Json))!;
+        var ofertas = new List<(RastreoDetalleDto, OfertaRastreoDto)>();
+        foreach (var resumen in (await _http.GetFromJsonAsync<List<RastreoResumenDto>>("/api/rastreos", FabricaApi.Json))!)
+        {
+            var rastreo = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{resumen.Id}", FabricaApi.Json))!;
+            ofertas.AddRange(rastreo.Ofertas.Select(o => (rastreo, o)));
+        }
+        return (escaneo, ofertas);
+    }
+
+    /// <summary>Un informe con una oferta de un portal, otra de fuera y otra que la salida de ejemplo no trae.</summary>
+    private const string InformeRaro = $"""
+        # Rastreo con enlaces raros (inventado)
+
+        - **Alto · Empresa Ejemplo Rastreo — Desarrollador/a .NET Junior** (remoto). {Oferta1}
+        - **Alto · Empresa De Fuera — Backend** (remoto). {OfertaDeFuera}
+        - **Medio · Empresa Solo En El Informe — Backend** (remoto). {OfertaSoloEnElInforme}
+        """;
+
+    private const string OfertaDeFuera = "https://ejemplo.com/ofertas/9001?perfil=datos";
+    private const string OfertaSoloEnElInforme = "https://www.infojobs.net/oferta-inventada/9002";
+
+    private static void EscribirInforme(PeticionClaude peticion, string texto) =>
+        File.WriteAllText(Path.Combine(peticion.CarpetaTrabajo, "rastreos", ConstructorArgumentos.NombreInformeDe(peticion.Argumentos)!), texto);
 
     private async Task NingunRastreoDeLaAppAsync()
     {
@@ -147,10 +177,13 @@ public sealed class RastreoApiTests : IDisposable
         Assert.Equal("Rastreo del 16/11 (desde la app, ejemplo inventado)", rastreo.Titulo);
         Assert.Equal((3, 3), (rastreo.Total, rastreo.Pendientes));
         Assert.Equal(Oferta1, rastreo.Ofertas[0].Enlace);
+        Assert.All(rastreo.Ofertas, o => Assert.Null(o.MotivoApartada));
         await using (var db = await BdAsync())
         {
             Assert.Equal(id, (await db.Rastreos.SingleAsync(r => r.Id == rastreoId)).EjecucionAgenteId);
             Assert.Equal(1, await db.Rastreos.CountAsync(r => r.Origen == OrigenRastreo.App));
+            // El informe que se le dejó escribir queda apuntado en la ejecución.
+            Assert.Equal($$"""{"informe":"{{InformeDeHoy}}"}""", (await db.EjecucionesAgente.SingleAsync()).ParametrosJson);
             var guardado = (await db.EjecucionesAgente.SingleAsync()).ResultadoJson!;
             Assert.Contains("\"encaje\":\"TiroLargo\"", guardado);
             Assert.Contains(Oferta1, guardado);
@@ -267,25 +300,135 @@ public sealed class RastreoApiTests : IDisposable
         EsError(error, "Claude ha terminado sin dejar el informe.");
         Assert.Equal(ManejadorRastreo.MensajeSinInforme, error.GetProperty("error").GetString());
         Assert.True(error.GetProperty("puedeReintentar").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, error.GetProperty("rastreoId").ValueKind);
         await NingunRastreoDeLaAppAsync();
+
+        // Un «Buscar» después: el enorme se salta con su aviso, y nada de lo que entre queda pendiente con un enlace de fuera
+        // de un informe de la app.
+        var (escaneo, ofertas) = await BuscarAsync();
+        if (caso == InformeMalo.Enorme)
+            Assert.Contains($"No he leído «{InformeDeHoy}» porque ocupa más de 200 KB.", escaneo.Avisos);
+        Assert.DoesNotContain(ofertas, o => o.Rastreo.Origen == OrigenRastreo.App && o.Oferta.Estado == EstadoOfertaRastreo.Pendiente);
+        Assert.DoesNotContain(ofertas, o => o.Rastreo.RutaInforme == $"rastreos/{InformeDeHoy}");
     }
 
+    /// <summary>
+    /// M1 de la revisión del PR 4: con la salida no válida el informe ya está escrito. No se queda huérfano: se lee, queda
+    /// de la app con su ejecución y todas sus ofertas apartadas con su motivo; un «Buscar» después no cambia nada.
+    /// </summary>
     [Fact]
-    public async Task Rastreo_ConUnaSalidaQueNoCumpleElEsquema_QuedaEnErrorYNoLeeElInforme()
+    public async Task Rastreo_ConUnaSalidaQueNoCumpleElEsquema_QuedaEnErrorYSuInformeConTodoApartado()
     {
         var salida = JsonNode.Parse(SalidaDeEjemplo().GetRawText())!;
         salida["ofertas"]![1]!["encaje"] = "medio";
         Programar(JsonSerializer.SerializeToElement(salida));
+        Falso.AntesDeResponder = (peticion, _) =>
+        {
+            EscribirInforme(peticion, InformeRaro);
+            return Task.CompletedTask;
+        };
 
         var error = await RastrearAsync("Error");
 
         EsError(error, MensajesEjecucion.SalidaNoValida);
-        await NingunRastreoDeLaAppAsync();
-        // El informe está en la carpeta, pero la app no lo ha leído al aplicar.
+        var id = error.GetProperty("id").GetInt32();
+        await using (var db = await BdAsync())
+            Assert.Null((await db.EjecucionesAgente.SingleAsync()).ResultadoJson);
+        (string, EstadoOfertaRastreo, string?)[] esperadas =
+        [
+            (Oferta1, EstadoOfertaRastreo.Ignorada, "El rastreo no terminó bien y nadie ha comprobado esta oferta."),
+            (OfertaDeFuera, EstadoOfertaRastreo.Ignorada, "El enlace no es de un portal conocido: ábrelo con cuidado."),
+            (OfertaSoloEnElInforme, EstadoOfertaRastreo.Ignorada, "El rastreo no terminó bien y nadie ha comprobado esta oferta.")
+        ];
+        var rastreo = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{error.GetProperty("rastreoId").GetInt32()}", FabricaApi.Json))!;
+        Assert.Equal(OrigenRastreo.App, rastreo.Origen);
+        Assert.Equal(esperadas, rastreo.Ofertas.Select(o => (o.Enlace, o.Estado, o.MotivoApartada)).ToArray());
+
+        var (escaneo, ofertas) = await BuscarAsync();
+
+        Assert.Equal((0, 0, 0), (escaneo.RastreosNuevos, escaneo.RastreosActualizados, escaneo.OfertasNuevas));
+        Assert.Equal(esperadas, ofertas.Where(o => o.Rastreo.Id == rastreo.Id).Select(o => (o.Oferta.Enlace, o.Oferta.Estado, o.Oferta.MotivoApartada)).ToArray());
+        await using var bd = await BdAsync();
+        Assert.Equal(id, (await bd.Rastreos.SingleAsync(r => r.Id == rastreo.Id)).EjecucionAgenteId);
+    }
+
+    /// <summary>
+    /// M1: cancelada (o sin tiempo, o con un error de Claude) después de escribir, <c>AplicarAsync</c> ni se llama y el
+    /// informe se queda en la carpeta. El siguiente «Buscar» lo reconoce como de la app y no deja ninguna oferta pendiente.
+    /// </summary>
+    [Fact]
+    public async Task Rastreo_CanceladoConElInformeYaEscrito_ElSiguienteBuscarNoDejaNingunaOfertaPendiente()
+    {
+        Programar();
+        var escrito = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Falso.AntesDeResponder = async (peticion, corte) =>
+        {
+            EscribirInforme(peticion, InformeRaro);
+            escrito.SetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, corte);
+        };
+
+        var id = (await LeerAsync(await PostAsync(), HttpStatusCode.Accepted)).GetProperty("id").GetInt32();
+        await escrito.Task.WaitAsync(Esperar.Tope);
+        Assert.Equal(HttpStatusCode.OK, (await _http.PostAsync($"/api/agentes/ejecuciones/{id}/cancelar",
+            new StringContent("{}", Encoding.UTF8, "application/json"))).StatusCode);
+        var cancelada = await EsperarAsync(id, "Cancelada");
+        Assert.Equal("Cancelada", cancelada.GetProperty("estado").GetString());
+        Assert.Equal(JsonValueKind.Null, cancelada.GetProperty("rastreoId").ValueKind);
         Assert.True(File.Exists(Ruta("rastreos", InformeDeHoy)));
-        await using var db = await BdAsync();
-        Assert.False(await db.Rastreos.AnyAsync(r => r.Clave == $"rastreos/{InformeDeHoy}"));
-        Assert.Null((await db.EjecucionesAgente.SingleAsync()).ResultadoJson);
+
+        var (_, ofertas) = await BuscarAsync();
+
+        var suyas = ofertas.Where(o => o.Rastreo.RutaInforme == $"rastreos/{InformeDeHoy}").ToList();
+        Assert.Equal(
+        [
+            (Oferta1, EstadoOfertaRastreo.Ignorada, ReglasInformeRastreo.MotivoRastreoSinTerminar),
+            (OfertaDeFuera, EstadoOfertaRastreo.Ignorada, ReglasInformeRastreo.MotivoEnlaceDeFuera),
+            (OfertaSoloEnElInforme, EstadoOfertaRastreo.Ignorada, ReglasInformeRastreo.MotivoRastreoSinTerminar)
+        ], suyas.Select(o => (o.Oferta.Enlace, o.Oferta.Estado, o.Oferta.MotivoApartada)).ToArray());
+        Assert.All(suyas, o => Assert.Equal(OrigenRastreo.App, o.Rastreo.Origen));
+        // La ejecución cancelada ya enseña su rastreo.
+        var despues = await _http.GetFromJsonAsync<JsonElement>($"/api/agentes/ejecuciones/{id}");
+        Assert.Equal(suyas[0].Rastreo.Id, despues.GetProperty("rastreoId").GetInt32());
+        // Los de los lunes siguen con sus pendientes de siempre: no se filtran.
+        Assert.Contains(ofertas, o => o.Rastreo.Origen == OrigenRastreo.TareaLunes && o.Oferta.Estado == EstadoOfertaRastreo.Pendiente
+            && o.Oferta.Enlace == "https://ejemplo.com/ofertas/3001");
+    }
+
+    /// <summary>
+    /// M2 de la revisión del PR 4: un «Buscar» mientras Claude trabaja lee el informe a medias, y después el informe cambia.
+    /// Al terminar se decide sobre las ofertas guardadas, no sobre el texto final: la que ya no está en el informe ni en la
+    /// respuesta no se queda pendiente.
+    /// </summary>
+    [Fact]
+    public async Task Rastreo_ConUnBuscarAMitadYElInformeCambiadoDespues_DecideSobreLasOfertasGuardadas()
+    {
+        Programar();
+        Falso.AntesDeResponder = async (peticion, _) =>
+        {
+            EscribirInforme(peticion, InformeRaro);
+            var (_, aMedias) = await BuscarAsync();
+            // A mitad, la de fuera ya nace apartada; las otras dos, pendientes hasta que termine.
+            Assert.Equal([EstadoOfertaRastreo.Pendiente, EstadoOfertaRastreo.Ignorada, EstadoOfertaRastreo.Pendiente],
+                aMedias.Where(o => o.Rastreo.RutaInforme == $"rastreos/{InformeDeHoy}").Select(o => o.Oferta.Estado).ToArray());
+            EscribirInforme(peticion, $"# Rastreo (inventado)\n\n- **Alto · Empresa Ejemplo Rastreo — Desarrollador/a .NET Junior** (remoto). {Oferta1}\n");
+        };
+
+        var ok = await RastrearAsync("Ok");
+
+        Assert.Equal("Ok", ok.GetProperty("estado").GetString());
+        Assert.Equal(
+            "1 oferta nueva en el rastreo de hoy. 1 portal sin revisar. " +
+            "He apartado 1 oferta porque su enlace no es de un portal conocido: mírala antes de descartarla. " +
+            "He apartado 1 oferta que no estaba en la respuesta de Claude: mírala antes de descartarla.",
+            ok.GetProperty("resumen").GetString());
+        var rastreo = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{ok.GetProperty("rastreoId").GetInt32()}", FabricaApi.Json))!;
+        Assert.Equal(
+        [
+            (Oferta1, EstadoOfertaRastreo.Pendiente, null),
+            (OfertaDeFuera, EstadoOfertaRastreo.Ignorada, ReglasInformeRastreo.MotivoEnlaceDeFuera),
+            (OfertaSoloEnElInforme, EstadoOfertaRastreo.Ignorada, ReglasInformeRastreo.MotivoNoEstaEnLaRespuesta)
+        ], rastreo.Ofertas.Select(o => (o.Enlace, o.Estado, o.MotivoApartada)).ToArray());
     }
 
     [Fact]
@@ -354,13 +497,20 @@ public sealed class RastreoApiTests : IDisposable
         Assert.Equal("Ok", ok.GetProperty("estado").GetString());
         // De fuera: la 9001 (en el informe y en la salida, una vez), la de «otro.example» y la 9003 de la salida.
         Assert.Equal(
-            "1 oferta nueva en el rastreo de hoy. 3 enlaces de fuera de los portales: míralos con cuidado. He dejado de lado 2 ofertas por su enlace.",
+            "1 oferta nueva en el rastreo de hoy. 3 enlaces de fuera de los portales: míralos con cuidado. " +
+            "He apartado 1 oferta porque su enlace no es de un portal conocido: mírala antes de descartarla. " +
+            "He apartado 1 oferta que no estaba en la respuesta de Claude: mírala antes de descartarla.",
             ok.GetProperty("resumen").GetString());
         var rastreo = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{ok.GetProperty("rastreoId").GetInt32()}", FabricaApi.Json))!;
         Assert.Equal(
             [(buena, EstadoOfertaRastreo.Pendiente), (deFuera, EstadoOfertaRastreo.Ignorada), (soloEnElInforme, EstadoOfertaRastreo.Ignorada)],
             rastreo.Ofertas.Select(o => (o.Enlace, o.Estado)).ToArray());
         Assert.Equal((3, 1), (rastreo.Total, rastreo.Pendientes));
+        // El motivo llega al front tal cual, en la oferta del rastreo.
+        var json = await _http.GetFromJsonAsync<JsonElement>($"/api/rastreos/{rastreo.Id}");
+        Assert.Equal<IEnumerable<string?>>(
+            [null, "El enlace no es de un portal conocido: ábrelo con cuidado.", "No estaba en la respuesta de Claude."],
+            json.GetProperty("ofertas").EnumerateArray().Select(o => o.GetProperty("motivoApartada").GetString()).ToList());
         await using var db = await BdAsync();
         Assert.Empty(db.Candidaturas);
     }
