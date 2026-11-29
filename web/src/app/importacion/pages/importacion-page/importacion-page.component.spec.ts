@@ -384,16 +384,33 @@ describe('ImportacionPageComponent', () => {
       expect(boton('Desmarcar todas')).toBeUndefined();
     });
 
-    it('al volver a leer el archivo, la elección vuelve a la de por defecto', async () => {
-      await abrirCon([NUEVA, CON_AVISO]);
+    it('al volver a leer el archivo, lo desmarcado sigue sin marcar y la de aviso vuelve a salir sin marcar', async () => {
+      const OTRA = crearFila({ clave: 'otra', empresa: 'Beta', puesto: 'Frontend' });
+      await abrirCon([NUEVA, OTRA, CON_AVISO]);
       await pulsar(casilla('Añadir: Desarrollador Angular en Acme')!);
       await pulsar(casilla('Añadir: Backend en Gamma')!);
 
       await pulsar(boton('Leer el archivo otra vez')!);
-      await responderVista(crearVista([NUEVA, CON_AVISO], { hashRegistro: 'b'.repeat(64) }));
+      await responderVista(crearVista([NUEVA, OTRA, CON_AVISO], { hashRegistro: 'b'.repeat(64) }));
+
+      expect(casilla('Añadir: Desarrollador Angular en Acme')?.checked).toBe(false);
+      expect(casilla('Añadir: Frontend en Beta')?.checked).toBe(true);
+      expect(casilla('Añadir: Backend en Gamma')?.checked).toBe(false);
+    });
+
+    it('tras un 409 al guardar, lo desmarcado sigue sin marcar en la vista nueva', async () => {
+      const OTRA = crearFila({ clave: 'otra', empresa: 'Beta', puesto: 'Frontend' });
+      await abrirCon([NUEVA, OTRA]);
+      await pulsar(casilla('Añadir: Frontend en Beta')!);
+
+      await pulsarAplicar();
+      http
+        .expectOne(URL_APLICAR)
+        .flush({ detail: 'El registro ha cambiado.' }, { status: 409, statusText: 'Conflict' });
+      await responderVista(crearVista([NUEVA, OTRA], { hashRegistro: 'b'.repeat(64) }));
 
       expect(casilla('Añadir: Desarrollador Angular en Acme')?.checked).toBe(true);
-      expect(casilla('Añadir: Backend en Gamma')?.checked).toBe(false);
+      expect(casilla('Añadir: Frontend en Beta')?.checked).toBe(false);
     });
 
     it('mientras guarda no se puede cambiar lo elegido', async () => {

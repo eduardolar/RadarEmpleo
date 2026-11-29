@@ -25,11 +25,17 @@ export function filasAplicables(filas: FilaVistaPrevia[]): FilaVistaPrevia[] {
   return filas.filter((f) => RESULTADOS_APLICABLES.includes(f.resultado));
 }
 
-/** Las que salen marcadas al leer: las aplicables sin aviso. Las que lo llevan, mejor mirarlas antes */
-export function clavesPorDefecto(filas: FilaVistaPrevia[]): ReadonlySet<string> {
+/**
+ * Las que salen marcadas al leer: las aplicables sin aviso (las que lo llevan, mejor mirarlas antes),
+ * menos las que ya se habían desmarcado en una lectura anterior (`desmarcadas`)
+ */
+export function clavesPorDefecto(
+  filas: FilaVistaPrevia[],
+  desmarcadas: ReadonlySet<string> = new Set(),
+): ReadonlySet<string> {
   return new Set(
     filasAplicables(filas)
-      .filter((f) => f.avisos.length === 0)
+      .filter((f) => f.avisos.length === 0 && !desmarcadas.has(f.clave))
       .map((f) => f.clave),
   );
 }

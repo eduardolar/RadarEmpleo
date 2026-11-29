@@ -36,7 +36,7 @@ function urlCombinada(ejecucionId: number): string {
  * libre) en signals y aplicarla. Al aplicar solo van el origen, la ejecución, el hash del registro leído y las
  * claves elegidas: el servidor vuelve a leer el registro y rehace el lote. Al aplicar bien o con un 409 (por ejemplo,
  * el registro ha cambiado), se vuelve a pedir la misma vista previa; si era la combinada y la extracción ya no
- * vale, la de la tabla.
+ * vale, la de la tabla. Lo que se desmarcó sigue sin marcar en la vista nueva si la fila sigue en ella.
  */
 @Injectable({ providedIn: 'root' })
 export class ImportacionService {
@@ -54,9 +54,18 @@ export class ImportacionService {
   private readonly _aplicando = signal(false);
   readonly aplicando = this._aplicando.asReadonly();
 
-  /** Las claves que se aplicarán. Cada vista previa nueva (otro hash, otra extracción) vuelve a las de por defecto */
+  /**
+   * Las aplicables que se han desmarcado a mano: al volver a leer (también tras un 409) siguen sin marcar
+   * mientras su clave siga en la vista. Las marcadas a mano no se recuerdan: una con aviso se vuelve a mirar
+   */
+  private desmarcadas: ReadonlySet<string> = new Set();
+
+  /**
+   * Las claves que se aplicarán. Cada vista previa nueva (otro hash, otra extracción) vuelve a las de por
+   * defecto, menos las `desmarcadas`
+   */
   private readonly _elegidas = linkedSignal<ReadonlySet<string>>(() =>
-    clavesPorDefecto(this._vistaPrevia()?.filas ?? []),
+    clavesPorDefecto(this._vistaPrevia()?.filas ?? [], this.desmarcadas),
   );
   readonly elegidas = this._elegidas.asReadonly();
 
@@ -115,17 +124,19 @@ export class ImportacionService {
     const aplicables = new Set(
       filasAplicables(this._vistaPrevia()?.filas ?? []).map((f) => f.clave),
     );
-    this._elegidas.update((actuales) => {
-      const elegidas = new Set(actuales);
-      for (const clave of claves.filter((c) => aplicables.has(c))) {
-        if (marcadas) {
-          elegidas.add(clave);
-        } else {
-          elegidas.delete(clave);
-        }
+    const elegidas = new Set(this._elegidas());
+    const desmarcadas = new Set(this.desmarcadas);
+    for (const clave of claves.filter((c) => aplicables.has(c))) {
+      if (marcadas) {
+        elegidas.add(clave);
+        desmarcadas.delete(clave);
+      } else {
+        elegidas.delete(clave);
+        desmarcadas.add(clave);
       }
-      return elegidas;
-    });
+    }
+    this._elegidas.set(elegidas);
+    this.desmarcadas = desmarcadas;
   }
 
   /** Añade las nuevas y las que cambian de estado elegidas. No hace nada si no hay ninguna o ya está guardando */
@@ -195,6 +206,9 @@ export class ImportacionService {
 
     this.peticionVista = this.http.post<VistaPreviaImportacion>(url, cuerpo).subscribe({
       next: (vista) => {
+        // Antes de dar la vista: `_elegidas` se calcula con ellas. Una fila que ya no viene se olvida
+        const aplicables = new Set(filasAplicables(vista.filas).map((f) => f.clave));
+        this.desmarcadas = new Set([...this.desmarcadas].filter((c) => aplicables.has(c)));
         this._vistaPrevia.set(vista);
         this._cargando.set(false);
       },
