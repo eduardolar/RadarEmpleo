@@ -1243,6 +1243,19 @@ Tras el cierre (PR #41 y `f7b-20-h1-menores`). Una línea pegada en el registro,
 - **El aviso** «Estado leído por Claude: compruébalo en tu archivo.» lo llevan las filas sin respaldo y todas las nuevas en Entrevista, Oferta, Descartada o Cerrada. Las nuevas siguen entrando con el botón general.
 - Elegir fila a fila qué se añade o actualiza va en su propio PR (`f7b-21-elegir-filas`): las filas con aviso salen sin marcar.
 
+### Auditoría de seguridad: los hallazgos bajos (H2 a H8)
+
+En `f8-0-seguridad-bajos`, antes de la F7c. Cada uno con su test.
+
+- **H2. Editar sin versión.** `PUT /api/candidaturas/{id}` sin `fechaUltimoCambioLeida` da 400 (antes guardaba sin comprobar y podía pisar un análisis de Claude). Cambia la decisión del PR 14b: el front la manda siempre y no hay caché de la app que mande la petición vieja. El servicio la sigue admitiendo sin ella; la exige el controlador.
+- **H3. `Origin` sin `Sec-Fetch-Site`.** En lo de Claude, sin `Sec-Fetch-Site` manda `Origin`: uno ajeno (o `null`) da 403; sin ninguna de las dos cabeceras (curl, scripts) sigue pasando.
+- **H4. Cuerpos grandes.** `BadHttpRequestException` sale con su código (413 con el detalle en español) y no como 500. Los POST que solo admiten `{}` (`PeticionVacia`) no leen más de 1 KB.
+- **H5. Coste negativo.** Un `total_cost_usd` negativo se descarta al leer la salida de Claude y al guardarlo en la ejecución: queda sin saberse y cuenta el presupuesto entero.
+- **H6. Job Object.** Se crea antes de `Start()` y, al meter el proceso, recoge también a los descendientes que ya existan. `Process` no sabe crear un proceso suspendido: la ventana que queda (un nieto cuyo padre nace y muere en ese instante) está descrita en `TrabajoWindows`; cerrarla del todo pide lanzar con `CreateProcess` a mano.
+- **H7. Texto oculto de la oferta.** `HtmlATexto` quita lo que la etiqueta dice que está oculto (`hidden`, `aria-hidden="true"`, `display:none` y `visibility:hidden` en `style`). No interpreta hojas de estilo ni clases: el texto sigue yendo al prompt como DATOS. Ojo: también se va lo plegado («ver más») que la página esconda así.
+- **H8. Imágenes remotas.** El Markdown de Curriculum ya no pinta imágenes (ni vídeo o audio): se quedan en un enlace con su texto, o en texto si no son http(s). Además, CSP `img-src 'self' data:` en el `index.html` y en todas las respuestas de la API (para cuando sirva la app desde `wwwroot`).
+- **OpenAPI y Scalar** solo se sirven en Development.
+
 ### Pendientes que siguen abiertos
 
 Lista única, sacada de los «Pendientes menores» de los PR 4 a 8, de lo que las revisiones de los PR 12 a 16b dejaron para después y de las notas de este plan. Ninguno bloquea. Lo resuelto por el camino está marcado en cada sección de «Pendientes menores».
