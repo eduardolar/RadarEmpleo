@@ -63,6 +63,10 @@ public sealed record ResultadoEscaneoDto(
     int LineasSinLeer,
     IReadOnlyList<string> Avisos);
 
+/// <summary>Un rastreo marcado como lanzado desde la app (<see cref="Rastreos.RastreosService.MarcarDeLaAppAsync"/>).</summary>
+/// <param name="Ofertas">Ofertas guardadas en ese rastreo (las que ya salían en otro se quedan en el suyo).</param>
+public sealed record RastreoDeLaAppDto(int RastreoId, int Ofertas);
+
 /// <summary>Resultado de pasar una oferta al tablero.</summary>
 /// <param name="YaExistia">Ya había una candidatura con ese enlace: se ha enlazado en vez de crear otra.</param>
 public sealed record ResultadoDeteccionDto(OfertaRastreoDto Oferta, int CandidaturaId, bool YaExistia);

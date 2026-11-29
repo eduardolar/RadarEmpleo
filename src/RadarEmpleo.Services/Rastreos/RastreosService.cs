@@ -117,6 +117,31 @@ public sealed class RastreosService
     }
 
     /// <summary>
+    /// Deja el rastreo de <paramref name="clave"/> («rastreos/rastreo_2026-11-09_2.md») como lanzado desde la app por
+    /// la ejecución <paramref name="ejecucionId"/>. Se llama después de <see cref="EscanearAsync"/>; los escaneos
+    /// siguientes no le cambian el origen. Devuelve null si ese rastreo no está guardado.
+    /// </summary>
+    public async Task<RastreoDeLaAppDto?> MarcarDeLaAppAsync(string clave, int ejecucionId)
+    {
+        await Cerrojo.WaitAsync();
+        try
+        {
+            await using var db = await _factory.CreateDbContextAsync();
+            var rastreo = await db.Rastreos.FirstOrDefaultAsync(r => r.Clave == clave);
+            if (rastreo is null) return null;
+
+            rastreo.Origen = OrigenRastreo.App;
+            rastreo.EjecucionAgenteId = ejecucionId;
+            await db.SaveChangesAsync();
+            return new RastreoDeLaAppDto(rastreo.Id, await db.OfertasRastreo.CountAsync(o => o.RastreoId == rastreo.Id));
+        }
+        finally
+        {
+            Cerrojo.Release();
+        }
+    }
+
+    /// <summary>
     /// «Pasar al tablero»: crea la candidatura en Detectada con los datos de la oferta (origen Rastreo, con
     /// su enlace, encaje, pega, el texto de la línea como análisis y la fecha del rastreo como fecha de
     /// detección) y la enlaza. Si ya hay una candidatura con ese enlace, la enlaza sin crear otra
