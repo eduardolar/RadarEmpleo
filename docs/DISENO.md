@@ -616,7 +616,7 @@ borde fino (`borde-fino`), fondo de tarjeta y sin sombra dura. De arriba abajo:
   | No ha salido              | «No ha salido. {el motivo que da la API, que dice qué hacer}»                       |
   | Cancelada sin empezar     | «Cancelada antes de empezar. No ha usado nada de tu tope.»                          |
   | Cancelada a medias        | «Cancelada antes de terminar · uso estimado: …»                                     |
-  | La API ya no la encuentra | «Ya no se encuentra esta tarea de Claude. Si hace falta, vuelve a lanzarla.»        |
+  | La API ya no la encuentra | «Ya no se encuentra esta tarea de Claude: no se puede saber cómo acabó. Si la necesitas, tendrás que pedirla de nuevo.» |
 
   Quien tiene ocupado a Claude se dice con un nombre humano: «la tarea de los lunes», «tu sesión de
   /empleo en Claude Code», «otra ventana de RadarEmpleo» u «otro programa».

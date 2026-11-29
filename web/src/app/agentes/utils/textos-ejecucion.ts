@@ -23,8 +23,9 @@ export const ETIQUETA_ESTADO: Record<EstadoEjecucion, string> = {
 
 /** La API ya no la encuentra (404 en el seguimiento): sin esto se quedaría «En curso» para siempre */
 export const ETIQUETA_PERDIDA = 'No se encuentra';
+// Sin «vuelve a lanzarla»: la tarjeta ya no tiene botón y la tarea no existe
 export const TEXTO_PERDIDA =
-  'Ya no se encuentra esta tarea de Claude. Si hace falta, vuelve a lanzarla.';
+  'Ya no se encuentra esta tarea de Claude: no se puede saber cómo acabó. Si la necesitas, tendrás que pedirla de nuevo.';
 /** En la lista de /agentes, donde no se lanza nada */
 export const TEXTO_PERDIDA_CORTO = 'Ya no se encuentra esta tarea.';
 
