@@ -6,6 +6,7 @@ import {
   erroresResueltos,
   filtrarTareas,
   horaDeAlta,
+  lecturaParaImportacion,
   recuentoDeHoy,
 } from './tareas-por-dia';
 import { ultimasDeCadaTarea } from './ultimas-ejecuciones';
@@ -51,6 +52,35 @@ describe('tareas por día', () => {
     expect([
       ...erroresRelanzados(lista, ultimasDeCadaTarea(lista), erroresResueltos(lista)),
     ]).toEqual([5]);
+  });
+
+  describe('lecturaParaImportacion', () => {
+    const lectura = (id: number, estado: EjecucionAgente['estado']) =>
+      crearEjecucion({ id, estado, tarea: 'ExtraerRegistro', candidaturaId: null });
+
+    it('la última lectura del registro que ha terminado, si salió bien', () => {
+      expect(lecturaParaImportacion([lectura(3, 'Ok'), lectura(2, 'Ok')])).toBe(3);
+      // Un análisis posterior no es una lectura del registro
+      expect(
+        lecturaParaImportacion([crearEjecucion({ id: 4, estado: 'Ok' }), lectura(3, 'Ok')]),
+      ).toBe(3);
+      expect(lecturaParaImportacion([crearEjecucion({ id: 4, estado: 'Ok' })])).toBeNull();
+    });
+
+    it('mientras hay otra en cola o en curso, sigue siendo la anterior', () => {
+      expect(lecturaParaImportacion([lectura(3, 'EnCola'), lectura(2, 'Ok')])).toBe(2);
+      expect(
+        lecturaParaImportacion([lectura(4, 'EnCola'), lectura(3, 'EnCurso'), lectura(2, 'Ok')]),
+      ).toBe(2);
+    });
+
+    it('si la última terminada no salió bien, ninguna: Importación ya no enseña la anterior', () => {
+      expect(lecturaParaImportacion([lectura(3, 'Error'), lectura(2, 'Ok')])).toBeNull();
+      expect(lecturaParaImportacion([lectura(3, 'Cancelada'), lectura(2, 'Ok')])).toBeNull();
+      expect(
+        lecturaParaImportacion([lectura(4, 'EnCurso'), lectura(3, 'Error'), lectura(2, 'Ok')]),
+      ).toBeNull();
+    });
   });
 
   describe('filtrarTareas', () => {

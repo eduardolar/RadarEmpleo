@@ -27,6 +27,7 @@ import {
   FiltroTareas,
   filtrarTareas,
   horaDeAlta,
+  lecturaParaImportacion,
   recuentoDeHoy,
 } from '../../utils/tareas-por-dia';
 import {
@@ -112,6 +113,11 @@ export default class AgentesPageComponent {
   protected readonly resueltos = computed(() => erroresResueltos(this.historial() ?? []));
   protected readonly relanzados = computed(() =>
     erroresRelanzados(this.historial() ?? [], this.ultimas(), this.resueltos()),
+  );
+
+  /** La lectura del registro que lleva «Ver en Importación» */
+  protected readonly lecturaVisible = computed(() =>
+    lecturaParaImportacion(this.historial() ?? []),
   );
 
   protected readonly filtros = FILTROS_TAREAS;

@@ -60,6 +60,20 @@ function enMarcha(e: Pick<EjecucionAgente, 'estado'>): boolean {
 }
 
 /**
+ * El id de la lectura del registro que lleva «Ver en Importación»: la última que ha terminado, si salió
+ * bien (null si no). Las que siguen en cola o en curso no cuentan: mientras llega la nueva, el enlace no
+ * se va de la anterior
+ */
+export function lecturaParaImportacion(
+  lista: readonly Pick<EjecucionAgente, 'id' | 'tarea' | 'estado'>[],
+): number | null {
+  const ultima = lista
+    .filter((e) => e.tarea === 'ExtraerRegistro' && !enMarcha(e))
+    .reduce<(typeof lista)[number] | null>((a, e) => (a === null || e.id > a.id ? e : a), null);
+  return ultima?.estado === 'Ok' ? ultima.id : null;
+}
+
+/**
  * Lo que deja el filtro, en el mismo orden. «Sin resolver» son los errores que no salieron bien después
  * (`resueltos`, de `erroresResueltos`) y lo que está en marcha de esas mismas tareas: si no, al reintentar
  * con el filtro puesto la tarea nueva (en cola) no se vería. Si ese reintento se canceló y es lo último de

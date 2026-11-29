@@ -534,6 +534,26 @@ describe('AgentesPageComponent', () => {
       expect(enlaces.slice(1)).toEqual([null, null]);
     });
 
+    it('«Ver en Importación» sigue en la última lectura que terminó bien mientras hay otra en cola o en curso', () => {
+      const lectura = { tarea: 'ExtraerRegistro' as const, candidaturaId: null, candidatura: null };
+      abrir();
+      responder([
+        crearEjecucion({ id: 3, estado: 'EnCola', ...lectura }),
+        crearEjecucion({ id: 2, estado: 'Ok', ...lectura }),
+        crearEjecucion({ id: 1, estado: 'Ok', ...lectura }),
+      ]);
+
+      const enlaces = filas().map((f) => f.querySelector('a[href="/importacion"]'));
+      expect(enlaces[1]!.textContent!.trim()).toBe('Ver en Importación');
+      expect([enlaces[0], enlaces[2]]).toEqual([null, null]);
+      fixture.destroy();
+      // La que está en cola quedó en seguimiento
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      http
+        .expectOne(`${URL_EJECUCIONES}/3`)
+        .flush(crearEjecucion({ id: 3, estado: 'Ok', ...lectura }));
+    });
+
     it('si la última lectura del registro no ha salido, no lleva «Ver en Importación»', () => {
       abrir();
       responder([

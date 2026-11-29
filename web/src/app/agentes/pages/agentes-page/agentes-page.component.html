@@ -255,10 +255,9 @@
                           Ver la candidatura
                         }
                       </a>
-                    } @else if (
-                      e.tarea === 'ExtraerRegistro' && e.estado === 'Ok' && ultimas().has(e.id)
-                    ) {
-                      <!-- Solo en la última lectura: Importación enseña esa, no las anteriores -->
+                    } @else if (e.id === lecturaVisible()) {
+                      <!-- Solo en la última lectura terminada: Importación enseña esa, no las
+                           anteriores. Otra en cola o en curso no se lo quita -->
                       <a
                         routerLink="/importacion"
                         class="agentes__ver-importacion -mx-1 mt-1 -mb-2 inline-flex min-h-12 max-w-full items-start rounded-lg px-1 pt-0.5 text-sm font-medium text-primary underline decoration-2 underline-offset-4 hover:decoration-[3px] focus-visible:ring-3 focus-visible:ring-primary focus-visible:outline-none"

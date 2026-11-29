@@ -699,8 +699,9 @@ no.». Sin relleno lima.
   - **Errores que ya se volvieron a lanzar**: un error sin resolver que no es el último de su
     tarea y candidatura (por eso no lleva «Reintentar») dice debajo, sin atenuar, «Ya se volvió a
     lanzar: mira la más reciente.».
-  - **«Ver en Importación»**: en la última lectura del registro, si terminó bien (Importación
-    enseña esa, no las anteriores).
+  - **«Ver en Importación»**: en la última lectura del registro que ha terminado, si terminó bien
+    (Importación enseña esa, no las anteriores). Mientras hay otra en cola o en curso, el enlace
+    sigue en ella.
 - **Estado vacío**: una terminal en un bloque de tinta con el cursor en lima, «Todavía no has
   lanzado ninguna tarea de Claude.», «Se lanzan desde la ficha de una candidatura o desde
   Importación.» en monoespaciada, e «Ir al Tablero» e «Ir a Importación», con borde. Sin marco: va
