@@ -9,13 +9,29 @@ namespace RadarEmpleo.Services.Ofertas;
 /// con un salto por cada bloque (párrafo, título, fila, elemento de lista…), las entidades decodificadas, sin caracteres
 /// invisibles ni de control y los espacios normalizados. Puro y de una sola pasada, sin expresiones regulares: una página
 /// de 2 MB hecha a mala idea no puede dejarlo pensando. Las comillas de los atributos se respetan (un
-/// <c>&lt;a title='&lt;script&gt;'&gt;</c> no abre nada). No interpreta CSS: un elemento oculto sigue pasando, pero el
-/// texto va al prompt como DATOS.
+/// <c>&lt;a title='&lt;script&gt;'&gt;</c> no abre nada).
+/// <para>
+/// Lo que la propia etiqueta dice que está oculto se quita con su contenido: el atributo <c>hidden</c>,
+/// <c>aria-hidden="true"</c> y un <c>style</c> con <c>display:none</c> o <c>visibility:hidden</c>. Es lo barato, no un
+/// navegador: no interpreta las hojas de estilo ni las clases, así que un texto oculto de otra forma (una clase, letra
+/// de tamaño 0, fuera de la pantalla) sigue pasando; por eso el texto va al prompt como DATOS. Si la etiqueta oculta no
+/// tiene su cierre, no se quita nada (mejor que pase que comerse la oferta), y <c>html</c> y <c>body</c> no se quitan nunca.
+/// </para>
 /// </summary>
 public static class HtmlATexto
 {
     // Lo que no es texto: se quita con su contenido. Sin cierre, hasta el final (un script sin cerrar no cuela su código).
     private static readonly HashSet<string> SinContenido = ["script", "style", "noscript", "template", "svg", "iframe", "object"];
+
+    // Sin contenido que quitar: no tienen cierre.
+    private static readonly HashSet<string> Vacios =
+        ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"];
+
+    /// <summary>
+    /// Etiquetas ocultas sin cierre que se aguantan: cada una recorre lo que queda de página para nada, y con miles
+    /// sería cuadrático. Pasado el tope ya no se mira si algo está oculto.
+    /// </summary>
+    public const int MaximoOcultosSinCierre = 20;
 
     private static readonly HashSet<string> Bloques =
     [
@@ -29,6 +45,7 @@ public static class HtmlATexto
         var salida = new StringBuilder(html.Length);
         var cierres = new Dictionary<string, int>();
         var titulo = "";
+        var ocultosSinCierre = 0;
         var i = 0;
         while (i < html.Length)
         {
@@ -53,7 +70,7 @@ public static class HtmlATexto
                 i = menor + 1;
                 continue;
             }
-            var (nombre, cierre, fin) = etiqueta;
+            var (nombre, cierre, fin, atributos) = etiqueta;
             i = fin;
             if (!cierre && (SinContenido.Contains(nombre) || nombre == "title"))
             {
@@ -65,6 +82,18 @@ public static class HtmlATexto
                 i = finCierre < 0 ? html.Length : finCierre + 1;
                 salida.Append(' ');
                 continue;
+            }
+            if (!cierre && ocultosSinCierre < MaximoOcultosSinCierre && nombre is not ("!" or "html" or "body") && !Vacios.Contains(nombre)
+                && EstaOculta(html, atributos, fin))
+            {
+                var finOculto = FinDelOculto(html, nombre, fin, cierres);
+                if (finOculto >= 0)
+                {
+                    i = finOculto;
+                    salida.Append(Bloques.Contains(nombre) ? '\n' : ' ');
+                    continue;
+                }
+                ocultosSinCierre++;
             }
             salida.Append(!cierre && nombre == "li" ? "\n- " : Bloques.Contains(nombre) ? "\n" : cierre && nombre is "td" or "th" ? " · " : " ");
         }
@@ -116,7 +145,7 @@ public static class HtmlATexto
     /// acaba (tras el «&gt;», o al final si no lo tiene). Las comillas tras un «=» van hasta su pareja (sin pareja, hasta el
     /// siguiente «&gt;»). Null si no es etiqueta.
     /// </summary>
-    private static (string Nombre, bool Cierre, int Fin)? LeerEtiqueta(string html, int inicio)
+    private static (string Nombre, bool Cierre, int Fin, int Atributos)? LeerEtiqueta(string html, int inicio)
     {
         var j = inicio + 1;
         var cierre = j < html.Length && html[j] == '/';
@@ -140,7 +169,7 @@ public static class HtmlATexto
         for (var k = j; k < html.Length; k++)
         {
             var c = html[k];
-            if (c == '>') return (nombre, cierre, k + 1);
+            if (c == '>') return (nombre, cierre, k + 1, j);
             if (c is '"' or '\'' && anterior == '=')
             {
                 var pareja = html.IndexOf(c, k + 1);
@@ -148,7 +177,7 @@ public static class HtmlATexto
                 {
                     // Una comilla sin cerrar no se come el resto de la página: la etiqueta acaba en el siguiente «>».
                     var mayor = html.IndexOf('>', k + 1);
-                    return (nombre, cierre, mayor < 0 ? html.Length : mayor + 1);
+                    return (nombre, cierre, mayor < 0 ? html.Length : mayor + 1, j);
                 }
                 k = pareja;
                 anterior = c;
@@ -156,7 +185,108 @@ public static class HtmlATexto
             }
             if (!char.IsWhiteSpace(c)) anterior = c;
         }
-        return (nombre, cierre, html.Length);
+        return (nombre, cierre, html.Length, j);
+    }
+
+    /// <summary>
+    /// ¿Los atributos de la etiqueta (de <paramref name="desde"/> a <paramref name="fin"/>) dicen que está oculta?
+    /// <c>hidden</c> con cualquier valor, <c>aria-hidden="true"</c> o un <c>style</c> con <c>display:none</c> o
+    /// <c>visibility:hidden</c> (sin mirar espacios ni mayúsculas). Un «display:none» en otro atributo no cuenta.
+    /// </summary>
+    private static bool EstaOculta(string html, int desde, int fin)
+    {
+        var k = desde;
+        while (k < fin)
+        {
+            while (k < fin && (char.IsWhiteSpace(html[k]) || html[k] is '/' or '>')) k++;
+            var inicioNombre = k;
+            while (k < fin && !char.IsWhiteSpace(html[k]) && html[k] is not ('=' or '>' or '/')) k++;
+            if (k == inicioNombre)
+            {
+                // Un «=» suelto: se salta para no quedarse parado.
+                k++;
+                continue;
+            }
+            var nombre = html.AsSpan(inicioNombre, k - inicioNombre);
+            while (k < fin && char.IsWhiteSpace(html[k])) k++;
+            var valor = ReadOnlySpan<char>.Empty;
+            if (k < fin && html[k] == '=')
+            {
+                k++;
+                while (k < fin && char.IsWhiteSpace(html[k])) k++;
+                var inicioValor = k;
+                if (k < fin && html[k] is '"' or '\'')
+                {
+                    var pareja = html.IndexOf(html[k], k + 1, fin - k - 1);
+                    inicioValor = k + 1;
+                    k = pareja < 0 ? fin : pareja;
+                    valor = html.AsSpan(inicioValor, k - inicioValor);
+                    k++;
+                }
+                else
+                {
+                    while (k < fin && !char.IsWhiteSpace(html[k]) && html[k] != '>') k++;
+                    valor = html.AsSpan(inicioValor, k - inicioValor);
+                }
+            }
+
+            if (nombre.Equals("hidden", StringComparison.OrdinalIgnoreCase)) return true;
+            if (nombre.Equals("aria-hidden", StringComparison.OrdinalIgnoreCase) && valor.Trim().Equals("true", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (nombre.Equals("style", StringComparison.OrdinalIgnoreCase) && EstiloOculto(valor)) return true;
+        }
+        return false;
+    }
+
+    private static bool EstiloOculto(ReadOnlySpan<char> estilo)
+    {
+        var junto = new StringBuilder(estilo.Length);
+        foreach (var c in estilo)
+        {
+            if (!char.IsWhiteSpace(c)) junto.Append(char.ToLowerInvariant(c));
+        }
+        var texto = WebUtility.HtmlDecode(junto.ToString());
+        return texto.Contains("display:none", StringComparison.Ordinal) || texto.Contains("visibility:hidden", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Dónde acaba el elemento oculto <paramref name="nombre"/> abierto antes de <paramref name="desde"/>: tras su
+    /// cierre, contando los del mismo nombre que se abran dentro. Lo que no es texto (un script con un «&lt;/div&gt;»
+    /// escrito dentro) se salta entero. -1 si no tiene cierre.
+    /// </summary>
+    private static int FinDelOculto(string html, string nombre, int desde, Dictionary<string, int> cierres)
+    {
+        var hondo = 1;
+        var i = desde;
+        while (true)
+        {
+            var menor = html.IndexOf('<', i);
+            if (menor < 0) return -1;
+            if (string.CompareOrdinal(html, menor, "<!--", 0, 4) == 0)
+            {
+                var finComentario = html.IndexOf("-->", menor + 4, StringComparison.Ordinal);
+                if (finComentario < 0) return -1;
+                i = finComentario + 3;
+                continue;
+            }
+            if (LeerEtiqueta(html, menor) is not { } etiqueta)
+            {
+                i = menor + 1;
+                continue;
+            }
+            i = etiqueta.Fin;
+            if (!etiqueta.Cierre && SinContenido.Contains(etiqueta.Nombre))
+            {
+                var inicioCierre = BuscarCierre(html, etiqueta.Nombre, i, cierres);
+                var finCierre = inicioCierre < 0 ? -1 : html.IndexOf('>', inicioCierre);
+                if (finCierre < 0) return -1;
+                i = finCierre + 1;
+                continue;
+            }
+            if (etiqueta.Nombre != nombre) continue;
+            if (!etiqueta.Cierre) hondo++;
+            else if (--hondo == 0) return i;
+        }
     }
 
     /// <summary>
