@@ -167,7 +167,7 @@ describe('tareas por día', () => {
         ['2026-10-24', '24 oct 2026', [1]],
       ]);
       const lista = fechas.map((fechaAlta) => crearEjecucion({ fechaAlta }));
-      expect(recuentoDeHoy(lista, '2026-10-25')).toBe('Hoy: 4 tareas');
+      expect(recuentoDeHoy(lista, '2026-10-25', new Set(), 50)).toBe('Hoy: 4 tareas');
     });
 
     it('el día que se adelanta el reloj (23 horas) sigue siendo un solo grupo', () => {
