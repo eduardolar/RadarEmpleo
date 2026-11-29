@@ -9,7 +9,7 @@
     },
     "ofertas": {
       "type": "array",
-      "maxItems": 50,
+      "maxItems": 15,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -27,7 +27,7 @@
           },
           "enlace": {
             "type": "string",
-            "pattern": "^https://",
+            "pattern": "^https://.+",
             "maxLength": 2000
           },
           "encaje": {
@@ -46,6 +46,7 @@
       "maxItems": 20,
       "items": {
         "type": "string",
+        "minLength": 1,
         "maxLength": 100
       }
     }

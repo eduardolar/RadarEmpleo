@@ -114,5 +114,5 @@ public sealed record OfertaRastreada(
 /// </summary>
 public sealed record ResultadoRastreo(
     [property: Required(AllowEmptyStrings = true), MaxLength(300)] string Resumen,
-    [property: Required, MaxLength(50)] IReadOnlyList<OfertaRastreada> Ofertas,
+    [property: Required, MaxLength(Agentes.PromptRastreo.MaximoOfertas)] IReadOnlyList<OfertaRastreada> Ofertas,
     [property: Required, MaxLength(20)] IReadOnlyList<string> PortalesSinRevisar);

@@ -33,7 +33,13 @@ public static class PromptRastreo
     /// <summary>Largo máximo de la lista de ofertas ya vistas en el prompt, con sus saltos de línea.</summary>
     public const int LargoVistas = 15_000;
 
-    /// <summary>Lo que dice la plantilla (<c>prompts/rastreo.md</c>): como mucho, estas búsquedas, páginas abiertas y ofertas.</summary>
+    /// <summary>Largo máximo del enlace de una oferta ya vista: uno más largo no entra (<see cref="PlantillaPrompt.SinEnlace"/>).</summary>
+    public const int LargoEnlace = 2000;
+
+    /// <summary>
+    /// Lo que dice la plantilla (<c>prompts/rastreo.md</c>): como mucho, estas búsquedas, páginas abiertas y ofertas. El de
+    /// ofertas es también el tope del esquema y de <see cref="Contratos.ResultadoRastreo"/>.
+    /// </summary>
     public const int MaximoBusquedas = 10;
     public const int MaximoPaginas = 30;
     public const int MaximoOfertas = 15;
@@ -83,7 +89,7 @@ public static class PromptRastreo
         var cuantas = 0;
         foreach (var oferta in ofertas)
         {
-            var linea = string.Join(Separador, Campo(oferta.Empresa, 200), Campo(oferta.Puesto, 300), PlantillaPrompt.EnlaceSeguro(oferta.Enlace));
+            var linea = string.Join(Separador, Campo(oferta.Empresa, 200), Campo(oferta.Puesto, 300), EnlaceEnUnaLinea(oferta.Enlace));
             var conSalto = cuantas == 0 ? linea.Length : linea.Length + 1;
             if (texto.Length + conSalto > LargoVistas) break;
             if (cuantas > 0) texto.Append('\n');
@@ -91,6 +97,19 @@ public static class PromptRastreo
             cuantas++;
         }
         return (texto.ToString(), cuantas);
+    }
+
+    /// <summary>
+    /// El enlace de una ya vista, o <see cref="PlantillaPrompt.SinEnlace"/> si no es una dirección web, si lleva dentro
+    /// espacios en blanco o saltos de cualquier tipo (<c>Uri</c> los acepta, y detrás podría ir texto que parezca una orden
+    /// u otra línea) o si pasa de <see cref="LargoEnlace"/>: no se recorta, porque media dirección es otra dirección.
+    /// </summary>
+    private static string EnlaceEnUnaLinea(string? enlace)
+    {
+        var limpio = enlace?.Trim() ?? "";
+        if (limpio.Length > LargoEnlace || limpio.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))) return PlantillaPrompt.SinEnlace;
+        var seguro = PlantillaPrompt.EnlaceSeguro(limpio);
+        return seguro.Length > LargoEnlace ? PlantillaPrompt.SinEnlace : Campo(seguro, LargoEnlace);
     }
 
     private static string Campo(string? valor, int largo)
