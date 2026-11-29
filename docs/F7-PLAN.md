@@ -1327,8 +1327,8 @@ Encontrados por el revisor .NET y el auditor de seguridad en el PR 7. No bloquea
 - Se guarda `motivoDescarte` aunque el estado no sea Descartada. **Resuelto en el PR 9b:** `CombinadorLotes.AFilaLote` lo quita si no es Descartada, así que al aplicar con RegistroConClaude no llega.
 - TOCTOU entre el hash «antes» y el texto leído para el prompt: usar `LeerRegistroConFechaAsync` y su `Hash`. **Resuelto en el PR 9a:** `ContextoTarea.HashRegistroAntes` y la comparación en `ManejadorExtraerRegistro.ConstruirAsync`.
 - La `cita` sale del texto limpiado (NFKC, `‹‹‹`): el PR 8 tiene que compararla con la misma limpieza. **Resuelto en el PR 8 y sin efecto desde el PR 17b:** ya no hay `cita`; Claude da el número de línea.
-- Una tabla con columnas parecidas dentro de un rastreo tapa la buena, en los dos analizadores.
-- Casos raros de las secciones de rastreo: «#» dentro de un bloque de código, «##Otra» sin espacio y U+2028.
+- ~~Una tabla con columnas parecidas dentro de un rastreo tapa la buena, en los dos analizadores.~~ Hecho en `f7c-6-analizador-y-analisis`: la tabla de candidaturas es la primera que no está en una sección «## Rastreo …» (`AnalizadorRegistro.Analizar` y `TextoLibre`); solo si no hay ninguna fuera vale la de dentro.
+- ~~Casos raros de las secciones de rastreo: «#» dentro de un bloque de código, «##Otra» sin espacio y U+2028.~~ Hecho en `f7c-6-analizador-y-analisis`: un bloque de código cerrado ni abre ni cierra secciones (una valla sin cerrar no cuenta), «##Otra» cierra igual que «##Rastreo» abre («#Otra» no: es una etiqueta), y U+2028 y U+2029 son saltos de línea en los dos analizadores, con la misma numeración.
 - El enlace queda sin normalizar hasta que pasa por `ReglasImportacion`. **Sin efecto desde el PR 17b:** el enlace ya no lo escribe Claude; lo saca la app de la línea del registro (el primer `https`).
 - La salida teórica (1000 filas con todos los campos al máximo) ronda los 10 MB, frente a `MaximoSalida` de 4 MB. **Mitigado en los PR 16b y 17b:** va por partes y con la salida corta (sin cita, nota ni enlace); no se ha vuelto a calcular el máximo teórico.
 - `LeerBytesAsync` carga el registro entero en memoria, sin tope.
@@ -1525,7 +1525,7 @@ Lista única, sacada de los «Pendientes menores» de los PR 4 a 8, de lo que la
 - ~~Antes de tocar el script, las dos notas del auditor del apartado 4.6: el bucle que gira sin pausa si no se puede borrar el bloqueo, y la comparación de `caducaUtc`, que sale desplazada una o dos horas.~~ Resueltas en `f7c-2-bloqueo-lunes` (apartado 4.6, con el bloque definitivo y sus pruebas).
 - ~~Decidir el alcance web del rastreo y cómo hace «/empleo modo rastreo» sin Skill ni la configuración de usuario.~~ Decidido el 29/11 (tabla 4.4, «Rastreo: decisiones de Eduardo del 29/11/2026»).
 - ~~La comprobación S5 con `claude` real: que las denegaciones de lectura aguantan los nombres 8.3, Grep y Glob, y las mayúsculas en las rutas (apartado 10).~~ Ya no hace falta: desde el 29/11 el Rastreo no lee archivos. En su lugar, en la prueba R1, las cuatro comprobaciones de «Rastreo: decisiones de Eduardo del 29/11/2026» (tabla 4.4).
-- Del analizador (PR 7): una tabla con columnas parecidas dentro de un rastreo tapa la buena, en los dos analizadores; y los casos raros de las secciones de rastreo («#» dentro de un bloque de código, «##Otra» sin espacio y U+2028).
+- ~~Del analizador (PR 7): una tabla con columnas parecidas dentro de un rastreo tapa la buena, en los dos analizadores; y los casos raros de las secciones de rastreo («#» dentro de un bloque de código, «##Otra» sin espacio y U+2028).~~ Hecho en `f7c-6-analizador-y-analisis` («Pendientes menores de la F7b (PR 7)»).
 - Idea aprobada para la F7c o después: el rastreo en las webs de empleo de las empresas, sin IA (`PLAN-AMPLIACION.md`, 7b).
 
 **F8 en adelante**
