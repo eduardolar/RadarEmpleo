@@ -219,6 +219,11 @@ export default class AgentesPageComponent {
       }
       const tarjetas = this.tarjetas();
       const chips = this.chips();
+      // Con un 403 la lista se va y no hay error de lista: sin esto seguiría pendiente al volver
+      if (!this.disponibles()) {
+        untracked(() => this.focoEnTarea.set(null));
+        return;
+      }
       if (this.errorHistorial() === null && this.historial() === pendiente.lista) {
         return;
       }

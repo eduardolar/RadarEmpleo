@@ -495,6 +495,28 @@ describe('AgentesPageComponent', () => {
         terminarSeguimiento(2);
       });
 
+      it('si la lista da 403, tampoco se queda pendiente para cuando Claude vuelva a estar disponible', async () => {
+        await reintentar();
+        http.expectOne(URL_ESTADO).flush(crearEstadoAgentes());
+        http
+          .expectOne((r) => r.url === URL_EJECUCIONES)
+          .flush(null, { status: 403, statusText: 'Forbidden' });
+        fixture.detectChanges();
+        elemento().querySelector<HTMLButtonElement>('.agentes__motivo ~ button')!.click();
+        http.expectOne(URL_ESTADO).flush(crearEstadoAgentes());
+        fixture.detectChanges();
+        // El foco fue al título de «Uso de hoy»; si después se suelta, la lista no lo recoge
+        (document.activeElement as HTMLElement).blur();
+        http
+          .expectOne((r) => r.url === URL_EJECUCIONES)
+          .flush([crearEjecucion({ id: 2 }), crearEjecucion({ id: 1, estado: 'Error' })]);
+        fixture.detectChanges();
+
+        expect(filas()).toHaveLength(2);
+        expect(document.activeElement).toBe(document.body);
+        terminarSeguimiento(2);
+      });
+
       it('al cancelar una en cola, se queda en su tarjeta (ya cancelada), no en <body>', async () => {
         abrir();
         responder([crearEjecucion({ id: 5 })]);
