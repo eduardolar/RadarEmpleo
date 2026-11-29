@@ -16,6 +16,15 @@ describe('markdownAHtml', () => {
     expect(html).toContain('<ul>');
   });
 
+  it('sin saltosDeLinea, las líneas seguidas son un párrafo; con él, cada salto se ve', () => {
+    const texto = 'Encaje: medio\nPega: sin salario\n\nOtro párrafo';
+
+    expect(markdownAHtml(texto)).not.toContain('<br>');
+    expect(markdownAHtml(texto, { saltosDeLinea: true })).toBe(
+      '<p>Encaje: medio<br>Pega: sin salario</p>\n<p>Otro párrafo</p>\n',
+    );
+  });
+
   it('los enlaces se abren en otra pestaña', () => {
     const html = markdownAHtml('[Ver la oferta](https://ejemplo.com/o/1 "La oferta")');
 

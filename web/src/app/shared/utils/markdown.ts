@@ -20,12 +20,18 @@ const procesador = new Marked({
  * Markdown de Curriculum (informes de rastreo, perfil) a HTML. Las URL sueltas también salen como
  * enlaces. El resultado se pinta con [innerHTML], que pasa por el saneado de Angular: lo que no sea
  * seguro (scripts, `javascript:`...) no llega a la página. Las imágenes no se pintan: ver sinImagenes.
+ *
+ * `saltosDeLinea` es para lo que se escribe en un cuadro de texto de la app (el análisis, una nota):
+ * ahí cada Intro es un salto que se ve, y sin esto Markdown juntaría las líneas en un párrafo.
  */
-export function markdownAHtml(markdown: string | null | undefined): string {
+export function markdownAHtml(
+  markdown: string | null | undefined,
+  { saltosDeLinea = false }: { saltosDeLinea?: boolean } = {},
+): string {
   if (!markdown?.trim()) {
     return '';
   }
-  return sinImagenes(procesador.parse(markdown, { async: false }));
+  return sinImagenes(procesador.parse(markdown, { async: false, breaks: saltosDeLinea }));
 }
 
 /**
