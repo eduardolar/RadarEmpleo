@@ -43,6 +43,43 @@ public class BloqueoEjecucionTests
         Assert.Equal(new DateTime(2026, 11, 16, 7, 45, 0, DateTimeKind.Utc), b.CaducaUtc.AddTicks(-1234567));
     }
 
+    /// <summary>
+    /// La línea tal cual la dejó <c>_rastreo_semanal.ps1</c> con Windows PowerShell 5.1 (prueba de la F7c, 29/11/2026):
+    /// <c>@{…} | ConvertTo-Json -Compress</c> ordena las claves a su manera, y las fechas van con «o» (7 decimales y «Z»).
+    /// </summary>
+    private const string LineaDePowerShell =
+        """{"inicioUtc":"2026-11-29T17:20:22.7072657Z","version":1,"caducaUtc":"2026-11-29T18:05:22.7112744Z","pid":25364,"tarea":"Rastreo","quien":"TareaLunes","usaChrome":true}""";
+
+    [Fact]
+    public void Leer_LaLineaExactaDeLaTareaDeLosLunes_LaEntiendeEntera()
+    {
+        var inicio = new DateTime(2026, 11, 29, 17, 20, 22, DateTimeKind.Utc).AddTicks(7072657);
+        var caduca = new DateTime(2026, 11, 29, 18, 5, 22, DateTimeKind.Utc).AddTicks(7112744);
+
+        var b = BloqueoEjecucion.Leer(LineaDePowerShell);
+
+        Assert.Equal(new BloqueoLeido(1, BloqueoEjecucion.QuienTareaLunes, "Rastreo", null, 25364, inicio, caduca, true), b);
+        // Las fechas son UTC de verdad: ni se quedan sin tipo ni se pasan a la hora de Madrid (una hora más).
+        Assert.Equal(DateTimeKind.Utc, b!.InicioUtc!.Value.Kind);
+        Assert.Equal(DateTimeKind.Utc, b.CaducaUtc.Kind);
+        Assert.Equal("la tarea de los lunes", BloqueoEjecucion.NombreVisible(b.Quien));
+    }
+
+    [Fact]
+    public void EstaCaducado_ConLaLineaDeLaTareaDeLosLunes_SusCuarentaYCincoMinutosYSuProceso()
+    {
+        var b = BloqueoEjecucion.Leer(LineaDePowerShell)!;
+        var modificado = b.InicioUtc!.Value;
+        // PowerShell arrancó antes de escribir el bloqueo.
+        DateTime? Vivo(int pid) => pid == 25364 ? modificado.AddSeconds(-1) : null;
+
+        // Un minuto antes de caducar sigue ocupado; un minuto después, no.
+        Assert.False(BloqueoEjecucion.EstaCaducado(b, modificado, b.CaducaUtc.AddMinutes(-1), Vivo));
+        Assert.True(BloqueoEjecucion.EstaCaducado(b, modificado, b.CaducaUtc.AddMinutes(1), Vivo));
+        // Si han matado la tarea, se da por libre al momento.
+        Assert.True(BloqueoEjecucion.EstaCaducado(b, modificado, modificado.AddMinutes(1), _ => null));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("no es json")]
