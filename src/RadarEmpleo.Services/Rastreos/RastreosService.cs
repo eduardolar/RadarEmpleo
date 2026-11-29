@@ -147,6 +147,33 @@ public sealed class RastreosService
     }
 
     /// <summary>
+    /// Deja de lado («No me interesa») las ofertas pendientes del rastreo <paramref name="rastreoId"/> cuyo enlace está en
+    /// <paramref name="enlaces"/> (se comparan con <see cref="Enlaces.ParaComparar"/>): las que un rastreo de la app trae
+    /// con un enlace que no se da por bueno (<see cref="ReglasInformeRastreo.OfertasParaRevisar"/>). No se borran: siguen
+    /// en el informe y se pueden pasar al tablero. Las que ya están en el tablero no se tocan. Devuelve cuántas ha apartado.
+    /// </summary>
+    public async Task<int> DejarDeLadoAsync(int rastreoId, IReadOnlyCollection<string> enlaces)
+    {
+        var claves = enlaces.Select(Enlaces.ParaComparar).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        if (claves.Count == 0) return 0;
+        await Cerrojo.WaitAsync();
+        try
+        {
+            await using var db = await _factory.CreateDbContextAsync();
+            var pendientes = await db.OfertasRastreo
+                .Where(o => o.RastreoId == rastreoId && o.Estado == EstadoOfertaRastreo.Pendiente).ToListAsync();
+            var apartadas = pendientes.Where(o => Enlaces.ParaComparar(o.Enlace) is { } clave && claves.Contains(clave)).ToList();
+            foreach (var oferta in apartadas) oferta.Ignorar(_reloj.AhoraUtc);
+            await db.SaveChangesAsync();
+            return apartadas.Count;
+        }
+        finally
+        {
+            Cerrojo.Release();
+        }
+    }
+
+    /// <summary>
     /// «Pasar al tablero»: crea la candidatura en Detectada con los datos de la oferta (origen Rastreo, con
     /// su enlace, encaje, pega, el texto de la línea como análisis y la fecha del rastreo como fecha de
     /// detección) y la enlaza. Si ya hay una candidatura con ese enlace, la enlaza sin crear otra

@@ -605,6 +605,41 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
     }
 
     [Fact]
+    public async Task DejarDeLado_SoloLasPendientesDeEseRastreoConEseEnlace_YRepetirNoCambiaNada()
+    {
+        EscribirInforme(ClaveApp, "- **Alto · Empresa A — Backend** https://ejemplo.com/ofertas/4001\n" +
+            "- **Medio · Empresa B — .NET** https://ejemplo.com/ofertas/4002\n" +
+            "- **Medio · Empresa C — Java** https://ejemplo.com/ofertas/4003\n");
+        await _rastreos.EscanearAsync();
+        var rastreo = await RastreoAsync(ClaveApp);
+        var lunes = await RastreoAsync("rastreos/rastreo_2026-11-09.md");
+        int idDe(RastreoDetalleDto r, string enlace) => r.Ofertas.Single(o => o.Enlace == enlace).Id;
+        // La 4003 ya está en el tablero: no se toca.
+        var detalle = (await _rastreos.ObtenerAsync(rastreo.Id))!;
+        await _rastreos.DetectarAsync(idDe(detalle, "https://ejemplo.com/ofertas/4003"));
+        Reloj.Avanzar(TimeSpan.FromMinutes(5));
+
+        // Con otra caja y la barra final es el mismo enlace. La 3001 es del informe del lunes, no de este rastreo.
+        var apartadas = await _rastreos.DejarDeLadoAsync(rastreo.Id,
+            ["https://EJEMPLO.com/ofertas/4001/", "https://ejemplo.com/ofertas/4003", "https://ejemplo.com/ofertas/3001", "no es un enlace"]);
+
+        Assert.Equal(1, apartadas);
+        detalle = (await _rastreos.ObtenerAsync(rastreo.Id))!;
+        Assert.Equal(
+            [EstadoOfertaRastreo.Ignorada, EstadoOfertaRastreo.Pendiente, EstadoOfertaRastreo.Convertida],
+            detalle.Ofertas.Select(o => o.Estado).ToArray());
+        Assert.Equal(Reloj.AhoraUtc, detalle.Ofertas[0].FechaEstado);
+        var delLunes = (await _rastreos.ObtenerAsync(lunes.Id))!;
+        Assert.Equal(EstadoOfertaRastreo.Pendiente, delLunes.Ofertas.Single(o => o.Enlace == "https://ejemplo.com/ofertas/3001").Estado);
+
+        Assert.Equal(0, await _rastreos.DejarDeLadoAsync(rastreo.Id, ["https://ejemplo.com/ofertas/4001"]));
+        Assert.Equal(0, await _rastreos.DejarDeLadoAsync(rastreo.Id, []));
+        // Dejada de lado no es borrada: se puede pasar al tablero.
+        var pasada = await _rastreos.DetectarAsync(detalle.Ofertas[0].Id);
+        Assert.Equal(EstadoOfertaRastreo.Convertida, pasada!.Oferta.Estado);
+    }
+
+    [Fact]
     public async Task MarcarDeLaApp_QueNoExiste_NullYNoCambiaNada()
     {
         await _rastreos.EscanearAsync();
