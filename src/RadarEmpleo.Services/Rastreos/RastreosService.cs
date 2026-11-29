@@ -96,8 +96,10 @@ public sealed class RastreosService
         }
 
         var informes = await _lector.LeerInformesRastreoAsync();
+        var fechas = new Dictionary<string, DateTime?>(StringComparer.Ordinal);
         foreach (var informe in informes.Informes)
         {
+            fechas[informe.RutaRelativa] = informe.FechaModificacion;
             if (!ReglasInformeRastreo.CabeEnElTamano(informe.Texto))
             {
                 // Un informe así no es un informe de rastreo: ni se analiza ni se guarda.
@@ -115,7 +117,7 @@ public sealed class RastreosService
         await Cerrojo.WaitAsync();
         try
         {
-            return await GuardarAsync(leidos, avisos);
+            return await GuardarAsync(leidos, avisos, fechas);
         }
         finally
         {
@@ -277,7 +279,8 @@ public sealed class RastreosService
         return delRegistro.FirstOrDefault(r => r.Hash == leido.Hash && r.Titulo == leido.Titulo);
     }
 
-    private async Task<ResultadoEscaneoDto> GuardarAsync(List<RastreoLeido> leidos, List<string> avisos)
+    /// <param name="fechas">La última modificación de cada informe de <c>rastreos\</c>, por su ruta.</param>
+    private async Task<ResultadoEscaneoDto> GuardarAsync(List<RastreoLeido> leidos, List<string> avisos, Dictionary<string, DateTime?> fechas)
     {
         await using var db = await _factory.CreateDbContextAsync();
         var ahora = _reloj.AhoraUtc;
@@ -292,9 +295,13 @@ public sealed class RastreosService
         int nuevos = 0, actualizados = 0, ofertasNuevas = 0, yaEnElTablero = 0;
         foreach (var leido in leidos)
         {
-            // El informe que la app dejó escribir a una ejecución, haya acabado como haya acabado.
+            // El informe que la app dejó escribir a una ejecución, haya acabado como haya acabado. Tiene que haberse
+            // modificado mientras corría: uno con el mismo nombre que ha puesto otro después es un informe normal.
             (int Id, bool Fallida)? ejecucion = leido.Origen != OrigenRastreo.Registro
-                && deLaApp.TryGetValue(Nombre(leido.RutaInforme), out var encontrada) ? encontrada : null;
+                && deLaApp.TryGetValue(Nombre(leido.RutaInforme), out var encontrada)
+                && ReglasInformeRastreo.EsDeLaEjecucion(fechas.GetValueOrDefault(leido.RutaInforme), encontrada.Inicio, encontrada.Fin, ahora)
+                    ? (encontrada.Id, encontrada.Fallida)
+                    : null;
             if (YaGuardado(leido, existentes, delRegistro) is { } rastreo)
             {
                 if (rastreo.Hash == leido.Hash) continue;
@@ -375,22 +382,22 @@ public sealed class RastreosService
 
     /// <summary>
     /// Los informes que la app ha dejado escribir, por su nombre (<see cref="NombreInformeRastreo.DeParametros"/>), con su
-    /// ejecución y si ha terminado sin acabar bien. Si dos ejecuciones tuvieron el mismo nombre (la primera no dejó el
-    /// archivo), la última.
+    /// ejecución, si ha terminado sin acabar bien y cuándo corrió. Si dos ejecuciones tuvieron el mismo nombre (la primera
+    /// no dejó el archivo), la última. Que el archivo sea de verdad suyo lo dice <see cref="ReglasInformeRastreo.EsDeLaEjecucion"/>.
     /// </summary>
-    private static async Task<Dictionary<string, (int Id, bool Fallida)>> InformesDeLaAppAsync(AppDbContext db)
+    private static async Task<Dictionary<string, (int Id, bool Fallida, DateTime? Inicio, DateTime? Fin)>> InformesDeLaAppAsync(AppDbContext db)
     {
         var ejecuciones = await db.EjecucionesAgente.AsNoTracking()
             .Where(e => e.Tarea == TareaAgente.Rastreo)
             .OrderBy(e => e.Id)
-            .Select(e => new { e.Id, e.ParametrosJson, e.Estado })
+            .Select(e => new { e.Id, e.ParametrosJson, e.Estado, e.Inicio, e.Fin })
             .ToListAsync();
 
-        var porNombre = new Dictionary<string, (int Id, bool Fallida)>(StringComparer.OrdinalIgnoreCase);
+        var porNombre = new Dictionary<string, (int Id, bool Fallida, DateTime? Inicio, DateTime? Fin)>(StringComparer.OrdinalIgnoreCase);
         foreach (var ejecucion in ejecuciones)
         {
             if (NombreInformeRastreo.DeParametros(ejecucion.ParametrosJson) is { } nombre)
-                porNombre[nombre] = (ejecucion.Id, ejecucion.Estado is EstadoEjecucion.Error or EstadoEjecucion.Cancelada);
+                porNombre[nombre] = (ejecucion.Id, ejecucion.Estado is EstadoEjecucion.Error or EstadoEjecucion.Cancelada, ejecucion.Inicio, ejecucion.Fin);
         }
         return porNombre;
     }

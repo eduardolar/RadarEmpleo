@@ -164,7 +164,7 @@ public sealed class LectorCurriculum : ILectorCurriculum
                         noLeidos.Add(relativa);
                         break;
                     }
-                    if (DecodificarEstricto(bytes) is { } texto) informes.Add(new InformeRastreoLeido(relativa, texto));
+                    if (DecodificarEstricto(bytes) is { } texto) informes.Add(new InformeRastreoLeido(relativa, texto, FechaDe(archivo)));
                     else noUtf8.Add(relativa);
                     break;
                 case ".json":
@@ -176,6 +176,20 @@ public sealed class LectorCurriculum : ILectorCurriculum
     }
 
     // ---------------------------------------------------------------- auxiliares
+
+    /// <summary>La última modificación de un archivo ya leído (UTC), o null si ha dejado de estar.</summary>
+    private static DateTime? FechaDe(FileInfo archivo)
+    {
+        try
+        {
+            archivo.Refresh();
+            return archivo.Exists ? archivo.LastWriteTimeUtc : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
     private void ExigirCarpeta()
     {

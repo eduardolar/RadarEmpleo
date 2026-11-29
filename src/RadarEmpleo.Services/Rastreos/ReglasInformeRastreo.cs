@@ -39,6 +39,20 @@ public static partial class ReglasInformeRastreo
         return deFuera;
     }
 
+    /// <summary>Lo que puede desviarse la fecha de un archivo de las horas de la ejecución que lo escribió.</summary>
+    public static readonly TimeSpan MargenFechaInforme = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// ¿Escribió ese informe esa ejecución? El nombre no basta: una ejecución cancelada antes de escribir deja su nombre
+    /// apuntado, y otro (un /empleo a mano, la tarea de los lunes) puede crear después un archivo que se llame igual. Solo
+    /// es suyo si se modificó mientras corría: entre su inicio y su fin (o <paramref name="ahoraUtc"/>, si sigue en curso),
+    /// con <see cref="MargenFechaInforme"/> de margen. Sin fecha del archivo, o si la ejecución no llegó a empezar, no.
+    /// </summary>
+    public static bool EsDeLaEjecucion(DateTime? modificadoUtc, DateTime? inicioUtc, DateTime? finUtc, DateTime ahoraUtc) =>
+        modificadoUtc is { } modificado && inicioUtc is { } inicio
+        && modificado >= inicio - MargenFechaInforme
+        && modificado <= (finUtc ?? ahoraUtc) + MargenFechaInforme;
+
     /// <summary>Lo que se le dice a Eduardo de una oferta apartada porque su enlace no es de un portal de la lista.</summary>
     public const string MotivoEnlaceDeFuera = "El enlace no es de un portal conocido: ábrelo con cuidado.";
 

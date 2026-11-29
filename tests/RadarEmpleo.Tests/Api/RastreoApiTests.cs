@@ -132,8 +132,13 @@ public sealed class RastreoApiTests : IDisposable
     private const string OfertaDeFuera = "https://ejemplo.com/ofertas/9001?perfil=datos";
     private const string OfertaSoloEnElInforme = "https://www.infojobs.net/oferta-inventada/9002";
 
-    private static void EscribirInforme(PeticionClaude peticion, string texto) =>
-        File.WriteAllText(Path.Combine(peticion.CarpetaTrabajo, "rastreos", ConstructorArgumentos.NombreInformeDe(peticion.Argumentos)!), texto);
+    /// <summary>Como si lo escribiera Claude en ese momento: con la hora del reloj fijo del test, no la del sistema.</summary>
+    private static void EscribirInforme(PeticionClaude peticion, string texto)
+    {
+        var ruta = Path.Combine(peticion.CarpetaTrabajo, "rastreos", ConstructorArgumentos.NombreInformeDe(peticion.Argumentos)!);
+        File.WriteAllText(ruta, texto);
+        File.SetLastWriteTimeUtc(ruta, Ahora);
+    }
 
     private async Task NingunRastreoDeLaAppAsync()
     {

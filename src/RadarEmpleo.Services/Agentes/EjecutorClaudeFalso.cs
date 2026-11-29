@@ -125,7 +125,7 @@ public sealed class EjecutorClaudeFalso : IEjecutorClaude
             if (espera != TimeSpan.Zero) await Task.Delay(espera, limite.Token);
             // Antes del enganche de los tests, que así pueden cambiar o borrar el informe como si lo hiciera Claude.
             if (respuesta.Modo == ModoFalso.Ok && peticion.Tarea == TareaAgente.Rastreo && InformeRastreo is { } informe)
-                CopiarInformeRastreo(peticion, informe, Path.GetTempPath());
+                CopiarInformeRastreo(peticion, informe, Path.GetTempPath(), _reloj.AhoraUtc);
             if (AntesDeResponder is { } antes) await antes(peticion, limite.Token);
         }
         catch (OperationCanceledException)
@@ -151,9 +151,11 @@ public sealed class EjecutorClaudeFalso : IEjecutorClaude
     /// Copia <paramref name="origen"/> a <c>&lt;carpeta de trabajo&gt;\rastreos\&lt;nombre&gt;</c>, con el nombre que
     /// llevan los argumentos (<see cref="ConstructorArgumentos.NombreInformeDe"/>), <b>solo si ese destino está de verdad
     /// bajo <paramref name="carpetaTemporal"/></b> (<see cref="RutasTemporales.EstaBajo"/>: sin enlaces por el camino). Nunca
-    /// pisa un archivo que ya esté. Devuelve si lo ha escrito; si no, no crea ni la carpeta.
+    /// pisa un archivo que ya esté. Devuelve si lo ha escrito; si no, no crea ni la carpeta. Con
+    /// <paramref name="ahoraUtc"/>, el archivo queda con esa fecha, como si se acabara de escribir (una copia conserva la
+    /// del original).
     /// </summary>
-    public static bool CopiarInformeRastreo(PeticionClaude peticion, string origen, string carpetaTemporal)
+    public static bool CopiarInformeRastreo(PeticionClaude peticion, string origen, string carpetaTemporal, DateTime? ahoraUtc = null)
     {
         if (ConstructorArgumentos.NombreInformeDe(peticion.Argumentos) is not { } nombre) return false;
         var carpeta = Path.Combine(peticion.CarpetaTrabajo, Curriculum.RutasCurriculum.CarpetaInformesRastreo);
@@ -163,6 +165,7 @@ public sealed class EjecutorClaudeFalso : IEjecutorClaude
         {
             Directory.CreateDirectory(carpeta);
             File.Copy(origen, destino, overwrite: false);
+            if (ahoraUtc is { } ahora) File.SetLastWriteTimeUtc(destino, ahora);
             return true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)

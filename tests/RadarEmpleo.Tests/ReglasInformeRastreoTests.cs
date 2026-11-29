@@ -109,6 +109,40 @@ public class ReglasInformeRastreoTests
         Assert.Equal(ReglasInformeRastreo.MotivoNoEstaEnLaRespuesta, ReglasInformeRastreo.MotivoParaApartar(DeLever, ReglasInformeRastreo.ParaCruzar([])));
     }
 
+    /// <summary>La ejecución corrió el 16/11/2026 de las 11:00 a las 11:20 (UTC).</summary>
+    [Theory]
+    [InlineData("11:00:00", true)]
+    [InlineData("11:10:00", true)]
+    [InlineData("11:20:00", true)]
+    [InlineData("10:58:00", true)]
+    [InlineData("11:22:00", true)]
+    [InlineData("10:57:59", false)]
+    [InlineData("11:22:01", false)]
+    [InlineData("09:00:00", false)]
+    [InlineData("18:00:00", false)]
+    public void EsDeLaEjecucion_SoloSiElArchivoSeModificoMientrasCorria_ConDosMinutosDeMargen(string hora, bool esperado)
+    {
+        var dia = new DateTime(2026, 11, 16, 0, 0, 0, DateTimeKind.Utc);
+        var modificado = dia + TimeSpan.Parse(hora);
+
+        Assert.Equal(esperado, ReglasInformeRastreo.EsDeLaEjecucion(modificado, dia.AddHours(11), dia.AddHours(11).AddMinutes(20), dia.AddDays(3)));
+    }
+
+    [Fact]
+    public void EsDeLaEjecucion_EnCursoHastaAhora_YSinFechaOSinEmpezar_No()
+    {
+        var inicio = new DateTime(2026, 11, 16, 11, 0, 0, DateTimeKind.Utc);
+        var ahora = inicio.AddMinutes(10);
+
+        Assert.True(ReglasInformeRastreo.EsDeLaEjecucion(inicio.AddMinutes(9), inicio, null, ahora));
+        Assert.True(ReglasInformeRastreo.EsDeLaEjecucion(ahora.AddMinutes(2), inicio, null, ahora));
+        Assert.False(ReglasInformeRastreo.EsDeLaEjecucion(ahora.AddMinutes(3), inicio, null, ahora));
+        Assert.False(ReglasInformeRastreo.EsDeLaEjecucion(null, inicio, null, ahora));
+        // Cancelada en la cola: nunca empezó, así que no pudo escribir nada.
+        Assert.False(ReglasInformeRastreo.EsDeLaEjecucion(inicio, null, inicio, ahora));
+        Assert.Equal(TimeSpan.FromMinutes(2), ReglasInformeRastreo.MargenFechaInforme);
+    }
+
     [Fact]
     public void MotivoParaApartar_SinSalidaQueValga_Todas()
     {

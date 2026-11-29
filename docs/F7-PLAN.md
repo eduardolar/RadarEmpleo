@@ -724,6 +724,8 @@ En la F7a, con el ejecutor falso, se puede probar con una tarea de prueba que so
     - sus ofertas de fuera de la lista nacen apartadas, también si el informe crece después;
     - si la ejecución acabó en Error o Cancelada (sin tiempo, cancelada, error de Claude después de escribir), **todas** nacen apartadas.
 
+    El nombre no basta (N1 de la segunda vuelta): una ejecución cancelada antes de escribir deja su nombre apuntado, y un `/empleo` a mano puede crear después un archivo que se llame igual. El informe solo es de la ejecución si **se modificó mientras corría**: entre su inicio y su fin (o ahora, si sigue en curso), con 2 minutos de margen (`ReglasInformeRastreo.EsDeLaEjecucion`, con la fecha de modificación que da el lector). Si no, es un informe normal: de los lunes y sin filtrar.
+
     Con la salida no válida, `AplicarAsync` lee igualmente el informe, lo deja de la app y aparta todas sus pendientes antes de dar el Error (la ejecución en Error trae entonces su `rastreoId`). El escaneo salta los `.md` de más de 200 KB con un aviso.
   - **Los informes de la tarea de los lunes y las secciones del registro no se filtran** (decisión del desarrollador, pendiente de confirmar): ahí los enlaces de LinkedIn y de otras webs son lo normal, y apartarlos todos dejaría la bandeja de los lunes vacía. La revisión pedía filtrar cualquier informe de `rastreos/`; si Eduardo lo quiere así, es quitar la condición de `RastreosService.MotivoAlNacer`.
   - **Ejecutor falso:** con el Rastreo en Ok copia `datos-ejemplo/agentes/rastreo-informe.md` a `rastreos/<nombre>`, solo si ese destino está de verdad bajo la carpeta temporal del sistema (`RutasTemporales.EstaBajo`); nunca pisa un archivo.
