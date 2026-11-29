@@ -850,6 +850,76 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
         Assert.All(await OfertasDeAsync(ClaveApp), o => Assert.Equal(EstadoOfertaRastreo.Pendiente, o.Estado));
     }
 
+    /// <summary>
+    /// El rastreo que no terminó bien dejó sus ofertas apartadas sin comprobar. Si vuelven a salir en otro informe (el
+    /// reintento que acaba bien, o el de los lunes), pasan a ese como nuevas; las demás se quedan donde estaban.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Escanear_LasApartadasPorUnRastreoSinTerminar_PasanAlInformeEnElQueVuelvenASalir(bool reintentoDeLaApp)
+    {
+        EscribirInformeDeLaApp(ClaveApp, InformeConCuatro);
+        await EjecucionConInformeAsync(ClaveApp, EstadoEjecucion.Error);
+        await _rastreos.EscanearAsync();
+        var fallido = await RastreoAsync(ClaveApp);
+        var idDeLever = (await _rastreos.ObtenerAsync(fallido.Id))!.Ofertas.Single(o => o.Enlace == DeLever).Id;
+
+        // El segundo informe trae la de Lever (con otra línea y otro texto), la de fuera y una nueva.
+        Reloj.Avanzar(TimeSpan.FromMinutes(30));
+        const string nueva = "https://jobs.ashbyhq.com/ficticia/4201";
+        var segundo = "# Segundo intento\n\n- **Medio · Empresa A — Backend sénior** " + DeLever + "/\n" +
+            "- **Alto · Empresa D — Datos** " + DeFuera + "\n- **Alto · Empresa H — .NET** " + nueva + "\n";
+        if (reintentoDeLaApp)
+        {
+            EscribirInformeDeLaApp(ClaveAppSegundo, segundo);
+            await EjecucionConInformeAsync(ClaveAppSegundo, EstadoEjecucion.Ok);
+        }
+        else EscribirInforme(ClaveAppSegundo, segundo);
+
+        var resultado = await _rastreos.EscanearAsync();
+
+        // La recuperada cuenta como nueva, igual que la que no estaba.
+        Assert.Equal((1, 0, 2), (resultado.RastreosNuevos, resultado.RastreosActualizados, resultado.OfertasNuevas));
+        Assert.Equal(
+        [
+            (DeLever + "/", EstadoOfertaRastreo.Pendiente, null),
+            (nueva, EstadoOfertaRastreo.Pendiente, null)
+        ], await OfertasDeAsync(ClaveAppSegundo));
+        var recuperada = (await _rastreos.ObtenerAsync((await RastreoAsync(ClaveAppSegundo)).Id))!.Ofertas[0];
+        // Es la misma fila, con lo que dice de ella el informe nuevo.
+        Assert.Equal((idDeLever, 3, "Backend sénior", Encaje.Medio, Reloj.AhoraUtc),
+            (recuperada.Id, recuperada.Linea, recuperada.Puesto, recuperada.Encaje, recuperada.FechaEstado));
+        // En el fallido se quedan las que no han vuelto a salir y la de fuera, que no era «sin comprobar».
+        Assert.Equal(
+        [
+            (DeInfojobs, EstadoOfertaRastreo.Ignorada, ReglasInformeRastreo.MotivoRastreoSinTerminar),
+            (DeGreenhouse, EstadoOfertaRastreo.Ignorada, ReglasInformeRastreo.MotivoRastreoSinTerminar),
+            (DeFuera, EstadoOfertaRastreo.Ignorada, ReglasInformeRastreo.MotivoEnlaceDeFuera)
+        ], await OfertasDeAsync(ClaveApp));
+
+        // Volver a buscar no la mueve otra vez ni crea nada.
+        var otra = await _rastreos.EscanearAsync();
+        Assert.Equal((0, 0, 0), (otra.RastreosNuevos, otra.RastreosActualizados, otra.OfertasNuevas));
+    }
+
+    [Fact]
+    public async Task Escanear_SiElInformeDelRastreoSinTerminarCambia_SusApartadasNoSeMuevenNiVuelvenAPendiente()
+    {
+        EscribirInformeDeLaApp(ClaveApp, InformeConCuatro);
+        await EjecucionConInformeAsync(ClaveApp, EstadoEjecucion.Error);
+        await _rastreos.EscanearAsync();
+
+        // El mismo informe, tocado dentro del margen: sigue siendo el de la ejecución fallida.
+        File.AppendAllText(Path.Combine(_carpeta, "rastreos", "rastreo_2026-11-08.md"), "\nUna línea más.\n");
+        File.SetLastWriteTimeUtc(Path.Combine(_carpeta, "rastreos", "rastreo_2026-11-08.md"), Reloj.AhoraUtc);
+        var resultado = await _rastreos.EscanearAsync();
+
+        Assert.Equal((0, 1, 0), (resultado.RastreosNuevos, resultado.RastreosActualizados, resultado.OfertasNuevas));
+        Assert.All(await OfertasDeAsync(ClaveApp), o => Assert.Equal(EstadoOfertaRastreo.Ignorada, o.Estado));
+        Assert.Equal(4, (await OfertasDeAsync(ClaveApp)).Length);
+    }
+
     [Fact]
     public async Task Escanear_UnInformeDeMasDe200KB_NoSeLeeYLoAvisa()
     {

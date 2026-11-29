@@ -12,7 +12,8 @@ namespace RadarEmpleo.Services.Rastreos;
 /// <c>rastreos\rastreo_*.md</c>), listarlos y pasar una oferta al tablero o dejarla de lado. Los archivos
 /// solo se leen. Volver a escanear es seguro: un informe que no ha cambiado (mismo hash) no se toca, en uno
 /// que ha crecido solo se añaden las ofertas nuevas, y nunca se borra nada ni se cambia el estado de una
-/// oferta. Cada oferta se guarda una sola vez aunque salga en varios rastreos (por su enlace).
+/// oferta. Cada oferta se guarda una sola vez aunque salga en varios rastreos (por su enlace). La única que cambia de
+/// rastreo es la que la app apartó porque su rastreo no terminó bien: si vuelve a salir en otro informe, pasa a ese.
 /// </summary>
 public sealed class RastreosService
 {
@@ -291,6 +292,15 @@ public sealed class RastreosService
         var enElTablero = await EnlacesDelTableroAsync(db);
 
         var deLaApp = await InformesDeLaAppAsync(db);
+        // Las que la app apartó porque su rastreo no terminó bien: nadie las ha comprobado, así que no «se quedan donde
+        // salieron primero». Si vuelven a salir en otro informe (el reintento que sí acaba bien), pasan a ese.
+        var sinComprobar = new Dictionary<string, OfertaRastreo>(StringComparer.Ordinal);
+        foreach (var apartada in await db.OfertasRastreo
+                     .Where(o => o.Estado == EstadoOfertaRastreo.Ignorada && o.MotivoApartada == ReglasInformeRastreo.MotivoRastreoSinTerminar)
+                     .OrderBy(o => o.Id).ToListAsync())
+        {
+            if (Enlaces.ParaComparar(apartada.Enlace) is { } suClave) sinComprobar.TryAdd(suClave, apartada);
+        }
 
         int nuevos = 0, actualizados = 0, ofertasNuevas = 0, yaEnElTablero = 0;
         foreach (var leido in leidos)
@@ -337,28 +347,41 @@ public sealed class RastreosService
 
             foreach (var leida in leido.Ofertas)
             {
-                // La misma oferta en otro rastreo (o dos veces en este) ya está: se queda donde salió primero.
-                if (Enlaces.ParaComparar(leida.Enlace) is not { } clave || !enlaces.Add(clave)) continue;
+                if (Enlaces.ParaComparar(leida.Enlace) is not { } clave) continue;
 
-                var oferta = new OfertaRastreo
+                OfertaRastreo oferta;
+                if (enlaces.Add(clave))
                 {
-                    Linea = leida.Linea,
-                    TextoOriginal = leida.TextoOriginal,
-                    Empresa = leida.Empresa,
-                    Puesto = leida.Puesto,
-                    Enlace = leida.Enlace,
-                    Encaje = leida.Encaje,
-                    Pega = leida.Pega,
-                    Estado = leida.Ignorada ? EstadoOfertaRastreo.Ignorada : EstadoOfertaRastreo.Pendiente,
-                    FechaEstado = ahora
-                };
+                    oferta = new OfertaRastreo { Enlace = leida.Enlace };
+                    rastreo.Ofertas.Add(oferta);
+                }
+                // La misma oferta en otro rastreo (o dos veces en este) ya está: se queda donde salió primero. Salvo la que
+                // estaba apartada sin comprobar en otro rastreo: se trae a este, como si fuera nueva.
+                else if (sinComprobar.TryGetValue(clave, out var apartada) && (rastreo.Id == 0 || apartada.RastreoId != rastreo.Id))
+                {
+                    sinComprobar.Remove(clave);
+                    oferta = apartada;
+                    oferta.Rastreo = rastreo;
+                    oferta.CandidaturaId = null;
+                    oferta.MotivoApartada = null;
+                }
+                else continue;
+
+                oferta.Linea = leida.Linea;
+                oferta.TextoOriginal = leida.TextoOriginal;
+                oferta.Empresa = leida.Empresa;
+                oferta.Puesto = leida.Puesto;
+                oferta.Enlace = leida.Enlace;
+                oferta.Encaje = leida.Encaje;
+                oferta.Pega = leida.Pega;
+                oferta.Estado = leida.Ignorada ? EstadoOfertaRastreo.Ignorada : EstadoOfertaRastreo.Pendiente;
+                oferta.FechaEstado = ahora;
                 if (MotivoAlNacer(leida.Enlace, rastreo, ejecucion?.Fallida) is { } motivo) oferta.Apartar(motivo, ahora);
                 if (enElTablero.TryGetValue(clave, out var candidaturaId))
                 {
                     oferta.Convertir(candidaturaId, ahora);
                     yaEnElTablero++;
                 }
-                rastreo.Ofertas.Add(oferta);
                 ofertasNuevas++;
             }
         }
