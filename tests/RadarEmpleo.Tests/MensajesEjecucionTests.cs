@@ -22,7 +22,7 @@ public class MensajesEjecucionTests
     [Fact]
     public void De_PresupuestoAgotado_DiceElTopeDeUsoDeLaTareaYQueReintentarPuedeGastarLoMismo()
     {
-        Assert.Equal("Ha llegado al tope de uso de esta tarea y la he parado. Si la reintentas, puede volver a usar lo mismo.",
+        Assert.Equal("Ha llegado al tope de uso de esta tarea y la he parado. Si la reintentas, puede usar otra vez lo mismo de tu tope.",
             MensajesEjecucion.De(FalloClaude.PresupuestoAgotado, TimeSpan.FromMinutes(5)));
     }
 

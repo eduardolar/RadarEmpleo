@@ -1,13 +1,16 @@
 import {
+  afterRenderEffect,
   Component,
   computed,
   DestroyRef,
+  DOCUMENT,
   effect,
   ElementRef,
   inject,
   signal,
   untracked,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -15,16 +18,22 @@ import { RouterLink } from '@angular/router';
 import { SistemaService } from '../../../core/services/sistema.service';
 import { CabeceraPagina } from '../../../shared/components/cabecera-pagina/cabecera-pagina';
 import { EnlaceVolver } from '../../../shared/components/enlace-volver/enlace-volver';
-import { diaMadrid, horaMadrid } from '../../../shared/utils/fechas-madrid';
+import { FechaActualService } from '../../../shared/services/fecha-actual.service';
+import { diaMadrid } from '../../../shared/utils/fechas-madrid';
 import { EstadoEjecucion } from '../../components/estado-ejecucion/estado-ejecucion';
-import { AgentesService } from '../../services/agentes.service';
+import { EjecucionAgente } from '../../interfaces/ejecucion.interface';
+import { AgentesService, LIMITE_HISTORIAL } from '../../services/agentes.service';
 import {
   agruparPorDia,
+  erroresRelanzados,
   erroresResueltos,
   FILTROS_TAREAS,
   FiltroTareas,
-  pasaElFiltro,
+  filtrarTareas,
+  horaDeAlta,
+  lecturaParaImportacion,
   recuentoDeHoy,
+  textoDelFiltro,
 } from '../../utils/tareas-por-dia';
 import {
   motivoSinAgentes,
@@ -34,6 +43,14 @@ import {
   usoDelDia,
 } from '../../utils/textos-ejecucion';
 import { ultimasDeCadaTarea } from '../../utils/ultimas-ejecuciones';
+
+/** El foco estaba en una tarjeta que ha cambiado: al llegar la lista nueva se lleva a la de `id` */
+interface FocoEnTarea {
+  id: number;
+  origen: EstadoEjecucion;
+  /** La lista que había: hasta que no llega otra no se decide nada */
+  lista: readonly EjecucionAgente[] | null;
+}
 
 /**
  * Lo que ha lanzado la app con Claude y el uso de hoy: página de lectura, sin acción principal (por
@@ -55,6 +72,8 @@ import { ultimasDeCadaTarea } from '../../utils/ultimas-ejecuciones';
 export default class AgentesPageComponent {
   private readonly sistema = inject(SistemaService);
   private readonly agentes = inject(AgentesService);
+  private readonly fechaActual = inject(FechaActualService);
+  private readonly documento = inject(DOCUMENT);
 
   protected readonly info = this.sistema.info;
   protected readonly sinConexion = computed(() => this.sistema.estado() === 'sin-conexion');
@@ -72,6 +91,9 @@ export default class AgentesPageComponent {
   private readonly textoMotivo = viewChild<ElementRef<HTMLElement>>('textoMotivo');
   /** Adónde va el foco cuando el botón pulsado desaparece con su panel; se lleva al pintarse el destino */
   private readonly focoPendiente = signal<'uso' | 'motivo' | null>(null);
+  private readonly tarjetas = viewChildren(EstadoEjecucion);
+  private readonly chips = viewChildren<ElementRef<HTMLElement>>('chip');
+  private readonly focoEnTarea = signal<FocoEnTarea | null>(null);
   /** «Volver a comprobar» pulsado y sin respuesta todavía */
   private readonly comprobando = signal(false);
   protected readonly esperandoComprobacion = computed(
@@ -106,20 +128,36 @@ export default class AgentesPageComponent {
 
   protected readonly ultimas = computed(() => ultimasDeCadaTarea(this.historial() ?? []));
   protected readonly resueltos = computed(() => erroresResueltos(this.historial() ?? []));
+  protected readonly relanzados = computed(() =>
+    erroresRelanzados(this.historial() ?? [], this.ultimas(), this.resueltos()),
+  );
+
+  /** La lectura del registro que lleva «Ver en Importación» */
+  protected readonly lecturaVisible = computed(() =>
+    lecturaParaImportacion(this.historial() ?? []),
+  );
 
   protected readonly filtros = FILTROS_TAREAS;
   protected readonly filtro = signal<FiltroTareas>('todas');
-  /** El día de Madrid que da la API con el uso; mientras no llega, el de este reloj */
-  private readonly hoy = computed(() => this.gasto()?.hoy ?? diaMadrid(new Date()));
-  protected readonly recuento = computed(() => recuentoDeHoy(this.historial() ?? [], this.hoy()));
+  /** El día de Madrid del reloj, no el que vino con el uso: a medianoche cambia con la página abierta */
+  private readonly hoy = computed(() => diaMadrid(this.fechaActual.ahora()));
+  protected readonly recuento = computed(() =>
+    recuentoDeHoy(this.historial() ?? [], this.hoy(), this.resueltos(), LIMITE_HISTORIAL),
+  );
   protected readonly dias = computed(() => {
-    const filtro = this.filtro();
     return agruparPorDia(
-      (this.historial() ?? []).filter((e) => pasaElFiltro(e, filtro)),
+      filtrarTareas(this.historial() ?? [], this.filtro(), this.resueltos()),
       this.hoy(),
     );
   });
-  protected readonly hora = horaMadrid;
+  private readonly cuantasQuedan = computed(() =>
+    this.dias().reduce((total, dia) => total + dia.tareas.length, 0),
+  );
+  protected readonly filtroSinNada = computed(() => this.cuantasQuedan() === 0);
+  protected readonly anuncioFiltro = computed(() =>
+    textoDelFiltro(this.filtro(), this.cuantasQuedan()),
+  );
+  protected readonly hora = horaDeAlta;
 
   private refrescoPendiente = false;
   private destruida = false;
@@ -155,14 +193,60 @@ export default class AgentesPageComponent {
         });
       }
     });
-    // El destino no existe hasta que se pinta el bloque nuevo: se espera a que aparezca
+    // El destino no existe hasta que se pinta el bloque nuevo: se espera a que aparezca. Si la página
+    // cambia antes y ese bloque ya no va a salir, se olvida: no debe robar el foco más tarde
     effect(() => {
       const destino = this.focoPendiente();
+      if (destino === null) {
+        return;
+      }
+      const sale = this.info() !== null && this.disponibles() === (destino === 'uso');
       const elemento = destino === 'uso' ? this.tituloUso() : this.textoMotivo();
-      if (destino !== null && elemento) {
+      if (sale && elemento) {
         elemento.nativeElement.focus();
+      }
+      if (!sale || elemento) {
         untracked(() => this.focoPendiente.set(null));
       }
+    });
+    // Tras reintentar, la tarea nueva sale en otra fila; tras cancelar o terminar, la fila puede irse
+    // con el filtro. Con la lista nueva ya pintada, el foco va a la tarjeta de esa tarea o, si no
+    // está, al chip del filtro: no se queda en la fila vieja ni en <body>
+    afterRenderEffect(() => {
+      const pendiente = this.focoEnTarea();
+      if (pendiente === null) {
+        return;
+      }
+      const tarjetas = this.tarjetas();
+      const chips = this.chips();
+      // Con un 403 la lista se va y no hay error de lista: sin esto seguiría pendiente al volver
+      if (!this.disponibles()) {
+        untracked(() => this.focoEnTarea.set(null));
+        return;
+      }
+      if (this.errorHistorial() === null && this.historial() === pendiente.lista) {
+        return;
+      }
+      untracked(() => {
+        this.focoEnTarea.set(null);
+        // Si la lista no ha llegado, o el foco ya está en otro sitio, no se mueve
+        if (this.errorHistorial() !== null) {
+          return;
+        }
+        const destino = tarjetas.find((t) => t.ejecucion().id === pendiente.id);
+        if (!destino) {
+          if (this.focoSinSitio()) {
+            chips
+              .find((c) => c.nativeElement.getAttribute('aria-pressed') === 'true')
+              ?.nativeElement.focus();
+          }
+        } else if (
+          !destino.tieneElFoco() &&
+          (this.focoSinSitio() || pendiente.origen.tieneElFoco())
+        ) {
+          destino.enfocar();
+        }
+      });
     });
     inject(DestroyRef).onDestroy(() => (this.destruida = true));
     this.sistema.cargarInfoSiFalta();
@@ -215,6 +299,22 @@ export default class AgentesPageComponent {
         this.refrescar();
       }
     });
+  }
+
+  /**
+   * Una tarjeta ha terminado o se ha reintentado (`e` es entonces la nueva): se refresca y, si el foco
+   * estaba en ella, se apunta para llevarlo a la tarea cuando llegue la lista
+   */
+  protected alCambiar(e: EjecucionAgente, tarjeta: EstadoEjecucion): void {
+    if (tarjeta.tieneElFoco()) {
+      this.focoEnTarea.set({ id: e.id, origen: tarjeta, lista: this.historial() });
+    }
+    this.pedirRefresco();
+  }
+
+  private focoSinSitio(): boolean {
+    const activo = this.documento.activeElement;
+    return activo === null || activo === this.documento.body;
   }
 
   /** Tras un 403: si ahora contesta bien, el efecto pide la lista; si vuelve a dar 403, se queda así */

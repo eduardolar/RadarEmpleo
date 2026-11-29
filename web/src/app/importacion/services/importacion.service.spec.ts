@@ -219,16 +219,59 @@ describe('ImportacionService', () => {
       expect(http.expectOne(URL_APLICAR).request.body.claves).toEqual(['nueva', 'avanza']);
     });
 
-    it('cada vista previa nueva vuelve a la elección por defecto', () => {
+    it('al volver a leer, lo desmarcado sigue sin marcar si la fila sigue en la vista', () => {
       cargarVista(VISTA);
-      service.elegir(['nueva', 'avanza'], false);
-      expect(service.elegidas().size).toBe(0);
+      service.elegir(['avanza'], false);
 
       service.previsualizar();
       expect(service.elegidas().size).toBe(0);
       previsualizacion().flush({ ...VISTA, hashRegistro: 'c'.repeat(64) });
 
+      expect([...service.elegidas()]).toEqual(['nueva']);
+    });
+
+    it('lo que se desmarcó y se volvió a marcar sale marcado, y una fila nueva sale por defecto', () => {
+      cargarVista(VISTA);
+      service.elegir(['nueva', 'avanza'], false);
+      service.elegir(['nueva'], true);
+
+      service.volverALeer();
+      previsualizacion().flush(
+        crearVista([
+          ...VISTA.filas,
+          crearFila({ clave: 'otra' }),
+          crearFila({ clave: 'otra-con-aviso', avisos: ['Revisa la empresa.'] }),
+        ]),
+      );
+
+      expect([...service.elegidas()]).toEqual(['nueva', 'otra']);
+    });
+
+    it('si la fila desmarcada deja de venir, se olvida: si vuelve más tarde, sale por defecto', () => {
+      cargarVista(VISTA);
+      service.elegir(['avanza'], false);
+
+      service.volverALeer();
+      previsualizacion().flush(crearVista([crearFila({ clave: 'nueva' })]));
+      service.volverALeer();
+      previsualizacion().flush(VISTA);
+
       expect([...service.elegidas()]).toEqual(['nueva', 'avanza']);
+    });
+
+    it('si la fila desmarcada vuelve con un aviso o ya no se aplica, no sale marcada', () => {
+      cargarVista(VISTA);
+      service.elegir(['nueva'], false);
+
+      service.volverALeer();
+      previsualizacion().flush(
+        crearVista([
+          crearFila({ clave: 'nueva', avisos: ['Revisa la empresa.'] }),
+          crearFila({ clave: 'avanza', resultado: 'YaExiste' }),
+        ]),
+      );
+
+      expect(service.elegidas().size).toBe(0);
     });
 
     it('mientras guarda, o con claves que no se aplican, elegir no cambia nada', () => {
@@ -271,6 +314,22 @@ describe('ImportacionService', () => {
         previsualizacion().flush({ ...CON_AVISO, hashRegistro: 'c'.repeat(64) });
 
         expect(service.elegidas().has('aviso')).toBe(false);
+        service.aplicar().subscribe();
+        expect(http.expectOne(URL_APLICAR).request.body.claves).toEqual(['nueva']);
+      });
+
+      it('tras un 409, lo que se desmarcó sigue sin marcar y el segundo intento no lo manda', () => {
+        const vista = crearVista([crearFila({ clave: 'nueva' }), crearFila({ clave: 'otra' })]);
+        cargarVista(vista);
+        service.elegir(['otra'], false);
+
+        service.aplicar().subscribe({ error: () => undefined });
+        http
+          .expectOne(URL_APLICAR)
+          .flush({ detail: 'Cambiado.' }, { status: 409, statusText: 'Conflict' });
+        previsualizacion().flush({ ...vista, hashRegistro: 'c'.repeat(64) });
+
+        expect([...service.elegidas()]).toEqual(['nueva']);
         service.aplicar().subscribe();
         expect(http.expectOne(URL_APLICAR).request.body.claves).toEqual(['nueva']);
       });

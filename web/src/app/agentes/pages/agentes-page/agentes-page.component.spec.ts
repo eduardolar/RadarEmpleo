@@ -436,6 +436,155 @@ describe('AgentesPageComponent', () => {
       http.expectOne(`${URL_EJECUCIONES}/2`).flush(crearEjecucion({ id: 2, estado: 'Ok' }));
     });
 
+    describe('el foco tras «Reintentar» o «Cancelar»', () => {
+      const tarjeta = (fila: HTMLElement) => fila.querySelector<HTMLElement>('.estado-ejecucion')!;
+
+      /** Pulsa «Reintentar» en la 1 con el foco en el botón; la API crea la 2 */
+      async function reintentar(): Promise<void> {
+        abrir();
+        responder([crearEjecucion({ id: 1, estado: 'Error' })]);
+        const boton = botones(filas()[0], 'Reintentar')[0];
+        boton.focus();
+        boton.click();
+        http
+          .expectOne(`${URL_EJECUCIONES}/1/reintentar`)
+          .flush(crearEjecucion({ id: 2 }), { status: 202, statusText: 'Accepted' });
+        fixture.detectChanges();
+        await Promise.resolve();
+      }
+
+      function terminarSeguimiento(id: number): void {
+        fixture.destroy();
+        vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+        http.expectOne(`${URL_EJECUCIONES}/${id}`).flush(crearEjecucion({ id, estado: 'Ok' }));
+      }
+
+      it('al reintentar, pasa a la tarjeta de la tarea nueva y no se queda en la vieja ni en <body>', async () => {
+        await reintentar();
+        responder([crearEjecucion({ id: 2 }), crearEjecucion({ id: 1, estado: 'Error' })]);
+
+        expect(filas()).toHaveLength(2);
+        expect(document.activeElement).toBe(tarjeta(filas()[0]));
+        expect(tarjeta(filas()[0]).getAttribute('data-estado')).toBe('EnCola');
+        terminarSeguimiento(2);
+      });
+
+      it('si entretanto el foco se ha ido a otro sitio, no se mueve', async () => {
+        await reintentar();
+        const chip = elemento().querySelector<HTMLElement>('[aria-pressed]')!;
+        chip.focus();
+        responder([crearEjecucion({ id: 2 }), crearEjecucion({ id: 1, estado: 'Error' })]);
+
+        expect(document.activeElement).toBe(chip);
+        terminarSeguimiento(2);
+      });
+
+      it('si la lista no llega, no se queda pendiente para robar el foco más tarde', async () => {
+        await reintentar();
+        http.expectOne(URL_ESTADO).flush(crearEstadoAgentes());
+        http.expectOne((r) => r.url === URL_EJECUCIONES).error(new ProgressEvent('error'));
+        fixture.detectChanges();
+        (document.activeElement as HTMLElement).blur();
+        await Promise.resolve();
+        elemento()
+          .querySelector<HTMLButtonElement>('.agentes__lista [role="alert"] button')!
+          .click();
+        responder([crearEjecucion({ id: 2 }), crearEjecucion({ id: 1, estado: 'Error' })]);
+
+        expect(document.activeElement).toBe(document.body);
+        terminarSeguimiento(2);
+      });
+
+      it('si la lista da 403, tampoco se queda pendiente para cuando Claude vuelva a estar disponible', async () => {
+        await reintentar();
+        http.expectOne(URL_ESTADO).flush(crearEstadoAgentes());
+        http
+          .expectOne((r) => r.url === URL_EJECUCIONES)
+          .flush(null, { status: 403, statusText: 'Forbidden' });
+        fixture.detectChanges();
+        elemento().querySelector<HTMLButtonElement>('.agentes__motivo ~ button')!.click();
+        http.expectOne(URL_ESTADO).flush(crearEstadoAgentes());
+        fixture.detectChanges();
+        // El foco fue al título de «Uso de hoy»; si después se suelta, la lista no lo recoge
+        (document.activeElement as HTMLElement).blur();
+        http
+          .expectOne((r) => r.url === URL_EJECUCIONES)
+          .flush([crearEjecucion({ id: 2 }), crearEjecucion({ id: 1, estado: 'Error' })]);
+        fixture.detectChanges();
+
+        expect(filas()).toHaveLength(2);
+        expect(document.activeElement).toBe(document.body);
+        terminarSeguimiento(2);
+      });
+
+      it('al cancelar una en cola, se queda en su tarjeta (ya cancelada), no en <body>', async () => {
+        abrir();
+        responder([crearEjecucion({ id: 5 })]);
+        const boton = botones(filas()[0], 'Cancelar')[0];
+        boton.focus();
+        boton.click();
+        http
+          .expectOne(`${URL_EJECUCIONES}/5/cancelar`)
+          .flush(crearEjecucion({ id: 5, estado: 'Cancelada' }));
+        fixture.detectChanges();
+        await Promise.resolve();
+        responder([crearEjecucion({ id: 5, estado: 'Cancelada' })]);
+
+        expect(tarjeta(filas()[0]).getAttribute('data-estado')).toBe('Cancelada');
+        expect(document.activeElement).toBe(tarjeta(filas()[0]));
+      });
+
+      it('al cancelar una en curso, se queda en su tarjeta mientras se para y cuando ya está cancelada', async () => {
+        const enCurso = { id: 5, estado: 'EnCurso' as const, inicio: '2026-11-23T10:00:00Z' };
+        abrir();
+        responder([crearEjecucion(enCurso)]);
+        const boton = botones(filas()[0], 'Cancelar')[0];
+        boton.focus();
+        boton.click();
+        http
+          .expectOne(`${URL_EJECUCIONES}/5/cancelar`)
+          .flush(crearEjecucion({ ...enCurso, puedeCancelar: false }));
+        fixture.detectChanges();
+        expect(document.activeElement).toBe(tarjeta(filas()[0]));
+
+        const cancelada = crearEjecucion({ ...enCurso, estado: 'Cancelada' });
+        vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+        http.expectOne(`${URL_EJECUCIONES}/5`).flush(cancelada);
+        fixture.detectChanges();
+        await Promise.resolve();
+        responder([cancelada]);
+
+        expect(tarjeta(filas()[0]).getAttribute('data-estado')).toBe('Cancelada');
+        expect(document.activeElement).toBe(tarjeta(filas()[0]));
+      });
+
+      it('con «En marcha» puesto, la cancelada sale de la lista y el foco va al chip del filtro', async () => {
+        abrir();
+        responder([crearEjecucion({ id: 5 }), crearEjecucion({ id: 4, candidaturaId: 20 })]);
+        const enMarcha = [...elemento().querySelectorAll<HTMLElement>('[aria-pressed]')].find(
+          (c) => c.textContent!.trim() === 'En marcha',
+        )!;
+        enMarcha.click();
+        fixture.detectChanges();
+        const boton = botones(filas()[0], 'Cancelar')[0];
+        boton.focus();
+        boton.click();
+        http
+          .expectOne(`${URL_EJECUCIONES}/5/cancelar`)
+          .flush(crearEjecucion({ id: 5, estado: 'Cancelada' }));
+        fixture.detectChanges();
+        await Promise.resolve();
+        responder([
+          crearEjecucion({ id: 5, estado: 'Cancelada' }),
+          crearEjecucion({ id: 4, candidaturaId: 20 }),
+        ]);
+
+        expect(filas()).toHaveLength(1);
+        expect(document.activeElement).toBe(enMarcha);
+        terminarSeguimiento(4);
+      });
+    });
+
     it('si falla la lista, lo dice y «Reintentar» vuelve a pedir la lista y el uso', () => {
       abrir();
       http.expectOne(URL_ESTADO).flush(crearEstadoAgentes());
@@ -475,7 +624,7 @@ describe('AgentesPageComponent', () => {
       ]);
     });
 
-    it('un error que salió bien después va atenuado y con «Resuelto: salió bien después.»', () => {
+    it('un error que salió bien después: «Resuelto: después salió bien.» bajo el nombre y solo el estado atenuado', () => {
       abrir();
       responder([
         crearEjecucion({ id: 4, estado: 'Error', candidaturaId: 20 }),
@@ -485,13 +634,39 @@ describe('AgentesPageComponent', () => {
 
       const [sinResolver, , resuelto] = filas();
       expect(resuelto.classList).toContain('agentes__ejecucion--resuelta');
-      expect(resuelto.querySelector('.opacity-60')).not.toBeNull();
+      // Atenuada solo la tarjeta de estado: el nombre, la hora, el enlace y el aviso, a contraste completo
+      const atenuados = [...resuelto.querySelectorAll('.opacity-60')];
+      expect(atenuados).toEqual([resuelto.querySelector('app-estado-ejecucion')]);
       const aviso = resuelto.querySelector('.agentes__resuelto')!;
-      expect(aviso.textContent!.trim()).toBe('Resuelto: salió bien después.');
-      // El aviso no va atenuado
-      expect(aviso.closest('.opacity-60')).toBeNull();
+      expect(aviso.textContent!.trim()).toBe('Resuelto: después salió bien.');
+      // Justo debajo del nombre y la hora, antes del enlace
+      expect(aviso.previousElementSibling!.querySelector('h4')).not.toBeNull();
+      expect(aviso.nextElementSibling!.getAttribute('href')).toBe('/candidaturas/12');
+      expect(resuelto.querySelector('.agentes__relanzada')).toBeNull();
       expect(sinResolver.querySelector('.agentes__resuelto')).toBeNull();
       expect(sinResolver.querySelector('.opacity-60')).toBeNull();
+    });
+
+    it('un error sin resolver que ya se volvió a lanzar lo dice debajo; el último de su tarea, no', () => {
+      abrir();
+      responder([
+        crearEjecucion({ id: 4, estado: 'Error' }),
+        crearEjecucion({ id: 3, estado: 'Error', candidaturaId: 20 }),
+        crearEjecucion({ id: 2, estado: 'Error' }),
+        crearEjecucion({ id: 1, estado: 'Cancelada' }),
+      ]);
+
+      const avisos = filas().map(
+        (f) => f.querySelector('.agentes__relanzada')?.textContent!.trim() ?? null,
+      );
+      expect(avisos).toEqual([null, null, 'Ya se volvió a lanzar: mira la más reciente.', null]);
+      const relanzada = filas()[2];
+      expect(botones(relanzada, 'Reintentar')).toHaveLength(0);
+      expect(relanzada.querySelector('.opacity-60')).toBeNull();
+      // Debajo del error
+      expect(relanzada.querySelector('.agentes__relanzada')!.previousElementSibling!.tagName).toBe(
+        'APP-ESTADO-EJECUCION',
+      );
     });
 
     it('«Ver en Importación» solo en la última lectura del registro, si terminó bien', () => {
@@ -506,6 +681,26 @@ describe('AgentesPageComponent', () => {
       const enlaces = filas().map((f) => f.querySelector('a[href="/importacion"]'));
       expect(enlaces[0]!.textContent!.trim()).toBe('Ver en Importación');
       expect(enlaces.slice(1)).toEqual([null, null]);
+    });
+
+    it('«Ver en Importación» sigue en la última lectura que terminó bien mientras hay otra en cola o en curso', () => {
+      const lectura = { tarea: 'ExtraerRegistro' as const, candidaturaId: null, candidatura: null };
+      abrir();
+      responder([
+        crearEjecucion({ id: 3, estado: 'EnCola', ...lectura }),
+        crearEjecucion({ id: 2, estado: 'Ok', ...lectura }),
+        crearEjecucion({ id: 1, estado: 'Ok', ...lectura }),
+      ]);
+
+      const enlaces = filas().map((f) => f.querySelector('a[href="/importacion"]'));
+      expect(enlaces[1]!.textContent!.trim()).toBe('Ver en Importación');
+      expect([enlaces[0], enlaces[2]]).toEqual([null, null]);
+      fixture.destroy();
+      // La que está en cola quedó en seguimiento
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      http
+        .expectOne(`${URL_EJECUCIONES}/3`)
+        .flush(crearEjecucion({ id: 3, estado: 'Ok', ...lectura }));
     });
 
     it('si la última lectura del registro no ha salido, no lleva «Ver en Importación»', () => {
@@ -543,13 +738,20 @@ describe('AgentesPageComponent', () => {
           candidaturaId: 22,
           fechaAlta: '2026-11-22T10:00:00Z',
         }),
+        // Resuelto por la 3: ni cuenta ni pasa el filtro
+        crearEjecucion({
+          id: 1,
+          estado: 'Error',
+          candidaturaId: 21,
+          fechaAlta: '2026-11-23T08:00:00Z',
+        }),
       ]);
     }
 
-    it('arriba, las tareas de hoy y cuántas no han salido; los errores de otro día no cuentan', () => {
+    it('arriba, las tareas de hoy y cuántas siguen sin resolver; los errores de otro día y los resueltos no cuentan', () => {
       conTareas();
 
-      expect(recuento()).toBe('Hoy: 3 tareas · 1 no ha salido');
+      expect(recuento()).toBe('Hoy: 4 tareas · 1 sin resolver');
     });
 
     it('los chips son botones con aria-pressed y empieza en «Todas»', () => {
@@ -557,22 +759,38 @@ describe('AgentesPageComponent', () => {
 
       expect(chips().map((c) => [c.textContent!.trim(), c.getAttribute('aria-pressed')])).toEqual([
         ['Todas', 'true'],
-        ['No han salido', 'false'],
+        ['Sin resolver', 'false'],
         ['En marcha', 'false'],
       ]);
-      expect(filas()).toHaveLength(4);
-      expect(sinFiltro()).toBe('');
+      expect(filas()).toHaveLength(5);
     });
 
-    it('«No han salido» deja los errores de cualquier día y «En marcha», lo que está en cola o en curso', () => {
+    it('al filtrar, el role="status" dice cuántas tareas quedan, solo para el lector de pantalla', () => {
+      conTareas();
+      const estado = () => elemento().querySelector<HTMLElement>('.agentes__sin-filtro')!;
+      expect(estado().getAttribute('role')).toBe('status');
+      expect(sinFiltro()).toBe('5 tareas');
+
+      chip('Sin resolver').click();
+      fixture.detectChanges();
+      expect(sinFiltro()).toBe('2 tareas');
+      expect(estado().classList.contains('sr-only')).toBe(true);
+
+      chip('En marcha').click();
+      fixture.detectChanges();
+      expect(sinFiltro()).toBe('1 tarea');
+    });
+
+    it('«Sin resolver» deja los errores sin resolver de cualquier día y «En marcha», lo que está en cola o en curso', () => {
       conTareas();
 
-      chip('No han salido').click();
+      chip('Sin resolver').click();
       fixture.detectChanges();
-      expect(chip('No han salido').getAttribute('aria-pressed')).toBe('true');
+      expect(chip('Sin resolver').getAttribute('aria-pressed')).toBe('true');
       expect(
         filas().map((f) => f.querySelector('[data-estado]')!.getAttribute('data-estado')),
       ).toEqual(['Error', 'Error']);
+      expect(elemento().querySelector('.agentes__resuelto')).toBeNull();
       expect(elemento().querySelectorAll('.agentes__dia')).toHaveLength(2);
 
       chip('En marcha').click();
@@ -581,22 +799,99 @@ describe('AgentesPageComponent', () => {
         filas().map((f) => f.querySelector('[data-estado]')!.getAttribute('data-estado')),
       ).toEqual(['EnCurso']);
       // El recuento es del día, no de lo filtrado
-      expect(recuento()).toBe('Hoy: 3 tareas · 1 no ha salido');
+      expect(recuento()).toBe('Hoy: 4 tareas · 1 sin resolver');
 
       chip('Todas').click();
       fixture.detectChanges();
-      expect(filas()).toHaveLength(4);
+      expect(filas()).toHaveLength(5);
+    });
+
+    it('con «Sin resolver» puesto, al reintentar se ve la tarea nueva y la vieja dice que ya se volvió a lanzar', async () => {
+      abrir();
+      responder([
+        crearEjecucion({ id: 2, estado: 'Ok', candidaturaId: 20 }),
+        crearEjecucion({ id: 1, estado: 'Error' }),
+      ]);
+      chip('Sin resolver').click();
+      fixture.detectChanges();
+      expect(filas()).toHaveLength(1);
+
+      botones(filas()[0], 'Reintentar')[0].click();
+      http
+        .expectOne(`${URL_EJECUCIONES}/1/reintentar`)
+        .flush(crearEjecucion({ id: 3 }), { status: 202, statusText: 'Accepted' });
+      await Promise.resolve();
+      responder([
+        crearEjecucion({ id: 3 }),
+        crearEjecucion({ id: 2, estado: 'Ok', candidaturaId: 20 }),
+        crearEjecucion({ id: 1, estado: 'Error' }),
+      ]);
+
+      expect(chip('Sin resolver').getAttribute('aria-pressed')).toBe('true');
+      expect(
+        filas().map((f) => f.querySelector('[data-estado]')!.getAttribute('data-estado')),
+      ).toEqual(['EnCola', 'Error']);
+      expect(filas()[1].querySelector('.agentes__relanzada')).not.toBeNull();
+      fixture.destroy();
+      // La nueva quedó en seguimiento: el servicio sigue preguntando hasta que termine
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      http.expectOne(`${URL_EJECUCIONES}/3`).flush(crearEjecucion({ id: 3, estado: 'Ok' }));
+    });
+
+    it('con «Sin resolver» puesto, «mira la más reciente» no se queda sin ella: la cancelada también sale, con su «Reintentar»', () => {
+      abrir();
+      responder([
+        crearEjecucion({ id: 2, estado: 'Cancelada' }),
+        crearEjecucion({ id: 1, estado: 'Error' }),
+      ]);
+
+      chip('Sin resolver').click();
+      fixture.detectChanges();
+
+      expect(
+        filas().map((f) => f.querySelector('[data-estado]')!.getAttribute('data-estado')),
+      ).toEqual(['Cancelada', 'Error']);
+      expect(botones(filas()[0], 'Reintentar')).toHaveLength(1);
+      expect(filas()[1].querySelector('.agentes__relanzada')!.textContent!.trim()).toBe(
+        'Ya se volvió a lanzar: mira la más reciente.',
+      );
+    });
+
+    it('a medianoche de Madrid, con la página abierta, lo de «Hoy» pasa a «Ayer» y el recuento se pone a cero', () => {
+      abrir();
+      // El uso sigue diciendo el 23: manda el reloj, no lo que vino con el uso
+      responder([crearEjecucion({ estado: 'Error' })]);
+      const dia = () => elemento().querySelector('.agentes__dia h3')!.textContent!.trim();
+      expect(dia()).toBe('Hoy');
+      expect(recuento()).toBe('Hoy: 1 tarea · 1 sin resolver');
+
+      // De las 11:01 a pasada la medianoche
+      vi.advanceTimersByTime(13 * 60 * 60 * 1000);
+      fixture.detectChanges();
+
+      expect(dia()).toBe('Ayer');
+      expect(recuento()).toBe('Hoy: ninguna tarea');
     });
 
     it('si el filtro no deja nada, lo dice en un role="status"', () => {
       abrir();
-      responder([crearEjecucion({ estado: 'Ok' })]);
+      responder([
+        crearEjecucion({ id: 2, estado: 'Ok' }),
+        crearEjecucion({ id: 1, estado: 'Error' }),
+      ]);
+      expect(elemento().querySelector('.agentes__recuento')!.textContent!.trim()).toBe(
+        'Hoy: 2 tareas · todo salió bien',
+      );
 
-      chip('No han salido').click();
+      chip('Sin resolver').click();
       fixture.detectChanges();
       expect(filas()).toHaveLength(0);
-      expect(sinFiltro()).toBe('Ninguna tarea ha fallado.');
+      expect(sinFiltro()).toBe('No queda nada sin resolver.');
       expect(elemento().querySelector('.agentes__sin-filtro')!.getAttribute('role')).toBe('status');
+      // Sin lista que lo diga, se lee en pantalla
+      expect(elemento().querySelector('.agentes__sin-filtro')!.classList.contains('sr-only')).toBe(
+        false,
+      );
 
       chip('En marcha').click();
       fixture.detectChanges();
@@ -653,8 +948,9 @@ describe('AgentesPageComponent', () => {
       http.expectOne(URL_ESTADO).flush({ title: 'Fallo' }, { status: 500, statusText: 'Error' });
       fixture.detectChanges();
 
-      expect(resultado()).not.toBe('');
-      expect(resultado()).not.toBe(TEXTO_SIGUE_RECHAZADO);
+      expect(resultado()).toBe(
+        'Ha ocurrido un error inesperado (código 500). Vuelve a probar en un momento.',
+      );
 
       boton().click();
       fixture.detectChanges();
@@ -714,10 +1010,8 @@ describe('AgentesPageComponent', () => {
     async function compruebaQueQuedaRechazada(): Promise<void> {
       fixture.detectChanges();
       await Promise.resolve();
-      // La tarea perdida pide refrescar: como mucho sale una petición del uso, y la lista no se pide
-      const usos = http.match(URL_ESTADO);
-      expect(usos.length).toBeLessThanOrEqual(1);
-      usos.forEach((uso) => uso.flush(null, PROHIBIDO));
+      // La tarea perdida pide refrescar: sale una petición del uso, y la lista no se pide
+      http.expectOne(URL_ESTADO).flush(null, PROHIBIDO);
       fixture.detectChanges();
 
       expect(elemento().querySelector('.agentes__motivo')!.textContent).toContain(TEXTO_RECHAZADOS);

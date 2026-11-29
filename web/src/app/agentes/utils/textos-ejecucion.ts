@@ -23,8 +23,9 @@ export const ETIQUETA_ESTADO: Record<EstadoEjecucion, string> = {
 
 /** La API ya no la encuentra (404 en el seguimiento): sin esto se quedaría «En curso» para siempre */
 export const ETIQUETA_PERDIDA = 'No se encuentra';
+// Sin «vuelve a lanzarla»: la tarjeta ya no tiene botón y la tarea no existe
 export const TEXTO_PERDIDA =
-  'Ya no se encuentra esta tarea de Claude. Si hace falta, vuelve a lanzarla.';
+  'Ya no se encuentra esta tarea de Claude: no se puede saber cómo acabó. Si la necesitas, tendrás que pedirla de nuevo.';
 /** En la lista de /agentes, donde no se lanza nada */
 export const TEXTO_PERDIDA_CORTO = 'Ya no se encuentra esta tarea.';
 
@@ -187,7 +188,7 @@ export const TEXTO_RECHAZADOS =
 
 /** Lo que dice /agentes cuando «Volver a comprobar» vuelve a dar 403 */
 export const TEXTO_SIGUE_RECHAZADO =
-  'Sigue sin poder usarse Claude desde aquí. Prueba otra vez dentro de un momento.';
+  'Claude sigue sin poder usarse desde aquí. Prueba otra vez en un momento.';
 
 /** Por qué no se pueden usar los agentes desde aquí, para /agentes (sin /api/agentes/estado, que daría 403) */
 export function motivoSinAgentes(
@@ -337,7 +338,7 @@ function textoCancelada(
   deHoy: boolean,
 ): string {
   if (ejecucion.inicio === null) {
-    return 'Cancelada antes de empezar. No ha usado nada.';
+    return 'Cancelada antes de empezar. No ha usado nada de tu tope.';
   }
   const uso = usoEstimado(ejecucion, topeUsd, deHoy);
   return uso === null ? 'Cancelada antes de terminar.' : `Cancelada antes de terminar · ${uso}`;

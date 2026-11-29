@@ -14,6 +14,8 @@ import {
   NOMBRE_TAREA,
   relojEnCurso,
   reservaDelDia,
+  TEXTO_PERDIDA,
+  TEXTO_PERDIDA_CORTO,
   TEXTO_RECHAZADOS,
   textoEstado,
   usoDelDia,
@@ -354,7 +356,9 @@ describe('textoEstado', () => {
   });
 
   it('cancelada sin empezar: no ha usado nada; empezada, con su uso si se sabe', () => {
-    expect(texto({ estado: 'Cancelada' })).toBe('Cancelada antes de empezar. No ha usado nada.');
+    expect(texto({ estado: 'Cancelada' })).toBe(
+      'Cancelada antes de empezar. No ha usado nada de tu tope.',
+    );
     expect(texto({ estado: 'Cancelada', inicio: '2026-11-23T10:00:00Z', costeUsd: 0.15 })).toBe(
       'Cancelada antes de terminar · uso estimado: 1 % del tope de hoy',
     );
@@ -461,5 +465,16 @@ describe('avisoCambioCorto', () => {
     expect(avisosCambio(crearEjecucion({ perfilCambiado: true }), true)).toEqual([
       'Ojo: cambió tu perfil de búsqueda mientras trabajaba Claude.',
     ]);
+  });
+});
+
+describe('la tarea que la API ya no encuentra', () => {
+  it('dice que ya no está y qué supone, sin mandar a «lanzarla»: la tarjeta no tiene botón', () => {
+    expect(TEXTO_PERDIDA).toBe(
+      'Ya no se encuentra esta tarea de Claude: no se puede saber cómo acabó. Si la necesitas, tendrás que pedirla de nuevo.',
+    );
+    for (const texto of [TEXTO_PERDIDA, TEXTO_PERDIDA_CORTO]) {
+      expect(texto).not.toMatch(/lanz|reint|botón/i);
+    }
   });
 });

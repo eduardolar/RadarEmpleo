@@ -64,6 +64,17 @@ describe('clavesPorDefecto', () => {
 
     expect([...clavesPorDefecto(filas)]).toEqual(['a', 'b']);
   });
+
+  it('las que ya se habían desmarcado siguen sin marcar; eso nunca marca una con aviso', () => {
+    const filas = [
+      crearFila({ clave: 'a', resultado: 'Nueva' }),
+      crearFila({ clave: 'b', resultado: 'AvanzaEstado' }),
+      crearFila({ clave: 'c', resultado: 'Nueva', avisos: ['Revisa la empresa.'] }),
+    ];
+
+    expect([...clavesPorDefecto(filas, new Set(['b', 'ya-no-esta']))]).toEqual(['a']);
+    expect([...clavesPorDefecto(filas, new Set(['c']))]).toEqual(['a', 'b']);
+  });
 });
 
 describe('filasConResultado', () => {

@@ -614,9 +614,9 @@ borde fino (`borde-fino`), fondo de tarjeta y sin sombra dura. De arriba abajo:
   | Se ha pedido cancelar     | «Cancelando… se parará en unos segundos.»                                           |
   | Hecha                     | «Hecha en 2 min 10 s · uso estimado: 1 % del tope de hoy»                           |
   | No ha salido              | «No ha salido. {el motivo que da la API, que dice qué hacer}»                       |
-  | Cancelada sin empezar     | «Cancelada antes de empezar. No ha usado nada.»                                     |
+  | Cancelada sin empezar     | «Cancelada antes de empezar. No ha usado nada de tu tope.»                          |
   | Cancelada a medias        | «Cancelada antes de terminar · uso estimado: …»                                     |
-  | La API ya no la encuentra | «Ya no se encuentra esta tarea de Claude. Si hace falta, vuelve a lanzarla.»        |
+  | La API ya no la encuentra | «Ya no se encuentra esta tarea de Claude: no se puede saber cómo acabó. Si la necesitas, tendrás que pedirla de nuevo.» |
 
   Quien tiene ocupado a Claude se dice con un nombre humano: «la tarea de los lunes», «tu sesión de
   /empleo en Claude Code», «otra ventana de RadarEmpleo» u «otro programa».
@@ -681,16 +681,31 @@ no.». Sin relleno lima.
   la hora en monoespaciada a la derecha, como un registro; el enlace a la candidatura («puesto en
   empresa», subrayado y con 48 px de toque); y la tarjeta compacta. «Reintentar» solo sale en la
   última de cada tarea y candidatura. Al terminar, reintentar o perderse una tarea, la lista y el
-  uso se refrescan sin vaciarse.
-  - **Recuento y filtro**, encima de la lista: «Hoy: 3 tareas · 1 no ha salido» (solo lo lanzado
-    hoy; sin fallos, «Hoy: 3 tareas») y tres chips con `aria-pressed`, como los del Tablero en el
-    móvil: «Todas», «No han salido» y «En marcha». El filtro vale para todos los días; si no deja
-    nada, lo dice en un `role="status"` («Ninguna tarea ha fallado.», «Ahora mismo no hay ninguna
-    tarea en marcha.»).
-  - **Errores ya resueltos**: si la misma tarea con la misma candidatura salió bien después, la
-    fila va atenuada (60 %) y debajo, sin atenuar, «Resuelto: salió bien después.».
-  - **«Ver en Importación»**: en la última lectura del registro, si terminó bien (Importación
-    enseña esa, no las anteriores).
+  uso se refrescan sin vaciarse. Si el foco estaba en la tarjeta («Reintentar», «Cancelar»), al
+  llegar la lista pasa a la tarjeta de esa tarea (tras reintentar, la de la nueva) o, si el filtro
+  ya no la enseña, al chip del filtro puesto: no se queda en la fila vieja ni cae en `<body>`.
+  - **Recuento y filtro**, encima de la lista: «Hoy: 3 tareas · 1 sin resolver» (solo lo lanzado
+    hoy y solo los fallos que no salieron bien después; «N tareas» cuenta filas y «sin resolver»,
+    tareas distintas: un error y su reintento, que también falló, son 1; si están todos resueltos, «Hoy: 3 tareas ·
+    todo salió bien», o «Hoy: 3 tareas · ningún fallo sin resolver» si hoy queda algo en marcha o
+    cancelado; sin fallos, «Hoy: 3 tareas»; si hoy llena la lista, «Hoy: 50 o más tareas») y
+    tres chips con `aria-pressed`, como los del Tablero en el móvil: «Todas», «Sin resolver» y «En
+    marcha». El filtro vale para todos los días; «Sin resolver» deja fuera los resueltos y enseña
+    también lo que está en marcha de una tarea con un error sin resolver (el reintento no desaparece
+    con el filtro puesto) y, si ese reintento se canceló y es lo último de la tarea, también la
+    cancelada, que es la que lleva «Reintentar». «Hoy» es el día del reloj de Madrid y cambia a medianoche con la página
+    abierta. Lo que deja el filtro se anuncia en un `role="status"`: cuántas tareas quedan («2
+    tareas», solo para el lector de pantalla: la lista ya se ve) o, si no deja nada, por qué, también
+    a la vista («No queda nada sin resolver.», «Ahora mismo no hay ninguna tarea en marcha.»).
+  - **Errores ya resueltos**: si la misma tarea con la misma candidatura salió bien después, justo
+    debajo del nombre y la hora sale «Resuelto: después salió bien.» y solo la tarjeta de estado va
+    atenuada (60 %): el nombre, la hora y el enlace siguen a contraste completo.
+  - **Errores que ya se volvieron a lanzar**: un error sin resolver que no es el último de su
+    tarea y candidatura (por eso no lleva «Reintentar») dice debajo, sin atenuar, «Ya se volvió a
+    lanzar: mira la más reciente.».
+  - **«Ver en Importación»**: en la última lectura del registro que ha terminado, si terminó bien
+    (Importación enseña esa, no las anteriores). Mientras hay otra en cola o en curso, el enlace
+    sigue en ella.
 - **Estado vacío**: una terminal en un bloque de tinta con el cursor en lima, «Todavía no has
   lanzado ninguna tarea de Claude.», «Se lanzan desde la ficha de una candidatura o desde
   Importación.» en monoespaciada, e «Ir al Tablero» e «Ir a Importación», con borde. Sin marco: va
@@ -700,8 +715,8 @@ no.». Sin relleno lima.
   Claude solo se pueden usar desde el PC donde está instalada la app.»; apagados, dónde se
   encienden. Si la API los rechaza estando en el PC, «Ahora mismo no se puede usar Claude desde
   aquí. Vuelve a comprobarlo en un momento.» con «Volver a comprobar» (de texto). Mientras espera,
-  el botón dice «Comprobando…»; si no sirve, debajo sale «Sigue sin poder usarse Claude desde
-  aquí. Prueba otra vez dentro de un momento.» (o el fallo que dé la API) en un `role="status"`; si
+  el botón dice «Comprobando…»; si no sirve, debajo sale «Claude sigue sin poder usarse desde
+  aquí. Prueba otra vez en un momento.» (o el fallo que dé la API) en un `role="status"`; si
   contesta bien, el foco va al título de «Uso de hoy». Si es un reintento del uso el que da 403,
   el foco va a la explicación, nunca a `<body>`.
 

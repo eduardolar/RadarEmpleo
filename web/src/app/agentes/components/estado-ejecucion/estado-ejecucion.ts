@@ -26,6 +26,7 @@ import {
   EstadoEjecucion as EstadoDeLaApi,
 } from '../../interfaces/ejecucion.interface';
 import { AgentesService, esTerminal } from '../../services/agentes.service';
+import { diaDeFecha } from '../../utils/tareas-por-dia';
 import {
   avisosCambio,
   ETIQUETA_ESTADO,
@@ -190,7 +191,8 @@ export class EstadoEjecucion {
       return true;
     }
     const e = this.actual();
-    return diaMadrid(e.inicio ?? e.fechaAlta) === diaMadrid(this.fechaActual.ahora());
+    // Con una fecha que no vale, diaMadrid lanza un RangeError en cada pintado: no es de hoy y ya
+    return diaDeFecha(e.inicio ?? e.fechaAlta) === diaMadrid(this.fechaActual.ahora());
   });
 
   // Si hay reloj no depende de la hora, solo de la ejecución
@@ -335,6 +337,11 @@ export class EstadoEjecucion {
   /** Para quien la enseña en lugar del botón pulsado: el foco no se queda en <body> */
   enfocar(): void {
     this.tarjeta().nativeElement.focus();
+  }
+
+  /** Si el foco está en la tarjeta o en uno de sus botones */
+  tieneElFoco(): boolean {
+    return this.elemento.nativeElement.contains(this.documento.activeElement);
   }
 
   protected cancelar(): void {
