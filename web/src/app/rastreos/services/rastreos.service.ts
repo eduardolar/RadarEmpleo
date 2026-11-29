@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable, signal } from '@angular/core';
+import { DOCUMENT, inject, Injectable, signal } from '@angular/core';
 import { defer, EMPTY, finalize, Observable, Subscription, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { CandidaturaResumen } from '../../candidaturas/interfaces/candidatura.interface';
@@ -18,6 +18,9 @@ import { CandidaturaParecida } from '../utils/posibles-repetidas';
 const URL_RASTREOS = `${environment.apiUrl}/api/rastreos`;
 const URL_CANDIDATURAS = `${environment.apiUrl}/api/candidaturas`;
 
+/** En sessionStorage: el id de la última tarea de rastreo de Claude cuyo rastreo ya se ha abierto */
+export const CLAVE_TAREA_ABIERTA = 'radar-empleo.rastreos.tarea-abierta';
+
 /**
  * Bandeja de rastreos en signals: escanear los informes, la lista, el rastreo que se está viendo y pasar
  * una oferta al tablero o dejarla de lado. Esas dos acciones se ven al momento (actualización
@@ -26,6 +29,7 @@ const URL_CANDIDATURAS = `${environment.apiUrl}/api/candidaturas`;
 @Injectable({ providedIn: 'root' })
 export class RastreosService {
   private readonly http = inject(HttpClient);
+  private readonly documento = inject(DOCUMENT);
 
   private readonly _rastreos = signal<RastreoResumen[]>([]);
   readonly rastreos = this._rastreos.asReadonly();
@@ -62,8 +66,11 @@ export class RastreosService {
 
   /** El que hay que abrir cuando llegue la lista que se está pidiendo */
   private porAbrir: number | null = null;
-  /** La última tarea de rastreo de Claude cuyo rastreo ya se ha abierto: al volver no se abre otra vez */
-  private tareaAbierta: number | null = null;
+  /**
+   * La última tarea de rastreo de Claude cuyo rastreo ya se ha abierto: al volver no se abre otra vez.
+   * Se guarda en la sesión de la pestaña para que una recarga (F5) tampoco lo repita
+   */
+  private tareaAbierta: number | null = this.leerTareaAbierta();
 
   private peticionEscaneo?: Subscription;
   private peticionLista?: Subscription;
@@ -162,6 +169,21 @@ export class RastreosService {
    */
   apuntarTareaAbierta(ejecucionId: number): void {
     this.tareaAbierta = ejecucionId;
+    try {
+      this.documento.defaultView?.sessionStorage.setItem(CLAVE_TAREA_ABIERTA, String(ejecucionId));
+    } catch {
+      // Sin almacenamiento (modo privado, cuota): se recuerda solo hasta la próxima recarga
+    }
+  }
+
+  private leerTareaAbierta(): number | null {
+    try {
+      const guardada = this.documento.defaultView?.sessionStorage.getItem(CLAVE_TAREA_ABIERTA);
+      const id = Number(guardada);
+      return guardada && Number.isInteger(id) && id > 0 ? id : null;
+    } catch {
+      return null;
+    }
   }
 
   /** Abre otro rastreo. El anterior se quita al momento para no mezclar sus ofertas con el nuevo */

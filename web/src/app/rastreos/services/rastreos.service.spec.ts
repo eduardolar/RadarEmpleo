@@ -8,7 +8,7 @@ import {
   crearRastreo,
   crearResultadoEscaneo,
 } from '../utils/rastreo-de-prueba';
-import { RastreosService } from './rastreos.service';
+import { CLAVE_TAREA_ABIERTA, RastreosService } from './rastreos.service';
 
 describe('RastreosService', () => {
   let service: RastreosService;
@@ -22,7 +22,10 @@ describe('RastreosService', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.verify();
+    sessionStorage.clear();
+  });
 
   /** Deja abierto un rastreo con dos ofertas pendientes */
   function abrirRastreo(): void {
@@ -190,6 +193,32 @@ describe('RastreosService', () => {
 
       expect(service.tareaYaAbierta(7)).toBe(true);
       expect(service.tareaYaAbierta(8)).toBe(false);
+    });
+
+    it('la recuerda tras una recarga de la pestaña (sessionStorage)', () => {
+      service.apuntarTareaAbierta(7);
+      expect(sessionStorage.getItem(CLAVE_TAREA_ABIERTA)).toBe('7');
+
+      // Como tras un F5: otra instancia del servicio, la misma sesión
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideHttpClient(), provideHttpClientTesting()],
+      });
+      http = TestBed.inject(HttpTestingController);
+      const recargado = TestBed.inject(RastreosService);
+
+      expect(recargado.tareaYaAbierta(7)).toBe(true);
+    });
+
+    it('si lo guardado no es un id, no recuerda ninguna', () => {
+      sessionStorage.setItem(CLAVE_TAREA_ABIERTA, 'abc');
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideHttpClient(), provideHttpClientTesting()],
+      });
+      http = TestBed.inject(HttpTestingController);
+
+      expect(TestBed.inject(RastreosService).tareaYaAbierta(Number.NaN)).toBe(false);
     });
   });
 
