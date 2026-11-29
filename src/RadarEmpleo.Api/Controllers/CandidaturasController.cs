@@ -42,13 +42,25 @@ public class CandidaturasController(CandidaturasService candidaturas, Documentos
         return CreatedAtRoute("ObtenerCandidatura", new { id = detalle.Id }, detalle);
     }
 
-    /// <summary>Edita los datos de la candidatura (el estado se cambia con <c>POST {id}/estado</c>).</summary>
+    /// <summary>El 400 de editar sin <c>fechaUltimoCambioLeida</c>: sin ella no se sabe si se pisa lo de otro.</summary>
+    public const string MensajeFaltaVersion =
+        "Falta la versión de la ficha que tenías abierta. Recarga la página y vuelve a guardar.";
+
+    /// <summary>
+    /// Edita los datos de la candidatura (el estado se cambia con <c>POST {id}/estado</c>). Exige
+    /// <c>fechaUltimoCambioLeida</c> (400 si falta): sin ella, un guardado pisaría un análisis de Claude o lo de otra
+    /// pestaña. 409 si la candidatura ha cambiado desde esa versión.
+    /// </summary>
     [HttpPut("{id:int}")]
     [ProducesResponseType<CandidaturaDetalleDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<CandidaturaDetalleDto>> Editar(int id, GuardarCandidaturaRequest datos) =>
-        await candidaturas.EditarAsync(id, datos) is { } detalle ? detalle : NotFound();
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<CandidaturaDetalleDto>> Editar(int id, GuardarCandidaturaRequest datos)
+    {
+        if (datos.FechaUltimoCambioLeida is null) throw new ValidacionException(MensajeFaltaVersion, "fechaUltimoCambioLeida");
+        return await candidaturas.EditarAsync(id, datos) is { } detalle ? detalle : NotFound();
+    }
 
     /// <summary>Borra la candidatura con su historial, notas y recordatorios.</summary>
     [HttpDelete("{id:int}")]

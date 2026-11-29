@@ -93,7 +93,7 @@ public sealed record RecordatorioDto(int Id, int? CandidaturaId, TipoRecordatori
 /// </summary>
 /// <param name="FechaUltimoCambioLeida">Solo al editar: la <c>FechaUltimoCambio</c> de la ficha que se tenía
 /// abierta. Si la candidatura ha cambiado desde entonces (otra pestaña, un análisis de Claude), no se guarda
-/// nada y da 409. Si no llega (un cliente anterior a este campo), se guarda como antes, sin comprobarla.
+/// nada y da 409. La API la exige en el <c>PUT</c> (400 si falta); el servicio, sin ella, guarda sin comprobarla.
 /// En el alta se ignora.</param>
 public sealed record GuardarCandidaturaRequest(
     [Required(ErrorMessage = "La empresa es obligatoria."), MaxLength(200, ErrorMessage = "La empresa no puede tener más de 200 caracteres.")] string Empresa,

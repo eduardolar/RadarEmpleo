@@ -396,7 +396,8 @@ public sealed class ApiTests : IDisposable
     [Fact]
     public async Task EditarBorrarYAnadirNota_CandidaturaInexistente_Devuelven404()
     {
-        var editar = await _http.PutAsJsonAsync("/api/candidaturas/12345", new GuardarCandidaturaRequest("Acme", "Backend"), FabricaApi.Json);
+        var editar = await _http.PutAsJsonAsync("/api/candidaturas/12345",
+            new GuardarCandidaturaRequest("Acme", "Backend", FechaUltimoCambioLeida: new DateTime(2026, 11, 16, 8, 0, 0, DateTimeKind.Utc)), FabricaApi.Json);
         var borrar = await _http.DeleteAsync("/api/candidaturas/12345");
         var nota = await _http.PostAsJsonAsync("/api/candidaturas/12345/notas", new { texto = "Hola" });
         var estado = await CambiarEstadoAsync(12345, new { estado = "Enviada" });
