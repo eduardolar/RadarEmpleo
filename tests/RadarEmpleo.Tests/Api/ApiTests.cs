@@ -303,11 +303,11 @@ public sealed class ApiTests : IDisposable
 
     /// <summary>Una ficha de antes del tope (las detectadas en un rastreo guardaban el texto entero de la oferta).</summary>
     /// <returns>Con la versión que hay que mandar al editarla (el PUT la exige).</returns>
-    private async Task<(int Id, string Analisis, DateTime Version)> CrearConAnalisisLargoAsync()
+    private async Task<(int Id, string Analisis, DateTime Version)> CrearConAnalisisLargoAsync(int deMas = 1)
     {
         var creada = await CrearAsync();
         var id = creada.Id;
-        var largo = new string('x', GuardarCandidaturaRequest.LargoAnalisis + 1);
+        var largo = new string('x', GuardarCandidaturaRequest.LargoAnalisis + deMas);
         await using var db = await _fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
         await db.Candidaturas.Where(c => c.Id == id).ExecuteUpdateAsync(c => c.SetProperty(x => x.Analisis, largo));
         return (id, largo, creada.FechaUltimoCambio);
@@ -354,6 +354,22 @@ public sealed class ApiTests : IDisposable
             new { empresa = "Acme Software S.L.", puesto = "Desarrollador .NET", analisis = largo[1..], fechaUltimoCambioLeida = version });
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+    }
+
+    [Fact]
+    public async Task EditarCandidatura_AcortandoElAnalisisSinBajarDelTope_Guarda()
+    {
+        var (id, largo, version) = await CrearConAnalisisLargoAsync(deMas: 50);
+        var masCorto = "z" + largo[2..];
+
+        var respuesta = await _http.PutAsJsonAsync($"/api/candidaturas/{id}",
+            new { empresa = "Acme Software S.L.", puesto = "Otro puesto", analisis = masCorto, fechaUltimoCambioLeida = version });
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        Assert.Equal(GuardarCandidaturaRequest.LargoAnalisis + 49, masCorto.Length);
+        var ficha = await _http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}");
+        Assert.Equal("Otro puesto", ficha.GetProperty("puesto").GetString());
+        Assert.Equal(masCorto, ficha.GetProperty("analisis").GetString());
     }
 
     /// <summary>Las demás empresas sin letras ni números se prueban en <see cref="CandidaturasServiceTests"/>.</summary>

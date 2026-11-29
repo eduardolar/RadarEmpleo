@@ -100,11 +100,15 @@ export class FormularioCandidatura {
   private analisisInicial = '';
 
   /**
-   * Como la API: el tope del análisis solo se exige si cambia. Hay fichas anteriores al tope con uno más
-   * largo (las detectadas en un rastreo) y tienen que poder editarse en sus otros campos.
+   * Como la API: el tope del análisis solo se exige si cambia y no queda más corto. Hay fichas anteriores al
+   * tope con uno más largo (las detectadas en un rastreo): tienen que poder editarse en sus otros campos, y
+   * su análisis se tiene que poder acortar aunque siga pasando del tope.
    */
   private readonly topeAnalisis: ValidatorFn = (control) =>
-    control.value === this.analisisInicial ? null : Validators.maxLength(MAX.analisis)(control);
+    control.value === this.analisisInicial ||
+    String(control.value ?? '').trim().length < this.analisisInicial.trim().length
+      ? null
+      : Validators.maxLength(MAX.analisis)(control);
 
   protected readonly formulario = new FormGroup({
     empresa: new FormControl('', {

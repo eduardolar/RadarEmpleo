@@ -320,6 +320,27 @@ describe('FormularioCandidatura', () => {
       expect(envios).toBe(0);
     });
 
+    it('si ese análisis largo se acorta, se guarda aunque siga pasando del tope', async () => {
+      await crear({ inicial: crearDetalle({ ...FICHA, analisis: 'x'.repeat(20050) }) });
+
+      await escribir('analisis', 'y'.repeat(20049));
+      await enviar();
+
+      expect(enviado?.analisis).toBe('y'.repeat(20049));
+    });
+
+    it('si ese análisis largo se cambia por otro igual de largo, no se guarda y lo dice', async () => {
+      await crear({ inicial: crearDetalle({ ...FICHA, analisis: 'x'.repeat(20050) }) });
+
+      await escribir('analisis', 'y'.repeat(20050));
+      await enviar();
+
+      expect(envios).toBe(0);
+      expect(elemento().textContent).toContain(
+        'El análisis no puede tener más de 20000 caracteres.',
+      );
+    });
+
     it('al abrirse no cuenta como cambios sin guardar', async () => {
       await crear({ inicial: FICHA });
 
