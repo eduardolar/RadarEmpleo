@@ -91,6 +91,17 @@ describe('TarjetaOferta', () => {
     expect(boton(elemento, 'No me interesa')).toBeUndefined();
   });
 
+  it('apartada por su enlace: dice el motivo, como texto, y se puede pasar al tablero', async () => {
+    const elemento = await crear(
+      crearOferta({ estado: 'Ignorada', motivoApartada: 'El enlace es de <b>fuera</b>.' }),
+    );
+
+    const motivo = elemento.querySelector('.tarjeta-oferta__motivo')!;
+    expect(motivo.textContent).toBe('El enlace es de <b>fuera</b>.');
+    expect(motivo.querySelector('b')).toBeNull();
+    expect(boton(elemento, 'Pasar al tablero')).toBeDefined();
+  });
+
   it('en el tablero: lo dice y lleva a su ficha', async () => {
     const elemento = await crear(crearOferta({ estado: 'Convertida', candidaturaId: 33 }));
 

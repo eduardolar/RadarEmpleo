@@ -224,6 +224,10 @@
       </p>
     }
     @case ('Ignorada') {
+      @if (oferta().motivoApartada; as motivo) {
+        <!-- No la ha descartado Eduardo: se dice por qué, como texto, antes de ofrecer recuperarla -->
+        <p class="tarjeta-oferta__motivo mt-1 text-sm text-on-surface-variant">{{ motivo }}</p>
+      }
       <!-- Ya descartada: se puede recuperar, pero sin destacar para no competir con las que hay por mirar -->
       <div class="mt-1 flex flex-col @sm:flex-row">
         <button

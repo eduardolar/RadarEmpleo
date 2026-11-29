@@ -40,6 +40,11 @@ export interface OfertaRastreo {
   encaje: Encaje;
   pega: string | null;
   estado: EstadoOfertaRastreo;
+  /**
+   * Por qué la app la ha dejado de lado al leer un rastreo de Claude (su enlace no es de un portal de
+   * la lista), ya en español; null o sin él en las demás
+   */
+  motivoApartada?: string | null;
   /** Su candidatura del tablero, si se ha pasado */
   candidaturaId: number | null;
   fechaEstado: string;
