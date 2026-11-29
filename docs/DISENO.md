@@ -816,9 +816,11 @@ Sabido y aceptado: un texto escrito sin pensar en Markdown puede cambiar de aspe
   botón, aquí no hace falta la pausa contra el doble toque.
 - **Al terminar bien**, bajo la tarjeta se pinta el resumen de Claude (cuántas ha traído y cuáles
   ha dejado de lado), como texto. La página vuelve a leer los informes y abre el rastreo nuevo,
-  aunque se estuviera mirando otro, y el foco va a «Ofertas (N)». El aviso de ese escaneo («No hay
-  nada nuevo.») no se enseña: lo que ha pasado ya lo dicen la tarjeta y el resumen. Vuelve a salir
-  con «Actualizar».
+  aunque se estuviera mirando otro, y el foco va a «Ofertas (N)». Si ese escaneo no trae nada que
+  contar, su «No hay nada nuevo.» no se enseña: lo que ha pasado ya lo dicen la tarjeta y el
+  resumen. Si trae novedades o avisos, salen como siempre.
+- **Salir con el lanzamiento a medias** no lo corta: la tarea sigue, al volver se retoma y, si la
+  API dice que no (falta el perfil), el aviso sale en la página en la que estés.
 - **Si no sale o se cancela**, lo dice la tarjeta y no se toca ni la lista ni el rastreo abierto.
   Salvo que la tarea haya dejado un rastreo a medias: entonces se abre, para que se vean sus
   ofertas apartadas, pero el foco no se mueve (lo que hay que leer es el error de la tarjeta).
@@ -833,10 +835,13 @@ Sabido y aceptado: un texto escrito sin pensar en Markdown puede cambiar de aspe
   portal conocido, no estaban en la respuesta de Claude o el rastreo no terminó bien) van en un
   grupo propio, **abierto**, antes de «No me interesan» (que son
   las que has descartado tú y sigue plegado). Cada tarjeta dice su motivo, como texto, y se puede
-  pasar al tablero como cualquier otra.
+  pasar al tablero como cualquier otra. Debajo del motivo, «Enlace a: dominio» en monoespaciada:
+  se ve adónde lleva antes de abrirlo.
 - **Sin rastreos:** con Claude disponible, el botón va dentro del estado vacío (arriba no se
-  repite) con «Pulsa «Buscar ofertas nuevas con Claude» y el primero saldrá aquí.»; sin Claude,
-  «Cuando Claude haga un rastreo desde tu PC, saldrá aquí.».
+  repite) con «Pulsa «Buscar ofertas nuevas con Claude» y el primero saldrá aquí.»; mientras
+  Claude busca, «Claude está buscando: cuando termine, el primero saldrá aquí.». Sin Claude,
+  «Cuando Claude haga un rastreo desde tu PC, saldrá aquí.». El estado vacío no se quita mientras
+  se actualiza: el botón no salta de sitio.
 
 ### El momento cumbre: pasar a «Enviada»
 
