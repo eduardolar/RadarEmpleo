@@ -34,6 +34,7 @@ public class ImportacionController(ImportacionService importacion, Disponibilida
     /// <c>[Consumes]</c>, como en <see cref="AgentesController"/>: el 403 va antes que el 415.
     /// </summary>
     [HttpPost("extraccion/{ejecucionId:int}/previsualizar")]
+    [RequestSizeLimit(PeticionVacia.TamanoMaximo)]
     [SoloPcConAgentes]
     [ProducesResponseType<VistaPreviaImportacionDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

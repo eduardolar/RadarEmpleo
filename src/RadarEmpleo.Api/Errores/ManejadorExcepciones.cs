@@ -14,6 +14,8 @@ namespace RadarEmpleo.Api.Errores;
 /// <item><see cref="ReglaNegocioException"/> → 409 (la operación no se permite en el estado actual).</item>
 /// <item>Otra petición ha cambiado la candidatura entre medias (<see cref="DbUpdateConcurrencyException"/>) → 409.</item>
 /// <item>Violación de un índice único en la BD (<see cref="DbUpdateException"/> de SQLite) → 409.</item>
+/// <item>Un cuerpo que pasa del tamaño máximo, o una petición que Kestrel no puede leer
+/// (<see cref="BadHttpRequestException"/>) → su código (413, 400, 408), no un 500.</item>
 /// </list>
 /// Cualquier otra excepción sigue su camino y acaba en un 500 genérico (sin detalles internos).
 /// </summary>
@@ -21,6 +23,9 @@ public sealed class ManejadorExcepciones(IProblemDetailsService problemDetails) 
 {
     /// <summary>El mismo texto que da <see cref="CandidaturasService.EditarAsync"/> con una versión vieja.</summary>
     public const string MensajeCambiadaEnOtraPestana = CandidaturasService.MensajeCambiadaEnOtraPestana;
+
+    /// <summary>El <c>detail</c> del 413: el cuerpo pasa del máximo de Kestrel (30 MB) o del de un POST sin datos.</summary>
+    public const string MensajeDemasiadoGrande = "Lo que se ha enviado ocupa demasiado.";
 
     public async ValueTask<bool> TryHandleAsync(HttpContext http, Exception exception, CancellationToken cancellationToken)
     {
@@ -40,6 +45,9 @@ public sealed class ManejadorExcepciones(IProblemDetailsService problemDetails) 
             DbUpdateException bd when ErroresBaseDatos.EsViolacionUnica(bd, out _) =>
                 Conflicto("Ya existe un registro con esos mismos datos. Revisa si lo has dado de alta antes."),
 
+            // La lanza Kestrel al leer el cuerpo: sin esto acabaría en un 500. Su mensaje (en inglés) no se enseña.
+            BadHttpRequestException mala => PeticionIlegible(mala.StatusCode),
+
             _ => null
         };
         if (problema is null) return false;
@@ -52,6 +60,17 @@ public sealed class ManejadorExcepciones(IProblemDetailsService problemDetails) 
             ProblemDetails = problema
         });
     }
+
+    private static ProblemDetails PeticionIlegible(int codigo) => codigo == StatusCodes.Status413PayloadTooLarge
+        ? new()
+        {
+            Status = codigo,
+            Title = "La petición es demasiado grande.",
+            Detail = MensajeDemasiadoGrande,
+            Type = "https://tools.ietf.org/html/rfc9110#section-15.5.14"
+        }
+        // 400 (petición mal formada) o 408 (el cuerpo no termina de llegar): el título lo pone TraducirTitulo.
+        : new() { Status = codigo is >= 400 and < 500 ? codigo : StatusCodes.Status400BadRequest };
 
     private static ProblemDetails Conflicto(string mensaje) => new()
     {

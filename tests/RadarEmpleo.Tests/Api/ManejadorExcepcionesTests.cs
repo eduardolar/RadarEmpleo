@@ -24,6 +24,25 @@ public class ManejadorExcepcionesTests
         Assert.Equal(ManejadorExcepciones.MensajeCambiadaEnOtraPestana, escritor.Problema?.Detail);
     }
 
+    [Theory]
+    [InlineData(StatusCodes.Status413PayloadTooLarge, StatusCodes.Status413PayloadTooLarge, ManejadorExcepciones.MensajeDemasiadoGrande)]
+    [InlineData(StatusCodes.Status400BadRequest, StatusCodes.Status400BadRequest, null)]
+    [InlineData(StatusCodes.Status408RequestTimeout, StatusCodes.Status408RequestTimeout, null)]
+    [InlineData(StatusCodes.Status500InternalServerError, StatusCodes.Status400BadRequest, null)]
+    public async Task PeticionQueKestrelNoPuedeLeer_DaSuCodigoSinElMensajeEnIngles(int codigo, int esperado, string? detalle)
+    {
+        var escritor = new EscritorFalso();
+        var http = new DefaultHttpContext();
+
+        var gestionada = await new ManejadorExcepciones(escritor).TryHandleAsync(http,
+            new BadHttpRequestException("Request body too large. The max request body size is 30000000 bytes.", codigo), default);
+
+        Assert.True(gestionada);
+        Assert.Equal(esperado, http.Response.StatusCode);
+        Assert.Equal(detalle, escritor.Problema?.Detail);
+        Assert.DoesNotContain("Request body", escritor.Problema?.Title ?? "");
+    }
+
     /// <summary>Se queda con el ProblemDetails que se iba a escribir.</summary>
     private sealed class EscritorFalso : IProblemDetailsService
     {

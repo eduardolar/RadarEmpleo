@@ -41,6 +41,7 @@ public class AgentesController(AgentesService agentes, DisponibilidadAgentes dis
     /// con el tope de hoy. Lo que va al prompt sale de la BD al prepararla, nunca de la petición.
     /// </summary>
     [HttpPost("analizar/{candidaturaId:int}")]
+    [RequestSizeLimit(PeticionVacia.TamanoMaximo)]
     [ProducesResponseType<EjecucionAgenteDto>(StatusCodes.Status202Accepted)]
     [ProducesResponseType<EjecucionAgenteDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -56,6 +57,7 @@ public class AgentesController(AgentesService agentes, DisponibilidadAgentes dis
     /// el tope de hoy. No crea nada: lo que encuentra se ve y se elige en la vista previa de la importación.
     /// </summary>
     [HttpPost("extraer-registro")]
+    [RequestSizeLimit(PeticionVacia.TamanoMaximo)]
     [ProducesResponseType<EjecucionAgenteDto>(StatusCodes.Status202Accepted)]
     [ProducesResponseType<EjecucionAgenteDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -86,6 +88,7 @@ public class AgentesController(AgentesService agentes, DisponibilidadAgentes dis
     /// (mientras, <c>puedeCancelar</c> es false). 409 si ya ha terminado.
     /// </summary>
     [HttpPost("ejecuciones/{id:int}/cancelar")]
+    [RequestSizeLimit(PeticionVacia.TamanoMaximo)]
     [ProducesResponseType<EjecucionAgenteDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -99,6 +102,7 @@ public class AgentesController(AgentesService agentes, DisponibilidadAgentes dis
     /// <c>Location</c>, o 200 con la que ya estaba activa. 409 si todavía no ha terminado o ya no se puede.
     /// </summary>
     [HttpPost("ejecuciones/{id:int}/reintentar")]
+    [RequestSizeLimit(PeticionVacia.TamanoMaximo)]
     [ProducesResponseType<EjecucionAgenteDto>(StatusCodes.Status202Accepted)]
     [ProducesResponseType<EjecucionAgenteDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
