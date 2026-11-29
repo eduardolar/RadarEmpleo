@@ -233,6 +233,23 @@ describe('tareas por día', () => {
       ).toBe('Hoy: 3 tareas · 1 sin resolver');
     });
 
+    it('con los fallos resueltos pero algo en marcha o cancelado, «ningún fallo sin resolver» y no «todo salió bien»', () => {
+      const resuelto = [
+        crearEjecucion({ id: 3, estado: 'Ok' }),
+        crearEjecucion({ id: 2, estado: 'Error' }),
+      ];
+      const con = (estado: EjecucionAgente['estado'], fechaAlta = '2026-11-23T10:00:00Z') =>
+        recuento([crearEjecucion({ id: 4, estado, candidaturaId: 20, fechaAlta }), ...resuelto]);
+
+      expect(con('EnCola')).toBe('Hoy: 3 tareas · ningún fallo sin resolver');
+      expect(con('EnCurso')).toBe('Hoy: 3 tareas · ningún fallo sin resolver');
+      expect(con('Cancelada')).toBe('Hoy: 3 tareas · ningún fallo sin resolver');
+      // Lo cancelado otro día no es de hoy
+      expect(con('Cancelada', '2026-11-22T10:00:00Z')).toBe('Hoy: 2 tareas · todo salió bien');
+      // Sin ningún fallo hoy no se dice nada, haya o no algo en marcha
+      expect(recuento([crearEjecucion({ id: 1, estado: 'EnCurso' })])).toBe('Hoy: 1 tarea');
+    });
+
     it('si lo de hoy llena la lista, «o más»: puede haber tareas que no han llegado', () => {
       const lista = [3, 2, 1].map((id) => crearEjecucion({ id, estado: 'Ok', candidaturaId: id }));
 

@@ -117,8 +117,9 @@ export function agruparPorDia(lista: readonly EjecucionAgente[], hoy: string): T
 
 /**
  * «Hoy: 3 tareas · 1 sin resolver»: lo lanzado hoy (día de Madrid) y cuántos fallos siguen pendientes. Si
- * todos los fallos de hoy salieron bien después, «· todo salió bien»; sin fallos, solo las tareas. La lista
- * llega cortada a `limite`: si hoy la llena, puede haber más y se dice «50 o más tareas»
+ * todos los fallos de hoy salieron bien después, «· todo salió bien» (o «· ningún fallo sin resolver» si
+ * hoy queda algo en marcha o cancelado); sin fallos, solo las tareas. La lista llega cortada a `limite`:
+ * si hoy la llena, puede haber más y se dice «50 o más tareas»
  */
 export function recuentoDeHoy(
   lista: readonly Pick<EjecucionAgente, 'id' | 'fechaAlta' | 'estado'>[],
@@ -141,5 +142,10 @@ export function recuentoDeHoy(
     return `Hoy: ${tareas}`;
   }
   const sinResolver = fallos.filter((e) => !resueltos.has(e.id)).length;
-  return `Hoy: ${tareas} · ${sinResolver === 0 ? 'todo salió bien' : `${sinResolver} sin resolver`}`;
+  if (sinResolver > 0) {
+    return `Hoy: ${tareas} · ${sinResolver} sin resolver`;
+  }
+  // Con algo en marcha o cancelado, «todo salió bien» diría más de lo que se sabe
+  const todoHecho = deHoy.every((e) => !enMarcha(e) && e.estado !== 'Cancelada');
+  return `Hoy: ${tareas} · ${todoHecho ? 'todo salió bien' : 'ningún fallo sin resolver'}`;
 }

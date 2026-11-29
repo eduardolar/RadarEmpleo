@@ -684,7 +684,8 @@ no.». Sin relleno lima.
   uso se refrescan sin vaciarse.
   - **Recuento y filtro**, encima de la lista: «Hoy: 3 tareas · 1 sin resolver» (solo lo lanzado
     hoy y solo los fallos que no salieron bien después; si están todos resueltos, «Hoy: 3 tareas ·
-    todo salió bien»; sin fallos, «Hoy: 3 tareas»; si hoy llena la lista, «Hoy: 50 o más tareas») y
+    todo salió bien», o «Hoy: 3 tareas · ningún fallo sin resolver» si hoy queda algo en marcha o
+    cancelado; sin fallos, «Hoy: 3 tareas»; si hoy llena la lista, «Hoy: 50 o más tareas») y
     tres chips con `aria-pressed`, como los del Tablero en el móvil: «Todas», «Sin resolver» y «En
     marcha». El filtro vale para todos los días; «Sin resolver» deja fuera los resueltos y enseña
     también lo que está en marcha de una tarea con un error sin resolver (el reintento no desaparece
