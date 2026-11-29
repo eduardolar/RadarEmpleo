@@ -461,7 +461,7 @@ describe('FichaPageComponent', () => {
       const analisis = analisisPintado();
       expect(analisis.querySelector('script')).toBeNull();
       expect(analisis.querySelector('img')).toBeNull();
-      expect(analisis.innerHTML).not.toContain('onerror');
+      expect(analisis.querySelector('[onerror]')).toBeNull();
       expect(analisis.textContent).toContain('Antes');
       expect(analisis.textContent).toContain('después');
     });
@@ -494,6 +494,48 @@ describe('FichaPageComponent', () => {
       expect(nota.querySelector('li strong')?.textContent).toBe('Cumple');
       expect(nota.querySelectorAll('br')).toHaveLength(1);
       expect(nota.textContent).toContain('Pega: (sin pega)');
+    });
+
+    function notaPintada(): HTMLElement {
+      return elemento().querySelector<HTMLElement>('ol app-texto-markdown')!;
+    }
+
+    it('un enlace dentro de una nota se abre en otra pestaña con rel="noopener noreferrer"', async () => {
+      await crear({
+        notas: [{ ...NOTA, texto: 'La oferta: https://ejemplo.com/o/1 y [otra](https://b.test)' }],
+      });
+
+      const enlaces = [...notaPintada().querySelectorAll('a')];
+      expect(enlaces).toHaveLength(2);
+      for (const enlace of enlaces) {
+        expect(enlace.getAttribute('target')).toBe('_blank');
+        expect(enlace.getAttribute('rel')).toBe('noopener noreferrer');
+      }
+    });
+
+    it('un <script> o un <img> dentro de una nota no llegan a la página', async () => {
+      await crear({
+        notas: [
+          {
+            ...NOTA,
+            texto:
+              'Antes <script>alert(1)</script><img src="https://espia.example/p.png" onerror="alert(2)"> ![x](https://espia.example/q.png) después',
+          },
+        ],
+      });
+
+      const nota = notaPintada();
+      expect(nota.querySelector('script')).toBeNull();
+      expect(nota.querySelector('img')).toBeNull();
+      expect(nota.querySelector('[onerror]')).toBeNull();
+      expect(nota.textContent).toContain('Antes');
+      expect(nota.textContent).toContain('después');
+    });
+
+    it('lo escrito entre < y > en una nota no desaparece', async () => {
+      await crear({ notas: [{ ...NOTA, texto: 'Hablé con <Recursos> hoy' }] });
+
+      expect(notaPintada().textContent).toContain('Hablé con <Recursos> hoy');
     });
 
     it('la pega sigue siendo texto tal cual', async () => {
