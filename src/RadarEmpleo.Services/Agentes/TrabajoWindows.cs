@@ -16,7 +16,9 @@ namespace RadarEmpleo.Services.Agentes;
 /// casi del todo, <see cref="Meter"/> busca después a los descendientes que ya existan y los mete también. Solo se
 /// escapa un nieto cuyo padre haya nacido y muerto en ese instante (ya no se le puede seguir el rastro) o un
 /// descendiente que Windows no deje abrir; a esos solo los alcanza <see cref="Process.Kill(bool)"/>, no la muerte de la
-/// API. Cerrarla del todo pide lanzar con <c>CreateProcess</c> a mano (tuberías y comillas de los argumentos incluidas).
+/// API. Y si es la API la que muere justo entre <c>Start()</c> y <see cref="Meter"/>, el proceso recién lanzado no ha
+/// llegado a entrar y se queda vivo, sin nadie que lo corte (acaba solo, por su presupuesto o al cerrársele la entrada).
+/// Cerrarla del todo pide lanzar con <c>CreateProcess</c> a mano (tuberías y comillas de los argumentos incluidas).
 /// </para>
 /// </summary>
 internal sealed class TrabajoWindows : IDisposable
@@ -160,7 +162,8 @@ internal sealed class TrabajoWindows : IDisposable
 
     /// <summary>
     /// Lo mejor que se puede: recorre los procesos de la máquina y mete a los que cuelgan del proceso (hijos, nietos…).
-    /// Un hijo es de verdad suyo si nació después que su padre (Windows reutiliza los números). Cada uno que entra
+    /// Un hijo es de verdad suyo si nació después que su padre (Windows reutiliza los números); las horas, en UTC, para
+    /// que un cambio de hora entre medias no descarte a un hijo ni admita a un extraño. Cada uno que entra
     /// puede haber lanzado a otros mientras tanto: se repite hasta que no aparece ninguno nuevo. Nada de esto lanza:
     /// el proceso principal ya está dentro.
     /// </summary>
@@ -169,7 +172,7 @@ internal sealed class TrabajoWindows : IDisposable
     {
         try
         {
-            var dentro = new Dictionary<uint, DateTime> { [(uint)raiz.Id] = raiz.StartTime };
+            var dentro = new Dictionary<uint, DateTime> { [(uint)raiz.Id] = raiz.StartTime.ToUniversalTime() };
             for (var vuelta = 0; vuelta < MaximoVueltas; vuelta++)
             {
                 var nuevos = false;
@@ -179,7 +182,7 @@ internal sealed class TrabajoWindows : IDisposable
                     try
                     {
                         using var hijo = Process.GetProcessById((int)pid);
-                        var inicio = hijo.StartTime;
+                        var inicio = hijo.StartTime.ToUniversalTime();
                         if (inicio < inicioPadre) continue;
                         // Si ya estaba dentro (nació después de entrar su padre), Windows lo da por bueno o lo rechaza: da igual.
                         AssignProcessToJobObject(_manejador, hijo.Handle);
