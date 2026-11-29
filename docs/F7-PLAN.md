@@ -236,6 +236,8 @@ Cada tarea tiene su `DefinicionTarea` en código (`Agentes/DefinicionesTareas.cs
 
 El enlace pasa por `Enlaces.Normalizar` y tiene que ser `https://`.
 
+*(F8-0, `f8-0-endurecer-encaje`)* AnalizarEncaje ya no usa el bloque único: `PlantillaPrompt.RellenarPorSecciones` pone la ficha, la oferta y el perfil cada uno en su bloque (`<<<FICHA clave … FICHA clave>>>`), con una clave al azar distinta en cada bloque y en cada ejecución, y deja los `<<<` y `>>>` del dato como están (no conoce la clave, así que no puede cerrar nada). Un enlace `http://` entra ya como `https://` (`Enlaces.ConHttps`), que es el que descarga la app. ExtraerRegistro sigue con el bloque único.
+
 **Argumentos comunes**, en el orden en que los monta `ConstructorArgumentos` (puro, con test de la lista exacta):
 ```
 -p --output-format json --json-schema <esquema minificado> --max-budget-usd <p> --permission-mode dontAsk
@@ -246,7 +248,7 @@ El enlace pasa por `Enlaces.Normalizar` y tiene que ser `https://`.
 
 | Tarea | Carpeta de trabajo | Añade | Presupuesto | Tiempo máx. | Entrada | Salida (esquema) |
 |---|---|---|---|---|---|---|
-| **AnalizarEncaje** (`candidaturaId`) | `%LOCALAPPDATA%\RadarEmpleo\ejecuciones\<id>\` (vacía) | `--tools ""` (**decisión de Eduardo del 14/11:** la app descarga la oferta y el agente no abre webs ni lee archivos; ver «Descarga de la oferta» en el apartado 6) | 0,50 USD | 5 min | Plantilla + empresa, puesto, enlace, ubicación y modalidad de la BD, y como DATOS entre delimitadores: el texto de la oferta (descargado por la app), el perfil (`perfil-busqueda.md`) y el CV vigente de la ficha (texto) | `{encaje: "Alto"\|"Medio"\|"TiroLargo"\|"No", pega: string ≤2000, analisis: string ≤8000 (Markdown), resumen: string ≤300}` |
+| **AnalizarEncaje** (`candidaturaId`) | `%LOCALAPPDATA%\RadarEmpleo\ejecuciones\<id>\` (vacía) | `--tools ""` (**decisión de Eduardo del 14/11:** la app descarga la oferta y el agente no abre webs ni lee archivos; ver «Descarga de la oferta» en el apartado 6) | 0,50 USD | 5 min | Plantilla + empresa, puesto, enlace, ubicación y modalidad de la BD, y como DATOS entre delimitadores: el texto de la oferta (descargado por la app), el perfil (`perfil-busqueda.md`) y el CV vigente de la ficha (texto) | `{encaje: "Alto"\|"Medio"\|"TiroLargo"\|"No", pega: string ≤2000, analisis: string ≤8000 (Markdown)}` (*F8-0:* sin `resumen`, que no se usaba) |
 | **ExtraerRegistro** (sin parámetros) | `%LOCALAPPDATA%\RadarEmpleo\ejecuciones\<id>\` (vacía) | `--tools "" --model claude-haiku-5-5` (*24/11:* antes `sonnet`; el alias `haiku` de la CLI 2.1.185 iba a Haiku 4.5, por eso el id; se cambia con `Agentes:ModeloExtraerRegistro`) | 1,50 USD en total; por parte, el total entre el número de partes y como mucho 0,50 (`--max-budget-usd` de cada una) | 30 min en total; por parte, como mucho 5 min | Plantilla + el registro **sin la tabla y sin las secciones «## Rastreo…»** (las quita la app con `AnalizadorRegistro` y `AnalizadorRastreo`), **por partes** (`PartidorTextoLibre`): hasta 6 de unos 16.000 caracteres, por apartados «#»/«##», una consulta cada una dentro de la misma ejecución y con «Parte k de n» como primera línea de los datos. Cada línea va **numerada** con su número del registro («123│ …») | `{candidaturas: [{linea ≥1, fecha "AAAA-MM-DD", fechaAproximada, empresa, puesto, estado, motivoDescarte?}] ≤1000, dudas: [{linea ≥1 o null, texto ≤200}] ≤20}` |
 | **Rastreo** (F7c, sin parámetros) | `CarpetaCurriculum` | `--tools Read,Grep,Glob,Write,WebFetch,WebSearch,ToolSearch --allowedTools "Read(./**),WebFetch,WebSearch,ToolSearch,Edit(./rastreos/<nombre>.md)" --disallowedTools "Bash,NotebookEdit,Agent,Skill,Edit(./ofertas-enviadas.md),Edit(./perfil-busqueda.md),<lecturas denegadas>"`. **Pendiente para la F7c:** decidir su alcance web (hoy WebFetch y WebSearch sin límite de dominio) y cómo hace «/empleo modo rastreo» sin Skill ni la configuración de usuario | 3,00 USD | 30 min | Plantilla: «/empleo modo rastreo, sesión desatendida lanzada desde RadarEmpleo; NO añadas nada a ofertas-enviadas.md; guarda el informe en `rastreos/<nombre>.md` con el formato de la tarea de los lunes»; `<nombre>` lo calcula la app | `{rutaInforme, resumen ≤300, ofertas: [{empresa, puesto, enlace, encaje, pega?}] ≤50, portalesSinRevisar: [string]}` |
 
@@ -1272,7 +1274,7 @@ Lista única, sacada de los «Pendientes menores» de los PR 4 a 8, de lo que la
 
 **PR 6 de tests: lo que queda de la auditoría**
 
-- AnalizarEncaje (PR 4): el borde exacto de los largos, que el manejador regenera el radar, la inyección en el perfil y el aviso de «no se sabe» pasando por el manejador.
+- ~~AnalizarEncaje (PR 4): el borde exacto de los largos, que el manejador regenera el radar, la inyección en el perfil y el aviso de «no se sabe» pasando por el manejador.~~ Hecho en `f8-0-endurecer-encaje` (`PromptAnalizarEncajeTests` y `ManejadorAnalizarEncajeTests`).
 - ~~API de analizar (PR 5): los otros 409 (sin carpeta Curriculum y tope del día) y el comentario de `Analizar_Da202ConLocation_…`.~~ Hecho en `f7b-23-tests-pr6`: los dos 409 por la API y el comentario corregido (la ejecución no guarda origen).
 - ~~`extraer-registro` en `CanalKestrelTests` (PR 7).~~ Hecho en `f7b-23-tests-pr6`.
 - El evaluador del encaje (PR 6), **antes de la prueba A**. Hecho en `f7b-24-evaluador-encaje` (reglas puras en `tests/EvaluacionEncaje/ConsolaEvaluacion.cs`, con `ConsolaEvaluacionTests`):
@@ -1296,18 +1298,18 @@ Lista única, sacada de los «Pendientes menores» de los PR 4 a 8, de lo que la
 
 **F8 en adelante**
 
-- *Endurecer AnalizarEncaje, antes de que la F8 reutilice el patrón* (PR 4):
-  - validar el encaje con el texto exacto (hoy se aceptan «alto», « Alto» o «Alto, Medio»);
-  - en un segundo choque de concurrencia al aplicar, terminar con un error de negocio que conserve el coste real;
-  - volver a comprobar, al construir y al aplicar, que la candidatura no se ha descartado o cerrado mientras esperaba en la cola;
-  - quitar invisibles, controles y marcas bidi de lo que devuelve Claude antes de guardarlo;
-  - delimitadores con un valor distinto por ejecución y por sección, sin sustituir el cierre por algo que se le parece;
-  - avisar a Claude cuando el perfil se recorta a 20.000 caracteres;
-  - no partir un emoji al recortar el resumen;
-  - en la nota con el análisis anterior, el encaje con su texto legible, y un tope para `Analisis` en la API;
-  - pasar a Claude el enlace `http` ya convertido a `https`;
-  - el `resumen` que devuelve Claude no se usa y gasta tokens;
-  - `QuitarInvisibles` no quita los selectores de variación U+E0100–E01EF (PR 7).
+- *Endurecer AnalizarEncaje, antes de que la F8 reutilice el patrón* (PR 4). Hecho en `f8-0-endurecer-encaje`, cada punto con su test. **Cambia el prompt:** el hash de `prompts/analizar-encaje.md` pasa de `d9ca4682…` a `f590d996…`, así que la prueba A del evaluador mide ya este:
+  - ~~validar el encaje con el texto exacto (hoy se aceptan «alto», « Alto» o «Alto, Medio»);~~
+  - ~~en un segundo choque de concurrencia al aplicar, terminar con un error de negocio que conserve el coste real;~~ `CandidaturasService.MensajeAnalisisConChoque`;
+  - ~~volver a comprobar, al construir y al aplicar, que la candidatura no se ha descartado o cerrado mientras esperaba en la cola;~~ al construir termina en Ok sin descargar ni gastar; al aplicar, en Ok con su coste y sin guardar (`AnalisisAplicado.EstadoFinal`);
+  - ~~quitar invisibles, controles y marcas bidi de lo que devuelve Claude antes de guardarlo;~~
+  - ~~delimitadores con un valor distinto por ejecución y por sección, sin sustituir el cierre por algo que se le parece;~~ `PlantillaPrompt.RellenarPorSecciones` (apartado 4.4). ExtraerRegistro sigue con el bloque único: queda pasarlo si la F8 lo pide;
+  - ~~avisar a Claude cuando el perfil se recorta a 20.000 caracteres;~~
+  - ~~no partir un emoji al recortar el resumen;~~ `PlantillaPrompt.Recortar`, que también recorta los datos del prompt;
+  - ~~en la nota con el análisis anterior, el encaje con su texto legible, y un tope para `Analisis` en la API;~~ 20.000 caracteres en `GuardarCandidaturaRequest`; queda poner el mismo tope en el formulario del front;
+  - ~~pasar a Claude el enlace `http` ya convertido a `https`;~~
+  - ~~el `resumen` que devuelve Claude no se usa y gasta tokens;~~ fuera del esquema, de la plantilla y de `ResultadoJson`;
+  - ~~`QuitarInvisibles` no quita los selectores de variación U+E0100–E01EF (PR 7).~~
 - *F8:* el texto del CV en AnalizarEncaje (decisión 1 de la F7b) y la comprobación previa de la oferta, que ya tiene la base hecha.
 - *API en general, cuando toque:*
   - un cuerpo de más de 30 MB da 500 en vez de 413: traducir `BadHttpRequestException` y poner un `[RequestSizeLimit]` pequeño en los POST sin datos (PR 5);
