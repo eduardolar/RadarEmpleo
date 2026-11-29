@@ -25,7 +25,10 @@ public sealed class ManejadorAnalizarEncajeTests : IDisposable
     private readonly string _raiz = Path.Combine(Path.GetTempPath(), $"radar-encaje-{Guid.NewGuid():N}");
     /// <summary>18/11/2026 a las 12:00 de Madrid: una hora fija, lejos de medianoche y de los cambios de hora.</summary>
     private readonly RelojFijo _reloj = new(new DateTime(2026, 11, 18, 11, 0, 0, DateTimeKind.Utc));
+    private readonly DbContextOptions<AppDbContext> _opcionesBd;
     private readonly TestDbContextFactory _factory;
+    /// <summary>La factory de <see cref="CandidaturasService"/> si un test le pone un interceptor; si no, <see cref="_factory"/>.</summary>
+    private TestDbContextFactory? _factoryCandidaturas;
     private readonly RutasCurriculum _rutas;
     private readonly EjecutorClaudeFalso _claude;
     private readonly DescargadorOfertasFalso _descargas = new();
@@ -41,10 +44,10 @@ public sealed class ManejadorAnalizarEncajeTests : IDisposable
         var carpeta = Path.Combine(_raiz, "Curriculum");
         FabricaApi.CopiarDatosEjemplo(carpeta);
         _rutas = new RutasCurriculum(carpeta);
-        var opcionesBd = new DbContextOptionsBuilder<AppDbContext>()
+        _opcionesBd = new DbContextOptionsBuilder<AppDbContext>()
             .UseSqlite(new SqliteConnectionStringBuilder { DataSource = Path.Combine(_raiz, "radar.db") }.ToString()).Options;
-        using (var db = new AppDbContext(opcionesBd)) db.Database.EnsureCreated();
-        _factory = new TestDbContextFactory(opcionesBd);
+        using (var db = new AppDbContext(_opcionesBd)) db.Database.EnsureCreated();
+        _factory = new TestDbContextFactory(_opcionesBd);
 
         var opciones = new OpcionesEjecutor("claude.exe", [], Path.Combine(_raiz, "datos"), 15m, "2.1.185");
         var lector = new LectorCurriculum(_rutas);
@@ -57,7 +60,7 @@ public sealed class ManejadorAnalizarEncajeTests : IDisposable
             .AddSingleton<ILectorCurriculum>(lector)
             .AddSingleton(_rutas)
             .AddSingleton<ComprobadorOfertaAbierta>()
-            .AddScoped<CandidaturasService>()
+            .AddScoped(_ => new CandidaturasService(_factoryCandidaturas ?? _factory, _reloj, _exportador))
             .AddScoped<IManejadorTarea, ManejadorAnalizarEncaje>()
             .BuildServiceProvider();
         var ambitos = _servicios.GetRequiredService<IServiceScopeFactory>();
@@ -88,6 +91,15 @@ public sealed class ManejadorAnalizarEncajeTests : IDisposable
         db.Candidaturas.Add(candidatura);
         db.SaveChanges();
         return candidatura.Id;
+    }
+
+    /// <summary>Como si Eduardo la descartara desde otra pestaña.</summary>
+    private void Descartar(int id)
+    {
+        using var db = _factory.CreateDbContext();
+        var candidatura = db.Candidaturas.Single(c => c.Id == id);
+        candidatura.CambiarEstado(EstadoCandidatura.Descartada, _reloj.AhoraUtc, Origen.Manual, MotivoDescarte.Experiencia);
+        db.SaveChanges();
     }
 
     private void ProgramarClaude(object salida) =>
@@ -231,6 +243,15 @@ public sealed class ManejadorAnalizarEncajeTests : IDisposable
     public static TheoryData<string> SalidasNoValidas => new()
     {
         """{"encaje":"Regular","pega":"","analisis":"","resumen":""}""",
+        // El texto exacto del esquema: el conversor de enumerados aceptaría todos estos.
+        """{"encaje":"alto","pega":"","analisis":"","resumen":""}""",
+        """{"encaje":"ALTO","pega":"","analisis":"","resumen":""}""",
+        """{"encaje":" Alto","pega":"","analisis":"","resumen":""}""",
+        """{"encaje":"Alto ","pega":"","analisis":"","resumen":""}""",
+        """{"encaje":"Alto, Medio","pega":"","analisis":"","resumen":""}""",
+        """{"encaje":"Tiro largo","pega":"","analisis":"","resumen":""}""",
+        """{"encaje":"1","pega":"","analisis":"","resumen":""}""",
+        """{"Encaje":"Alto","pega":"","analisis":"","resumen":""}""",
         """{"encaje":"SinValorar","pega":"","analisis":"","resumen":""}""",
         """{"encaje":1,"pega":"","analisis":"","resumen":""}""",
         $$"""{"encaje":"Alto","pega":"{{new string('x', 3000)}}","analisis":"","resumen":""}""",
@@ -251,6 +272,142 @@ public sealed class ManejadorAnalizarEncajeTests : IDisposable
         Assert.Equal(EstadoEjecucion.Error, ejecucion.Estado);
         Assert.Equal(MensajesEjecucion.SalidaNoValida, ejecucion.Error);
         Assert.Equal(Encaje.SinValorar, (await LeerAsync(id))!.Encaje);
+        Assert.Equal(0, _exportador.Llamadas);
+    }
+
+    [Theory]
+    [InlineData("Alto", Encaje.Alto)]
+    [InlineData("Medio", Encaje.Medio)]
+    [InlineData("TiroLargo", Encaje.TiroLargo)]
+    [InlineData("No", Encaje.No)]
+    public async Task EncajeConSuTextoExacto_SeGuarda(string texto, Encaje esperado)
+    {
+        ProgramarClaude(Salida(texto));
+        var id = Sembrar();
+
+        var ejecucion = await AnalizarAsync(id);
+
+        Assert.Equal(EstadoEjecucion.Ok, ejecucion.Estado);
+        Assert.Equal(esperado, (await LeerAsync(id))!.Encaje);
+        Assert.Equal(texto, Json(ejecucion).GetProperty("encaje").GetString());
+    }
+
+    [Fact]
+    public async Task SalidaConInvisiblesControlesYMarcasBidi_SeGuardaSinEllos()
+    {
+        // Ancho cero, «derecha a izquierda», un selector de variante U+E0100, un control y un aislante de dirección.
+        ProgramarClaude(new
+        {
+            encaje = "Medio",
+            pega = "\u200BPiden\u200D inglés\u202E B2.\uDB40\uDD00",
+            analisis = "- Encaja\u0007 el puesto.\n- \u2066Falla\u2069 el inglés.\uFEFF",
+            resumen = ""
+        });
+        var id = Sembrar();
+
+        var ejecucion = await AnalizarAsync(id);
+
+        var candidatura = (await LeerAsync(id))!;
+        Assert.Equal("Piden inglés B2.", candidatura.Pega);
+        Assert.Equal("- Encaja el puesto.\n- Falla el inglés.", candidatura.Analisis);
+        Assert.Equal("Piden inglés B2.", Json(ejecucion).GetProperty("pega").GetString());
+        Assert.Equal("- Encaja el puesto.\n- Falla el inglés.", Json(ejecucion).GetProperty("analisis").GetString());
+        Assert.Equal("Encaje medio. No he podido leer la oferta: analizo con los datos de la ficha. Pega: Piden inglés B2.", ejecucion.Resumen);
+    }
+
+    [Fact]
+    public async Task ResumenQueSeCortaEnMitadDeUnEmoji_NoLoParte()
+    {
+        _descargas.Programar(Enlace, new RespuestaDescargaFalsa(Cuerpo: "<h1>Analista de datos</h1><p>Buscamos SQL avanzado.</p>"));
+        // «Encaje medio. Pega: » son 20 caracteres: el emoji ocupa el 118 y el 119, justo donde corta el tope de 120.
+        ProgramarClaude(Salida(pega: new string('x', 98) + "😀😀"));
+
+        var ejecucion = await AnalizarAsync(Sembrar());
+
+        Assert.Equal("Encaje medio. Pega: " + new string('x', 98) + "…", ejecucion.Resumen);
+        Assert.DoesNotContain(ejecucion.Resumen!, char.IsSurrogate);
+    }
+
+    [Fact]
+    public async Task ResumenConUnEmojiQueCabeEntero_LoConserva()
+    {
+        _descargas.Programar(Enlace, new RespuestaDescargaFalsa(Cuerpo: "<h1>Analista de datos</h1><p>Buscamos SQL avanzado.</p>"));
+        ProgramarClaude(Salida(pega: new string('x', 97) + "😀😀"));
+
+        var ejecucion = await AnalizarAsync(Sembrar());
+
+        Assert.Equal("Encaje medio. Pega: " + new string('x', 97) + "😀…", ejecucion.Resumen);
+        Assert.Equal(ManejadorAnalizarEncaje.LargoResumen, ejecucion.Resumen!.Length);
+    }
+
+    [Fact]
+    public async Task CandidaturaDescartadaMientrasEsperaEnLaCola_QuedaOkSinDescargarNiLlamarAClaudeNiGastar()
+    {
+        ProgramarClaude(Salida());
+        var id = Sembrar();
+
+        var ejecucion = await AnalizarAsync(id, () => Descartar(id));
+
+        Assert.Equal(EstadoEjecucion.Ok, ejecucion.Estado);
+        Assert.Equal(ManejadorAnalizarEncaje.MensajeCandidaturaFinal, ejecucion.Resumen);
+        Assert.Equal(0m, ejecucion.CosteUsd);
+        Assert.Null(ejecucion.ResultadoJson);
+        Assert.Empty(_claude.Peticiones);
+        Assert.Empty(_descargas.Peticiones);
+        Assert.Equal(Encaje.SinValorar, (await LeerAsync(id))!.Encaje);
+        Assert.Equal(0, _exportador.Llamadas);
+    }
+
+    [Fact]
+    public async Task CandidaturaDescartadaMientrasTrabajaClaude_QuedaOkConSuCosteSinGuardarElAnalisis()
+    {
+        ProgramarClaude(Salida());
+        var id = Sembrar();
+        _claude.AntesDeResponder = (_, _) =>
+        {
+            Descartar(id);
+            return Task.CompletedTask;
+        };
+
+        var ejecucion = await AnalizarAsync(id);
+
+        Assert.Equal(EstadoEjecucion.Ok, ejecucion.Estado);
+        Assert.Equal(ManejadorAnalizarEncaje.MensajeCandidaturaFinalSinGuardar, ejecucion.Resumen);
+        Assert.Equal(0.18m, ejecucion.CosteUsd);
+        var candidatura = (await LeerAsync(id))!;
+        Assert.Equal(EstadoCandidatura.Descartada, candidatura.Estado);
+        Assert.Equal(Encaje.SinValorar, candidatura.Encaje);
+        Assert.Null(candidatura.Pega);
+        Assert.Equal(0, _exportador.Llamadas);
+        await using var db = _factory.CreateDbContext();
+        Assert.False(await db.Notas.AnyAsync());
+    }
+
+    [Fact]
+    public async Task DosChoquesDeConcurrenciaAlAplicar_QuedaEnErrorDeNegocioConElCosteReal()
+    {
+        ProgramarClaude(Salida());
+        var id = Sembrar();
+        var choques = 0;
+        // Otra petición cambia la candidatura justo antes de cada guardado del análisis: también en el reintento.
+        _factoryCandidaturas = new TestDbContextFactory(new DbContextOptionsBuilder<AppDbContext>(_opcionesBd)
+            .AddInterceptors(new AntesDeCadaGuardado(async () =>
+            {
+                choques++;
+                var cambio = _reloj.AhoraUtc.AddMinutes(choques);
+                await using var db = _factory.CreateDbContext();
+                await db.Candidaturas.Where(c => c.Id == id).ExecuteUpdateAsync(c => c.SetProperty(x => x.FechaUltimoCambio, cambio));
+            })).Options);
+
+        var ejecucion = await AnalizarAsync(id);
+
+        Assert.Equal(EstadoEjecucion.Error, ejecucion.Estado);
+        Assert.Equal(CandidaturasService.MensajeAnalisisConChoque, ejecucion.Error);
+        Assert.Equal(0.18m, ejecucion.CosteUsd);
+        Assert.Equal(0.18m, ReglasGasto.GastoComputable(ejecucion));
+        Assert.Equal(2, choques);
+        Assert.Equal(Encaje.SinValorar, (await LeerAsync(id))!.Encaje);
+        Assert.Equal(0, _exportador.Llamadas);
     }
 
     [Fact]

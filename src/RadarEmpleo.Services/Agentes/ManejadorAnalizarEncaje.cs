@@ -13,8 +13,9 @@ namespace RadarEmpleo.Services.Agentes;
 /// <summary>
 /// AnalizarEncaje (apartado 6 del plan y añadidos de la F7b). Antes de lanzar Claude comprueba si la oferta sigue
 /// publicada con una sola descarga de la página, que es la que va al prompt (<see cref="ComprobadorOfertaAbierta"/>): si
-/// está cerrada, termina sin Claude y sin gastar; si no se sabe, analiza igual y lo dice. Al terminar valida la salida y la
-/// aplica con <see cref="CandidaturasService.AplicarAnalisisAgenteAsync"/>. Es scoped: el procesador usa la misma
+/// está cerrada, termina sin Claude y sin gastar; si no se sabe, analiza igual y lo dice. Al terminar valida la salida, le
+/// quita lo que no se ve y la aplica con <see cref="CandidaturasService.AplicarAnalisisAgenteAsync"/>. Si la candidatura se
+/// ha descartado o cerrado mientras esperaba en la cola o mientras Claude trabajaba, no se analiza o no se guarda. Es scoped: el procesador usa la misma
 /// instancia para preparar y aplicar una ejecución, y entre medias guarda aquí lo que se supo de la oferta.
 /// </summary>
 public sealed class ManejadorAnalizarEncaje(IDbContextFactory<AppDbContext> factory, ComprobadorOfertaAbierta comprobador,
@@ -23,6 +24,8 @@ public sealed class ManejadorAnalizarEncaje(IDbContextFactory<AppDbContext> fact
     public const string MensajeCandidaturaBorrada = "La candidatura ya no existe: no se ha guardado nada.";
     public const string MensajeOfertaCerrada = "La oferta ya no está publicada: no he analizado nada.";
     public const string MensajeCandidaturaFinal = "La candidatura está descartada o cerrada: no hace falta analizar su encaje.";
+    public const string MensajeCandidaturaFinalSinGuardar =
+        "La candidatura se ha descartado o cerrado mientras se analizaba: no se ha guardado el análisis.";
 
     /// <summary>Largo máximo del resumen que se enseña en la lista.</summary>
     public const int LargoResumen = 120;
@@ -32,6 +35,10 @@ public sealed class ManejadorAnalizarEncaje(IDbContextFactory<AppDbContext> fact
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) },
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
+
+    /// <summary>Los encajes que puede dar Claude, con su texto exacto del esquema («Alto», «Medio», «TiroLargo» y «No»).</summary>
+    private static readonly Dictionary<string, Encaje> Encajes =
+        PuntuacionEncaje.Niveles.ToDictionary(e => e.ToString(), StringComparer.Ordinal);
 
     private ComprobacionOferta _oferta = new(EstadoOferta.NoSeSabe, "No se ha comprobado la oferta.");
     private bool _ofertaLeida;
@@ -57,6 +64,8 @@ public sealed class ManejadorAnalizarEncaje(IDbContextFactory<AppDbContext> fact
             candidatura = await db.Candidaturas.AsNoTracking().Include(c => c.Empresa).FirstOrDefaultAsync(c => c.Id == id, cancelacion);
         }
         if (candidatura is null) return PreparacionTarea.Terminada(new ResultadoTarea(MensajeCandidaturaBorrada, null));
+        // Se encoló abierta, pero ha podido descartarse o cerrarse mientras esperaba en la cola: ni se descarga ni se gasta.
+        if (ReglasEstado.EsFinal(candidatura.Estado)) return PreparacionTarea.Terminada(new ResultadoTarea(MensajeCandidaturaFinal, null));
 
         var (comprobacion, pagina) = await comprobador.ComprobarAsync(candidatura.Enlace, cancelacion);
         _oferta = comprobacion;
@@ -77,19 +86,32 @@ public sealed class ManejadorAnalizarEncaje(IDbContextFactory<AppDbContext> fact
     {
         var resultado = Validar(respuesta.SalidaEstructurada);
         var json = Guardado(resultado);
-        if (ejecucion.CandidaturaId is not { } id || !await candidaturas.AplicarAnalisisAgenteAsync(id, resultado))
-            return new ResultadoTarea(MensajeCandidaturaBorrada, json);
-        return new ResultadoTarea(Resumen(resultado), json);
+        var aplicado = ejecucion.CandidaturaId is { } id
+            ? await candidaturas.AplicarAnalisisAgenteAsync(id, resultado)
+            : AnalisisAplicado.NoExiste;
+        return new ResultadoTarea(aplicado switch
+        {
+            AnalisisAplicado.Aplicado => Resumen(resultado),
+            AnalisisAplicado.EstadoFinal => MensajeCandidaturaFinalSinGuardar,
+            _ => MensajeCandidaturaBorrada
+        }, json);
     }
 
-    /// <summary>La salida de Claude con los límites de la tabla 4.4; si no los cumple, <see cref="MensajesEjecucion.SalidaNoValida"/>.</summary>
+    /// <summary>
+    /// La salida de Claude con los límites de la tabla 4.4 y sin lo que no se ve (<see cref="Limpio"/>); si no los cumple,
+    /// <see cref="MensajesEjecucion.SalidaNoValida"/>. El encaje tiene que ser uno de <see cref="Encajes"/> tal cual: el
+    /// conversor de enumerados aceptaría también «alto», « Alto» o «Alto, Medio».
+    /// </summary>
     private static ResultadoAnalisisEncaje Validar(JsonElement? salida)
     {
         try
         {
-            if (salida is { ValueKind: JsonValueKind.Object } objeto && objeto.Deserialize<ResultadoAnalisisEncaje>(Json) is { } resultado
+            if (salida is { ValueKind: JsonValueKind.Object } objeto
+                && objeto.TryGetProperty("encaje", out var encaje) && encaje.ValueKind == JsonValueKind.String
+                && Encajes.ContainsKey(encaje.GetString()!)
+                && objeto.Deserialize<ResultadoAnalisisEncaje>(Json) is { } resultado
                 && Validator.TryValidateObject(resultado, new ValidationContext(resultado), null, validateAllProperties: true))
-                return resultado;
+                return resultado with { Pega = Limpio(resultado.Pega), Analisis = Limpio(resultado.Analisis) };
         }
         catch (JsonException)
         {
@@ -98,10 +120,20 @@ public sealed class ManejadorAnalizarEncaje(IDbContextFactory<AppDbContext> fact
         throw new ReglaNegocioException(MensajesEjecucion.SalidaNoValida);
     }
 
+    /// <summary>
+    /// Lo que escribe Claude, antes de guardarlo en la ficha: sin controles, sin caracteres de formato (ancho cero, marcas de
+    /// dirección del texto), sin uso privado y sin selectores de variante (<see cref="PlantillaPrompt.QuitarInvisibles"/>).
+    /// Una oferta podría pedirle que los escribiera para esconder texto o darle la vuelta a lo que se ve.
+    /// </summary>
+    private static string Limpio(string texto) => PlantillaPrompt.QuitarInvisibles(texto).Trim();
+
     private string Guardado(ResultadoAnalisisEncaje? r) => JsonSerializer.Serialize(
         new AnalisisEncajeGuardado(_oferta.Estado, _oferta.Motivo, _ofertaLeida, r?.Encaje, r?.Pega, r?.Analisis, r?.Resumen), Json);
 
-    /// <summary>«Encaje medio. Pega: …», con el aviso si la oferta no se ha leído o no se sabe si sigue abierta, en 120 caracteres.</summary>
+    /// <summary>
+    /// «Encaje medio. Pega: …», con el aviso si la oferta no se ha leído o no se sabe si sigue abierta, en 120 caracteres
+    /// como mucho y sin partir un emoji al recortar.
+    /// </summary>
     private string Resumen(ResultadoAnalisisEncaje r)
     {
         var encaje = r.Encaje switch
@@ -115,7 +147,7 @@ public sealed class ManejadorAnalizarEncaje(IDbContextFactory<AppDbContext> fact
             : _oferta.Estado == EstadoOferta.NoSeSabe ? " No sé si sigue abierta." : "";
         var pega = string.Join(' ', r.Pega.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         var texto = $"{encaje}{aviso} " + (pega.Length > 0 ? $"Pega: {pega}" : "Sin pega.");
-        return texto.Length <= LargoResumen ? texto : texto[..(LargoResumen - 1)].TrimEnd() + "…";
+        return texto.Length <= LargoResumen ? texto : PlantillaPrompt.Recortar(texto, LargoResumen - 1).TrimEnd() + "…";
     }
 
     private static string TextoModalidad(Candidatura c)

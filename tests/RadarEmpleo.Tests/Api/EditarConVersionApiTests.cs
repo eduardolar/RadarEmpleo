@@ -46,7 +46,7 @@ public sealed class EditarConVersionApiTests : IDisposable
     private async Task AnalizarAsync(int id)
     {
         using var ambito = _fabrica.Services.CreateScope();
-        Assert.True(await ambito.ServiceProvider.GetRequiredService<CandidaturasService>().AplicarAnalisisAgenteAsync(id,
+        Assert.Equal(AnalisisAplicado.Aplicado, await ambito.ServiceProvider.GetRequiredService<CandidaturasService>().AplicarAnalisisAgenteAsync(id,
             new ResultadoAnalisisEncaje(Encaje.Medio, "Piden inglés B2.", "- Falla el inglés.", "Encaje medio.")));
     }
 

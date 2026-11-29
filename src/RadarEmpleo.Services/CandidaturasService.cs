@@ -20,6 +20,10 @@ public class CandidaturasService
     public const string MensajeCambiadaEnOtraPestana =
         "Esta candidatura acaba de cambiar en otra pestaña o con un análisis de Claude. Recarga la página para ver cómo ha quedado.";
 
+    /// <summary>El análisis de Claude no se ha podido guardar: la candidatura ha cambiado dos veces seguidas mientras se guardaba.</summary>
+    public const string MensajeAnalisisConChoque =
+        "La candidatura ha cambiado mientras se guardaba el análisis y no se ha guardado. Vuelve a analizarla.";
+
     /// <summary>
     /// De uno en uno, como Detectar en los rastreos: el servicio es scoped, así que el cerrojo es estático.
     /// Deshacer es raro y rápido; no merece uno por candidatura.
@@ -248,10 +252,13 @@ public class CandidaturasService
     /// Aplica el análisis de AnalizarEncaje (decisión 6 del plan): pone el encaje, la pega y el análisis y, si la pega o el
     /// análisis anteriores no estaban vacíos y cambian, los guarda antes en una nota de origen Agente. Cambia
     /// <see cref="Candidatura.FechaUltimoCambio"/> (el token de concurrencia): si otra petición la cambia entre medias, se
-    /// vuelve a leer y se reintenta una vez. Después regenera el radar. Devuelve false si la candidatura ya no existe.
+    /// vuelve a leer y se reintenta una vez; si vuelve a chocar, <see cref="MensajeAnalisisConChoque"/> (una regla de negocio,
+    /// para que la ejecución termine en Error con su coste real). Después regenera el radar. No guarda nada si la candidatura
+    /// ya no existe o si se ha descartado o cerrado mientras Claude trabajaba (se mira en cada intento, con lo que hay en la BD).
     /// Solo lo llama el manejador de la tarea, con la salida ya validada; nunca llega del cuerpo de una petición.
     /// </summary>
-    public async Task<bool> AplicarAnalisisAgenteAsync(int id, ResultadoAnalisisEncaje resultado)
+    /// <exception cref="ReglaNegocioException">Ha chocado dos veces con otros cambios.</exception>
+    public async Task<AnalisisAplicado> AplicarAnalisisAgenteAsync(int id, ResultadoAnalisisEncaje resultado)
     {
         if (resultado.Encaje is not { } encaje || encaje == Encaje.SinValorar || !Enum.IsDefined(encaje))
             throw new ValidacionException("El encaje no es válido.", "encaje");
@@ -260,7 +267,8 @@ public class CandidaturasService
         {
             await using var db = await _factory.CreateDbContextAsync();
             var candidatura = await db.Candidaturas.FirstOrDefaultAsync(c => c.Id == id);
-            if (candidatura is null) return false;
+            if (candidatura is null) return AnalisisAplicado.NoExiste;
+            if (ReglasEstado.EsFinal(candidatura.Estado)) return AnalisisAplicado.EstadoFinal;
 
             var ahora = _reloj.AhoraUtc;
             if (NotaAnalisisAnterior(candidatura, resultado, ahora) is { } texto)
@@ -278,9 +286,13 @@ public class CandidaturasService
             {
                 // Otra petición la ha cambiado (o borrado) entre medias: se vuelve a leer con lo suyo y se reintenta.
             }
+            catch (DbUpdateConcurrencyException)
+            {
+                throw new ReglaNegocioException(MensajeAnalisisConChoque);
+            }
         }
         await _exportador.ExportarAsync();
-        return true;
+        return AnalisisAplicado.Aplicado;
     }
 
     /// <summary>«Análisis anterior, sustituido por Claude el 16/11: …», o null si no había nada que perder.</summary>
@@ -291,7 +303,7 @@ public class CandidaturasService
         if ((pega is null || pega == TextoOpcional(nuevo.Pega)) && (analisis is null || analisis == TextoOpcional(nuevo.Analisis)))
             return null;
         var dia = Fechas.UtcAMadrid(ahoraUtc).ToString("dd/MM", System.Globalization.CultureInfo.InvariantCulture);
-        return $"Análisis anterior, sustituido por Claude el {dia}:\n\nEncaje: {c.Encaje}\nPega: {pega ?? "(sin pega)"}\n\n{analisis}".TrimEnd();
+        return $"Análisis anterior, sustituido por Claude el {dia}:\n\nEncaje: {ReglasEstado.Texto(c.Encaje)}\nPega: {pega ?? "(sin pega)"}\n\n{analisis}".TrimEnd();
     }
 
     /// <summary>Añade una nota con la fecha actual. Devuelve null si la candidatura no existe.</summary>

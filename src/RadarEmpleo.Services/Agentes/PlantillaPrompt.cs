@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using RadarEmpleo.Domain;
@@ -55,8 +56,24 @@ public static partial class PlantillaPrompt
     private static string Limpiar(DatoPrompt dato)
     {
         var texto = Normalizar(dato.Valor, dato.UnaLinea);
-        if (texto.Length > dato.LargoMaximo) texto = texto[..dato.LargoMaximo];
+        texto = Recortar(texto, dato.LargoMaximo);
         return texto.Length == 0 ? "(sin dato)" : texto;
+    }
+
+    /// <summary>
+    /// Los primeros <paramref name="largo"/> caracteres como mucho, sin partir un emoji (un par de sustitutos, una bandera,
+    /// un tono de piel) ni una letra con sus marcas: corta donde empieza un elemento de texto.
+    /// </summary>
+    internal static string Recortar(string texto, int largo)
+    {
+        if (texto.Length <= largo) return texto;
+        var corte = 0;
+        foreach (var inicio in StringInfo.ParseCombiningCharacters(texto))
+        {
+            if (inicio > largo) break;
+            corte = inicio;
+        }
+        return texto[..corte];
     }
 
     /// <summary>

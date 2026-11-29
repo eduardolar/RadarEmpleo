@@ -68,6 +68,20 @@ public sealed class AntesDeGuardar(Func<Task> accion) : SaveChangesInterceptor
 }
 
 /// <summary>
+/// Ejecuta una acción justo antes de cada guardado: simula que otras peticiones guardan una y otra vez entre la lectura y
+/// el guardado del servicio bajo prueba, también cuando reintenta.
+/// </summary>
+public sealed class AntesDeCadaGuardado(Func<Task> accion) : SaveChangesInterceptor
+{
+    public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
+        InterceptionResult<int> result, CancellationToken cancellationToken = default)
+    {
+        await accion();
+        return result;
+    }
+}
+
+/// <summary>
 /// Ejecuta una acción justo antes de la primera consulta cuyo SQL contenga el texto dado, una sola vez:
 /// simula que otra petición guarda entre dos lecturas del servicio bajo prueba.
 /// </summary>
@@ -141,6 +155,10 @@ public abstract class ArnesSqliteTests : IDisposable
     /// <summary>Factory sobre la misma BD cuyo primer guardado ejecuta antes <paramref name="accion"/> (ver <see cref="AntesDeGuardar"/>).</summary>
     protected TestDbContextFactory FactoryAntesDeGuardar(Func<Task> accion) =>
         new(new DbContextOptionsBuilder<AppDbContext>(Options).AddInterceptors(new AntesDeGuardar(accion)).Options);
+
+    /// <summary>Factory sobre la misma BD que ejecuta <paramref name="accion"/> antes de cada guardado (ver <see cref="AntesDeCadaGuardado"/>).</summary>
+    protected TestDbContextFactory FactoryAntesDeCadaGuardado(Func<Task> accion) =>
+        new(new DbContextOptionsBuilder<AppDbContext>(Options).AddInterceptors(new AntesDeCadaGuardado(accion)).Options);
 
     /// <summary>Factory sobre la misma BD que ejecuta <paramref name="accion"/> antes de la primera consulta con ese SQL (ver <see cref="AntesDeConsultar"/>).</summary>
     protected TestDbContextFactory FactoryAntesDeConsultar(string contiene, Func<Task> accion) =>

@@ -47,6 +47,17 @@ public sealed record ResultadoAnalisisEncaje(
     [property: Required(AllowEmptyStrings = true), MaxLength(8000)] string Analisis,
     [property: Required(AllowEmptyStrings = true), MaxLength(300)] string Resumen);
 
+/// <summary>Qué ha pasado al aplicar un análisis de AnalizarEncaje (<see cref="CandidaturasService.AplicarAnalisisAgenteAsync"/>).</summary>
+public enum AnalisisAplicado
+{
+    /// <summary>Guardado en la ficha.</summary>
+    Aplicado,
+    /// <summary>La candidatura ya no existe: no se ha guardado nada.</summary>
+    NoExiste,
+    /// <summary>La candidatura se ha descartado o cerrado entre medias: no se ha guardado nada.</summary>
+    EstadoFinal
+}
+
 /// <summary>
 /// El <c>ResultadoJson</c> de AnalizarEncaje (sin migración: el estado de la oferta va aquí). Con la oferta cerrada no se
 /// analiza y solo lleva el estado de la oferta.
