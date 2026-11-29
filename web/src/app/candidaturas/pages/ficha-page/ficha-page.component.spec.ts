@@ -1000,6 +1000,26 @@ describe('FichaPageComponent', () => {
       expect(avisos.exito).not.toHaveBeenCalled();
     });
 
+    it.each(['Descartada', 'Cerrada'] as const)(
+      'si al recargar la ficha está %s, no dice nada del encaje: el análisis no se ha guardado',
+      async (estado) => {
+        await crear({ estado: 'Enviada' }, true);
+        await conAgentes();
+        await lanzar();
+        const resumen =
+          'La candidatura se ha descartado o cerrado mientras se analizaba: no se ha guardado el análisis.';
+
+        await seguimiento(5, analisis({ estado: 'Ok', resumen }));
+        http
+          .expectOne('/api/candidaturas/1')
+          .flush(crearDetalle({ id: 1, estado, motivoDescarte: 'Ingles', encaje: 'Alto' }));
+        await pasan(MARGEN_PINTADO_MS);
+
+        expect(avisos.exito).not.toHaveBeenCalled();
+        expect(elemento().textContent).toContain(resumen);
+      },
+    );
+
     it('si la API ya no la encuentra, vuelve el botón de lanzar', async () => {
       await crear({ estado: 'Enviada' }, true);
       await conAgentes();
