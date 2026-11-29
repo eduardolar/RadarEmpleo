@@ -32,7 +32,9 @@ public sealed record RespuestaFalsa(
 
 /// <summary>
 /// Ejecutor sin Claude, para los tests y para las pruebas en vivo sin gastar (<c>Agentes:Ejecutor=Falso</c>). No lanza
-/// ningún proceso ni escribe nada: responde lo programado para cada tarea. Los tests pueden enganchar
+/// ningún proceso: responde lo programado para cada tarea. Lo único que escribe es el informe de ejemplo de un Rastreo
+/// que responde bien (<see cref="InformeRastreo"/>), y solo si la carpeta de trabajo está bajo la carpeta temporal del
+/// sistema: nunca en la Curriculum de Eduardo. Los tests pueden enganchar
 /// <see cref="AntesDeResponder"/> (por ejemplo, para tocar el registro como si lo hubiera hecho Claude).
 /// </summary>
 public sealed class EjecutorClaudeFalso : IEjecutorClaude
@@ -41,6 +43,9 @@ public sealed class EjecutorClaudeFalso : IEjecutorClaude
     public const int PidFalso = 999_999_999;
 
     public const string VersionFalsa = "0.0.0-falso";
+
+    /// <summary>El informe de ejemplo que acompaña a <c>rastreo.json</c> en la carpeta de respuestas.</summary>
+    public const string ArchivoInformeRastreo = "rastreo-informe.md";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -59,6 +64,12 @@ public sealed class EjecutorClaudeFalso : IEjecutorClaude
 
     /// <summary>Se llama con cada petición justo antes de responder (después de la espera).</summary>
     public Func<PeticionClaude, CancellationToken, Task>? AntesDeResponder { get; set; }
+
+    /// <summary>
+    /// Ruta del informe que deja un Rastreo que responde bien, como si lo hubiera escrito Claude; null para no dejar
+    /// ninguno. Lo pone <see cref="CargarDe"/> si la carpeta trae <see cref="ArchivoInformeRastreo"/>.
+    /// </summary>
+    public string? InformeRastreo { get; set; }
 
     /// <summary>Cuántas ejecuciones han recibido la cancelación.</summary>
     public int Canceladas => _canceladas;
@@ -80,6 +91,8 @@ public sealed class EjecutorClaudeFalso : IEjecutorClaude
     /// </summary>
     public void CargarDe(string carpeta)
     {
+        var informe = Path.Combine(carpeta, ArchivoInformeRastreo);
+        if (File.Exists(informe)) InformeRastreo = informe;
         foreach (var definicion in DefinicionesTareas.Todas)
         {
             var ruta = Path.Combine(carpeta, $"{definicion.NombrePrompt}.json");
@@ -110,6 +123,9 @@ public sealed class EjecutorClaudeFalso : IEjecutorClaude
         {
             var espera = respuesta.Modo == ModoFalso.NoResponde ? Timeout.InfiniteTimeSpan : TimeSpan.FromMilliseconds(respuesta.EsperaMs);
             if (espera != TimeSpan.Zero) await Task.Delay(espera, limite.Token);
+            // Antes del enganche de los tests, que así pueden cambiar o borrar el informe como si lo hiciera Claude.
+            if (respuesta.Modo == ModoFalso.Ok && peticion.Tarea == TareaAgente.Rastreo && InformeRastreo is { } informe)
+                CopiarInformeRastreo(peticion, informe, Path.GetTempPath());
             if (AntesDeResponder is { } antes) await antes(peticion, limite.Token);
         }
         catch (OperationCanceledException)
@@ -129,6 +145,30 @@ public sealed class EjecutorClaudeFalso : IEjecutorClaude
                 "sesion-falsa", null, null, FalloClaude.PresupuestoAgotado, "Presupuesto agotado (falso)."),
             _ => RespuestaClaude.Fallida(FalloClaude.SalidaNoValida, "Salida no válida (falso).")
         };
+    }
+
+    /// <summary>
+    /// Copia <paramref name="origen"/> a <c>&lt;carpeta de trabajo&gt;\rastreos\&lt;nombre&gt;</c>, con el nombre que
+    /// llevan los argumentos (<see cref="ConstructorArgumentos.NombreInformeDe"/>), <b>solo si ese destino está de verdad
+    /// bajo <paramref name="carpetaTemporal"/></b> (<see cref="RutasTemporales.EstaBajo"/>: sin enlaces por el camino). Nunca
+    /// pisa un archivo que ya esté. Devuelve si lo ha escrito; si no, no crea ni la carpeta.
+    /// </summary>
+    public static bool CopiarInformeRastreo(PeticionClaude peticion, string origen, string carpetaTemporal)
+    {
+        if (ConstructorArgumentos.NombreInformeDe(peticion.Argumentos) is not { } nombre) return false;
+        var carpeta = Path.Combine(peticion.CarpetaTrabajo, Curriculum.RutasCurriculum.CarpetaInformesRastreo);
+        var destino = Path.Combine(carpeta, nombre);
+        if (!RutasTemporales.EstaBajo(destino, carpetaTemporal) || !File.Exists(origen)) return false;
+        try
+        {
+            Directory.CreateDirectory(carpeta);
+            File.Copy(origen, destino, overwrite: false);
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     public Task<string?> VersionAsync(CancellationToken cancelacion) => Task.FromResult<string?>(VersionFalsa);
