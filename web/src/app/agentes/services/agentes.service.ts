@@ -201,6 +201,11 @@ export class AgentesService {
     return this.enviar('extraer-registro', `${URL_AGENTES}/extraer-registro`);
   }
 
+  /** Si ya hay un rastreo en marcha, la API devuelve ese (200) en vez de lanzar otro */
+  lanzarRastreo(): Observable<EjecucionAgente> {
+    return this.enviar('rastreo', `${URL_AGENTES}/rastreo`);
+  }
+
   /** En curso, la ejecución que vuelve sigue En curso (sin poder cancelar) hasta que la API corta */
   cancelar(ejecucion: EjecucionAgente): Observable<EjecucionAgente> {
     return this.enviar(
