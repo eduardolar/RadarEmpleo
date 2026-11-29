@@ -304,18 +304,6 @@ public class PlantillaPromptTests
         Assert.Throws<InvalidOperationException>(() => PlantillaPrompt.RellenarPorSecciones(plantilla, Datos(), Claves(ClaveA, ClaveB)));
     }
 
-    [Fact]
-    public void Recortar_NoParteUnEmojiNiUnaLetraConSuMarca()
-    {
-        Assert.Equal("ab", PlantillaPrompt.Recortar("ab😀cd", 3));
-        Assert.Equal("ab😀", PlantillaPrompt.Recortar("ab😀cd", 4));
-        Assert.Equal("ab", PlantillaPrompt.Recortar("ab🇪🇸cd", 5));
-        Assert.Equal("ab🇪🇸", PlantillaPrompt.Recortar("ab🇪🇸cd", 6));
-        Assert.Equal("a", PlantillaPrompt.Recortar("ae\u0301b", 2));
-        Assert.Equal("abc", PlantillaPrompt.Recortar("abc", 3));
-        Assert.Equal("", PlantillaPrompt.Recortar("😀", 1));
-    }
-
     private static int Contar(string texto, string buscado)
     {
         var veces = 0;

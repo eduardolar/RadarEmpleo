@@ -382,11 +382,13 @@ public class CandidaturasService
 
     /// <summary>
     /// El tope de <see cref="GuardarCandidaturaRequest.LargoAnalisis"/>. Al editar no se exige si el análisis es el que ya
-    /// había: una ficha con uno más largo (de antes del tope) se tiene que poder seguir editando en sus otros campos.
+    /// había: una ficha con uno más largo (de antes del tope) se tiene que poder seguir editando en sus otros campos. Tampoco
+    /// si es más corto que el que había, aunque siga pasando del tope: acortarlo poco a poco también es arreglarlo.
     /// </summary>
     private static void ValidarAnalisis(GuardarCandidaturaRequest d, string? anterior)
     {
-        if (TextoOpcional(d.Analisis) is { Length: > GuardarCandidaturaRequest.LargoAnalisis } nuevo && nuevo != anterior)
+        if (TextoOpcional(d.Analisis) is { Length: > GuardarCandidaturaRequest.LargoAnalisis } nuevo
+            && nuevo != anterior && nuevo.Length >= (anterior?.Length ?? 0))
             throw new ValidacionException(MensajeAnalisisLargo, "analisis");
     }
 

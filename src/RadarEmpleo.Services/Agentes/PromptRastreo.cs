@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Rastreos;
 
 namespace RadarEmpleo.Services.Agentes;
@@ -114,7 +115,7 @@ public static class PromptRastreo
 
     private static string Campo(string? valor, int largo)
     {
-        var limpio = PlantillaPrompt.Recortar(PlantillaPrompt.Normalizar(valor, unaLinea: true, neutralizar: false), largo).Trim();
+        var limpio = Textos.Recortar(PlantillaPrompt.Normalizar(valor, unaLinea: true, neutralizar: false), largo).Trim();
         return limpio.Length == 0 ? "(sin dato)" : limpio;
     }
 

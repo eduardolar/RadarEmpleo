@@ -77,7 +77,9 @@ public static partial class AnalizadorRastreo
     private const char Raya = '—';
     private const char PuntoMedio = '·';
 
-    [GeneratedRegex(@"\r\n|\r|\n")]
+    // U+2028 y U+2029 (separador de línea y de párrafo) también parten: se ven como un salto, y un «## …» detrás de uno
+    // tiene que abrir o cerrar una sección igual que detrás de un salto normal.
+    [GeneratedRegex(@"\r\n|[\r\n\u2028\u2029]")]
     private static partial Regex SaltoDeLinea();
 
     [GeneratedRegex(@"^##(?!#)\s*(.*?)[\s#]*$")]
@@ -86,9 +88,15 @@ public static partial class AnalizadorRastreo
     [GeneratedRegex(@"^#(?!#)\s*(.*?)[\s#]*$")]
     private static partial Regex TituloPrincipal();
 
-    // Una sección termina en el siguiente encabezado de nivel 1 o 2; los «###» son parte de ella.
-    [GeneratedRegex(@"^#{1,2}(?!#)\s")]
+    // Una sección termina en el siguiente encabezado de nivel 1 o 2; los «###» son parte de ella. El «##» vale también
+    // pegado al texto («##Otra»), igual que abre una sección («##Rastreo 03/11», TituloSeccion); el «#» pegado no, que
+    // «#dotnet» es una etiqueta.
+    [GeneratedRegex(@"^(?:#(?!#)\s|##(?!#))")]
     private static partial Regex Encabezado();
+
+    // La valla de un bloque de código: tres o más «`» o «~» con hasta tres espacios delante, y lo que lleve detrás.
+    [GeneratedRegex(@"^ {0,3}(`{3,}|~{3,})(.*)$")]
+    private static partial Regex Valla();
 
     [GeneratedRegex(@"^rastreo\b", RegexOptions.CultureInvariant)]
     private static partial Regex EmpiezaPorRastreo();
@@ -143,7 +151,7 @@ public static partial class AnalizadorRastreo
     /// la última modificación del registro, que no cambia por leerlo otro día.</param>
     public static AnalisisRastreos AnalizarRegistro(string texto, DateOnly referencia)
     {
-        var lineas = SaltoDeLinea().Split(texto.TrimStart('﻿'));
+        var lineas = Lineas(texto);
         var rastreos = new List<RastreoLeido>();
         var avisos = new List<string>();
         var claves = new HashSet<string>(StringComparer.Ordinal);
@@ -172,19 +180,22 @@ public static partial class AnalizadorRastreo
     /// <summary>
     /// Dónde están las secciones «## Rastreo …» del registro, tengan o no fecha legible: el índice (desde 0) de la línea
     /// del título y el de la siguiente a la última (la del siguiente encabezado de nivel 1 o 2, o el total). Los «###» son
-    /// parte de la sección. Las usan <see cref="AnalizarRegistro"/> y <see cref="Importacion.AnalizadorRegistro.TextoLibre"/>.
+    /// parte de la sección, y lo que va dentro de un bloque de código (<see cref="LineasDeCodigo"/>) ni abre ni cierra
+    /// ninguna. Las usan <see cref="AnalizarRegistro"/> y <see cref="Importacion.AnalizadorRegistro"/>.
     /// </summary>
     public static IReadOnlyList<(int Titulo, int Fin)> SeccionesRastreo(IReadOnlyList<string> lineas)
     {
         var secciones = new List<(int, int)>();
+        var codigo = LineasDeCodigo(lineas);
         for (var i = 0; i < lineas.Count; i++)
         {
             var encabezado = TituloSeccion().Match(lineas[i]);
-            if (!encabezado.Success || !EmpiezaPorRastreo().IsMatch(TextoComparable.Normalizar(encabezado.Groups[1].Value.Trim())))
+            if (codigo[i] || !encabezado.Success
+                || !EmpiezaPorRastreo().IsMatch(TextoComparable.Normalizar(encabezado.Groups[1].Value.Trim())))
                 continue;
 
             var fin = i + 1;
-            while (fin < lineas.Count && !EsEncabezado(lineas[fin])) fin++;
+            while (fin < lineas.Count && (codigo[fin] || !EsEncabezado(lineas[fin]))) fin++;
             secciones.Add((i, fin));
             i = fin - 1;
         }
@@ -198,6 +209,44 @@ public static partial class AnalizadorRastreo
     public static bool EsEncabezado(string linea) => Encabezado().IsMatch(linea);
 
     /// <summary>
+    /// Las líneas de un texto: parten los saltos de siempre (CRLF, CR y LF) y los separadores de línea y de párrafo de
+    /// Unicode (U+2028 y U+2029). Sin la marca BOM del principio. Es la numeración de líneas de todo lo que lee el
+    /// registro: también la usa <see cref="Importacion.AnalizadorRegistro"/>.
+    /// </summary>
+    public static string[] Lineas(string texto) => SaltoDeLinea().Split(texto.TrimStart('﻿'));
+
+    /// <summary>
+    /// Qué líneas están en un bloque de código con vallas («```» o «~~~»), contando las dos vallas: un «# comentario» de
+    /// dentro no es un encabezado. Solo cuenta el bloque que se cierra (con la misma marca, al menos igual de larga y sin
+    /// nada detrás): una valla suelta no se traga el resto del archivo.
+    /// </summary>
+    public static bool[] LineasDeCodigo(IReadOnlyList<string> lineas)
+    {
+        var codigo = new bool[lineas.Count];
+        for (var i = 0; i < lineas.Count; i++)
+        {
+            var abre = Valla().Match(lineas[i]);
+            var marca = abre.Groups[1].Value;
+            // Tras una valla de «`» no puede haber otro «`»: eso es código dentro de una línea («```así```»).
+            if (!abre.Success || marca[0] == '`' && abre.Groups[2].Value.Contains('`')) continue;
+
+            var cierre = i + 1;
+            while (cierre < lineas.Count && !Cierra(lineas[cierre], marca)) cierre++;
+            if (cierre == lineas.Count) continue;
+
+            Array.Fill(codigo, true, i, cierre - i + 1);
+            i = cierre;
+        }
+        return codigo;
+    }
+
+    private static bool Cierra(string linea, string marca) =>
+        Valla().Match(linea) is { Success: true } valla
+        && valla.Groups[1].Value[0] == marca[0]
+        && valla.Groups[1].Length >= marca.Length
+        && valla.Groups[2].Value.Trim().Length == 0;
+
+    /// <summary>
     /// Un informe <c>rastreos\rastreo_AAAA-MM-DD.md</c> entero: la fecha sale del nombre del archivo y el
     /// título, del primer «# » (si no hay, «Rastreo del DD/MM»). La clave es la propia ruta.
     /// </summary>
@@ -208,7 +257,7 @@ public static partial class AnalizadorRastreo
         if (NombreInformeRastreo.Fecha(nombre) is not { } fecha)
             return new AnalisisRastreos([], [$"No entiendo la fecha del informe «{nombre}»: no lo he leído."]);
 
-        var lineas = SaltoDeLinea().Split(texto.TrimStart('﻿'));
+        var lineas = Lineas(texto);
         var primera = Array.FindIndex(lineas, l => l.Trim().Length > 0);
         var principal = primera >= 0 ? TituloPrincipal().Match(lineas[primera]) : Match.Empty;
         var titulo = principal.Success && principal.Groups[1].Value.Trim().Length > 0
