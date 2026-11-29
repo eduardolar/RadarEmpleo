@@ -105,10 +105,14 @@ public sealed record GuardarCandidaturaRequest(
     [MaxLength(200, ErrorMessage = "La ubicación no puede tener más de 200 caracteres.")] string? Ubicacion = null,
     Encaje Encaje = Encaje.SinValorar,
     [MaxLength(2000, ErrorMessage = "La pega no puede tener más de 2000 caracteres.")] string? Pega = null,
-    string? Analisis = null,
+    [MaxLength(GuardarCandidaturaRequest.LargoAnalisis, ErrorMessage = "El análisis no puede tener más de 20000 caracteres.")] string? Analisis = null,
     [MaxLength(200, ErrorMessage = "El salario no puede tener más de 200 caracteres.")] string? Salario = null,
     DateTime? FechaDeteccion = null,
-    DateTime? FechaUltimoCambioLeida = null);
+    DateTime? FechaUltimoCambioLeida = null)
+{
+    /// <summary>Largo máximo del análisis escrito a mano (el de Claude no pasa de 8.000).</summary>
+    public const int LargoAnalisis = 20_000;
+}
 
 /// <summary>
 /// Petición de cambio de estado. <paramref name="Estado"/> es obligatorio (es nullable solo para que

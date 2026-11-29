@@ -285,6 +285,21 @@ public sealed class ApiTests : IDisposable
             problema.GetProperty("errors").GetProperty("puesto")[0].GetString());
     }
 
+    [Fact]
+    public async Task CrearCandidatura_AnalisisEnElTope_Entra_YConUnCaracterMas_Devuelve400()
+    {
+        var justo = await _http.PostAsJsonAsync("/api/candidaturas",
+            new { empresa = "Acme", puesto = "Backend", analisis = new string('x', GuardarCandidaturaRequest.LargoAnalisis) });
+        Assert.Equal(HttpStatusCode.Created, justo.StatusCode);
+
+        var respuesta = await _http.PostAsJsonAsync("/api/candidaturas",
+            new { empresa = "Acme", puesto = "Frontend", analisis = new string('x', GuardarCandidaturaRequest.LargoAnalisis + 1) });
+
+        var problema = await AssertBadRequestEnEspanolAsync(respuesta);
+        Assert.Equal("El análisis no puede tener más de 20000 caracteres.",
+            problema.GetProperty("errors").GetProperty("analisis")[0].GetString());
+    }
+
     /// <summary>Las demás empresas sin letras ni números se prueban en <see cref="CandidaturasServiceTests"/>.</summary>
     [Fact]
     public async Task CrearCandidatura_EmpresaSinLetrasNiNumeros_Devuelve400()
