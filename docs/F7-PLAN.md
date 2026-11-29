@@ -327,7 +327,7 @@ Además:
 {"version":1,"quien":"RadarEmpleo","tarea":"AnalizarEncaje","ejecucionId":12,"pid":4321,"inicioUtc":"2026-11-16T08:00:00Z","caducaUtc":"2026-11-16T08:10:00Z","usaChrome":false}
 ```
 
-Los valores de `quien` son `RadarEmpleo`, `TareaLunes` o `Empleo`. `caducaUtc` es el inicio más el tiempo máximo de la tarea más 5 min. `_rastreo_semanal.ps1` pone 45 min.
+Los valores de `quien` son `RadarEmpleo`, `TareaLunes` o `Empleo`. `caducaUtc` es el inicio más el tiempo máximo de la tarea más 5 min. `_rastreo_semanal.ps1` pone 65 min (los 60 de su tope para `claude` y 5 de margen).
 
 **Cómo lo coge la app** (`Agentes/BloqueoCompartido.cs`):
 1. Crea `radar\` si falta.
@@ -373,7 +373,7 @@ param(
     [string]$claude = (Join-Path $env:APPDATA 'npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe'),
     [int]$minutosEspera = 60,     # lo máximo que espera a que se libere el bloqueo
     [int]$segundosPausa = 60,     # pausa entre un intento y el siguiente
-    [int]$minutosCaducidad = 45,  # pasado ese tiempo, los demás dan el bloqueo por caducado
+    [int]$minutosCaducidad = 65,  # pasado ese tiempo, los demás dan el bloqueo por caducado (el tope de claude y 5 min)
     [int]$minutosClaude = 60      # lo máximo que se deja trabajar a claude antes de pararlo
 )
 
@@ -544,7 +544,7 @@ Qué hace, en corto:
 **Notas del auditor sobre el bloque propuesto en la F7: resueltas en el bloque de arriba.**
 - ~~Si `Remove-Item` falla (otro proceso tiene el archivo abierto sin compartir el borrado), el `continue` vuelve al principio sin pausa: es un bucle que gira a toda velocidad.~~ **Resuelto:** tras borrar uno caducado solo se reintenta una vez seguida (`$reintentado`); si no se deja borrar o vuelve a fallar, cuenta como ocupado y se espera la pausa. Probado con el archivo sujeto por otro proceso: 0 s de CPU en 8 s de espera.
 - ~~`[datetime]$b.caducaUtc` con «Z» se convierte a la hora local, y luego se compara con `(Get-Date).ToUniversalTime()`: la comparación sale desplazada una o dos horas.~~ **Resuelto:** las fechas se sacan del texto con una expresión regular, se leen con `[datetimeoffset]::Parse(…, InvariantCulture, AssumeUniversal).UtcDateTime` y se comparan con `[datetime]::UtcNow`. No pasan por `ConvertFrom-Json`, que en PowerShell 7 las convierte a `DateTime` y en 5.1 no. Probado con un bloqueo caducado hace 30 min y su proceso vivo (con el fallo habría parecido válido media hora más): entra sin esperar.
-- La app ya trata como caducado cualquier bloqueo de más de 60 min desde su última modificación (`BloqueoEjecucion.DuracionMaxima`), aunque diga que caduca más tarde. El script dice 45 min y puede durar hasta 60: entre medias la app lo da por caducado, pero no lo puede borrar porque el script lo tiene abierto, y sigue esperando.
+- La app ya trata como caducado cualquier bloqueo de más de 60 min desde su última modificación (`BloqueoEjecucion.DuracionMaxima`), aunque diga que caduca más tarde. El script dice 65 min (los 60 de `minutosClaude` y 5 de margen): si pasa de 60, la app lo da por caducado, pero no lo puede borrar porque el script lo tiene abierto, y sigue esperando.
 
 **Cómo se probó (29/11/2026).** En una copia de `datos-ejemplo` bajo `%TEMP%`, con un `claude.exe` falso que apunta lo que recibe, el script lanzado oculto con `powershell.exe` 5.1 y la API con BD temporal y `Agentes:Ejecutor=Falso`. Nunca con `claude` real. `pwsh` no está instalado en el PC: con PowerShell 7 queda sin probar.
 

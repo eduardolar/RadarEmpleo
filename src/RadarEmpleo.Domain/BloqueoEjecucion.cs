@@ -41,7 +41,8 @@ public static class BloqueoEjecucion
 
     /// <summary>
     /// Lo máximo que puede durar cualquier bloqueo desde su última modificación: la tarea más larga de la app (Rastreo,
-    /// 30 min) más el margen cabe de sobra, y también la tarea de los lunes (45 min). Es la misma hora que espera la app.
+    /// 30 min) más el margen cabe de sobra. <c>_rastreo_semanal.ps1</c> dice 65 min (60 de claude y 5 de margen), pero
+    /// mientras trabaja tiene el archivo abierto y no se deja borrar. Es la misma hora que espera la app.
     /// </summary>
     public static readonly TimeSpan DuracionMaxima = TimeSpan.FromMinutes(60);
 
