@@ -292,6 +292,24 @@ describe('tareas por día', () => {
       ).toBe('Hoy: 3 tareas · 1 sin resolver');
     });
 
+    it('«sin resolver» cuenta por tarea: un error y su reintento, que también falló, son 1; «N tareas», por fila', () => {
+      expect(
+        recuento([
+          crearEjecucion({ id: 3, estado: 'Error' }),
+          crearEjecucion({ id: 2, estado: 'Error' }),
+        ]),
+      ).toBe('Hoy: 2 tareas · 1 sin resolver');
+      // Otra candidatura, u otra tarea con la misma, es otra tarea
+      expect(
+        recuento([
+          crearEjecucion({ id: 5, estado: 'Error', tarea: 'Redactar' }),
+          crearEjecucion({ id: 4, estado: 'Error', candidaturaId: 20 }),
+          crearEjecucion({ id: 3, estado: 'Error' }),
+          crearEjecucion({ id: 2, estado: 'Error' }),
+        ]),
+      ).toBe('Hoy: 4 tareas · 3 sin resolver');
+    });
+
     it('con los fallos resueltos pero algo en marcha o cancelado, «ningún fallo sin resolver» y no «todo salió bien»', () => {
       const resuelto = [
         crearEjecucion({ id: 3, estado: 'Ok' }),

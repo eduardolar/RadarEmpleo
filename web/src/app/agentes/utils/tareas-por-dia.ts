@@ -157,13 +157,15 @@ export function agruparPorDia(lista: readonly EjecucionAgente[], hoy: string): T
 }
 
 /**
- * «Hoy: 3 tareas · 1 sin resolver»: lo lanzado hoy (día de Madrid) y cuántos fallos siguen pendientes. Si
+ * «Hoy: 3 tareas · 1 sin resolver»: lo lanzado hoy (día de Madrid) y cuántos fallos siguen pendientes.
+ * «N tareas» cuenta filas (cada lanzamiento es una tarea, como en la lista); «sin resolver» cuenta tareas
+ * distintas (la misma tarea, candidatura y rastreo): un error y su reintento, que también falló, son 1. Si
  * todos los fallos de hoy salieron bien después, «· todo salió bien» (o «· ningún fallo sin resolver» si
  * hoy queda algo en marcha o cancelado); sin fallos, solo las tareas. La lista llega cortada a `limite`:
  * si hoy la llena, puede haber más y se dice «50 o más tareas»
  */
 export function recuentoDeHoy(
-  lista: readonly Pick<EjecucionAgente, 'id' | 'fechaAlta' | 'estado'>[],
+  lista: readonly (ClaveDeTarea & Pick<EjecucionAgente, 'id' | 'fechaAlta' | 'estado'>)[],
   hoy: string,
   resueltos: ReadonlySet<number>,
   limite: number,
@@ -182,7 +184,7 @@ export function recuentoDeHoy(
   if (fallos.length === 0) {
     return `Hoy: ${tareas}`;
   }
-  const sinResolver = fallos.filter((e) => !resueltos.has(e.id)).length;
+  const sinResolver = new Set(fallos.filter((e) => !resueltos.has(e.id)).map(claveDeTarea)).size;
   if (sinResolver > 0) {
     return `Hoy: ${tareas} · ${sinResolver} sin resolver`;
   }
