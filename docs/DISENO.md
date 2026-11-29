@@ -685,7 +685,8 @@ no.». Sin relleno lima.
   llegar la lista pasa a la tarjeta de esa tarea (tras reintentar, la de la nueva) o, si el filtro
   ya no la enseña, al chip del filtro puesto: no se queda en la fila vieja ni cae en `<body>`.
   - **Recuento y filtro**, encima de la lista: «Hoy: 3 tareas · 1 sin resolver» (solo lo lanzado
-    hoy y solo los fallos que no salieron bien después; si están todos resueltos, «Hoy: 3 tareas ·
+    hoy y solo los fallos que no salieron bien después; «N tareas» cuenta filas y «sin resolver»,
+    tareas distintas: un error y su reintento, que también falló, son 1; si están todos resueltos, «Hoy: 3 tareas ·
     todo salió bien», o «Hoy: 3 tareas · ningún fallo sin resolver» si hoy queda algo en marcha o
     cancelado; sin fallos, «Hoy: 3 tareas»; si hoy llena la lista, «Hoy: 50 o más tareas») y
     tres chips con `aria-pressed`, como los del Tablero en el móvil: «Todas», «Sin resolver» y «En
