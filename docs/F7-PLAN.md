@@ -327,7 +327,7 @@ Además:
 {"version":1,"quien":"RadarEmpleo","tarea":"AnalizarEncaje","ejecucionId":12,"pid":4321,"inicioUtc":"2026-11-16T08:00:00Z","caducaUtc":"2026-11-16T08:10:00Z","usaChrome":false}
 ```
 
-Los valores de `quien` son `RadarEmpleo`, `TareaLunes` o `Empleo`. `caducaUtc` es el inicio más el tiempo máximo de la tarea más 5 min. La tarea de los lunes pone 45 min.
+Los valores de `quien` son `RadarEmpleo`, `TareaLunes` o `Empleo`. `caducaUtc` es el inicio más el tiempo máximo de la tarea más 5 min. `_rastreo_semanal.ps1` pone 45 min.
 
 **Cómo lo coge la app** (`Agentes/BloqueoCompartido.cs`):
 1. Crea `radar\` si falta.
@@ -337,20 +337,44 @@ Los valores de `quien` son `RadarEmpleo`, `TareaLunes` o `Empleo`. `caducaUtc` e
 3. Escribe el JSON, hace `Flush(true)` y **mantiene el flujo abierto** mientras dura la ejecución.
 4. Al terminar, cierra y borra. Si la API muere, el archivo queda, pero su pid ya no existe y el siguiente lo da por caducado.
 
-**Cambio en `_rastreo_semanal.ps1`: bloque definitivo (F7c, PR 2, 29/11/2026).** El script está fuera del repositorio (`Desktop\Curriculum`). Este es el archivo entero tal como queda, salvo el prompt, que no cambia. Eduardo eligió en todo la opción recomendada: lleva `param(...)` y sin parámetros hace lo mismo que antes; si ese día ya hay un informe escribe `_2`, `_3`…; y se aplica **después** del rastreo del lunes 30/11.
+**Quién puede chocar con la app (29/11/2026).** Eduardo lanza los rastreos **a mano con `/empleo`**; `_rastreo_semanal.ps1` existe en `Desktop\Curriculum`, pero no lo lanza nada: no hay tarea programada (ni `Get-ScheduledTask`, ni `schtasks`, ni las carpetas de inicio, ni el registro) y `Curriculum\rastreos\` no existe. Por eso lo que de verdad protege es el **párrafo de `SKILL.md`**, que hace que una sesión de `/empleo` mire el bloqueo antes de rastrear. El script se deja arreglado igualmente, por si se vuelve a programar.
+
+**Párrafo para `~/.claude/skills/empleo/SKILL.md`** (decisión 5), al principio de «Modo rastreo», antes del paso 0:
+
+```markdown
+**Bloqueo compartido con RadarEmpleo: míralo antes del paso 0.** La app RadarEmpleo también lanza Claude sobre esta carpeta y, mientras trabaja, deja el archivo `radar/.en-curso`: una línea JSON con `quien` (`RadarEmpleo`, `TareaLunes` o `Empleo`), `tarea`, `pid` y `caducaUtc` (hora UTC; la de Madrid va una o dos horas por delante). Antes de lanzar al cazador, lee ese archivo:
+
+- **No existe, o su `caducaUtc` ya ha pasado:** sigue con el rastreo.
+- **Existe y su `caducaUtc` no ha pasado:** no lances el rastreo todavía. Dile a Eduardo quién lo tiene y hasta cuándo (por ejemplo: «RadarEmpleo está usando Claude para AnalizarEncaje; acaba como tarde a las 18:56») y espera: sigue solo cuando el archivo haya desaparecido o haya caducado, o cuando Eduardo te diga expresamente que sigas. Vuelve a leerlo justo antes de empezar. Las tareas de la app duran unos minutos; un rastreo suyo, hasta media hora.
+- **Si no puedes saber qué hora es,** trátalo como ocupado y pregúntale a Eduardo.
+- **Única excepción:** si esta sesión es la desatendida que lanza `_rastreo_semanal.ps1` y `quien` es `TareaLunes`, el bloqueo lo ha puesto el propio script: sigue. Si es desatendida y lo tiene otro, no rastrees: termina y dilo en el informe.
+
+Tú solo lo miras: **nunca crees, cambies ni borres** `radar/.en-curso` ni nada de la carpeta `radar/`, aunque parezca abandonado. Si se ha quedado colgado, RadarEmpleo lo limpia sola; si no, lo borra Eduardo.
+
+Además, las ofertas de los informes `rastreos/rastreo_*.md` (también los `rastreo_AAAA-MM-DD_2.md`, `_3`…, que pueden ser de un rastreo lanzado desde RadarEmpleo) cuentan como ya vistas, igual que las del registro: pásaselas al cazador para que no las vuelva a proponer como nuevas.
+```
+
+- Una sesión de `/empleo` a mano **solo mira** el bloqueo: si lo tiene la app y no ha caducado, se lo dice a Eduardo y espera; nunca lo crea, lo cambia ni lo borra. Lo creará ella misma desde la F10, cuando use Chrome para enviar.
+- Al revés no hay protección todavía: mientras `/empleo` rastrea a mano no hay archivo, y la app puede lanzar una tarea. No se pisan archivos (la app no toca el registro), pero sí pueden gastar a la vez.
+- La excepción de `TareaLunes` hace falta porque el script coge el bloqueo y después lanza `/empleo`: sin ella, esa sesión se esperaría a sí misma.
+
+**`_rastreo_semanal.ps1`: bloque definitivo (F7c, PR 2, 29/11/2026).** Fuera del repositorio. Es el archivo entero tal como queda, salvo el prompt, que no cambia. Eduardo eligió en todo la opción recomendada: lleva `param(...)`, y si ese día ya hay un informe escribe `_2`, `_3`…
 
 ```powershell
 # Rastreo semanal de ofertas con el equipo /empleo (lo lanza el Programador de tareas de Windows los lunes).
 # Solo busca y analiza: no prepara CV, no envía nada ni rellena formularios.
 # No se pisa con RadarEmpleo: mientras dura tiene el bloqueo radar\.en-curso y, si lo tiene la app, espera.
 # Sin parámetros hace lo de siempre; los parámetros son para probarlo en otra carpeta y con un claude falso.
+# Este archivo va en UTF-8 con BOM: sin él, Windows PowerShell 5.1 lee mal las tildes del prompt.
 
 param(
     [string]$carpeta = 'C:\Users\Usuario\Desktop\Curriculum',
-    [string]$claude = 'C:\Users\Usuario\AppData\Roaming\npm\claude.cmd',
+    # claude.exe, no claude.cmd: a un .cmd solo le llega la primera línea del prompt y pierde los demás argumentos.
+    [string]$claude = (Join-Path $env:APPDATA 'npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe'),
     [int]$minutosEspera = 60,     # lo máximo que espera a que se libere el bloqueo
     [int]$segundosPausa = 60,     # pausa entre un intento y el siguiente
-    [int]$minutosCaducidad = 45   # pasado ese tiempo, los demás dan el bloqueo por caducado
+    [int]$minutosCaducidad = 45,  # pasado ese tiempo, los demás dan el bloqueo por caducado
+    [int]$minutosClaude = 60      # lo máximo que se deja trabajar a claude antes de pararlo
 )
 
 $ErrorActionPreference = 'Continue'
@@ -358,11 +382,14 @@ Set-Location $carpeta
 
 $fecha = Get-Date -Format 'yyyy-MM-dd'
 New-Item -ItemType Directory -Force (Join-Path $carpeta 'rastreos') | Out-Null
+$utf8 = New-Object Text.UTF8Encoding($false)
 
-# Si ese día ya hay un informe (de esta tarea o de un rastreo lanzado desde RadarEmpleo), este es el _2, el _3...
+# Si ese día ya hay un informe o un log (de esta tarea o de un rastreo lanzado desde RadarEmpleo), este es el _2, el _3...
+# Cuenta cualquier extensión y compara nombres enteros: nada de la ruta se usa como comodín.
 function Get-SufijoInforme {
+    $nombres = @([IO.Directory]::GetFiles((Join-Path $carpeta 'rastreos')) | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) })
     $sufijo = ''
-    for ($n = 2; Test-Path (Join-Path $carpeta "rastreos\rastreo_$fecha$sufijo.*"); $n++) { $sufijo = "_$n" }
+    for ($n = 2; $nombres -contains "rastreo_$fecha$sufijo" -or $nombres -contains "log_$fecha$sufijo"; $n++) { $sufijo = "_$n" }
     $sufijo
 }
 
@@ -374,9 +401,13 @@ function Get-EstadoBloqueo([string]$ruta) {
     $ahora = [datetime]::UtcNow
     $texto = $null
     try {
-        $modificado = [IO.File]::GetLastWriteTimeUtc($ruta)
         $lectura = [IO.File]::Open($ruta, 'Open', 'Read', 'ReadWrite, Delete')
-        try { $texto = (New-Object IO.StreamReader($lectura)).ReadToEnd() } finally { $lectura.Dispose() }
+        try {
+            $texto = (New-Object IO.StreamReader($lectura)).ReadToEnd()
+            # Con el archivo abierto: la fecha es la del mismo archivo que se ha leído.
+            $modificado = [IO.File]::GetLastWriteTimeUtc($ruta)
+        }
+        finally { $lectura.Dispose() }
     }
     catch [IO.FileNotFoundException] { $estado.caducado = $true; return $estado }
     catch { return $estado }
@@ -404,6 +435,11 @@ function Get-EstadoBloqueo([string]$ruta) {
     $estado
 }
 
+# Un argumento entre comillas como lo espera un .exe de Windows (las comillas y las «\» de delante, escapadas).
+function ConvertTo-Argumento([string]$valor) {
+    '"' + (($valor -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"'
+}
+
 # Coge el bloqueo compartido (radar\.en-curso). CreateNew es atómico: solo lo crea uno.
 $bloqueo = Join-Path $carpeta 'radar\.en-curso'
 New-Item -ItemType Directory -Force (Join-Path $carpeta 'radar') | Out-Null
@@ -422,36 +458,72 @@ while ($true) {
     $reintentado = $false
     if ((Get-Date) -gt $limite) {
         $log = Join-Path $carpeta "rastreos\log_$fecha$(Get-SufijoInforme).txt"
-        "Bloqueo ocupado por $($estado.quien) desde hace $minutosEspera min: no se rastrea." *> $log
+        [IO.File]::WriteAllText($log, "El bloqueo sigue ocupado por $($estado.quien) después de $minutosEspera min: no se rastrea.`r`n", $utf8)
         exit 1
     }
     Start-Sleep -Seconds $segundosPausa
 }
-try {
-    $json = @{ version = 1; quien = 'TareaLunes'; tarea = 'Rastreo'; pid = $PID; inicioUtc = [datetime]::UtcNow.ToString('o'); caducaUtc = [datetime]::UtcNow.AddMinutes($minutosCaducidad).ToString('o'); usaChrome = $true } | ConvertTo-Json -Compress
-    $escritor = New-Object IO.StreamWriter($flujo)
-    $escritor.Write($json)
-    $escritor.Flush()
-}
-catch { }
 
-# El nombre se elige con el bloqueo ya cogido: la app ha podido dejar su informe mientras se esperaba.
-$sufijo = Get-SufijoInforme
-$informe = Join-Path $carpeta "rastreos\rastreo_$fecha$sufijo.md"
-$log = Join-Path $carpeta "rastreos\log_$fecha$sufijo.txt"
+$salida = $null
+try {
+    $avisos = @()
+    try {
+        $json = @{ version = 1; quien = 'TareaLunes'; tarea = 'Rastreo'; pid = $PID; inicioUtc = [datetime]::UtcNow.ToString('o'); caducaUtc = [datetime]::UtcNow.AddMinutes($minutosCaducidad).ToString('o'); usaChrome = $true } | ConvertTo-Json -Compress
+        $escritor = New-Object IO.StreamWriter($flujo)
+        $escritor.Write($json)
+        $escritor.Flush()
+    }
+    catch { $avisos += "No se ha podido escribir el contenido del bloqueo (sigue cogido, pero vacío): $($_.Exception.Message)" }
+
+    # El nombre se elige con el bloqueo ya cogido: la app ha podido dejar su informe mientras se esperaba.
+    $sufijo = Get-SufijoInforme
+    $informe = Join-Path $carpeta "rastreos\rastreo_$fecha$sufijo.md"
+    $log = Join-Path $carpeta "rastreos\log_$fecha$sufijo.txt"
 
 $prompt = @"
 … (el prompt no cambia) …
 "@
 
-try {
-    & $claude -p $prompt `
-        --permission-mode acceptEdits `
-        --allowedTools 'Read,Grep,Glob,Write,Edit,WebFetch,WebSearch,Agent,Skill,ToolSearch,mcp__claude-in-chrome' `
-        *> $log
+    # El log se va escribiendo mientras claude trabaja (UTF-8): si lo paran, lo que llevaba no se pierde.
+    $salida = New-Object IO.FileStream($log, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::Read, 1)
+    $inicioClaude = New-Object Diagnostics.ProcessStartInfo
+    $inicioClaude.FileName = $claude
+    $inicioClaude.Arguments = (@('-p', $prompt, '--permission-mode', 'acceptEdits',
+            '--allowedTools', 'Read,Grep,Glob,Write,Edit,WebFetch,WebSearch,Agent,Skill,ToolSearch,mcp__claude-in-chrome') |
+            ForEach-Object { ConvertTo-Argumento $_ }) -join ' '
+    $inicioClaude.WorkingDirectory = $carpeta
+    $inicioClaude.UseShellExecute = $false
+    $inicioClaude.CreateNoWindow = $true
+    $inicioClaude.RedirectStandardInput = $true
+    $inicioClaude.RedirectStandardOutput = $true
+    $inicioClaude.RedirectStandardError = $true
+    $inicioClaude.StandardErrorEncoding = $utf8
+
+    $errores = $null
+    try {
+        $proceso = [Diagnostics.Process]::Start($inicioClaude)
+        $proceso.StandardInput.Close()
+        $copia = $proceso.StandardOutput.BaseStream.CopyToAsync($salida)
+        $errores = $proceso.StandardError.ReadToEndAsync()
+        if (-not $proceso.WaitForExit($minutosClaude * 60000)) {
+            # Se para claude y todo lo que haya lanzado; lo que ya había escrito sigue en el log.
+            & "$env:SystemRoot\System32\taskkill.exe" /PID $proceso.Id /T /F *> $null
+            [void]$proceso.WaitForExit(10000)
+            $avisos += "claude llevaba más de $minutosClaude min: se ha parado."
+        }
+        try { [void]$copia.Wait(10000) } catch { }
+        try { if ($errores.Wait(10000) -and $errores.Result) { $avisos = @($errores.Result.TrimEnd()) + $avisos } } catch { }
+    }
+    catch { $avisos += "No se ha podido lanzar claude ($claude): $($_.Exception.Message)" }
+
+    if ($avisos) {
+        $texto = $utf8.GetBytes("`r`n" + ($avisos -join "`r`n") + "`r`n")
+        $salida.Write($texto, 0, $texto.Length)
+    }
 }
 finally {
     # Pase lo que pase, se suelta. Si matan el proceso, el archivo queda, pero su pid ya no existe y cuenta como caducado.
+    if ($salida) { $salida.Dispose() }
     $flujo.Dispose()
     Remove-Item -LiteralPath $bloqueo -Force -ErrorAction SilentlyContinue
 }
@@ -461,40 +533,34 @@ finally {
 
 Qué hace, en corto:
 - **Coge el bloqueo** con `CreateNew` y lo tiene abierto (`FileShare.Read`) mientras dura `claude`: la app lo puede leer, pero no borrar. La línea que escribe es `@{…} | ConvertTo-Json -Compress`, con las claves en el orden que les da PowerShell y las fechas con «o»; `BloqueoEjecucionTests` tiene la línea exacta de la prueba.
-- **Si está ocupado, espera** `segundosPausa` (60 s) y lo vuelve a intentar, como mucho `minutosEspera` (60 min). Pasado ese tiempo lo apunta en el log del día y sale con 1 sin lanzar `claude`.
+- **Si está ocupado, espera** `segundosPausa` (60 s) y lo vuelve a intentar, como mucho `minutosEspera` (60 min). Pasado ese tiempo lo apunta en un log del día y sale con 1 sin lanzar `claude`.
 - **Uno caducado lo borra y entra.** Las reglas son las de `BloqueoEjecucion.EstaCaducado`: ha pasado `caducaUtc`, su proceso no existe o empezó después que el bloqueo, o lleva más de 60 min sin tocarse. Un archivo que no se puede abrir o no se entiende cuenta como ocupado.
-- **El nombre del informe se elige con el bloqueo ya cogido** y con la regla de `NombreInformeRastreo.Siguiente`: cuenta cualquier extensión, y el log lleva el mismo sufijo (`log_AAAA-MM-DD_2.txt`).
-- **Al terminar lo suelta** en un `finally`. Si matan el proceso, el archivo queda con un pid que ya no existe y el siguiente (la app u otro lunes) lo da por caducado.
+- **El nombre del informe se elige con el bloqueo ya cogido.** Un nombre está ocupado si ese día hay un `rastreo_…` o un `log_…` con ese sufijo y cualquier extensión; el log lleva el mismo sufijo, así que nunca se pisa uno anterior.
+- **Lanza `claude.exe`, no `claude.cmd`,** con la carpeta de trabajo en Curriculum, sin ventana y con la entrada cerrada. A un `.cmd` solo le llegan los argumentos hasta el primer salto de línea: del prompt llegaba la primera línea, y `--permission-mode` y `--allowedTools` no llegaban.
+- **`claude` tiene un tope, `minutosClaude` (60).** Al pasarlo se mata su árbol de procesos con `taskkill /T /F` y se apunta en el log. La salida se va copiando al log según llega (UTF-8), así que lo que llevaba escrito no se pierde.
+- **El archivo va en UTF-8 con BOM.** Sin él, Windows PowerShell 5.1 lo lee como ANSI y las tildes del prompt llegan rotas.
+- **Al terminar suelta el bloqueo** en un `finally`, que cubre también la escritura del JSON y la elección del nombre. Si matan el script, el archivo queda con un pid que ya no existe y el siguiente lo da por caducado.
 
 **Notas del auditor sobre el bloque propuesto en la F7: resueltas en el bloque de arriba.**
-- ~~Si `Remove-Item` falla (otro proceso tiene el archivo abierto sin compartir el borrado), el `continue` vuelve al principio sin pausa: es un bucle que gira a toda velocidad.~~ **Resuelto:** tras borrar uno caducado solo se reintenta una vez seguida (`$reintentado`); si no se deja borrar o vuelve a fallar, cuenta como ocupado y se espera la pausa. Probado con el archivo sujeto por otro proceso: 0,02 s de CPU en 10 s de espera.
+- ~~Si `Remove-Item` falla (otro proceso tiene el archivo abierto sin compartir el borrado), el `continue` vuelve al principio sin pausa: es un bucle que gira a toda velocidad.~~ **Resuelto:** tras borrar uno caducado solo se reintenta una vez seguida (`$reintentado`); si no se deja borrar o vuelve a fallar, cuenta como ocupado y se espera la pausa. Probado con el archivo sujeto por otro proceso: 0 s de CPU en 8 s de espera.
 - ~~`[datetime]$b.caducaUtc` con «Z» se convierte a la hora local, y luego se compara con `(Get-Date).ToUniversalTime()`: la comparación sale desplazada una o dos horas.~~ **Resuelto:** las fechas se sacan del texto con una expresión regular, se leen con `[datetimeoffset]::Parse(…, InvariantCulture, AssumeUniversal).UtcDateTime` y se comparan con `[datetime]::UtcNow`. No pasan por `ConvertFrom-Json`, que en PowerShell 7 las convierte a `DateTime` y en 5.1 no. Probado con un bloqueo caducado hace 30 min y su proceso vivo (con el fallo habría parecido válido media hora más): entra sin esperar.
-- La app ya trata como caducado cualquier bloqueo de más de 60 min desde su última modificación (`BloqueoEjecucion.DuracionMaxima`), aunque diga que caduca más tarde: la tarea de los lunes (45 min) cabe. Si un lunes `claude` tarda más de 45 min, la app lo da por caducado pero no lo puede borrar, porque el script lo tiene abierto: sigue esperando.
+- La app ya trata como caducado cualquier bloqueo de más de 60 min desde su última modificación (`BloqueoEjecucion.DuracionMaxima`), aunque diga que caduca más tarde. El script dice 45 min y puede durar hasta 60: entre medias la app lo da por caducado, pero no lo puede borrar porque el script lo tiene abierto, y sigue esperando.
 
-**Cómo se probó (29/11/2026).** En una copia de `datos-ejemplo` bajo `%TEMP%`, con un `claude` falso (`falso.cmd`), el script lanzado oculto con `powershell.exe` 5.1 y la API con BD temporal y `Agentes:Ejecutor=Falso`. `pwsh` no está instalado en el PC: con PowerShell 7 queda sin probar.
+**Cómo se probó (29/11/2026).** En una copia de `datos-ejemplo` bajo `%TEMP%`, con un `claude.exe` falso que apunta lo que recibe, el script lanzado oculto con `powershell.exe` 5.1 y la API con BD temporal y `Agentes:Ejecutor=Falso`. Nunca con `claude` real. `pwsh` no está instalado en el PC: con PowerShell 7 queda sin probar.
 
 | # | Caso | Resultado |
 |---|---|---|
-| 1 | Sin bloqueo | Lo crea con su línea JSON, no se deja borrar mientras dura y lo borra al acabar |
-| 2 | Ya hay informe de ese día | El log lleva `_2`; con `_2` ocupado (aunque sea `.json`), `_3`. El informe anterior no se toca |
-| 3 | La app tiene el bloqueo | El script espera sin lanzar `claude` y entra a los 2 s de soltarlo la app |
+| 1 | Sin bloqueo | Lo crea con su línea JSON y lo borra al acabar. Al falso le llegan el prompt entero (idéntico al del original, con sus tildes) y los cuatro argumentos, con Curriculum como carpeta de trabajo |
+| 2 | Ya hay informe o log de ese día | El prompt y el log llevan `_2`; con `_3` ocupado (aunque sea `.json`), `_4` |
+| 3 | La app tiene el bloqueo | El script espera sin lanzar `claude` y entra al soltarlo la app |
 | 4 | El script tiene el bloqueo | La app queda EnCola, «la tarea de los lunes», y empieza en su siguiente sondeo tras acabar el script |
 | 5 | Bloqueo de un proceso que ya no existe | Lo borra y entra sin esperar |
 | 6 | `caducaUtc` en UTC | Caducado hace 30 min con el proceso vivo: entra sin esperar. Caduca dentro de 30 min: espera y no lo toca |
 | 7 | Caducado que no se deja borrar, y ocupado hasta el límite | No gira sin pausa; al llegar al límite sale con 1, lo apunta en el log y no lanza `claude` |
-| 8 | Matan el script a medias | El archivo queda; la app lo borra («Bloqueo caducado de TareaLunes») y trabaja, y otro script también entra |
+| 8 | Matan el script a medias | El archivo queda; la app lo borra («Bloqueo caducado de TareaLunes») y trabaja |
+| 9 | `claude` se cuelga (tope de 1 min, con un proceso hijo) | A los 61 s mueren el falso y su hijo, el log conserva lo que había escrito más «claude llevaba más de 1 min: se ha parado.», y el bloqueo se suelta |
 
-**Cómo se aplica** (después del rastreo del lunes 30/11, con el OK de Eduardo): copia de los dos originales en `%LOCALAPPDATA%\RadarEmpleo\copias\f7c-<fecha>\` con su SHA-256, y se sustituye el script solo si su SHA-256 sigue siendo el del original con el que se preparó (`13c49f9e…04a3`). Volver atrás es copiar de vuelta los dos archivos.
-
-**Párrafo para `~/.claude/skills/empleo/SKILL.md`** (decisión 5), al principio de «Modo rastreo», antes del paso 0:
-
-> **Bloqueo compartido con RadarEmpleo (antes del paso 0).** Mira si existe `radar/.en-curso` en la carpeta de trabajo: es una línea JSON con `quien`, `tarea`, `pid` y `caducaUtc` (hora UTC). Si la sesión es la desatendida de los lunes y `quien` es `TareaLunes`, es el bloqueo que ha puesto el propio script que te ha lanzado: sigue. En cualquier otro caso, si `caducaUtc` no ha pasado, no lances el rastreo: di a Eduardo qué lo ocupa (`quien` y `tarea`) y espera a que lo libere; si la sesión es desatendida, termina y dilo en el informe. Solo lo miras: nunca crees, cambies ni borres ese archivo ni nada de la carpeta `radar/`. Además, las ofertas de los informes `rastreos/rastreo_*.md` (también los `rastreo_AAAA-MM-DD_2.md`, `_3`…, que pueden ser de un rastreo lanzado desde RadarEmpleo) cuentan como ya vistas, igual que las del registro: pásaselas al cazador para que no las vuelva a proponer como nuevas.
-
-`/empleo` solo **mira** el bloqueo; lo creará él mismo desde la F10, cuando use Chrome para enviar. La frase de `TareaLunes` hace falta porque el script de los lunes coge el bloqueo y después lanza `/empleo`: sin ella, la sesión desatendida se esperaría a sí misma.
-
-**Dos cosas que salieron al probarlo y no son de este cambio** (el script se deja como está en eso; las decide Eduardo):
-- **No se ha encontrado nada que lance el script.** Ni `Get-ScheduledTask` ni `schtasks` ni las carpetas de inicio ni el registro (`Run`) tienen nada que lo nombre, y `Curriculum\rastreos\` no existe: el script no ha dejado nunca un informe. Los rastreos del registro son de sesiones de `/empleo` a mano.
-- **`claude.cmd` recibe el prompt cortado.** Un `.cmd` solo recibe los argumentos hasta el primer salto de línea: de las siete líneas del prompt llega la primera, y `--permission-mode` y `--allowedTools` no llegan. Comprobado con un `.cmd` que apunta lo que recibe. Se arreglaría llamando a `claude.exe` (que es lo único que hace `claude.cmd`) en vez de al `.cmd`.
+**Cómo se aplica** (con el OK de Eduardo): copia de los dos originales en `%LOCALAPPDATA%\RadarEmpleo\copias\f7c-<fecha>\` con su SHA-256, y cada archivo se cambia solo si su SHA-256 sigue siendo el del original con el que se preparó (`13c49f9e…04a3` el script y `85375b32…0e19` `SKILL.md`). El candidato está en `%LOCALAPPDATA%\RadarEmpleo\copias\f7c-candidato\`. Volver atrás es copiar de vuelta los dos archivos.
 
 ### 4.7 Hash del registro y del perfil
 
