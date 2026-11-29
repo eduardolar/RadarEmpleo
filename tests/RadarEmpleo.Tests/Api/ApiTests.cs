@@ -302,22 +302,24 @@ public sealed class ApiTests : IDisposable
     }
 
     /// <summary>Una ficha de antes del tope (las detectadas en un rastreo guardaban el texto entero de la oferta).</summary>
-    private async Task<(int Id, string Analisis)> CrearConAnalisisLargoAsync()
+    /// <returns>Con la versión que hay que mandar al editarla (el PUT la exige).</returns>
+    private async Task<(int Id, string Analisis, DateTime Version)> CrearConAnalisisLargoAsync()
     {
-        var id = (await CrearAsync()).Id;
+        var creada = await CrearAsync();
+        var id = creada.Id;
         var largo = new string('x', GuardarCandidaturaRequest.LargoAnalisis + 1);
         await using var db = await _fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
         await db.Candidaturas.Where(c => c.Id == id).ExecuteUpdateAsync(c => c.SetProperty(x => x.Analisis, largo));
-        return (id, largo);
+        return (id, largo, creada.FechaUltimoCambio);
     }
 
     [Fact]
     public async Task EditarCandidatura_ConUnAnalisisMasLargoQueElTopeQueNoCambia_GuardaLosDemasCampos()
     {
-        var (id, largo) = await CrearConAnalisisLargoAsync();
+        var (id, largo, version) = await CrearConAnalisisLargoAsync();
 
         var respuesta = await _http.PutAsJsonAsync($"/api/candidaturas/{id}",
-            new { empresa = "Acme Software S.L.", puesto = "Otro puesto", analisis = largo });
+            new { empresa = "Acme Software S.L.", puesto = "Otro puesto", analisis = largo, fechaUltimoCambioLeida = version });
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         var ficha = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
@@ -330,10 +332,10 @@ public sealed class ApiTests : IDisposable
     [InlineData("")]  // del mismo largo, pero otro texto
     public async Task EditarCandidatura_CambiandoUnAnalisisQueSigueSobreElTope_Devuelve400YNoGuardaNada(string deMas)
     {
-        var (id, largo) = await CrearConAnalisisLargoAsync();
+        var (id, largo, version) = await CrearConAnalisisLargoAsync();
 
         var respuesta = await _http.PutAsJsonAsync($"/api/candidaturas/{id}",
-            new { empresa = "Acme Software S.L.", puesto = "Otro puesto", analisis = "z" + largo[1..] + deMas });
+            new { empresa = "Acme Software S.L.", puesto = "Otro puesto", analisis = "z" + largo[1..] + deMas, fechaUltimoCambioLeida = version });
 
         var problema = await AssertBadRequestEnEspanolAsync(respuesta);
         Assert.Equal("El análisis no puede tener más de 20000 caracteres.",
@@ -346,10 +348,10 @@ public sealed class ApiTests : IDisposable
     [Fact]
     public async Task EditarCandidatura_AcortandoElAnalisisHastaElTope_Guarda()
     {
-        var (id, largo) = await CrearConAnalisisLargoAsync();
+        var (id, largo, version) = await CrearConAnalisisLargoAsync();
 
         var respuesta = await _http.PutAsJsonAsync($"/api/candidaturas/{id}",
-            new { empresa = "Acme Software S.L.", puesto = "Desarrollador .NET", analisis = largo[1..] });
+            new { empresa = "Acme Software S.L.", puesto = "Desarrollador .NET", analisis = largo[1..], fechaUltimoCambioLeida = version });
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
     }
