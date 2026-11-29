@@ -139,9 +139,9 @@ describe('RastreosService', () => {
       http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
       service.escanear();
 
-      service.abrir(6);
+      expect(service.abrir(6)).toBe(true);
       http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
-      service.abrir(6);
+      expect(service.abrir(6)).toBe(true);
       http.expectOne('/api/rastreos').flush([crearRastreo({ id: 6 }), crearRastreo({ id: 4 })]);
 
       expect(service.seleccionado()).toBe(6);
@@ -153,10 +153,12 @@ describe('RastreosService', () => {
       http.expectOne('/api/rastreos').flush([crearRastreo({ id: 6 }), crearRastreo({ id: 4 })]);
       http.expectOne('/api/rastreos/6').flush(crearDetalleRastreo({ id: 6 }));
 
-      service.abrir(9);
+      expect(service.abrir(9)).toBe(false);
       expect(service.seleccionado()).toBe(6);
+      // Ya abierto: lo da por abierto sin volver a pedirlo
+      expect(service.abrir(6)).toBe(true);
 
-      service.abrir(4);
+      expect(service.abrir(4)).toBe(true);
       expect(service.seleccionado()).toBe(4);
       http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
 
@@ -167,10 +169,27 @@ describe('RastreosService', () => {
       http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
     });
 
-    it('cada tarea de Claude se apunta como abierta una sola vez', () => {
-      expect(service.apuntarTareaAbierta(7)).toBe(true);
-      expect(service.apuntarTareaAbierta(7)).toBe(false);
-      expect(service.apuntarTareaAbierta(8)).toBe(true);
+    it('si la lista falla, lo pedido no se queda para la siguiente', () => {
+      service.seleccionar(4);
+      http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
+      service.cargarLista();
+      service.abrir(6);
+      http.expectOne('/api/rastreos').flush(null, { status: 500, statusText: 'Error' });
+
+      service.cargarLista();
+      http.expectOne('/api/rastreos').flush([crearRastreo({ id: 6 }), crearRastreo({ id: 4 })]);
+
+      expect(service.seleccionado()).toBe(4);
+      http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
+    });
+
+    it('recuerda la tarea de Claude cuyo rastreo ya se ha abierto', () => {
+      expect(service.tareaYaAbierta(7)).toBe(false);
+
+      service.apuntarTareaAbierta(7);
+
+      expect(service.tareaYaAbierta(7)).toBe(true);
+      expect(service.tareaYaAbierta(8)).toBe(false);
     });
   });
 

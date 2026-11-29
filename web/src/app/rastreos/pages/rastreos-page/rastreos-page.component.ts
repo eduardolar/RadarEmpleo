@@ -7,6 +7,7 @@ import {
   ElementRef,
   inject,
   Injector,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
@@ -48,6 +49,9 @@ export const AVISO_RASTREO_TARDA = 'Puede tardar hasta 30 min. Puedes seguir usa
 export const AVISO_USA_REINTENTAR = 'Usa «Reintentar» en el aviso de abajo.';
 
 export const TEXTO_BOTON_CLAUDE = 'Buscar ofertas nuevas con Claude';
+
+/** El estado vacío cuando no hay nada que pulsar (sin Claude, o con «Reintentar» en la tarjeta) */
+const TEXTO_VACIO = 'Cuando Claude haga un rastreo desde tu PC, saldrá aquí.';
 
 /**
  * Al volver a la página, un rastreo de Claude que terminó bien hace menos que esto se enseña (su
@@ -139,13 +143,29 @@ export default class RastreosPageComponent {
     return resultado ? textoSinLeer(resultado.lineasSinLeer) : null;
   });
 
-  /** Ya se ha mirado y no hay ninguno: se explica en vez de dejar la página en blanco */
-  protected readonly sinRastreos = computed(
-    () => !this.escaneando() && !this.cargando() && !this.error() && this.rastreos().length === 0,
-  );
+  /**
+   * Ya se ha mirado y no hay ninguno: se explica en vez de dejar la página en blanco. Mientras se
+   * vuelve a mirar se queda como estaba: el estado vacío (y el botón de Claude que lleva dentro) no
+   * desaparece y reaparece con cada «Actualizar»
+   */
+  protected readonly sinRastreos = linkedSignal<
+    { mirando: boolean; hayError: boolean; cuantos: number },
+    boolean
+  >({
+    source: () => ({
+      mirando: this.escaneando() || this.cargando(),
+      hayError: this.error() !== null,
+      cuantos: this.rastreos().length,
+    }),
+    computation: ({ mirando, hayError, cuantos }, anterior) => {
+      if (cuantos > 0 || hayError) {
+        return false;
+      }
+      return mirando ? (anterior?.value ?? false) : true;
+    },
+  });
 
   protected readonly puedeLanzar = this.agentes.puedeLanzar;
-  protected readonly textoBotonClaude = TEXTO_BOTON_CLAUDE;
   /** Sin rastreos y con Claude a mano, el botón va dentro del estado vacío y no arriba */
   protected readonly botonEnVacio = computed(() => this.sinRastreos() && this.puedeLanzar());
 
@@ -181,13 +201,43 @@ export default class RastreosPageComponent {
     const e = this.ejecucionActual();
     return e?.estado === 'Ok' ? e.resumen?.trim() || null : null;
   });
+  /** Lo que dice el estado vacío cuando lleva el botón: qué pulsar o, si Claude ya está en ello, que espere */
+  protected readonly textoVacioConClaude = computed(() => {
+    if (this.lanzando() || this.enMarcha()) {
+      return 'Claude está buscando: cuando termine, el primero saldrá aquí.';
+    }
+    // Con «Reintentar» en la tarjeta el botón está desactivado: no se manda a pulsarlo
+    return this.conReintentar()
+      ? TEXTO_VACIO
+      : `Pulsa «${TEXTO_BOTON_CLAUDE}» y el primero saldrá aquí.`;
+  });
+  protected readonly textoVacio = TEXTO_VACIO;
+  /** El último escaneo lo ha pedido el final del rastreo de Claude y no «Actualizar» */
+  private readonly escaneoDelRastreo = signal(false);
   /**
-   * El último escaneo lo ha pedido el final del rastreo de Claude: su «No hay nada nuevo» (la API ya
-   * había leído el informe) no se enseña, que la tarjeta y el resumen dicen lo que ha pasado
+   * Ese escaneo no trae nada que contar (la API ya había leído el informe): su «No hay nada nuevo.» se
+   * calla, que la tarjeta y el resumen dicen lo que ha pasado. Si trae novedades o avisos, se enseñan
    */
-  protected readonly escaneoDelRastreo = signal(false);
-  // El botón no se quita mientras Claude rastrea, pero lo que pasa se cuenta en la tarjeta: el foco va a ella
-  private enfocarTarjeta = false;
+  protected readonly escaneoCallado = computed(() => {
+    if (!this.escaneoDelRastreo()) {
+      return false;
+    }
+    const r = this.resultado();
+    return (
+      this.escaneando() ||
+      r === null ||
+      (r.ofertasNuevas === 0 &&
+        r.rastreosNuevos === 0 &&
+        r.rastreosActualizados === 0 &&
+        r.lineasSinLeer === 0 &&
+        r.avisos.length === 0)
+    );
+  });
+  // El botón no se quita mientras Claude rastrea, pero lo que pasa se cuenta en la tarjeta: el foco va
+  // a ella. Un contador y no una marca: cada lanzamiento lo pide una vez y se atiende en ese pintado
+  // (también con la tarjeta ya a la vista), sin quedarse guardado para saltar más tarde
+  private readonly focosATarjeta = signal(0);
+  private focosAtendidos = 0;
   // El rastreo que deja Claude sustituye a lo que se estaba viendo: al pintarse, el foco va a sus ofertas
   private enfocarOfertasDe: number | null = null;
 
@@ -199,11 +249,12 @@ export default class RastreosPageComponent {
 
     afterRenderEffect(() => {
       const tarjeta = this.tarjetaRastreo();
+      const focos = this.focosATarjeta();
       const abierto = this.detalle()?.id ?? null;
       untracked(() => {
-        if (this.enfocarTarjeta && tarjeta) {
-          this.enfocarTarjeta = false;
-          tarjeta.enfocar();
+        if (focos !== this.focosAtendidos) {
+          this.focosAtendidos = focos;
+          tarjeta?.enfocar();
         }
         if (abierto !== null && abierto === this.enfocarOfertasDe) {
           this.enfocarOfertasDe = null;
@@ -220,6 +271,7 @@ export default class RastreosPageComponent {
   protected volverABuscar(): void {
     // disabledInteractive deja pasar el clic mientras busca
     if (!this.escaneando()) {
+      this.enfocarOfertasDe = null;
       this.escaneoDelRastreo.set(false);
       this.rastreosService.escanear();
       this.rastreosService.cargarTablero();
@@ -233,15 +285,15 @@ export default class RastreosPageComponent {
     }
     this.enfocarOfertasDe = null;
     this.lanzando.set(true);
+    // Sin cancelar al destruirse: cortar el POST a medias no deshace el rastreo (la API puede haberlo
+    // encolado ya) y dejaría sin saber si se lanzó. Así el servicio lo registra y lo sigue, al volver
+    // se retoma, y si la API dice que no (409), el aviso sale aunque ya se esté en otra página
     this.agentes
       .lanzarRastreo()
-      .pipe(
-        finalize(() => this.lanzando.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
+      .pipe(finalize(() => this.lanzando.set(false)))
       .subscribe({
         next: (e) => {
-          this.enfocarTarjeta = true;
+          this.focosATarjeta.update((n) => n + 1);
           this.ejecucion.set(e);
         },
         error: (error: ErrorApi) => this.avisos.error(error.mensaje),
@@ -278,6 +330,8 @@ export default class RastreosPageComponent {
   }
 
   protected elegir(id: number): void {
+    // Ha elegido otro: el foco ya no tiene que irse a las ofertas del de Claude cuando llegue
+    this.enfocarOfertasDe = null;
     this.rastreosService.seleccionar(id);
   }
 
@@ -372,10 +426,12 @@ export default class RastreosPageComponent {
             e.estado === 'Ok' &&
             e.rastreoId !== null &&
             this.terminadaHacePoco(e) &&
-            this.rastreosService.apuntarTareaAbierta(e.id)
+            !this.rastreosService.tareaYaAbierta(e.id) &&
+            // Solo si se abre (o queda pedido para la lista que está llegando) se da por enseñada
+            this.rastreosService.abrir(e.rastreoId)
           ) {
+            this.rastreosService.apuntarTareaAbierta(e.id);
             this.ejecucion.set(e);
-            this.rastreosService.abrir(e.rastreoId);
           }
         },
         // Sin la última se puede lanzar igual: la API devuelve la que esté en marcha
@@ -385,7 +441,8 @@ export default class RastreosPageComponent {
 
   /** Instantes, no días del calendario: no depende de la zona */
   private terminadaHacePoco(e: EjecucionAgente): boolean {
-    const hace = Date.now() - Date.parse(e.fin ?? e.fechaAlta);
+    // Al día: en una pestaña que lleva rato abierta, `ahora()` puede ser de hace horas
+    const hace = this.fechaActual.ponerAlDia().getTime() - Date.parse(e.fin ?? e.fechaAlta);
     return hace >= 0 && hace <= RASTREO_RECIENTE_MS;
   }
 

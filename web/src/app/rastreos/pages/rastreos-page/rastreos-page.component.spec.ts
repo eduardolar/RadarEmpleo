@@ -575,6 +575,71 @@ describe('RastreosPageComponent', () => {
       expect(elemento().textContent).toContain(SIN_NOVEDAD);
     });
 
+    it('al lanzar otro con la tarjeta ya a la vista, el foco va otra vez a la tarjeta, en ese momento', async () => {
+      await conAgentes();
+      await lanzar();
+      await seguimiento(7, terminado({ fin: '2026-11-23T10:01:25Z' }));
+      await responderRastreoNuevo();
+      expect(document.activeElement?.id).toBe('titulo-ofertas');
+
+      botonClaude()!.click();
+      http.expectOne(URL_LANZAR).flush(rastreo({ id: 8 }));
+      await pasan(MARGEN_PINTADO_MS);
+
+      expect(tarjeta()?.textContent).toContain('En cola');
+      expect(tarjeta()!.contains(document.activeElement)).toBe(true);
+    });
+
+    it('si el escaneo del final del rastreo trae avisos o novedades, sí se enseñan', async () => {
+      await conAgentes();
+      await lanzar();
+      await seguimiento(7, terminado({ fin: '2026-11-23T10:01:25Z' }));
+
+      http
+        .expectOne('/api/rastreos/escanear')
+        .flush(crearResultadoEscaneo({ avisos: ['No he podido leer rastreo_2026-11-20.md.'] }));
+      http.expectOne('/api/rastreos').flush(DOS);
+      http.expectOne('/api/rastreos/2').flush(DETALLE_NUEVO);
+      await pasan(MARGEN_PINTADO_MS);
+
+      expect(elemento().textContent).toContain('No he podido leer rastreo_2026-11-20.md.');
+    });
+
+    it('el que termina con la página abierta se abre una sola vez: al volver no se lleva otra vez a él', async () => {
+      await conAgentes();
+      await lanzar();
+      await seguimiento(7, terminado({ fin: '2026-11-23T10:01:25Z' }));
+      await responderRastreoNuevo();
+
+      // Eduardo elige otro, sale y vuelve antes de 10 min
+      TestBed.inject(RastreosService).seleccionar(1);
+      http.expectOne('/api/rastreos/1').flush(crearDetalleRastreo({ id: 1 }));
+      fixture.destroy();
+      fixture = TestBed.createComponent(RastreosPageComponent);
+      await pasan(MARGEN_PINTADO_MS);
+      responderBandeja(DOS, 1);
+      responderUltima(terminado({ fin: '2026-11-23T10:01:25Z' }));
+      await pasan(MARGEN_PINTADO_MS);
+
+      expect(seleccionado()).toBe(1);
+      expect(tarjeta()).toBeNull();
+    });
+
+    it('salir de la página con el lanzamiento a medias no lo corta: si la API dice que no, el aviso sale igual', async () => {
+      await conAgentes();
+
+      botonClaude()!.click();
+      fixture.destroy();
+      const peticion = http.expectOne(URL_LANZAR);
+      expect(peticion.cancelled).toBe(false);
+      peticion.flush(
+        { detail: 'Falta tu perfil de búsqueda.' },
+        { status: 409, statusText: 'Conflict' },
+      );
+
+      expect(avisos.error).toHaveBeenCalledWith('Falta tu perfil de búsqueda.');
+    });
+
     it('si no sale, no toca la lista ni el rastreo abierto, y el botón de arriba manda a «Reintentar»', async () => {
       await conAgentes();
       await lanzar();
@@ -604,7 +669,8 @@ describe('RastreosPageComponent', () => {
       await responderRastreoNuevo();
 
       expect(elemento().querySelector('app-tarjeta-oferta')?.textContent).toContain('Nueva SA');
-      expect(document.activeElement?.id).not.toBe('titulo-ofertas');
+      // El foco sigue donde estaba, en la tarjeta que cuenta el error
+      expect(tarjeta()!.contains(document.activeElement)).toBe(true);
       expect(tarjeta()?.textContent).toContain('No ha salido. La respuesta de Claude no vale.');
       expect(elemento().textContent).not.toContain(SIN_NOVEDAD);
       expect(desactivado()).toBe(true);
@@ -737,6 +803,30 @@ describe('RastreosPageComponent', () => {
       expect(iguales).toHaveLength(1);
       await lanzar();
       expect(tarjeta()!.contains(document.activeElement)).toBe(true);
+      // Ya está buscando: no manda pulsar un botón desactivado
+      expect(vacio.textContent).not.toContain('Pulsa');
+      expect(vacio.textContent).toContain(
+        'Claude está buscando: cuando termine, el primero saldrá aquí.',
+      );
+      expect(vacio.contains(botonClaude()!)).toBe(true);
+    });
+
+    it('sin rastreos, «Actualizar» no saca el botón del estado vacío ni le quita el foco', async () => {
+      await conAgentes(null, []);
+      const claude = botonClaude()!;
+      claude.focus();
+
+      boton(elemento(), 'Actualizar').click();
+      await pasan(MARGEN_PINTADO_MS);
+
+      expect(botonClaude()).toBe(claude);
+      expect(document.activeElement).toBe(claude);
+      expect(elemento().textContent).toContain('Todavía no hay rastreos.');
+      http.expectOne('/api/candidaturas').flush([]);
+      http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
+      http.expectOne('/api/rastreos').flush([]);
+      await pasan(MARGEN_PINTADO_MS);
+      expect(botonClaude()).toBe(claude);
     });
 
     it('un 409 al lanzar se enseña como aviso y deja volver a probar', async () => {

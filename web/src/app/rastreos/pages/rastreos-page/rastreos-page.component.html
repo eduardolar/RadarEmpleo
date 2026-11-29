@@ -110,8 +110,8 @@
 
   <!-- Contenedor fijo: los lectores de pantalla solo anuncian cambios en regiones que ya existían -->
   <div role="status" aria-live="polite" class="empty:hidden">
-    @if (escaneoDelRastreo()) {
-      <!-- Lo ha pedido el final del rastreo de Claude: la tarjeta y su resumen ya lo cuentan -->
+    @if (escaneoCallado()) {
+      <!-- Lo ha pedido el final del rastreo de Claude y no trae nada: la tarjeta ya lo cuenta -->
     } @else if (escaneando()) {
       <p class="text-sm text-on-surface-variant">Buscando informes nuevos en tu carpeta...</p>
     } @else if (textoResultado(); as texto) {
@@ -218,16 +218,12 @@
         Todavía no hay rastreos.
       </p>
       @if (botonEnVacio()) {
-        <p class="mt-1 max-w-md text-sm text-on-surface-variant">
-          Pulsa «{{ textoBotonClaude }}» y el primero saldrá aquí.
-        </p>
+        <p class="mt-1 max-w-md text-sm text-on-surface-variant">{{ textoVacioConClaude() }}</p>
         <div class="mt-4 flex w-full justify-center">
           <ng-container [ngTemplateOutlet]="botonClaude" />
         </div>
       } @else {
-        <p class="mt-1 max-w-md text-sm text-on-surface-variant">
-          Cuando Claude haga un rastreo desde tu PC, saldrá aquí.
-        </p>
+        <p class="mt-1 max-w-md text-sm text-on-surface-variant">{{ textoVacio }}</p>
       }
       <p class="mt-3 max-w-md font-mono text-xs text-on-surface-variant">
         El radar está encendido. Solo falta que pase algo por delante.

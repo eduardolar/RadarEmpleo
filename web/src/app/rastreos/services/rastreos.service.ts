@@ -122,6 +122,8 @@ export class RastreosService {
         }
       },
       error: (error: unknown) => {
+        // Lo pedido era para esta lista: no se queda esperando a otra que se pida más tarde
+        this.porAbrir = null;
         this._error.set(convertirErrorApi(error).mensaje);
         this._cargando.set(false);
       },
@@ -130,28 +132,36 @@ export class RastreosService {
 
   /**
    * Abre ese rastreo aunque la lista se esté pidiendo todavía (al entrar en la página): entonces se
-   * abre al llegar, en vez del que se estaba viendo. Si ya no hay nada en camino y no está, no hace nada
+   * abre al llegar, en vez del que se estaba viendo. Devuelve si lo ha abierto (o ya estaba abierto) o
+   * lo ha dejado pedido; false si no hay nada en camino y no está en la lista: no hace nada
    */
-  abrir(id: number): void {
+  abrir(id: number): boolean {
     const listaEnCamino =
       this._escaneando() || (this.peticionLista !== undefined && !this.peticionLista.closed);
     if (listaEnCamino) {
       this.porAbrir = id;
-    } else if (this._seleccionado() !== id && this._rastreos().some((r) => r.id === id)) {
+      return true;
+    }
+    if (!this._rastreos().some((r) => r.id === id)) {
+      return false;
+    }
+    if (this._seleccionado() !== id) {
       this.seleccionar(id);
     }
+    return true;
+  }
+
+  /** ¿Ya se ha abierto el rastreo de esa tarea de Claude? */
+  tareaYaAbierta(ejecucionId: number): boolean {
+    return this.tareaAbierta === ejecucionId;
   }
 
   /**
-   * Apunta que el rastreo de esa tarea de Claude ya se ha abierto. Devuelve false si ya estaba
-   * apuntada: al volver a la página no se le quita a Eduardo el rastreo que haya elegido después
+   * Apunta que el rastreo de esa tarea de Claude ya se ha abierto: al volver a la página no se le
+   * quita a Eduardo el rastreo que haya elegido después
    */
-  apuntarTareaAbierta(ejecucionId: number): boolean {
-    if (this.tareaAbierta === ejecucionId) {
-      return false;
-    }
+  apuntarTareaAbierta(ejecucionId: number): void {
     this.tareaAbierta = ejecucionId;
-    return true;
   }
 
   /** Abre otro rastreo. El anterior se quita al momento para no mezclar sus ofertas con el nuevo */
