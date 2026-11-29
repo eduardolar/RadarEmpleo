@@ -8,10 +8,31 @@
     descripcion="Las ofertas que encuentran los rastreos. Pasa al tablero las que te interesen."
   />
 
-  <!-- Arriba, lo único que se elige: qué rastreo mirar. «Volver a buscar» y «Lanzar rastreo» son
-       secundarios y van a su lado, los dos con borde: el relleno de la página es «Pasar al tablero».
-       En estrecho, uno debajo de otro a todo el ancho; si en ancho no caben, bajan de línea -->
-  <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+  <!-- El botón de Claude y lo que lo describe, juntos. Va arriba o, sin rastreos, dentro del estado
+       vacío. No se quita mientras Claude busca ni con «Reintentar» en la tarjeta: se desactiva y el
+       foco no se pierde -->
+  <ng-template #botonClaude>
+    <div class="flex flex-col gap-1 sm:max-w-xs">
+      <button
+        mat-stroked-button
+        type="button"
+        class="min-h-12 w-full shrink-0 text-balance [--mat-button-outlined-container-height:48px] sm:w-auto sm:self-start"
+        disabledInteractive
+        [disabled]="lanzando() || enMarcha() || conReintentar()"
+        aria-describedby="aviso-boton-claude"
+        (click)="lanzarRastreo()"
+      >
+        {{ textoBoton() }}
+      </button>
+      <p id="aviso-boton-claude" class="text-xs text-on-surface-variant">{{ avisoBoton() }}</p>
+    </div>
+  </ng-template>
+
+  <!-- Arriba, lo único que se elige: qué rastreo mirar. A su lado, lo secundario, con borde (el
+       relleno de la página es «Pasar al tablero»): primero pedir a Claude un rastreo nuevo y después
+       «Actualizar», que solo vuelve a leer los informes que ya hay. En estrecho, uno debajo de otro
+       a todo el ancho; si en ancho no caben, bajan de línea -->
+  <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start">
     @if (opciones().length > 0) {
       <mat-form-field
         floatLabel="always"
@@ -34,6 +55,9 @@
           }
         </mat-select>
       </mat-form-field>
+    }
+    @if (puedeLanzar() && !botonEnVacio()) {
+      <ng-container [ngTemplateOutlet]="botonClaude" />
     }
     <button
       mat-stroked-button
@@ -58,37 +82,23 @@
           d="M16 10a6 6 0 1 1-1.76-4.24M16 4v3.5h-3.5"
         />
       </svg>
-      {{ escaneando() ? 'Buscando...' : 'Volver a buscar' }}
+      {{ escaneando() ? 'Actualizando…' : 'Actualizar' }}
     </button>
-    @if (puedeLanzar()) {
-      <!-- No se quita mientras Claude rastrea: se desactiva y el foco no se pierde -->
-      <button
-        mat-stroked-button
-        type="button"
-        class="w-full shrink-0 [--mat-button-outlined-container-height:48px] sm:w-auto"
-        disabledInteractive
-        [disabled]="lanzando() || enMarcha()"
-        aria-describedby="aviso-lanzar-rastreo"
-        (click)="lanzarRastreo()"
-      >
-        {{ lanzando() ? 'Lanzando…' : enMarcha() ? 'Rastreando…' : 'Lanzar rastreo' }}
-      </button>
-    }
   </div>
 
-  @if (puedeLanzar()) {
-    <p id="aviso-lanzar-rastreo" class="-mt-2 text-xs text-on-surface-variant sm:text-right">
-      {{ avisoLanzar }}
-    </p>
-  }
-
   @if (ejecucion(); as e) {
-    <app-estado-ejecucion
-      [ejecucion]="e"
-      (terminada)="alTerminarRastreo($event)"
-      (reintentada)="guardarEjecucion($event)"
-      (perdida)="alPerderRastreo($event)"
-    />
+    <div class="flex flex-col gap-2">
+      <app-estado-ejecucion
+        [ejecucion]="e"
+        (terminada)="alTerminarRastreo($event)"
+        (reintentada)="guardarEjecucion($event)"
+        (perdida)="alPerderRastreo($event)"
+      />
+      @if (resumenRastreo(); as resumen) {
+        <!-- Lo que cuenta Claude, como texto: cuántas ha traído y cuáles ha dejado de lado -->
+        <p class="resumen-rastreo text-sm text-on-surface-variant">{{ resumen }}</p>
+      }
+    </div>
   }
 
   <!-- Hueco fijo para que la barra no empuje la página al aparecer -->
@@ -100,7 +110,9 @@
 
   <!-- Contenedor fijo: los lectores de pantalla solo anuncian cambios en regiones que ya existían -->
   <div role="status" aria-live="polite" class="empty:hidden">
-    @if (escaneando()) {
+    @if (escaneoDelRastreo()) {
+      <!-- Lo ha pedido el final del rastreo de Claude: la tarjeta y su resumen ya lo cuentan -->
+    } @else if (escaneando()) {
       <p class="text-sm text-on-surface-variant">Buscando informes nuevos en tu carpeta...</p>
     } @else if (textoResultado(); as texto) {
       <div
@@ -205,9 +217,18 @@
       <p class="mt-4 max-w-md font-display text-2xl font-extrabold text-on-surface">
         Todavía no hay rastreos.
       </p>
-      <p class="mt-1 max-w-md text-sm text-on-surface-variant">
-        Cuando el equipo /empleo apunte uno en tu registro, saldrá aquí.
-      </p>
+      @if (botonEnVacio()) {
+        <p class="mt-1 max-w-md text-sm text-on-surface-variant">
+          Pulsa «{{ textoBotonClaude }}» y el primero saldrá aquí.
+        </p>
+        <div class="mt-4 flex w-full justify-center">
+          <ng-container [ngTemplateOutlet]="botonClaude" />
+        </div>
+      } @else {
+        <p class="mt-1 max-w-md text-sm text-on-surface-variant">
+          Cuando Claude haga un rastreo desde tu PC, saldrá aquí.
+        </p>
+      }
       <p class="mt-3 max-w-md font-mono text-xs text-on-surface-variant">
         El radar está encendido. Solo falta que pase algo por delante.
       </p>
@@ -332,6 +353,27 @@
           @for (oferta of grupos().enElTablero; track oferta.id) {
             <app-tarjeta-oferta [oferta]="oferta" [ocupada]="ocupadas().has(oferta.id)" />
           }
+        }
+
+        @if (grupos().apartadas.length > 0) {
+          <!-- Las ha dejado de lado la app, no Eduardo: a la vista (abierto) y con su motivo -->
+          <app-seccion-plegable
+            aspecto="suave"
+            class="mt-3"
+            titulo="Apartadas por su enlace ({{ grupos().apartadas.length }})"
+            [abierta]="true"
+          >
+            <div class="flex flex-col gap-3 px-2 pt-1 pb-2">
+              @for (oferta of grupos().apartadas; track oferta.id) {
+                <app-tarjeta-oferta
+                  [oferta]="oferta"
+                  [ocupada]="ocupadas().has(oferta.id)"
+                  [parecidas]="parecidasDe(oferta)"
+                  (detectar)="detectar($event)"
+                />
+              }
+            </div>
+          </app-seccion-plegable>
         }
 
         @if (grupos().ignoradas.length > 0) {

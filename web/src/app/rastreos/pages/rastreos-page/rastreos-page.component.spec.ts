@@ -9,8 +9,10 @@ import { NBSP } from '../../../agentes/utils/textos-ejecucion';
 import { CandidaturaResumen } from '../../../candidaturas/interfaces/candidatura.interface';
 import { crearResumen } from '../../../candidaturas/utils/candidatura-de-prueba';
 import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
+import { RastreoResumen } from '../../interfaces/rastreo.interface';
 import { AccionAviso, AvisosService } from '../../../shared/services/avisos.service';
 import { RastreoDetalle, ResultadoEscaneo } from '../../interfaces/rastreo.interface';
+import { textoEscaneo } from '../../utils/resumen-escaneo';
 import { RastreosService } from '../../services/rastreos.service';
 import {
   crearDetalleRastreo,
@@ -163,10 +165,12 @@ describe('RastreosPageComponent', () => {
       .flush(crearOferta({ id: 10, linea: 1, estado: 'Ignorada' }));
   });
 
-  it('«Volver a buscar» escanea otra vez', async () => {
+  it('«Actualizar» escanea otra vez y, mientras, dice «Actualizando…»', async () => {
     const elemento = await abrir();
 
-    boton(elemento, 'Volver a buscar').click();
+    boton(elemento, 'Actualizar').click();
+    await fixture.whenStable();
+    expect(boton(elemento, 'Actualizando…').getAttribute('aria-disabled')).toBe('true');
 
     http.expectOne('/api/candidaturas').flush([]);
     http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
@@ -178,7 +182,44 @@ describe('RastreosPageComponent', () => {
     const elemento = await abrir(crearResultadoEscaneo(), null);
 
     expect(elemento.textContent).toContain('Todavía no hay rastreos.');
+    expect(elemento.textContent).toContain(
+      'Cuando Claude haga un rastreo desde tu PC, saldrá aquí.',
+    );
     expect(elemento.querySelector('mat-select')).toBeNull();
+  });
+
+  it('las apartadas por su enlace van en su grupo, abierto y con su motivo, aparte de «No me interesan»', async () => {
+    const motivo = 'Su enlace no es de un portal de la lista: compruébalo antes de abrirlo.';
+    const elemento = await abrir(
+      crearResultadoEscaneo(),
+      crearDetalleRastreo({
+        id: 1,
+        ofertas: [
+          crearOferta({ id: 10, linea: 1 }),
+          crearOferta({ id: 11, linea: 2, estado: 'Ignorada', puesto: 'Camarero' }),
+          crearOferta({
+            id: 12,
+            linea: 3,
+            estado: 'Ignorada',
+            puesto: 'Backend raro',
+            motivoApartada: motivo,
+          }),
+        ],
+      }),
+    );
+
+    const [apartadas, ignoradas] = [
+      ...elemento.querySelectorAll('section[aria-labelledby="titulo-ofertas"] details'),
+    ];
+    expect(apartadas.querySelector('summary')?.textContent).toContain(
+      'Apartadas por su enlace (1)',
+    );
+    expect(apartadas.hasAttribute('open')).toBe(true);
+    expect(apartadas.textContent).toContain('Backend raro');
+    expect(apartadas.textContent).toContain(motivo);
+    expect(ignoradas.querySelector('summary')?.textContent).toContain('No me interesan (1)');
+    expect(ignoradas.hasAttribute('open')).toBe(false);
+    expect(ignoradas.textContent).not.toContain('Backend raro');
   });
 
   it('si no encuentra la carpeta, lo dice y enseña lo leído otras veces', async () => {
@@ -328,12 +369,17 @@ describe('RastreosPageComponent', () => {
     );
   });
 
-  describe('lanzar rastreo', () => {
+  describe('buscar ofertas nuevas con Claude', () => {
     const URL_EJECUCIONES = '/api/agentes/ejecuciones';
     const URL_LANZAR = '/api/agentes/rastreo';
     const AHORA = new Date('2026-11-23T10:01:20Z');
     /** Un temporizador que se programa dentro de otro corre 1 ms después: así llega el pintado */
     const MARGEN_PINTADO_MS = 1;
+    const TEXTO_BOTON = 'Buscar ofertas nuevas con Claude';
+    const AVISO =
+      'Puede tardar hasta 30 min. Puedes seguir usando la app. Usa un poco de tu tope diario de Claude.';
+    const RESUMEN = 'He traído 3 ofertas; 1 la he apartado por su enlace.';
+    const SIN_NOVEDAD = textoEscaneo(crearResultadoEscaneo());
 
     const rastreo = (cambios: Partial<EjecucionAgente> = {}) =>
       crearEjecucion({
@@ -344,13 +390,41 @@ describe('RastreosPageComponent', () => {
         tiempoMaximoSegundos: 1800,
         ...cambios,
       });
+    /** Terminado bien a las 09:55, seis minutos antes de AHORA */
+    const terminado = (cambios: Partial<EjecucionAgente> = {}) =>
+      rastreo({
+        estado: 'Ok',
+        inicio: '2026-11-23T09:45:00Z',
+        fin: '2026-11-23T09:55:00Z',
+        rastreoId: 2,
+        resumen: RESUMEN,
+        ...cambios,
+      });
+    const DOS = [
+      crearRastreo({ id: 2, fecha: '2026-11-23', origen: 'App' }),
+      crearRastreo({ id: 1 }),
+    ];
+    const DETALLE_NUEVO = crearDetalleRastreo({
+      id: 2,
+      fecha: '2026-11-23',
+      origen: 'App',
+      ofertas: [crearOferta({ id: 20, rastreoId: 2, empresa: 'Nueva SA' })],
+    });
 
     const elemento = () => fixture.nativeElement as HTMLElement;
-    const botonLanzar = () =>
+    const botonClaude = () =>
       [...elemento().querySelectorAll('button')].find((b) =>
-        ['Lanzar rastreo', 'Lanzando…', 'Rastreando…'].some((t) => b.textContent?.includes(t)),
+        [TEXTO_BOTON, 'Empezando…', 'Claude está buscando…'].some((t) =>
+          b.textContent?.includes(t),
+        ),
       );
+    const avisoBoton = () =>
+      elemento()
+        .querySelector(`#${botonClaude()!.getAttribute('aria-describedby')}`)
+        ?.textContent?.trim();
+    const desactivado = () => botonClaude()!.getAttribute('aria-disabled') === 'true';
     const tarjeta = () => elemento().querySelector('app-estado-ejecucion');
+    const resumen = () => elemento().querySelector('.resumen-rastreo')?.textContent;
     const seleccionado = () => TestBed.inject(RastreosService).seleccionado();
 
     /** Con reloj simulado no se puede usar whenStable: el pintado espera también a un temporizador */
@@ -358,26 +432,40 @@ describe('RastreosPageComponent', () => {
       await vi.advanceTimersByTimeAsync(ms);
     }
 
-    /** Como al entrar en frío (F5): la bandeja, /api/sistema/info, el estado y el último rastreo */
-    async function conAgentes(ultima: EjecucionAgente | null = null): Promise<void> {
-      await crear(true);
-      vi.useFakeTimers();
-      vi.setSystemTime(AHORA);
+    /** Lo que pide la bandeja al entrar; abre el seleccionado o, si no hay, el primero de la lista */
+    function responderBandeja(lista: RastreoResumen[], abierto = lista[0]?.id): void {
       http.expectOne('/api/candidaturas').flush([]);
       http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
-      http.expectOne('/api/rastreos').flush([crearRastreo({ id: 1 })]);
-      http.expectOne('/api/rastreos/1').flush(DETALLE);
-      http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ agentesDisponibles: true }));
-      await pasan(0);
-      http.expectOne('/api/agentes/estado').flush(crearEstadoAgentes());
+      http.expectOne('/api/rastreos').flush(lista);
+      if (abierto !== undefined) {
+        http.expectOne(`/api/rastreos/${abierto}`).flush(crearDetalleRastreo({ id: abierto }));
+      }
+    }
+
+    function responderUltima(ultima: EjecucionAgente | null): void {
       const ultimas = http.expectOne((r) => r.url === URL_EJECUCIONES);
       expect(ultimas.request.params.toString()).toBe('tarea=Rastreo&limite=1');
       ultimas.flush(ultima ? [ultima] : []);
+    }
+
+    /** Como al entrar en frío (F5): la bandeja, /api/sistema/info, el estado y el último rastreo */
+    async function conAgentes(
+      ultima: EjecucionAgente | null = null,
+      lista: RastreoResumen[] = [crearRastreo({ id: 1 })],
+    ): Promise<void> {
+      await crear(true);
+      vi.useFakeTimers();
+      vi.setSystemTime(AHORA);
+      responderBandeja(lista);
+      http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ agentesDisponibles: true }));
+      await pasan(0);
+      http.expectOne('/api/agentes/estado').flush(crearEstadoAgentes());
+      responderUltima(ultima);
       await pasan(MARGEN_PINTADO_MS);
     }
 
     async function lanzar(): Promise<void> {
-      botonLanzar()!.click();
+      botonClaude()!.click();
       const peticion = http.expectOne(URL_LANZAR);
       expect(peticion.request.method).toBe('POST');
       expect(peticion.request.body).toEqual({});
@@ -396,25 +484,36 @@ describe('RastreosPageComponent', () => {
       await pasan(MARGEN_PINTADO_MS);
     }
 
+    /** El escaneo que pide la página al terminar bien, la lista con el nuevo y su detalle */
+    async function responderRastreoNuevo(): Promise<void> {
+      http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
+      http.expectOne('/api/rastreos').flush(DOS);
+      expect(seleccionado()).toBe(2);
+      http.expectOne('/api/rastreos/2').flush(DETALLE_NUEVO);
+      await pasan(MARGEN_PINTADO_MS);
+    }
+
     it('sin agentes disponibles no sale el botón ni se pregunta nada a /api/agentes', async () => {
       await abrir();
 
-      expect(botonLanzar()).toBeUndefined();
+      expect(botonClaude()).toBeUndefined();
       expect(tarjeta()).toBeNull();
-      expect(boton(elemento(), 'Volver a buscar')).toBeDefined();
+      expect(boton(elemento(), 'Actualizar')).toBeDefined();
     });
 
-    it('con agentes va con borde, junto a «Volver a buscar», con lo que tarda y lo que gasta, sin USD', async () => {
+    it('con agentes va con borde y antes que «Actualizar», con su aviso al lado, sin USD', async () => {
       await conAgentes();
 
-      const lanzarRastreo = botonLanzar()!;
-      expect(lanzarRastreo.textContent).toContain('Lanzar rastreo');
-      expect(lanzarRastreo.classList).toContain('mat-mdc-outlined-button');
-      expect(lanzarRastreo.parentElement).toBe(boton(elemento(), 'Volver a buscar').parentElement);
-      const aviso = elemento().querySelector(`#${lanzarRastreo.getAttribute('aria-describedby')}`)!;
-      expect(aviso.textContent?.trim()).toBe(
-        'Puede tardar hasta 30 min. Puedes seguir usando la app. Usa un poco de tu tope diario de Claude.',
-      );
+      const claude = botonClaude()!;
+      const actualizar = boton(elemento(), 'Actualizar');
+      expect(claude.textContent?.trim()).toBe(TEXTO_BOTON);
+      expect(claude.classList).toContain('mat-mdc-outlined-button');
+      expect(
+        claude.compareDocumentPosition(actualizar) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(avisoBoton()).toBe(AVISO);
+      // El aviso va pegado a su botón, en el mismo bloque
+      expect(claude.nextElementSibling?.id).toBe(claude.getAttribute('aria-describedby'));
       expect(elemento().textContent).not.toMatch(/USD|\$/);
       // El único relleno de la página sigue siendo «Pasar al tablero»
       const rellenos = [...elemento().querySelectorAll('.mat-mdc-unelevated-button')];
@@ -424,62 +523,59 @@ describe('RastreosPageComponent', () => {
     it('un doble clic no lanza dos: sale la tarjeta, con el foco, y el botón se queda desactivado', async () => {
       await conAgentes();
 
-      botonLanzar()!.click();
-      botonLanzar()!.click();
+      botonClaude()!.click();
+      botonClaude()!.click();
       const peticion = http.expectOne(URL_LANZAR);
       await pasan(MARGEN_PINTADO_MS);
-      expect(botonLanzar()!.textContent).toContain('Lanzando…');
+      expect(botonClaude()!.textContent).toContain('Empezando…');
       peticion.flush(rastreo());
       await pasan(MARGEN_PINTADO_MS);
 
       expect(tarjeta()?.textContent).toContain('En cola');
       expect(tarjeta()!.contains(document.activeElement)).toBe(true);
-      expect(botonLanzar()!.textContent).toContain('Rastreando…');
-      expect(botonLanzar()!.getAttribute('aria-disabled')).toBe('true');
+      expect(botonClaude()!.textContent).toContain('Claude está buscando…');
+      expect(desactivado()).toBe(true);
       // Con uno en marcha, otro clic tampoco lanza nada (lo comprueba http.verify)
-      botonLanzar()!.click();
+      botonClaude()!.click();
     });
 
-    it('al terminar bien vuelve a pedir la lista y abre el rastreo nuevo', async () => {
+    it('al terminar bien pide la lista, abre el rastreo nuevo con el foco en sus ofertas y enseña el resumen', async () => {
       await conAgentes();
       await lanzar();
 
-      await seguimiento(
-        7,
-        rastreo({
-          estado: 'Ok',
-          inicio: '2026-11-23T10:00:00Z',
-          fin: '2026-11-23T10:12:00Z',
-          rastreoId: 2,
-        }),
-      );
-
-      http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
-      http
-        .expectOne('/api/rastreos')
-        .flush([
-          crearRastreo({ id: 2, fecha: '2026-11-23', origen: 'App' }),
-          crearRastreo({ id: 1 }),
-        ]);
-      expect(seleccionado()).toBe(2);
-      http.expectOne('/api/rastreos/2').flush(
-        crearDetalleRastreo({
-          id: 2,
-          fecha: '2026-11-23',
-          origen: 'App',
-          ofertas: [crearOferta({ id: 20, rastreoId: 2, empresa: 'Nueva SA' })],
-        }),
-      );
-      await pasan(MARGEN_PINTADO_MS);
+      await seguimiento(7, terminado({ fin: '2026-11-23T10:01:25Z' }));
+      await responderRastreoNuevo();
 
       expect(elemento().querySelector('mat-select')?.textContent).toContain('· desde la app');
       expect(elemento().querySelector('app-tarjeta-oferta')?.textContent).toContain('Nueva SA');
+      expect(document.activeElement?.id).toBe('titulo-ofertas');
+      expect(document.activeElement?.textContent).toContain('Ofertas (1)');
       expect(tarjeta()?.textContent).toContain('Hecha');
-      expect(botonLanzar()!.textContent).toContain('Lanzar rastreo');
-      expect(botonLanzar()!.getAttribute('aria-disabled')).not.toBe('true');
+      expect(resumen()).toBe(RESUMEN);
+      expect(botonClaude()!.textContent).toContain(TEXTO_BOTON);
+      expect(desactivado()).toBe(false);
     });
 
-    it('si no sale, lo dice la tarjeta y no toca la lista ni el rastreo abierto', async () => {
+    it('el aviso del escaneo no sale cuando lo pide el final del rastreo, y vuelve con «Actualizar»', async () => {
+      await conAgentes();
+      expect(elemento().textContent).toContain(SIN_NOVEDAD);
+      await lanzar();
+      await seguimiento(7, terminado({ fin: '2026-11-23T10:01:25Z' }));
+      await responderRastreoNuevo();
+
+      expect(elemento().textContent).not.toContain(SIN_NOVEDAD);
+
+      boton(elemento(), 'Actualizar').click();
+      http.expectOne('/api/candidaturas').flush([]);
+      http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
+      http.expectOne('/api/rastreos').flush(DOS);
+      http.expectOne('/api/rastreos/2').flush(DETALLE_NUEVO);
+      await pasan(MARGEN_PINTADO_MS);
+
+      expect(elemento().textContent).toContain(SIN_NOVEDAD);
+    });
+
+    it('si no sale, no toca la lista ni el rastreo abierto, y el botón de arriba manda a «Reintentar»', async () => {
       await conAgentes();
       await lanzar();
 
@@ -488,8 +584,13 @@ describe('RastreosPageComponent', () => {
       // Ni escaneo ni lista: lo comprueba http.verify
       expect(seleccionado()).toBe(1);
       expect(tarjeta()?.textContent).toContain('No ha salido. Se acabó el tiempo.');
+      expect(resumen()).toBeUndefined();
       expect(boton(elemento(), 'Reintentar')).toBeDefined();
-      expect(botonLanzar()!.getAttribute('aria-disabled')).not.toBe('true');
+      expect(botonClaude()!.textContent).toContain(TEXTO_BOTON);
+      expect(desactivado()).toBe(true);
+      expect(avisoBoton()).toBe('Usa «Reintentar» en el aviso de abajo.');
+      // Desactivado de verdad: no lanza otro (lo comprueba http.verify)
+      botonClaude()!.click();
     });
 
     it('cancelado tampoco toca la selección', async () => {
@@ -510,13 +611,11 @@ describe('RastreosPageComponent', () => {
       boton(elemento(), 'Reintentar').click();
       http.expectOne(`${URL_EJECUCIONES}/7/reintentar`).flush(rastreo({ id: 8 }));
       await pasan(MARGEN_PINTADO_MS);
-      expect(botonLanzar()!.textContent).toContain('Rastreando…');
-      await seguimiento(8, rastreo({ id: 8, estado: 'Ok', rastreoId: 2 }));
+      expect(botonClaude()!.textContent).toContain('Claude está buscando…');
+      expect(avisoBoton()).toBe(AVISO);
+      await seguimiento(8, terminado({ id: 8, fin: '2026-11-23T10:01:30Z' }));
 
-      http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
-      http.expectOne('/api/rastreos').flush([crearRastreo({ id: 2 }), crearRastreo({ id: 1 })]);
-      http.expectOne('/api/rastreos/2').flush(crearDetalleRastreo({ id: 2 }));
-      expect(seleccionado()).toBe(2);
+      await responderRastreoNuevo();
     });
 
     it('al entrar retoma el rastreo que sigue en marcha', async () => {
@@ -524,21 +623,109 @@ describe('RastreosPageComponent', () => {
 
       expect(tarjeta()?.textContent).toContain('Rastreando ofertas…');
       expect(tarjeta()?.textContent).toContain(`(máximo 30${NBSP}min)`);
-      expect(botonLanzar()!.textContent).toContain('Rastreando…');
-      expect(botonLanzar()!.getAttribute('aria-disabled')).toBe('true');
+      expect(botonClaude()!.textContent).toContain('Claude está buscando…');
+      expect(desactivado()).toBe(true);
     });
 
-    it('al entrar, uno ya terminado no se enseña', async () => {
-      await conAgentes(rastreo({ estado: 'Ok', rastreoId: 1 }));
+    it('al volver, uno que terminó bien hace poco enseña su tarjeta con el resumen y abre su rastreo; la vez siguiente, ya no', async () => {
+      await crear(true);
+      vi.useFakeTimers();
+      vi.setSystemTime(AHORA);
+      const bandeja = TestBed.inject(RastreosService);
+      bandeja.seleccionar(1);
+      http.expectOne('/api/rastreos/1').flush(crearDetalleRastreo({ id: 1 }));
+      // Sigue abierto el que se estaba viendo, aunque el nuevo sea el primero de la lista
+      responderBandeja(DOS, 1);
+      http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ agentesDisponibles: true }));
+      await pasan(0);
+      http.expectOne('/api/agentes/estado').flush(crearEstadoAgentes());
+      responderUltima(terminado());
+      expect(seleccionado()).toBe(2);
+      http.expectOne('/api/rastreos/2').flush(DETALLE_NUEVO);
+      await pasan(MARGEN_PINTADO_MS);
+
+      expect(tarjeta()?.textContent).toContain('Hecha');
+      expect(resumen()).toBe(RESUMEN);
+      expect(elemento().querySelector('app-tarjeta-oferta')?.textContent).toContain('Nueva SA');
+      expect(desactivado()).toBe(false);
+
+      // Eduardo elige otro, sale y vuelve: no se le lleva otra vez al de Claude
+      bandeja.seleccionar(1);
+      http.expectOne('/api/rastreos/1').flush(crearDetalleRastreo({ id: 1 }));
+      fixture.destroy();
+      fixture = TestBed.createComponent(RastreosPageComponent);
+      await pasan(MARGEN_PINTADO_MS);
+      responderBandeja(DOS, 1);
+      responderUltima(terminado());
+      await pasan(MARGEN_PINTADO_MS);
+
+      expect(seleccionado()).toBe(1);
+      expect(tarjeta()).toBeNull();
+    });
+
+    it('al volver, si su rastreo llega con la lista aún en camino, se abre ese', async () => {
+      await crear(true);
+      vi.useFakeTimers();
+      vi.setSystemTime(AHORA);
+      http.expectOne('/api/candidaturas').flush([]);
+      http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ agentesDisponibles: true }));
+      await pasan(0);
+      http.expectOne('/api/agentes/estado').flush(crearEstadoAgentes());
+      responderUltima(terminado());
+      http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
+      // El primero de la lista es otro más reciente: se abre el de Claude, no ese
+      http.expectOne('/api/rastreos').flush([crearRastreo({ id: 3, fecha: '2026-11-24' }), ...DOS]);
+
+      expect(seleccionado()).toBe(2);
+      http.expectOne('/api/rastreos/2').flush(DETALLE_NUEVO);
+      await pasan(MARGEN_PINTADO_MS);
+      expect(resumen()).toBe(RESUMEN);
+    });
+
+    it('al volver, uno que terminó hace más de 10 min no se enseña ni cambia el rastreo abierto', async () => {
+      await conAgentes(terminado({ fin: '2026-11-23T09:51:00Z', rastreoId: 1 }), [
+        crearRastreo({ id: 5 }),
+        crearRastreo({ id: 1 }),
+      ]);
 
       expect(tarjeta()).toBeNull();
-      expect(botonLanzar()!.textContent).toContain('Lanzar rastreo');
+      expect(seleccionado()).toBe(5);
+      expect(botonClaude()!.textContent).toContain(TEXTO_BOTON);
+    });
+
+    it('al volver, uno que no salió no se enseña', async () => {
+      await conAgentes(
+        rastreo({ estado: 'Error', fin: '2026-11-23T10:00:00Z', error: 'Se acabó el tiempo.' }),
+      );
+
+      expect(tarjeta()).toBeNull();
+      expect(desactivado()).toBe(false);
+    });
+
+    it('sin rastreos, el botón va dentro del estado vacío, que dice qué pulsar', async () => {
+      await conAgentes(null, []);
+
+      const vacio = [...elemento().querySelectorAll('p')].find((p) =>
+        p.textContent?.includes('Todavía no hay rastreos.'),
+      )!.parentElement!;
+      expect(vacio.textContent).toContain(
+        'Pulsa «Buscar ofertas nuevas con Claude» y el primero saldrá aquí.',
+      );
+      expect(vacio.contains(botonClaude()!)).toBe(true);
+      expect(avisoBoton()).toBe(AVISO);
+      // Uno solo: arriba no se repite
+      const iguales = [...elemento().querySelectorAll('button')].filter((b) =>
+        b.textContent?.includes(TEXTO_BOTON),
+      );
+      expect(iguales).toHaveLength(1);
+      await lanzar();
+      expect(tarjeta()!.contains(document.activeElement)).toBe(true);
     });
 
     it('un 409 al lanzar se enseña como aviso y deja volver a probar', async () => {
       await conAgentes();
 
-      botonLanzar()!.click();
+      botonClaude()!.click();
       http
         .expectOne(URL_LANZAR)
         .flush({ detail: 'Falta tu perfil de búsqueda.' }, { status: 409, statusText: 'Conflict' });
@@ -546,7 +733,8 @@ describe('RastreosPageComponent', () => {
 
       expect(avisos.error).toHaveBeenCalledWith('Falta tu perfil de búsqueda.');
       expect(tarjeta()).toBeNull();
-      expect(botonLanzar()!.textContent).toContain('Lanzar rastreo');
+      expect(botonClaude()!.textContent).toContain(TEXTO_BOTON);
+      expect(desactivado()).toBe(false);
     });
 
     it('si la tarea se pierde, lo dice y se puede lanzar otra vez', async () => {
@@ -556,8 +744,8 @@ describe('RastreosPageComponent', () => {
       await seguimiento(7, null);
 
       expect(tarjeta()?.textContent).toContain('No se encuentra');
-      expect(botonLanzar()!.textContent).toContain('Lanzar rastreo');
-      expect(botonLanzar()!.getAttribute('aria-disabled')).not.toBe('true');
+      expect(botonClaude()!.textContent).toContain(TEXTO_BOTON);
+      expect(desactivado()).toBe(false);
     });
   });
 });
