@@ -44,18 +44,29 @@ public sealed record EstadoAgentesDto(
 public sealed record ResultadoAnalisisEncaje(
     [property: Required, AllowedValues(Encaje.Alto, Encaje.Medio, Encaje.TiroLargo, Encaje.No)] Encaje? Encaje,
     [property: Required(AllowEmptyStrings = true), MaxLength(2000)] string Pega,
-    [property: Required(AllowEmptyStrings = true), MaxLength(8000)] string Analisis,
-    [property: Required(AllowEmptyStrings = true), MaxLength(300)] string Resumen);
+    [property: Required(AllowEmptyStrings = true), MaxLength(8000)] string Analisis);
+
+/// <summary>Qué ha pasado al aplicar un análisis de AnalizarEncaje (<see cref="CandidaturasService.AplicarAnalisisAgenteAsync"/>).</summary>
+public enum AnalisisAplicado
+{
+    /// <summary>Guardado en la ficha.</summary>
+    Aplicado,
+    /// <summary>La candidatura ya no existe: no se ha guardado nada.</summary>
+    NoExiste,
+    /// <summary>La candidatura se ha descartado o cerrado entre medias: no se ha guardado nada.</summary>
+    EstadoFinal
+}
 
 /// <summary>
 /// El <c>ResultadoJson</c> de AnalizarEncaje (sin migración: el estado de la oferta va aquí). Con la oferta cerrada no se
-/// analiza y solo lleva el estado de la oferta.
+/// analiza y solo lleva el estado de la oferta. Los guardados antes de la F8 traen además un <c>resumen</c> de Claude que
+/// nadie leía (la frase de la lista la monta el manejador): se ignora.
 /// </summary>
 /// <param name="MotivoOferta">Por qué se sabe (o no) si sigue abierta (<see cref="Ofertas.ComprobacionOferta"/>).</param>
 /// <param name="OfertaLeida">Si el texto de la oferta se ha podido descargar y ha ido al prompt.</param>
 public sealed record AnalisisEncajeGuardado(
     EstadoOferta EstadoOferta, string MotivoOferta, bool OfertaLeida,
-    Encaje? Encaje = null, string? Pega = null, string? Analisis = null, string? Resumen = null);
+    Encaje? Encaje = null, string? Pega = null, string? Analisis = null);
 
 /// <summary>
 /// Una candidatura que ExtraerRegistro ha leído en el texto libre del registro, ya validada con los límites del esquema

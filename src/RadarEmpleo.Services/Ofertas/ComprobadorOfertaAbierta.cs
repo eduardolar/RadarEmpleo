@@ -18,12 +18,11 @@ public sealed class ComprobadorOfertaAbierta(IDescargadorOfertas descargador)
     /// <summary>Comprueba la oferta de <paramref name="enlace"/>. Solo lanza si se cancela.</summary>
     public async Task<OfertaComprobada> ComprobarAsync(string? enlace, CancellationToken cancelacion)
     {
-        var normalizado = Enlaces.Normalizar(enlace);
+        // Un enlace «http://» se pide por https: la descarga no admite otra cosa.
+        var normalizado = Enlaces.ConHttps(enlace);
         if (normalizado is "") return SinDescarga(MensajeSinEnlace);
         if (normalizado is null) return SinDescarga(MensajeEnlaceNoValido);
 
-        // Un enlace «http://» se pide por https: la descarga no admite otra cosa.
-        if (normalizado.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) normalizado = "https://" + normalizado[7..];
         if (!Uri.TryCreate(normalizado, UriKind.Absolute, out var url)) return SinDescarga(MensajeEnlaceNoValido);
 
         var pagina = await descargador.DescargarAsync(normalizado, TipoDescarga.Pagina, cancelacion);

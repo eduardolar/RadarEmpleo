@@ -321,7 +321,8 @@ public sealed class RastreosService
         oferta.Enlace,
         Encaje: oferta.Encaje,
         Pega: oferta.Pega,
-        Analisis: AnalizadorRastreo.TextoPlano(oferta.TextoOriginal),
+        // El texto de una oferta no tiene tope y el análisis de una ficha sí: va el principio (entero sigue en el rastreo).
+        Analisis: Agentes.PlantillaPrompt.Recortar(AnalizadorRastreo.TextoPlano(oferta.TextoOriginal), GuardarCandidaturaRequest.LargoAnalisis),
         FechaDeteccion: Fechas.MedianocheMadridEnUtc(oferta.Rastreo.Fecha.ToDateTime(TimeOnly.MinValue)));
 
     private static OfertaRastreoDto ADto(OfertaRastreo o) => new(

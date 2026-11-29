@@ -105,4 +105,13 @@ public static class ReglasEstado
         MotivoDescarte.Otro => "Otro",
         _ => motivo.ToString()
     };
+
+    /// <summary>Encaje en español, como lo enseña el front («Tiro largo», «No encaja», «Sin valorar»).</summary>
+    public static string Texto(Encaje encaje) => encaje switch
+    {
+        Encaje.SinValorar => "Sin valorar",
+        Encaje.TiroLargo => "Tiro largo",
+        Encaje.No => "No encaja",
+        _ => encaje.ToString()
+    };
 }

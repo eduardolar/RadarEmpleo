@@ -311,6 +311,25 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
     }
 
     [Fact]
+    public async Task Detectar_OfertaConUnTextoMasLargoQueElTopeDelAnalisis_GuardaElPrincipioYLaFichaSePuedeEditar()
+    {
+        await _rastreos.EscanearAsync();
+        var oferta = await OfertaAsync(EnlaceUno);
+        var texto = new string('x', GuardarCandidaturaRequest.LargoAnalisis - 1) + "😀 y sigue";
+        await using (var db = CreateContext())
+            await db.OfertasRastreo.Where(o => o.Id == oferta.Id).ExecuteUpdateAsync(o => o.SetProperty(x => x.TextoOriginal, texto));
+
+        var resultado = await _rastreos.DetectarAsync(oferta.Id);
+
+        var ficha = (await _candidaturas.ObtenerAsync(resultado!.CandidaturaId))!;
+        // Sin partir el emoji que cae en el tope.
+        Assert.Equal(new string('x', GuardarCandidaturaRequest.LargoAnalisis - 1), ficha.Analisis);
+        var editada = await _candidaturas.EditarAsync(ficha.Id,
+            new GuardarCandidaturaRequest(ficha.Empresa, "Otro puesto", ficha.Enlace, Analisis: ficha.Analisis));
+        Assert.Equal("Otro puesto", editada!.Puesto);
+    }
+
+    [Fact]
     public async Task Detectar_DosVeces_LaSegundaDevuelveLaMismaSinCrearOtra()
     {
         await _rastreos.EscanearAsync();

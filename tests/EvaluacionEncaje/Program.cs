@@ -61,7 +61,7 @@ if (opciones.Falso)
 {
     var falso = new EjecutorClaudeFalso(reloj);
     falso.Programar(definicion.Tarea, new RespuestaFalsa(CosteUsd: 0.20m,
-        Salida: JsonSerializer.SerializeToElement(new { encaje = "Medio", pega = "Respuesta del ejecutor falso.", analisis = "", resumen = "" })));
+        Salida: JsonSerializer.SerializeToElement(new { encaje = "Medio", pega = "Respuesta del ejecutor falso.", analisis = "" })));
     ejecutor = falso;
 }
 else

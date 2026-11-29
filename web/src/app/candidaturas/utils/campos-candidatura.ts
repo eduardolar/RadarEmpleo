@@ -12,6 +12,7 @@ export const MAXIMOS_CANDIDATURA = {
   ubicacion: 200,
   pega: 2000,
   salario: 200,
+  analisis: 20000,
 } as const;
 
 export const MAXIMO_COMENTARIO = 1000;

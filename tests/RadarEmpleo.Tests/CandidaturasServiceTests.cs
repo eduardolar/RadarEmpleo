@@ -706,7 +706,7 @@ public class CandidaturasServiceTests : ArnesSqliteTests
     // ---------------------------------------------------------------- análisis de AnalizarEncaje
 
     private static ResultadoAnalisisEncaje Analisis(Encaje? encaje = Encaje.Medio, string pega = "Piden inglés B2.",
-        string analisis = "- Encaja el puesto.\n- Falla el inglés.") => new(encaje, pega, analisis, "Encaje medio.");
+        string analisis = "- Encaja el puesto.\n- Falla el inglés.") => new(encaje, pega, analisis);
 
     private Task<CandidaturaDetalleDto> CrearConAnalisisAsync(string? pega, string? analisis) =>
         _candidaturas.CrearAsync(new GuardarCandidaturaRequest("Acme", "Backend", Encaje: Encaje.Alto, Pega: pega, Analisis: analisis));
@@ -718,7 +718,7 @@ public class CandidaturasServiceTests : ArnesSqliteTests
         var llamadas = Exportador.Llamadas;
         Reloj.Avanzar(TimeSpan.FromMinutes(5));
 
-        Assert.True(await _candidaturas.AplicarAnalisisAgenteAsync(creada.Id, Analisis()));
+        Assert.Equal(AnalisisAplicado.Aplicado, await _candidaturas.AplicarAnalisisAgenteAsync(creada.Id, Analisis()));
 
         var ficha = (await _candidaturas.ObtenerAsync(creada.Id))!;
         Assert.Equal(Encaje.Medio, ficha.Encaje);
@@ -756,10 +756,87 @@ public class CandidaturasServiceTests : ArnesSqliteTests
     }
 
     [Fact]
-    public async Task AplicarAnalisisAgenteAsync_CandidaturaQueNoExiste_DevuelveFalseSinExportar()
+    public async Task AplicarAnalisisAgenteAsync_CandidaturaQueNoExiste_NoExisteSinExportar()
     {
-        Assert.False(await _candidaturas.AplicarAnalisisAgenteAsync(999, Analisis()));
+        Assert.Equal(AnalisisAplicado.NoExiste, await _candidaturas.AplicarAnalisisAgenteAsync(999, Analisis()));
         Assert.Equal(0, Exportador.Llamadas);
+    }
+
+    [Theory]
+    [InlineData(Encaje.SinValorar, "Sin valorar")]
+    [InlineData(Encaje.Medio, "Medio")]
+    [InlineData(Encaje.TiroLargo, "Tiro largo")]
+    [InlineData(Encaje.No, "No encaja")]
+    public async Task AplicarAnalisisAgenteAsync_LaNotaDelAnalisisAnterior_LlevaElEncajeConSuTextoLegible(Encaje anterior, string texto)
+    {
+        var creada = await _candidaturas.CrearAsync(new GuardarCandidaturaRequest("Acme", "Backend", Encaje: anterior, Pega: "Está lejos."));
+
+        await _candidaturas.AplicarAnalisisAgenteAsync(creada.Id, Analisis(Encaje.Alto));
+
+        var nota = Assert.Single((await _candidaturas.ObtenerAsync(creada.Id))!.Notas);
+        Assert.Contains($"\n\nEncaje: {texto}\nPega: Está lejos.", nota.Texto);
+    }
+
+    [Theory]
+    [InlineData(EstadoCandidatura.Descartada)]
+    [InlineData(EstadoCandidatura.Cerrada)]
+    public async Task AplicarAnalisisAgenteAsync_CandidaturaDescartadaOCerrada_NoGuardaNadaNiExporta(EstadoCandidatura estado)
+    {
+        var creada = await CrearConAnalisisAsync("Está lejos.", "Mi análisis a mano.");
+        await _candidaturas.CambiarEstadoAsync(creada.Id, new CambiarEstadoRequest(estado, MotivoDescarte.Zona));
+        var antes = (await _candidaturas.ObtenerAsync(creada.Id))!;
+        var llamadas = Exportador.Llamadas;
+        Reloj.Avanzar(TimeSpan.FromMinutes(1));
+
+        Assert.Equal(AnalisisAplicado.EstadoFinal, await _candidaturas.AplicarAnalisisAgenteAsync(creada.Id, Analisis()));
+
+        var ficha = (await _candidaturas.ObtenerAsync(creada.Id))!;
+        Assert.Equal(Encaje.Alto, ficha.Encaje);
+        Assert.Equal("Está lejos.", ficha.Pega);
+        Assert.Equal("Mi análisis a mano.", ficha.Analisis);
+        Assert.Equal(antes.FechaUltimoCambio, ficha.FechaUltimoCambio);
+        Assert.Empty(ficha.Notas);
+        Assert.Equal(llamadas, Exportador.Llamadas);
+    }
+
+    [Fact]
+    public async Task AplicarAnalisisAgenteAsync_OtraPeticionLaDescartaEntreMedias_AlReintentarNoGuardaNada()
+    {
+        var creada = await CrearAsync();
+        Reloj.Avanzar(TimeSpan.FromMinutes(1));
+        var lenta = new CandidaturasService(FactoryAntesDeGuardar(() =>
+            _candidaturas.CambiarEstadoAsync(creada.Id, new CambiarEstadoRequest(EstadoCandidatura.Descartada, MotivoDescarte.Zona))), Reloj, Exportador);
+
+        Assert.Equal(AnalisisAplicado.EstadoFinal, await lenta.AplicarAnalisisAgenteAsync(creada.Id, Analisis()));
+
+        var ficha = (await _candidaturas.ObtenerAsync(creada.Id))!;
+        Assert.Equal(EstadoCandidatura.Descartada, ficha.Estado);
+        Assert.Equal(Encaje.SinValorar, ficha.Encaje);
+        Assert.Null(ficha.Pega);
+    }
+
+    [Fact]
+    public async Task AplicarAnalisisAgenteAsync_ChocaTambienAlReintentar_EsUnaReglaDeNegocioYNoGuardaNada()
+    {
+        var creada = await CrearAsync();
+        var veces = 0;
+        var lenta = new CandidaturasService(FactoryAntesDeCadaGuardado(() =>
+        {
+            Reloj.Avanzar(TimeSpan.FromMinutes(1));
+            return _candidaturas.EditarAsync(creada.Id, new GuardarCandidaturaRequest("Acme", $"Cambiada {++veces}"));
+        }), Reloj, Exportador);
+        var llamadas = Exportador.Llamadas;
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => lenta.AplicarAnalisisAgenteAsync(creada.Id, Analisis()));
+
+        Assert.Equal(CandidaturasService.MensajeAnalisisConChoque, error.Message);
+        Assert.Equal(2, veces);
+        var ficha = (await _candidaturas.ObtenerAsync(creada.Id))!;
+        Assert.Equal("Cambiada 2", ficha.Puesto);
+        Assert.Equal(Encaje.SinValorar, ficha.Encaje);
+        Assert.Empty(ficha.Notas);
+        // Solo las dos ediciones han regenerado el radar.
+        Assert.Equal(llamadas + 2, Exportador.Llamadas);
     }
 
     [Theory]
@@ -781,7 +858,7 @@ public class CandidaturasServiceTests : ArnesSqliteTests
         var lenta = new CandidaturasService(FactoryAntesDeGuardar(() =>
             _candidaturas.EditarAsync(creada.Id, new GuardarCandidaturaRequest("Acme", "Cambiada", Pega: "Pega a mano."))), Reloj, Exportador);
 
-        Assert.True(await lenta.AplicarAnalisisAgenteAsync(creada.Id, Analisis()));
+        Assert.Equal(AnalisisAplicado.Aplicado, await lenta.AplicarAnalisisAgenteAsync(creada.Id, Analisis()));
 
         var ficha = (await _candidaturas.ObtenerAsync(creada.Id))!;
         Assert.Equal("Cambiada", ficha.Puesto);
@@ -790,11 +867,11 @@ public class CandidaturasServiceTests : ArnesSqliteTests
     }
 
     [Fact]
-    public async Task AplicarAnalisisAgenteAsync_OtraPeticionLaBorraEntreMedias_DevuelveFalse()
+    public async Task AplicarAnalisisAgenteAsync_OtraPeticionLaBorraEntreMedias_NoExiste()
     {
         var creada = await CrearAsync();
         var lenta = new CandidaturasService(FactoryAntesDeGuardar(() => _candidaturas.BorrarAsync(creada.Id)), Reloj, Exportador);
 
-        Assert.False(await lenta.AplicarAnalisisAgenteAsync(creada.Id, Analisis()));
+        Assert.Equal(AnalisisAplicado.NoExiste, await lenta.AplicarAnalisisAgenteAsync(creada.Id, Analisis()));
     }
 }

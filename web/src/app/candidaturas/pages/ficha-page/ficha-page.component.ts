@@ -327,7 +327,8 @@ export default class FichaPageComponent {
       }
       untracked(() => {
         this.avisarEncajeDe.set(null);
-        if (c?.id === pendiente.id && this.error() === null) {
+        // Descartada o cerrada mientras Claude trabajaba: el análisis no se ha guardado y la tarjeta ya lo dice
+        if (c?.id === pendiente.id && this.error() === null && !esEstadoFinal(c.estado)) {
           const ahora = ETIQUETAS_ENCAJE[c.encaje];
           this.avisos.exito(
             c.encaje === pendiente.antes

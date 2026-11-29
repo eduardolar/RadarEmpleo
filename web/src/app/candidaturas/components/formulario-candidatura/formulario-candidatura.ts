@@ -12,7 +12,13 @@ import {
   untracked,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  ValidatorFn,
+  Validators,
+} from '@angular/forms';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -90,6 +96,16 @@ export class FormularioCandidatura {
 
   readonly idFormulario = `formulario-candidatura-${++siguienteId}`;
 
+  /** El análisis con el que se abrió la ficha: mientras no se toque, no se le exige el tope */
+  private analisisInicial = '';
+
+  /**
+   * Como la API: el tope del análisis solo se exige si cambia. Hay fichas anteriores al tope con uno más
+   * largo (las detectadas en un rastreo) y tienen que poder editarse en sus otros campos.
+   */
+  private readonly topeAnalisis: ValidatorFn = (control) =>
+    control.value === this.analisisInicial ? null : Validators.maxLength(MAX.analisis)(control);
+
   protected readonly formulario = new FormGroup({
     empresa: new FormControl('', {
       nonNullable: true,
@@ -110,7 +126,7 @@ export class FormularioCandidatura {
     encaje: new FormControl<Encaje>('SinValorar', { nonNullable: true }),
     pega: texto(MAX.pega),
     salario: texto(MAX.salario),
-    analisis: texto(),
+    analisis: new FormControl('', { nonNullable: true, validators: [this.topeAnalisis] }),
   });
 
   protected readonly campos = CAMPOS_CANDIDATURA;
@@ -262,6 +278,7 @@ export class FormularioCandidatura {
   }
 
   private rellenar(c: CandidaturaDetalle): void {
+    this.analisisInicial = c.analisis ?? '';
     this.formulario.reset({
       empresa: c.empresa,
       puesto: c.puesto,

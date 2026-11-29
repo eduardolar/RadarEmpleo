@@ -569,6 +569,8 @@ public sealed class AgentesApiTests
             (TareaAgente.AnalizarEncaje, """{"estadoOferta":1}"""),
             (TareaAgente.AnalizarEncaje, """{"estadoOferta":"Cerrada, Abierta"}"""),
             (TareaAgente.ExtraerRegistro, """{"estadoOferta":"Cerrada"}"""),
+            // Un análisis guardado cuando Claude aún devolvía «resumen»: se sigue leyendo.
+            (TareaAgente.AnalizarEncaje, """{"estadoOferta":"Abierta","motivoOferta":"x","ofertaLeida":true,"encaje":"Alto","pega":"p","analisis":"a","resumen":"Encaje alto."}"""),
         };
         await using (var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
         {
@@ -586,7 +588,7 @@ public sealed class AgentesApiTests
         var estados = lista.EnumerateArray().Reverse()
             .Select(e => e.GetProperty("estadoOferta") is { ValueKind: JsonValueKind.String } s ? s.GetString() : null).ToList();
 
-        Assert.Equal(["Cerrada", "NoSeSabe", null, null, null, null, null], estados);
+        Assert.Equal(["Cerrada", "NoSeSabe", null, null, null, null, null, "Abierta"], estados);
     }
 
     [Theory]
