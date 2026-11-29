@@ -707,6 +707,13 @@ En la F7a, con el ejecutor falso, se puede probar con una tarea de prueba que so
 
   El resumen es «12 ofertas nuevas en el rastreo de hoy.». Si el registro ha cambiado, sale el aviso rojo: el prompt dice que no lo toque y las reglas lo deniegan.
 
+  *29/11 (PR 4 de la F7c), cómo ha quedado:*
+  - **Al encolar** (409, sin crear nada): sin carpeta, sin `perfil-busqueda.md` o con el perfil vacío (también si solo tiene espacios o caracteres que no se ven). Se vuelve a mirar al preparar, por si se vacía mientras espera en la cola: Error con coste 0.
+  - **Al preparar:** lee los informes (`EscanearAsync`, tolerando que falle), elige el nombre libre del día contando también los `.json` y los `.md` que no se pueden leer, y manda como DATOS el perfil, las «ya vistas» (candidaturas y ofertas de rastreos, las más recientes primero y sin repetir el enlace) y «desde» = el día del último rastreo, como mucho 14 días atrás y nunca después de hoy.
+  - **Al aplicar:** la salida se valida entera, con lectura estricta y oferta a oferta (encaje exacto, textos en una línea y sin invisibles, enlace `https` sin espacios); si algo no cumple, `SalidaNoValida`. Si el informe no está, no es UTF-8 o pasa de 200 KB (`ReglasInformeRastreo`), Error con «Claude ha terminado sin dejar el informe.» y el coste real.
+  - **Enlaces de fuera de los portales** (M2 de la revisión del PR 3): un enlace cuyo servidor no está en `DominiosRastreo` (`EsDeLaLista`: `https`, servidor exacto y puerto por defecto) es la vía para sacar datos al hacer clic. Las ofertas del informe con un enlace así, y las que están en el informe pero no en `ofertas[].enlace`, **quedan dejadas de lado** (`Ignorada`: siguen en el informe y se pueden pasar al tablero) y no cuentan como nuevas. El resumen añade «N portales sin revisar.», «N enlaces de fuera de los portales: míralos con cuidado.» (los del informe entero y los de la salida, sin repetir) y «He dejado de lado N ofertas por su enlace.».
+  - **Ejecutor falso:** con el Rastreo en Ok copia `datos-ejemplo/agentes/rastreo-informe.md` a `rastreos/<nombre>`, solo si ese destino está de verdad bajo la carpeta temporal del sistema (`RutasTemporales.EstaBajo`); nunca pisa un archivo.
+
 ## 7. Angular
 
 *(Cierre de la F7b)* Los textos de este apartado son los del plan original. Los que llevan cifras en USD («0,18 USD», «Gastado hoy», «15,00 USD») y algunos nombres («Ver ejecuciones», «Hecho en…») se sustituyeron por los que aprobó Eduardo el 23/11/2026: en pantalla solo hay «uso estimado» como porcentaje del tope. Los textos y el aspecto que valen están en `docs/DISENO.md`, «Agentes y ejecuciones».
