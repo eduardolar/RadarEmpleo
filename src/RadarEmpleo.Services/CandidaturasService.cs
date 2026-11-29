@@ -24,6 +24,8 @@ public class CandidaturasService
     public const string MensajeAnalisisConChoque =
         "La candidatura ha cambiado mientras se guardaba el análisis y no se ha guardado. Vuelve a analizarla.";
 
+    public const string MensajeAnalisisLargo = "El análisis no puede tener más de 20000 caracteres.";
+
     /// <summary>
     /// De uno en uno, como Detectar en los rastreos: el servicio es scoped, así que el cerrojo es estático.
     /// Deshacer es raro y rápido; no merece uno por candidatura.
@@ -102,6 +104,7 @@ public class CandidaturasService
     {
         var puesto = Obligatorio(datos.Puesto, "El puesto es obligatorio.", "puesto");
         ValidarEnums(datos);
+        ValidarAnalisis(datos, anterior: null);
         ValidacionException.ExigirDefinido(origen, "origen");
         await using var db = await _factory.CreateDbContextAsync();
 
@@ -138,6 +141,8 @@ public class CandidaturasService
         // entre esta lectura y el guardado, ya lo para el token de concurrencia.
         if (datos.FechaUltimoCambioLeida is { } leida && Fechas.AUtc(leida) != candidatura.FechaUltimoCambio)
             throw new ReglaNegocioException(MensajeCambiadaEnOtraPestana);
+
+        ValidarAnalisis(datos, candidatura.Analisis);
 
         if (NombresEmpresa.Normalizar(datos.Empresa) != candidatura.Empresa.NombreNormalizado)
             candidatura.Empresa = await EmpresasService.ObtenerOCrearAsync(db, datos.Empresa);
@@ -373,6 +378,16 @@ public class CandidaturasService
         c.Pega = TextoOpcional(d.Pega);
         c.Analisis = TextoOpcional(d.Analisis);
         c.Salario = TextoOpcional(d.Salario);
+    }
+
+    /// <summary>
+    /// El tope de <see cref="GuardarCandidaturaRequest.LargoAnalisis"/>. Al editar no se exige si el análisis es el que ya
+    /// había: una ficha con uno más largo (de antes del tope) se tiene que poder seguir editando en sus otros campos.
+    /// </summary>
+    private static void ValidarAnalisis(GuardarCandidaturaRequest d, string? anterior)
+    {
+        if (TextoOpcional(d.Analisis) is { Length: > GuardarCandidaturaRequest.LargoAnalisis } nuevo && nuevo != anterior)
+            throw new ValidacionException(MensajeAnalisisLargo, "analisis");
     }
 
     private static void ValidarEnums(GuardarCandidaturaRequest d)

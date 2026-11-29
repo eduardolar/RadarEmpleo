@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using RadarEmpleo.Api.Configuracion;
 using RadarEmpleo.Api.Errores;
+using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Contratos;
 
@@ -298,6 +299,59 @@ public sealed class ApiTests : IDisposable
         var problema = await AssertBadRequestEnEspanolAsync(respuesta);
         Assert.Equal("El análisis no puede tener más de 20000 caracteres.",
             problema.GetProperty("errors").GetProperty("analisis")[0].GetString());
+    }
+
+    /// <summary>Una ficha de antes del tope (las detectadas en un rastreo guardaban el texto entero de la oferta).</summary>
+    private async Task<(int Id, string Analisis)> CrearConAnalisisLargoAsync()
+    {
+        var id = (await CrearAsync()).Id;
+        var largo = new string('x', GuardarCandidaturaRequest.LargoAnalisis + 1);
+        await using var db = await _fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        await db.Candidaturas.Where(c => c.Id == id).ExecuteUpdateAsync(c => c.SetProperty(x => x.Analisis, largo));
+        return (id, largo);
+    }
+
+    [Fact]
+    public async Task EditarCandidatura_ConUnAnalisisMasLargoQueElTopeQueNoCambia_GuardaLosDemasCampos()
+    {
+        var (id, largo) = await CrearConAnalisisLargoAsync();
+
+        var respuesta = await _http.PutAsJsonAsync($"/api/candidaturas/{id}",
+            new { empresa = "Acme Software S.L.", puesto = "Otro puesto", analisis = largo });
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        var ficha = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Otro puesto", ficha.GetProperty("puesto").GetString());
+        Assert.Equal(largo, ficha.GetProperty("analisis").GetString());
+    }
+
+    [Theory]
+    [InlineData("y")] // más largo todavía
+    [InlineData("")]  // del mismo largo, pero otro texto
+    public async Task EditarCandidatura_CambiandoUnAnalisisQueSigueSobreElTope_Devuelve400YNoGuardaNada(string deMas)
+    {
+        var (id, largo) = await CrearConAnalisisLargoAsync();
+
+        var respuesta = await _http.PutAsJsonAsync($"/api/candidaturas/{id}",
+            new { empresa = "Acme Software S.L.", puesto = "Otro puesto", analisis = "z" + largo[1..] + deMas });
+
+        var problema = await AssertBadRequestEnEspanolAsync(respuesta);
+        Assert.Equal("El análisis no puede tener más de 20000 caracteres.",
+            problema.GetProperty("errors").GetProperty("analisis")[0].GetString());
+        var ficha = await _http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}");
+        Assert.NotEqual("Otro puesto", ficha.GetProperty("puesto").GetString());
+        Assert.Equal(largo, ficha.GetProperty("analisis").GetString());
+    }
+
+    [Fact]
+    public async Task EditarCandidatura_AcortandoElAnalisisHastaElTope_Guarda()
+    {
+        var (id, largo) = await CrearConAnalisisLargoAsync();
+
+        var respuesta = await _http.PutAsJsonAsync($"/api/candidaturas/{id}",
+            new { empresa = "Acme Software S.L.", puesto = "Desarrollador .NET", analisis = largo[1..] });
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
     }
 
     /// <summary>Las demás empresas sin letras ni números se prueban en <see cref="CandidaturasServiceTests"/>.</summary>
