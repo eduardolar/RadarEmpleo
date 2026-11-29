@@ -140,6 +140,7 @@ public class AppDbContext : DbContext
         b.Entity<OfertaRastreo>().Property(o => o.Puesto).HasMaxLength(OfertaRastreo.LargoPuesto);
         b.Entity<OfertaRastreo>().Property(o => o.Enlace).HasMaxLength(OfertaRastreo.LargoEnlace);
         b.Entity<OfertaRastreo>().Property(o => o.Pega).HasMaxLength(OfertaRastreo.LargoPega);
+        b.Entity<OfertaRastreo>().Property(o => o.MotivoApartada).HasMaxLength(OfertaRastreo.LargoMotivoApartada);
 
         // --- Ejecuciones de agentes: enums como texto; los importes en decimal y sumados en memoria (son
         // pocas filas al día y SQLite no suma decimal en el servidor) ---

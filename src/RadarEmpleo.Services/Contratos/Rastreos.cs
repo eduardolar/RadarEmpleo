@@ -36,6 +36,8 @@ public sealed record RastreoDetalleDto(
 /// <param name="Estado">Una oferta pasada al tablero cuya candidatura se ha borrado sale como Pendiente.</param>
 /// <param name="CandidaturaId">Su candidatura del tablero, si se ha pasado.</param>
 /// <param name="TextoOriginal">La línea del informe tal cual, con su Markdown.</param>
+/// <param name="MotivoApartada">Si la ha dejado de lado la app y no Eduardo (un rastreo lanzado desde la app), por qué, en
+/// español y listo para enseñar: «El enlace no es de un portal conocido: ábrelo con cuidado.»… Null en las demás.</param>
 public sealed record OfertaRastreoDto(
     int Id,
     int RastreoId,
@@ -48,7 +50,8 @@ public sealed record OfertaRastreoDto(
     EstadoOfertaRastreo Estado,
     int? CandidaturaId,
     DateTime FechaEstado,
-    string TextoOriginal);
+    string TextoOriginal,
+    string? MotivoApartada = null);
 
 /// <summary>Lo que ha encontrado un escaneo.</summary>
 /// <param name="OfertasNuevas">Ofertas que no estaban, contando las que ya estaban en el tablero.</param>
@@ -66,6 +69,14 @@ public sealed record ResultadoEscaneoDto(
 /// <summary>Un rastreo marcado como lanzado desde la app (<see cref="Rastreos.RastreosService.MarcarDeLaAppAsync"/>).</summary>
 /// <param name="Ofertas">Ofertas guardadas en ese rastreo (las que ya salían en otro se quedan en el suyo).</param>
 public sealed record RastreoDeLaAppDto(int RastreoId, int Ofertas);
+
+/// <summary>
+/// Un rastreo de la app ya marcado y revisado (<see cref="Rastreos.RastreosService.MarcarDeLaAppYApartarAsync"/>).
+/// </summary>
+/// <param name="Pendientes">Las ofertas que quedan pendientes: las nuevas que se dan por buenas.</param>
+/// <param name="ApartadasPorEnlace">Las que la app ha dejado de lado porque su enlace no es de un portal de la lista.</param>
+/// <param name="ApartadasPorOtroMotivo">Las que ha dejado de lado por no estar en la respuesta o por no acabar bien el rastreo.</param>
+public sealed record RastreoRevisadoDto(int RastreoId, int Pendientes, int ApartadasPorEnlace, int ApartadasPorOtroMotivo);
 
 /// <summary>Resultado de pasar una oferta al tablero.</summary>
 /// <param name="YaExistia">Ya había una candidatura con ese enlace: se ha enlazado en vez de crear otra.</param>

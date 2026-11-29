@@ -425,6 +425,10 @@ namespace RadarEmpleo.Data.Migraciones
                     b.Property<int>("Linea")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("MotivoApartada")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Pega")
                         .HasMaxLength(2000)
                         .HasColumnType("TEXT");
