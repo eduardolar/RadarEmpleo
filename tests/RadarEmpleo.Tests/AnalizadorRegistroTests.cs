@@ -573,6 +573,65 @@ public class AnalizadorRegistroTests
         Assert.Equal("Uno", UnicaFila(AnalizadorRegistro.Analizar(texto)).Puesto);
     }
 
+    private const string RegistroConTablaEnUnRastreo =
+        "# Registro\n" +                                              // 1
+        "## Rastreo 03/11\n" +                                        // 2
+        "| Fecha | Empresa | Puesto | Estado |\n" +                   // 3
+        "|---|---|---|---|\n" +                                       // 4
+        "| 2026-11-03 | Rastreada | Oferta vista | Detectada |\n" +   // 5
+        "- ENVIADA la de la semana pasada\n" +                        // 6
+        "## Candidaturas\n" +                                         // 7
+        "| Fecha | Empresa | Puesto | Estado |\n" +                   // 8
+        "|---|---|---|---|\n" +                                       // 9
+        "| 2026-09-01 | Acme | Uno | Enviada |\n" +                    // 10
+        "## Notas\n" +                                                // 11
+        "- Empresa Libre: ENVIADA por correo\n";                      // 12
+
+    [Fact]
+    public void Analizar_UnaTablaParecidaDentroDeUnRastreo_NoTapaLaDeCandidaturas()
+    {
+        var analisis = AnalizadorRegistro.Analizar(RegistroConTablaEnUnRastreo);
+
+        Assert.True(analisis.TablaEncontrada);
+        var fila = UnicaFila(analisis);
+        Assert.Equal((10, "Acme", "Uno"), (fila.Linea, fila.Empresa, fila.Puesto));
+        // Las de fuera de la tabla buena: la del rastreo y la de las notas.
+        Assert.Equal(2, analisis.EnviosEnTexto);
+    }
+
+    [Fact]
+    public void TextoLibre_UnaTablaParecidaDentroDeUnRastreo_QuitaLaDeCandidaturasYElRastreoEntero()
+    {
+        var libre = AnalizadorRegistro.TextoLibre(RegistroConTablaEnUnRastreo);
+
+        Assert.Equal(
+            [new LineaRegistro(1, "# Registro"), new LineaRegistro(7, "## Candidaturas"), new LineaRegistro(11, "## Notas"),
+             new LineaRegistro(12, "- Empresa Libre: ENVIADA por correo"), new LineaRegistro(13, "")],
+            libre.Lineas);
+    }
+
+    [Fact]
+    public void Analizar_SiLaUnicaTablaEstaBajoUnRastreo_SeSigueLeyendo()
+    {
+        var texto = $"## Rastreo 03/11\n- Algo\n\n{Cabecera}\n| 2026-09-01 | Acme | Uno | Remoto | Enviada | — |\n";
+
+        var fila = UnicaFila(AnalizadorRegistro.Analizar(texto));
+
+        Assert.Equal((6, "Uno"), (fila.Linea, fila.Puesto));
+    }
+
+    [Fact]
+    public void TextoLibre_SeparadoresDeLineaDeUnicode_PartenYNumeranComoUnSalto()
+    {
+        // U+2028 y U+2029: el «## Notas» de detrás cierra el rastreo y la tabla se numera igual en los dos analizadores.
+        var texto = "## Rastreo 03/11\u2028- Del rastreo\u2029## Notas\u2028- Libre: ENVIADA\n| Fecha | Empresa | Puesto | Estado |\n|---|---|---|---|\n| 2026-09-01 | Acme | Uno | Enviada |";
+
+        Assert.Equal(
+            [new LineaRegistro(3, "## Notas"), new LineaRegistro(4, "- Libre: ENVIADA")],
+            AnalizadorRegistro.TextoLibre(texto).Lineas);
+        Assert.Equal(7, UnicaFila(AnalizadorRegistro.Analizar(texto)).Linea);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("# Solo texto\n\n- Sin tablas\n")]

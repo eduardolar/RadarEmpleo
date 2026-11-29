@@ -87,9 +87,6 @@ public static partial class AnalizadorRegistro
     // «Inscripciones cerradas» o «plazo cerrado» hablan de la oferta, no de la candidatura.
     private static readonly HashSet<string> CierresQueNoSonDeLaCandidatura = ["inscripciones", "inscripcion", "plazo"];
 
-    [GeneratedRegex(@"\r\n|\r|\n")]
-    private static partial Regex SaltoDeLinea();
-
     [GeneratedRegex(@"^\|[\s:|-]+$")]
     private static partial Regex LineaSeparadora();
 
@@ -191,13 +188,25 @@ public static partial class AnalizadorRegistro
             .ToList());
     }
 
-    private static string[] Lineas(string texto) => SaltoDeLinea().Split(texto.TrimStart('﻿'));
+    // Las mismas líneas que el analizador de rastreos: los números de línea de los dos tienen que coincidir.
+    private static string[] Lineas(string texto) => AnalizadorRastreo.Lineas(texto);
 
-    /// <summary>La primera tabla con las columnas obligatorias: el índice de su cabecera y el de la línea siguiente a la última fila.</summary>
+    /// <summary>
+    /// La tabla de candidaturas: el índice de su cabecera y el de la línea siguiente a la última fila. Es la primera con las
+    /// columnas obligatorias que no está dentro de una sección «## Rastreo …» (<see cref="AnalizadorRastreo.SeccionesRastreo"/>):
+    /// una tabla de ofertas con columnas parecidas en un rastreo no tapa la buena. Solo si no hay ninguna fuera vale la
+    /// primera de dentro, como antes.
+    /// </summary>
     private static (int Cabecera, int Fin)? Tabla(string[] lineas)
     {
-        var cabecera = Array.FindIndex(lineas, EsCabecera);
-        if (cabecera < 0) return null;
+        var enRastreo = new bool[lineas.Length];
+        foreach (var (titulo, finRastreo) in AnalizadorRastreo.SeccionesRastreo(lineas))
+            Array.Fill(enRastreo, true, titulo, finRastreo - titulo);
+
+        var cabeceras = Enumerable.Range(0, lineas.Length).Where(i => EsCabecera(lineas[i])).ToList();
+        if (cabeceras.Count == 0) return null;
+        var fuera = cabeceras.FindIndex(i => !enRastreo[i]);
+        var cabecera = cabeceras[Math.Max(fuera, 0)];
         var fin = cabecera + 1;
         while (fin < lineas.Length && EsLineaDeTabla(lineas[fin])) fin++;
         return (cabecera, fin);

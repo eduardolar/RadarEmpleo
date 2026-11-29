@@ -91,9 +91,11 @@ public static class PartidorTextoLibre
     private static List<Apartado> Apartados(IReadOnlyList<LineaRegistro> lineas)
     {
         var apartados = new List<Apartado>();
-        foreach (var linea in lineas)
+        // Como en las secciones de rastreo: un «# …» dentro de un bloque de código no es un encabezado.
+        var codigo = AnalizadorRastreo.LineasDeCodigo(lineas.Select(l => l.Texto).ToList());
+        foreach (var (linea, i) in lineas.Select((linea, i) => (linea, i)))
         {
-            if (AnalizadorRastreo.EsEncabezado(linea.Texto)) apartados.Add(new Apartado([linea], linea.Texto.Trim()));
+            if (!codigo[i] && AnalizadorRastreo.EsEncabezado(linea.Texto)) apartados.Add(new Apartado([linea], linea.Texto.Trim()));
             else if (apartados.Count == 0) apartados.Add(new Apartado([linea], null));
             else apartados[^1].Lineas.Add(linea);
         }

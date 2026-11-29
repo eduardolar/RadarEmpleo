@@ -259,9 +259,20 @@ public class PartidorTextoLibreTests
     public void ElMismoCriterioDeTitulosQueLosRastreos()
     {
         // Lo que cierra una sección «## Rastreo …» es lo que abre un apartado.
-        foreach (var linea in new[] { "# Uno", "## Dos", "##\tTres", "### Cuatro", "#Cinco", "texto" })
+        foreach (var linea in new[] { "# Uno", "## Dos", "##\tTres", "### Cuatro", "#Cinco", "##Seis", "texto" })
             Assert.Equal(AnalizadorRastreo.SeccionesRastreo(["## Rastreo 03/11", linea]).Single().Fin == 1,
                 PartidorTextoLibre.Partir(Texto("- antes", linea), 1)[^1].Titulo is not null);
+    }
+
+    [Fact]
+    public void UnaAlmohadillaEnUnBloqueDeCodigo_NoAbreUnApartado()
+    {
+        var texto = Texto("## Agosto", "```", "# comentario", "```", "- Acme: enviada", "## Septiembre", "- Beta");
+
+        var trozos = PartidorTextoLibre.Partir(texto, Medida(texto, 1, 2, 3, 4, 5));
+
+        Assert.Equal([[1, 2, 3, 4, 5], [6, 7]], trozos.Select(Numeros).ToArray());
+        Assert.Equal<string?>(["## Agosto", "## Septiembre"], trozos.Select(t => t.Titulo));
     }
 
     [Fact]

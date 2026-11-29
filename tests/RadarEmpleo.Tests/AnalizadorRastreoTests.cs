@@ -304,6 +304,104 @@ public class AnalizadorRastreoTests
     }
 
     [Fact]
+    public void AnalizarRegistro_UnaTablaParecidaALaDeCandidaturasEnElRastreo_EsParteDelRastreo()
+    {
+        const string texto = "## Rastreo 03/11\n| Fecha | Empresa | Puesto | Estado |\n|---|---|---|---|\n| 2026-11-03 | Rastreada | Oferta | Detectada |\n- **Alto · Acme — Backend** https://ejemplo.com/o/1\n## Candidaturas\n| Fecha | Empresa | Puesto | Estado |\n|---|---|---|---|\n| 2026-09-01 | Acme | Uno | Enviada |\n";
+
+        var rastreo = Assert.Single(AnalizadorRastreo.AnalizarRegistro(texto, Hoy).Rastreos);
+
+        Assert.Equal(
+            "| Fecha | Empresa | Puesto | Estado |\n|---|---|---|---|\n| 2026-11-03 | Rastreada | Oferta | Detectada |\n- **Alto · Acme — Backend** https://ejemplo.com/o/1",
+            rastreo.Texto);
+        Assert.Equal(5, Assert.Single(rastreo.Ofertas).Linea);
+        Assert.Equal(0, rastreo.LineasSinLeer);
+    }
+
+    [Theory]
+    [InlineData("```", "```")]
+    [InlineData("~~~", "~~~~")]
+    [InlineData("````bash", "````")]
+    public void SeccionesRastreo_UnaAlmohadillaEnUnBloqueDeCodigo_NiCierraNiAbre(string valla, string cierre)
+    {
+        string[] lineas =
+        [
+            "## Rastreo 03/11",   // 0
+            valla,                // 1
+            "# comentario",       // 2
+            "## Rastreo 04/11",   // 3
+            cierre,               // 4
+            "- sigue",            // 5
+            "## Otra",            // 6
+            "```",                // 7
+            "## Rastreo 05/11",   // 8
+            "```",                // 9
+        ];
+
+        Assert.Equal([(0, 6)], AnalizadorRastreo.SeccionesRastreo(lineas));
+        Assert.Equal([false, true, true, true, true, false, false, true, true, true], AnalizadorRastreo.LineasDeCodigo(lineas));
+    }
+
+    [Theory]
+    [InlineData("```")]                 // sin cerrar: no se traga el resto del archivo
+    [InlineData("```así``` en línea")]  // código dentro de una línea
+    [InlineData("    ```")]             // con cuatro espacios no es una valla
+    [InlineData("``")]
+    public void SeccionesRastreo_LoQueNoEsUnBloqueDeCodigoCerrado_NoCambiaNada(string linea)
+    {
+        string[] lineas = ["## Rastreo 03/11", linea, "- oferta", "## Otra", "~~~", "texto"];
+
+        Assert.Equal([(0, 3)], AnalizadorRastreo.SeccionesRastreo(lineas));
+        Assert.All(AnalizadorRastreo.LineasDeCodigo(lineas), Assert.False);
+    }
+
+    [Fact]
+    public void LineasDeCodigo_ElCierreEsDeLaMismaMarcaAlMenosIgualDeLargaYSinNadaDetras()
+    {
+        string[] lineas = ["````", "```", "~~~~", "```` x", "`````  ", "fuera"];
+
+        Assert.Equal([true, true, true, true, true, false], AnalizadorRastreo.LineasDeCodigo(lineas));
+    }
+
+    [Theory]
+    [InlineData("##Otra", true)]
+    [InlineData("##", true)]
+    [InlineData("## Otra", true)]
+    [InlineData("# Otra", true)]
+    [InlineData("#Otra", false)]   // una etiqueta, no un título
+    [InlineData("###Otra", false)]
+    [InlineData("### Otra", false)]
+    [InlineData(" ##Otra", false)]
+    public void SeccionesRastreo_ElTituloDeNivelDosCierraTambienSinEspacio(string linea, bool cierra)
+    {
+        Assert.Equal(cierra, AnalizadorRastreo.EsEncabezado(linea));
+        Assert.Equal([(0, cierra ? 2 : 3)], AnalizadorRastreo.SeccionesRastreo(["##Rastreo 03/11", "- oferta", linea]));
+    }
+
+    [Fact]
+    public void AnalizarRegistro_SeparadoresDeLineaDeUnicode_SonSaltosDeLinea()
+    {
+        // Sin partir, el título se llevaría la oferta y el «## Notas» quedaría dentro del rastreo.
+        const string texto = "## Rastreo 03/11\u2028- **Alto · Acme — Backend** https://ejemplo.com/o/1\u2029## Notas\u2028- **Beta — Fuera** https://ejemplo.com/o/2";
+
+        var rastreo = Assert.Single(AnalizadorRastreo.AnalizarRegistro(texto, Hoy).Rastreos);
+
+        Assert.Equal("Rastreo 03/11", rastreo.Titulo);
+        Assert.Equal("- **Alto · Acme — Backend** https://ejemplo.com/o/1", rastreo.Texto);
+        var oferta = Assert.Single(rastreo.Ofertas);
+        Assert.Equal((2, "Acme", "https://ejemplo.com/o/1"), (oferta.Linea, oferta.Empresa, oferta.Enlace));
+    }
+
+    [Fact]
+    public void AnalizarInforme_SeparadoresDeLineaDeUnicode_SonSaltosDeLinea()
+    {
+        var rastreo = Assert.Single(AnalizadorRastreo.AnalizarInforme("rastreos/rastreo_2026-11-09.md",
+            "# Rastreo del lunes\u2028- **Alto · Acme — Backend** https://ejemplo.com/o/1").Rastreos);
+
+        Assert.Equal("Rastreo del lunes", rastreo.Titulo);
+        Assert.Equal(2, Assert.Single(rastreo.Ofertas).Linea);
+    }
+
+    [Fact]
     public void AnalizarRegistro_DosSeccionesConLaMismaFecha_SonDosRastreosConClavesDistintas()
     {
         var rastreos = AnalizadorRastreo.AnalizarRegistro(Registro, Hoy).Rastreos;
