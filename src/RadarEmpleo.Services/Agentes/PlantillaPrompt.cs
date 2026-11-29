@@ -87,7 +87,10 @@ public static partial class PlantillaPrompt
         });
     }
 
-    /// <summary>Una clave por bloque: distintas entre sí y que no estén en ningún dato (ya limpio, como va al prompt).</summary>
+    /// <summary>
+    /// Una clave por bloque: distintas entre sí y que no estén en ningún dato (ya limpio, como va al prompt), tampoco con
+    /// otras mayúsculas, que Claude podría dar por buena.
+    /// </summary>
     private static List<string> Claves(int cuantas, IReadOnlyCollection<string> valores, Func<string> nuevaClave)
     {
         var claves = new List<string>(cuantas);
@@ -97,7 +100,7 @@ public static partial class PlantillaPrompt
                 throw new InvalidOperationException("No salen claves que valgan para los bloques de datos.");
             var clave = nuevaClave();
             if (clave.Length >= LargoClave && clave.All(char.IsAsciiHexDigitLower) && !claves.Contains(clave)
-                && !valores.Any(v => v.Contains(clave, StringComparison.Ordinal)))
+                && !valores.Any(v => v.Contains(clave, StringComparison.OrdinalIgnoreCase)))
                 claves.Add(clave);
         }
         return claves;
