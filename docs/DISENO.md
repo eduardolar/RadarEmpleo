@@ -565,7 +565,8 @@ es una caja interna gris. Día y hora, en dos columnas desde `sm`.
 ### Agentes y ejecuciones
 
 Desde la F7b (noviembre de 2026) la app lanza tareas de Claude desde el PC: **analizar el encaje**
-(en la ficha) y **leer el texto libre del registro** (en Importación). Cada lanzamiento es una
+(en la ficha), **leer el texto libre del registro** (en Importación) y, desde la F7c, **lanzar un
+rastreo** (en Rastreos). Cada lanzamiento es una
 «tarea de Claude» y se enseña siempre con la misma tarjeta. En pantalla se dice «tarea», en
 femenino («Hecha», «Cancelada»); «ejecución» queda para el código.
 
@@ -574,7 +575,8 @@ femenino («Hecha», «Cancelada»); «ejecución» queda para el código.
 1. **Sin relleno lima y sin `mat-flat-button`.** Lanzar, cancelar y reintentar van con borde
    (`mat-stroked-button`) o como botón de texto. Un spec lo comprueba en la tarjeta.
 2. **Un solo relleno por pantalla, y no es el de Claude.** En la ficha sigue siendo el cambio de
-   estado; en Importación, «Aplicar». `/agentes` y Ajustes no tienen ninguno.
+   estado; en Importación, «Aplicar»; en Rastreos, el «Pasar al tablero» de la primera oferta
+   pendiente. `/agentes` y Ajustes no tienen ninguno.
 3. **«Uso estimado» en porcentaje del tope, nunca en USD.** Claude Code va con la suscripción, así
    que no se cobra aparte: no sale ninguna cifra en dólares en ninguna pantalla (decisión de
    Eduardo del 14/11/2026; textos aprobados el 23/11/2026). Por dentro la API sigue dando los
@@ -794,6 +796,29 @@ Sabido y aceptado: un texto escrito sin pensar en Markdown puede cambiar de aspe
   como lista.
 - Cuatro espacios delante de una línea la pintan como código.
 - Varias líneas en blanco seguidas se quedan en una sola separación.
+
+**En Rastreos** (F7c). Arriba, junto al selector de rastreo:
+
+- **«Lanzar rastreo»**, con borde, al lado de «Volver a buscar» (que lee los informes que ya hay en
+  la carpeta; «Lanzar rastreo» pide a Claude uno nuevo). Solo sale con agentes disponibles. A
+  390 px el selector y los dos botones van uno debajo de otro, a todo el ancho y de 48 px de alto;
+  desde 640 px, en una fila, y si no caben los botones bajan de línea.
+- Debajo, en pequeño: «Puede tardar hasta 30 min. Puedes seguir usando la app. Usa un poco de tu
+  tope diario de Claude.». Es la descripción accesible del botón.
+- **El botón no se quita.** Mientras se manda la petición dice «Lanzando…» y, con un rastreo en
+  cola o en curso, «Rastreando…»: desactivado con `disabledInteractive`, así que un doble clic no
+  lanza dos y el foco no se pierde. Vuelve a «Lanzar rastreo» cuando la tarea termina o se pierde.
+- **La tarjeta** sale debajo de los botones y recibe el foco al lanzar. Como no ocupa el sitio del
+  botón, aquí no hace falta la pausa contra el doble toque. Al entrar en la página se retoma el
+  rastreo que siga en marcha; uno ya terminado no se enseña.
+- **Al terminar bien**, la página vuelve a leer los informes y abre el rastreo nuevo, aunque se
+  estuviera mirando otro. Si no sale o se cancela, la tarjeta lo dice (con «Reintentar») y no se
+  toca ni la lista ni el rastreo abierto.
+- **«· desde la app».** En el selector, los rastreos lanzados así lo dicen detrás de la fecha:
+  «Rastreo del 29/11 (domingo) · desde la app · 4 nuevas». Los del registro y los de la tarea de
+  los lunes no dicen nada.
+- Las ofertas que Claude trae con un enlace de fuera de los portales llegan ya en «No me
+  interesan», plegadas, y se pueden recuperar como cualquier otra.
 
 ### El momento cumbre: pasar a «Enviada»
 
