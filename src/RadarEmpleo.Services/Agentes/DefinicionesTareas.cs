@@ -13,8 +13,8 @@ public enum CarpetaTrabajo
 
 /// <summary>
 /// Lo fijo de una tarea: presupuesto, tiempo, carpeta y herramientas. Vive en código: el cliente nunca lo cambia, y de la
-/// configuración solo sale el modelo de ExtraerRegistro (<see cref="OpcionesEjecutor.ModeloExtraerRegistro"/>), que no da
-/// más presupuesto, tiempo ni herramientas. En las listas, las marcas <see cref="DefinicionesTareas.MarcaNombreInforme"/> y
+/// configuración solo sale el modelo de ExtraerRegistro y el de Rastreo (<see cref="OpcionesEjecutor.ModeloExtraerRegistro"/>,
+/// <see cref="OpcionesEjecutor.ModeloRastreo"/>, con <see cref="ConModelo"/>), que no da más presupuesto, tiempo ni herramientas. En las listas, las marcas <see cref="DefinicionesTareas.MarcaNombreInforme"/> y
 /// <see cref="DefinicionesTareas.MarcaCarpetaDatos"/> las sustituye <see cref="ConstructorArgumentos"/>.
 /// </summary>
 /// <param name="Herramientas">El valor de <c>--tools</c> ("" para ninguna).</param>
@@ -40,6 +40,10 @@ public sealed record DefinicionTarea(
     bool SalidaConDatosPersonales = false,
     PartesTarea? Partes = null)
 {
+    /// <summary>La misma tarea con el modelo de la configuración; si viene vacío, el de la definición.</summary>
+    public DefinicionTarea ConModelo(string? configurado) =>
+        string.IsNullOrWhiteSpace(configurado) ? this : this with { Modelo = configurado.Trim() };
+
     /// <summary>
     /// El presupuesto de cada una de <paramref name="partes"/> partes: el total repartido (redondeado hacia abajo al
     /// céntimo) y como mucho <see cref="PartesTarea.PresupuestoMaximoParte"/>. Así la suma nunca pasa del total. Sin
@@ -90,10 +94,12 @@ public sealed record PartesTarea(int LargoParte, int MaximoPartes, decimal Presu
 /// <summary>
 /// Las tres tareas de la F7 (apartado 4.4 del plan, con lo que fijó el paso 0). AnalizarEncaje y ExtraerRegistro van
 /// sin ninguna herramienta (<c>--tools ""</c>): la app les da todo en el prompt (decisión de Eduardo del 14/11: la app
-/// descarga la oferta en la F7b y el agente no abre webs ni lee archivos). Rastreo lee solo de la carpeta de
-/// trabajo (<c>Read(./**)</c>, que también vale para Grep y Glob; fuera de ella Claude las deniega), y además se
-/// deniegan expresamente <c>~/.claude</c>, la carpeta de datos de la app, <c>appsettings*.json</c> y las carpetas
-/// personales. Ninguna tarea tiene Bash, Agent ni Skill. Redactar, Revisar, RellenarEnvio y ConfirmarEnvio todavía
+/// descarga la oferta en la F7b y el agente no abre webs ni lee archivos). Rastreo (F7c, decisiones de Eduardo del 29/11)
+/// tampoco lee archivos: no tiene Read, Grep ni Glob, y el perfil y las ofertas ya vistas le llegan como DATOS en el
+/// prompt (<see cref="PromptRastreo"/>). Busca con WebSearch, abre con WebFetch solo los dominios de
+/// <see cref="DominiosRastreo"/> y solo puede escribir su informe. Aunque no lea, se le siguen denegando
+/// <c>~/.claude</c>, la carpeta de datos de la app, <c>appsettings*.json</c> y las carpetas personales, por si una versión
+/// de Claude le diera una herramienta de lectura. Ninguna tarea tiene Bash, Agent ni Skill. Redactar, Revisar, RellenarEnvio y ConfirmarEnvio todavía
 /// no tienen definición.
 /// </summary>
 public static class DefinicionesTareas
@@ -134,11 +140,14 @@ public static class DefinicionesTareas
         SalidaConDatosPersonales: true,
         Partes: new PartesTarea(LargoParte: 16_000, MaximoPartes: 6, PresupuestoMaximoParte: 0.50m, TiempoMaximoParte: TimeSpan.FromMinutes(5)));
 
-    // F7c: el alcance web del rastreo (WebFetch y WebSearch sin límite de dominio) se decide al llegar a la F7c.
+    // F7c (decisiones de Eduardo del 29/11): un solo agente con su prompt, sin Read, Grep, Glob ni ToolSearch. WebSearch
+    // libre; WebFetch nunca suelto, siempre con «domain:» y solo en los de DominiosRastreo (sin LinkedIn). Escribe solo su
+    // informe: «Edit(...)» es la regla que cubre Write (paso 0, C6). Sin MCP por --strict-mcp-config. El modelo se cambia
+    // con Agentes:ModeloRastreo.
     public static readonly DefinicionTarea Rastreo = new(
         TareaAgente.Rastreo, 3.00m, TimeSpan.FromMinutes(30), CarpetaTrabajo.Curriculum,
-        Herramientas: "Read,Grep,Glob,Write,WebFetch,WebSearch,ToolSearch",
-        Permitidas: $"Read(./**),WebFetch,WebSearch,ToolSearch,Edit(./rastreos/{MarcaNombreInforme})",
+        Herramientas: "Write,WebFetch,WebSearch",
+        Permitidas: $"WebSearch,{DominiosRastreo.ReglasWebFetch},Edit(./rastreos/{MarcaNombreInforme})",
         Denegadas: $"Bash,NotebookEdit,Agent,Skill,Edit(./ofertas-enviadas.md),Edit(./perfil-busqueda.md),{LecturasDenegadas}",
         Modelo: null,
         NombrePrompt: "rastreo");

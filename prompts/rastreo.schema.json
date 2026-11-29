@@ -1,0 +1,54 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["resumen", "ofertas", "portalesSinRevisar"],
+  "properties": {
+    "resumen": {
+      "type": "string",
+      "maxLength": 300
+    },
+    "ofertas": {
+      "type": "array",
+      "maxItems": 15,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["empresa", "puesto", "enlace", "encaje"],
+        "properties": {
+          "empresa": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "puesto": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "enlace": {
+            "type": "string",
+            "pattern": "^https://.+",
+            "maxLength": 2000
+          },
+          "encaje": {
+            "type": "string",
+            "enum": ["Alto", "Medio", "TiroLargo"]
+          },
+          "pega": {
+            "type": ["string", "null"],
+            "maxLength": 2000
+          }
+        }
+      }
+    },
+    "portalesSinRevisar": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      }
+    }
+  }
+}

@@ -51,7 +51,7 @@ public static partial class ConstructorArgumentos
             argumentos.AddRange(["--disallowedTools", Sustituir(denegadas, valores)]);
         if (definicion.Modelo is { } modelo)
         {
-            // Puede venir de la configuración (Agentes:ModeloExtraerRegistro): se vuelve a mirar aquí, donde se usa.
+            // Puede venir de la configuración (Agentes:ModeloExtraerRegistro, Agentes:ModeloRastreo): se vuelve a mirar aquí, donde se usa.
             if (!EsModeloValido(modelo)) throw new ArgumentException("El modelo de la tarea no es un nombre de modelo válido.", nameof(definicion));
             argumentos.AddRange(["--model", modelo]);
         }
@@ -78,6 +78,24 @@ public static partial class ConstructorArgumentos
             && decimal.TryParse(argumentos[posicion + 1], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var valor)
             ? valor
             : null;
+    }
+
+    /// <summary>
+    /// El nombre del informe (<c>rastreo_AAAA-MM-DD(_N).md</c>) que llevan unos argumentos de Rastreo: el de su única regla
+    /// de escritura, <c>Edit(./rastreos/&lt;nombre&gt;)</c> en <c>--allowedTools</c>. Null si no la llevan, si hay más de
+    /// una regla de escritura o si el nombre no es de los de la app. Así el manejador busca el informe que de verdad se
+    /// permitió escribir, no otro.
+    /// </summary>
+    public static string? NombreInformeDe(IReadOnlyList<string> argumentos)
+    {
+        const string Inicio = "Edit(./rastreos/";
+        var posicion = argumentos.ToList().IndexOf("--allowedTools");
+        if (posicion < 0 || posicion + 1 >= argumentos.Count) return null;
+        var escrituras = argumentos[posicion + 1].Split(',')
+            .Where(r => r.StartsWith("Edit", StringComparison.Ordinal) || r.StartsWith("Write", StringComparison.Ordinal)).ToList();
+        if (escrituras is not [var regla] || !regla.StartsWith(Inicio, StringComparison.Ordinal) || !regla.EndsWith(')')) return null;
+        var nombre = regla[Inicio.Length..^1];
+        return NombreInformeRastreo.EsValido(nombre) ? nombre : null;
     }
 
     /// <summary>El esquema en una sola línea y sin espacios.</summary>

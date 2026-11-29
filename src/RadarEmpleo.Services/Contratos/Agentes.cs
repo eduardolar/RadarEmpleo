@@ -96,3 +96,23 @@ public sealed record FilaExtraidaSinLeer(int Linea, string Motivo);
 public sealed record ResultadoExtraccionRegistro(
     IReadOnlyList<FilaExtraida> Candidaturas, IReadOnlyList<string> Dudas, IReadOnlyList<FilaExtraidaSinLeer> SinLeer,
     int PartesPerdidas = 0);
+
+/// <summary>Una oferta que propone el Rastreo, con los límites de su esquema (<c>prompts/rastreo.schema.json</c>).</summary>
+/// <param name="Enlace">La dirección https de la oferta, la que abrió para comprobar que seguía viva.</param>
+/// <param name="Encaje">Alto, Medio o TiroLargo: las que no encajan no se proponen.</param>
+public sealed record OfertaRastreada(
+    [property: Required, MaxLength(200)] string Empresa,
+    [property: Required, MaxLength(300)] string Puesto,
+    [property: Required, MaxLength(2000), RegularExpression("^https://.+")] string Enlace,
+    [property: Required, AllowedValues(Encaje.Alto, Encaje.Medio, Encaje.TiroLargo)] Encaje? Encaje,
+    [property: MaxLength(2000)] string? Pega = null);
+
+/// <summary>
+/// La salida de Rastreo (tabla 4.4 del plan), con los mismos límites que el esquema. No trae la ruta del informe: la app
+/// sabe cuál dejó escribir (<see cref="Agentes.ConstructorArgumentos.NombreInformeDe"/>) y no se fía de la que diga Claude.
+/// Las ofertas de la lista se validan una a una (DataAnnotations no entra en los elementos).
+/// </summary>
+public sealed record ResultadoRastreo(
+    [property: Required(AllowEmptyStrings = true), MaxLength(300)] string Resumen,
+    [property: Required, MaxLength(Agentes.PromptRastreo.MaximoOfertas)] IReadOnlyList<OfertaRastreada> Ofertas,
+    [property: Required, MaxLength(20)] IReadOnlyList<string> PortalesSinRevisar);

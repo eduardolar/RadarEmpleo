@@ -71,9 +71,7 @@ public sealed class ManejadorExtraerRegistro(ILectorCurriculum lector, RutasCurr
     };
 
     /// <summary>La de <see cref="DefinicionesTareas.ExtraerRegistro"/>, con el modelo de la configuración si lo hay.</summary>
-    public DefinicionTarea Definicion { get; } = string.IsNullOrWhiteSpace(opciones.ModeloExtraerRegistro)
-        ? DefinicionesTareas.ExtraerRegistro
-        : DefinicionesTareas.ExtraerRegistro with { Modelo = opciones.ModeloExtraerRegistro.Trim() };
+    public DefinicionTarea Definicion { get; } = DefinicionesTareas.ExtraerRegistro.ConModelo(opciones.ModeloExtraerRegistro);
 
     public Task<bool> ValidarAsync(int? candidaturaId, CancellationToken cancelacion)
     {
