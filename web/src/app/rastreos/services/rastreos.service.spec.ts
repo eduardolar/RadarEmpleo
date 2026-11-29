@@ -99,6 +99,31 @@ describe('RastreosService', () => {
       http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
     });
 
+    it('con un rastreo que abrir, pasa a ese aunque se estuviera viendo otro', () => {
+      service.seleccionar(4);
+      http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
+
+      service.escanear(6);
+      http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
+      http
+        .expectOne('/api/rastreos')
+        .flush([crearRastreo({ id: 6 }), crearRastreo({ id: 5 }), crearRastreo({ id: 4 })]);
+
+      expect(service.seleccionado()).toBe(6);
+      http.expectOne('/api/rastreos/6').flush(crearDetalleRastreo({ id: 6 }));
+    });
+
+    it('si el que hay que abrir no está en la lista, se queda en el que se estaba viendo', () => {
+      service.seleccionar(4);
+      http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
+
+      service.cargarLista(9);
+      http.expectOne('/api/rastreos').flush([crearRastreo({ id: 5 }), crearRastreo({ id: 4 })]);
+
+      expect(service.seleccionado()).toBe(4);
+      http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
+    });
+
     it('un error deja el mensaje', () => {
       service.cargarLista();
       http.expectOne('/api/rastreos').flush(null, { status: 500, statusText: 'Error' });

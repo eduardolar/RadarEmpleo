@@ -67,9 +67,10 @@ export class RastreosService {
 
   /**
    * Busca informes nuevos en Curriculum y después pide la lista. Si el escaneo falla (sin carpeta, por
-   * ejemplo), la lista se pide igual: lo leído otras veces sigue ahí.
+   * ejemplo), la lista se pide igual: lo leído otras veces sigue ahí. Con `abrir`, al llegar la lista
+   * se abre ese rastreo (el que acaba de dejar «Lanzar rastreo») en vez del que se estaba viendo.
    */
-  escanear(): void {
+  escanear(abrir: number | null = null): void {
     this.peticionEscaneo?.unsubscribe();
     this._escaneando.set(true);
     this._errorEscaneo.set(null);
@@ -81,17 +82,20 @@ export class RastreosService {
       .subscribe({
         next: (resultado) => {
           this._resultado.set(resultado);
-          this.cargarLista();
+          this.cargarLista(abrir);
         },
         error: (error: unknown) => {
           this._errorEscaneo.set(convertirErrorApi(error).mensaje);
-          this.cargarLista();
+          this.cargarLista(abrir);
         },
       });
   }
 
-  /** Pide la lista y abre el rastreo que se estaba viendo o, si ya no está, el más reciente */
-  cargarLista(): void {
+  /**
+   * Pide la lista y abre `abrir` si está en ella; si no, el rastreo que se estaba viendo o, si ya no
+   * está, el más reciente
+   */
+  cargarLista(abrir: number | null = null): void {
     this.peticionLista?.unsubscribe();
     this._cargando.set(true);
     this._error.set(null);
@@ -99,8 +103,9 @@ export class RastreosService {
     this.peticionLista = this.http.get<RastreoResumen[]>(URL_RASTREOS).subscribe({
       next: (lista) => {
         this._rastreos.set(lista);
+        const esta = (buscado: number | null) => lista.some((r) => r.id === buscado);
         const actual = this._seleccionado();
-        const id = lista.some((r) => r.id === actual) ? actual : (lista[0]?.id ?? null);
+        const id = esta(abrir) ? abrir : esta(actual) ? actual : (lista[0]?.id ?? null);
         if (id === null) {
           this._seleccionado.set(null);
           this._detalle.set(null);
