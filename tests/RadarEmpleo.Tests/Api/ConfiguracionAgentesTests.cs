@@ -76,6 +76,37 @@ public sealed class ConfiguracionAgentesTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => ConfiguracionAgentes.Opciones(agentes, new OpcionesRadar { RutaBaseDatos = Path.Combine(_raiz, "x.db") }));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("sonnet")]
+    [InlineData("claude-sonnet-4-5[1m]")]
+    public void ModeloDeRastreo_VacioOUnNombre_Arranca(string? modelo) =>
+        ConfiguracionAgentes.ExigirModeloValido(new OpcionesAgentes { ModeloRastreo = modelo });
+
+    [Theory]
+    [MemberData(nameof(ModelosQueNoArrancan))]
+    public void ModeloDeRastreo_QueNoEsUnNombre_NoArranca(string modelo)
+    {
+        var agentes = new OpcionesAgentes { ModeloRastreo = modelo, CarpetaDatos = _raiz };
+
+        Assert.Equal("Agentes:ModeloRastreo no es un nombre de modelo válido («sonnet», «haiku», «claude-haiku-4-5»…); déjalo vacío para usar el de por defecto.",
+            Assert.Throws<InvalidOperationException>(() => ConfiguracionAgentes.ExigirModeloValido(agentes)).Message);
+        Assert.Throws<InvalidOperationException>(() => ConfiguracionAgentes.Opciones(agentes, new OpcionesRadar { RutaBaseDatos = Path.Combine(_raiz, "x.db") }));
+    }
+
+    [Fact]
+    public void ModeloDeRastreo_LlegaAlEjecutorSinEspaciosYVacioEsNull()
+    {
+        var radar = new OpcionesRadar { RutaBaseDatos = Path.Combine(_raiz, "x.db") };
+        var opciones = ConfiguracionAgentes.Opciones(new OpcionesAgentes { ModeloRastreo = " sonnet ", CarpetaDatos = _raiz }, radar);
+
+        Assert.Equal("sonnet", opciones.ModeloRastreo);
+        // Cada tarea, el suyo: el de Rastreo no cambia el de ExtraerRegistro.
+        Assert.Null(opciones.ModeloExtraerRegistro);
+        Assert.Null(ConfiguracionAgentes.Opciones(new OpcionesAgentes { ModeloRastreo = " ", CarpetaDatos = _raiz }, radar).ModeloRastreo);
+    }
+
     [Fact]
     public void ModeloDeExtraerRegistro_LlegaAlEjecutorSinEspaciosYVacioEsNull()
     {

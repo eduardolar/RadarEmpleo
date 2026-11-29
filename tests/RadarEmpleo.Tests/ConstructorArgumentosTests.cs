@@ -95,15 +95,107 @@ public class ConstructorArgumentosTests
             ConstructorArgumentos.Construir(DefinicionesTareas.ExtraerRegistro, Esquema, Valores(), (decimal)presupuesto));
     }
 
+    // Los únicos sitios que abre el Rastreo (decisión de Eduardo del 29/11): los portales del cazador y Greenhouse, Lever,
+    // Ashby y Workable. Escritos aquí otra vez a propósito: cambiar la lista del código tiene que romper este test.
+    private const string ReglasWebFetch =
+        "WebFetch(domain:tecnoempleo.com),WebFetch(domain:www.tecnoempleo.com),WebFetch(domain:infojobs.net),WebFetch(domain:www.infojobs.net),"
+        + "WebFetch(domain:es.indeed.com),WebFetch(domain:es.jooble.org),WebFetch(domain:glassdoor.es),WebFetch(domain:www.glassdoor.es),"
+        + "WebFetch(domain:boards.greenhouse.io),WebFetch(domain:job-boards.greenhouse.io),WebFetch(domain:job-boards.eu.greenhouse.io),"
+        + "WebFetch(domain:jobs.lever.co),WebFetch(domain:jobs.eu.lever.co),WebFetch(domain:jobs.ashbyhq.com),"
+        + "WebFetch(domain:apply.workable.com),WebFetch(domain:jobs.workable.com)";
+
     [Fact]
     public void Rastreo_ListaExacta()
     {
         Assert.Equal(
             Con("3.00",
-                "--tools", "Read,Grep,Glob,Write,WebFetch,WebSearch,ToolSearch",
-                "--allowedTools", "Read(./**),WebFetch,WebSearch,ToolSearch,Edit(./rastreos/rastreo_2026-11-16_2.md)",
+                "--tools", "Write,WebFetch,WebSearch",
+                "--allowedTools", $"WebSearch,{ReglasWebFetch},Edit(./rastreos/rastreo_2026-11-16_2.md)",
                 "--disallowedTools", $"Bash,NotebookEdit,Agent,Skill,Edit(./ofertas-enviadas.md),Edit(./perfil-busqueda.md),{Lecturas}"),
             Construir(DefinicionesTareas.Rastreo, Valores(informe: "rastreo_2026-11-16_2.md")));
+        Assert.Equal(CarpetaTrabajo.Curriculum, DefinicionesTareas.Rastreo.Carpeta);
+        Assert.Equal(TimeSpan.FromMinutes(30), DefinicionesTareas.Rastreo.TiempoMaximo);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    public void Rastreo_SinModeloEnLaConfiguracion_VaConElDePorDefecto(string? configurado)
+    {
+        Assert.Same(DefinicionesTareas.Rastreo, DefinicionesTareas.Rastreo.ConModelo(configurado));
+        Assert.DoesNotContain("--model", Construir(DefinicionesTareas.Rastreo.ConModelo(configurado)));
+    }
+
+    [Fact]
+    public void Rastreo_ConModeloEnLaConfiguracion_SoloCambiaElModelo()
+    {
+        var definicion = DefinicionesTareas.Rastreo.ConModelo(" sonnet ");
+
+        Assert.Equal(DefinicionesTareas.Rastreo with { Modelo = "sonnet" }, definicion);
+        Assert.Equal([.. Construir(DefinicionesTareas.Rastreo), "--model", "sonnet"], Construir(definicion));
+    }
+
+    [Fact]
+    public void Rastreo_WebFetchSiempreConDominioYSoloLosDeLaLista()
+    {
+        var argumentos = Construir(DefinicionesTareas.Rastreo);
+        var permitidas = Valor(argumentos, "--allowedTools")!.Split(',');
+        var deWebFetch = permitidas.Where(p => p.Contains("WebFetch", StringComparison.OrdinalIgnoreCase)).ToList();
+
+        Assert.Equal(DominiosRastreo.Todos.Select(d => $"WebFetch(domain:{d})"), deWebFetch);
+        Assert.Equal(16, deWebFetch.Count);
+        // Nombres de servidor enteros: ni comodines, ni rutas, ni nada que rompa la lista de reglas.
+        Assert.All(DominiosRastreo.Todos, d => Assert.Matches(@"\A[a-z0-9-]+(\.[a-z0-9-]+)+\z", d));
+        Assert.Equal(DominiosRastreo.Todos.Count, DominiosRastreo.Todos.Distinct().Count());
+        Assert.DoesNotContain(DominiosRastreo.Todos, d => d.Contains("linkedin", StringComparison.OrdinalIgnoreCase));
+        // WebSearch sí va libre.
+        Assert.Contains("WebSearch", permitidas);
+    }
+
+    [Fact]
+    public void Rastreo_NoLeeArchivosNiBuscaHerramientas()
+    {
+        var argumentos = Construir(DefinicionesTareas.Rastreo);
+        string[] herramientas = [.. Valor(argumentos, "--tools")!.Split(',')];
+        var permitidas = Valor(argumentos, "--allowedTools")!.Split(',');
+
+        Assert.Equal(["Write", "WebFetch", "WebSearch"], herramientas);
+        // Cada regla permitida es WebSearch, un WebFetch con dominio o la escritura del informe: nada más.
+        Assert.All(permitidas, p => Assert.Matches(
+            @"\A(WebSearch|WebFetch\(domain:[a-z0-9.-]+\)|Edit\(\./rastreos/rastreo_2026-11-16\.md\))\z", p));
+        var denegadas = Valor(argumentos, "--disallowedTools")!.Split(',');
+        foreach (var prohibida in new[] { "Bash", "NotebookEdit", "Agent", "Skill" }) Assert.Contains(prohibida, denegadas);
+    }
+
+    [Theory]
+    [InlineData("rastreo_2026-11-16.md")]
+    [InlineData("rastreo_2026-11-16_2.md")]
+    [InlineData("rastreo_2026-11-16_12.md")]
+    public void NombreInformeDe_LosArgumentosDeRastreo_EsElQueDioLaApp(string nombre)
+    {
+        Assert.Equal(nombre, ConstructorArgumentos.NombreInformeDe(Construir(DefinicionesTareas.Rastreo, Valores(informe: nombre))));
+    }
+
+    [Fact]
+    public void NombreInformeDe_UnaTareaQueNoEscribe_EsNull()
+    {
+        Assert.Null(ConstructorArgumentos.NombreInformeDe(Construir(DefinicionesTareas.AnalizarEncaje)));
+        Assert.Null(ConstructorArgumentos.NombreInformeDe([]));
+        Assert.Null(ConstructorArgumentos.NombreInformeDe(["--allowedTools"]));
+    }
+
+    [Theory]
+    [InlineData("WebSearch")]
+    [InlineData("Edit(./rastreos/informe.md)")]
+    [InlineData("Edit(./rastreos/../ofertas-enviadas.md)")]
+    [InlineData("Edit(./rastreos/rastreo_2026-11-16.md")]
+    [InlineData("Edit(./rastreo_2026-11-16.md)")]
+    [InlineData("Edit(./rastreos/rastreo_2026-11-16.md),Edit(./rastreos/rastreo_2026-11-17.md)")]
+    [InlineData("Edit(./rastreos/rastreo_2026-11-16.md),Write(./otro.md)")]
+    [InlineData("Edit(./rastreos/rastreo_2026-11-16.md),Edit")]
+    public void NombreInformeDe_SinUnaSolaReglaDeEscrituraConUnNombreDeLaApp_EsNull(string permitidas)
+    {
+        Assert.Null(ConstructorArgumentos.NombreInformeDe(["-p", "--allowedTools", permitidas]));
     }
 
     [Fact]
@@ -125,16 +217,20 @@ public class ConstructorArgumentosTests
 
     public static TheoryData<TareaAgente> Tareas => new(TodasLasTareas);
 
-    /// <summary>Las tareas que tienen <c>Read</c>: las que necesitan las denegaciones de lectura.</summary>
-    public static TheoryData<TareaAgente> TareasQueLeen => new(TodasLasTareas.Where(Lee));
-
-    private static bool Lee(TareaAgente tarea) =>
-        (Valor(Construir(DefinicionesTareas.De(tarea)!), "--tools") ?? "").Contains("Read", StringComparison.Ordinal);
-
-    [Fact]
-    public void AlMenosUnaTareaLee_ParaQueSeCompruebenLasDenegaciones()
+    [Theory]
+    [MemberData(nameof(Tareas))]
+    public void NingunaTareaLeeArchivos(TareaAgente tarea)
     {
-        Assert.Contains(TodasLasTareas, Lee);
+        // Desde la F7c tampoco el Rastreo: el perfil y las ya vistas le llegan en el prompt.
+        var argumentos = Construir(DefinicionesTareas.De(tarea)!);
+        var herramientas = (Valor(argumentos, "--tools") ?? "").Split(',');
+        var permitidas = (Valor(argumentos, "--allowedTools") ?? "").Split(',');
+
+        foreach (var lectura in new[] { "Read", "Grep", "Glob" })
+        {
+            Assert.DoesNotContain(lectura, herramientas);
+            Assert.DoesNotContain(permitidas, p => p.StartsWith(lectura, StringComparison.Ordinal));
+        }
     }
 
     [Theory]
@@ -167,11 +263,11 @@ public class ConstructorArgumentosTests
         Assert.DoesNotContain("Read", permitidas);
     }
 
-    [Theory]
-    [MemberData(nameof(TareasQueLeen))]
-    public void LasQueLeenDeniegaLaConfiguracionDeClaudeLaCarpetaDeDatosYAppsettings(TareaAgente tarea)
+    [Fact]
+    public void Rastreo_AunqueNoLea_DeniegaLaConfiguracionDeClaudeLaCarpetaDeDatosYAppsettings()
     {
-        var argumentos = Construir(DefinicionesTareas.De(tarea)!);
+        // La única tarea que trabaja en Curriculum: por si una versión de Claude le diera una herramienta de lectura.
+        var argumentos = Construir(DefinicionesTareas.Rastreo);
         var denegadas = Valor(argumentos, "--disallowedTools")!.Split(',');
 
         Assert.Contains("Read(~/.claude/**)", denegadas);

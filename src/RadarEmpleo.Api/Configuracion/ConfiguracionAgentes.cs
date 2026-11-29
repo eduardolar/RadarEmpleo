@@ -19,22 +19,30 @@ public static class ConfiguracionAgentes
             agentes.TopeGastoDiarioUsd, agentes.VersionProbada)
         {
             RutaExclusion = radar.RutaBaseDatosEfectiva(),
-            ModeloExtraerRegistro = string.IsNullOrWhiteSpace(agentes.ModeloExtraerRegistro) ? null : agentes.ModeloExtraerRegistro.Trim()
+            ModeloExtraerRegistro = SinEspaciosONull(agentes.ModeloExtraerRegistro),
+            ModeloRastreo = SinEspaciosONull(agentes.ModeloRastreo)
         };
     }
 
+    private static string? SinEspaciosONull(string? valor) => string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
+
     /// <summary>
-    /// <c>Agentes:ModeloExtraerRegistro</c> vacío (el de la definición) o un nombre de modelo
-    /// (<see cref="ConstructorArgumentos.EsModeloValido"/>, la misma regla con la que se montan los argumentos).
+    /// <c>Agentes:ModeloExtraerRegistro</c> y <c>Agentes:ModeloRastreo</c>, cada uno vacío (el de la definición) o un nombre
+    /// de modelo (<see cref="ConstructorArgumentos.EsModeloValido"/>, la misma regla con la que se montan los argumentos).
     /// </summary>
-    /// <exception cref="InvalidOperationException">No es un nombre de modelo válido.</exception>
+    /// <exception cref="InvalidOperationException">Alguno no es un nombre de modelo válido.</exception>
     public static void ExigirModeloValido(OpcionesAgentes agentes)
     {
-        if (string.IsNullOrWhiteSpace(agentes.ModeloExtraerRegistro)) return;
-        var modelo = agentes.ModeloExtraerRegistro.Trim();
-        if (!ConstructorArgumentos.EsModeloValido(modelo))
+        ExigirModeloValido(agentes.ModeloExtraerRegistro, nameof(OpcionesAgentes.ModeloExtraerRegistro));
+        ExigirModeloValido(agentes.ModeloRastreo, nameof(OpcionesAgentes.ModeloRastreo));
+    }
+
+    private static void ExigirModeloValido(string? modelo, string clave)
+    {
+        if (string.IsNullOrWhiteSpace(modelo)) return;
+        if (!ConstructorArgumentos.EsModeloValido(modelo.Trim()))
             throw new InvalidOperationException(
-                "Agentes:ModeloExtraerRegistro no es un nombre de modelo válido («sonnet», «haiku», «claude-haiku-4-5»…); déjalo vacío para usar el de por defecto.");
+                $"Agentes:{clave} no es un nombre de modelo válido («sonnet», «haiku», «claude-haiku-4-5»…); déjalo vacío para usar el de por defecto.");
     }
 
     /// <summary>
