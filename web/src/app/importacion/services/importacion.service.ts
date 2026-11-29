@@ -56,7 +56,9 @@ export class ImportacionService {
 
   /**
    * Las aplicables que se han desmarcado a mano: al volver a leer (también tras un 409) siguen sin marcar
-   * mientras su clave siga en la vista. Las marcadas a mano no se recuerdan: una con aviso se vuelve a mirar
+   * mientras su clave siga en la vista. Vale igual para la tabla y para la vista combinada: la clave de una
+   * fila es la misma en las dos, y al pasar de una a otra lo desmarcado se conserva. Las marcadas a mano no
+   * se recuerdan: una con aviso se vuelve a mirar
    */
   private desmarcadas: ReadonlySet<string> = new Set();
 
