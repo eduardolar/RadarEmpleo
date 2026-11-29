@@ -31,10 +31,11 @@ public sealed class ResultadoBloqueo : IDisposable
     public string? OcupadoPor { get; }
 
     /// <summary>
-    /// Suelta el bloqueo: cierra el archivo y lo borra, con unos reintentos (un antivirus o la tarea de los lunes
-    /// leyéndolo justo entonces). Si aun así se queda, lleva el pid de la API y la ejecución, y el siguiente lo da por
-    /// caducado (<see cref="BloqueoEjecucion.EstaCaducado"/>). No se usa <c>DeleteOnClose</c> porque obligaría a quien lo
-    /// lee a compartir el borrado, y la tarea de los lunes lo lee con <c>Get-Content</c>.
+    /// Suelta el bloqueo: cierra el archivo y lo borra, con unos reintentos (un antivirus u otro programa leyéndolo justo
+    /// entonces sin compartir el borrado). Si aun así se queda, lleva el pid de la API y la ejecución, y el siguiente lo
+    /// da por caducado (<see cref="BloqueoEjecucion.EstaCaducado"/>). No se usa <c>DeleteOnClose</c> porque obligaría a
+    /// todo el que lo lea a compartir el borrado: <c>_rastreo_semanal.ps1</c> sí lo comparte
+    /// (<c>FileShare.ReadWrite | FileShare.Delete</c>), pero una sesión de <c>/empleo</c> o un editor que lo abran, no.
     /// </summary>
     public void Dispose()
     {
