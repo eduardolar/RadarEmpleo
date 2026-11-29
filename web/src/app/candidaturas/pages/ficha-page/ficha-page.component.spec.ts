@@ -427,6 +427,82 @@ describe('FichaPageComponent', () => {
     columnas.forEach((columna) => expect(columna.classList.contains('min-w-0')).toBe(true));
   });
 
+  describe('análisis y notas en Markdown', () => {
+    /** El bloque del análisis: lo que va debajo de su título */
+    function analisisPintado(): HTMLElement {
+      const titulo = [...elemento().querySelectorAll('h3')].find(
+        (h) => h.textContent?.trim() === 'Análisis',
+      )!;
+      return titulo.parentElement!.querySelector<HTMLElement>('app-texto-markdown')!;
+    }
+
+    it('el análisis aplica las negritas y las listas, sin asteriscos a la vista', async () => {
+      await crear({
+        analisis: '**Oferta inventada para pruebas.**\n\n- Cumple: C#\n- Riesgo: **inglés**',
+      });
+
+      const analisis = analisisPintado();
+      expect(analisis.querySelector('p strong')?.textContent).toBe(
+        'Oferta inventada para pruebas.',
+      );
+      expect([...analisis.querySelectorAll('ul li')].map((li) => li.textContent)).toEqual([
+        'Cumple: C#',
+        'Riesgo: inglés',
+      ]);
+      expect(analisis.textContent).not.toContain('*');
+    });
+
+    it('un <img> o un <script> del análisis no llegan a la página', async () => {
+      await crear({
+        analisis:
+          'Antes <script>alert(1)</script><img src="https://espia.example/p.png" onerror="alert(2)"> ![x](https://espia.example/q.png) después',
+      });
+
+      const analisis = analisisPintado();
+      expect(analisis.querySelector('script')).toBeNull();
+      expect(analisis.querySelector('img')).toBeNull();
+      expect(analisis.innerHTML).not.toContain('onerror');
+      expect(analisis.textContent).toContain('Antes');
+      expect(analisis.textContent).toContain('después');
+    });
+
+    it('un análisis sin Markdown se lee igual que antes: mismo texto y mismos saltos de línea', async () => {
+      await crear({ analisis: 'Encaja por la zona.\nPiden inglés alto.\n\nSalario sin indicar.' });
+
+      const analisis = analisisPintado();
+      const parrafos = [...analisis.querySelectorAll('p')];
+      expect(parrafos.map((p) => p.textContent)).toEqual([
+        'Encaja por la zona.Piden inglés alto.',
+        'Salario sin indicar.',
+      ]);
+      expect(parrafos[0].querySelectorAll('br')).toHaveLength(1);
+      expect(analisis.querySelector('strong, em, ul, ol, h1, h2, h3, code, a')).toBeNull();
+    });
+
+    it('una nota también: el análisis anterior que guarda Claude se pinta con su formato', async () => {
+      await crear({
+        notas: [
+          {
+            ...NOTA,
+            texto:
+              'Análisis anterior, sustituido por Claude el 23/11:\n\nEncaje: Medio\nPega: (sin pega)\n\n- **Cumple** C#',
+          },
+        ],
+      });
+
+      const nota = elemento().querySelector<HTMLElement>('ol app-texto-markdown')!;
+      expect(nota.querySelector('li strong')?.textContent).toBe('Cumple');
+      expect(nota.querySelectorAll('br')).toHaveLength(1);
+      expect(nota.textContent).toContain('Pega: (sin pega)');
+    });
+
+    it('la pega sigue siendo texto tal cual', async () => {
+      await crear({ pega: 'Piden **inglés** alto' });
+
+      expect(elemento().textContent).toContain('Piden **inglés** alto');
+    });
+  });
+
   describe('notas', () => {
     function botonBorrarNota(): HTMLButtonElement {
       return elemento().querySelector<HTMLButtonElement>('ol button')!;
