@@ -18,7 +18,7 @@ describe('agruparOfertas', () => {
     expect(grupos.ignoradas.map((o) => o.id)).toEqual([2, 5]);
   });
 
-  it('las apartadas por su enlace van aparte de las que no interesan', () => {
+  it('las apartadas por la app van aparte de las que no interesan', () => {
     const motivo = 'Su enlace no es de un portal de la lista.';
     const grupos = agruparOfertas([
       crearOferta({ id: 1, linea: 1, estado: 'Ignorada', motivoApartada: motivo }),

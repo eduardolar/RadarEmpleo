@@ -5,14 +5,14 @@ export interface OfertasAgrupadas {
   /** Las que quedan por decidir y, en su sitio, las que se acaban de pasar al tablero */
   pendientes: OfertaRastreo[];
   enElTablero: OfertaRastreo[];
-  /** Las que la app ha dejado de lado por su enlace: aparte, para que se vean y se sepa por qué */
+  /** Las que la app ha dejado de lado: aparte, para que se vean y se sepa por qué */
   apartadas: OfertaRastreo[];
   /** Las que ha dejado de lado Eduardo */
   ignoradas: OfertaRastreo[];
 }
 
 /**
- * Pendientes primero, luego las que ya están en el tablero, las apartadas por su enlace y al final
+ * Pendientes primero, luego las que ya están en el tablero, las apartadas por la app y al final
  * las que no interesan.
  * `enSuSitio`: ofertas pasadas al tablero en esta visita. Se quedan donde estaban, con «En el
  * tablero · Abrir ficha», para que la lista no salte bajo el dedo y la tarjeta siguiente no reciba

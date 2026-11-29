@@ -188,7 +188,7 @@ describe('RastreosPageComponent', () => {
     expect(elemento.querySelector('mat-select')).toBeNull();
   });
 
-  it('las apartadas por su enlace van en su grupo, abierto y con su motivo, aparte de «No me interesan»', async () => {
+  it('las apartadas por la app van en su grupo, abierto y con su motivo, aparte de «No me interesan»', async () => {
     const motivo = 'Su enlace no es de un portal de la lista: compruébalo antes de abrirlo.';
     const elemento = await abrir(
       crearResultadoEscaneo(),
@@ -212,7 +212,7 @@ describe('RastreosPageComponent', () => {
       ...elemento.querySelectorAll('section[aria-labelledby="titulo-ofertas"] details'),
     ];
     expect(apartadas.querySelector('summary')?.textContent).toContain(
-      'Apartadas por su enlace (1)',
+      'Apartadas para que las revises (1)',
     );
     expect(apartadas.hasAttribute('open')).toBe(true);
     expect(apartadas.textContent).toContain('Backend raro');

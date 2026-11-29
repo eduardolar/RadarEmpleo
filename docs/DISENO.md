@@ -829,7 +829,7 @@ Sabido y aceptado: un texto escrito sin pensar en Markdown puede cambiar de aspe
 - **«· desde la app».** En el selector, los rastreos lanzados así lo dicen detrás de la fecha:
   «Rastreo del 29/11 (domingo) · desde la app · 4 nuevas». Los del registro y los de la tarea de
   los lunes no dicen nada.
-- **«Apartadas por su enlace (N)».** Las ofertas que la app deja de lado (su enlace no es de un
+- **«Apartadas para que las revises (N)».** Las ofertas que la app deja de lado (su enlace no es de un
   portal conocido, no estaban en la respuesta de Claude o el rastreo no terminó bien) van en un
   grupo propio, **abierto**, antes de «No me interesan» (que son
   las que has descartado tú y sigue plegado). Cada tarjeta dice su motivo, como texto, y se puede
