@@ -689,7 +689,8 @@ no.». Sin relleno lima.
     tres chips con `aria-pressed`, como los del Tablero en el móvil: «Todas», «Sin resolver» y «En
     marcha». El filtro vale para todos los días; «Sin resolver» deja fuera los resueltos y enseña
     también lo que está en marcha de una tarea con un error sin resolver (el reintento no desaparece
-    con el filtro puesto). «Hoy» es el día del reloj de Madrid y cambia a medianoche con la página
+    con el filtro puesto) y, si ese reintento se canceló y es lo último de la tarea, también la
+    cancelada, que es la que lleva «Reintentar». «Hoy» es el día del reloj de Madrid y cambia a medianoche con la página
     abierta. Si el filtro no deja nada, lo dice en un `role="status"` («No queda nada sin resolver.», «Ahora mismo no hay
     ninguna tarea en marcha.»).
   - **Errores ya resueltos**: si la misma tarea con la misma candidatura salió bien después, justo

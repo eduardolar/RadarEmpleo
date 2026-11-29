@@ -1,6 +1,6 @@
 import { diaMadrid, formatearFecha, horaMadrid, sumarDias } from '../../shared/utils/fechas-madrid';
 import { EjecucionAgente } from '../interfaces/ejecucion.interface';
-import { claveDeTarea } from './ultimas-ejecuciones';
+import { claveDeTarea, ultimasDeCadaTarea } from './ultimas-ejecuciones';
 
 export type FiltroTareas = 'todas' | 'sin-resolver' | 'en-marcha';
 
@@ -62,7 +62,8 @@ function enMarcha(e: Pick<EjecucionAgente, 'estado'>): boolean {
 /**
  * Lo que deja el filtro, en el mismo orden. «Sin resolver» son los errores que no salieron bien después
  * (`resueltos`, de `erroresResueltos`) y lo que está en marcha de esas mismas tareas: si no, al reintentar
- * con el filtro puesto la tarea nueva (en cola) no se vería
+ * con el filtro puesto la tarea nueva (en cola) no se vería. Si ese reintento se canceló y es lo último de
+ * la tarea, también pasa: lleva el «Reintentar» y es «la más reciente» a la que manda el error
  */
 export function filtrarTareas<T extends ClaveDeTarea & Pick<EjecucionAgente, 'id' | 'estado'>>(
   lista: readonly T[],
@@ -73,8 +74,11 @@ export function filtrarTareas<T extends ClaveDeTarea & Pick<EjecucionAgente, 'id
     case 'sin-resolver': {
       const sinResolver = (e: T) => e.estado === 'Error' && !resueltos.has(e.id);
       const pendientes = new Set(lista.filter(sinResolver).map(claveDeTarea));
+      const ultimas = ultimasDeCadaTarea(lista);
+      const siguePendiente = (e: T) =>
+        enMarcha(e) || (e.estado === 'Cancelada' && ultimas.has(e.id));
       return lista.filter(
-        (e) => sinResolver(e) || (enMarcha(e) && pendientes.has(claveDeTarea(e))),
+        (e) => sinResolver(e) || (siguePendiente(e) && pendientes.has(claveDeTarea(e))),
       );
     }
     case 'en-marcha':

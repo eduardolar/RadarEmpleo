@@ -654,6 +654,25 @@ describe('AgentesPageComponent', () => {
       http.expectOne(`${URL_EJECUCIONES}/3`).flush(crearEjecucion({ id: 3, estado: 'Ok' }));
     });
 
+    it('con «Sin resolver» puesto, «mira la más reciente» no se queda sin ella: la cancelada también sale, con su «Reintentar»', () => {
+      abrir();
+      responder([
+        crearEjecucion({ id: 2, estado: 'Cancelada' }),
+        crearEjecucion({ id: 1, estado: 'Error' }),
+      ]);
+
+      chip('Sin resolver').click();
+      fixture.detectChanges();
+
+      expect(
+        filas().map((f) => f.querySelector('[data-estado]')!.getAttribute('data-estado')),
+      ).toEqual(['Cancelada', 'Error']);
+      expect(botones(filas()[0], 'Reintentar')).toHaveLength(1);
+      expect(filas()[1].querySelector('.agentes__relanzada')!.textContent!.trim()).toBe(
+        'Ya se volvió a lanzar: mira la más reciente.',
+      );
+    });
+
     it('a medianoche de Madrid, con la página abierta, lo de «Hoy» pasa a «Ayer» y el recuento se pone a cero', () => {
       abrir();
       // El uso sigue diciendo el 23: manda el reloj, no lo que vino con el uso

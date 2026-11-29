@@ -75,6 +75,21 @@ describe('tareas por día', () => {
       // La 8 es el reintento de la 5; la 7 está en marcha pero su tarea no tiene ningún error
       expect(ids('sin-resolver')).toEqual([8, 5, 4]);
     });
+
+    it('«Sin resolver» deja también el reintento cancelado si es lo último de la tarea: es el que se puede reintentar', () => {
+      const cancelada = [
+        crearEjecucion({ id: 4, estado: 'Cancelada' }),
+        crearEjecucion({ id: 3, estado: 'Error' }),
+        // Cancelada antes del error: no es la más reciente y no pasa
+        crearEjecucion({ id: 2, estado: 'Cancelada' }),
+        // La última de su tarea, pero sin ningún error pendiente
+        crearEjecucion({ id: 1, estado: 'Cancelada', candidaturaId: 20 }),
+      ];
+
+      expect(
+        filtrarTareas(cancelada, 'sin-resolver', erroresResueltos(cancelada)).map((e) => e.id),
+      ).toEqual([4, 3]);
+    });
   });
 
   it('una fecha que no vale no tira nada: va a «Sin fecha», sin hora y fuera del recuento', () => {
