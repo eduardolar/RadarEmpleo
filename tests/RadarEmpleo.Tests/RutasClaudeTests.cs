@@ -30,9 +30,21 @@ public class RutasClaudeTests
     [Fact]
     public void Efectiva_ExpandeLasVariablesDeEntorno()
     {
-        var ruta = RutasClaude.Efectiva(Path.Combine("%TEMP%", "claude.exe"));
+        // Una variable propia del test: %TEMP% no existe en Linux (el CI).
+        const string variable = "RADAR_TEST_RUTA";
+        var antes = Environment.GetEnvironmentVariable(variable);
+        try
+        {
+            Environment.SetEnvironmentVariable(variable, Path.GetTempPath());
 
-        Assert.Equal(Path.GetFullPath(Path.Combine(Environment.GetEnvironmentVariable("TEMP")!, "claude.exe")), ruta);
+            var ruta = RutasClaude.Efectiva(Path.Combine($"%{variable}%", "claude.exe"));
+
+            Assert.Equal(Path.GetFullPath(Path.Combine(Path.GetTempPath(), "claude.exe")), ruta);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, antes);
+        }
     }
 
     [Theory]
