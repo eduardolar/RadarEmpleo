@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using RadarEmpleo.Services.Rastreos;
 
 namespace RadarEmpleo.Services.Agentes;
 
@@ -112,13 +113,9 @@ public static partial class ConstructorArgumentos
         if (lista.Contains(DefinicionesTareas.MarcaCarpetaDatos, StringComparison.Ordinal))
             lista = lista.Replace(DefinicionesTareas.MarcaCarpetaDatos, RutaRegla(valores.CarpetaDatos), StringComparison.Ordinal);
         if (!lista.Contains(DefinicionesTareas.MarcaNombreInforme, StringComparison.Ordinal)) return lista;
-        if (valores.NombreInforme is not { } nombre || !NombreInforme().IsMatch(nombre))
+        if (valores.NombreInforme is not { } nombre || !NombreInformeRastreo.EsValido(nombre))
             throw new ArgumentException("Falta el nombre del informe de rastreo o no es válido.", nameof(valores));
         return lista.Replace(DefinicionesTareas.MarcaNombreInforme, nombre, StringComparison.Ordinal);
     }
-
-    // Solo el nombre que calcula la app: ni rutas, ni comodines, ni paréntesis que cierren la regla, ni salto final.
-    [GeneratedRegex(@"\Arastreo_\d{4}-\d{2}-\d{2}(?:_\d{1,3})?\.md\z", RegexOptions.CultureInvariant)]
-    private static partial Regex NombreInforme();
 
 }

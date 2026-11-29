@@ -99,9 +99,6 @@ public static partial class AnalizadorRastreo
     [GeneratedRegex(@"(?<![\d/])(\d{1,2})/(\d{1,2})(?:/(\d{4}|\d{2}))?(?![\d/])")]
     private static partial Regex FechaCorta();
 
-    [GeneratedRegex(@"^rastreo_(\d{4}-\d{2}-\d{2})\.md$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex NombreInforme();
-
     [GeneratedRegex(@"^\s*(?:[-*+]|\d{1,3}[.)])\s+(.+)$")]
     private static partial Regex Vineta();
 
@@ -208,9 +205,7 @@ public static partial class AnalizadorRastreo
     public static AnalisisRastreos AnalizarInforme(string rutaRelativa, string texto)
     {
         var nombre = rutaRelativa[(rutaRelativa.LastIndexOf('/') + 1)..];
-        var porNombre = NombreInforme().Match(nombre);
-        if (!porNombre.Success || !DateOnly.TryParseExact(porNombre.Groups[1].Value, "yyyy-MM-dd",
-                CultureInfo.InvariantCulture, DateTimeStyles.None, out var fecha))
+        if (NombreInformeRastreo.Fecha(nombre) is not { } fecha)
             return new AnalisisRastreos([], [$"No entiendo la fecha del informe «{nombre}»: no lo he leído."]);
 
         var lineas = SaltoDeLinea().Split(texto.TrimStart('﻿'));

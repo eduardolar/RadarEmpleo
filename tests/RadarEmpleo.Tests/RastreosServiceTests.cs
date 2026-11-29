@@ -510,4 +510,148 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
         Assert.Equal("registro:2027-11-03:rastreo 03/11 (martes, ejemplo inventado)", rastreos[1].Clave);
         Assert.Equal(new DateOnly(2027, 11, 3), rastreos[1].Fecha);
     }
+
+    // ---------------------------------------------------------------- marcar el rastreo lanzado desde la app
+
+    private const string ClaveApp = "rastreos/rastreo_2026-11-08.md";
+    private const string ClaveAppSegundo = "rastreos/rastreo_2026-11-08_2.md";
+
+    private void EscribirInforme(string clave, string texto) =>
+        File.WriteAllText(Path.Combine(_carpeta, clave.Replace('/', Path.DirectorySeparatorChar)), texto);
+
+    private async Task<int> EjecucionRastreoAsync()
+    {
+        await using var db = CreateContext();
+        var ejecucion = EjecucionAgente.Nueva(TareaAgente.Rastreo, "{}", 3.00m, 1800, null, Reloj.AhoraUtc);
+        db.EjecucionesAgente.Add(ejecucion);
+        await db.SaveChangesAsync();
+        return ejecucion.Id;
+    }
+
+    private async Task<Rastreo> RastreoAsync(string clave)
+    {
+        await using var db = CreateContext();
+        return await db.Rastreos.AsNoTracking().SingleAsync(r => r.Clave == clave);
+    }
+
+    [Fact]
+    public async Task MarcarDeLaApp_PoneOrigenAppYLaEjecucionYDevuelveSusOfertas()
+    {
+        EscribirInforme(ClaveApp, "# Rastreo desde la app\n\n- **Alto · Empresa A — Backend** https://ejemplo.com/ofertas/4001\n" +
+            "- **Medio · Empresa B — .NET** https://ejemplo.com/ofertas/4002\n");
+        await _rastreos.EscanearAsync();
+        var ejecucionId = await EjecucionRastreoAsync();
+        var antes = await RastreoAsync(ClaveApp);
+        Assert.Equal(OrigenRastreo.TareaLunes, antes.Origen);
+
+        var marcado = await _rastreos.MarcarDeLaAppAsync(ClaveApp, ejecucionId);
+
+        Assert.Equal(new RastreoDeLaAppDto(antes.Id, 2), marcado);
+        var despues = await RastreoAsync(ClaveApp);
+        Assert.Equal(OrigenRastreo.App, despues.Origen);
+        Assert.Equal(ejecucionId, despues.EjecucionAgenteId);
+        Assert.Equal(antes.Hash, despues.Hash);
+        Assert.Equal(antes.FechaEscaneo, despues.FechaEscaneo);
+        // La bandeja lo enseña con origen App; el de los lunes sigue igual.
+        var lista = await _rastreos.ListarAsync();
+        Assert.Equal(OrigenRastreo.App, lista.Single(r => r.Id == antes.Id).Origen);
+        var lunes = await RastreoAsync("rastreos/rastreo_2026-11-09.md");
+        Assert.Equal(OrigenRastreo.TareaLunes, lunes.Origen);
+        Assert.Null(lunes.EjecucionAgenteId);
+    }
+
+    [Fact]
+    public async Task MarcarDeLaApp_VolverAEscanear_SigueSiendoDeLaAppAunqueElInformeCambie()
+    {
+        EscribirInforme(ClaveApp, "- **Alto · Empresa A — Backend** https://ejemplo.com/ofertas/4001\n");
+        await _rastreos.EscanearAsync();
+        var ejecucionId = await EjecucionRastreoAsync();
+        await _rastreos.MarcarDeLaAppAsync(ClaveApp, ejecucionId);
+
+        // Sin cambios: no se toca.
+        var igual = await _rastreos.EscanearAsync();
+        Assert.Equal((0, 0, 0, 0, 3), Cuentas(igual));
+        Assert.Equal(OrigenRastreo.App, (await RastreoAsync(ClaveApp)).Origen);
+
+        // Con una oferta más: se actualiza, pero el origen y la ejecución se quedan.
+        File.AppendAllText(Path.Combine(_carpeta, "rastreos", "rastreo_2026-11-08.md"),
+            "- **Medio · Empresa B — .NET** https://ejemplo.com/ofertas/4002\n");
+        var crecido = await _rastreos.EscanearAsync();
+
+        Assert.Equal((0, 1, 1, 0, 3), Cuentas(crecido));
+        var rastreo = await RastreoAsync(ClaveApp);
+        Assert.Equal(OrigenRastreo.App, rastreo.Origen);
+        Assert.Equal(ejecucionId, rastreo.EjecucionAgenteId);
+        Assert.Contains("Empresa B", rastreo.TextoInforme);
+    }
+
+    [Fact]
+    public async Task MarcarDeLaApp_QueNoExiste_NullYNoCambiaNada()
+    {
+        await _rastreos.EscanearAsync();
+        var ejecucionId = await EjecucionRastreoAsync();
+
+        Assert.Null(await _rastreos.MarcarDeLaAppAsync(ClaveApp, ejecucionId));
+
+        await using var db = CreateContext();
+        Assert.Equal(2, await db.Rastreos.CountAsync());
+        Assert.False(await db.Rastreos.AnyAsync(r => r.Origen == OrigenRastreo.App || r.EjecucionAgenteId != null));
+    }
+
+    [Fact]
+    public async Task MarcarDeLaApp_ClaveConBarraInvertida_MarcaElMismoRastreo()
+    {
+        EscribirInforme(ClaveApp, "- **Alto · Empresa A — Backend** https://ejemplo.com/ofertas/4001\n");
+        await _rastreos.EscanearAsync();
+        var ejecucionId = await EjecucionRastreoAsync();
+        var rastreo = await RastreoAsync(ClaveApp);
+
+        var marcado = await _rastreos.MarcarDeLaAppAsync(@"rastreos\rastreo_2026-11-08.md", ejecucionId);
+
+        Assert.Equal(new RastreoDeLaAppDto(rastreo.Id, 1), marcado);
+        Assert.Equal(OrigenRastreo.App, (await RastreoAsync(ClaveApp)).Origen);
+    }
+
+    [Fact]
+    public async Task MarcarDeLaApp_EjecucionQueNoExiste_ReglaNegocioYNoCambiaNada()
+    {
+        EscribirInforme(ClaveApp, "- **Alto · Empresa A — Backend** https://ejemplo.com/ofertas/4001\n");
+        await _rastreos.EscanearAsync();
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _rastreos.MarcarDeLaAppAsync(ClaveApp, 999));
+
+        Assert.Equal("La ejecución de este rastreo ya no existe: no lo he marcado como lanzado desde la app.", error.Message);
+        var rastreo = await RastreoAsync(ClaveApp);
+        Assert.Equal(OrigenRastreo.TareaLunes, rastreo.Origen);
+        Assert.Null(rastreo.EjecucionAgenteId);
+    }
+
+    [Fact]
+    public async Task MarcarDeLaApp_DosInformesDelMismoDia_DosRastreosYSoloSeMarcaElPedido()
+    {
+        EscribirInforme(ClaveApp, "- **Alto · Empresa A — Backend** https://ejemplo.com/ofertas/4001\n");
+        // El segundo repite la 4001 (se queda en el primero) y trae otras dos.
+        EscribirInforme(ClaveAppSegundo, "- **Alto · Empresa A — Backend** https://ejemplo.com/ofertas/4001\n" +
+            "- **Medio · Empresa C — Java** https://ejemplo.com/ofertas/4003\n" +
+            "- **Bajo · Empresa D — PHP** https://ejemplo.com/ofertas/4004\n");
+
+        var resultado = await _rastreos.EscanearAsync();
+
+        Assert.Empty(resultado.Avisos);
+        Assert.Equal((4, 0, 11, 0, 3), Cuentas(resultado));
+        var primero = await RastreoAsync(ClaveApp);
+        var segundo = await RastreoAsync(ClaveAppSegundo);
+        Assert.Equal(new DateOnly(2026, 11, 8), primero.Fecha);
+        Assert.Equal(new DateOnly(2026, 11, 8), segundo.Fecha);
+        Assert.Equal(ClaveAppSegundo, segundo.RutaInforme);
+
+        var ejecucionId = await EjecucionRastreoAsync();
+        var marcado = await _rastreos.MarcarDeLaAppAsync(ClaveAppSegundo, ejecucionId);
+
+        Assert.Equal(new RastreoDeLaAppDto(segundo.Id, 2), marcado);
+        Assert.Equal(OrigenRastreo.App, (await RastreoAsync(ClaveAppSegundo)).Origen);
+        var sinMarcar = await RastreoAsync(ClaveApp);
+        Assert.Equal(OrigenRastreo.TareaLunes, sinMarcar.Origen);
+        Assert.Null(sinMarcar.EjecucionAgenteId);
+    }
 }
