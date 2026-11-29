@@ -118,17 +118,22 @@ public sealed class RastreosService
 
     /// <summary>
     /// Deja el rastreo de <paramref name="clave"/> («rastreos/rastreo_2026-11-09_2.md») como lanzado desde la app por
-    /// la ejecución <paramref name="ejecucionId"/>. Se llama después de <see cref="EscanearAsync"/>; los escaneos
-    /// siguientes no le cambian el origen. Devuelve null si ese rastreo no está guardado.
+    /// la ejecución <paramref name="ejecucionId"/>. La clave puede venir con «\» («rastreos\rastreo_…»); las mayúsculas
+    /// tienen que ser las del archivo. Se llama después de <see cref="EscanearAsync"/>; los escaneos siguientes no le
+    /// cambian el origen. Devuelve null si ese rastreo no está guardado.
     /// </summary>
+    /// <exception cref="ReglaNegocioException">La ejecución no existe (se ha borrado): no se cambia nada.</exception>
     public async Task<RastreoDeLaAppDto?> MarcarDeLaAppAsync(string clave, int ejecucionId)
     {
+        clave = clave.Replace('\\', '/');
         await Cerrojo.WaitAsync();
         try
         {
             await using var db = await _factory.CreateDbContextAsync();
             var rastreo = await db.Rastreos.FirstOrDefaultAsync(r => r.Clave == clave);
             if (rastreo is null) return null;
+            if (!await db.EjecucionesAgente.AnyAsync(e => e.Id == ejecucionId))
+                throw new ReglaNegocioException("La ejecución de este rastreo ya no existe: no lo he marcado como lanzado desde la app.");
 
             rastreo.Origen = OrigenRastreo.App;
             rastreo.EjecucionAgenteId = ejecucionId;

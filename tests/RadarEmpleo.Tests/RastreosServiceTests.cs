@@ -599,6 +599,34 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
     }
 
     [Fact]
+    public async Task MarcarDeLaApp_ClaveConBarraInvertida_MarcaElMismoRastreo()
+    {
+        EscribirInforme(ClaveApp, "- **Alto · Empresa A — Backend** https://ejemplo.com/ofertas/4001\n");
+        await _rastreos.EscanearAsync();
+        var ejecucionId = await EjecucionRastreoAsync();
+        var rastreo = await RastreoAsync(ClaveApp);
+
+        var marcado = await _rastreos.MarcarDeLaAppAsync(@"rastreos\rastreo_2026-11-08.md", ejecucionId);
+
+        Assert.Equal(new RastreoDeLaAppDto(rastreo.Id, 1), marcado);
+        Assert.Equal(OrigenRastreo.App, (await RastreoAsync(ClaveApp)).Origen);
+    }
+
+    [Fact]
+    public async Task MarcarDeLaApp_EjecucionQueNoExiste_ReglaNegocioYNoCambiaNada()
+    {
+        EscribirInforme(ClaveApp, "- **Alto · Empresa A — Backend** https://ejemplo.com/ofertas/4001\n");
+        await _rastreos.EscanearAsync();
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _rastreos.MarcarDeLaAppAsync(ClaveApp, 999));
+
+        Assert.Equal("La ejecución de este rastreo ya no existe: no lo he marcado como lanzado desde la app.", error.Message);
+        var rastreo = await RastreoAsync(ClaveApp);
+        Assert.Equal(OrigenRastreo.TareaLunes, rastreo.Origen);
+        Assert.Null(rastreo.EjecucionAgenteId);
+    }
+
+    [Fact]
     public async Task MarcarDeLaApp_DosInformesDelMismoDia_DosRastreosYSoloSeMarcaElPedido()
     {
         EscribirInforme(ClaveApp, "- **Alto · Empresa A — Backend** https://ejemplo.com/ofertas/4001\n");
