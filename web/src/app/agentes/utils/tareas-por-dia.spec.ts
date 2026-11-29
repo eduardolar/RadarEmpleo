@@ -8,6 +8,7 @@ import {
   horaDeAlta,
   lecturaParaImportacion,
   recuentoDeHoy,
+  textoDelFiltro,
 } from './tareas-por-dia';
 import { ultimasDeCadaTarea } from './ultimas-ejecuciones';
 
@@ -120,6 +121,15 @@ describe('tareas por día', () => {
         filtrarTareas(cancelada, 'sin-resolver', erroresResueltos(cancelada)).map((e) => e.id),
       ).toEqual([4, 3]);
     });
+  });
+
+  it('textoDelFiltro: cuántas tareas deja el filtro o, si no deja ninguna, por qué', () => {
+    expect(textoDelFiltro('todas', 5)).toBe('5 tareas');
+    expect(textoDelFiltro('sin-resolver', 2)).toBe('2 tareas');
+    expect(textoDelFiltro('en-marcha', 1)).toBe('1 tarea');
+    expect(textoDelFiltro('sin-resolver', 0)).toBe('No queda nada sin resolver.');
+    expect(textoDelFiltro('en-marcha', 0)).toBe('Ahora mismo no hay ninguna tarea en marcha.');
+    expect(textoDelFiltro('todas', 0)).toBe('Ninguna tarea.');
   });
 
   it('una fecha que no vale no tira nada: va a «Sin fecha», sin hora y fuera del recuento', () => {

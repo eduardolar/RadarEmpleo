@@ -29,6 +29,7 @@ import {
   horaDeAlta,
   lecturaParaImportacion,
   recuentoDeHoy,
+  textoDelFiltro,
 } from '../../utils/tareas-por-dia';
 import {
   motivoSinAgentes,
@@ -133,6 +134,13 @@ export default class AgentesPageComponent {
       this.hoy(),
     );
   });
+  private readonly cuantasQuedan = computed(() =>
+    this.dias().reduce((total, dia) => total + dia.tareas.length, 0),
+  );
+  protected readonly filtroSinNada = computed(() => this.cuantasQuedan() === 0);
+  protected readonly anuncioFiltro = computed(() =>
+    textoDelFiltro(this.filtro(), this.cuantasQuedan()),
+  );
   protected readonly hora = horaDeAlta;
 
   private refrescoPendiente = false;

@@ -192,15 +192,14 @@
             </div>
           </div>
 
-          <!-- Lo que deja el filtro se anuncia: al pulsar un chip la lista cambia sin mover el foco -->
-          <p role="status" class="agentes__sin-filtro text-sm text-on-surface-variant">
-            @if (dias().length === 0) {
-              {{
-                filtro() === 'en-marcha'
-                  ? 'Ahora mismo no hay ninguna tarea en marcha.'
-                  : 'No queda nada sin resolver.'
-              }}
-            }
+          <!-- Lo que deja el filtro se anuncia: al pulsar un chip la lista cambia sin mover el foco.
+               Cuántas quedan solo se oye (la lista ya se ve); si no queda ninguna, también se lee -->
+          <p
+            role="status"
+            class="agentes__sin-filtro text-sm text-on-surface-variant"
+            [class.sr-only]="!filtroSinNada()"
+          >
+            {{ anuncioFiltro() }}
           </p>
 
           @for (dia of dias(); track dia.dia) {

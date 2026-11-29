@@ -614,7 +614,22 @@ describe('AgentesPageComponent', () => {
         ['En marcha', 'false'],
       ]);
       expect(filas()).toHaveLength(5);
-      expect(sinFiltro()).toBe('');
+    });
+
+    it('al filtrar, el role="status" dice cuántas tareas quedan, solo para el lector de pantalla', () => {
+      conTareas();
+      const estado = () => elemento().querySelector<HTMLElement>('.agentes__sin-filtro')!;
+      expect(estado().getAttribute('role')).toBe('status');
+      expect(sinFiltro()).toBe('5 tareas');
+
+      chip('Sin resolver').click();
+      fixture.detectChanges();
+      expect(sinFiltro()).toBe('2 tareas');
+      expect(estado().classList.contains('sr-only')).toBe(true);
+
+      chip('En marcha').click();
+      fixture.detectChanges();
+      expect(sinFiltro()).toBe('1 tarea');
     });
 
     it('«Sin resolver» deja los errores sin resolver de cualquier día y «En marcha», lo que está en cola o en curso', () => {
@@ -724,6 +739,10 @@ describe('AgentesPageComponent', () => {
       expect(filas()).toHaveLength(0);
       expect(sinFiltro()).toBe('No queda nada sin resolver.');
       expect(elemento().querySelector('.agentes__sin-filtro')!.getAttribute('role')).toBe('status');
+      // Sin lista que lo diga, se lee en pantalla
+      expect(elemento().querySelector('.agentes__sin-filtro')!.classList.contains('sr-only')).toBe(
+        false,
+      );
 
       chip('En marcha').click();
       fixture.detectChanges();

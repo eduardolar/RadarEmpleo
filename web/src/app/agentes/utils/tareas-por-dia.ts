@@ -102,6 +102,24 @@ export function filtrarTareas<T extends ClaveDeTarea & Pick<EjecucionAgente, 'id
   }
 }
 
+/**
+ * Lo que se anuncia al cambiar de filtro: cuántas tareas deja («2 tareas») o, si no deja ninguna, por qué
+ * la lista está vacía
+ */
+export function textoDelFiltro(filtro: FiltroTareas, cuantas: number): string {
+  if (cuantas > 0) {
+    return cuantas === 1 ? '1 tarea' : `${cuantas} tareas`;
+  }
+  switch (filtro) {
+    case 'sin-resolver':
+      return 'No queda nada sin resolver.';
+    case 'en-marcha':
+      return 'Ahora mismo no hay ninguna tarea en marcha.';
+    default:
+      return 'Ninguna tarea.';
+  }
+}
+
 /** El día de Madrid en que se lanzó; cadena vacía si la fecha no vale (un dato roto no tira la página) */
 function diaDeAlta(e: Pick<EjecucionAgente, 'fechaAlta'>): string {
   return Number.isNaN(Date.parse(e.fechaAlta)) ? '' : diaMadrid(e.fechaAlta);

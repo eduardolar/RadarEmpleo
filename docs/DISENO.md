@@ -691,8 +691,9 @@ no.». Sin relleno lima.
     también lo que está en marcha de una tarea con un error sin resolver (el reintento no desaparece
     con el filtro puesto) y, si ese reintento se canceló y es lo último de la tarea, también la
     cancelada, que es la que lleva «Reintentar». «Hoy» es el día del reloj de Madrid y cambia a medianoche con la página
-    abierta. Si el filtro no deja nada, lo dice en un `role="status"` («No queda nada sin resolver.», «Ahora mismo no hay
-    ninguna tarea en marcha.»).
+    abierta. Lo que deja el filtro se anuncia en un `role="status"`: cuántas tareas quedan («2
+    tareas», solo para el lector de pantalla: la lista ya se ve) o, si no deja nada, por qué, también
+    a la vista («No queda nada sin resolver.», «Ahora mismo no hay ninguna tarea en marcha.»).
   - **Errores ya resueltos**: si la misma tarea con la misma candidatura salió bien después, justo
     debajo del nombre y la hora sale «Resuelto: después salió bien.» y solo la tarjeta de estado va
     atenuada (60 %): el nombre, la hora y el enlace siguen a contraste completo.
