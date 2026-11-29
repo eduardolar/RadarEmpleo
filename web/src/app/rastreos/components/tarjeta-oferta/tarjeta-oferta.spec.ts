@@ -91,15 +91,30 @@ describe('TarjetaOferta', () => {
     expect(boton(elemento, 'No me interesa')).toBeUndefined();
   });
 
-  it('apartada por su enlace: dice el motivo, como texto, y se puede pasar al tablero', async () => {
+  it('apartada: dice el motivo, como texto, y adónde lleva el enlace, y se puede pasar al tablero', async () => {
     const elemento = await crear(
-      crearOferta({ estado: 'Ignorada', motivoApartada: 'El enlace es de <b>fuera</b>.' }),
+      crearOferta({
+        estado: 'Ignorada',
+        motivoApartada: 'El enlace es de <b>fuera</b>.',
+        enlace: 'https://usuario@empleo.raro.example/ofertas/1?x=infojobs.net',
+      }),
+    );
+
+    expect(elemento.querySelector('.tarjeta-oferta__dominio')?.textContent?.trim()).toBe(
+      'Enlace a: empleo.raro.example',
     );
 
     const motivo = elemento.querySelector('.tarjeta-oferta__motivo')!;
     expect(motivo.textContent).toBe('El enlace es de <b>fuera</b>.');
     expect(motivo.querySelector('b')).toBeNull();
     expect(boton(elemento, 'Pasar al tablero')).toBeDefined();
+  });
+
+  it('ignorada por Eduardo: sin motivo ni dominio', async () => {
+    const elemento = await crear(crearOferta({ estado: 'Ignorada' }));
+
+    expect(elemento.querySelector('.tarjeta-oferta__motivo')).toBeNull();
+    expect(elemento.querySelector('.tarjeta-oferta__dominio')).toBeNull();
   });
 
   it('en el tablero: lo dice y lleva a su ficha', async () => {
