@@ -42,6 +42,16 @@
       >
         <mat-label>Rastreo</mat-label>
         <mat-select [value]="seleccionado()" (selectionChange)="elegir($event.value)">
+          <!-- Cerrado no cabe todo a 390 px: la fecha y las que quedan; el origen va debajo, aparte.
+               En la lista abierta cada opción lo dice entero -->
+          <mat-select-trigger>
+            @if (elegida(); as o) {
+              {{ o.etiqueta }}
+              @if (o.pendientes > 0) {
+                · {{ textoNuevas(o.pendientes) }}
+              }
+            }
+          </mat-select-trigger>
           @for (opcion of opciones(); track opcion.id) {
             <mat-option [value]="opcion.id">
               {{ opcion.etiqueta }}
@@ -54,6 +64,9 @@
             </mat-option>
           }
         </mat-select>
+        @if (elegida()?.origen; as origen) {
+          <mat-hint class="origen-rastreo">Lanzado {{ origen }}</mat-hint>
+        }
       </mat-form-field>
     }
     @if (puedeLanzar() && !botonEnVacio()) {
@@ -110,11 +123,12 @@
 
   <!-- Contenedor fijo: los lectores de pantalla solo anuncian cambios en regiones que ya existían -->
   <div role="status" aria-live="polite" class="empty:hidden">
-    @if (escaneoCallado()) {
-      <!-- Lo ha pedido el final del rastreo de Claude y no trae nada: la tarjeta ya lo cuenta -->
-    } @else if (escaneando()) {
-      <p class="text-sm text-on-surface-variant">Buscando informes nuevos en tu carpeta...</p>
-    } @else if (textoResultado(); as texto) {
+    @if (escaneando()) {
+      <!-- Si lo ha pedido el final del rastreo de Claude, la tarjeta ya cuenta lo que pasa -->
+      @if (!escaneoDelRastreo()) {
+        <p class="text-sm text-on-surface-variant">Buscando informes nuevos en tu carpeta...</p>
+      }
+    } @else if (titularEscaneo() || avisosEscaneo().length > 0) {
       <div
         class="flex items-start gap-2 rounded-md bg-surface-container px-3 py-2.5 text-sm text-on-surface-variant"
       >
@@ -130,11 +144,10 @@
           <path stroke-linecap="round" d="M10 9.5v4M10 6.5h.01" />
         </svg>
         <div class="min-w-0 space-y-1">
-          <p class="font-medium text-on-surface">{{ texto }}</p>
-          @if (avisoSinLeer(); as aviso) {
-            <p>{{ aviso }}</p>
+          @if (titularEscaneo(); as titular) {
+            <p class="font-medium text-on-surface">{{ titular }}</p>
           }
-          @for (aviso of resultado()?.avisos ?? []; track $index) {
+          @for (aviso of avisosEscaneo(); track $index) {
             <p>{{ aviso }}</p>
           }
         </div>

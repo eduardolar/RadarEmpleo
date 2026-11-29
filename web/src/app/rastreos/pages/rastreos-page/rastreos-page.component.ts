@@ -133,14 +133,33 @@ export default class RastreosPageComponent {
 
   protected readonly textoNuevas = textoNuevas;
 
-  protected readonly textoResultado = computed(() => {
+  /** El rastreo abierto, como sale en el selector cerrado */
+  protected readonly elegida = computed(
+    () => this.opciones().find((o) => o.id === this.seleccionado()) ?? null,
+  );
+
+  /**
+   * El titular del último escaneo. Sin ofertas nuevas («No hay nada nuevo.») se calla cuando el escaneo
+   * lo ha pedido el final del rastreo de Claude o mientras Claude busca (en cola o en curso): al lado
+   * de «3 ofertas nuevas…» o de «Claude está buscando…» diría lo contrario
+   */
+  protected readonly titularEscaneo = computed(() => {
     const resultado = this.resultado();
-    return resultado ? textoEscaneo(resultado) : null;
+    if (resultado === null) {
+      return null;
+    }
+    const callado = resultado.ofertasNuevas === 0 && (this.escaneoDelRastreo() || this.enMarcha());
+    return callado ? null : textoEscaneo(resultado);
   });
 
-  protected readonly avisoSinLeer = computed(() => {
+  /** Lo que el escaneo avisa de verdad (líneas sin leer y avisos de la API): se enseña siempre */
+  protected readonly avisosEscaneo = computed(() => {
     const resultado = this.resultado();
-    return resultado ? textoSinLeer(resultado.lineasSinLeer) : null;
+    if (resultado === null) {
+      return [];
+    }
+    const sinLeer = textoSinLeer(resultado.lineasSinLeer);
+    return sinLeer === null ? resultado.avisos : [sinLeer, ...resultado.avisos];
   });
 
   /**
@@ -213,26 +232,7 @@ export default class RastreosPageComponent {
   });
   protected readonly textoVacio = TEXTO_VACIO;
   /** El último escaneo lo ha pedido el final del rastreo de Claude y no «Actualizar» */
-  private readonly escaneoDelRastreo = signal(false);
-  /**
-   * Ese escaneo no trae nada que contar (la API ya había leído el informe): su «No hay nada nuevo.» se
-   * calla, que la tarjeta y el resumen dicen lo que ha pasado. Si trae novedades o avisos, se enseñan
-   */
-  protected readonly escaneoCallado = computed(() => {
-    if (!this.escaneoDelRastreo()) {
-      return false;
-    }
-    const r = this.resultado();
-    return (
-      this.escaneando() ||
-      r === null ||
-      (r.ofertasNuevas === 0 &&
-        r.rastreosNuevos === 0 &&
-        r.rastreosActualizados === 0 &&
-        r.lineasSinLeer === 0 &&
-        r.avisos.length === 0)
-    );
-  });
+  protected readonly escaneoDelRastreo = signal(false);
   // El botón no se quita mientras Claude rastrea, pero lo que pasa se cuenta en la tarjeta: el foco va
   // a ella. Un contador y no una marca: cada lanzamiento lo pide una vez y se atiende en ese pintado
   // (también con la tarjeta ya a la vista), sin quedarse guardado para saltar más tarde

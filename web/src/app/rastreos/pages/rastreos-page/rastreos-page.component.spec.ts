@@ -13,7 +13,7 @@ import { RastreoResumen } from '../../interfaces/rastreo.interface';
 import { AccionAviso, AvisosService } from '../../../shared/services/avisos.service';
 import { RastreoDetalle, ResultadoEscaneo } from '../../interfaces/rastreo.interface';
 import { textoEscaneo } from '../../utils/resumen-escaneo';
-import { RastreosService } from '../../services/rastreos.service';
+import { CLAVE_TAREA_ABIERTA, RastreosService } from '../../services/rastreos.service';
 import {
   crearDetalleRastreo,
   crearOferta,
@@ -79,6 +79,7 @@ describe('RastreosPageComponent', () => {
   afterEach(() => {
     vi.useRealTimers();
     http.verify();
+    sessionStorage.clear();
   });
 
   function boton(elemento: HTMLElement, texto: string): HTMLButtonElement {
@@ -350,7 +351,7 @@ describe('RastreosPageComponent', () => {
     http.expectOne('/api/rastreos/1').flush(DETALLE);
   });
 
-  it('un rastreo lanzado desde la app lo dice en el selector', async () => {
+  it('un rastreo lanzado desde la app lo dice bajo el selector cerrado (a 390 px no cabe dentro) y en su opción', async () => {
     await crear();
     http.expectOne('/api/candidaturas').flush([]);
     http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
@@ -363,10 +364,22 @@ describe('RastreosPageComponent', () => {
     http.expectOne('/api/rastreos/1').flush(DETALLE);
     await fixture.whenStable();
 
-    const elegido = (fixture.nativeElement as HTMLElement).querySelector('mat-select')!;
-    expect(elegido.textContent?.replace(/\s+/g, ' ')).toContain(
-      'Rastreo del 06/11 (viernes) · desde la app · 1 nueva',
+    const elemento = fixture.nativeElement as HTMLElement;
+    const cerrado = elemento.querySelector('.mat-mdc-select-value')!;
+    expect(cerrado.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Rastreo del 06/11 (viernes) · 1 nueva',
     );
+    expect(elemento.querySelector('mat-hint')?.textContent?.trim()).toBe('Lanzado desde la app');
+
+    elemento.querySelector<HTMLElement>('.mat-mdc-select-trigger')!.click();
+    await fixture.whenStable();
+    const opciones = [...document.querySelectorAll('mat-option')].map((o) =>
+      o.textContent?.replace(/\s+/g, ' ').trim(),
+    );
+    expect(opciones).toEqual([
+      'Rastreo del 06/11 (viernes) · desde la app · 1 nueva',
+      'Rastreo del 30/10 (viernes) · 1 nueva',
+    ]);
   });
 
   describe('buscar ofertas nuevas con Claude', () => {
@@ -546,7 +559,7 @@ describe('RastreosPageComponent', () => {
       await seguimiento(7, terminado({ fin: '2026-11-23T10:01:25Z' }));
       await responderRastreoNuevo();
 
-      expect(elemento().querySelector('mat-select')?.textContent).toContain('· desde la app');
+      expect(elemento().querySelector('mat-hint')?.textContent).toContain('Lanzado desde la app');
       expect(elemento().querySelector('app-tarjeta-oferta')?.textContent).toContain('Nueva SA');
       expect(document.activeElement?.id).toBe('titulo-ofertas');
       expect(document.activeElement?.textContent).toContain('Ofertas (1)');
@@ -588,6 +601,44 @@ describe('RastreosPageComponent', () => {
 
       expect(tarjeta()?.textContent).toContain('En cola');
       expect(tarjeta()!.contains(document.activeElement)).toBe(true);
+    });
+
+    it('con líneas sin leer en el escaneo del final, sale solo ese aviso, sin «No hay nada nuevo.»', async () => {
+      await conAgentes();
+      await lanzar();
+      await seguimiento(7, terminado({ fin: '2026-11-23T10:01:25Z' }));
+
+      http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo({ lineasSinLeer: 2 }));
+      http.expectOne('/api/rastreos').flush(DOS);
+      http.expectOne('/api/rastreos/2').flush(DETALLE_NUEVO);
+      await pasan(MARGEN_PINTADO_MS);
+
+      expect(elemento().textContent).toContain('2 líneas de los informes');
+      expect(elemento().textContent).not.toContain(SIN_NOVEDAD);
+    });
+
+    it('mientras Claude espera en cola o busca, «No hay nada nuevo.» no sale; si no sale la tarea, vuelve', async () => {
+      await conAgentes();
+      expect(elemento().textContent).toContain(SIN_NOVEDAD);
+
+      await lanzar();
+      expect(tarjeta()?.textContent).toContain('En cola');
+      expect(elemento().textContent).not.toContain(SIN_NOVEDAD);
+
+      await seguimiento(7, rastreo({ estado: 'Error', error: 'Se acabó el tiempo.' }));
+      expect(elemento().textContent).toContain(SIN_NOVEDAD);
+    });
+
+    it('tras una recarga (F5) antes de 10 min, el que ya se abrió no se vuelve a abrir', async () => {
+      // Lo que dejó la visita anterior en la sesión de la pestaña
+      sessionStorage.setItem(CLAVE_TAREA_ABIERTA, '7');
+      await conAgentes(terminado(), [
+        crearRastreo({ id: 5 }),
+        crearRastreo({ id: 2, fecha: '2026-11-23', origen: 'App' }),
+      ]);
+
+      expect(seleccionado()).toBe(5);
+      expect(tarjeta()).toBeNull();
     });
 
     it('si el escaneo del final del rastreo trae avisos o novedades, sí se enseñan', async () => {
