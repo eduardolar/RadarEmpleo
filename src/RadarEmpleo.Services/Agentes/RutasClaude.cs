@@ -7,11 +7,26 @@ public static class RutasClaude
     /// El que instala npm: <c>%APPDATA%\npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe</c> (sin pasar por
     /// <c>claude.cmd</c>).
     /// </summary>
-    public static string PorDefecto() =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "npm", "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe");
+    /// <exception cref="InvalidOperationException">No se sabe dónde está <c>%APPDATA%</c>.</exception>
+    public static string PorDefecto() => PorDefecto(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
 
-    /// <summary>La ruta configurada, con las variables de entorno expandidas; vacía, <see cref="PorDefecto"/>.</summary>
+    /// <summary>
+    /// La de npm bajo <paramref name="carpetaAppData"/>. Nunca relativa: sin una carpeta completa, la ruta saldría de la
+    /// carpeta de trabajo y podría lanzar otro <c>claude.exe</c>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException"><paramref name="carpetaAppData"/> está vacía o no es una ruta completa.</exception>
+    public static string PorDefecto(string? carpetaAppData)
+    {
+        if (string.IsNullOrWhiteSpace(carpetaAppData) || !Path.IsPathFullyQualified(carpetaAppData))
+            throw new InvalidOperationException(
+                "No sé dónde está la carpeta %APPDATA%, y sin ella no encuentro claude.exe: configura su ruta completa (Agentes:RutaClaude o --ruta-claude).");
+        return Path.Combine(carpetaAppData, "npm", "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe");
+    }
+
+    /// <summary>
+    /// La ruta configurada, con las variables de entorno expandidas y completada desde la carpeta de trabajo (nunca se
+    /// busca en el PATH); vacía, <see cref="PorDefecto()"/>.
+    /// </summary>
     public static string Efectiva(string? configurada) =>
         string.IsNullOrWhiteSpace(configurada) ? PorDefecto() : Path.GetFullPath(Environment.ExpandEnvironmentVariables(configurada));
 }
