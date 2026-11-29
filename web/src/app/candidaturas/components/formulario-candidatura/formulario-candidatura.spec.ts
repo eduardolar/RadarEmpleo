@@ -283,6 +283,43 @@ describe('FormularioCandidatura', () => {
       expect(campo('portal').value).toBe('InfoJobs');
     });
 
+    it('un análisis de más de 20.000 caracteres no se puede guardar y lo dice', async () => {
+      await crear({ inicial: FICHA });
+
+      await escribir('analisis', 'x'.repeat(20001));
+      await enviar();
+
+      expect(envios).toBe(0);
+      expect(elemento().textContent).toContain(
+        'El análisis no puede tener más de 20000 caracteres.',
+      );
+
+      await escribir('analisis', 'x'.repeat(20000));
+      await enviar();
+
+      expect(enviado?.analisis).toHaveLength(20000);
+    });
+
+    it('una ficha que ya traía un análisis más largo se puede editar si no se toca', async () => {
+      const largo = 'x'.repeat(20001);
+      await crear({ inicial: crearDetalle({ ...FICHA, analisis: largo }) });
+
+      await escribir('puesto', 'Otro puesto');
+      await enviar();
+
+      expect(enviado?.puesto).toBe('Otro puesto');
+      expect(enviado?.analisis).toBe(largo);
+    });
+
+    it('si ese análisis largo se cambia y sigue pasando del tope, no se guarda', async () => {
+      await crear({ inicial: crearDetalle({ ...FICHA, analisis: 'x'.repeat(20001) }) });
+
+      await escribir('analisis', 'y'.repeat(20001));
+      await enviar();
+
+      expect(envios).toBe(0);
+    });
+
     it('al abrirse no cuenta como cambios sin guardar', async () => {
       await crear({ inicial: FICHA });
 
