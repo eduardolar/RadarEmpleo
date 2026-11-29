@@ -820,6 +820,8 @@ Sabido y aceptado: un texto escrito sin pensar en Markdown puede cambiar de aspe
   nada nuevo.») no se enseña: lo que ha pasado ya lo dicen la tarjeta y el resumen. Vuelve a salir
   con «Actualizar».
 - **Si no sale o se cancela**, lo dice la tarjeta y no se toca ni la lista ni el rastreo abierto.
+  Salvo que la tarea haya dejado un rastreo a medias: entonces se abre, para que se vean sus
+  ofertas apartadas, pero el foco no se mueve (lo que hay que leer es el error de la tarjeta).
 - **Al volver a la página:** se retoma el rastreo que siga en marcha. Si terminó bien **hace menos
   de 10 min** (lo normal: te fuiste mientras trabajaba), se enseña su tarjeta con el resumen y se
   abre su rastreo en vez del que estaba elegido, una sola vez: si después eliges otro y vuelves,
@@ -827,8 +829,9 @@ Sabido y aceptado: un texto escrito sin pensar en Markdown puede cambiar de aspe
 - **«· desde la app».** En el selector, los rastreos lanzados así lo dicen detrás de la fecha:
   «Rastreo del 29/11 (domingo) · desde la app · 4 nuevas». Los del registro y los de la tarea de
   los lunes no dicen nada.
-- **«Apartadas por su enlace (N)».** Las ofertas que la app deja de lado porque su enlace no es de
-  un portal de la lista van en un grupo propio, **abierto**, antes de «No me interesan» (que son
+- **«Apartadas por su enlace (N)».** Las ofertas que la app deja de lado (su enlace no es de un
+  portal conocido, no estaban en la respuesta de Claude o el rastreo no terminó bien) van en un
+  grupo propio, **abierto**, antes de «No me interesan» (que son
   las que has descartado tú y sigue plegado). Cada tarjeta dice su motivo, como texto, y se puede
   pasar al tablero como cualquier otra.
 - **Sin rastreos:** con Claude disponible, el botón va dentro del estado vacío (arriba no se

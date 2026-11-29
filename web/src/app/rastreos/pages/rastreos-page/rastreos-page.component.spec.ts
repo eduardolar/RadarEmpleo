@@ -593,6 +593,23 @@ describe('RastreosPageComponent', () => {
       botonClaude()!.click();
     });
 
+    it('si no sale pero deja un rastreo, lo abre para que se vean sus apartadas, sin llevarse el foco', async () => {
+      await conAgentes();
+      await lanzar();
+
+      await seguimiento(
+        7,
+        rastreo({ estado: 'Error', error: 'La respuesta de Claude no vale.', rastreoId: 2 }),
+      );
+      await responderRastreoNuevo();
+
+      expect(elemento().querySelector('app-tarjeta-oferta')?.textContent).toContain('Nueva SA');
+      expect(document.activeElement?.id).not.toBe('titulo-ofertas');
+      expect(tarjeta()?.textContent).toContain('No ha salido. La respuesta de Claude no vale.');
+      expect(elemento().textContent).not.toContain(SIN_NOVEDAD);
+      expect(desactivado()).toBe(true);
+    });
+
     it('cancelado tampoco toca la selección', async () => {
       await conAgentes();
       await lanzar();

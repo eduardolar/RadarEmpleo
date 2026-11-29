@@ -253,15 +253,24 @@ export default class RastreosPageComponent {
     this.ejecucion.set(e);
   }
 
-  /** En Ok, el informe ya está leído: se pide la lista y se abre el rastreo nuevo. Si no, nada cambia */
+  /**
+   * En Ok, el informe ya está leído: se pide la lista y se abre el rastreo nuevo, con el foco en sus
+   * ofertas. Si no sale pero ha dejado un rastreo (la app aparta todas sus ofertas), se abre también,
+   * para que se vean, sin mover el foco: lo que hay que leer es el error de la tarjeta. Sin rastreo,
+   * nada cambia
+   */
   protected alTerminarRastreo(e: EjecucionAgente): void {
     this.ejecucion.set(e);
-    if (e.estado === 'Ok') {
-      this.rastreosService.apuntarTareaAbierta(e.id);
-      this.escaneoDelRastreo.set(true);
-      this.enfocarOfertasDe = e.rastreoId;
-      this.rastreosService.escanear(e.rastreoId);
+    const bien = e.estado === 'Ok';
+    if (!bien && e.rastreoId === null) {
+      return;
     }
+    if (bien) {
+      this.rastreosService.apuntarTareaAbierta(e.id);
+      this.enfocarOfertasDe = e.rastreoId;
+    }
+    this.escaneoDelRastreo.set(true);
+    this.rastreosService.escanear(e.rastreoId);
   }
 
   protected alPerderRastreo(id: number): void {
