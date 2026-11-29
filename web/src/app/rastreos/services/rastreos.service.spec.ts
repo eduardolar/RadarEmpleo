@@ -133,6 +133,47 @@ describe('RastreosService', () => {
     });
   });
 
+  describe('abrir', () => {
+    it('con la lista aún en camino, lo abre al llegar en vez del que se estaba viendo', () => {
+      service.seleccionar(4);
+      http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
+      service.escanear();
+
+      service.abrir(6);
+      http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
+      service.abrir(6);
+      http.expectOne('/api/rastreos').flush([crearRastreo({ id: 6 }), crearRastreo({ id: 4 })]);
+
+      expect(service.seleccionado()).toBe(6);
+      http.expectOne('/api/rastreos/6').flush(crearDetalleRastreo({ id: 6 }));
+    });
+
+    it('con la lista ya cargada, lo abre al momento; si no está en ella, no hace nada', () => {
+      service.cargarLista();
+      http.expectOne('/api/rastreos').flush([crearRastreo({ id: 6 }), crearRastreo({ id: 4 })]);
+      http.expectOne('/api/rastreos/6').flush(crearDetalleRastreo({ id: 6 }));
+
+      service.abrir(9);
+      expect(service.seleccionado()).toBe(6);
+
+      service.abrir(4);
+      expect(service.seleccionado()).toBe(4);
+      http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
+
+      // Lo pedido para una lista anterior no se queda para la siguiente
+      service.cargarLista();
+      http.expectOne('/api/rastreos').flush([crearRastreo({ id: 9 }), crearRastreo({ id: 4 })]);
+      expect(service.seleccionado()).toBe(4);
+      http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
+    });
+
+    it('cada tarea de Claude se apunta como abierta una sola vez', () => {
+      expect(service.apuntarTareaAbierta(7)).toBe(true);
+      expect(service.apuntarTareaAbierta(7)).toBe(false);
+      expect(service.apuntarTareaAbierta(8)).toBe(true);
+    });
+  });
+
   describe('seleccionar', () => {
     it('quita al momento las ofertas del rastreo anterior', () => {
       abrirRastreo();

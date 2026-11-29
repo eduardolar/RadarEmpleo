@@ -60,6 +60,11 @@ export class RastreosService {
   private readonly _delTablero = signal<CandidaturaParecida[]>([]);
   readonly delTablero = this._delTablero.asReadonly();
 
+  /** El que hay que abrir cuando llegue la lista que se está pidiendo */
+  private porAbrir: number | null = null;
+  /** La última tarea de rastreo de Claude cuyo rastreo ya se ha abierto: al volver no se abre otra vez */
+  private tareaAbierta: number | null = null;
+
   private peticionEscaneo?: Subscription;
   private peticionLista?: Subscription;
   private peticionDetalle?: Subscription;
@@ -104,8 +109,10 @@ export class RastreosService {
       next: (lista) => {
         this._rastreos.set(lista);
         const esta = (buscado: number | null) => lista.some((r) => r.id === buscado);
+        const pedido = abrir ?? this.porAbrir;
+        this.porAbrir = null;
         const actual = this._seleccionado();
-        const id = esta(abrir) ? abrir : esta(actual) ? actual : (lista[0]?.id ?? null);
+        const id = esta(pedido) ? pedido : esta(actual) ? actual : (lista[0]?.id ?? null);
         if (id === null) {
           this._seleccionado.set(null);
           this._detalle.set(null);
@@ -119,6 +126,32 @@ export class RastreosService {
         this._cargando.set(false);
       },
     });
+  }
+
+  /**
+   * Abre ese rastreo aunque la lista se esté pidiendo todavía (al entrar en la página): entonces se
+   * abre al llegar, en vez del que se estaba viendo. Si ya no hay nada en camino y no está, no hace nada
+   */
+  abrir(id: number): void {
+    const listaEnCamino =
+      this._escaneando() || (this.peticionLista !== undefined && !this.peticionLista.closed);
+    if (listaEnCamino) {
+      this.porAbrir = id;
+    } else if (this._seleccionado() !== id && this._rastreos().some((r) => r.id === id)) {
+      this.seleccionar(id);
+    }
+  }
+
+  /**
+   * Apunta que el rastreo de esa tarea de Claude ya se ha abierto. Devuelve false si ya estaba
+   * apuntada: al volver a la página no se le quita a Eduardo el rastreo que haya elegido después
+   */
+  apuntarTareaAbierta(ejecucionId: number): boolean {
+    if (this.tareaAbierta === ejecucionId) {
+      return false;
+    }
+    this.tareaAbierta = ejecucionId;
+    return true;
   }
 
   /** Abre otro rastreo. El anterior se quita al momento para no mezclar sus ofertas con el nuevo */
