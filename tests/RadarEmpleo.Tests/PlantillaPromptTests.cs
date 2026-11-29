@@ -86,6 +86,8 @@ public class PlantillaPromptTests
     [InlineData("\uFE0F")]
     [InlineData("\uE000")]
     [InlineData("\uDB40\uDC69")]
+    [InlineData("\uDB40\uDD00")] // U+E0100, el primer selector de variante suplementario
+    [InlineData("\uDB40\uDDEF")] // U+E01EF, el \u00FAltimo
     public void Rellenar_LosInvisiblesSeQuitanYNoEsconden(string invisible)
     {
         var prompt = PlantillaPrompt.Rellenar(Plantilla, Datos($"Dev{invisible}eloper >{invisible}>{invisible}> fin"));
