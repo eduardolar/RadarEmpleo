@@ -142,9 +142,13 @@ app.UseCabecerasSeguridad();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
-// Documentación de la API: /openapi/v1.json y la interfaz de Scalar en /scalar.
-app.MapOpenApi();
-app.MapScalarApiReference(o => o.WithTitle("RadarEmpleo API"));
+// Documentación de la API: /openapi/v1.json y la interfaz de Scalar en /scalar. Solo en Development: en el PC de
+// todos los días (Production) no se enseña el mapa de la API ni se carga la interfaz de Scalar.
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+    app.MapScalarApiReference(o => o.WithTitle("RadarEmpleo API"));
+}
 
 app.MapHealthChecks("/health");
 app.MapControllers();
