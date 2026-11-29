@@ -681,7 +681,9 @@ no.». Sin relleno lima.
   la hora en monoespaciada a la derecha, como un registro; el enlace a la candidatura («puesto en
   empresa», subrayado y con 48 px de toque); y la tarjeta compacta. «Reintentar» solo sale en la
   última de cada tarea y candidatura. Al terminar, reintentar o perderse una tarea, la lista y el
-  uso se refrescan sin vaciarse.
+  uso se refrescan sin vaciarse. Si el foco estaba en la tarjeta («Reintentar», «Cancelar»), al
+  llegar la lista pasa a la tarjeta de esa tarea (tras reintentar, la de la nueva) o, si el filtro
+  ya no la enseña, al chip del filtro puesto: no se queda en la fila vieja ni cae en `<body>`.
   - **Recuento y filtro**, encima de la lista: «Hoy: 3 tareas · 1 sin resolver» (solo lo lanzado
     hoy y solo los fallos que no salieron bien después; si están todos resueltos, «Hoy: 3 tareas ·
     todo salió bien», o «Hoy: 3 tareas · ningún fallo sin resolver» si hoy queda algo en marcha o

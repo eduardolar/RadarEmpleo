@@ -176,6 +176,7 @@
             <div role="group" aria-label="Filtrar las tareas" class="flex flex-wrap gap-2">
               @for (f of filtros; track f.valor) {
                 <button
+                  #chip
                   type="button"
                   [attr.aria-pressed]="filtro() === f.valor"
                   (click)="filtrar(f.valor)"
@@ -267,14 +268,15 @@
                     <!-- Atenuado solo el estado, que ya no pide nada: el nombre, la hora y el enlace
                            siguen a contraste completo -->
                     <app-estado-ejecucion
+                      #tarjeta
                       [class.opacity-60]="resueltos().has(e.id)"
                       [ejecucion]="e"
                       [compacta]="true"
                       [topeUsd]="tope()"
                       [contexto]="e.candidatura?.empresa ?? null"
                       [permitirReintentar]="ultimas().has(e.id)"
-                      (terminada)="pedirRefresco()"
-                      (reintentada)="pedirRefresco()"
+                      (terminada)="alCambiar($event, tarjeta)"
+                      (reintentada)="alCambiar($event, tarjeta)"
                       (perdida)="pedirRefresco()"
                     />
                     <!-- Sin «Reintentar» porque no es la última: se dice dónde mirar -->

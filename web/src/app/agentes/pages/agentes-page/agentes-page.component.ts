@@ -1,13 +1,16 @@
 import {
+  afterRenderEffect,
   Component,
   computed,
   DestroyRef,
+  DOCUMENT,
   effect,
   ElementRef,
   inject,
   signal,
   untracked,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -18,6 +21,7 @@ import { EnlaceVolver } from '../../../shared/components/enlace-volver/enlace-vo
 import { FechaActualService } from '../../../shared/services/fecha-actual.service';
 import { diaMadrid } from '../../../shared/utils/fechas-madrid';
 import { EstadoEjecucion } from '../../components/estado-ejecucion/estado-ejecucion';
+import { EjecucionAgente } from '../../interfaces/ejecucion.interface';
 import { AgentesService, LIMITE_HISTORIAL } from '../../services/agentes.service';
 import {
   agruparPorDia,
@@ -40,6 +44,14 @@ import {
 } from '../../utils/textos-ejecucion';
 import { ultimasDeCadaTarea } from '../../utils/ultimas-ejecuciones';
 
+/** El foco estaba en una tarjeta que ha cambiado: al llegar la lista nueva se lleva a la de `id` */
+interface FocoEnTarea {
+  id: number;
+  origen: EstadoEjecucion;
+  /** La lista que había: hasta que no llega otra no se decide nada */
+  lista: readonly EjecucionAgente[] | null;
+}
+
 /**
  * Lo que ha lanzado la app con Claude y el uso de hoy: página de lectura, sin acción principal (por
  * eso no lleva relleno lima). El seguimiento de lo que está en marcha lo hace `AgentesService`; aquí
@@ -61,6 +73,7 @@ export default class AgentesPageComponent {
   private readonly sistema = inject(SistemaService);
   private readonly agentes = inject(AgentesService);
   private readonly fechaActual = inject(FechaActualService);
+  private readonly documento = inject(DOCUMENT);
 
   protected readonly info = this.sistema.info;
   protected readonly sinConexion = computed(() => this.sistema.estado() === 'sin-conexion');
@@ -78,6 +91,9 @@ export default class AgentesPageComponent {
   private readonly textoMotivo = viewChild<ElementRef<HTMLElement>>('textoMotivo');
   /** Adónde va el foco cuando el botón pulsado desaparece con su panel; se lleva al pintarse el destino */
   private readonly focoPendiente = signal<'uso' | 'motivo' | null>(null);
+  private readonly tarjetas = viewChildren(EstadoEjecucion);
+  private readonly chips = viewChildren<ElementRef<HTMLElement>>('chip');
+  private readonly focoEnTarea = signal<FocoEnTarea | null>(null);
   /** «Volver a comprobar» pulsado y sin respuesta todavía */
   private readonly comprobando = signal(false);
   protected readonly esperandoComprobacion = computed(
@@ -193,6 +209,40 @@ export default class AgentesPageComponent {
         untracked(() => this.focoPendiente.set(null));
       }
     });
+    // Tras reintentar, la tarea nueva sale en otra fila; tras cancelar o terminar, la fila puede irse
+    // con el filtro. Con la lista nueva ya pintada, el foco va a la tarjeta de esa tarea o, si no
+    // está, al chip del filtro: no se queda en la fila vieja ni en <body>
+    afterRenderEffect(() => {
+      const pendiente = this.focoEnTarea();
+      if (pendiente === null) {
+        return;
+      }
+      const tarjetas = this.tarjetas();
+      const chips = this.chips();
+      if (this.errorHistorial() === null && this.historial() === pendiente.lista) {
+        return;
+      }
+      untracked(() => {
+        this.focoEnTarea.set(null);
+        // Si la lista no ha llegado, o el foco ya está en otro sitio, no se mueve
+        if (this.errorHistorial() !== null) {
+          return;
+        }
+        const destino = tarjetas.find((t) => t.ejecucion().id === pendiente.id);
+        if (!destino) {
+          if (this.focoSinSitio()) {
+            chips
+              .find((c) => c.nativeElement.getAttribute('aria-pressed') === 'true')
+              ?.nativeElement.focus();
+          }
+        } else if (
+          !destino.tieneElFoco() &&
+          (this.focoSinSitio() || pendiente.origen.tieneElFoco())
+        ) {
+          destino.enfocar();
+        }
+      });
+    });
     inject(DestroyRef).onDestroy(() => (this.destruida = true));
     this.sistema.cargarInfoSiFalta();
     // Al entrar, o en cuanto /api/sistema/info diga que hay agentes, se pide la lista y el uso. Con un
@@ -244,6 +294,22 @@ export default class AgentesPageComponent {
         this.refrescar();
       }
     });
+  }
+
+  /**
+   * Una tarjeta ha terminado o se ha reintentado (`e` es entonces la nueva): se refresca y, si el foco
+   * estaba en ella, se apunta para llevarlo a la tarea cuando llegue la lista
+   */
+  protected alCambiar(e: EjecucionAgente, tarjeta: EstadoEjecucion): void {
+    if (tarjeta.tieneElFoco()) {
+      this.focoEnTarea.set({ id: e.id, origen: tarjeta, lista: this.historial() });
+    }
+    this.pedirRefresco();
+  }
+
+  private focoSinSitio(): boolean {
+    const activo = this.documento.activeElement;
+    return activo === null || activo === this.documento.body;
   }
 
   /** Tras un 403: si ahora contesta bien, el efecto pide la lista; si vuelve a dar 403, se queda así */

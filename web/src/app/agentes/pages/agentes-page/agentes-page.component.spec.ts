@@ -436,6 +436,133 @@ describe('AgentesPageComponent', () => {
       http.expectOne(`${URL_EJECUCIONES}/2`).flush(crearEjecucion({ id: 2, estado: 'Ok' }));
     });
 
+    describe('el foco tras «Reintentar» o «Cancelar»', () => {
+      const tarjeta = (fila: HTMLElement) => fila.querySelector<HTMLElement>('.estado-ejecucion')!;
+
+      /** Pulsa «Reintentar» en la 1 con el foco en el botón; la API crea la 2 */
+      async function reintentar(): Promise<void> {
+        abrir();
+        responder([crearEjecucion({ id: 1, estado: 'Error' })]);
+        const boton = botones(filas()[0], 'Reintentar')[0];
+        boton.focus();
+        boton.click();
+        http
+          .expectOne(`${URL_EJECUCIONES}/1/reintentar`)
+          .flush(crearEjecucion({ id: 2 }), { status: 202, statusText: 'Accepted' });
+        fixture.detectChanges();
+        await Promise.resolve();
+      }
+
+      function terminarSeguimiento(id: number): void {
+        fixture.destroy();
+        vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+        http.expectOne(`${URL_EJECUCIONES}/${id}`).flush(crearEjecucion({ id, estado: 'Ok' }));
+      }
+
+      it('al reintentar, pasa a la tarjeta de la tarea nueva y no se queda en la vieja ni en <body>', async () => {
+        await reintentar();
+        responder([crearEjecucion({ id: 2 }), crearEjecucion({ id: 1, estado: 'Error' })]);
+
+        expect(filas()).toHaveLength(2);
+        expect(document.activeElement).toBe(tarjeta(filas()[0]));
+        expect(tarjeta(filas()[0]).getAttribute('data-estado')).toBe('EnCola');
+        terminarSeguimiento(2);
+      });
+
+      it('si entretanto el foco se ha ido a otro sitio, no se mueve', async () => {
+        await reintentar();
+        const chip = elemento().querySelector<HTMLElement>('[aria-pressed]')!;
+        chip.focus();
+        responder([crearEjecucion({ id: 2 }), crearEjecucion({ id: 1, estado: 'Error' })]);
+
+        expect(document.activeElement).toBe(chip);
+        terminarSeguimiento(2);
+      });
+
+      it('si la lista no llega, no se queda pendiente para robar el foco más tarde', async () => {
+        await reintentar();
+        http.expectOne(URL_ESTADO).flush(crearEstadoAgentes());
+        http.expectOne((r) => r.url === URL_EJECUCIONES).error(new ProgressEvent('error'));
+        fixture.detectChanges();
+        (document.activeElement as HTMLElement).blur();
+        await Promise.resolve();
+        elemento()
+          .querySelector<HTMLButtonElement>('.agentes__lista [role="alert"] button')!
+          .click();
+        responder([crearEjecucion({ id: 2 }), crearEjecucion({ id: 1, estado: 'Error' })]);
+
+        expect(document.activeElement).toBe(document.body);
+        terminarSeguimiento(2);
+      });
+
+      it('al cancelar una en cola, se queda en su tarjeta (ya cancelada), no en <body>', async () => {
+        abrir();
+        responder([crearEjecucion({ id: 5 })]);
+        const boton = botones(filas()[0], 'Cancelar')[0];
+        boton.focus();
+        boton.click();
+        http
+          .expectOne(`${URL_EJECUCIONES}/5/cancelar`)
+          .flush(crearEjecucion({ id: 5, estado: 'Cancelada' }));
+        fixture.detectChanges();
+        await Promise.resolve();
+        responder([crearEjecucion({ id: 5, estado: 'Cancelada' })]);
+
+        expect(tarjeta(filas()[0]).getAttribute('data-estado')).toBe('Cancelada');
+        expect(document.activeElement).toBe(tarjeta(filas()[0]));
+      });
+
+      it('al cancelar una en curso, se queda en su tarjeta mientras se para y cuando ya está cancelada', async () => {
+        const enCurso = { id: 5, estado: 'EnCurso' as const, inicio: '2026-11-23T10:00:00Z' };
+        abrir();
+        responder([crearEjecucion(enCurso)]);
+        const boton = botones(filas()[0], 'Cancelar')[0];
+        boton.focus();
+        boton.click();
+        http
+          .expectOne(`${URL_EJECUCIONES}/5/cancelar`)
+          .flush(crearEjecucion({ ...enCurso, puedeCancelar: false }));
+        fixture.detectChanges();
+        expect(document.activeElement).toBe(tarjeta(filas()[0]));
+
+        const cancelada = crearEjecucion({ ...enCurso, estado: 'Cancelada' });
+        vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+        http.expectOne(`${URL_EJECUCIONES}/5`).flush(cancelada);
+        fixture.detectChanges();
+        await Promise.resolve();
+        responder([cancelada]);
+
+        expect(tarjeta(filas()[0]).getAttribute('data-estado')).toBe('Cancelada');
+        expect(document.activeElement).toBe(tarjeta(filas()[0]));
+      });
+
+      it('con «En marcha» puesto, la cancelada sale de la lista y el foco va al chip del filtro', async () => {
+        abrir();
+        responder([crearEjecucion({ id: 5 }), crearEjecucion({ id: 4, candidaturaId: 20 })]);
+        const enMarcha = [...elemento().querySelectorAll<HTMLElement>('[aria-pressed]')].find(
+          (c) => c.textContent!.trim() === 'En marcha',
+        )!;
+        enMarcha.click();
+        fixture.detectChanges();
+        const boton = botones(filas()[0], 'Cancelar')[0];
+        boton.focus();
+        boton.click();
+        http
+          .expectOne(`${URL_EJECUCIONES}/5/cancelar`)
+          .flush(crearEjecucion({ id: 5, estado: 'Cancelada' }));
+        fixture.detectChanges();
+        await Promise.resolve();
+        responder([
+          crearEjecucion({ id: 5, estado: 'Cancelada' }),
+          crearEjecucion({ id: 4, candidaturaId: 20 }),
+        ]);
+
+        expect(filas()).toHaveLength(1);
+        expect(document.activeElement).toBe(enMarcha);
+        terminarSeguimiento(4);
+      });
+    });
+
     it('si falla la lista, lo dice y «Reintentar» vuelve a pedir la lista y el uso', () => {
       abrir();
       http.expectOne(URL_ESTADO).flush(crearEstadoAgentes());

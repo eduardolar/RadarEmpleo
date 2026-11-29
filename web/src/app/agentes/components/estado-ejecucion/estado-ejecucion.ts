@@ -337,6 +337,11 @@ export class EstadoEjecucion {
     this.tarjeta().nativeElement.focus();
   }
 
+  /** Si el foco está en la tarjeta o en uno de sus botones */
+  tieneElFoco(): boolean {
+    return this.elemento.nativeElement.contains(this.documento.activeElement);
+  }
+
   protected cancelar(): void {
     if (this.enPausaCancelar) {
       return;
