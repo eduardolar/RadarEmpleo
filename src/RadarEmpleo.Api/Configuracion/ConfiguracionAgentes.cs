@@ -162,35 +162,9 @@ public static class ConfiguracionAgentes
     /// <summary>
     /// ¿Está la BD de verdad dentro de la carpeta temporal? No basta con comparar texto: se rechazan las rutas con
     /// <c>\?\</c> o <c>\.\</c>, las de red (<c>\localhost\C$\…</c>), los flujos alternativos (<c>::$DATA</c>) y
-    /// cualquier enlace o junction entre la carpeta temporal y el archivo, que podrían llevar a la BD real.
+    /// cualquier enlace o junction entre la carpeta temporal y el archivo, que podrían llevar a la BD real
+    /// (<see cref="RutasTemporales.EstaBajo"/>).
     /// </summary>
-    public static bool EstaBajoTemporal(string rutaBaseDatos, string carpetaTemporal)
-    {
-        if (rutaBaseDatos.StartsWith(@"\\", StringComparison.Ordinal) || rutaBaseDatos.StartsWith("//", StringComparison.Ordinal)) return false;
-        string ruta, temporal;
-        try
-        {
-            ruta = Path.GetFullPath(rutaBaseDatos);
-            temporal = Path.TrimEndingDirectorySeparator(Path.GetFullPath(carpetaTemporal));
-        }
-        catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return false;
-        }
-        if (ruta.IndexOf(':', 2) >= 0 || !ruta.StartsWith(temporal + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            return false;
-
-        // Ni la carpeta temporal ni nada entre ella y la BD puede ser un enlace.
-        for (var actual = ruta; actual.Length >= temporal.Length; actual = Path.GetDirectoryName(actual) ?? "")
-        {
-            var info = new FileInfo(actual);
-            if (info.Exists || Directory.Exists(actual))
-            {
-                var atributos = File.GetAttributes(actual);
-                if ((atributos & FileAttributes.ReparsePoint) != 0) return false;
-            }
-            if (actual.Length == temporal.Length) break;
-        }
-        return true;
-    }
+    public static bool EstaBajoTemporal(string rutaBaseDatos, string carpetaTemporal) =>
+        RutasTemporales.EstaBajo(rutaBaseDatos, carpetaTemporal);
 }
