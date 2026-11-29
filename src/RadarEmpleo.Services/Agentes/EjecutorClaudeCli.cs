@@ -200,7 +200,9 @@ public sealed partial class EjecutorClaudeCli : IEjecutorClaude
 
         var subtipo = Texto(raiz, "subtype");
         var esError = raiz.TryGetProperty("is_error", out var e) && e.ValueKind == JsonValueKind.True;
+        // Un coste negativo se descarta (queda sin saberse y cuenta el presupuesto entero): restaría del gasto de hoy.
         var coste = raiz.TryGetProperty("total_cost_usd", out var c) && c.ValueKind == JsonValueKind.Number && c.TryGetDecimal(out var importe)
+            && importe >= 0m
             ? importe
             : (decimal?)null;
         int? turnos = raiz.TryGetProperty("num_turns", out var t) && t.ValueKind == JsonValueKind.Number && t.TryGetInt32(out var n) ? n : null;
