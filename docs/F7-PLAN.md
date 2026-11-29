@@ -1254,7 +1254,7 @@ En `f8-0-seguridad-bajos`, antes de la F7c. Cada uno con su test.
 - **H6. Job Object.** Se crea antes de `Start()` y, al meter el proceso, recoge también a los descendientes que ya existan. `Process` no sabe crear un proceso suspendido: la ventana que queda (un nieto cuyo padre nace y muere en ese instante) está descrita en `TrabajoWindows`; cerrarla del todo pide lanzar con `CreateProcess` a mano.
 - **H7. Texto oculto de la oferta.** `HtmlATexto` quita lo que la etiqueta dice que está oculto (`hidden`, y `display:none` y `visibility:hidden` en `style`). `aria-hidden="true"` se conserva: suele ser texto que sí se ve. No interpreta hojas de estilo ni clases: el texto sigue yendo al prompt como DATOS. Ojo: también se va lo plegado («ver más») que la página esconda así.
 - **H8. Imágenes remotas.** El Markdown de Curriculum ya no pinta imágenes (ni vídeo o audio): se quedan en un enlace con su texto, o en texto si no son http(s). Además, CSP `img-src 'self' data:` en el `index.html` y en todas las respuestas de la API (para cuando sirva la app desde `wwwroot`).
-- **OpenAPI y Scalar** solo se sirven en Development.
+- **OpenAPI y Scalar** solo se sirven en Development y por el endpoint «Local» (por el remoto, 404): `dotnet run` arranca en Development, así que el entorno solo no bastaba.
 
 ### Pendientes que siguen abiertos
 

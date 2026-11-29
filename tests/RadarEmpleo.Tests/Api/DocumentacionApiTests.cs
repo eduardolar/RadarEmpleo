@@ -1,9 +1,10 @@
 using System.Net;
 using Microsoft.AspNetCore.Hosting;
+using RadarEmpleo.Api.Seguridad;
 
 namespace RadarEmpleo.Tests.Api;
 
-/// <summary>La documentación de la API (OpenAPI y Scalar) solo se sirve en Development.</summary>
+/// <summary>La documentación de la API (OpenAPI y Scalar) solo se sirve en Development y por el endpoint «Local».</summary>
 public sealed class DocumentacionApiTests
 {
     [Theory]
@@ -18,6 +19,20 @@ public sealed class DocumentacionApiTests
         Assert.Equal(esperado, (await http.GetAsync("/openapi/v1.json")).StatusCode);
         Assert.Equal(esperado, (await http.GetAsync("/scalar/")).StatusCode);
         // El resto de la API no cambia con el entorno.
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health")).StatusCode);
+    }
+
+    /// <summary>«dotnet run» arranca en Development: por el móvil (o sin saber el canal) tampoco se enseñan.</summary>
+    [Theory]
+    [InlineData(CanalPeticion.Remoto)]
+    [InlineData(CanalPeticion.Desconocido)]
+    public async Task OpenApiYScalar_EnDevelopmentPorElRemoto_Dan404(CanalPeticion canal)
+    {
+        using var fabrica = new FabricaApi(canal: canal);
+        using var http = fabrica.CreateClient();
+
+        foreach (var url in new[] { "/openapi/v1.json", "/OPENAPI/v1.json", "/scalar", "/scalar/", "/scalar/v1" })
+            Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync(url)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health")).StatusCode);
     }
 }
