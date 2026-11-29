@@ -1,6 +1,13 @@
 import { markdownAHtml } from './markdown';
 
 describe('markdownAHtml', () => {
+  /** El HTML ya parseado, como lo verá el navegador: lo que cuenta es lo que queda ahí */
+  function parsear(html: string): DocumentFragment {
+    const plantilla = document.createElement('template');
+    plantilla.innerHTML = html;
+    return plantilla.content;
+  }
+
   it('convierte listas, negritas y párrafos', () => {
     const html = markdownAHtml('Semana mala.\n\n- **Acme — Backend** remoto\n- Otra');
 
@@ -34,7 +41,13 @@ describe('markdownAHtml', () => {
   it('escapa las comillas del título para no salirse del atributo', () => {
     const html = markdownAHtml('[x](https://ejemplo.com "a" onclick="b")');
 
-    expect(html).not.toContain('onclick="b"');
+    // El texto puede traer «onclick» escrito (es texto); lo que no puede haber es un atributo
+    expect(parsear(html).querySelector('[onclick]')).toBeNull();
+    expect(parsear(html).querySelector('a')?.getAttributeNames().sort()).toEqual([
+      'href',
+      'rel',
+      'target',
+    ]);
   });
 
   it('una imagen remota se queda en un enlace con su texto, sin <img>', () => {
@@ -85,6 +98,27 @@ describe('markdownAHtml', () => {
     expect(html).not.toMatch(/<img|<a /i);
     expect(html).toContain('Imagen: pixel');
     expect(html).toContain('Imagen: //espia.example/x.png');
+  });
+
+  it('<image>, que el navegador convierte en <img>, tampoco pasa', () => {
+    const html = markdownAHtml(
+      '<image src="https://espia.example/a.png">\n\nTexto <IMAGE SRC="https://espia.example/b.png" alt="dos"> seguido',
+    );
+
+    expect(parsear(html).querySelector('img, image')).toBeNull();
+    expect(html).not.toMatch(/<ima?ge?[\s>]/i);
+    expect(html).toContain('href="https://espia.example/a.png"');
+    expect(html).toContain('>Imagen: dos</a>');
+  });
+
+  it('quita el fondo (background) de las tablas y las celdas', () => {
+    const html = markdownAHtml(
+      '<table background="https://espia.example/t.png"><tr><td BACKGROUND="https://espia.example/c.png">Celda</td></tr></table>',
+    );
+
+    expect(parsear(html).querySelector('[background]')).toBeNull();
+    expect(html).not.toContain('espia.example');
+    expect(parsear(html).querySelector('td')?.textContent).toBe('Celda');
   });
 
   it('sin imágenes, el HTML sale tal cual lo da marked', () => {

@@ -28,22 +28,26 @@ export function markdownAHtml(markdown: string | null | undefined): string {
   return sinImagenes(procesador.parse(markdown, { async: false }));
 }
 
-/** Lo que pide algo a otro servidor solo con pintarse: imágenes, y vídeo o audio (con su `poster`) */
-const SELECTOR_IMAGENES = 'picture, video, audio, img';
-const HAY_IMAGENES = /<(img|picture|video|audio)[\s/>]/i;
+/**
+ * Lo que pide algo a otro servidor solo con pintarse: imágenes, y vídeo o audio (con su `poster`).
+ * `<image>` es el nombre antiguo de `<img>`: el navegador lo convierte al parsear, pero se busca igual
+ */
+const SELECTOR_IMAGENES = 'picture, video, audio, img, image';
 
 /**
  * Quita las imágenes (`![x](url)` y el HTML escrito a mano): una imagen remota avisa a su servidor de
  * que se ha abierto el informe, y el texto viene de fuera (ofertas, lo que escribe Claude). Cada una se
- * queda en un enlace con su texto, o en texto si la dirección no es http(s). Se hace en un `<template>`,
- * que no carga nada de lo que contiene.
+ * queda en un enlace con su texto, o en texto si la dirección no es http(s). También se quita el
+ * atributo `background` (el fondo de una tabla o una celda), que pide su imagen igual. Se hace en un
+ * `<template>`, que no carga nada de lo que contiene, y siempre: se decide con el HTML ya parseado como
+ * lo hará el navegador, no mirando el texto.
  */
 function sinImagenes(html: string): string {
-  if (!HAY_IMAGENES.test(html)) {
-    return html;
-  }
   const plantilla = document.createElement('template');
   plantilla.innerHTML = html;
+  for (const conFondo of plantilla.content.querySelectorAll('[background]')) {
+    conFondo.removeAttribute('background');
+  }
   // De una en una: al sustituir un <picture> desaparecen también el <img> y los <source> de dentro
   for (
     let elemento = plantilla.content.querySelector(SELECTOR_IMAGENES);
@@ -56,7 +60,7 @@ function sinImagenes(html: string): string {
 }
 
 function sustitutoDeImagen(elemento: Element): Node {
-  const imagen = elemento.matches('img') ? elemento : elemento.querySelector('img');
+  const imagen = elemento.matches('img, image') ? elemento : elemento.querySelector('img, image');
   const direccion = (
     elemento.getAttribute('src') ??
     elemento.querySelector('[src]')?.getAttribute('src') ??
