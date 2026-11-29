@@ -25,7 +25,9 @@ public static class RutasTemporales
         {
             return false;
         }
-        if (completa.IndexOf(':', 2) >= 0 || !completa.StartsWith(temporal + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        // Fuera de Windows las mayúsculas cuentan: «/TMP/x» no está bajo «/tmp».
+        var comparacion = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (completa.IndexOf(':', 2) >= 0 || !completa.StartsWith(temporal + Path.DirectorySeparatorChar, comparacion))
             return false;
 
         // Ni la carpeta temporal ni nada entre ella y el archivo puede ser un enlace.

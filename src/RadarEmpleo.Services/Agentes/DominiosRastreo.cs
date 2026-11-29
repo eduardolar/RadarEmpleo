@@ -32,13 +32,15 @@ public static class DominiosRastreo
     /// <summary>
     /// ¿Es <paramref name="enlace"/> una dirección https de uno de los servidores de <see cref="Todos"/>? El servidor
     /// tiene que ser exactamente uno de la lista (sin subdominios de más), como en las reglas de WebFetch; lo que va
-    /// delante de una «@» no cuenta («https://infojobs.net@otro.example» es de «otro.example»). Un enlace de fuera es la
-    /// vía para sacar datos cuando Eduardo hace clic: las ofertas que lo traen no se dan por buenas.
+    /// delante de una «@» no cuenta («https://infojobs.net@otro.example» es de «otro.example») y, además, un enlace con
+    /// usuario delante del servidor nunca es de la lista. Un enlace de fuera es la vía para sacar datos cuando Eduardo
+    /// hace clic: las ofertas que lo traen no se dan por buenas.
     /// </summary>
     public static bool EsDeLaLista(string? enlace) =>
         Uri.TryCreate(enlace?.Trim(), UriKind.Absolute, out var uri)
         && uri.Scheme == Uri.UriSchemeHttps
         && uri.IsDefaultPort
+        && uri.UserInfo.Length == 0
         && Todos.Contains(uri.Host, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Las reglas de <c>--allowedTools</c>, una por dominio: <c>WebFetch(domain:…)</c>. Nunca <c>WebFetch</c> suelto.</summary>
