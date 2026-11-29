@@ -36,6 +36,18 @@ public static partial class Enlaces
     }
 
     /// <summary>
+    /// El enlace normalizado (<see cref="Normalizar"/>) y con «https://» en lugar de «http://»: es el que descarga la app
+    /// (no admite otra cosa) y el que se le enseña a Claude. "" si no hay enlace y null si no es una dirección web.
+    /// </summary>
+    public static string? ConHttps(string? enlace)
+    {
+        var normalizado = Normalizar(enlace);
+        return normalizado is not null && normalizado.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            ? "https://" + normalizado[7..]
+            : normalizado;
+    }
+
+    /// <summary>
     /// Forma para COMPARAR (no para guardar) si dos enlaces son la misma oferta: normalizado, sin la «/»
     /// final, con «https» y en minúsculas. Null si no hay enlace o no es una dirección web.
     /// </summary>

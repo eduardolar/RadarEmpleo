@@ -47,7 +47,7 @@ public sealed class EditarConVersionApiTests : IDisposable
     {
         using var ambito = _fabrica.Services.CreateScope();
         Assert.Equal(AnalisisAplicado.Aplicado, await ambito.ServiceProvider.GetRequiredService<CandidaturasService>().AplicarAnalisisAgenteAsync(id,
-            new ResultadoAnalisisEncaje(Encaje.Medio, "Piden inglés B2.", "- Falla el inglés.", "Encaje medio.")));
+            new ResultadoAnalisisEncaje(Encaje.Medio, "Piden inglés B2.", "- Falla el inglés.")));
     }
 
     private Task<CandidaturaDetalleDto?> FichaAsync(int id) =>

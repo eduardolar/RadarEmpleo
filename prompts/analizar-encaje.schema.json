@@ -1,7 +1,7 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["encaje", "pega", "analisis", "resumen"],
+  "required": ["encaje", "pega", "analisis"],
   "properties": {
     "encaje": {
       "type": "string",
@@ -14,10 +14,6 @@
     "analisis": {
       "type": "string",
       "maxLength": 8000
-    },
-    "resumen": {
-      "type": "string",
-      "maxLength": 300
     }
   }
 }

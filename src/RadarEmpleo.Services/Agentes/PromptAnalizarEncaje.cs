@@ -17,8 +17,9 @@ public sealed record DatosAnalisisEncaje(
     string? AvisoOferta = null);
 
 /// <summary>
-/// Monta el prompt de AnalizarEncaje con su plantilla embebida y <see cref="PlantillaPrompt.Rellenar"/>. Pura: la usan el
-/// manejador y el evaluador del acierto (PR 6 de la F7b), para que los dos midan el mismo prompt.
+/// Monta el prompt de AnalizarEncaje con su plantilla embebida y <see cref="PlantillaPrompt.RellenarPorSecciones"/>: la
+/// ficha, la oferta y el perfil van cada uno en su bloque, con una clave distinta por bloque y por análisis. Salvo por esas
+/// claves, es pura: la usan el manejador y el evaluador del acierto (PR 6 de la F7b), para que los dos midan el mismo prompt.
 /// </summary>
 public static class PromptAnalizarEncaje
 {
@@ -29,16 +30,25 @@ public static class PromptAnalizarEncaje
     public const int LargoPerfil = 20_000;
 
     public const string OfertaSinLeer = "no se ha podido leer: analiza con los datos de la ficha y dilo";
+    public const string OfertaEntera = "descargada por la app";
+    public const string OfertaRecortada = "descargada por la app; solo el principio, la página era muy larga";
+    public const string PerfilEntero = "completo";
+    public const string PerfilRecortado = "solo el principio: el archivo es más largo de lo que cabe aquí";
 
-    public static string Montar(DatosAnalisisEncaje datos)
+    /// <param name="nuevaClave">De dónde salen las claves de los bloques; por defecto, al azar (los tests ponen las suyas).</param>
+    public static string Montar(DatosAnalisisEncaje datos, Func<string>? nuevaClave = null)
     {
-        var leida = !string.IsNullOrWhiteSpace(datos.TextoOferta);
+        // Se mide lo que de verdad entraría (sin invisibles y con NFKC, que puede alargarlo): el aviso de «solo el
+        // principio» sale justo cuando la plantilla recorta, ni un carácter antes ni uno después.
+        var oferta = PlantillaPrompt.Normalizar(datos.TextoOferta, unaLinea: false, neutralizar: false);
+        var perfil = PlantillaPrompt.Normalizar(datos.Perfil, unaLinea: false, neutralizar: false);
+        var leida = oferta.Length > 0;
         var lectura = !leida ? OfertaSinLeer
-            : datos.OfertaRecortada || datos.TextoOferta!.Length > LargoOferta ? "descargada por la app; solo el principio, la página era muy larga"
-            : "descargada por la app";
+            : datos.OfertaRecortada || oferta.Length > LargoOferta ? OfertaRecortada
+            : OfertaEntera;
         if (datos.AvisoOferta is { Length: > 0 } aviso) lectura += $"; aviso de la app: {aviso}";
 
-        return PlantillaPrompt.Rellenar(Prompts.Plantilla(DefinicionesTareas.AnalizarEncaje), new Dictionary<string, DatoPrompt>
+        return PlantillaPrompt.RellenarPorSecciones(Prompts.Plantilla(DefinicionesTareas.AnalizarEncaje), new Dictionary<string, DatoPrompt>
         {
             ["empresa"] = new(datos.Empresa, 200),
             ["puesto"] = new(datos.Puesto, 300),
@@ -46,8 +56,9 @@ public static class PromptAnalizarEncaje
             ["ubicacion"] = new(datos.Ubicacion, 200),
             ["modalidad"] = new(datos.Modalidad, 400),
             ["lecturaOferta"] = new(lectura, 500),
-            ["oferta"] = new(leida ? datos.TextoOferta : "(sin texto)", LargoOferta, UnaLinea: false),
-            ["perfil"] = new(datos.Perfil, LargoPerfil, UnaLinea: false)
-        });
+            ["oferta"] = new(leida ? oferta : "(sin texto)", LargoOferta, UnaLinea: false),
+            ["lecturaPerfil"] = new(perfil.Length > LargoPerfil ? PerfilRecortado : PerfilEntero, 200),
+            ["perfil"] = new(perfil, LargoPerfil, UnaLinea: false)
+        }, nuevaClave);
     }
 }

@@ -706,7 +706,7 @@ public class CandidaturasServiceTests : ArnesSqliteTests
     // ---------------------------------------------------------------- análisis de AnalizarEncaje
 
     private static ResultadoAnalisisEncaje Analisis(Encaje? encaje = Encaje.Medio, string pega = "Piden inglés B2.",
-        string analisis = "- Encaja el puesto.\n- Falla el inglés.") => new(encaje, pega, analisis, "Encaje medio.");
+        string analisis = "- Encaja el puesto.\n- Falla el inglés.") => new(encaje, pega, analisis);
 
     private Task<CandidaturaDetalleDto> CrearConAnalisisAsync(string? pega, string? analisis) =>
         _candidaturas.CrearAsync(new GuardarCandidaturaRequest("Acme", "Backend", Encaje: Encaje.Alto, Pega: pega, Analisis: analisis));

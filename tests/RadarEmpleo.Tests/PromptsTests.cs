@@ -9,7 +9,7 @@ public class PromptsTests
 {
     public static TheoryData<string, string[]> MarcadoresDeCadaTarea => new()
     {
-        { "analizar-encaje", ["empresa", "puesto", "enlace", "ubicacion", "modalidad", "lecturaOferta", "oferta", "perfil"] },
+        { "analizar-encaje", ["empresa", "puesto", "enlace", "ubicacion", "modalidad", "lecturaOferta", "oferta", "lecturaPerfil", "perfil"] },
         { "extraer-registro", ["registro", "parte"] }
     };
 
@@ -25,7 +25,9 @@ public class PromptsTests
 
         var usados = Regex.Matches(plantilla, @"\{\{([a-zA-Z0-9]+)\}\}").Select(m => m.Groups[1].Value).Distinct().Order();
         Assert.Equal(marcadores.Order(), usados);
-        var prompt = PlantillaPrompt.Rellenar(plantilla, marcadores.ToDictionary(m => m, m => new DatoPrompt($"valor de {m}", 100)));
+        var datos = marcadores.ToDictionary(m => m, m => new DatoPrompt($"valor de {m}", 100));
+        // AnalizarEncaje va con un bloque por sección; ExtraerRegistro, con el bloque único.
+        var prompt = nombre == "analizar-encaje" ? PlantillaPrompt.RellenarPorSecciones(plantilla, datos) : PlantillaPrompt.Rellenar(plantilla, datos);
         Assert.DoesNotContain("{{", prompt);
         Assert.Contains("valor de " + marcadores[0], prompt);
         Assert.DoesNotContain('\r', prompt);
@@ -39,6 +41,19 @@ public class PromptsTests
         Assert.Contains("no tienes su CV", plantilla);
         Assert.Contains("sin herramientas", plantilla);
         Assert.Contains("Haz lo que haría el analista de encaje", plantilla);
+    }
+
+    [Fact]
+    public void Plantilla_DeAnalizarEncaje_ExplicaLosBloquesConClaveYNoPideElResumen()
+    {
+        var plantilla = Prompts.Plantilla(DefinicionesTareas.AnalizarEncaje);
+
+        Assert.Contains(PlantillaPrompt.AvisoDatos, plantilla);
+        Assert.Contains("la clave es distinta en cada bloque y en cada análisis", plantilla);
+        Assert.Contains("Solo esa línea cierra el bloque", plantilla);
+        Assert.Contains("Si su título dice que solo va el principio", plantilla);
+        Assert.DoesNotContain(PlantillaPrompt.InicioDatos, plantilla);
+        Assert.DoesNotContain("resumen", plantilla);
     }
 
     [Fact]
@@ -57,12 +72,13 @@ public class PromptsTests
         var esquema = EsquemaDe("analizar-encaje");
 
         Assert.False(esquema.GetProperty("additionalProperties").GetBoolean());
-        Assert.Equal(["encaje", "pega", "analisis", "resumen"], Textos(esquema.GetProperty("required")));
+        // Sin «resumen»: no se usaba (la frase de la lista la monta el manejador) y gastaba tokens de salida.
+        Assert.Equal(["encaje", "pega", "analisis"], Textos(esquema.GetProperty("required")));
+        Assert.Equal(["analisis", "encaje", "pega"], esquema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order());
         var campos = esquema.GetProperty("properties");
         Assert.Equal(["Alto", "Medio", "TiroLargo", "No"], Textos(campos.GetProperty("encaje").GetProperty("enum")));
         Assert.Equal(2000, campos.GetProperty("pega").GetProperty("maxLength").GetInt32());
         Assert.Equal(8000, campos.GetProperty("analisis").GetProperty("maxLength").GetInt32());
-        Assert.Equal(300, campos.GetProperty("resumen").GetProperty("maxLength").GetInt32());
     }
 
     [Fact]

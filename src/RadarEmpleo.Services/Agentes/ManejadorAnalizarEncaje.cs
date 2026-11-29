@@ -128,7 +128,7 @@ public sealed class ManejadorAnalizarEncaje(IDbContextFactory<AppDbContext> fact
     private static string Limpio(string texto) => PlantillaPrompt.QuitarInvisibles(texto).Trim();
 
     private string Guardado(ResultadoAnalisisEncaje? r) => JsonSerializer.Serialize(
-        new AnalisisEncajeGuardado(_oferta.Estado, _oferta.Motivo, _ofertaLeida, r?.Encaje, r?.Pega, r?.Analisis, r?.Resumen), Json);
+        new AnalisisEncajeGuardado(_oferta.Estado, _oferta.Motivo, _ofertaLeida, r?.Encaje, r?.Pega, r?.Analisis), Json);
 
     /// <summary>
     /// «Encaje medio. Pega: …», con el aviso si la oferta no se ha leído o no se sabe si sigue abierta, en 120 caracteres
