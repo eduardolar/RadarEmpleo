@@ -436,6 +436,64 @@ public sealed class RastreoApiTests : IDisposable
         ], rastreo.Ofertas.Select(o => (o.Enlace, o.Estado, o.MotivoApartada)).ToArray());
     }
 
+    /// <summary>
+    /// Lo que encontró el tester: un rastreo con la salida no válida deja sus ofertas apartadas; se reintenta, sale bien y
+    /// trae las mismas. Tienen que contar como nuevas y verse, pendientes, en el rastreo que se abre.
+    /// </summary>
+    [Fact]
+    public async Task Rastreo_ReintentadoTrasUnaSalidaNoValida_SusOfertasPasanAlRastreoNuevoComoPendientes()
+    {
+        var mala = JsonNode.Parse(SalidaDeEjemplo().GetRawText())!;
+        mala["ofertas"]![1]!["encaje"] = "medio";
+        Programar(JsonSerializer.SerializeToElement(mala));
+        var fallida = await RastrearAsync("Error");
+        EsError(fallida, MensajesEjecucion.SalidaNoValida);
+        var rastreoFallido = fallida.GetProperty("rastreoId").GetInt32();
+        var antes = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{rastreoFallido}", FabricaApi.Json))!;
+        Assert.Equal((3, 0), (antes.Total, antes.Pendientes));
+
+        Programar();
+        var respuesta = await _http.PostAsync($"/api/agentes/ejecuciones/{fallida.GetProperty("id").GetInt32()}/reintentar",
+            new StringContent("{}", Encoding.UTF8, "application/json"));
+        var ok = await EsperarAsync((await LeerAsync(respuesta, HttpStatusCode.Accepted)).GetProperty("id").GetInt32(), "Ok");
+
+        Assert.Equal("Ok", ok.GetProperty("estado").GetString());
+        Assert.Equal("3 ofertas nuevas en el rastreo de hoy. 1 portal sin revisar.", ok.GetProperty("resumen").GetString());
+        var nuevo = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{ok.GetProperty("rastreoId").GetInt32()}", FabricaApi.Json))!;
+        Assert.NotEqual(rastreoFallido, nuevo.Id);
+        Assert.Equal("rastreos/rastreo_2026-11-16_2.md", nuevo.RutaInforme);
+        Assert.Equal((3, 3), (nuevo.Total, nuevo.Pendientes));
+        Assert.All(nuevo.Ofertas, o => Assert.Equal((EstadoOfertaRastreo.Pendiente, (string?)null), (o.Estado, o.MotivoApartada)));
+        Assert.Equal(Oferta1, nuevo.Ofertas[0].Enlace);
+        // En el fallido ya no queda ninguna: cada oferta está una sola vez.
+        var despues = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{rastreoFallido}", FabricaApi.Json))!;
+        Assert.Equal(0, despues.Total);
+        // Y al reintentar no fueron como «ya vistas»: si no, Claude no las habría vuelto a proponer.
+        var prompts = Falso.Peticiones.Select(p => p.EntradaEstandar).ToList();
+        Assert.Equal(2, prompts.Count);
+        Assert.DoesNotContain(Oferta1, prompts[1]);
+        Assert.Contains("https://ejemplo.com/ofertas/3001", prompts[1]);
+    }
+
+    [Fact]
+    public async Task Rastreo_LasApartadasPorSuEnlaceOPorNoEstarEnLaRespuesta_SiguenYendoComoYaVistas()
+    {
+        Programar();
+        Falso.AntesDeResponder = (peticion, _) =>
+        {
+            if (Falso.Peticiones.Count == 1) EscribirInforme(peticion, InformeRaro);
+            return Task.CompletedTask;
+        };
+        Assert.Equal("Ok", (await RastrearAsync("Ok")).GetProperty("estado").GetString());
+
+        Assert.Equal("Ok", (await RastrearAsync("Ok")).GetProperty("estado").GetString());
+
+        var segundo = Falso.Peticiones.Last().EntradaEstandar;
+        Assert.Contains(Oferta1, segundo);
+        Assert.Contains(OfertaDeFuera, segundo);
+        Assert.Contains(OfertaSoloEnElInforme, segundo);
+    }
+
     [Fact]
     public async Task Rastreo_SiClaudeRespondeConUnError_QuedaEnErrorSinRastreo()
     {

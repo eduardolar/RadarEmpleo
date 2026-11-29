@@ -249,7 +249,9 @@ public sealed class ManejadorRastreo(IDbContextFactory<AppDbContext> factory, IL
 
     /// <summary>
     /// Lo que ya está en la app, las más recientes primero: las candidaturas (por su fecha de detección) y las ofertas de
-    /// los rastreos (por el día de su rastreo). Una oferta que ya es candidatura sale una sola vez (por su enlace).
+    /// los rastreos (por el día de su rastreo). Una oferta que ya es candidatura sale una sola vez (por su enlace). No van
+    /// las que la app apartó porque su rastreo no terminó bien (<see cref="ReglasInformeRastreo.MotivoRastreoSinTerminar"/>):
+    /// nadie las ha comprobado y, si fueran como «ya vistas», Claude no las volvería a proponer nunca.
     /// </summary>
     private static async Task<List<OfertaYaVista>> YaVistasAsync(AppDbContext db, CancellationToken cancelacion)
     {
@@ -257,6 +259,7 @@ public sealed class ManejadorRastreo(IDbContextFactory<AppDbContext> factory, IL
             .Select(c => new { Empresa = c.Empresa.Nombre, c.Puesto, c.Enlace, Fecha = c.FechaDeteccion, c.Id })
             .ToListAsync(cancelacion);
         var ofertas = await db.OfertasRastreo.AsNoTracking()
+            .Where(o => o.Estado != EstadoOfertaRastreo.Ignorada || o.MotivoApartada != ReglasInformeRastreo.MotivoRastreoSinTerminar)
             .Select(o => new { o.Empresa, o.Puesto, o.Enlace, o.Rastreo.Fecha, o.Id })
             .ToListAsync(cancelacion);
 
