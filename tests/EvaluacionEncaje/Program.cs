@@ -25,7 +25,7 @@ const string Uso = """
                              (por defecto, bajo %TEMP%)
       --ruta-claude <ruta>   claude.exe (por defecto, el que instala npm)
       --falso                sin claude: el ejecutor falso responde «Medio» y 0,20 USD (para probar la consola)
-    Sale con 0 si acaba (o la corta el tope), 1 o 2 si no lanza nada, 3 si se corta por un error y 130 con Ctrl+C.
+    Sale con 0 si acaba (o la corta el tope), 1 o 2 si no lanza nada (2 también sin claude.exe), 3 si se corta por un error y 130 con Ctrl+C.
     """;
 
 Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);

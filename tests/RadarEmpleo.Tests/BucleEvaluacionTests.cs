@@ -160,6 +160,23 @@ public sealed class BucleEvaluacionTests : IDisposable
     }
 
     [Fact]
+    public async Task SinClaudeExe_Da2_DiceQueNoHaLanzadoNada_YNoCuentaGasto()
+    {
+        // El ejecutor de verdad con una ruta que no existe: no lanza ningún proceso.
+        var ejecutor = new EjecutorClaudeCli(new OpcionesEjecutor(Path.Combine(_salida, "no-existe", "claude.exe"), [], _salida, 5m, ""),
+            _reloj, Microsoft.Extensions.Logging.Abstractions.NullLogger<EjecutorClaudeCli>.Instance);
+
+        var codigo = await BucleEvaluacion.EjecutarAsync(
+            new EntradaEvaluacion(DefinicionesTareas.AnalizarEncaje, Casos, caso => "Prompt de " + caso.Id, _salida, 5m, "hash", Json),
+            ejecutor, _reloj, _consola, _errores, default);
+
+        Assert.Equal(2, codigo);
+        Assert.Contains("Evaluadas: 0 de 3. No encuentro claude.exe (usa --ruta-claude). No he lanzado nada.", Resumen);
+        Assert.Contains($"Coste total: {0m:0.00} USD", Resumen);
+        Assert.Contains("No he lanzado nada.", _errores.ToString());
+    }
+
+    [Fact]
     public async Task ElTope_CortaAntesDeLanzarLaQueNoCabe_YDa0()
     {
         // 0,75 deja lanzar una (0,10 gastado); la segunda ya no cabe con su presupuesto y el margen.

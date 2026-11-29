@@ -28,8 +28,11 @@ public sealed record EntradaEvaluacion(
 /// </summary>
 public static class BucleEvaluacion
 {
-    /// <summary>Códigos de salida: completa (o cortada por el tope), cortada por un error y cortada con Ctrl+C.</summary>
-    public const int CodigoBien = 0, CodigoError = 3, CodigoCtrlC = 130;
+    /// <summary>
+    /// Códigos de salida: completa (o cortada por el tope), sin claude.exe (el 2, como cuando falla la ruta en
+    /// <c>Program.cs</c>), cortada por un error y cortada con Ctrl+C.
+    /// </summary>
+    public const int CodigoBien = 0, CodigoNoInstalado = 2, CodigoError = 3, CodigoCtrlC = 130;
 
     /// <summary>La línea de parada de un resumen que se escribe a mitad: solo se queda si el proceso muere sin acabar.</summary>
     public const string ParadaEnCurso = "Sin terminar: la evaluación seguía en marcha. Si no hay más, se cortó de golpe (sin poder escribir el final) " +
@@ -67,7 +70,15 @@ public static class BucleEvaluacion
                 var peticion = new PeticionClaude(definicion.Tarea, argumentos, carpeta, entrada.Prompt(caso), definicion.TiempoMaximo,
                     Path.Combine(entrada.Salida, "logs", caso.Id + ".log"));
                 var respuesta = await ejecutor.EjecutarAsync(peticion, (_, _) => { }, corte);
-                if (respuesta.Fallo == FalloClaude.NoInstalado) { enCurso = null; parada = "No encuentro claude.exe (usa --ruta-claude)."; break; }
+                if (respuesta.Fallo == FalloClaude.NoInstalado)
+                {
+                    // No ha llegado a lanzarse: esta oferta no gasta.
+                    enCurso = null;
+                    parada = "No encuentro claude.exe (usa --ruta-claude)." + (resultados.Count == 0 ? " No he lanzado nada." : "");
+                    errores.WriteLine(parada);
+                    codigo = CodigoNoInstalado;
+                    break;
+                }
 
                 // Sin coste conocido cuenta el presupuesto entero, como ReglasGasto.GastoComputable.
                 var coste = respuesta.CosteUsd ?? definicion.PresupuestoUsd;
