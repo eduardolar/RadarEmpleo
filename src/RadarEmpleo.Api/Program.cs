@@ -137,6 +137,8 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
+// Lo primero: la política de contenido también va en las respuestas de error.
+app.UseCabecerasSeguridad();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
