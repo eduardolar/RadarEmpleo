@@ -102,6 +102,7 @@ public sealed class BucleEvaluacionTests : IDisposable
 
         Assert.Equal(BucleEvaluacion.CodigoError, codigo);
         Assert.Contains("Evaluadas: 1 de 3. Cortada por un error (Falta la oferta.).", Resumen);
+        Assert.DoesNotContain("oferta en curso", Resumen); // no se llegó a lanzar
         Assert.Single(_ejecutor.Peticiones);
     }
 
@@ -143,6 +144,35 @@ public sealed class BucleEvaluacionTests : IDisposable
         Assert.Equal(1, _ejecutor.Canceladas);
         // Sin coste conocido, la cortada cuenta su presupuesto entero (0,10 + 0,50).
         Assert.Contains($"Coste total: {0.60m:0.00} USD", resumen);
+    }
+
+    [Fact]
+    public async Task CtrlCCuandoLaOferta2YaHaRespondido_LaCuentaYParaAntesDeLa3()
+    {
+        using var corte = new CancellationTokenSource();
+        EnLaOferta("oferta-02", _ => corte.CancelAsync());
+
+        var codigo = await Evaluar(corte.Token);
+
+        Assert.Equal(BucleEvaluacion.CodigoCtrlC, codigo);
+        Assert.Contains("Evaluadas: 2 de 3. Cortada a mano (Ctrl+C).", Resumen);
+        Assert.DoesNotContain("oferta en curso", Resumen);
+        Assert.Equal(["oferta-01", "oferta-02"], Resultados.Select(r => r.Id));
+        Assert.Equal(2, _ejecutor.Peticiones.Count);
+    }
+
+    [Fact]
+    public async Task SiNoPuedeEscribirElResumen_LoDiceEnLosErroresYNoTapaElCodigo3()
+    {
+        // Una carpeta con el nombre del resumen: ni el parcial ni el final se pueden escribir.
+        Directory.CreateDirectory(Path.Combine(_salida, "resumen.md"));
+
+        var codigo = await Evaluar();
+
+        Assert.Equal(BucleEvaluacion.CodigoError, codigo);
+        var errores = _errores.ToString();
+        Assert.Contains("No he podido escribir el resumen", errores);
+        Assert.Single(_ejecutor.Peticiones); // el parcial de la 1 ya falla y corta
     }
 
     [Fact]

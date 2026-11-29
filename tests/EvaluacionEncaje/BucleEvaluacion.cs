@@ -65,10 +65,11 @@ public static class BucleEvaluacion
                     break;
                 }
 
-                (enCurso, enCursoContada) = (caso.Id, false);
+                // El prompt y la carpeta antes de marcarla en curso: si fallan, la oferta no se ha lanzado ni ha gastado.
                 var carpeta = Directory.CreateDirectory(Path.Combine(entrada.Salida, "ejecuciones", caso.Id)).FullName;
                 var peticion = new PeticionClaude(definicion.Tarea, argumentos, carpeta, entrada.Prompt(caso), definicion.TiempoMaximo,
                     Path.Combine(entrada.Salida, "logs", caso.Id + ".log"));
+                (enCurso, enCursoContada) = (caso.Id, false);
                 var respuesta = await ejecutor.EjecutarAsync(peticion, (_, _) => { }, corte);
                 if (respuesta.Fallo == FalloClaude.NoInstalado)
                 {
@@ -84,8 +85,9 @@ public static class BucleEvaluacion
                 var coste = respuesta.CosteUsd ?? definicion.PresupuestoUsd;
                 gastado += coste;
                 enCursoContada = true;
-                // La cortada con Ctrl+C no puntúa (no ha llegado a responder): solo cuenta su gasto.
-                corte.ThrowIfCancellationRequested();
+                // La cortada con Ctrl+C no puntúa (no ha llegado a responder): solo cuenta su gasto. Si el Ctrl+C llega cuando
+                // ya había respondido, cuenta entera y se para antes de la siguiente.
+                if (respuesta.Fallo == FalloClaude.Cancelado) corte.ThrowIfCancellationRequested();
                 enCurso = null;
                 var (encaje, pega) = Leer(respuesta.SalidaEstructurada);
                 resultados.Add(new ResultadoOferta(caso.Id, caso.Encaje, encaje, coste, pega, respuesta.Fallo?.ToString()));
@@ -106,7 +108,16 @@ public static class BucleEvaluacion
         }
         finally
         {
-            consola.WriteLine(Escribir(entrada, resultados, gastado, version, parada, reloj));
+            // Si no se puede escribir el resumen, se dice, pero sin tapar por qué se ha cortado (ni su código).
+            try
+            {
+                consola.WriteLine(Escribir(entrada, resultados, gastado, version, parada, reloj));
+            }
+            catch (Exception e)
+            {
+                errores.WriteLine($"No he podido escribir el resumen en {entrada.Salida}: {e}");
+                if (codigo == CodigoBien) codigo = CodigoError;
+            }
         }
         return codigo;
     }
