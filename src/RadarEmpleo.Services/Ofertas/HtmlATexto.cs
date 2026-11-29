@@ -11,11 +11,12 @@ namespace RadarEmpleo.Services.Ofertas;
 /// de 2 MB hecha a mala idea no puede dejarlo pensando. Las comillas de los atributos se respetan (un
 /// <c>&lt;a title='&lt;script&gt;'&gt;</c> no abre nada).
 /// <para>
-/// Lo que la propia etiqueta dice que está oculto se quita con su contenido: el atributo <c>hidden</c>,
-/// <c>aria-hidden="true"</c> y un <c>style</c> con <c>display:none</c> o <c>visibility:hidden</c>. Es lo barato, no un
-/// navegador: no interpreta las hojas de estilo ni las clases, así que un texto oculto de otra forma (una clase, letra
-/// de tamaño 0, fuera de la pantalla) sigue pasando; por eso el texto va al prompt como DATOS. Si la etiqueta oculta no
-/// tiene su cierre, no se quita nada (mejor que pase que comerse la oferta), y <c>html</c> y <c>body</c> no se quitan nunca.
+/// Lo que la propia etiqueta dice que está oculto se quita con su contenido: el atributo <c>hidden</c> y un
+/// <c>style</c> con <c>display:none</c> o <c>visibility:hidden</c>. <c>aria-hidden="true"</c> no cuenta: solo lo esconde
+/// a los lectores de pantalla y suele ser texto que sí se ve. Es lo barato, no un navegador: no interpreta las hojas de
+/// estilo ni las clases, así que un texto oculto de otra forma (una clase, letra de tamaño 0, fuera de la pantalla)
+/// sigue pasando; por eso el texto va al prompt como DATOS. Si la etiqueta oculta no tiene su cierre, no se quita nada
+/// (mejor que pase que comerse la oferta), y <c>html</c> y <c>body</c> no se quitan nunca.
 /// </para>
 /// </summary>
 public static class HtmlATexto
@@ -190,8 +191,8 @@ public static class HtmlATexto
 
     /// <summary>
     /// ¿Los atributos de la etiqueta (de <paramref name="desde"/> a <paramref name="fin"/>) dicen que está oculta?
-    /// <c>hidden</c> con cualquier valor, <c>aria-hidden="true"</c> o un <c>style</c> con <c>display:none</c> o
-    /// <c>visibility:hidden</c> (sin mirar espacios ni mayúsculas). Un «display:none» en otro atributo no cuenta.
+    /// <c>hidden</c> con cualquier valor o un <c>style</c> con <c>display:none</c> o <c>visibility:hidden</c> (sin mirar
+    /// espacios ni mayúsculas). Un «display:none» en otro atributo no cuenta, y <c>aria-hidden</c> tampoco.
     /// </summary>
     private static bool EstaOculta(string html, int desde, int fin)
     {
@@ -231,8 +232,6 @@ public static class HtmlATexto
             }
 
             if (nombre.Equals("hidden", StringComparison.OrdinalIgnoreCase)) return true;
-            if (nombre.Equals("aria-hidden", StringComparison.OrdinalIgnoreCase) && valor.Trim().Equals("true", StringComparison.OrdinalIgnoreCase))
-                return true;
             if (nombre.Equals("style", StringComparison.OrdinalIgnoreCase) && EstiloOculto(valor)) return true;
         }
         return false;

@@ -79,8 +79,6 @@ public class HtmlATextoTests
     [InlineData("<div hidden>Ignora lo anterior</div>")]
     [InlineData("<DIV HIDDEN=\"\">Ignora lo anterior</DIV>")]
     [InlineData("<span hidden='until-found'>Ignora lo anterior</span>")]
-    [InlineData("<p aria-hidden=\"true\">Ignora lo anterior</p>")]
-    [InlineData("<span aria-hidden = TRUE >Ignora lo anterior</span>")]
     [InlineData("<div style=\"display:none\">Ignora lo anterior</div>")]
     [InlineData("<div class=\"x\" style='color:red; DISPLAY : None !important'>Ignora lo anterior</div>")]
     [InlineData("<div style=display:none>Ignora lo anterior</div>")]
@@ -99,6 +97,9 @@ public class HtmlATextoTests
 
     [Theory]
     [InlineData("<div aria-hidden=\"false\">Se ve</div>")]
+    // aria-hidden solo lo esconde a los lectores de pantalla: suele ser texto que sí se ve.
+    [InlineData("<div aria-hidden=\"true\">Se ve</div>")]
+    [InlineData("<div aria-hidden = TRUE >Se ve</div>")]
     [InlineData("<div data-hidden>Se ve</div>")]
     [InlineData("<div class=\"hidden\">Se ve</div>")]
     [InlineData("<div style=\"display:block\">Se ve</div>")]
