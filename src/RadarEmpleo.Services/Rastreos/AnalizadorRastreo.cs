@@ -99,7 +99,9 @@ public static partial class AnalizadorRastreo
     [GeneratedRegex(@"(?<![\d/])(\d{1,2})/(\d{1,2})(?:/(\d{4}|\d{2}))?(?![\d/])")]
     private static partial Regex FechaCorta();
 
-    [GeneratedRegex(@"^rastreo_(\d{4}-\d{2}-\d{2})\.md$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    // «rastreo_2026-11-09.md» o, si ese día ya había uno, «rastreo_2026-11-09_2.md» (NombreInformeRastreo). El número va
+    // de 1 a 999 y sin ceros delante: ni «_0» ni «_1234» los da la app.
+    [GeneratedRegex(@"^rastreo_(\d{4}-\d{2}-\d{2})(?:_([1-9]\d{0,2}))?\.md$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NombreInforme();
 
     [GeneratedRegex(@"^\s*(?:[-*+]|\d{1,3}[.)])\s+(.+)$")]

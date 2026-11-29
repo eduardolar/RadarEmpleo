@@ -427,13 +427,37 @@ public class AnalizadorRastreoTests
     }
 
     [Theory]
+    [InlineData("rastreos/rastreo_2026-11-16_2.md")]
+    [InlineData("rastreos/rastreo_2026-11-16_999.md")]
+    [InlineData("rastreos/RASTREO_2026-11-16_3.MD")]
+    public void AnalizarInforme_SegundoInformeDelDia_SeLeeConLaFechaDelNombre(string ruta)
+    {
+        var analisis = AnalizadorRastreo.AnalizarInforme(ruta, "- **A — B** https://ejemplo.com/o/1");
+
+        Assert.Empty(analisis.Avisos);
+        var rastreo = Assert.Single(analisis.Rastreos);
+        Assert.Equal(ruta, rastreo.Clave);
+        Assert.Equal(ruta, rastreo.RutaInforme);
+        Assert.Equal(new DateOnly(2026, 11, 16), rastreo.Fecha);
+        Assert.Equal("Rastreo del 16/11", rastreo.Titulo);
+        Assert.Equal(OrigenRastreo.TareaLunes, rastreo.Origen);
+        Assert.Equal("https://ejemplo.com/o/1", Assert.Single(rastreo.Ofertas).Enlace);
+    }
+
+    [Theory]
     [InlineData("rastreos/rastreo_semana.md")]
     [InlineData("rastreos/rastreo_2026-02-30.md")]
+    [InlineData("rastreos/rastreo_2026-11-16_0.md")]
+    [InlineData("rastreos/rastreo_2026-11-16_02.md")]
+    [InlineData("rastreos/rastreo_2026-11-16_1234.md")]
+    [InlineData("rastreos/rastreo_2026-11-16_.md")]
+    [InlineData("rastreos/rastreo_2026-11-16_dos.md")]
     public void AnalizarInforme_NombreSinFecha_SeAvisaYNoSeLee(string ruta)
     {
         var analisis = AnalizadorRastreo.AnalizarInforme(ruta, "- **A — B** https://ejemplo.com/o/1");
 
         Assert.Empty(analisis.Rastreos);
-        Assert.Contains(ruta[(ruta.LastIndexOf('/') + 1)..], Assert.Single(analisis.Avisos));
+        Assert.Equal($"No entiendo la fecha del informe «{ruta[(ruta.LastIndexOf('/') + 1)..]}»: no lo he leído.",
+            Assert.Single(analisis.Avisos));
     }
 }
