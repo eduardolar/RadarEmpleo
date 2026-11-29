@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using RadarEmpleo.Domain;
 
 namespace RadarEmpleo.Services.Rastreos;
@@ -6,9 +7,10 @@ namespace RadarEmpleo.Services.Rastreos;
 /// <summary>
 /// Nombre del informe de un rastreo lanzado desde la app (función pura: ni disco ni reloj):
 /// <c>rastreo_AAAA-MM-DD.md</c> y, si ese día ya hay uno, <c>rastreo_AAAA-MM-DD_2.md</c>, <c>_3</c>…
-/// Es el formato que leen <see cref="AnalizadorRastreo"/> y la regla <c>Edit(./rastreos/&lt;nombre&gt;.md)</c>.
+/// Es la única regla del nombre: la usan <see cref="AnalizadorRastreo"/> para leerlo y
+/// <see cref="Agentes.ConstructorArgumentos"/> para la regla <c>Edit(./rastreos/&lt;nombre&gt;.md)</c>.
 /// </summary>
-public static class NombreInformeRastreo
+public static partial class NombreInformeRastreo
 {
     /// <summary>Último número que se usa en un mismo día (<c>_999</c>).</summary>
     public const int MaximoPorDia = 999;
@@ -34,6 +36,28 @@ public static class NombreInformeRastreo
         throw new ReglaNegocioException(
             $"Ya hay {MaximoPorDia} informes de rastreo de hoy en la carpeta rastreos: aparta alguno antes de lanzar otro.");
     }
+
+    /// <summary>
+    /// El día de un nombre de informe válido (<c>rastreo_AAAA-MM-DD.md</c> o <c>rastreo_AAAA-MM-DD_N.md</c>, con N de 1 a
+    /// 999 y sin ceros delante, sin distinguir mayúsculas), o null si no lo es o la fecha no existe. Solo el nombre: sin
+    /// carpetas ni nada detrás.
+    /// </summary>
+    public static DateOnly? Fecha(string? nombre)
+    {
+        if (nombre is null) return null;
+        var coincidencia = Patron().Match(nombre);
+        return coincidencia.Success && DateOnly.TryParseExact(coincidencia.Groups[1].Value, "yyyy-MM-dd",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out var fecha)
+            ? fecha
+            : null;
+    }
+
+    /// <summary>Si <paramref name="nombre"/> es un nombre de informe válido (<see cref="Fecha"/>).</summary>
+    public static bool EsValido(string? nombre) => Fecha(nombre) is not null;
+
+    // [0-9] y no \d, que en .NET admite también dígitos de otras escrituras («٢»). \A y \z: ni un salto de línea al final.
+    [GeneratedRegex(@"\Arastreo_([0-9]{4}-[0-9]{2}-[0-9]{2})(?:_[1-9][0-9]{0,2})?\.md\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Patron();
 
     private static string SinExtension(string ruta)
     {

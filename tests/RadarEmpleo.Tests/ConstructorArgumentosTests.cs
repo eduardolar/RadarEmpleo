@@ -201,6 +201,11 @@ public class ConstructorArgumentosTests
     [InlineData("rastreo_*.md")]
     [InlineData("rastreo_2026-11-16.md),Bash(")]
     [InlineData("rastreo_2026-11-16.md\n")]
+    [InlineData("rastreo_2026-11-16_0.md")]
+    [InlineData("rastreo_2026-11-16_01.md")]
+    [InlineData("rastreo_2026-11-16_007.md")]
+    [InlineData("rastreo_2026-11-16_٢.md")]
+    [InlineData("rastreo_2026-02-30.md")]
     [InlineData("informe.md")]
     public void Rastreo_ConUnNombreQueNoEsElDeLaApp_Lanza(string? nombre)
     {

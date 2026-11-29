@@ -8,6 +8,46 @@ public class NombreInformeRastreoTests
 {
     private static readonly DateOnly Hoy = new(2026, 11, 16);
 
+    // ---------------------------------------------------------------- la regla del nombre
+
+    [Theory]
+    [InlineData("rastreo_2026-11-16.md")]
+    [InlineData("rastreo_2026-11-16_1.md")]
+    [InlineData("rastreo_2026-11-16_2.md")]
+    [InlineData("rastreo_2026-11-16_10.md")]
+    [InlineData("rastreo_2026-11-16_999.md")]
+    [InlineData("RASTREO_2026-11-16_3.MD")]
+    public void Fecha_NombreValido_ElDiaDelNombre(string nombre)
+    {
+        Assert.Equal(Hoy, NombreInformeRastreo.Fecha(nombre));
+        Assert.True(NombreInformeRastreo.EsValido(nombre));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("rastreo_2026-11-16_0.md")]
+    [InlineData("rastreo_2026-11-16_01.md")]
+    [InlineData("rastreo_2026-11-16_007.md")]
+    [InlineData("rastreo_2026-11-16_1234.md")]
+    [InlineData("rastreo_2026-11-16_.md")]
+    [InlineData("rastreo_2026-11-16_dos.md")]
+    [InlineData("rastreo_2026-11-16_٢.md")]
+    [InlineData("rastreo_٢٠٢٦-11-16.md")]
+    [InlineData("rastreo_2026-02-30.md")]
+    [InlineData("rastreo_2026-11-16.json")]
+    [InlineData("rastreo_2026-11-16.md\n")]
+    [InlineData("rastreos/rastreo_2026-11-16.md")]
+    [InlineData("rastreo_*.md")]
+    [InlineData("raſtreo_2026-11-16.md")]
+    public void Fecha_NombreNoValido_Null(string? nombre)
+    {
+        Assert.Null(NombreInformeRastreo.Fecha(nombre));
+        Assert.False(NombreInformeRastreo.EsValido(nombre));
+    }
+
+    // ---------------------------------------------------------------- el siguiente nombre libre
+
     [Fact]
     public void Siguiente_SinInformes_ElDelDia()
     {
