@@ -29,9 +29,9 @@ public sealed class DisponibilidadAgentes(IClasificadorCanal clasificador, IOpti
 
     /// <summary>
     /// El motivo por el que no están disponibles, o null si lo están: el canal, la configuración y, por último, de
-    /// dónde viene la petición. Con <c>Sec-Fetch-Site</c> solo pasan <c>same-origin</c>, <c>none</c> o sin cabecera
-    /// (no la mandan los navegadores antiguos ni las herramientas), y <c>same-site</c> solo si <c>Origin</c> es la propia
-    /// API o (solo en Development) el front de desarrollo. <c>localhost:8099</c> y cualquier otro puerto de la máquina son
+    /// dónde viene la petición. Con <c>Sec-Fetch-Site</c> solo pasan <c>same-origin</c> y <c>none</c>; <c>same-site</c>, o
+    /// sin esa cabecera pero con <c>Origin</c> (navegadores antiguos), solo si <c>Origin</c> es la propia API o (solo en
+    /// Development) el front de desarrollo; sin ninguna de las dos (las herramientas), pasa. <c>localhost:8099</c> y cualquier otro puerto de la máquina son
     /// <c>same-site</c>.
     /// </summary>
     public string? Motivo(HttpContext http)
@@ -51,10 +51,12 @@ public sealed class DisponibilidadAgentes(IClasificadorCanal clasificador, IOpti
     private static bool DesdeRadarEmpleo(HttpRequest peticion, bool desarrollo)
     {
         var sitio = peticion.Headers["Sec-Fetch-Site"].ToString();
-        if (sitio.Length == 0 || sitio.Equals("same-origin", StringComparison.OrdinalIgnoreCase) || sitio.Equals("none", StringComparison.OrdinalIgnoreCase))
-            return true;
-        if (!sitio.Equals("same-site", StringComparison.OrdinalIgnoreCase)) return false;
         var origen = peticion.Headers.Origin.ToString();
+        if (sitio.Equals("same-origin", StringComparison.OrdinalIgnoreCase) || sitio.Equals("none", StringComparison.OrdinalIgnoreCase))
+            return true;
+        // Sin Sec-Fetch-Site manda Origin: sin él pasa (curl, scripts); con uno ajeno, o «null», no.
+        if (sitio.Length == 0 && origen.Length == 0) return true;
+        if (sitio.Length > 0 && !sitio.Equals("same-site", StringComparison.OrdinalIgnoreCase)) return false;
         return origen.Equals($"{peticion.Scheme}://{peticion.Host}", StringComparison.OrdinalIgnoreCase)
             || (desarrollo && origen.Equals(OrigenFrontDesarrollo, StringComparison.OrdinalIgnoreCase));
     }

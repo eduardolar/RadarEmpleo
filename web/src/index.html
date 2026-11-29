@@ -4,6 +4,9 @@
     <meta charset="utf-8" />
     <title>RadarEmpleo</title>
     <base href="/" />
+    <!-- Solo imágenes propias: una remota (en un informe o en lo que escribe Claude) no se llega a pedir.
+         La API manda la misma política en su cabecera -->
+    <meta http-equiv="Content-Security-Policy" content="img-src 'self' data:" />
     <!-- viewport-fit=cover: en el móvil (F7) la app ocupa también la zona del notch y de la barra de gestos -->
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content="RadarEmpleo. ¿La de trabajar te la sabes?" />

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using RadarEmpleo.Api.Controllers;
 using RadarEmpleo.Api.Errores;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services;
@@ -101,16 +102,25 @@ public sealed class EditarConVersionApiTests : IDisposable
         Assert.Equal("Primera pestaña", (await FichaAsync(id))!.Puesto);
     }
 
-    [Fact]
-    public async Task SinVersion_GuardaComoAntes()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SinVersion_Da400YNoPisaElAnalisis(bool conElCampoANull)
     {
-        // Un cliente anterior a la versión (una pestaña o el móvil con la app en caché) sigue pudiendo guardar
+        // Sin la versión no se sabe si se pisa algo: no se guarda (el front la manda siempre).
         var (id, _) = await CrearAsync();
         await AnalizarAsync(id);
 
-        var respuesta = await EditarAsync(id, "Sin versión", null);
+        var respuesta = conElCampoANull
+            ? await EditarAsync(id, "Sin versión", null)
+            : await _http.PutAsJsonAsync($"/api/candidaturas/{id}", new { empresa = "Acme Software S.L.", puesto = "Sin versión", pega = "La del formulario" });
 
-        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        Assert.Equal("Sin versión", (await FichaAsync(id))!.Puesto);
+        Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
+        var problema = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(CandidaturasController.MensajeFaltaVersion, problema.GetProperty("detail").GetString());
+        Assert.Equal(CandidaturasController.MensajeFaltaVersion, problema.GetProperty("errors").GetProperty("fechaUltimoCambioLeida")[0].GetString());
+        var ficha = (await FichaAsync(id))!;
+        Assert.Equal("Desarrollador .NET", ficha.Puesto);
+        Assert.Equal("Piden inglés B2.", ficha.Pega);
     }
 }

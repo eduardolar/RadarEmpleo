@@ -171,7 +171,7 @@ public class EjecucionAgente
         Exigir(EstadoEjecucion.EnCurso);
         Estado = EstadoEjecucion.Ok;
         Fin = ahoraUtc;
-        CosteUsd = coste;
+        CosteUsd = CosteFiable(coste);
         Turnos = turnos;
         SesionClaude = Recortar(sesion, LargoSesion);
         Resumen = Recortar(resumen, LargoResumen);
@@ -186,7 +186,7 @@ public class EjecucionAgente
         Estado = EstadoEjecucion.Error;
         Espera = null;
         Fin = ahoraUtc;
-        CosteUsd = coste;
+        CosteUsd = CosteFiable(coste);
         Error = Recortar(error, LargoError);
         AnotarHashesDespues(hashRegistro, hashPerfil);
     }
@@ -220,7 +220,7 @@ public class EjecucionAgente
         if (Estado != EstadoEjecucion.EnCurso || !CancelacionPedida) throw NoSePuede();
         Estado = EstadoEjecucion.Cancelada;
         Fin = ahoraUtc;
-        CosteUsd = coste;
+        CosteUsd = CosteFiable(coste);
         AnotarHashesDespues(hashRegistro, hashPerfil);
     }
 
@@ -259,6 +259,12 @@ public class EjecucionAgente
     private ReglaNegocioException NoSePuede() => EsTerminal
         ? new ReglaNegocioException("Ya ha terminado.")
         : new ReglaNegocioException("Esta ejecución no está en el paso adecuado para eso.");
+
+    /// <summary>
+    /// Un coste negativo no es un coste: se guarda como desconocido (null), y así <see cref="ReglasGasto.GastoComputable"/>
+    /// cuenta el presupuesto entero en vez de restar del gasto del día.
+    /// </summary>
+    private static decimal? CosteFiable(decimal? coste) => coste is >= 0m ? coste : null;
 
     private static string? Recortar(string? texto, int largo) =>
         texto is null || texto.Length <= largo ? texto : texto[..largo];

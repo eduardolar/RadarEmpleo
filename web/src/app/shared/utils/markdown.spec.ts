@@ -1,6 +1,13 @@
 import { markdownAHtml } from './markdown';
 
 describe('markdownAHtml', () => {
+  /** El HTML ya parseado, como lo verá el navegador: lo que cuenta es lo que queda ahí */
+  function parsear(html: string): DocumentFragment {
+    const plantilla = document.createElement('template');
+    plantilla.innerHTML = html;
+    return plantilla.content;
+  }
+
   it('convierte listas, negritas y párrafos', () => {
     const html = markdownAHtml('Semana mala.\n\n- **Acme — Backend** remoto\n- Otra');
 
@@ -34,7 +41,90 @@ describe('markdownAHtml', () => {
   it('escapa las comillas del título para no salirse del atributo', () => {
     const html = markdownAHtml('[x](https://ejemplo.com "a" onclick="b")');
 
-    expect(html).not.toContain('onclick="b"');
+    // El texto puede traer «onclick» escrito (es texto); lo que no puede haber es un atributo
+    expect(parsear(html).querySelector('[onclick]')).toBeNull();
+    expect(parsear(html).querySelector('a')?.getAttributeNames().sort()).toEqual([
+      'href',
+      'rel',
+      'target',
+    ]);
+  });
+
+  it('una imagen remota se queda en un enlace con su texto, sin <img>', () => {
+    const html = markdownAHtml('Hola ![el logo](https://espia.example/p.png?id=1) y adiós');
+
+    expect(html).not.toMatch(/<img/i);
+    expect(html).toContain(
+      '<a href="https://espia.example/p.png?id=1" target="_blank" rel="noopener noreferrer">Imagen: el logo</a>',
+    );
+  });
+
+  it('una imagen sin texto enseña su dirección', () => {
+    const html = markdownAHtml('![](https://espia.example/p.png)');
+
+    expect(html).toContain('>Imagen: https://espia.example/p.png</a>');
+  });
+
+  it('tampoco pasan las imágenes, vídeos o audios escritos en HTML', () => {
+    const html = markdownAHtml(
+      [
+        '<img src="https://espia.example/a.png" alt="uno">',
+        '',
+        'Texto <IMG SRC=https://espia.example/b.png> seguido',
+        '',
+        '<picture><source srcset="https://espia.example/c.webp"><img src="https://espia.example/c.png" alt="tres"></picture>',
+        '',
+        '<video poster="https://espia.example/d.png" src="https://espia.example/d.mp4"></video>',
+        '',
+        '<audio><source src="https://espia.example/e.mp3"></audio>',
+      ].join('\n'),
+    );
+
+    expect(html).not.toMatch(/<(img|picture|source|video|audio)/i);
+    expect(html).not.toMatch(/srcset|poster/i);
+    expect(html).toContain('href="https://espia.example/a.png"');
+    expect(html).toContain('>Imagen: uno</a>');
+    expect(html).toContain('>Imagen: https://espia.example/b.png</a>');
+    expect(html).toContain('>Imagen: tres</a>');
+    expect(html).toContain('href="https://espia.example/d.mp4"');
+    expect(html).toContain('href="https://espia.example/e.mp3"');
+  });
+
+  it('una imagen que no es http(s) se queda en texto, sin enlace', () => {
+    const html = markdownAHtml(
+      '![pixel](data:image/png;base64,AAAA) <img src="//espia.example/x.png">',
+    );
+
+    expect(html).not.toMatch(/<img|<a /i);
+    expect(html).toContain('Imagen: pixel');
+    expect(html).toContain('Imagen: //espia.example/x.png');
+  });
+
+  it('<image>, que el navegador convierte en <img>, tampoco pasa', () => {
+    const html = markdownAHtml(
+      '<image src="https://espia.example/a.png">\n\nTexto <IMAGE SRC="https://espia.example/b.png" alt="dos"> seguido',
+    );
+
+    expect(parsear(html).querySelector('img, image')).toBeNull();
+    expect(html).not.toMatch(/<ima?ge?[\s>]/i);
+    expect(html).toContain('href="https://espia.example/a.png"');
+    expect(html).toContain('>Imagen: dos</a>');
+  });
+
+  it('quita el fondo (background) de las tablas y las celdas', () => {
+    const html = markdownAHtml(
+      '<table background="https://espia.example/t.png"><tr><td BACKGROUND="https://espia.example/c.png">Celda</td></tr></table>',
+    );
+
+    expect(parsear(html).querySelector('[background]')).toBeNull();
+    expect(html).not.toContain('espia.example');
+    expect(parsear(html).querySelector('td')?.textContent).toBe('Celda');
+  });
+
+  it('sin imágenes, el HTML sale tal cual lo da marked', () => {
+    expect(markdownAHtml('La palabra <imgs> no es una imagen: `<img>`')).toContain(
+      '<code>&lt;img&gt;</code>',
+    );
   });
 
   it('sin texto devuelve una cadena vacía', () => {

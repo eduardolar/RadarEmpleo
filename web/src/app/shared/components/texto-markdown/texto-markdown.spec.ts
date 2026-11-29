@@ -31,8 +31,20 @@ describe('TextoMarkdown', () => {
     );
 
     expect(elemento.querySelector('script')).toBeNull();
-    expect(elemento.querySelector('img')?.getAttribute('onerror')).toBeNull();
+    expect(elemento.querySelector('img')).toBeNull();
+    expect(elemento.innerHTML).not.toContain('onerror');
     expect(elemento.querySelector('a')?.getAttribute('href') ?? '').not.toMatch(/^javascript:/);
+  });
+
+  it('no pinta imágenes: una remota se queda en un enlace', () => {
+    const elemento = pintar(
+      '![logo](https://espia.example/p.png)\n\n<img src="https://espia.example/q.png">',
+    );
+
+    expect(elemento.querySelector('img')).toBeNull();
+    const enlaces = [...elemento.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(enlaces).toEqual(['https://espia.example/p.png', 'https://espia.example/q.png']);
+    expect(elemento.textContent).toContain('Imagen: logo');
   });
 
   it('sin texto no pinta nada', () => {

@@ -123,6 +123,44 @@ public sealed class TrabajoWindowsTests
         }
     }
 
+    /// <summary>
+    /// La ventana entre <c>Start()</c> y la entrada en el trabajo: un hijo que el proceso ya había lanzado ANTES de
+    /// entrar nacería fuera. El trabajo lo busca y lo mete también: al cerrarlo muere, sin que nadie llame a <c>Kill</c>.
+    /// </summary>
+    [FactSoloWindows(Motivo)]
+    public async Task Dispose_MataTambienAlHijoQueElProcesoLanzoAntesDeEntrar()
+    {
+        var archivoPid = Path.Combine(Path.GetTempPath(), $"radar-trabajo-{Guid.NewGuid():N}.txt");
+        // Con la entrada cerrada lanza al hijo enseguida, todavía sin trabajo.
+        using var padre = Lanzar("--sim:modo=hijo", "--sim:segundos=120", $"--sim:pidhijo={archivoPid}");
+        Process? hijo = null;
+        try
+        {
+            var pid = await Esperar.HastaAsync(() => Task.FromResult(LeerPid(archivoPid)), p => p is not null,
+                _ => "ClaudeSimulado no ha escrito el pid de su hijo.");
+            hijo = Process.GetProcessById(pid!.Value);
+            _ = hijo.SafeHandle;
+            Assert.Equal("ClaudeSimulado", hijo.ProcessName);
+            Assert.False(hijo.HasExited, "El hijo tenía que estar vivo antes de montar el trabajo.");
+
+            using var trabajo = Para(padre);
+            Assert.False(hijo.HasExited, "Meterlo en el trabajo no lo mata.");
+            trabajo.Dispose();
+
+            await Esperar.HastaAsync(() => padre.HasExited && hijo.HasExited, "Al cerrar el trabajo siguen vivos el proceso o el hijo que ya tenía.");
+        }
+        finally
+        {
+            Matar(padre);
+            if (hijo is not null)
+            {
+                Matar(hijo);
+                hijo.Dispose();
+            }
+            File.Delete(archivoPid);
+        }
+    }
+
     /// <summary>El pid del archivo, o null si aún no existe o está a medio escribir.</summary>
     private static int? LeerPid(string ruta)
     {

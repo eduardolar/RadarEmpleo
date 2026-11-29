@@ -30,6 +30,7 @@ public class RastreosController(RastreosService rastreos) : ControllerBase
     /// ninguna oferta. Devuelve 409 si falta la carpeta Curriculum.
     /// </summary>
     [HttpPost("escanear")]
+    [RequestSizeLimit(PeticionVacia.TamanoMaximo)]
     [Consumes("application/json")]
     [ProducesResponseType<ResultadoEscaneoDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -41,6 +42,7 @@ public class RastreosController(RastreosService rastreos) : ControllerBase
     /// <c>yaExistia</c>). Repetirlo no crea otra. Devuelve 404 si la oferta no existe.
     /// </summary>
     [HttpPost("ofertas/{id:int}/detectar")]
+    [RequestSizeLimit(PeticionVacia.TamanoMaximo)]
     [Consumes("application/json")]
     [ProducesResponseType<ResultadoDeteccionDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -50,6 +52,7 @@ public class RastreosController(RastreosService rastreos) : ControllerBase
 
     /// <summary>«No me interesa». Devuelve 404 si la oferta no existe y 409 si ya está en el tablero.</summary>
     [HttpPost("ofertas/{id:int}/ignorar")]
+    [RequestSizeLimit(PeticionVacia.TamanoMaximo)]
     [Consumes("application/json")]
     [ProducesResponseType<OfertaRastreoDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

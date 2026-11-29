@@ -284,6 +284,22 @@ public sealed class EjecutorClaudeCliTests : IDisposable
         Assert.Equal(fallo is null, respuesta.Correcta);
     }
 
+    [Theory]
+    [InlineData("0.01", "0.01")]
+    [InlineData("0", "0")]
+    [InlineData("-0.01", null)]
+    [InlineData("-1e3", null)]
+    [InlineData("\"0.01\"", null)]
+    [InlineData("1e400", null)]
+    public void Interpretar_UnCosteNegativoOIlegible_QuedaSinSaberse(string coste, string? esperado)
+    {
+        var respuesta = EjecutorClaudeCli.Interpretar(
+            $$"""{"type":"result","subtype":"success","is_error":false,"result":"Hola","total_cost_usd":{{coste}}}""", 0);
+
+        Assert.True(respuesta.Correcta);
+        Assert.Equal(esperado is null ? null : decimal.Parse(esperado, System.Globalization.CultureInfo.InvariantCulture), respuesta.CosteUsd);
+    }
+
     /// <summary>
     /// Espera a que mueran: matar el árbol no espera a que Windows los cierre y no hay otra señal que preguntar por ellos.
     /// </summary>

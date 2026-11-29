@@ -75,4 +75,8 @@ public sealed record ResultadoDeteccionDto(OfertaRastreoDto Oferta, int Candidat
 /// Cuerpo de los POST que no necesitan datos: tiene que llegar <c>{}</c> como JSON. Así, un formulario de
 /// otra web abierta en el navegador recibe un 415 en vez de cambiar nada.
 /// </summary>
-public sealed record PeticionVacia;
+public sealed record PeticionVacia
+{
+    /// <summary>Lo más que puede ocupar un cuerpo que solo es <c>{}</c>: lo que pase de aquí da 413 sin leerse.</summary>
+    public const int TamanoMaximo = 1024;
+}

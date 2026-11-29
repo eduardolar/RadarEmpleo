@@ -617,6 +617,12 @@ public sealed class AgentesApiTests
     [InlineData("same-site", null, false)]
     [InlineData("cross-site", "https://evil.example", false)]
     [InlineData("otra-cosa", null, false)]
+    // Sin Sec-Fetch-Site (un navegador antiguo), un Origin ajeno no pasa.
+    [InlineData(null, "https://evil.example", false)]
+    [InlineData(null, "http://localhost:8099", false)]
+    [InlineData(null, "null", false)]
+    [InlineData(null, "http://localhost", true)]
+    [InlineData(null, "http://localhost:4200", true)]
     public async Task SecFetchSite_SoloDesdeRadarEmpleo(string? sitio, string? origen, bool pasa)
     {
         using var fabrica = Fabrica();

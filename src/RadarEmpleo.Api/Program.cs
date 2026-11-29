@@ -137,12 +137,30 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
+// Lo primero: la política de contenido también va en las respuestas de error.
+app.UseCabecerasSeguridad();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
-// Documentación de la API: /openapi/v1.json y la interfaz de Scalar en /scalar.
-app.MapOpenApi();
-app.MapScalarApiReference(o => o.WithTitle("RadarEmpleo API"));
+// Documentación de la API: /openapi/v1.json y la interfaz de Scalar en /scalar. Solo en Development Y solo por el
+// endpoint «Local»: «dotnet run» arranca en Development, así que el entorno solo no basta; por el remoto (el móvil) o
+// con el canal desconocido dan 404, como si no existieran. En Production no se sirven por ningún canal.
+if (app.Environment.IsDevelopment())
+{
+    app.Use(async (http, siguiente) =>
+    {
+        var ruta = http.Request.Path;
+        if ((ruta.StartsWithSegments("/openapi") || ruta.StartsWithSegments("/scalar"))
+            && http.RequestServices.GetRequiredService<IClasificadorCanal>().Canal(http) != CanalPeticion.Local)
+        {
+            http.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+        await siguiente(http);
+    });
+    app.MapOpenApi();
+    app.MapScalarApiReference(o => o.WithTitle("RadarEmpleo API"));
+}
 
 app.MapHealthChecks("/health");
 app.MapControllers();

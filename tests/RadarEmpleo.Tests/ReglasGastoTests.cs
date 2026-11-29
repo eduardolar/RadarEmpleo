@@ -37,6 +37,27 @@ public class ReglasGastoTests
         Assert.Equal(0.50m, ReglasGasto.GastoComputable(Ejecucion(Ahora, EstadoEjecucion.Error)));
     }
 
+    [Theory]
+    [InlineData(EstadoEjecucion.Ok)]
+    [InlineData(EstadoEjecucion.Error)]
+    [InlineData(EstadoEjecucion.Cancelada)]
+    public void UnCosteNegativo_NoSeGuarda_YCuentaElPresupuesto(EstadoEjecucion estado)
+    {
+        EjecucionAgente negativa;
+        if (estado == EstadoEjecucion.Cancelada)
+        {
+            negativa = Ejecucion(Ahora, EstadoEjecucion.EnCurso);
+            negativa.PedirCancelacion(Ahora);
+            negativa.ConfirmarCancelacion(Ahora, -100m, null, null);
+        }
+        else negativa = Ejecucion(Ahora, estado, -100m);
+
+        Assert.Null(negativa.CosteUsd);
+        Assert.Equal(0.50m, ReglasGasto.GastoComputable(negativa));
+        // No resta de lo gastado por las demás: 0,18 + el presupuesto entero de esta.
+        Assert.Equal(0.68m, ReglasGasto.GastadoHoy([Ejecucion(Ahora, EstadoEjecucion.Ok, 0.18m), negativa], Ahora).Gastado);
+    }
+
     [Fact]
     public void GastoComputable_SinEmpezar_EsCero()
     {

@@ -3,7 +3,9 @@ using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using RadarEmpleo.Api.Errores;
 using RadarEmpleo.Api.Seguridad;
+using RadarEmpleo.Services.Contratos;
 
 namespace RadarEmpleo.Tests.Api;
 
@@ -48,6 +50,13 @@ public sealed class CanalKestrelTests : IDisposable
     }
 
     private static HttpClient Cliente(int puerto) => new() { BaseAddress = new Uri($"http://localhost:{puerto}") };
+
+    /// <summary>
+    /// Para los 413: con <c>Expect: 100-continue</c> el cliente espera la respuesta antes de mandar el cuerpo, pero por
+    /// defecto solo 1 s; con el CI cargado lo mandaría igual y el servidor podría cortar la conexión a medias. Aquí, 30 s.
+    /// </summary>
+    private static HttpClient ClienteQueEspera(int puerto) =>
+        new(new SocketsHttpHandler { Expect100ContinueTimeout = TimeSpan.FromSeconds(30) }) { BaseAddress = new Uri($"http://localhost:{puerto}") };
 
     [Fact]
     public async Task PorElLocal_LosAgentesResponden()
@@ -106,6 +115,52 @@ public sealed class CanalKestrelTests : IDisposable
         Assert.Equal(1, (await local.GetFromJsonAsync<JsonElement>("/api/agentes/ejecuciones")).GetArrayLength());
         // La que se ha creado por el local tampoco se ve ni se toca por el remoto.
         Assert.Equal(HttpStatusCode.Forbidden, (await remoto.GetAsync($"/api/agentes/ejecuciones/{ejecucion.GetProperty("id").GetInt32()}")).StatusCode);
+    }
+
+    /// <summary>
+    /// Un cuerpo que pasa del máximo de Kestrel (30 MB) da 413 con el problema en español, no un 500. Con
+    /// <c>Expect: 100-continue</c> el cliente espera la respuesta antes de mandar el cuerpo: no llegan a viajar los 31 MB.
+    /// </summary>
+    [Fact]
+    public async Task UnCuerpoDeMasDe30MB_Da413()
+    {
+        using var http = ClienteQueEspera(_puertoLocal);
+        using var peticion = new HttpRequestMessage(HttpMethod.Post, "/api/candidaturas")
+        {
+            Content = new ByteArrayContent(new byte[31_000_000]) { Headers = { ContentType = new("application/json") } }
+        };
+        peticion.Headers.ExpectContinue = true;
+
+        var respuesta = await http.SendAsync(peticion);
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, respuesta.StatusCode);
+        Assert.Equal(ManejadorExcepciones.MensajeDemasiadoGrande,
+            (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+    }
+
+    /// <summary>Los POST que solo admiten <c>{}</c> no leen más de 1 KB: lo que pase da 413 y no hace nada.</summary>
+    [Theory]
+    [InlineData("/api/agentes/extraer-registro")]
+    [InlineData("/api/agentes/analizar/1")]
+    [InlineData("/api/agentes/ejecuciones/1/cancelar")]
+    [InlineData("/api/agentes/ejecuciones/1/reintentar")]
+    [InlineData("/api/importacion/extraccion/1/previsualizar")]
+    [InlineData("/api/rastreos/escanear")]
+    [InlineData("/api/rastreos/ofertas/1/detectar")]
+    [InlineData("/api/rastreos/ofertas/1/ignorar")]
+    public async Task UnPostSinDatos_ConUnCuerpoDeMasDe1KB_Da413(string url)
+    {
+        using var http = ClienteQueEspera(_puertoLocal);
+        using var peticion = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new StringContent($$"""{"relleno":"{{new string('x', PeticionVacia.TamanoMaximo)}}"}""", Encoding.UTF8, "application/json")
+        };
+        peticion.Headers.ExpectContinue = true;
+
+        var respuesta = await http.SendAsync(peticion);
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, respuesta.StatusCode);
+        Assert.Equal(0, (await http.GetFromJsonAsync<JsonElement>("/api/agentes/ejecuciones")).GetArrayLength());
     }
 
     [Fact]
