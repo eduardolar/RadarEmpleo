@@ -939,6 +939,19 @@ describe('HoyPageComponent', () => {
       expect(rellenos()).toHaveLength(1);
     });
 
+    it('las notas de la candidatura aplican el Markdown (el análisis anterior que guarda Claude)', async () => {
+      await crear(PANEL);
+      tituloDe(CON_NOTAS.titulo).click();
+      await fixture.whenStable();
+      const nota = { ...FICHA.notas[0], texto: 'Encaje: Medio\n\n- **Cumple** C#' };
+      http.expectOne('/api/candidaturas/7').flush({ ...FICHA, notas: [nota] });
+      await fixture.whenStable();
+
+      const pintada = panelLateral().querySelector('app-texto-markdown')!;
+      expect(pintada.querySelector('li strong')?.textContent).toBe('Cumple');
+      expect(pintada.textContent).not.toContain('*');
+    });
+
     it('si la ficha no carga lo anuncia dentro del panel, y «Reintentar» la vuelve a pedir', async () => {
       await crear(PANEL);
       tituloDe(CON_NOTAS.titulo).click();
