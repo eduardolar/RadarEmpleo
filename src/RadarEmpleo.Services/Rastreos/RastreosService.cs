@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
+using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Curriculum;
 
@@ -95,8 +96,16 @@ public sealed class RastreosService
         }
 
         var informes = await _lector.LeerInformesRastreoAsync();
+        var fechas = new Dictionary<string, DateTime?>(StringComparer.Ordinal);
         foreach (var informe in informes.Informes)
         {
+            fechas[informe.RutaRelativa] = informe.FechaModificacion;
+            if (!ReglasInformeRastreo.CabeEnElTamano(informe.Texto))
+            {
+                // Un informe así no es un informe de rastreo: ni se analiza ni se guarda.
+                avisos.Add($"No he leído «{Nombre(informe.RutaRelativa)}» porque ocupa más de {ReglasInformeRastreo.TamanoMaximoBytes / 1024} KB.");
+                continue;
+            }
             var analisis = AnalizadorRastreo.AnalizarInforme(informe.RutaRelativa, informe.Texto);
             leidos.AddRange(analisis.Rastreos);
             avisos.AddRange(analisis.Avisos);
@@ -108,7 +117,7 @@ public sealed class RastreosService
         await Cerrojo.WaitAsync();
         try
         {
-            return await GuardarAsync(leidos, avisos);
+            return await GuardarAsync(leidos, avisos, fechas);
         }
         finally
         {
@@ -125,18 +134,11 @@ public sealed class RastreosService
     /// <exception cref="ReglaNegocioException">La ejecución no existe (se ha borrado): no se cambia nada.</exception>
     public async Task<RastreoDeLaAppDto?> MarcarDeLaAppAsync(string clave, int ejecucionId)
     {
-        clave = clave.Replace('\\', '/');
         await Cerrojo.WaitAsync();
         try
         {
             await using var db = await _factory.CreateDbContextAsync();
-            var rastreo = await db.Rastreos.FirstOrDefaultAsync(r => r.Clave == clave);
-            if (rastreo is null) return null;
-            if (!await db.EjecucionesAgente.AnyAsync(e => e.Id == ejecucionId))
-                throw new ReglaNegocioException("La ejecución de este rastreo ya no existe: no lo he marcado como lanzado desde la app.");
-
-            rastreo.Origen = OrigenRastreo.App;
-            rastreo.EjecucionAgenteId = ejecucionId;
+            if (await MarcarAsync(db, clave, ejecucionId) is not { } rastreo) return null;
             await db.SaveChangesAsync();
             return new RastreoDeLaAppDto(rastreo.Id, await db.OfertasRastreo.CountAsync(o => o.RastreoId == rastreo.Id));
         }
@@ -144,6 +146,58 @@ public sealed class RastreosService
         {
             Cerrojo.Release();
         }
+    }
+
+    /// <summary>
+    /// Como <see cref="MarcarDeLaAppAsync"/> y, <b>en la misma toma del cerrojo</b>, deja de lado («No me interesa») las
+    /// ofertas pendientes de ese rastreo que no se dan por buenas (<see cref="ReglasInformeRastreo.MotivoParaApartar"/>):
+    /// las de un enlace de fuera de los portales y las que no están en <paramref name="enlacesDeLaSalida"/>; con null (la
+    /// ejecución no ha dejado una salida que valga), todas. Cada una queda con su <see cref="OfertaRastreo.MotivoApartada"/>.
+    /// Decide sobre las ofertas guardadas, no sobre el texto del informe: así un «Buscar» a la vez, o un informe que
+    /// cambia justo después, no dejan ninguna sin mirar. No se borran: siguen en el informe y se pueden pasar al tablero.
+    /// Las que ya están en el tablero, y las que dejó de lado Eduardo o el propio informe, no se tocan.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">La ejecución no existe (se ha borrado): no se cambia nada.</exception>
+    public async Task<RastreoRevisadoDto?> MarcarDeLaAppYApartarAsync(string clave, int ejecucionId, IReadOnlyCollection<string>? enlacesDeLaSalida)
+    {
+        await Cerrojo.WaitAsync();
+        try
+        {
+            await using var db = await _factory.CreateDbContextAsync();
+            if (await MarcarAsync(db, clave, ejecucionId) is not { } rastreo) return null;
+
+            var ofertas = await db.OfertasRastreo.Where(o => o.RastreoId == rastreo.Id).ToListAsync();
+            var deLaSalida = enlacesDeLaSalida is null ? null : ReglasInformeRastreo.ParaCruzar(enlacesDeLaSalida);
+            var ahora = _reloj.AhoraUtc;
+            foreach (var oferta in ofertas)
+            {
+                if (ReglasInformeRastreo.MotivoParaApartar(oferta.Enlace, deLaSalida) is { } motivo) oferta.Apartar(motivo, ahora);
+            }
+            await db.SaveChangesAsync();
+            // Se cuentan las que la app tiene apartadas, también las que nacieron así en un «Buscar» a mitad del rastreo.
+            var apartadas = ofertas.Where(o => o.Estado == EstadoOfertaRastreo.Ignorada && o.MotivoApartada is not null).ToList();
+            var porEnlace = apartadas.Count(o => o.MotivoApartada == ReglasInformeRastreo.MotivoEnlaceDeFuera);
+            return new RastreoRevisadoDto(rastreo.Id, ofertas.Count(o => o.Estado == EstadoOfertaRastreo.Pendiente),
+                porEnlace, apartadas.Count - porEnlace);
+        }
+        finally
+        {
+            Cerrojo.Release();
+        }
+    }
+
+    /// <summary>Pone el origen App y la ejecución, sin guardar todavía. Null si ese rastreo no está.</summary>
+    private static async Task<Rastreo?> MarcarAsync(AppDbContext db, string clave, int ejecucionId)
+    {
+        clave = clave.Replace('\\', '/');
+        var rastreo = await db.Rastreos.FirstOrDefaultAsync(r => r.Clave == clave);
+        if (rastreo is null) return null;
+        if (!await db.EjecucionesAgente.AnyAsync(e => e.Id == ejecucionId))
+            throw new ReglaNegocioException("La ejecución de este rastreo ya no existe: no lo he marcado como lanzado desde la app.");
+
+        rastreo.Origen = OrigenRastreo.App;
+        rastreo.EjecucionAgenteId = ejecucionId;
+        return rastreo;
     }
 
     /// <summary>
@@ -225,7 +279,8 @@ public sealed class RastreosService
         return delRegistro.FirstOrDefault(r => r.Hash == leido.Hash && r.Titulo == leido.Titulo);
     }
 
-    private async Task<ResultadoEscaneoDto> GuardarAsync(List<RastreoLeido> leidos, List<string> avisos)
+    /// <param name="fechas">La última modificación de cada informe de <c>rastreos\</c>, por su ruta.</param>
+    private async Task<ResultadoEscaneoDto> GuardarAsync(List<RastreoLeido> leidos, List<string> avisos, Dictionary<string, DateTime?> fechas)
     {
         await using var db = await _factory.CreateDbContextAsync();
         var ahora = _reloj.AhoraUtc;
@@ -235,9 +290,18 @@ public sealed class RastreosService
             .Select(Enlaces.ParaComparar).OfType<string>().ToHashSet(StringComparer.Ordinal);
         var enElTablero = await EnlacesDelTableroAsync(db);
 
+        var deLaApp = await InformesDeLaAppAsync(db);
+
         int nuevos = 0, actualizados = 0, ofertasNuevas = 0, yaEnElTablero = 0;
         foreach (var leido in leidos)
         {
+            // El informe que la app dejó escribir a una ejecución, haya acabado como haya acabado. Tiene que haberse
+            // modificado mientras corría: uno con el mismo nombre que ha puesto otro después es un informe normal.
+            (int Id, bool Fallida)? ejecucion = leido.Origen != OrigenRastreo.Registro
+                && deLaApp.TryGetValue(Nombre(leido.RutaInforme), out var encontrada)
+                && ReglasInformeRastreo.EsDeLaEjecucion(fechas.GetValueOrDefault(leido.RutaInforme), encontrada.Inicio, encontrada.Fin, ahora)
+                    ? (encontrada.Id, encontrada.Fallida)
+                    : null;
             if (YaGuardado(leido, existentes, delRegistro) is { } rastreo)
             {
                 if (rastreo.Hash == leido.Hash) continue;
@@ -261,6 +325,11 @@ public sealed class RastreosService
                     TextoInforme = leido.Texto,
                     FechaEscaneo = ahora
                 };
+                if (ejecucion is { } suya)
+                {
+                    rastreo.Origen = OrigenRastreo.App;
+                    rastreo.EjecucionAgenteId = suya.Id;
+                }
                 db.Rastreos.Add(rastreo);
                 existentes[leido.Clave] = rastreo;
                 nuevos++;
@@ -283,6 +352,7 @@ public sealed class RastreosService
                     Estado = leida.Ignorada ? EstadoOfertaRastreo.Ignorada : EstadoOfertaRastreo.Pendiente,
                     FechaEstado = ahora
                 };
+                if (MotivoAlNacer(leida.Enlace, rastreo, ejecucion?.Fallida) is { } motivo) oferta.Apartar(motivo, ahora);
                 if (enElTablero.TryGetValue(clave, out var candidaturaId))
                 {
                     oferta.Convertir(candidaturaId, ahora);
@@ -296,6 +366,40 @@ public sealed class RastreosService
         await db.SaveChangesAsync();
         return new ResultadoEscaneoDto(nuevos, actualizados, ofertasNuevas, yaEnElTablero,
             leidos.Sum(l => l.LineasSinLeer), avisos);
+    }
+
+    /// <summary>
+    /// Por qué una oferta nueva de un informe de la app nace dejada de lado, o null si nace pendiente: su enlace no es de un
+    /// portal de la lista (<see cref="DominiosRastreo.EsDeLaLista"/>: es la vía para sacar datos al hacer clic) o su
+    /// ejecución no acabó bien (nadie ha validado lo que trae). Las de la tarea de los lunes y las del registro no se
+    /// filtran: ahí los enlaces de LinkedIn y de otras webs son lo normal.
+    /// </summary>
+    private static string? MotivoAlNacer(string enlace, Rastreo rastreo, bool? ejecucionFallida) =>
+        rastreo.Origen != OrigenRastreo.App && ejecucionFallida is null ? null
+        : !DominiosRastreo.EsDeLaLista(enlace) ? ReglasInformeRastreo.MotivoEnlaceDeFuera
+        : ejecucionFallida == true ? ReglasInformeRastreo.MotivoRastreoSinTerminar
+        : null;
+
+    /// <summary>
+    /// Los informes que la app ha dejado escribir, por su nombre (<see cref="NombreInformeRastreo.DeParametros"/>), con su
+    /// ejecución, si ha terminado sin acabar bien y cuándo corrió. Si dos ejecuciones tuvieron el mismo nombre (la primera
+    /// no dejó el archivo), la última. Que el archivo sea de verdad suyo lo dice <see cref="ReglasInformeRastreo.EsDeLaEjecucion"/>.
+    /// </summary>
+    private static async Task<Dictionary<string, (int Id, bool Fallida, DateTime? Inicio, DateTime? Fin)>> InformesDeLaAppAsync(AppDbContext db)
+    {
+        var ejecuciones = await db.EjecucionesAgente.AsNoTracking()
+            .Where(e => e.Tarea == TareaAgente.Rastreo)
+            .OrderBy(e => e.Id)
+            .Select(e => new { e.Id, e.ParametrosJson, e.Estado, e.Inicio, e.Fin })
+            .ToListAsync();
+
+        var porNombre = new Dictionary<string, (int Id, bool Fallida, DateTime? Inicio, DateTime? Fin)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var ejecucion in ejecuciones)
+        {
+            if (NombreInformeRastreo.DeParametros(ejecucion.ParametrosJson) is { } nombre)
+                porNombre[nombre] = (ejecucion.Id, ejecucion.Estado is EstadoEjecucion.Error or EstadoEjecucion.Cancelada, ejecucion.Inicio, ejecucion.Fin);
+        }
+        return porNombre;
     }
 
     /// <summary>Candidaturas del tablero por enlace (<see cref="Enlaces.ParaComparar"/>); con dos iguales, la más antigua.</summary>
@@ -327,7 +431,8 @@ public sealed class RastreosService
 
     private static OfertaRastreoDto ADto(OfertaRastreo o) => new(
         o.Id, o.RastreoId, o.Linea, o.Empresa, o.Puesto, o.Enlace, o.Encaje, o.Pega,
-        OfertaRastreo.EstadoVisible(o.Estado, o.CandidaturaId), o.CandidaturaId, o.FechaEstado, o.TextoOriginal);
+        OfertaRastreo.EstadoVisible(o.Estado, o.CandidaturaId), o.CandidaturaId, o.FechaEstado, o.TextoOriginal,
+        o.Estado == EstadoOfertaRastreo.Ignorada ? o.MotivoApartada : null);
 
     private static string Nombre(string rutaRelativa) => rutaRelativa[(rutaRelativa.LastIndexOf('/') + 1)..];
 }

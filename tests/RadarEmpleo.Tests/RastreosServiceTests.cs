@@ -604,6 +604,286 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
         Assert.Contains("Empresa B", rastreo.TextoInforme);
     }
 
+    private const string DeLever = "https://jobs.lever.co/empresa-ficticia/4101";
+    private const string DeInfojobs = "https://www.infojobs.net/oferta-inventada/4102";
+    private const string DeGreenhouse = "https://boards.greenhouse.io/ficticia/jobs/4103";
+    private const string DeFuera = "https://ejemplo.com/ofertas/4104";
+
+    private const string InformeConCuatro =
+        "# Rastreo desde la app\n\n" +
+        "- **Alto · Empresa A — Backend** " + DeLever + "\n" +
+        "- **Medio · Empresa B — .NET** " + DeInfojobs + "\n" +
+        "- **Medio · Empresa C — Java** " + DeGreenhouse + "\n" +
+        "- **Alto · Empresa D — Datos** " + DeFuera + "\n";
+
+    /// <summary>Una ejecución de Rastreo a la que la app le dejó escribir ese informe, terminada como se diga.</summary>
+    private async Task<int> EjecucionConInformeAsync(string clave, EstadoEjecucion estado)
+    {
+        await using var db = CreateContext();
+        var nombre = clave[(clave.LastIndexOf('/') + 1)..];
+        var ejecucion = EjecucionAgente.Nueva(TareaAgente.Rastreo, NombreInformeRastreo.AParametros(nombre), 3.00m, 1800, null, Reloj.AhoraUtc);
+        if (estado != EstadoEjecucion.EnCola) ejecucion.Empezar(Reloj.AhoraUtc, null, null);
+        if (estado == EstadoEjecucion.Ok) ejecucion.Terminar(Reloj.AhoraUtc, 1m, 1, null, "x", null, null, null);
+        if (estado == EstadoEjecucion.Error) ejecucion.Fallar(Reloj.AhoraUtc, "Falló.");
+        db.EjecucionesAgente.Add(ejecucion);
+        await db.SaveChangesAsync();
+        return ejecucion.Id;
+    }
+
+    /// <summary>El informe, con la fecha del reloj del test: como si lo hubiera escrito la ejecución mientras corría.</summary>
+    private void EscribirInformeDeLaApp(string clave, string texto)
+    {
+        EscribirInforme(clave, texto);
+        File.SetLastWriteTimeUtc(Path.Combine(_carpeta, clave.Replace('/', Path.DirectorySeparatorChar)), Reloj.AhoraUtc);
+    }
+
+    private async Task<(string Enlace, EstadoOfertaRastreo Estado, string? Motivo)[]> OfertasDeAsync(string clave)
+    {
+        var rastreo = await RastreoAsync(clave);
+        return (await _rastreos.ObtenerAsync(rastreo.Id))!.Ofertas.Select(o => (o.Enlace, o.Estado, o.MotivoApartada)).ToArray();
+    }
+
+    [Fact]
+    public async Task MarcarDeLaAppYApartar_DecideSobreLasOfertasGuardadasYLesPoneSuMotivo()
+    {
+        EscribirInforme(ClaveApp, InformeConCuatro);
+        await _rastreos.EscanearAsync();
+        var ejecucionId = await EjecucionRastreoAsync();
+        var rastreo = await RastreoAsync(ClaveApp);
+        // La de Greenhouse ya está en el tablero: no se toca aunque no esté en la salida.
+        var detalle = (await _rastreos.ObtenerAsync(rastreo.Id))!;
+        await _rastreos.DetectarAsync(detalle.Ofertas.Single(o => o.Enlace == DeGreenhouse).Id);
+        // El informe cambia justo después de leerlo (un «Buscar» a la vez, Claude que lo reescribe): se decide con lo guardado.
+        EscribirInforme(ClaveApp, "# Rastreo desde la app\n\n- **Alto · Empresa A — Backend** " + DeLever + "\n");
+        Reloj.Avanzar(TimeSpan.FromMinutes(5));
+
+        // La salida trae la de Lever (con otra caja y la barra final es la misma) y la de fuera; no la de InfoJobs.
+        var revisado = await _rastreos.MarcarDeLaAppYApartarAsync(ClaveApp, ejecucionId,
+            ["https://JOBS.lever.co/empresa-ficticia/4101/", DeFuera, DeGreenhouse.Replace("4103", "9999")]);
+
+        Assert.Equal(new RastreoRevisadoDto(rastreo.Id, 1, 1, 1), revisado);
+        Assert.Equal(
+        [
+            (DeLever, EstadoOfertaRastreo.Pendiente, null),
+            (DeInfojobs, EstadoOfertaRastreo.Ignorada, "No estaba en la respuesta de Claude."),
+            (DeGreenhouse, EstadoOfertaRastreo.Convertida, null),
+            (DeFuera, EstadoOfertaRastreo.Ignorada, "El enlace no es de un portal conocido: ábrelo con cuidado.")
+        ], await OfertasDeAsync(ClaveApp));
+        var marcado = await RastreoAsync(ClaveApp);
+        Assert.Equal((OrigenRastreo.App, (int?)ejecucionId), (marcado.Origen, marcado.EjecucionAgenteId));
+        detalle = (await _rastreos.ObtenerAsync(rastreo.Id))!;
+        Assert.Equal(Reloj.AhoraUtc, detalle.Ofertas[1].FechaEstado);
+
+        // Repetir no cambia nada, y apartada no es borrada: se puede pasar al tablero, y entonces ya no lleva motivo.
+        Assert.Equal(new RastreoRevisadoDto(rastreo.Id, 1, 1, 1), await _rastreos.MarcarDeLaAppYApartarAsync(ClaveApp, ejecucionId, [DeLever, DeFuera]));
+        var pasada = await _rastreos.DetectarAsync(detalle.Ofertas[3].Id);
+        Assert.Equal((EstadoOfertaRastreo.Convertida, (string?)null), (pasada!.Oferta.Estado, pasada.Oferta.MotivoApartada));
+    }
+
+    [Fact]
+    public async Task MarcarDeLaAppYApartar_SinSalidaQueValga_ApartaTodasLasPendientes()
+    {
+        EscribirInforme(ClaveApp, InformeConCuatro + "- **Descartada · Empresa E — Camarero/a** https://jobs.lever.co/empresa-ficticia/4105\n");
+        await _rastreos.EscanearAsync();
+        var ejecucionId = await EjecucionRastreoAsync();
+        var rastreo = await RastreoAsync(ClaveApp);
+
+        var revisado = await _rastreos.MarcarDeLaAppYApartarAsync(ClaveApp, ejecucionId, null);
+
+        Assert.Equal(new RastreoRevisadoDto(rastreo.Id, 0, 1, 3), revisado);
+        Assert.Equal(
+        [
+            (DeLever, EstadoOfertaRastreo.Ignorada, ReglasInformeRastreo.MotivoRastreoSinTerminar),
+            (DeInfojobs, EstadoOfertaRastreo.Ignorada, ReglasInformeRastreo.MotivoRastreoSinTerminar),
+            (DeGreenhouse, EstadoOfertaRastreo.Ignorada, ReglasInformeRastreo.MotivoRastreoSinTerminar),
+            (DeFuera, EstadoOfertaRastreo.Ignorada, ReglasInformeRastreo.MotivoEnlaceDeFuera),
+            // La que el informe ya daba por descartada no la ha apartado la app: sin motivo.
+            ("https://jobs.lever.co/empresa-ficticia/4105", EstadoOfertaRastreo.Ignorada, null)
+        ], await OfertasDeAsync(ClaveApp));
+    }
+
+    [Fact]
+    public async Task MarcarDeLaAppYApartar_QueNoExisteOSinEjecucion_NoCambiaNada()
+    {
+        EscribirInforme(ClaveApp, InformeConCuatro);
+        await _rastreos.EscanearAsync();
+        var ejecucionId = await EjecucionRastreoAsync();
+
+        Assert.Null(await _rastreos.MarcarDeLaAppYApartarAsync(ClaveAppSegundo, ejecucionId, null));
+        await Assert.ThrowsAsync<ReglaNegocioException>(() => _rastreos.MarcarDeLaAppYApartarAsync(ClaveApp, 999, null));
+
+        Assert.All(await OfertasDeAsync(ClaveApp), o => Assert.Equal((EstadoOfertaRastreo.Pendiente, (string?)null), (o.Estado, o.Motivo)));
+        Assert.Equal(OrigenRastreo.TareaLunes, (await RastreoAsync(ClaveApp)).Origen);
+    }
+
+    /// <summary>
+    /// M1 de la revisión del PR 4: el informe que se queda en la carpeta cuando su ejecución no acaba bien. Al leerlo, la
+    /// app sabe que es suyo (lo apuntó en la ejecución) y ninguna de sus ofertas nace pendiente.
+    /// </summary>
+    [Theory]
+    [InlineData(EstadoEjecucion.Error)]
+    [InlineData(EstadoEjecucion.Cancelada)]
+    public async Task Escanear_ElInformeDeUnaEjecucionQueNoAcaboBien_NaceDeLaAppYConTodoApartado(EstadoEjecucion estado)
+    {
+        EscribirInformeDeLaApp(ClaveApp, InformeConCuatro);
+        var ejecucionId = await EjecucionConInformeAsync(ClaveApp, EstadoEjecucion.EnCurso);
+        await using (var db = CreateContext())
+        {
+            var ejecucion = await db.EjecucionesAgente.SingleAsync(e => e.Id == ejecucionId);
+            if (estado == EstadoEjecucion.Error) ejecucion.Fallar(Reloj.AhoraUtc, "Tardó demasiado.");
+            else
+            {
+                ejecucion.PedirCancelacion(Reloj.AhoraUtc);
+                ejecucion.ConfirmarCancelacion(Reloj.AhoraUtc, null, null, null);
+            }
+            await db.SaveChangesAsync();
+        }
+
+        await _rastreos.EscanearAsync();
+
+        var rastreo = await RastreoAsync(ClaveApp);
+        Assert.Equal((OrigenRastreo.App, (int?)ejecucionId), (rastreo.Origen, rastreo.EjecucionAgenteId));
+        Assert.Equal(
+        [
+            (DeLever, EstadoOfertaRastreo.Ignorada, ReglasInformeRastreo.MotivoRastreoSinTerminar),
+            (DeInfojobs, EstadoOfertaRastreo.Ignorada, ReglasInformeRastreo.MotivoRastreoSinTerminar),
+            (DeGreenhouse, EstadoOfertaRastreo.Ignorada, ReglasInformeRastreo.MotivoRastreoSinTerminar),
+            (DeFuera, EstadoOfertaRastreo.Ignorada, ReglasInformeRastreo.MotivoEnlaceDeFuera)
+        ], await OfertasDeAsync(ClaveApp));
+        // El de los lunes, con sus enlaces de «ejemplo.com», sigue como siempre.
+        Assert.All(await OfertasDeAsync("rastreos/rastreo_2026-11-09.md"), o => Assert.Null(o.Motivo));
+        Assert.Contains(await OfertasDeAsync("rastreos/rastreo_2026-11-09.md"), o => o.Estado == EstadoOfertaRastreo.Pendiente);
+    }
+
+    [Theory]
+    [InlineData(EstadoEjecucion.EnCurso)]
+    [InlineData(EstadoEjecucion.Ok)]
+    public async Task Escanear_ElInformeDeUnaEjecucionEnCursoOBuena_SoloApartaLasDeFuera_TambienSiCreceDespues(EstadoEjecucion estado)
+    {
+        EscribirInformeDeLaApp(ClaveApp, InformeConCuatro);
+        var ejecucionId = await EjecucionConInformeAsync(ClaveApp, estado);
+
+        await _rastreos.EscanearAsync();
+
+        Assert.Equal((OrigenRastreo.App, (int?)ejecucionId), ((await RastreoAsync(ClaveApp)).Origen, (await RastreoAsync(ClaveApp)).EjecucionAgenteId));
+        Assert.Equal(
+        [
+            (DeLever, EstadoOfertaRastreo.Pendiente, null),
+            (DeInfojobs, EstadoOfertaRastreo.Pendiente, null),
+            (DeGreenhouse, EstadoOfertaRastreo.Pendiente, null),
+            (DeFuera, EstadoOfertaRastreo.Ignorada, ReglasInformeRastreo.MotivoEnlaceDeFuera)
+        ], await OfertasDeAsync(ClaveApp));
+
+        // El informe crece y se vuelve a buscar: la nueva de fuera tampoco entra pendiente.
+        File.AppendAllText(Path.Combine(_carpeta, "rastreos", "rastreo_2026-11-08.md"),
+            "- **Alto · Empresa F — Backend** https://otro.example/4106\n- **Alto · Empresa G — Backend** https://jobs.ashbyhq.com/ficticia/4107\n");
+        await _rastreos.EscanearAsync();
+
+        var ofertas = await OfertasDeAsync(ClaveApp);
+        Assert.Equal(("https://otro.example/4106", EstadoOfertaRastreo.Ignorada, ReglasInformeRastreo.MotivoEnlaceDeFuera), ofertas[4]);
+        Assert.Equal(("https://jobs.ashbyhq.com/ficticia/4107", EstadoOfertaRastreo.Pendiente, null), ofertas[5]);
+    }
+
+    [Fact]
+    public async Task Escanear_UnInformeConElMismoNombreQueDosEjecuciones_EsDeLaUltima()
+    {
+        // La primera no dejó el archivo y la segunda recibió el mismo nombre.
+        await EjecucionConInformeAsync(ClaveApp, EstadoEjecucion.Error);
+        var segunda = await EjecucionConInformeAsync(ClaveApp, EstadoEjecucion.Ok);
+        EscribirInformeDeLaApp(ClaveApp, InformeConCuatro);
+
+        await _rastreos.EscanearAsync();
+
+        Assert.Equal(segunda, (await RastreoAsync(ClaveApp)).EjecucionAgenteId);
+        Assert.Equal(3, (await OfertasDeAsync(ClaveApp)).Count(o => o.Estado == EstadoOfertaRastreo.Pendiente));
+    }
+
+    /// <summary>
+    /// N1 de la segunda vuelta: una ejecución cancelada antes de escribir deja su nombre apuntado. Si después alguien crea a
+    /// mano un informe que se llama igual, es un informe normal: de los lunes y sin filtrar.
+    /// </summary>
+    [Theory]
+    [InlineData(EstadoEjecucion.Cancelada, true)]
+    [InlineData(EstadoEjecucion.Error, true)]
+    [InlineData(EstadoEjecucion.Cancelada, false)]
+    public async Task Escanear_UnInformeAManoConElNombreDeUnaEjecucionQueNoEscribio_EsDeLosLunesYSinFiltrar(EstadoEjecucion estado, bool empezada)
+    {
+        int ejecucionId;
+        await using (var db = CreateContext())
+        {
+            var ejecucion = EjecucionAgente.Nueva(TareaAgente.Rastreo, NombreInformeRastreo.AParametros("rastreo_2026-11-08.md"), 3.00m, 1800, null, Reloj.AhoraUtc);
+            if (empezada) ejecucion.Empezar(Reloj.AhoraUtc, null, null);
+            if (estado == EstadoEjecucion.Error) ejecucion.Fallar(Reloj.AhoraUtc.AddMinutes(1), "Tardó demasiado.");
+            else
+            {
+                ejecucion.PedirCancelacion(Reloj.AhoraUtc.AddMinutes(1));
+                if (empezada) ejecucion.ConfirmarCancelacion(Reloj.AhoraUtc.AddMinutes(1), null, null, null);
+            }
+            Assert.Equal(estado, ejecucion.Estado);
+            db.EjecucionesAgente.Add(ejecucion);
+            await db.SaveChangesAsync();
+            ejecucionId = ejecucion.Id;
+        }
+        // Tres horas después, un /empleo a mano deja un informe con ese mismo nombre.
+        Reloj.Avanzar(TimeSpan.FromHours(3));
+        EscribirInformeDeLaApp(ClaveApp, InformeConCuatro);
+
+        await _rastreos.EscanearAsync();
+
+        var rastreo = await RastreoAsync(ClaveApp);
+        Assert.Equal((OrigenRastreo.TareaLunes, (int?)null), (rastreo.Origen, rastreo.EjecucionAgenteId));
+        Assert.All(await OfertasDeAsync(ClaveApp), o => Assert.Equal((EstadoOfertaRastreo.Pendiente, (string?)null), (o.Estado, o.Motivo)));
+        Assert.Equal(4, (await OfertasDeAsync(ClaveApp)).Length);
+        Assert.True(ejecucionId > 0);
+    }
+
+    [Fact]
+    public async Task Escanear_UnInformeEscritoAntesDeQueEmpezaraLaEjecucionConSuNombre_TampocoEsSuyo()
+    {
+        EscribirInformeDeLaApp(ClaveApp, InformeConCuatro);
+        Reloj.Avanzar(TimeSpan.FromHours(1));
+        await EjecucionConInformeAsync(ClaveApp, EstadoEjecucion.Error);
+
+        await _rastreos.EscanearAsync();
+
+        Assert.Equal(OrigenRastreo.TareaLunes, (await RastreoAsync(ClaveApp)).Origen);
+        Assert.All(await OfertasDeAsync(ClaveApp), o => Assert.Equal(EstadoOfertaRastreo.Pendiente, o.Estado));
+    }
+
+    [Fact]
+    public async Task Escanear_UnInformeDeMasDe200KB_NoSeLeeYLoAvisa()
+    {
+        EscribirInforme(ClaveApp, InformeConCuatro + new string('a', ReglasInformeRastreo.TamanoMaximoBytes));
+
+        var resultado = await _rastreos.EscanearAsync();
+
+        Assert.Equal(["No he leído «rastreo_2026-11-08.md» porque ocupa más de 200 KB."], resultado.Avisos);
+        Assert.Equal(2, resultado.RastreosNuevos);
+        await using var db = CreateContext();
+        Assert.False(await db.Rastreos.AnyAsync(r => r.Clave == ClaveApp));
+        Assert.False(await db.OfertasRastreo.AnyAsync(o => o.Enlace == DeLever));
+    }
+
+    [Fact]
+    public void Apartar_SoloUnaPendiente_YConvertirLeQuitaElMotivo()
+    {
+        var ahora = new DateTime(2026, 11, 16, 11, 0, 0, DateTimeKind.Utc);
+        var oferta = new OfertaRastreo { Enlace = DeFuera };
+
+        Assert.True(oferta.Apartar("Motivo.", ahora));
+        Assert.Equal((EstadoOfertaRastreo.Ignorada, "Motivo.", ahora), (oferta.Estado, oferta.MotivoApartada, oferta.FechaEstado));
+        // Ya está dejada de lado: ni cambia de motivo ni de fecha.
+        Assert.False(oferta.Apartar("Otro.", ahora.AddHours(1)));
+        Assert.Equal(("Motivo.", ahora), (oferta.MotivoApartada, oferta.FechaEstado));
+        oferta.Convertir(7, ahora.AddHours(2));
+        Assert.Null(oferta.MotivoApartada);
+        Assert.False(oferta.Apartar("Otro.", ahora.AddHours(3)));
+        Assert.Equal(EstadoOfertaRastreo.Convertida, oferta.Estado);
+
+        Assert.Throws<ArgumentException>(() => new OfertaRastreo().Apartar(" ", ahora));
+        Assert.Throws<ArgumentException>(() => new OfertaRastreo().Apartar(new string('m', OfertaRastreo.LargoMotivoApartada + 1), ahora));
+    }
+
     [Fact]
     public async Task MarcarDeLaApp_QueNoExiste_NullYNoCambiaNada()
     {

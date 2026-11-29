@@ -60,7 +60,9 @@ public interface ILectorCurriculum
 }
 
 /// <summary>Un informe de rastreo con su ruta dentro de Curriculum («rastreos/rastreo_2026-11-09.md»).</summary>
-public sealed record InformeRastreoLeido(string RutaRelativa, string Texto);
+/// <param name="FechaModificacion">Última modificación del archivo (UTC), o null si no se sabe: con ella se sabe si lo
+/// escribió una ejecución de la app (<see cref="Rastreos.ReglasInformeRastreo.EsDeLaEjecucion"/>).</param>
+public sealed record InformeRastreoLeido(string RutaRelativa, string Texto, DateTime? FechaModificacion = null);
 
 /// <summary>Lo que hay en <c>rastreos\</c>.</summary>
 /// <param name="Json">Rutas de los <c>.json</c>, que se dejan sin leer.</param>

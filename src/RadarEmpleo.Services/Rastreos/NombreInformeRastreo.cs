@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using RadarEmpleo.Domain;
 
@@ -51,6 +52,37 @@ public static partial class NombreInformeRastreo
             ? fecha
             : null;
     }
+
+    /// <summary>
+    /// Lo que se apunta en <c>ParametrosJson</c> de la ejecución de un Rastreo: el informe que la app le ha dejado escribir
+    /// (<c>{"informe":"rastreo_2026-11-16.md"}</c>). Así, si la ejecución no acaba bien y el archivo se queda en la carpeta,
+    /// la app sabe que es suyo y no de la tarea de los lunes.
+    /// </summary>
+    /// <exception cref="ArgumentException">El nombre no es de los de la app.</exception>
+    public static string AParametros(string nombre) => EsValido(nombre)
+        ? JsonSerializer.Serialize(new Dictionary<string, string> { [ClaveParametro] = nombre })
+        : throw new ArgumentException("El nombre del informe de rastreo no es válido.", nameof(nombre));
+
+    /// <summary>El informe apuntado con <see cref="AParametros"/>, o null si no lo hay o no es un nombre válido.</summary>
+    public static string? DeParametros(string? parametrosJson)
+    {
+        if (string.IsNullOrWhiteSpace(parametrosJson)) return null;
+        try
+        {
+            using var json = JsonDocument.Parse(parametrosJson);
+            return json.RootElement.ValueKind == JsonValueKind.Object
+                && json.RootElement.TryGetProperty(ClaveParametro, out var informe) && informe.ValueKind == JsonValueKind.String
+                && informe.GetString() is { } nombre && EsValido(nombre)
+                ? nombre
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private const string ClaveParametro = "informe";
 
     /// <summary>Si <paramref name="nombre"/> es un nombre de informe válido (<see cref="Fecha"/>).</summary>
     public static bool EsValido(string? nombre) => Fecha(nombre) is not null;

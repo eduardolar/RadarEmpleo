@@ -75,6 +75,7 @@ public sealed class AgentesApiTests
         { "POST", "/api/agentes/ejecuciones/1/reintentar" },
         { "POST", "/api/agentes/analizar/1" },
         { "POST", "/api/agentes/extraer-registro" },
+        { "POST", "/api/agentes/rastreo" },
     };
 
     private static Task<HttpResponseMessage> Enviar(HttpClient http, string metodo, string url, string tipo = "application/json") =>
@@ -107,6 +108,7 @@ public sealed class AgentesApiTests
     [InlineData("/api/agentes/ejecuciones/1/cancelar")]
     [InlineData("/api/agentes/analizar/1")]
     [InlineData("/api/agentes/extraer-registro")]
+    [InlineData("/api/agentes/rastreo")]
     public async Task PorElRemotoConTextPlain_Da403Antes415(string url)
     {
         using var fabrica = Fabrica(CanalPeticion.Remoto);

@@ -151,4 +151,31 @@ public class NombreInformeRastreoTests
         Assert.Empty(analisis.Avisos);
         Assert.Equal(Hoy, Assert.Single(analisis.Rastreos).Fecha);
     }
+
+    [Fact]
+    public void AParametros_YDeParametros_GuardanYLeenElNombre()
+    {
+        var json = NombreInformeRastreo.AParametros("rastreo_2026-11-16_2.md");
+
+        Assert.Equal("""{"informe":"rastreo_2026-11-16_2.md"}""", json);
+        Assert.Equal("rastreo_2026-11-16_2.md", NombreInformeRastreo.DeParametros(json));
+        Assert.InRange(NombreInformeRastreo.AParametros("rastreo_2026-11-16_999.md").Length, 1, RadarEmpleo.Domain.EjecucionAgente.LargoParametros);
+        Assert.Throws<ArgumentException>(() => NombreInformeRastreo.AParametros("../ofertas-enviadas.md"));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("{}")]
+    [InlineData("no es json")]
+    [InlineData("[]")]
+    [InlineData("""{"candidaturaId":12}""")]
+    [InlineData("""{"informe":12}""")]
+    [InlineData("""{"informe":"../ofertas-enviadas.md"}""")]
+    [InlineData("""{"informe":"rastreos/rastreo_2026-11-16.md"}""")]
+    [InlineData("""{"Informe":"rastreo_2026-11-16.md"}""")]
+    public void DeParametros_LoQueNoEsUnNombreDeLaApp_Null(string? json)
+    {
+        Assert.Null(NombreInformeRastreo.DeParametros(json));
+    }
 }

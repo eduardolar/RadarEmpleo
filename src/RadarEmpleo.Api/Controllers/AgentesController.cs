@@ -8,11 +8,11 @@ using RadarEmpleo.Services.Contratos;
 namespace RadarEmpleo.Api.Controllers;
 
 /// <summary>
-/// Agentes de Claude: analizar el encaje de una candidatura, extraer el texto libre del registro, estado y gasto de hoy,
+/// Agentes de Claude: analizar el encaje de una candidatura, extraer el texto libre del registro, lanzar un rastreo, estado y gasto de hoy,
 /// lista y detalle de las ejecuciones, cancelar y reintentar. Solo desde el PC (endpoint «Local»), con <c>Agentes:Habilitado</c> y en modo Local: si no, 403.
 /// Los POST solo admiten <c>{}</c> (415 con un formulario o <c>text/plain</c>) y nada de lo que llega va al prompt. Sin
 /// <c>[Consumes]</c> a propósito: es una restricción de enrutado y daría el 415 antes que el 403; el 415 lo da el enlace
-/// de <see cref="PeticionVacia"/>, que ya va después del filtro. El rastreo llega en la F7c.
+/// de <see cref="PeticionVacia"/>, que ya va después del filtro.
 /// </summary>
 [ApiController]
 [Route("api/agentes")]
@@ -65,6 +65,23 @@ public class AgentesController(AgentesService agentes, DisponibilidadAgentes dis
     [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
     public async Task<ActionResult<EjecucionAgenteDto>> ExtraerRegistro(PeticionVacia cuerpo, CancellationToken cancelacion) =>
         Encolada(await agentes.EncolarAsync(TareaAgente.ExtraerRegistro, cancelacion: cancelacion));
+
+    /// <summary>
+    /// Lanza con Claude un rastreo de ofertas nuevas: 202 con la ejecución y su <c>Location</c>, o 200 con la que ya estaba
+    /// en cola o en curso. 409 sin carpeta Curriculum, sin perfil de búsqueda (o con el perfil vacío) o con el tope de hoy.
+    /// Deja su informe en <c>rastreos\</c> y no toca el registro: al terminar, la ejecución trae el <c>rastreoId</c> del
+    /// rastreo nuevo (también si acaba en Error con el informe ya escrito: entonces sus ofertas quedan apartadas).
+    /// </summary>
+    [HttpPost("rastreo")]
+    [RequestSizeLimit(PeticionVacia.TamanoMaximo)]
+    [ProducesResponseType<EjecucionAgenteDto>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<EjecucionAgenteDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
+    public async Task<ActionResult<EjecucionAgenteDto>> Rastreo(PeticionVacia cuerpo, CancellationToken cancelacion) =>
+        Encolada(await agentes.EncolarAsync(TareaAgente.Rastreo, cancelacion: cancelacion));
 
     /// <summary>Las últimas ejecuciones, de la más reciente a la más antigua. <paramref name="limite"/> va de 1 a 200 (si no, 400).</summary>
     [HttpGet("ejecuciones")]

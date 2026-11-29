@@ -6,9 +6,9 @@
   "salida": {
     "resumen": "3 ofertas nuevas en el rastreo de ejemplo (todo inventado).",
     "ofertas": [
-      { "empresa": "Empresa Ejemplo Rastreo", "puesto": "Desarrollador/a .NET Junior", "enlace": "https://ejemplo.com/ofertas/7001", "encaje": "Alto", "pega": "No publican el sueldo." },
-      { "empresa": "Otra Empresa Inventada", "puesto": "Programador/a Angular", "enlace": "https://ejemplo.com/ofertas/7002", "encaje": "Medio", "pega": "Presencial dos días en Madrid." },
-      { "empresa": "Consultora Ficticia S.L.", "puesto": "Desarrollador/a Full Stack (.NET + Angular)", "enlace": "https://ejemplo.com/ofertas/7003", "encaje": "TiroLargo", "pega": "Piden 2 años de experiencia con .NET." }
+      { "empresa": "Empresa Ejemplo Rastreo", "puesto": "Desarrollador/a .NET Junior", "enlace": "https://jobs.lever.co/empresa-ficticia/7001", "encaje": "Alto", "pega": "No publican el sueldo." },
+      { "empresa": "Otra Empresa Inventada", "puesto": "Programador/a Angular", "enlace": "https://jobs.lever.co/empresa-ficticia/7002", "encaje": "Medio", "pega": "Presencial dos días en Madrid." },
+      { "empresa": "Consultora Ficticia S.L.", "puesto": "Desarrollador/a Full Stack (.NET + Angular)", "enlace": "https://jobs.lever.co/empresa-ficticia/7003", "encaje": "TiroLargo", "pega": "Piden 2 años de experiencia con .NET." }
     ],
     "portalesSinRevisar": ["Portal de ejemplo"]
   }

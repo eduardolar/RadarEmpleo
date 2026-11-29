@@ -707,6 +707,29 @@ En la F7a, con el ejecutor falso, se puede probar con una tarea de prueba que so
 
   El resumen es «12 ofertas nuevas en el rastreo de hoy.». Si el registro ha cambiado, sale el aviso rojo: el prompt dice que no lo toque y las reglas lo deniegan.
 
+  *29/11 (PR 4 de la F7c), cómo ha quedado:*
+  - **Al encolar** (409, sin crear nada): sin carpeta, sin `perfil-busqueda.md` o con el perfil vacío (también si solo tiene espacios o caracteres que no se ven). Se vuelve a mirar al preparar, por si se vacía mientras espera en la cola: Error con coste 0.
+  - **Al preparar:** lee los informes (`EscanearAsync`, tolerando que falle), elige el nombre libre del día contando también los `.json` y los `.md` que no se pueden leer, y manda como DATOS el perfil, las «ya vistas» (candidaturas y ofertas de rastreos, las más recientes primero y sin repetir el enlace) y «desde» = el día del último rastreo, como mucho 14 días atrás y nunca después de hoy.
+  - **Al aplicar:** la salida se valida entera, con lectura estricta y oferta a oferta (encaje exacto, textos en una línea y sin invisibles, enlace `https` sin espacios); si algo no cumple, `SalidaNoValida`. Si el informe no está, no es UTF-8 o pasa de 200 KB (`ReglasInformeRastreo`), Error con «Claude ha terminado sin dejar el informe.» y el coste real.
+  - **Enlaces de fuera de los portales** (M2 de la revisión del PR 3): un enlace cuyo servidor no está en `DominiosRastreo` (`EsDeLaLista`: `https`, servidor exacto, puerto por defecto y sin usuario delante) es la vía para sacar datos al hacer clic. La app **aparta** las ofertas que no da por buenas: quedan `Ignorada` con su `MotivoApartada`, siguen en el informe y se pueden pasar al tablero. No cuentan como nuevas («N ofertas nuevas» son las que quedan pendientes). Los motivos (`ReglasInformeRastreo`):
+    - «El enlace no es de un portal conocido: ábrelo con cuidado.»;
+    - «No estaba en la respuesta de Claude.» (está en el informe pero no en `ofertas[].enlace`);
+    - «El rastreo no terminó bien y nadie ha comprobado esta oferta.».
+
+    El resumen añade «N portales sin revisar.», «N enlaces de fuera de los portales: míralos con cuidado.» (los del informe entero y los de la salida, sin repetir), «He apartado N ofertas porque su enlace no es de un portal conocido: míralas antes de descartarlas.» y «He apartado N ofertas que no estaban en la respuesta de Claude: míralas antes de descartarlas.».
+  - **`OfertaRastreo.MotivoApartada`** (revisión de UX, G1; migración `MotivoApartadaOferta`, una columna de texto que admite null: no toca datos). Solo lo pone la app (`OfertaRastreo.Apartar`, y solo a una pendiente); pasar la oferta al tablero lo borra. Sale en `OfertaRastreoDto.motivoApartada`: null en las que dejó de lado Eduardo o el propio informe («Descartada»), así el front puede distinguirlas.
+  - **Se decide sobre las ofertas guardadas** (M2 de la revisión del PR 4): `RastreosService.MarcarDeLaAppYApartarAsync` marca el rastreo y aparta en la misma toma del cerrojo, mirando las filas de la BD de ese rastreo y no el texto final del informe. Un «Buscar» a la vez no deja ninguna sin mirar.
+  - **Informe huérfano** (M1 de la revisión del PR 4): al preparar, la app apunta el nombre del informe en `ParametrosJson` de la ejecución (`{"informe":"rastreo_….md"}`, `NombreInformeRastreo.AParametros`). Así el escaneo reconoce los informes de la app, acabe como acabe su ejecución:
+    - nacen con origen App y su `EjecucionAgenteId`;
+    - sus ofertas de fuera de la lista nacen apartadas, también si el informe crece después;
+    - si la ejecución acabó en Error o Cancelada (sin tiempo, cancelada, error de Claude después de escribir), **todas** nacen apartadas.
+
+    El nombre no basta (N1 de la segunda vuelta): una ejecución cancelada antes de escribir deja su nombre apuntado, y un `/empleo` a mano puede crear después un archivo que se llame igual. El informe solo es de la ejecución si **se modificó mientras corría**: entre su inicio y su fin (o ahora, si sigue en curso), con 2 minutos de margen (`ReglasInformeRastreo.EsDeLaEjecucion`, con la fecha de modificación que da el lector). Si no, es un informe normal: de los lunes y sin filtrar.
+
+    Con la salida no válida, `AplicarAsync` lee igualmente el informe, lo deja de la app y aparta todas sus pendientes antes de dar el Error (la ejecución en Error trae entonces su `rastreoId`). El escaneo salta los `.md` de más de 200 KB con un aviso.
+  - **Los informes de la tarea de los lunes y las secciones del registro no se filtran** (decisión del desarrollador, pendiente de confirmar): ahí los enlaces de LinkedIn y de otras webs son lo normal, y apartarlos todos dejaría la bandeja de los lunes vacía. La revisión pedía filtrar cualquier informe de `rastreos/`; si Eduardo lo quiere así, es quitar la condición de `RastreosService.MotivoAlNacer`.
+  - **Ejecutor falso:** con el Rastreo en Ok copia `datos-ejemplo/agentes/rastreo-informe.md` a `rastreos/<nombre>`, solo si ese destino está de verdad bajo la carpeta temporal del sistema (`RutasTemporales.EstaBajo`); nunca pisa un archivo.
+
 ## 7. Angular
 
 *(Cierre de la F7b)* Los textos de este apartado son los del plan original. Los que llevan cifras en USD («0,18 USD», «Gastado hoy», «15,00 USD») y algunos nombres («Ver ejecuciones», «Hecho en…») se sustituyeron por los que aprobó Eduardo el 23/11/2026: en pantalla solo hay «uso estimado» como porcentaje del tope. Los textos y el aspecto que valen están en `docs/DISENO.md`, «Agentes y ejecuciones».

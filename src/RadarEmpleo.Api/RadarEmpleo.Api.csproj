@@ -26,8 +26,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Respuestas inventadas del ejecutor falso (Agentes:Ejecutor=Falso), para probar sin gastar. -->
-    <None Include="..\..\datos-ejemplo\agentes\*.json" LinkBase="datos-ejemplo\agentes" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Respuestas inventadas del ejecutor falso (Agentes:Ejecutor=Falso) y el informe de ejemplo de su rastreo, para probar sin gastar. -->
+    <None Include="..\..\datos-ejemplo\agentes\*.json;..\..\datos-ejemplo\agentes\rastreo-informe.md" LinkBase="datos-ejemplo\agentes" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

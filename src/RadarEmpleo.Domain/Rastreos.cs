@@ -45,6 +45,7 @@ public class OfertaRastreo
     public const int LargoPuesto = 300;
     public const int LargoEnlace = 2000;
     public const int LargoPega = 2000;
+    public const int LargoMotivoApartada = 200;
 
     public int Id { get; set; }
     public int RastreoId { get; set; }
@@ -64,6 +65,11 @@ public class OfertaRastreo
     public Candidatura? Candidatura { get; set; }
     /// <summary>Cuándo entró en su estado actual (UTC).</summary>
     public DateTime FechaEstado { get; set; }
+    /// <summary>
+    /// Por qué la ha dejado de lado la app (<see cref="Apartar"/>), para enseñárselo a Eduardo: no es lo mismo que una que
+    /// él descartó. Null si la dejó de lado él o el propio informe, y cuando pasa al tablero.
+    /// </summary>
+    public string? MotivoApartada { get; set; }
 
     /// <summary>
     /// Estado que se enseña: una oferta convertida cuya candidatura se ha borrado vuelve a estar pendiente
@@ -78,6 +84,25 @@ public class OfertaRastreo
         Estado = EstadoOfertaRastreo.Convertida;
         CandidaturaId = candidaturaId;
         FechaEstado = ahoraUtc;
+        MotivoApartada = null;
+    }
+
+    /// <summary>
+    /// La deja de lado la app, con el motivo que se le enseña a Eduardo. Solo si está pendiente: una que ya está en el
+    /// tablero o que ya estaba dejada de lado no cambia. Devuelve si la ha apartado.
+    /// </summary>
+    /// <exception cref="ArgumentException">Falta el motivo o pasa de <see cref="LargoMotivoApartada"/>.</exception>
+    public bool Apartar(string motivo, DateTime ahoraUtc)
+    {
+        if (string.IsNullOrWhiteSpace(motivo) || motivo.Length > LargoMotivoApartada)
+            throw new ArgumentException("El motivo no vale.", nameof(motivo));
+        if (Estado != EstadoOfertaRastreo.Pendiente) return false;
+
+        Estado = EstadoOfertaRastreo.Ignorada;
+        CandidaturaId = null;
+        FechaEstado = ahoraUtc;
+        MotivoApartada = motivo;
+        return true;
     }
 
     /// <summary>«No me interesa». Si ya estaba ignorada no cambia nada.</summary>

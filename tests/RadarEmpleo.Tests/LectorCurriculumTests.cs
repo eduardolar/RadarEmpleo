@@ -621,8 +621,11 @@ public sealed class LectorCurriculumTests : IDisposable
     [Fact]
     public async Task LeerInformesRastreoAsync_LosMdPorNombreYLosJsonAparte()
     {
-        Crear("rastreos/rastreo_2026-11-16.md", "segundo");
-        Crear("rastreos/rastreo_2026-11-09.md", "primero");
+        // Cada informe con su fecha de modificación (UTC): con ella se sabe si lo escribió una ejecución de la app.
+        var lunes16 = new DateTime(2026, 11, 16, 8, 30, 0, DateTimeKind.Utc);
+        var lunes9 = new DateTime(2026, 11, 9, 8, 30, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(Crear("rastreos/rastreo_2026-11-16.md", "segundo"), lunes16);
+        File.SetLastWriteTimeUtc(Crear("rastreos/rastreo_2026-11-09.md", "primero"), lunes9);
         Crear("rastreos/rastreo_2026-11-09.json", "{}");
         Crear("rastreos/log_2026-11-09.txt", "log");
         Crear("rastreos/notas.md", "no es un informe");
@@ -630,8 +633,12 @@ public sealed class LectorCurriculumTests : IDisposable
         var informes = await _lector.LeerInformesRastreoAsync();
 
         Assert.Equal(
-            [new InformeRastreoLeido("rastreos/rastreo_2026-11-09.md", "primero"), new InformeRastreoLeido("rastreos/rastreo_2026-11-16.md", "segundo")],
+            [
+                new InformeRastreoLeido("rastreos/rastreo_2026-11-09.md", "primero", lunes9),
+                new InformeRastreoLeido("rastreos/rastreo_2026-11-16.md", "segundo", lunes16)
+            ],
             informes.Informes);
+        Assert.All(informes.Informes, i => Assert.Equal(DateTimeKind.Utc, i.FechaModificacion!.Value.Kind));
         Assert.Equal(["rastreos/rastreo_2026-11-09.json"], informes.Json);
         Assert.Empty(informes.NoLeidos);
     }

@@ -118,6 +118,35 @@ public sealed class CanalKestrelTests : IDisposable
     }
 
     /// <summary>
+    /// Lanzar un rastreo lanza un agente que navega y escribe en Curriculum: por el remoto, 403 sin crear nada (tampoco con
+    /// otro tipo de contenido); por el local, 202 con la ejecución. El ejecutor es el falso: no se lanza Claude.
+    /// </summary>
+    [Fact]
+    public async Task Rastreo_PorElRemotoDa403SinCrearNada_YPorElLocalDa202()
+    {
+        using var local = Cliente(_puertoLocal);
+        using var remoto = Cliente(_puertoRemoto);
+        static StringContent Vacio(string tipo = "application/json") => new("{}", Encoding.UTF8, tipo);
+
+        var desdeMovil = await remoto.PostAsync("/api/agentes/rastreo", Vacio());
+        Assert.Equal(HttpStatusCode.Forbidden, desdeMovil.StatusCode);
+        Assert.Equal(DisponibilidadAgentes.MensajeSoloPc,
+            (await desdeMovil.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await remoto.PostAsync("/api/agentes/rastreo", Vacio("text/plain"))).StatusCode);
+        Assert.Equal(0, (await local.GetFromJsonAsync<JsonElement>("/api/agentes/ejecuciones")).GetArrayLength());
+        Assert.Empty(Directory.GetFiles(Path.Combine(_fabrica.CarpetaCurriculum, "rastreos"), "rastreo_*_*"));
+
+        var desdePc = await local.PostAsync("/api/agentes/rastreo", Vacio());
+        Assert.Equal(HttpStatusCode.Accepted, desdePc.StatusCode);
+        var ejecucion = await desdePc.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Rastreo", ejecucion.GetProperty("tarea").GetString());
+        Assert.EndsWith($"/api/agentes/ejecuciones/{ejecucion.GetProperty("id").GetInt32()}", desdePc.Headers.Location!.ToString());
+        Assert.Equal(1, (await local.GetFromJsonAsync<JsonElement>("/api/agentes/ejecuciones")).GetArrayLength());
+        // La que se ha creado por el local tampoco se ve ni se toca por el remoto.
+        Assert.Equal(HttpStatusCode.Forbidden, (await remoto.GetAsync($"/api/agentes/ejecuciones/{ejecucion.GetProperty("id").GetInt32()}")).StatusCode);
+    }
+
+    /// <summary>
     /// Un cuerpo que pasa del máximo de Kestrel (30 MB) da 413 con el problema en español, no un 500. Con
     /// <c>Expect: 100-continue</c> el cliente espera la respuesta antes de mandar el cuerpo: no llegan a viajar los 31 MB.
     /// </summary>
@@ -141,6 +170,7 @@ public sealed class CanalKestrelTests : IDisposable
     /// <summary>Los POST que solo admiten <c>{}</c> no leen más de 1 KB: lo que pase da 413 y no hace nada.</summary>
     [Theory]
     [InlineData("/api/agentes/extraer-registro")]
+    [InlineData("/api/agentes/rastreo")]
     [InlineData("/api/agentes/analizar/1")]
     [InlineData("/api/agentes/ejecuciones/1/cancelar")]
     [InlineData("/api/agentes/ejecuciones/1/reintentar")]
