@@ -1,4 +1,4 @@
-import { etiquetaRastreo, textoNuevas } from './etiqueta-rastreo';
+import { etiquetaRastreo, textoNuevas, textoOrigen } from './etiqueta-rastreo';
 import { crearRastreo } from './rastreo-de-prueba';
 
 describe('etiquetaRastreo', () => {
@@ -40,6 +40,14 @@ describe('etiquetaRastreo', () => {
     expect(etiquetaRastreo(manana, todos, 2026)).toBe('Rastreo del 30/10 (viernes) · 1 de 2');
     expect(etiquetaRastreo(tarde, todos, 2026)).toBe('Rastreo del 30/10 (viernes) · 2 de 2');
     expect(etiquetaRastreo(otro, todos, 2026)).toBe('Rastreo del 03/11 (martes)');
+  });
+});
+
+describe('textoOrigen', () => {
+  it('solo lo dice de los lanzados desde la app', () => {
+    expect(textoOrigen('App')).toBe('desde la app');
+    expect(textoOrigen('Registro')).toBeNull();
+    expect(textoOrigen('TareaLunes')).toBeNull();
   });
 });
 
