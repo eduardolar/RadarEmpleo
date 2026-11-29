@@ -8,8 +8,10 @@
     descripcion="Las ofertas que encuentran los rastreos. Pasa al tablero las que te interesen."
   />
 
-  <!-- Arriba, lo único que se elige: qué rastreo mirar. «Volver a buscar» es secundario y va a su lado -->
-  <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+  <!-- Arriba, lo único que se elige: qué rastreo mirar. «Volver a buscar» y «Lanzar rastreo» son
+       secundarios y van a su lado, los dos con borde: el relleno de la página es «Pasar al tablero».
+       En estrecho, uno debajo de otro a todo el ancho; si en ancho no caben, bajan de línea -->
+  <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
     @if (opciones().length > 0) {
       <mat-form-field
         floatLabel="always"
@@ -22,6 +24,9 @@
           @for (opcion of opciones(); track opcion.id) {
             <mat-option [value]="opcion.id">
               {{ opcion.etiqueta }}
+              @if (opcion.origen; as origen) {
+                · {{ origen }}
+              }
               @if (opcion.pendientes > 0) {
                 · {{ textoNuevas(opcion.pendientes) }}
               }
@@ -55,7 +60,36 @@
       </svg>
       {{ escaneando() ? 'Buscando...' : 'Volver a buscar' }}
     </button>
+    @if (puedeLanzar()) {
+      <!-- No se quita mientras Claude rastrea: se desactiva y el foco no se pierde -->
+      <button
+        mat-stroked-button
+        type="button"
+        class="w-full shrink-0 [--mat-button-outlined-container-height:48px] sm:w-auto"
+        disabledInteractive
+        [disabled]="lanzando() || enMarcha()"
+        aria-describedby="aviso-lanzar-rastreo"
+        (click)="lanzarRastreo()"
+      >
+        {{ lanzando() ? 'Lanzando…' : enMarcha() ? 'Rastreando…' : 'Lanzar rastreo' }}
+      </button>
+    }
   </div>
+
+  @if (puedeLanzar()) {
+    <p id="aviso-lanzar-rastreo" class="-mt-2 text-xs text-on-surface-variant sm:text-right">
+      {{ avisoLanzar }}
+    </p>
+  }
+
+  @if (ejecucion(); as e) {
+    <app-estado-ejecucion
+      [ejecucion]="e"
+      (terminada)="alTerminarRastreo($event)"
+      (reintentada)="guardarEjecucion($event)"
+      (perdida)="alPerderRastreo($event)"
+    />
+  }
 
   <!-- Hueco fijo para que la barra no empuje la página al aparecer -->
   <div class="-my-2 h-1 shrink-0">

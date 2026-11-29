@@ -40,8 +40,10 @@ describe('Navegación', () => {
   }
 
   // Rastreos busca informes nuevos al entrar y después pide la lista. Pide también las candidaturas,
-  // para avisar de ofertas que ya pueden estar en el tablero
+  // para avisar de ofertas que ya pueden estar en el tablero, y, si aún no se sabe, si hay agentes
+  // (para «Lanzar rastreo»)
   function responderRastreos(): void {
+    http.match('/api/sistema/info').forEach((p) => p.flush(crearSistemaInfo()));
     http.expectOne('/api/candidaturas').flush([]);
     http.expectOne('/api/rastreos/escanear').flush({
       rastreosNuevos: 0,

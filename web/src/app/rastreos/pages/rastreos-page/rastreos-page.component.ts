@@ -1,18 +1,28 @@
 import {
   afterNextRender,
+  afterRenderEffect,
   Component,
   computed,
+  DestroyRef,
   ElementRef,
   inject,
   Injector,
   signal,
+  untracked,
+  viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
 import { catchError, concatMap, EMPTY, finalize, from } from 'rxjs';
+import { EstadoEjecucion } from '../../../agentes/components/estado-ejecucion/estado-ejecucion';
+import { EjecucionAgente } from '../../../agentes/interfaces/ejecucion.interface';
+import { AgentesService, esTerminal } from '../../../agentes/services/agentes.service';
+import { retomarConAgentes } from '../../../agentes/utils/retomar-con-agentes';
+import { AVISO_GASTO } from '../../../agentes/utils/textos-ejecucion';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
 import { CabeceraPagina } from '../../../shared/components/cabecera-pagina/cabecera-pagina';
 import { SeccionPlegable } from '../../../shared/components/seccion-plegable/seccion-plegable';
@@ -24,15 +34,19 @@ import { TarjetaOferta } from '../../components/tarjeta-oferta/tarjeta-oferta';
 import { OfertaRastreo } from '../../interfaces/rastreo.interface';
 import { RastreosService } from '../../services/rastreos.service';
 import { agruparOfertas } from '../../utils/agrupar-ofertas';
-import { etiquetaRastreo, textoNuevas } from '../../utils/etiqueta-rastreo';
+import { etiquetaRastreo, textoNuevas, textoOrigen } from '../../utils/etiqueta-rastreo';
 import { CandidaturaParecida, posiblesRepetidas } from '../../utils/posibles-repetidas';
 import { textoEscaneo, textoSinLeer } from '../../utils/resumen-escaneo';
 
 const SIN_PARECIDAS: readonly CandidaturaParecida[] = [];
 
+/** Bajo «Lanzar rastreo»: el máximo de la tarea (30 min) y que no hay que quedarse esperando */
+export const AVISO_RASTREO_TARDA = 'Puede tardar hasta 30 min. Puedes seguir usando la app.';
+
 @Component({
   imports: [
     CabeceraPagina,
+    EstadoEjecucion,
     InformeRastreo,
     MatButtonModule,
     MatFormFieldModule,
@@ -51,6 +65,9 @@ export default class RastreosPageComponent {
   private readonly fechaActual = inject(FechaActualService);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly agentes = inject(AgentesService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly tarjetaRastreo = viewChild(EstadoEjecucion);
 
   protected readonly rastreos = this.rastreosService.rastreos;
   protected readonly detalle = this.rastreosService.detalle;
@@ -87,6 +104,7 @@ export default class RastreosPageComponent {
     return lista.map((r) => ({
       id: r.id,
       etiqueta: etiquetaRastreo(r, lista, anio),
+      origen: textoOrigen(r.origen),
       pendientes: r.pendientes,
     }));
   });
@@ -113,10 +131,39 @@ export default class RastreosPageComponent {
     () => !this.escaneando() && !this.cargando() && !this.error() && this.rastreos().length === 0,
   );
 
+  protected readonly puedeLanzar = this.agentes.puedeLanzar;
+  protected readonly avisoLanzar = `${AVISO_RASTREO_TARDA} ${AVISO_GASTO}`;
+
+  /** El rastreo de Claude que se enseña: el lanzado aquí o el que seguía en marcha al entrar */
+  protected readonly ejecucion = signal<EjecucionAgente | null>(null);
+  private readonly perdidaId = signal<number | null>(null);
+  protected readonly lanzando = signal(false);
+  /** Con la versión del seguimiento; no cuenta si se ha perdido (la API ya no la encuentra) */
+  protected readonly enMarcha = computed(() => {
+    const e = this.ejecucion();
+    if (e === null || this.perdidaId() === e.id) {
+      return false;
+    }
+    return !esTerminal(this.agentes.ejecuciones().get(e.id) ?? e);
+  });
+  // El botón no se quita mientras Claude rastrea, pero lo que pasa se cuenta en la tarjeta: el foco va a ella
+  private enfocarTarjeta = false;
+
   constructor() {
     // Decisión de Eduardo: al abrir la pantalla se buscan informes nuevos sin tener que pulsar nada
     this.rastreosService.escanear();
     this.rastreosService.cargarTablero();
+    retomarConAgentes(() => this.retomarRastreo());
+
+    afterRenderEffect(() => {
+      const tarjeta = this.tarjetaRastreo();
+      untracked(() => {
+        if (this.enfocarTarjeta && tarjeta) {
+          this.enfocarTarjeta = false;
+          tarjeta.enfocar();
+        }
+      });
+    });
   }
 
   protected parecidasDe(oferta: OfertaRastreo): readonly CandidaturaParecida[] {
@@ -129,6 +176,44 @@ export default class RastreosPageComponent {
       this.rastreosService.escanear();
       this.rastreosService.cargarTablero();
     }
+  }
+
+  protected lanzarRastreo(): void {
+    // disabledInteractive deja pasar el clic mientras se lanza o ya hay uno en marcha
+    if (this.lanzando() || this.enMarcha()) {
+      return;
+    }
+    this.lanzando.set(true);
+    this.agentes
+      .lanzarRastreo()
+      .pipe(
+        finalize(() => this.lanzando.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (e) => {
+          this.enfocarTarjeta = true;
+          this.ejecucion.set(e);
+        },
+        error: (error: ErrorApi) => this.avisos.error(error.mensaje),
+      });
+  }
+
+  /** También para `reintentada`: la tarjeta pasa a la nueva y la página la guarda como la suya */
+  protected guardarEjecucion(e: EjecucionAgente): void {
+    this.ejecucion.set(e);
+  }
+
+  /** En Ok, el informe ya está leído: se pide la lista y se abre el rastreo nuevo. Si no, nada cambia */
+  protected alTerminarRastreo(e: EjecucionAgente): void {
+    this.ejecucion.set(e);
+    if (e.estado === 'Ok') {
+      this.rastreosService.escanear(e.rastreoId);
+    }
+  }
+
+  protected alPerderRastreo(id: number): void {
+    this.perdidaId.set(id);
   }
 
   protected elegir(id: number): void {
@@ -203,6 +288,22 @@ export default class RastreosPageComponent {
             );
           }
         },
+      });
+  }
+
+  /** Al entrar se retoma el rastreo que siga en marcha; uno ya terminado no se enseña */
+  private retomarRastreo(): void {
+    this.agentes
+      .ultimaDe('Rastreo')
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (e) => {
+          if (e && !esTerminal(e) && this.ejecucion() === null) {
+            this.ejecucion.set(e);
+          }
+        },
+        // Sin la última se puede lanzar igual: la API devuelve la que esté en marcha
+        error: () => undefined,
       });
   }
 

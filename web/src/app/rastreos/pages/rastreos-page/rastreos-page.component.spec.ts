@@ -2,10 +2,16 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { EjecucionAgente } from '../../../agentes/interfaces/ejecucion.interface';
+import { INTERVALO_SEGUIMIENTO_MS } from '../../../agentes/services/agentes.service';
+import { crearEjecucion, crearEstadoAgentes } from '../../../agentes/utils/ejecucion-de-prueba';
+import { NBSP } from '../../../agentes/utils/textos-ejecucion';
 import { CandidaturaResumen } from '../../../candidaturas/interfaces/candidatura.interface';
 import { crearResumen } from '../../../candidaturas/utils/candidatura-de-prueba';
+import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { AccionAviso, AvisosService } from '../../../shared/services/avisos.service';
 import { RastreoDetalle, ResultadoEscaneo } from '../../interfaces/rastreo.interface';
+import { RastreosService } from '../../services/rastreos.service';
 import {
   crearDetalleRastreo,
   crearOferta,
@@ -31,11 +37,8 @@ describe('RastreosPageComponent', () => {
     ],
   });
 
-  async function abrir(
-    resultado: ResultadoEscaneo = crearResultadoEscaneo(),
-    detalle: RastreoDetalle | null = DETALLE,
-    candidaturas: CandidaturaResumen[] = [],
-  ): Promise<HTMLElement> {
+  /** Con `conAgentes`, /api/sistema/info se queda sin responder: lo responde quien lo pide */
+  async function crear(conAgentes = false): Promise<void> {
     avisos = { exito: vi.fn(), error: vi.fn() };
     TestBed.configureTestingModule({
       imports: [RastreosPageComponent],
@@ -49,6 +52,17 @@ describe('RastreosPageComponent', () => {
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(RastreosPageComponent);
     await fixture.whenStable();
+    if (!conAgentes) {
+      http.expectOne('/api/sistema/info').flush(crearSistemaInfo());
+    }
+  }
+
+  async function abrir(
+    resultado: ResultadoEscaneo = crearResultadoEscaneo(),
+    detalle: RastreoDetalle | null = DETALLE,
+    candidaturas: CandidaturaResumen[] = [],
+  ): Promise<HTMLElement> {
+    await crear();
 
     http.expectOne('/api/candidaturas').flush(candidaturas);
     http.expectOne('/api/rastreos/escanear').flush(resultado);
@@ -60,7 +74,10 @@ describe('RastreosPageComponent', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    vi.useRealTimers();
+    http.verify();
+  });
 
   function boton(elemento: HTMLElement, texto: string): HTMLButtonElement {
     return [...elemento.querySelectorAll('button')].find((b) => b.textContent?.includes(texto))!;
@@ -165,19 +182,7 @@ describe('RastreosPageComponent', () => {
   });
 
   it('si no encuentra la carpeta, lo dice y enseña lo leído otras veces', async () => {
-    avisos = { exito: vi.fn(), error: vi.fn() };
-    TestBed.configureTestingModule({
-      imports: [RastreosPageComponent],
-      providers: [
-        provideHttpClient(),
-        provideHttpClientTesting(),
-        provideRouter([]),
-        { provide: AvisosService, useValue: avisos },
-      ],
-    });
-    http = TestBed.inject(HttpTestingController);
-    fixture = TestBed.createComponent(RastreosPageComponent);
-    await fixture.whenStable();
+    await crear();
 
     http.expectOne('/api/candidaturas').flush([]);
     http
@@ -278,19 +283,7 @@ describe('RastreosPageComponent', () => {
   });
 
   it('todo mirado: lleva al rastreo más reciente que aún tiene ofertas nuevas', async () => {
-    avisos = { exito: vi.fn(), error: vi.fn() };
-    TestBed.configureTestingModule({
-      imports: [RastreosPageComponent],
-      providers: [
-        provideHttpClient(),
-        provideHttpClientTesting(),
-        provideRouter([]),
-        { provide: AvisosService, useValue: avisos },
-      ],
-    });
-    http = TestBed.inject(HttpTestingController);
-    fixture = TestBed.createComponent(RastreosPageComponent);
-    await fixture.whenStable();
+    await crear();
 
     http.expectOne('/api/candidaturas').flush([]);
     http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
@@ -314,5 +307,257 @@ describe('RastreosPageComponent', () => {
     expect(elemento.textContent).toContain('3 nuevas.');
     boton(elemento, 'Verlas').click();
     http.expectOne('/api/rastreos/1').flush(DETALLE);
+  });
+
+  it('un rastreo lanzado desde la app lo dice en el selector', async () => {
+    await crear();
+    http.expectOne('/api/candidaturas').flush([]);
+    http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
+    http
+      .expectOne('/api/rastreos')
+      .flush([
+        crearRastreo({ id: 1, origen: 'App', pendientes: 1 }),
+        crearRastreo({ id: 3, fecha: '2026-10-30' }),
+      ]);
+    http.expectOne('/api/rastreos/1').flush(DETALLE);
+    await fixture.whenStable();
+
+    const elegido = (fixture.nativeElement as HTMLElement).querySelector('mat-select')!;
+    expect(elegido.textContent?.replace(/\s+/g, ' ')).toContain(
+      'Rastreo del 06/11 (viernes) · desde la app · 1 nueva',
+    );
+  });
+
+  describe('lanzar rastreo', () => {
+    const URL_EJECUCIONES = '/api/agentes/ejecuciones';
+    const URL_LANZAR = '/api/agentes/rastreo';
+    const AHORA = new Date('2026-11-23T10:01:20Z');
+    /** Un temporizador que se programa dentro de otro corre 1 ms después: así llega el pintado */
+    const MARGEN_PINTADO_MS = 1;
+
+    const rastreo = (cambios: Partial<EjecucionAgente> = {}) =>
+      crearEjecucion({
+        id: 7,
+        tarea: 'Rastreo',
+        candidaturaId: null,
+        candidatura: null,
+        tiempoMaximoSegundos: 1800,
+        ...cambios,
+      });
+
+    const elemento = () => fixture.nativeElement as HTMLElement;
+    const botonLanzar = () =>
+      [...elemento().querySelectorAll('button')].find((b) =>
+        ['Lanzar rastreo', 'Lanzando…', 'Rastreando…'].some((t) => b.textContent?.includes(t)),
+      );
+    const tarjeta = () => elemento().querySelector('app-estado-ejecucion');
+    const seleccionado = () => TestBed.inject(RastreosService).seleccionado();
+
+    /** Con reloj simulado no se puede usar whenStable: el pintado espera también a un temporizador */
+    async function pasan(ms: number): Promise<void> {
+      await vi.advanceTimersByTimeAsync(ms);
+    }
+
+    /** Como al entrar en frío (F5): la bandeja, /api/sistema/info, el estado y el último rastreo */
+    async function conAgentes(ultima: EjecucionAgente | null = null): Promise<void> {
+      await crear(true);
+      vi.useFakeTimers();
+      vi.setSystemTime(AHORA);
+      http.expectOne('/api/candidaturas').flush([]);
+      http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
+      http.expectOne('/api/rastreos').flush([crearRastreo({ id: 1 })]);
+      http.expectOne('/api/rastreos/1').flush(DETALLE);
+      http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ agentesDisponibles: true }));
+      await pasan(0);
+      http.expectOne('/api/agentes/estado').flush(crearEstadoAgentes());
+      const ultimas = http.expectOne((r) => r.url === URL_EJECUCIONES);
+      expect(ultimas.request.params.toString()).toBe('tarea=Rastreo&limite=1');
+      ultimas.flush(ultima ? [ultima] : []);
+      await pasan(MARGEN_PINTADO_MS);
+    }
+
+    async function lanzar(): Promise<void> {
+      botonLanzar()!.click();
+      const peticion = http.expectOne(URL_LANZAR);
+      expect(peticion.request.method).toBe('POST');
+      expect(peticion.request.body).toEqual({});
+      peticion.flush(rastreo());
+      await pasan(MARGEN_PINTADO_MS);
+    }
+
+    async function seguimiento(id: number, respuesta: EjecucionAgente | null): Promise<void> {
+      await pasan(INTERVALO_SEGUIMIENTO_MS);
+      const peticion = http.expectOne(`${URL_EJECUCIONES}/${id}`);
+      if (respuesta) {
+        peticion.flush(respuesta);
+      } else {
+        peticion.flush({ detail: 'No existe.' }, { status: 404, statusText: 'Not Found' });
+      }
+      await pasan(MARGEN_PINTADO_MS);
+    }
+
+    it('sin agentes disponibles no sale el botón ni se pregunta nada a /api/agentes', async () => {
+      await abrir();
+
+      expect(botonLanzar()).toBeUndefined();
+      expect(tarjeta()).toBeNull();
+      expect(boton(elemento(), 'Volver a buscar')).toBeDefined();
+    });
+
+    it('con agentes va con borde, junto a «Volver a buscar», con lo que tarda y lo que gasta, sin USD', async () => {
+      await conAgentes();
+
+      const lanzarRastreo = botonLanzar()!;
+      expect(lanzarRastreo.textContent).toContain('Lanzar rastreo');
+      expect(lanzarRastreo.classList).toContain('mat-mdc-outlined-button');
+      expect(lanzarRastreo.parentElement).toBe(boton(elemento(), 'Volver a buscar').parentElement);
+      const aviso = elemento().querySelector(`#${lanzarRastreo.getAttribute('aria-describedby')}`)!;
+      expect(aviso.textContent?.trim()).toBe(
+        'Puede tardar hasta 30 min. Puedes seguir usando la app. Usa un poco de tu tope diario de Claude.',
+      );
+      expect(elemento().textContent).not.toMatch(/USD|\$/);
+      // El único relleno de la página sigue siendo «Pasar al tablero»
+      const rellenos = [...elemento().querySelectorAll('.mat-mdc-unelevated-button')];
+      expect(rellenos.map((b) => b.textContent?.trim())).toEqual(['Pasar al tablero']);
+    });
+
+    it('un doble clic no lanza dos: sale la tarjeta, con el foco, y el botón se queda desactivado', async () => {
+      await conAgentes();
+
+      botonLanzar()!.click();
+      botonLanzar()!.click();
+      const peticion = http.expectOne(URL_LANZAR);
+      await pasan(MARGEN_PINTADO_MS);
+      expect(botonLanzar()!.textContent).toContain('Lanzando…');
+      peticion.flush(rastreo());
+      await pasan(MARGEN_PINTADO_MS);
+
+      expect(tarjeta()?.textContent).toContain('En cola');
+      expect(tarjeta()!.contains(document.activeElement)).toBe(true);
+      expect(botonLanzar()!.textContent).toContain('Rastreando…');
+      expect(botonLanzar()!.getAttribute('aria-disabled')).toBe('true');
+      // Con uno en marcha, otro clic tampoco lanza nada (lo comprueba http.verify)
+      botonLanzar()!.click();
+    });
+
+    it('al terminar bien vuelve a pedir la lista y abre el rastreo nuevo', async () => {
+      await conAgentes();
+      await lanzar();
+
+      await seguimiento(
+        7,
+        rastreo({
+          estado: 'Ok',
+          inicio: '2026-11-23T10:00:00Z',
+          fin: '2026-11-23T10:12:00Z',
+          rastreoId: 2,
+        }),
+      );
+
+      http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
+      http
+        .expectOne('/api/rastreos')
+        .flush([
+          crearRastreo({ id: 2, fecha: '2026-11-23', origen: 'App' }),
+          crearRastreo({ id: 1 }),
+        ]);
+      expect(seleccionado()).toBe(2);
+      http.expectOne('/api/rastreos/2').flush(
+        crearDetalleRastreo({
+          id: 2,
+          fecha: '2026-11-23',
+          origen: 'App',
+          ofertas: [crearOferta({ id: 20, rastreoId: 2, empresa: 'Nueva SA' })],
+        }),
+      );
+      await pasan(MARGEN_PINTADO_MS);
+
+      expect(elemento().querySelector('mat-select')?.textContent).toContain('· desde la app');
+      expect(elemento().querySelector('app-tarjeta-oferta')?.textContent).toContain('Nueva SA');
+      expect(tarjeta()?.textContent).toContain('Hecha');
+      expect(botonLanzar()!.textContent).toContain('Lanzar rastreo');
+      expect(botonLanzar()!.getAttribute('aria-disabled')).not.toBe('true');
+    });
+
+    it('si no sale, lo dice la tarjeta y no toca la lista ni el rastreo abierto', async () => {
+      await conAgentes();
+      await lanzar();
+
+      await seguimiento(7, rastreo({ estado: 'Error', error: 'Se acabó el tiempo.' }));
+
+      // Ni escaneo ni lista: lo comprueba http.verify
+      expect(seleccionado()).toBe(1);
+      expect(tarjeta()?.textContent).toContain('No ha salido. Se acabó el tiempo.');
+      expect(boton(elemento(), 'Reintentar')).toBeDefined();
+      expect(botonLanzar()!.getAttribute('aria-disabled')).not.toBe('true');
+    });
+
+    it('cancelado tampoco toca la selección', async () => {
+      await conAgentes();
+      await lanzar();
+
+      await seguimiento(7, rastreo({ estado: 'Cancelada' }));
+
+      expect(seleccionado()).toBe(1);
+      expect(tarjeta()?.textContent).toContain('Cancelada');
+    });
+
+    it('tras reintentar sigue la nueva y, si acaba bien, abre su rastreo', async () => {
+      await conAgentes();
+      await lanzar();
+      await seguimiento(7, rastreo({ estado: 'Error', error: 'Se interrumpió.' }));
+
+      boton(elemento(), 'Reintentar').click();
+      http.expectOne(`${URL_EJECUCIONES}/7/reintentar`).flush(rastreo({ id: 8 }));
+      await pasan(MARGEN_PINTADO_MS);
+      expect(botonLanzar()!.textContent).toContain('Rastreando…');
+      await seguimiento(8, rastreo({ id: 8, estado: 'Ok', rastreoId: 2 }));
+
+      http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
+      http.expectOne('/api/rastreos').flush([crearRastreo({ id: 2 }), crearRastreo({ id: 1 })]);
+      http.expectOne('/api/rastreos/2').flush(crearDetalleRastreo({ id: 2 }));
+      expect(seleccionado()).toBe(2);
+    });
+
+    it('al entrar retoma el rastreo que sigue en marcha', async () => {
+      await conAgentes(rastreo({ estado: 'EnCurso', inicio: '2026-11-23T10:00:00Z' }));
+
+      expect(tarjeta()?.textContent).toContain('Rastreando ofertas…');
+      expect(tarjeta()?.textContent).toContain(`(máximo 30${NBSP}min)`);
+      expect(botonLanzar()!.textContent).toContain('Rastreando…');
+      expect(botonLanzar()!.getAttribute('aria-disabled')).toBe('true');
+    });
+
+    it('al entrar, uno ya terminado no se enseña', async () => {
+      await conAgentes(rastreo({ estado: 'Ok', rastreoId: 1 }));
+
+      expect(tarjeta()).toBeNull();
+      expect(botonLanzar()!.textContent).toContain('Lanzar rastreo');
+    });
+
+    it('un 409 al lanzar se enseña como aviso y deja volver a probar', async () => {
+      await conAgentes();
+
+      botonLanzar()!.click();
+      http
+        .expectOne(URL_LANZAR)
+        .flush({ detail: 'Falta tu perfil de búsqueda.' }, { status: 409, statusText: 'Conflict' });
+      await pasan(MARGEN_PINTADO_MS);
+
+      expect(avisos.error).toHaveBeenCalledWith('Falta tu perfil de búsqueda.');
+      expect(tarjeta()).toBeNull();
+      expect(botonLanzar()!.textContent).toContain('Lanzar rastreo');
+    });
+
+    it('si la tarea se pierde, lo dice y se puede lanzar otra vez', async () => {
+      await conAgentes();
+      await lanzar();
+
+      await seguimiento(7, null);
+
+      expect(tarjeta()?.textContent).toContain('No se encuentra');
+      expect(botonLanzar()!.textContent).toContain('Lanzar rastreo');
+      expect(botonLanzar()!.getAttribute('aria-disabled')).not.toBe('true');
+    });
   });
 });
