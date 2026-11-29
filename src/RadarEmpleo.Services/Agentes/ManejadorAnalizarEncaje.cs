@@ -1,6 +1,8 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
@@ -18,7 +20,7 @@ namespace RadarEmpleo.Services.Agentes;
 /// ha descartado o cerrado mientras esperaba en la cola o mientras Claude trabajaba, no se analiza o no se guarda. Es scoped: el procesador usa la misma
 /// instancia para preparar y aplicar una ejecución, y entre medias guarda aquí lo que se supo de la oferta.
 /// </summary>
-public sealed class ManejadorAnalizarEncaje(IDbContextFactory<AppDbContext> factory, ComprobadorOfertaAbierta comprobador,
+public sealed partial class ManejadorAnalizarEncaje(IDbContextFactory<AppDbContext> factory, ComprobadorOfertaAbierta comprobador,
     ILectorCurriculum lector, CandidaturasService candidaturas) : IManejadorTarea
 {
     public const string MensajeCandidaturaBorrada = "La candidatura ya no existe: no se ha guardado nada.";
@@ -108,8 +110,10 @@ public sealed class ManejadorAnalizarEncaje(IDbContextFactory<AppDbContext> fact
         {
             if (salida is { ValueKind: JsonValueKind.Object } objeto
                 && objeto.TryGetProperty("encaje", out var encaje) && encaje.ValueKind == JsonValueKind.String
-                && Encajes.ContainsKey(encaje.GetString()!)
+                && Encajes.TryGetValue(encaje.GetString()!, out var exacto)
                 && objeto.Deserialize<ResultadoAnalisisEncaje>(Json) is { } resultado
+                // Con la clave repetida («encaje» y «Encaje») el conversor se queda con la última: tiene que ser la misma.
+                && resultado.Encaje == exacto
                 && Validator.TryValidateObject(resultado, new ValidationContext(resultado), null, validateAllProperties: true))
                 return resultado with { Pega = Limpio(resultado.Pega), Analisis = Limpio(resultado.Analisis) };
         }
@@ -125,7 +129,25 @@ public sealed class ManejadorAnalizarEncaje(IDbContextFactory<AppDbContext> fact
     /// dirección del texto), sin uso privado y sin selectores de variante (<see cref="PlantillaPrompt.QuitarInvisibles"/>).
     /// Una oferta podría pedirle que los escribiera para esconder texto o darle la vuelta a lo que se ve.
     /// </summary>
-    private static string Limpio(string texto) => PlantillaPrompt.QuitarInvisibles(texto).Trim();
+    /// <remarks>
+    /// Se salvan las dos uniones que forman un emoji compuesto y no esconden nada: el «ancho cero con unión» entre dos
+    /// símbolos (una familia, una profesión) y el selector de variante U+FE0F detrás de un símbolo (un corazón en color).
+    /// </remarks>
+    private static string Limpio(string texto)
+    {
+        var limpio = new StringBuilder(texto.Length);
+        var desde = 0;
+        foreach (Match union in UnionDeEmoji().Matches(texto))
+        {
+            limpio.Append(PlantillaPrompt.QuitarInvisibles(texto[desde..union.Index])).Append(union.Value);
+            desde = union.Index + union.Length;
+        }
+        return limpio.Append(PlantillaPrompt.QuitarInvisibles(texto[desde..])).ToString().Trim();
+    }
+
+    // U+200D entre dos símbolos (o mitades de un par de sustitutos, que es como va un emoji) y U+FE0F detrás de uno.
+    [GeneratedRegex(@"(?<=[\p{So}\p{Cs}\uFE0F])\u200D(?=[\p{So}\p{Cs}])|(?<=[\p{So}\p{Sm}\p{Cs}])\uFE0F", RegexOptions.CultureInvariant)]
+    private static partial Regex UnionDeEmoji();
 
     private string Guardado(ResultadoAnalisisEncaje? r) => JsonSerializer.Serialize(
         new AnalisisEncajeGuardado(_oferta.Estado, _oferta.Motivo, _ofertaLeida, r?.Encaje, r?.Pega, r?.Analisis), Json);

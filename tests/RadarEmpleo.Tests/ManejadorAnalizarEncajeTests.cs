@@ -380,6 +380,9 @@ public sealed class ManejadorAnalizarEncajeTests : IDisposable
         """{"encaje":"Tiro largo","pega":"","analisis":""}""",
         """{"encaje":"1","pega":"","analisis":""}""",
         """{"Encaje":"Alto","pega":"","analisis":""}""",
+        // Con la clave repetida el conversor se queda con la última, y «Alto, Medio» le sale TiroLargo.
+        """{"encaje":"Alto","Encaje":"Alto, Medio","pega":"","analisis":""}""",
+        """{"encaje":"Alto","ENCAJE":"medio","pega":"","analisis":""}""",
         """{"encaje":"SinValorar","pega":"","analisis":""}""",
         """{"encaje":1,"pega":"","analisis":""}""",
         $$"""{"encaje":"Alto","pega":"{{new string('x', 3000)}}","analisis":""}""",
@@ -440,6 +443,27 @@ public sealed class ManejadorAnalizarEncajeTests : IDisposable
         Assert.Equal("Piden inglés B2.", Json(ejecucion).GetProperty("pega").GetString());
         Assert.Equal("- Encaja el puesto.\n- Falla el inglés.", Json(ejecucion).GetProperty("analisis").GetString());
         Assert.Equal("Encaje medio. No he podido leer la oferta: analizo con los datos de la ficha. Pega: Piden inglés B2.", ejecucion.Resumen);
+    }
+
+    [Fact]
+    public async Task SalidaConEmojisCompuestos_LosConservaYQuitaLasUnionesQueNoSonDeUnEmoji()
+    {
+        // Un corazón en color (U+2764 U+FE0F) y una familia (dos emojis con U+200D); el resto de uniones sobran.
+        const string Corazon = "\u2764\uFE0F";
+        const string Familia = "\uD83D\uDC69\u200D\uD83D\uDC67";
+        ProgramarClaude(new
+        {
+            encaje = "Medio",
+            pega = $"Les gusta {Corazon} el equipo {Familia}.",
+            analisis = $"Pi\u200Dden in\uFE0Fglés{Corazon}. \u200D{Familia}\u200D fin\u202E."
+        });
+        var id = Sembrar();
+
+        await AnalizarAsync(id);
+
+        var candidatura = (await LeerAsync(id))!;
+        Assert.Equal($"Les gusta {Corazon} el equipo {Familia}.", candidatura.Pega);
+        Assert.Equal($"Piden inglés{Corazon}. {Familia} fin.", candidatura.Analisis);
     }
 
     [Fact]
