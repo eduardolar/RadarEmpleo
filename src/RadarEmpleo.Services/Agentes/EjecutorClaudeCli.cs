@@ -62,6 +62,8 @@ public sealed partial class EjecutorClaudeCli : IEjecutorClaude
         }
 
         using var proceso = new Process { StartInfo = Preparar(peticion.CarpetaTrabajo, _opciones.ArgumentosPrevios.Concat(peticion.Argumentos)) };
+        // El trabajo, antes de lanzar: así entre Start() y meterlo no hay nada más (la ventana que queda, en TrabajoWindows).
+        using var trabajo = CrearTrabajo();
         try
         {
             proceso.Start();
@@ -72,7 +74,7 @@ public sealed partial class EjecutorClaudeCli : IEjecutorClaude
             return RespuestaClaude.Fallida(FalloClaude.NoInstalado, error.Message);
         }
 
-        using var trabajo = MeterEnTrabajo(proceso);
+        MeterEnTrabajo(trabajo, proceso);
         alEmpezar(proceso.Id, proceso.StartTime.ToUniversalTime());
 
         var salida = LeerLimitadoAsync(proceso.StandardOutput, MaximoSalida);
@@ -258,20 +260,36 @@ public sealed partial class EjecutorClaudeCli : IEjecutorClaude
         return inicio;
     }
 
-    private TrabajoWindows? MeterEnTrabajo(Process proceso)
+    private TrabajoWindows? CrearTrabajo()
     {
         if (!OperatingSystem.IsWindows()) return null;
         try
         {
-            return TrabajoWindows.Para(proceso);
+            return TrabajoWindows.Crear();
         }
         catch (Win32Exception error)
         {
-            // Sin el trabajo sigue valiendo Kill(entireProcessTree): solo se pierde la red de seguridad si la API muere.
-            _log.LogWarning(error, "No se ha podido meter el proceso de Claude en un Job Object.");
+            AvisarSinTrabajo(error);
             return null;
         }
     }
+
+    private void MeterEnTrabajo(TrabajoWindows? trabajo, Process proceso)
+    {
+        if (trabajo is null || !OperatingSystem.IsWindows()) return;
+        try
+        {
+            trabajo.Meter(proceso);
+        }
+        catch (Win32Exception error)
+        {
+            AvisarSinTrabajo(error);
+        }
+    }
+
+    // Sin el trabajo sigue valiendo Kill(entireProcessTree): solo se pierde la red de seguridad si la API muere.
+    private void AvisarSinTrabajo(Win32Exception error) =>
+        _log.LogWarning(error, "No se ha podido meter el proceso de Claude en un Job Object.");
 
     private static async Task EscribirEntradaAsync(Process proceso, string entrada, CancellationToken cancelacion)
     {
