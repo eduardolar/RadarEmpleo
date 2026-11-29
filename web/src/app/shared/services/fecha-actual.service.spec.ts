@@ -28,6 +28,16 @@ describe('FechaActualService', () => {
     expect(service.ahora()).toEqual(DESPUES);
   });
 
+  it('«ponerAlDia» da el momento de ahora mismo y deja el signal al día', () => {
+    const service = TestBed.inject(FechaActualService);
+
+    vi.setSystemTime(DESPUES);
+
+    expect(service.ahora()).toEqual(ANTES);
+    expect(service.ponerAlDia()).toEqual(DESPUES);
+    expect(service.ahora()).toEqual(DESPUES);
+  });
+
   it('no hace nada al ocultarse la pestaña', () => {
     const service = TestBed.inject(FechaActualService);
 
