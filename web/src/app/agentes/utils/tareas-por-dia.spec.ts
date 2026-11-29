@@ -2,6 +2,7 @@ import { EjecucionAgente } from '../interfaces/ejecucion.interface';
 import { crearEjecucion } from './ejecucion-de-prueba';
 import {
   agruparPorDia,
+  diaDeFecha,
   erroresRelanzados,
   erroresResueltos,
   filtrarTareas,
@@ -141,6 +142,9 @@ describe('tareas por día', () => {
       ['Hoy', [1]],
     ]);
     expect(horaDeAlta(rota)).toBe('');
+    expect(diaDeFecha('ayer por la tarde')).toBe('');
+    // Las 23:30 UTC del 22 ya son el 23 en Madrid
+    expect(diaDeFecha('2026-11-22T23:30:00Z')).toBe('2026-11-23');
     expect(horaDeAlta(lista[1])).toBe('11:00');
     expect(recuentoDeHoy(lista, HOY, new Set(), 50)).toBe('Hoy: 1 tarea');
   });

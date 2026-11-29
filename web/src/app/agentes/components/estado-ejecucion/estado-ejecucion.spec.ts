@@ -289,6 +289,23 @@ describe('EstadoEjecucion', () => {
       expect(texto()).toContain('del tope diario');
     });
 
+    it('compacta: con una fecha que no vale no lanza nada y el uso es «del tope diario»', () => {
+      const errores = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      crear(
+        crearEjecucion({
+          estado: 'Ok',
+          fechaAlta: 'ayer por la tarde',
+          inicio: 'ayer por la tarde',
+          costeUsd: 0.15,
+        }),
+        { compacta: true, topeUsd: 15 },
+      );
+
+      expect(texto()).toContain('del tope diario');
+      expect(errores).not.toHaveBeenCalled();
+    });
+
     it('con permitirReintentar a false no ofrece reintentar, pero sí cancelar', () => {
       crear(crearEjecucion({ estado: 'Error' }), { permitirReintentar: false });
       expect(boton('Reintentar')).toBeUndefined();

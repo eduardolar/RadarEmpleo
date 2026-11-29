@@ -120,9 +120,14 @@ export function textoDelFiltro(filtro: FiltroTareas, cuantas: number): string {
   }
 }
 
-/** El día de Madrid en que se lanzó; cadena vacía si la fecha no vale (un dato roto no tira la página) */
+/** El día de Madrid de una fecha ISO; cadena vacía si la fecha no vale (un dato roto no tira la página) */
+export function diaDeFecha(fecha: string): string {
+  return Number.isNaN(Date.parse(fecha)) ? '' : diaMadrid(fecha);
+}
+
+/** El día de Madrid en que se lanzó; cadena vacía si la fecha no vale */
 function diaDeAlta(e: Pick<EjecucionAgente, 'fechaAlta'>): string {
-  return Number.isNaN(Date.parse(e.fechaAlta)) ? '' : diaMadrid(e.fechaAlta);
+  return diaDeFecha(e.fechaAlta);
 }
 
 /** La hora de Madrid en que se lanzó («11:00»); cadena vacía si la fecha no vale */

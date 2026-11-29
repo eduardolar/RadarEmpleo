@@ -26,6 +26,7 @@ import {
   EstadoEjecucion as EstadoDeLaApi,
 } from '../../interfaces/ejecucion.interface';
 import { AgentesService, esTerminal } from '../../services/agentes.service';
+import { diaDeFecha } from '../../utils/tareas-por-dia';
 import {
   avisosCambio,
   ETIQUETA_ESTADO,
@@ -190,7 +191,8 @@ export class EstadoEjecucion {
       return true;
     }
     const e = this.actual();
-    return diaMadrid(e.inicio ?? e.fechaAlta) === diaMadrid(this.fechaActual.ahora());
+    // Con una fecha que no vale, diaMadrid lanza un RangeError en cada pintado: no es de hoy y ya
+    return diaDeFecha(e.inicio ?? e.fechaAlta) === diaMadrid(this.fechaActual.ahora());
   });
 
   // Si hay reloj no depende de la hora, solo de la ejecución
