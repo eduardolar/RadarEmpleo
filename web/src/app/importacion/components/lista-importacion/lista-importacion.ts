@@ -1,6 +1,7 @@
 import { Component, input, output } from '@angular/core';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { RouterLink } from '@angular/router';
+import { CasillaDescritaPor } from '../../../shared/directives/casilla-descrita-por';
 import { FechaMadridPipe } from '../../../shared/pipes/fecha-madrid.pipe';
 import { FilaVistaPrevia } from '../../interfaces/importacion.interface';
 import { textoEstadoFila } from '../../utils/resumen-importacion';
@@ -14,7 +15,7 @@ let siguienteLista = 0;
  * (las que se pueden aplicar), cada fila lleva su casilla.
  */
 @Component({
-  imports: [FechaMadridPipe, MatCheckboxModule, RouterLink],
+  imports: [CasillaDescritaPor, FechaMadridPipe, MatCheckboxModule, RouterLink],
   selector: 'app-lista-importacion',
   templateUrl: './lista-importacion.html',
   host: { class: 'block' },
