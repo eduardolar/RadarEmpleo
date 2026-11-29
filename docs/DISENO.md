@@ -779,6 +779,22 @@ momento.» con «Reintentar».
   vale. Vuelve a extraer el texto libre si lo necesitas.», vuelve a la tabla y el foco va al botón
   de extraer.
 
+### Texto en Markdown (análisis y notas)
+
+El análisis de la ficha y las notas de una candidatura (en la ficha y en el detalle de Hoy) se
+pintan con `app-texto-markdown` y `saltosDeLinea`: negritas, listas y enlaces aplicados, cada Intro
+es un salto y el HTML no se interpreta, se enseña escrito («Hablé con <Recursos> hoy» se lee
+entero). La pega, el comentario de un cambio de estado y las notas de un recordatorio siguen como
+texto tal cual: son cortos.
+
+Sabido y aceptado: un texto escrito sin pensar en Markdown puede cambiar de aspecto.
+
+- `---` (o `===`) debajo de una línea la convierte en título.
+- Una línea que empieza por número y punto («2024. Buen año») sale como lista numerada; con `- `,
+  como lista.
+- Cuatro espacios delante de una línea la pintan como código.
+- Varias líneas en blanco seguidas se quedan en una sola separación.
+
 ### El momento cumbre: pasar a «Enviada»
 
 1. El botón «Marcar enviada» (ver Botones). Se hunde al pulsarlo.
