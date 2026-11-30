@@ -816,9 +816,10 @@ Sabido y aceptado: un texto escrito sin pensar en Markdown puede cambiar de aspe
   botón, aquí no hace falta la pausa contra el doble toque.
 - **Al terminar bien**, bajo la tarjeta se pinta el resumen de Claude (cuántas ha traído y cuáles
   ha dejado de lado), como texto. La página vuelve a leer los informes y abre el rastreo nuevo,
-  aunque se estuviera mirando otro, y el foco va a «Ofertas (N)». Si ese escaneo no trae nada que
-  contar, su «No hay nada nuevo.» no se enseña: lo que ha pasado ya lo dicen la tarjeta y el
-  resumen. Si trae novedades o avisos, salen como siempre.
+  aunque se estuviera mirando otro, y el foco va a «Ofertas (N)». El titular de ese escaneo («No
+  hay nada nuevo.») no se enseña si no trae ofertas nuevas: al lado de «3 ofertas nuevas…» diría
+  lo contrario. Lo que avisa de verdad (líneas sin leer, avisos de la API) sale igual, sin titular.
+  Tampoco sale «No hay nada nuevo.» mientras Claude espera en cola o busca.
 - **Salir con el lanzamiento a medias** no lo corta: la tarea sigue, al volver se retoma y, si la
   API dice que no (falta el perfil), el aviso sale en la página en la que estés.
 - **Si no sale o se cancela**, lo dice la tarjeta y no se toca ni la lista ni el rastreo abierto.
@@ -827,10 +828,11 @@ Sabido y aceptado: un texto escrito sin pensar en Markdown puede cambiar de aspe
 - **Al volver a la página:** se retoma el rastreo que siga en marcha. Si terminó bien **hace menos
   de 10 min** (lo normal: te fuiste mientras trabajaba), se enseña su tarjeta con el resumen y se
   abre su rastreo en vez del que estaba elegido, una sola vez: si después eliges otro y vuelves,
-  no se te lleva de nuevo. Uno más antiguo, o que no salió, no se enseña.
-- **«· desde la app».** En el selector, los rastreos lanzados así lo dicen detrás de la fecha:
-  «Rastreo del 29/11 (domingo) · desde la app · 4 nuevas». Los del registro y los de la tarea de
-  los lunes no dicen nada.
+  no se te lleva de nuevo, tampoco tras recargar la página (se apunta en `sessionStorage`). Uno más antiguo, o que no salió, no se enseña.
+- **«· desde la app».** En la lista abierta del selector, los rastreos lanzados así lo dicen detrás
+  de la fecha: «Rastreo del 29/11 (domingo) · desde la app · 4 nuevas». Con el selector cerrado no
+  cabe a 390 px: dentro va «Rastreo del 29/11 (domingo) · 4 nuevas» y debajo, como ayuda del
+  campo, «Lanzado desde la app». Los del registro y los de la tarea de los lunes no dicen nada.
 - **«Apartadas para que las revises (N)».** Las ofertas que la app deja de lado (su enlace no es de un
   portal conocido, no estaban en la respuesta de Claude o el rastreo no terminó bien) van en un
   grupo propio, **abierto**, antes de «No me interesan» (que son
