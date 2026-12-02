@@ -9,6 +9,12 @@ namespace RadarEmpleo.Tests;
 public class ReglasCandidaturaTests
 {
     private const string Libre = "p2.t1";
+    private const string JuntoAIdiomas = "p4.t2";
+
+    private const string ArregloCifra = "Quítala o usa una cifra que ya esté en el CV de partida. No la escribas tampoco con letra.";
+    private const string ArregloCantidad = "Quítala o usa una que ya esté en el CV de partida. No la escribas tampoco con letra.";
+    private const string ArregloInvisible = "Escribe el texto solo con letras, cifras, espacios y signos de puntuación corrientes.";
+    private const string ProblemaEmpresa = "Queda el nombre de la empresa para la que se hizo el documento de partida.";
 
     private static readonly Tramo[] Cv =
     [
@@ -17,13 +23,15 @@ public class ReglasCandidaturaTests
         new("p3.t1", "2019 – 2024 · Talleres Imaginarios", Fijo: true),
         new("p3.t2", "Reduje un 40 % el tiempo de despliegue y migré 30.000 registros.", Fijo: false),
         new("p4.t1", "Inglés: B2. Francés: nivel medio.", Fijo: true),
-        new("p5.t1", "https://ejemplo.invalid/lucia", Fijo: true),
+        new(JuntoAIdiomas, "Uso diario en reuniones con clientes.", Fijo: false),
+        new("p5.t1", "https://ejemplo.org/lucia", Fijo: true),
+        new("p5.t2", "lucia@ejemplo.org", Fijo: true),
     ];
 
     private static readonly Tramo[] Carta =
     [
-        new("c1.t1", "Madrid, 14 de marzo", Fijo: true, TipoDocumento.Carta),
-        new("c2.t1", "Me dirijo a ustedes por la vacante publicada.", Fijo: false, TipoDocumento.Carta),
+        new("c1.t1", "Madrid, 14 de marzo", Fijo: true),
+        new("c2.t1", "Me dirijo a ustedes por la vacante publicada.", Fijo: false),
     ];
 
     private static IReadOnlyList<FalloCandidatura> ConCambioEnCv(string texto, string tramo = Libre) =>
@@ -160,10 +168,11 @@ public class ReglasCandidaturaTests
     [InlineData("Con １５ años de experiencia.", "15")] // dígitos de ancho completo
     [InlineData("Con ١٥ certificaciones.", "١٥")] // dígitos arábigos
     [InlineData("Equipo de 30 personas.", "30")] // «30.000» no da permiso para «30»
+    [InlineData("Con Angular 17 en producción.", "17")] // una versión de dos dígitos también es un dato
     public void Comprobar_CifraQueNoEstabaEnElCv_Falla(string texto, string cita)
     {
-        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, $"La cifra «{cita}» no está en el CV de partida.",
-            "Quítala o usa una cifra que ya esté en el CV de partida."), ElUnico(ConCambioEnCv(texto)));
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, $"La cifra «{cita}» no está en el CV de partida.", ArregloCifra),
+            ElUnico(ConCambioEnCv(texto)));
     }
 
     [Theory]
@@ -172,8 +181,10 @@ public class ReglasCandidaturaTests
     [InlineData("Migré 30000 registros.")]
     [InlineData("Migré 30,000 registros.")]
     [InlineData("Entre 2019 y 2024 en Talleres Imaginarios.")]
-    [InlineData("De 2019-2024, con .NET 8 y C# 9.")] // un solo dígito no es una cifra que vigilar
-    public void Comprobar_CifraQueYaEstabaEnElCv_NoFalla(string texto)
+    [InlineData("De 2019-2024, con .NET 8 y C# 9.")] // un solo dígito sin unidad no es una cifra que vigilar
+    [InlineData("Traducciones con i18n y l10n en x64, sobre k8s.")] // pegadas a letras: son nombres
+    [InlineData("Autenticación con OAuth 2.0 y TLS 1.3.")] // versiones
+    public void Comprobar_CifraQueYaEstabaEnElCvOQueNoEsUnaCifra_NoFalla(string texto)
     {
         Assert.Empty(ConCambioEnCv(texto));
     }
@@ -186,36 +197,103 @@ public class ReglasCandidaturaTests
         Assert.Equal(["2010", "25"], fallos.Select(f => f.Cita));
     }
 
-    // ---- Duraciones: «5 años» frente a «cinco años» ----------------------------------------------------------
+    [Fact]
+    public void Comprobar_CifraDelNombreDeLaEmpresaALaQueSeEscribe_ValeSoloSiEsaEsLaEmpresa()
+    {
+        const string texto = "Me ilusiona el proyecto de Estudio 54.";
+
+        var conDestino = ReglasCandidatura.Comprobar(new DatosReglasCandidatura { Cv = Cv, CambiosCv = [new(Libre, texto)], EmpresaDestino = "Estudio 54, S.L." });
+
+        Assert.Empty(conDestino);
+        Assert.Equal("La cifra «54» no está en el CV de partida.", ElUnico(ConCambioEnCv(texto)).Problema);
+    }
+
+    // ---- Cantidades: «5 años» frente a «cinco años» ----------------------------------------------------------
 
     [Theory]
     [InlineData("Con 5 años de experiencia en Angular.", "5 años")]
     [InlineData("Con cinco años de experiencia en Angular.", "cinco años")]
     [InlineData("Con Cinco Años de experiencia en Angular.", "Cinco Años")]
     [InlineData("Con 5+ años de experiencia en Angular.", "5+ años")]
+    [InlineData("Con 5 + años de experiencia en Angular.", "5 + años")]
+    [InlineData("Con 5-años de experiencia en Angular.", "5-años")]
     [InlineData("Seis meses en un proyecto de datos.", "Seis meses")]
     [InlineData("Dieciséis años programando.", "Dieciséis años")]
+    [InlineData("Once años programando.", "Once años")]
+    [InlineData("Veintidós meses en el proyecto.", "Veintidós meses")]
+    [InlineData("Treinta y cinco meses en el proyecto.", "Treinta y cinco meses")]
+    [InlineData("Más de una década de experiencia.", "una década")]
+    [InlineData("Dos décadas programando.", "Dos décadas")]
     [InlineData("With 5 years of experience.", "5 years")]
-    public void Comprobar_DuracionQueNoEstabaEnElCv_Falla(string texto, string cita)
+    [InlineData("With five years of experience.", "five years")]
+    [InlineData("A 5-year track record.", "5-year")]
+    [InlineData("With 5 yrs of experience.", "5 yrs")]
+    [InlineData("Two decades of experience.", "Two decades")]
+    [InlineData("Mejoré un 5 % la conversión.", "5 %")]
+    [InlineData("Mejoré un 5% la conversión.", "5%")]
+    [InlineData("Mejoré un cinco por ciento la conversión.", "cinco por ciento")]
+    [InlineData("Subí las ventas un noventa por ciento.", "noventa por ciento")]
+    [InlineData("Reduje un 12 % los errores.", "12 %")] // «12» está en el CV, pero son años, no un porcentaje
+    [InlineData("Gestioné 5k usuarios.", "5k")]
+    [InlineData("Gestioné 5 mil usuarios.", "5 mil")]
+    [InlineData("Banda salarial de 45k.", "45k")]
+    [InlineData("Migré 5 millones de filas.", "5 millones")]
+    [InlineData("Presupuesto de 5 M€.", "5 M")]
+    public void Comprobar_CantidadQueNoEstabaEnElCv_Falla(string texto, string cita)
     {
-        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, $"La duración «{cita}» no está en el CV de partida.",
-            "Quítala o usa una duración que ya esté en el CV de partida."), ElUnico(ConCambioEnCv(texto)));
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, $"La cantidad «{cita}» no está en el CV de partida.", ArregloCantidad),
+            ElUnico(ConCambioEnCv(texto)));
     }
 
     [Theory]
     [InlineData("Dos años al frente de un equipo.")]
     [InlineData("2 años al frente de un equipo.")] // el CV dice «dos años»
     [InlineData("2+ años al frente de un equipo.")]
+    [InlineData("A 2-year lead role.")]
     [InlineData("Doce años de experiencia en .NET.")] // el CV dice «12 años»
-    public void Comprobar_DuracionQueYaEstabaEnElCvConCifraOConLetra_NoFalla(string texto)
+    [InlineData("Twelve years of experience in .NET.")]
+    [InlineData("Reduje un cuarenta por ciento el tiempo de despliegue.")] // el CV dice «40 %»
+    [InlineData("La oficina está a 5 m de la estación.")] // metros, no millones
+    public void Comprobar_CantidadQueYaEstabaEnElCvConCifraOConLetra_NoFalla(string texto)
     {
         Assert.Empty(ConCambioEnCv(texto));
     }
 
     [Fact]
-    public void Comprobar_DuracionConCifraNuevaDeDosDigitos_SeApuntaUnaSolaVez()
+    public void Comprobar_CantidadConCifraNuevaDeDosDigitos_SeApuntaUnaSolaVez()
     {
         Assert.Equal("La cifra «15» no está en el CV de partida.", ElUnico(ConCambioEnCv("Con 15 años de experiencia.")).Problema);
+    }
+
+    // ---- Números con letra --------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("Quince proyectos entregados.", "Quince")]
+    [InlineData("Veintidós clientes atendidos.", "Veintidós")]
+    [InlineData("Treinta y cinco personas a mi cargo.", "Treinta y cinco")]
+    [InlineData("Noventa despliegues sin incidencias.", "Noventa")]
+    [InlineData("Twelve projects delivered and fifteen planned.", "fifteen")] // «12» está en el CV; «15», no
+    public void Comprobar_NumeroConLetraDesdeDiezQueNoEstabaEnElCv_Falla(string texto, string cita)
+    {
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, $"El número «{cita}» no está en el CV de partida.",
+            "Quítalo o usa un número que ya esté en el CV de partida, con cifra o con letra."), ElUnico(ConCambioEnCv(texto)));
+    }
+
+    [Theory]
+    [InlineData("Doce proyectos entregados.")] // «12» está en el CV
+    [InlineData("Cuarenta clientes atendidos.")] // «40» está en el CV
+    [InlineData("Once in a while we deploy on Fridays.")] // «once» suelto, en inglés, es «una vez»
+    public void Comprobar_NumeroConLetraQueYaEstabaConCifra_NoFalla(string texto)
+    {
+        Assert.Empty(ConCambioEnCv(texto));
+    }
+
+    [Fact]
+    public void Comprobar_ElCvDiceElNumeroConLetra_LaCifraVale()
+    {
+        Tramo[] cv = [new(Libre, "Quince proyectos entregados.", Fijo: false)];
+
+        Assert.Empty(ReglasCandidatura.Comprobar(new DatosReglasCandidatura { Cv = cv, CambiosCv = [new(Libre, "Entregué 15 proyectos.")] }));
     }
 
     // ---- Niveles de idioma --------------------------------------------------------------------------------------
@@ -224,14 +302,25 @@ public class ReglasCandidaturaTests
     [InlineData("Inglés C1.", "C1")]
     [InlineData("Inglés (c1).", "c1")]
     [InlineData("Inglés: nivel C-1.", "C-1")]
+    [InlineData("Inglés: nivel C.1.", "C.1")]
+    [InlineData("Inglés: nivel C 1.", "C 1")]
     [InlineData("Inglés C1+ certificado.", "C1+")]
+    [InlineData("Certificado C1 de Cambridge.", "C1")] // sin nombrar el idioma
+    [InlineData("Perfil bilingüe.", "bilingüe")] // sin nombrar el idioma
     [InlineData("inglés: nivel alto", "alto")]
     [InlineData("Inglés fluido en reuniones.", "fluido")]
-    [InlineData("Bilingüe en inglés.", "Bilingüe")]
     [InlineData("Nivel nativo de francés.", "nativo")]
+    [InlineData("Francés: lengua materna.", "materna")]
     [InlineData("Inglés avanzado.", "avanzado")]
-    [InlineData("Conocimientos avanzados de SQL.", "avanzados")] // «avanzado» no estaba: no entra ni hablando de otra cosa
     [InlineData("Inglés profesional.", "profesional")]
+    [InlineData("Excelente inglés.", "Excelente")]
+    [InlineData("Experto en inglés técnico.", "Experto")]
+    [InlineData("Fluent English.", "Fluent")]
+    [InlineData("English fluency.", "fluency")]
+    [InlineData("High level of English.", "High")]
+    [InlineData("Upper level of English.", "Upper")]
+    [InlineData("Advanced English.", "Advanced")]
+    [InlineData("Proficient in English.", "Proficient")]
     public void Comprobar_NivelDeIdiomaQueNoEstabaEnElCv_Falla(string texto, string cita)
     {
         Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, $"El nivel de idioma «{cita}» no está en el CV de partida.",
@@ -240,14 +329,28 @@ public class ReglasCandidaturaTests
 
     [Theory]
     [InlineData("Inglés B2.")]
+    [InlineData("English B2.")] // el mismo idioma con otro nombre
     [InlineData("Inglés (b2), francés medio.")]
     [InlineData("Inglés: nivel B-2.")]
     [InlineData("Nivel medio de francés.")]
-    [InlineData("APIs de alto rendimiento para un equipo profesional.")] // sin idioma en el tramo, «alto» no es un nivel
+    [InlineData("Conocimientos avanzados de SQL.")] // sin idioma cerca, no son niveles
+    [InlineData("Arquitecturas cloud native y comunicación fluida con el equipo.")]
+    [InlineData("Experta en APIs de alto rendimiento para un equipo profesional.")]
     [InlineData("Trabajo B2B con clientes.")] // «B2» dentro de otra palabra
+    [InlineData("Pasé de 4 a 1 despliegue por semana.")] // «a 1» no es el nivel A1
     public void Comprobar_NivelQueYaEstabaONoEsUnNivel_NoFalla(string texto)
     {
         Assert.Empty(ConCambioEnCv(texto));
+    }
+
+    [Fact]
+    public void Comprobar_PalabraDeNivelEnElParrafoDeLosIdiomas_FallaAunqueElTramoNoNombreElIdioma()
+    {
+        const string texto = "Nivel avanzado en reuniones con clientes.";
+
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, JuntoAIdiomas, "avanzado", "El nivel de idioma «avanzado» no está en el CV de partida.",
+            "Quítalo o deja el nivel tal como está en el CV de partida."), ElUnico(ConCambioEnCv(texto, JuntoAIdiomas)));
+        Assert.Empty(ConCambioEnCv(texto, Libre));
     }
 
     [Fact]
@@ -257,25 +360,44 @@ public class ReglasCandidaturaTests
 
         Assert.Equal(
         [
-            new FalloCandidatura(TipoDocumento.CV, Libre, "Alemán", "El idioma «Alemán» no está en el CV de partida.",
-                "Quita ese idioma: solo valen los que ya están en el CV de partida."),
+            new FalloCandidatura(TipoDocumento.CV, Libre, "Alemán", "El idioma o nacionalidad «Alemán» no está en el CV de partida.",
+                "Quítalo: solo valen los idiomas que ya están en el CV de partida."),
             new FalloCandidatura(TipoDocumento.CV, Libre, "básico", "El nivel de idioma «básico» no está en el CV de partida.",
                 "Quítalo o deja el nivel tal como está en el CV de partida."),
         ], fallos);
     }
 
-    // ---- Direcciones web ----------------------------------------------------------------------------------------
+    [Theory]
+    [InlineData("German")]
+    [InlineData("Dutch")]
+    [InlineData("Chinese")]
+    [InlineData("mandarín")]
+    [InlineData("Japanese")]
+    [InlineData("Russian")]
+    [InlineData("Arabic")]
+    [InlineData("polaco")]
+    [InlineData("rumano")]
+    public void Comprobar_IdiomaNuevoEnCualquieraDeSusNombres_Falla(string idioma)
+    {
+        Assert.Equal($"El idioma o nacionalidad «{idioma}» no está en el CV de partida.", ElUnico(ConCambioEnCv($"Idiomas: {idioma}.")).Problema);
+    }
+
+    // ---- Direcciones web y correos ------------------------------------------------------------------------------
 
     [Theory]
-    [InlineData("Mi trabajo: https://inventada.example/demo.", "https://inventada.example/demo.")]
-    [InlineData("Mi trabajo: HTTP://INVENTADA.EXAMPLE", "HTTP://INVENTADA.EXAMPLE")]
-    [InlineData("Mi trabajo: www.inventada.example", "www.inventada.example")]
-    [InlineData("Otra página: https://ejemplo.invalid/otra", "https://ejemplo.invalid/otra")]
-    [InlineData("Mi trabajo: h t t p s : / / inventada.example", "h t t p s : / /")]
-    [InlineData("Mi trabajo: https ://inventada.example", "https ://inventada.example")]
-    [InlineData("Mi trabajo: www . inventada . example", "www .")]
-    [InlineData("Mi trabajo: w w w.inventada.example", "w w w.inventada.example")]
-    [InlineData("La mía, con espacios: h t t p s://ejemplo.invalid/lucia", "h t t p s://ejemplo.invalid/lucia")] // con espacios no vale ni la del CV
+    [InlineData("Mi trabajo: https://inventada.com/demo.", "https://inventada.com/demo.")]
+    [InlineData("Mi trabajo: HTTP://INVENTADA.COM", "HTTP://INVENTADA.COM")]
+    [InlineData("Mi trabajo: www.inventada.com", "www.inventada.com")]
+    [InlineData("Otra página: https://ejemplo.org/otra", "https://ejemplo.org/otra")]
+    [InlineData("Mi trabajo: ftp://inventada.com/cv.pdf", "ftp://inventada.com/cv.pdf")]
+    [InlineData("Mi trabajo: veahttps://inventada.com", "https://inventada.com")] // pegada a una letra
+    [InlineData("Mi trabajo: inventada.com/demo", "inventada.com/demo")] // sin «http» ni «www.», con ruta
+    [InlineData("Mi trabajo: sub.inventada.es/a/b", "sub.inventada.es/a/b")]
+    [InlineData("Mi trabajo: h t t p s : / / inventada.com", "h t t p s : / /")]
+    [InlineData("Mi trabajo: https ://inventada.com", "https ://inventada.com")]
+    [InlineData("Mi trabajo: www . inventada . com", "www .")]
+    [InlineData("Mi trabajo: w w w.inventada.com", "w w w.inventada.com")]
+    [InlineData("La mía, con espacios: h t t p s://ejemplo.org/lucia", "h t t p s://ejemplo.org/lucia")] // con espacios no vale ni la del CV
     public void Comprobar_DireccionWebQueNoEstabaEnElCv_Falla(string texto, string cita)
     {
         Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, "Hay una dirección web que no está en el CV de partida.",
@@ -283,17 +405,35 @@ public class ReglasCandidaturaTests
     }
 
     [Theory]
-    [InlineData("Mi trabajo: https://ejemplo.invalid/lucia")]
-    [InlineData("Mi trabajo (https://ejemplo.invalid/lucia).")]
-    [InlineData("Mi trabajo: http://www.ejemplo.invalid/lucia/")]
-    [InlineData("Mi trabajo: www.ejemplo.invalid/lucia, entre otros.")]
+    [InlineData("Mi trabajo: https://ejemplo.org/lucia")]
+    [InlineData("Mi trabajo (https://ejemplo.org/lucia).")]
+    [InlineData("Mi trabajo: http://www.ejemplo.org/lucia/")]
+    [InlineData("Mi trabajo: www.ejemplo.org/lucia, entre otros.")]
+    [InlineData("Mi trabajo: ejemplo.org/lucia.")]
     [InlineData("APIs HTTP y HTTPS con autenticación.")] // el protocolo, sin dirección
-    public void Comprobar_DireccionWebQueYaEstabaEnElCv_NoFalla(string texto)
+    [InlineData("Protocolo HTTP: cabeceras y caché.")] // «HTTP:» sin las barras
+    [InlineData("Con ASP.NET/Core, Node.js/Express y Vue.js.")] // tecnologías con punto
+    public void Comprobar_DireccionWebQueYaEstabaEnElCvOQueNoLoEs_NoFalla(string texto)
     {
         Assert.Empty(ConCambioEnCv(texto));
     }
 
-    // ---- Invisibles y marcas de dirección -----------------------------------------------------------------------
+    [Fact]
+    public void Comprobar_CorreoQueNoEstabaEnElCv_Falla()
+    {
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, "otra@inventada.com", "Hay un correo que no está en el CV de partida.",
+            "Quítalo: solo vale el correo que ya está en el CV de partida."), ElUnico(ConCambioEnCv("Escríbeme a otra@inventada.com")));
+    }
+
+    [Theory]
+    [InlineData("Escríbeme a lucia@ejemplo.org.")]
+    [InlineData("Escríbeme a <LUCIA@EJEMPLO.ORG>.")]
+    public void Comprobar_CorreoQueYaEstabaEnElCv_NoFalla(string texto)
+    {
+        Assert.Empty(ConCambioEnCv(texto));
+    }
+
+    // ---- Invisibles, marcas de dirección y caracteres rotos -----------------------------------------------------
 
     [Theory]
     [InlineData("Backend\u200B con APIs.", "U+200B")] // espacio de ancho cero
@@ -304,8 +444,8 @@ public class ReglasCandidaturaTests
     [InlineData("Backend\u0007 con APIs.", "U+0007")] // control
     public void Comprobar_TextoConUnCaracterQueNoSeVe_FallaYLaCitaVaSinEl(string texto, string codigo)
     {
-        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, "Backend con APIs.", $"El texto lleva un carácter que no se ve ({codigo}).",
-            "Escribe el texto solo con letras, cifras, espacios y signos de puntuación corrientes."), ElUnico(ConCambioEnCv(texto)));
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, "Backend con APIs.", $"El texto lleva un carácter que no se ve ({codigo}).", ArregloInvisible),
+            ElUnico(ConCambioEnCv(texto)));
     }
 
     [Fact]
@@ -318,15 +458,51 @@ public class ReglasCandidaturaTests
     }
 
     [Theory]
+    [InlineData(0xD83D)] // la primera mitad de un emoji
+    [InlineData(0xDE00)] // la segunda
+    [InlineData(0xFFFE)] // un código que no es de ningún carácter
+    public void Comprobar_TextoConUnCaracterRoto_FallaSinLanzar(int codigo)
+    {
+        // Lleva además una cifra nueva: de un texto que no se puede escribir no se mira nada más.
+        var fallos = ConCambioEnCv("Backend " + (char)codigo + " con 99 APIs.");
+
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, "Backend ? con 99 APIs.",
+            "El texto lleva un carácter no válido (medio emoji suelto o un código que no es de ningún carácter).", ArregloInvisible), ElUnico(fallos));
+    }
+
+    [Fact]
+    public void Comprobar_EmojiEnteroEnElCambioYCaracterRotoEnElCvDePartida_NoFallaNiLanza()
+    {
+        Tramo[] cv = [.. Cv, new("p9.t1", "Roto " + (char)0xDE00, Fijo: true)];
+        var emoji = char.ConvertFromUtf32(0x1F600);
+
+        Assert.Empty(ReglasCandidatura.Comprobar(new DatosReglasCandidatura
+        {
+            Cv = cv,
+            CambiosCv = [new(Libre, $"Backend {emoji} con APIs.")],
+            EmpresaCvPartida = "Rota " + (char)0xD83D,
+            TextoCvBase = "Base " + (char)0xD83D,
+        }));
+    }
+
+    [Theory]
     [InlineData("Backend\ncon APIs.")]
     [InlineData("Backend\r\ncon APIs.")]
     [InlineData("Backend\u2028con APIs.")]
-    public void Comprobar_TextoConSaltoDeLinea_Falla(string texto)
+    public void Comprobar_MasSaltosDeLineaQueElTramoDePartida_Falla(string texto)
     {
         var fallo = ElUnico(ConCambioEnCv(texto));
 
-        Assert.Equal("El texto lleva un salto de línea y un tramo es una sola línea.", fallo.Problema);
-        Assert.Equal("Escríbelo seguido, sin saltos de línea.", fallo.Arreglo);
+        Assert.Equal("El texto lleva más saltos de línea (1) que el tramo de partida (0).", fallo.Problema);
+        Assert.Equal("Escríbelo con los mismos saltos de línea que tenía el tramo, o con menos.", fallo.Arreglo);
+    }
+
+    [Fact]
+    public void Comprobar_LosMismosSaltosDeLineaQueElTramoDePartida_NoFalla()
+    {
+        Tramo[] cv = [new(Libre, "Backend\ncon APIs.", Fijo: false)];
+
+        Assert.Empty(ReglasCandidatura.Comprobar(new DatosReglasCandidatura { Cv = cv, CambiosCv = [new(Libre, "APIs\r\ncon backend.")] }));
     }
 
     [Fact]
@@ -358,9 +534,8 @@ public class ReglasCandidaturaTests
     [Fact]
     public void Comprobar_ElNombreDeLaEmpresaDePartidaSigueEnUnTramoSinTocar_Falla()
     {
-        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, "Zarzatec",
-            "Queda el nombre de la empresa para la que se hizo el documento de partida.",
-            "Reescribe este tramo sin ese nombre."), ElUnico(ConCvDeZarzatec()));
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, "Zarzatec", ProblemaEmpresa, "Reescribe este tramo sin ese nombre."),
+            ElUnico(ConCvDeZarzatec()));
     }
 
     [Theory]
@@ -369,9 +544,8 @@ public class ReglasCandidaturaTests
     [InlineData("Quiero crecer en zarzatec.", "zarzatec")]
     public void Comprobar_ElCambioVuelveAPonerElNombre_Falla(string texto, string cita)
     {
-        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita,
-            "Queda el nombre de la empresa para la que se hizo el documento de partida.",
-            "Quita ese nombre del texto."), ElUnico(ConCvDeZarzatec(texto)));
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, ProblemaEmpresa, "Quita ese nombre del texto."),
+            ElUnico(ConCvDeZarzatec(texto)));
     }
 
     [Theory]
@@ -402,13 +576,12 @@ public class ReglasCandidaturaTests
     }
 
     [Fact]
-    public void Comprobar_ElNombreEstaEnUnTramoFijo_FallaYDiceQueNoSePuedeCorregir()
+    public void Comprobar_ElNombreEstaEnUnTramoFijo_FallaYNoEsCorregible()
     {
         Tramo[] cv = [new("p1.t1", "Candidatura para Zarzatec", Fijo: true), new(Libre, "Experiencia en APIs.", Fijo: false)];
 
-        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, "p1.t1", "Zarzatec",
-            "Queda el nombre de la empresa para la que se hizo el documento de partida.",
-            "Está en un tramo fijo, que no puedes cambiar: hace falta otro documento de partida."), ElUnico(ConCvDeZarzatec(cv: cv)));
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, "p1.t1", "Zarzatec", ProblemaEmpresa,
+            "Está en un tramo fijo, que no puedes cambiar: hace falta otro documento de partida.", Corregible: false), ElUnico(ConCvDeZarzatec(cv: cv)));
     }
 
     [Fact]
@@ -417,14 +590,13 @@ public class ReglasCandidaturaTests
         var fallos = ReglasCandidatura.Comprobar(new DatosReglasCandidatura
         {
             Cv = Cv,
-            Carta = [new("c1.t1", "A la atención de Zarzatec Sistemas:", Fijo: false, TipoDocumento.Carta)],
+            Carta = [new("c1.t1", "A la atención de Zarzatec Sistemas:", Fijo: false)],
             EmpresaCvPartida = "Zarzatec Sistemas",
             EmpresaDestino = "Olmedo Digital",
         });
 
-        Assert.Equal(new FalloCandidatura(TipoDocumento.Carta, "c1.t1", "Zarzatec Sistemas",
-            "Queda el nombre de la empresa para la que se hizo el documento de partida.",
-            "Reescribe este tramo sin ese nombre."), ElUnico(fallos));
+        Assert.Equal(new FalloCandidatura(TipoDocumento.Carta, "c1.t1", "Zarzatec Sistemas", ProblemaEmpresa, "Reescribe este tramo sin ese nombre."),
+            ElUnico(fallos));
     }
 
     [Fact]
@@ -449,6 +621,14 @@ public class ReglasCandidaturaTests
         Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, new string('a', 299) + "…",
             "El texto tiene 601 caracteres y el máximo de un tramo es 600.", "Acórtalo a 600 caracteres como mucho."), fallo);
         Assert.Equal(ReglasCandidatura.LargoMaximoCampo, fallo.Cita.Length);
+    }
+
+    [Fact]
+    public void Comprobar_TramoDemasiadoLargo_SoloDiceEsoYNoMiraLoQueLleva()
+    {
+        var fallos = ConCambioEnCv("Con 99 certificaciones y https://inventada.com. " + new string('a', ReglasCandidatura.LargoMaximoCv));
+
+        Assert.Equal("El texto tiene 648 caracteres y el máximo de un tramo es 600.", ElUnico(fallos).Problema);
     }
 
     [Theory]
@@ -491,8 +671,7 @@ public class ReglasCandidaturaTests
             CambiosCarta = [new("c2.t1", "He dirigido equipos de 25 personas.")],
         });
 
-        Assert.Equal(new FalloCandidatura(TipoDocumento.Carta, "c2.t1", "25", "La cifra «25» no está en el CV de partida.",
-            "Quítala o usa una cifra que ya esté en el CV de partida."), ElUnico(fallos));
+        Assert.Equal(new FalloCandidatura(TipoDocumento.Carta, "c2.t1", "25", "La cifra «25» no está en el CV de partida.", ArregloCifra), ElUnico(fallos));
     }
 
     // ---- Límites conocidos --------------------------------------------------------------------------------------
@@ -504,15 +683,16 @@ public class ReglasCandidaturaTests
     [Theory]
     [InlineData("Experta en Kubernetes, Rust y computación cuántica.")] // una tecnología inventada, escrita con palabras
     [InlineData("Directora de tecnología en Talleres Imaginarios.")] // un cargo que no tuvo
-    [InlineData("Más de una década de experiencia.")] // una duración sin número
+    [InlineData("Un lustro de experiencia.")] // una duración sin número ni unidad conocida
     [InlineData("Más de dos años al frente de un equipo.")] // «más de» delante de una duración que sí estaba
     [InlineData("Cinco largos años de experiencia.")] // una palabra entre el número y «años»
-    [InlineData("Al frente de un equipo de 8 personas.")] // una cifra de un solo dígito sin «años» ni «meses»
-    [InlineData("Subí las ventas un noventa por ciento.")] // un porcentaje con letra
+    [InlineData("Al frente de un equipo de 8 personas.")] // una cifra de un solo dígito sin unidad
+    [InlineData("Cinco proyectos entregados.")] // un número con letra por debajo de diez, sin unidad
+    [InlineData("Formación de 15h en seguridad.")] // una cifra pegada a una letra que no es una unidad conocida
     [InlineData("Francés B2.")] // el nivel que tenía otro idioma
     [InlineData("Me defiendo bien hablando con clientes de Londres.")] // un nivel de idioma sin nombrar el idioma ni el nivel
-    [InlineData("Mi página: inventada punto example.")] // una dirección sin «http» ni «www.»
-    [InlineData("Mi página: inventada.example/demo")]
+    [InlineData("Mi página: inventada punto com.")] // una dirección escrita con palabras
+    [InlineData("Mi página: inventada.com")] // un dominio sin «http», sin «www.» y sin ruta
     public void Comprobar_LimitesConocidos_NoSeCazan(string texto)
     {
         Assert.Empty(ConCambioEnCv(texto));
