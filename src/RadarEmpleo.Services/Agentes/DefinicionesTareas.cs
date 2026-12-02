@@ -13,8 +13,8 @@ public enum CarpetaTrabajo
 
 /// <summary>
 /// Lo fijo de una tarea: presupuesto, tiempo, carpeta y herramientas. Vive en código: el cliente nunca lo cambia, y de la
-/// configuración solo sale el modelo de ExtraerRegistro y el de Rastreo (<see cref="OpcionesEjecutor.ModeloExtraerRegistro"/>,
-/// <see cref="OpcionesEjecutor.ModeloRastreo"/>, con <see cref="ConModelo"/>), que no da más presupuesto, tiempo ni herramientas. En las listas, las marcas <see cref="DefinicionesTareas.MarcaNombreInforme"/> y
+/// configuración solo sale el modelo de ExtraerRegistro, el de Rastreo y el de Redactar (<see cref="OpcionesEjecutor.ModeloExtraerRegistro"/>,
+/// <see cref="OpcionesEjecutor.ModeloRastreo"/>, <see cref="OpcionesEjecutor.ModeloRedactar"/>, con <see cref="ConModelo"/>), que no da más presupuesto, tiempo ni herramientas. En las listas, las marcas <see cref="DefinicionesTareas.MarcaNombreInforme"/> y
 /// <see cref="DefinicionesTareas.MarcaCarpetaDatos"/> las sustituye <see cref="ConstructorArgumentos"/>.
 /// </summary>
 /// <param name="Herramientas">El valor de <c>--tools</c> ("" para ninguna).</param>
@@ -99,8 +99,8 @@ public sealed record PartesTarea(int LargoParte, int MaximoPartes, decimal Presu
 /// prompt (<see cref="PromptRastreo"/>). Busca con WebSearch, abre con WebFetch solo los dominios de
 /// <see cref="DominiosRastreo"/> y solo puede escribir su informe. Aunque no lea, se le siguen denegando
 /// <c>~/.claude</c>, la carpeta de datos de la app, <c>appsettings*.json</c> y las carpetas personales, por si una versión
-/// de Claude le diera una herramienta de lectura. Ninguna tarea tiene Bash, Agent ni Skill. Redactar, Revisar, RellenarEnvio y ConfirmarEnvio todavía
-/// no tienen definición.
+/// de Claude le diera una herramienta de lectura. Ninguna tarea tiene Bash, Agent ni Skill. Redactar (F8) va también sin
+/// ninguna herramienta. Revisar, RellenarEnvio y ConfirmarEnvio todavía no tienen definición.
 /// </summary>
 public static class DefinicionesTareas
 {
@@ -152,9 +152,22 @@ public static class DefinicionesTareas
         Modelo: null,
         NombrePrompt: "rastreo");
 
-    /// <summary>Las que tienen definición.</summary>
-    public static readonly IReadOnlyList<DefinicionTarea> Todas = [AnalizarEncaje, ExtraerRegistro, Rastreo];
+    // F8 (decisiones de Eduardo del 30/11): sin ninguna herramienta, como AnalizarEncaje. La oferta, el análisis de encaje,
+    // el perfil y los tramos del CV y de la carta le llegan como DATOS en el prompt (PromptRedactar); Claude solo propone
+    // textos por tramo y la app escribe el .docx y el PDF. Lo que responde son textos del CV de Eduardo: el log no guarda la
+    // salida. El modelo se cambia con Agentes:ModeloRedactar.
+    public static readonly DefinicionTarea Redactar = new(
+        TareaAgente.Redactar, 1.00m, TimeSpan.FromMinutes(8), CarpetaTrabajo.Ejecucion,
+        Herramientas: "",
+        Permitidas: null,
+        Denegadas: null,
+        Modelo: null,
+        NombrePrompt: "redactar",
+        SalidaConDatosPersonales: true);
 
-    /// <summary>La definición de una tarea, o null si todavía no tiene (F8-F10).</summary>
+    /// <summary>Las que tienen definición.</summary>
+    public static readonly IReadOnlyList<DefinicionTarea> Todas = [AnalizarEncaje, ExtraerRegistro, Rastreo, Redactar];
+
+    /// <summary>La definición de una tarea, o null si todavía no tiene (Revisar y F9-F10).</summary>
     public static DefinicionTarea? De(TareaAgente tarea) => Todas.FirstOrDefault(d => d.Tarea == tarea);
 }

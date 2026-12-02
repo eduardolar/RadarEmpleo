@@ -113,7 +113,8 @@ public static class PromptRastreo
         return seguro.Length > LargoEnlace ? PlantillaPrompt.SinEnlace : Campo(seguro, LargoEnlace);
     }
 
-    private static string Campo(string? valor, int largo)
+    /// <summary>Un campo en una línea, limpio y recortado, tal como entra en el prompt; vacío, «(sin dato)».</summary>
+    internal static string Campo(string? valor, int largo)
     {
         var limpio = Textos.Recortar(PlantillaPrompt.Normalizar(valor, unaLinea: true, neutralizar: false), largo).Trim();
         return limpio.Length == 0 ? "(sin dato)" : limpio;
