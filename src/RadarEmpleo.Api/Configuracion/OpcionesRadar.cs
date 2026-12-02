@@ -41,6 +41,23 @@ public sealed class OpcionesRadar
             : Path.GetFullPath(Environment.ExpandEnvironmentVariables(CarpetaCopiasPerfil));
 
     /// <summary>
+    /// Comprueba al arrancar que las copias del perfil no van dentro de la carpeta Curriculum: ahí las leerían los agentes
+    /// (y la tarea de los lunes), y la app no escribe en Curriculum nada más que el radar y el perfil.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">La carpeta de las copias es Curriculum o está dentro.</exception>
+    public void ExigirCopiasPerfilFueraDeCurriculum()
+    {
+        if (string.IsNullOrWhiteSpace(CarpetaCurriculum)) return;
+        var curriculum = ConBarraFinal(Path.GetFullPath(Environment.ExpandEnvironmentVariables(CarpetaCurriculum)));
+        var copias = ConBarraFinal(CarpetaCopiasPerfilEfectiva());
+        var comparacion = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (copias.StartsWith(curriculum, comparacion))
+            throw new InvalidOperationException("Las copias del perfil (RadarEmpleo:CarpetaCopiasPerfil, o la carpeta de la base de datos) no pueden ir dentro de la carpeta Curriculum.");
+    }
+
+    private static string ConBarraFinal(string carpeta) => Path.TrimEndingDirectorySeparator(carpeta) + Path.DirectorySeparatorChar;
+
+    /// <summary>
     /// Comprueba al arrancar que la ruta de la BD es solo una ruta: con «;», «=» o comillas podría llevar otra cadena de
     /// conexión dentro (<c>x.db;Data Source=…\radar.db</c>).
     /// </summary>

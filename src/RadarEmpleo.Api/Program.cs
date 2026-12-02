@@ -122,6 +122,7 @@ var app = builder.Build();
 // Antes de abrir la BD: una ruta que parezca una cadena de conexión no se admite, y el ejecutor falso nunca con la
 // BD por defecto ni en la demo.
 app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value.ExigirRutaBaseDatosValida();
+app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value.ExigirCopiasPerfilFueraDeCurriculum();
 ConfiguracionAgentes.ExigirFalsoPermitido(app.Services.GetRequiredService<IOptions<OpcionesAgentes>>().Value,
     app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value);
 ConfiguracionAgentes.ExigirModeloValido(app.Services.GetRequiredService<IOptions<OpcionesAgentes>>().Value);
