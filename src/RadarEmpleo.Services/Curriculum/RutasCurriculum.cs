@@ -1,8 +1,9 @@
 namespace RadarEmpleo.Services.Curriculum;
 
 /// <summary>
-/// Rutas fijas dentro de la carpeta Curriculum de Eduardo: el registro y el perfil (solo se leen), las
-/// carpetas de las que se pueden abrir documentos y el radar (lo único que la app escribe ahí). Va aparte
+/// Rutas fijas dentro de la carpeta Curriculum de Eduardo: el registro (solo se lee), el perfil (se lee y, desde la
+/// F14, se guarda con <see cref="IEscritorPerfil"/>), las carpetas de las que se pueden abrir documentos y el radar
+/// (lo que la app genera ahí). Va aparte
 /// de las opciones de la API porque Services no referencia a Api.
 /// </summary>
 public sealed class RutasCurriculum

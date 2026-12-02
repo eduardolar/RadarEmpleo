@@ -1,0 +1,268 @@
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.Logging;
+using RadarEmpleo.Domain;
+using RadarEmpleo.Services.Agentes;
+
+namespace RadarEmpleo.Services.Curriculum;
+
+/// <summary>
+/// Guarda <c>perfil-busqueda.md</c>, el único archivo original de Eduardo que la app escribe. Todo está pensado para no
+/// perder nunca su texto: solo escribe si el archivo sigue siendo el que se leyó (por su hash), mientras nadie usa
+/// Claude (<see cref="BloqueoCompartido"/>), después de dejar una copia del original fuera de Curriculum
+/// (<see cref="CopiasPerfil"/>), y sustituyéndolo de una vez desde un temporal, para que nadie lo lea a medias. Lo que no
+/// puede sustituir sin riesgo (otra codificación, solo lectura, un enlace) no lo toca. El semáforo hace que los
+/// guardados vayan de uno en uno: por eso es un singleton. Al log solo van hashes y el nombre de la copia, nunca texto.
+/// </summary>
+public sealed partial class EscritorPerfil : IEscritorPerfil
+{
+    /// <summary>Lo máximo que puede ocupar el perfil después de guardarlo, en caracteres.</summary>
+    public const int MaximoCaracteres = 60_000;
+
+    public const string MensajeClaudeTrabajando = "Claude está trabajando ahora. Guarda cuando termine; tu texto no se pierde.";
+    public const string MensajeCambiado = "El perfil ha cambiado desde que lo abriste. Vuelvo a leerlo.";
+    public const string MensajeSoloLectura =
+        $"{RutasCurriculum.ArchivoPerfil} está marcado como de solo lectura y no lo puedo guardar. Quítale esa marca (en las propiedades del archivo) y vuelve a intentarlo.";
+    public const string MensajeEnlace =
+        $"{RutasCurriculum.ArchivoPerfil} es un enlace a otro archivo (o tiene más de un nombre en el disco) y la app no lo toca. Cámbialo a mano.";
+    public const string MensajeVacio = "El perfil se quedaría vacío. No se ha guardado nada.";
+    public const string MensajeDemasiadoLargo = "El perfil pasaría de 60.000 caracteres. Acórtalo y vuelve a guardar; no se ha guardado nada.";
+    public const string MensajeCaracteresNoValidos = "El texto tiene caracteres que no se pueden guardar. Quítalos y vuelve a intentarlo; no se ha guardado nada.";
+    public const string MensajeSinCopia = "No he podido hacer la copia de seguridad del perfil, así que no he guardado nada. Vuelve a intentarlo en un momento.";
+    public const string MensajeNoGuardado =
+        "No se ha podido guardar el perfil: puede que esté abierto en otro programa. No se ha cambiado nada; vuelve a intentarlo en un momento.";
+
+    private static readonly TimeSpan PausaSustituir = TimeSpan.FromMilliseconds(100);
+    private const int IntentosSustituir = 5;
+
+    private readonly RutasCurriculum _rutas;
+    private readonly BloqueoCompartido _bloqueo;
+    private readonly CopiasPerfil _copias;
+    private readonly IClock _reloj;
+    private readonly ILogger<EscritorPerfil> _registro;
+    private readonly SemaphoreSlim _turno = new(1, 1);
+
+    public EscritorPerfil(RutasCurriculum rutas, BloqueoCompartido bloqueo, CopiasPerfil copias, IClock reloj, ILogger<EscritorPerfil> registro)
+    {
+        _rutas = rutas;
+        _bloqueo = bloqueo;
+        _copias = copias;
+        _reloj = reloj;
+        _registro = registro;
+    }
+
+    // El patrón exacto de Escribir («perfil-busqueda.md.<guid N>.tmp»): en la raíz de Curriculum no se borra nada más.
+    [GeneratedRegex(@"^perfil-busqueda\.md\.[0-9a-f]{32}\.tmp$", RegexOptions.CultureInvariant)]
+    private static partial Regex TemporalHuerfano();
+
+    /// <summary>Lo que se dice si, ya sustituido, el archivo no se lee como se escribió (lo ha cambiado otro a la vez).</summary>
+    public static string MensajeNoComprobado(string copia) =>
+        $"He guardado el perfil, pero al volver a leerlo no es lo que he escrito: puede que otro programa lo haya cambiado a la vez. Revísalo; lo que había antes está en la copia {copia}.";
+
+    public async Task<PerfilGuardado> GuardarAsync(string hashLeido, Func<string, string> transformar)
+    {
+        ArgumentNullException.ThrowIfNull(hashLeido);
+        ArgumentNullException.ThrowIfNull(transformar);
+        if (!_rutas.HayCarpeta || _rutas.Perfil is not { } ruta) throw new ReglaNegocioException(RutasCurriculum.MensajeSinCarpeta);
+
+        await _turno.WaitAsync();
+        try
+        {
+            // Mientras Claude trabaja (o la tarea de los lunes, o /empleo) el perfil no se toca: lo están leyendo.
+            var ahora = _reloj.AhoraUtc;
+            using var bloqueo = _bloqueo.Intentar(BloqueoEjecucion.DeGuardarPerfil(Environment.ProcessId, ahora), ahora);
+            if (!bloqueo.Cogido) throw new ReglaNegocioException(MensajeClaudeTrabajando);
+            return await GuardarConTurnoAsync(ruta, hashLeido, transformar);
+        }
+        finally
+        {
+            _turno.Release();
+        }
+    }
+
+    public int LimpiarTemporalesHuerfanos()
+    {
+        var carpeta = _rutas.Carpeta;
+        if (!_rutas.HayCarpeta || carpeta is null) return 0;
+
+        // Mismo turno que el guardado: así nunca se borra el temporal de uno que está escribiendo.
+        _turno.Wait();
+        try
+        {
+            var limite = _reloj.AhoraUtc - ExportadorRadarMd.EdadTemporalHuerfano;
+            var borrados = 0;
+            foreach (var archivo in new DirectoryInfo(carpeta).EnumerateFiles($"{RutasCurriculum.ArchivoPerfil}.*.tmp"))
+            {
+                if (!TemporalHuerfano().IsMatch(archivo.Name) || archivo.LastWriteTimeUtc > limite) continue;
+                try
+                {
+                    archivo.Delete();
+                    borrados++;
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    _registro.LogWarning("No se ha podido borrar un temporal del perfil: {Archivo}.", archivo.Name);
+                }
+            }
+            if (borrados > 0) _registro.LogInformation("Borrados {Borrados} temporales huérfanos del perfil.", borrados);
+            return borrados;
+        }
+        catch (Exception error)
+        {
+            _registro.LogError("No se han podido revisar los temporales del perfil ({Error}).", error.GetType().Name);
+            return 0;
+        }
+        finally
+        {
+            _turno.Release();
+        }
+    }
+
+    private async Task<PerfilGuardado> GuardarConTurnoAsync(string ruta, string hashLeido, Func<string, string> transformar)
+    {
+        var leidos = await LeerAsync(ruta);
+        var hashAntes = TextoCurriculum.Hash(leidos);
+        if (hashAntes != hashLeido) throw new ReglaNegocioException(MensajeCambiado);
+
+        ExigirSustituible(ruta);
+        var texto = TextoCurriculum.DecodificarUtf8(leidos)
+            ?? throw new ReglaNegocioException(TextoCurriculum.MensajeNoUtf8(RutasCurriculum.ArchivoPerfil));
+
+        var nuevo = transformar(texto);
+        if (string.IsNullOrWhiteSpace(nuevo)) throw new ReglaNegocioException(MensajeVacio);
+        if (nuevo.Length > MaximoCaracteres) throw new ReglaNegocioException(MensajeDemasiadoLargo);
+        // Con BOM si lo tenía; los finales de línea son los que traiga el texto: aquí no se toca ninguno.
+        var nuevos = TextoCurriculum.CodificarUtf8(nuevo, TextoCurriculum.TieneBomUtf8(leidos))
+            ?? throw new ReglaNegocioException(MensajeCaracteresNoValidos);
+        var hashNuevo = TextoCurriculum.Hash(nuevos);
+        // Nada que cambiar: ni se escribe ni se gasta una de las copias.
+        if (hashNuevo == hashAntes) return new PerfilGuardado(hashAntes, null);
+
+        string copia;
+        try
+        {
+            copia = _copias.Guardar(leidos, hashAntes, _reloj.AhoraUtc);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            _registro.LogError("No se ha podido copiar el perfil {Hash} antes de guardarlo ({Error}): no se escribe.", hashAntes, error.GetType().Name);
+            throw new ReglaNegocioException(MensajeSinCopia);
+        }
+
+        await SustituirAsync(ruta, nuevos, hashAntes);
+
+        // Lo escrito, leído otra vez del disco: si no coincide, alguien lo ha cambiado justo después (o el disco miente).
+        string? hashEscrito = null;
+        try
+        {
+            hashEscrito = TextoCurriculum.Hash(await LeerAsync(ruta));
+        }
+        catch (ReglaNegocioException)
+        {
+            // No se deja leer: se trata igual que si no coincidiera.
+        }
+        if (hashEscrito != hashNuevo)
+        {
+            _registro.LogError("Perfil guardado sin poder comprobarlo: antes {HashAntes}, escrito {HashNuevo}, leído {HashEscrito}, copia {Copia}.",
+                hashAntes, hashNuevo, hashEscrito ?? "(no se lee)", copia);
+            throw new ReglaNegocioException(MensajeNoComprobado(copia));
+        }
+
+        _registro.LogInformation("Perfil guardado: antes {HashAntes}, ahora {HashNuevo}, copia {Copia}.", hashAntes, hashNuevo, copia);
+        return new PerfilGuardado(hashNuevo, copia);
+    }
+
+    /// <summary>
+    /// Escribe un temporal al lado (misma carpeta, mismo disco: moverlo es un cambio de nombre), lo deja en el disco y,
+    /// si el perfil sigue siendo el de antes, lo pone en su sitio de una vez. El temporal nunca se queda.
+    /// </summary>
+    private async Task SustituirAsync(string ruta, byte[] nuevos, string hashAntes)
+    {
+        var temporal = $"{ruta}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await using (var flujo = new FileStream(temporal, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                await flujo.WriteAsync(nuevos);
+                flujo.Flush(flushToDisk: true);
+            }
+
+            // Entre la primera lectura y ahora ha pasado la copia: si Eduardo lo ha guardado a mano entre medias, manda lo suyo.
+            if (TextoCurriculum.Hash(await LeerAsync(ruta)) != hashAntes) throw new ReglaNegocioException(MensajeCambiado);
+            ExigirSustituible(ruta);
+
+            await MoverAsync(temporal, ruta);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            _registro.LogWarning("No se ha podido sustituir el perfil {Hash} ({Error}): se queda como estaba.", hashAntes, error.GetType().Name);
+            throw new ReglaNegocioException(MensajeNoGuardado);
+        }
+        finally
+        {
+            BorrarTemporal(temporal);
+        }
+    }
+
+    /// <summary>
+    /// Pone el temporal en el sitio del perfil, con unos reintentos: alguien que lo esté leyendo justo entonces sin
+    /// compartir el borrado (un editor, un antivirus) lo impide un momento.
+    /// </summary>
+    private static async Task MoverAsync(string temporal, string destino)
+    {
+        for (var intento = 1; ; intento++)
+        {
+            try
+            {
+                File.Move(temporal, destino, overwrite: true);
+                return;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException && intento < IntentosSustituir)
+            {
+                await Task.Delay(PausaSustituir);
+            }
+        }
+    }
+
+    private void BorrarTemporal(string temporal)
+    {
+        try
+        {
+            File.Delete(temporal);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Se queda para la limpieza del arranque (LimpiarTemporalesHuerfanos).
+            _registro.LogWarning("No se ha podido borrar el temporal del perfil ({Error}).", error.GetType().Name);
+        }
+    }
+
+    private static Task<byte[]> LeerAsync(string ruta) => TextoCurriculum.LeerBytesAsync(ruta, RutasCurriculum.ArchivoPerfil);
+
+    /// <summary>
+    /// Sustituir el archivo solo es seguro si es un archivo normal: con un enlace se cambiaría el enlace por un archivo
+    /// (y el de verdad se quedaría sin tocar), y con más de un nombre en el disco, los otros nombres seguirían con el
+    /// texto viejo. Uno de solo lectura lo ha marcado alguien para que no se toque.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">No es un archivo que se pueda sustituir.</exception>
+    private static void ExigirSustituible(string ruta)
+    {
+        FileInfo info;
+        try
+        {
+            info = new FileInfo(ruta);
+            // Lo han borrado o cambiado de nombre entre medias (sin esto, sus atributos «-1» parecerían solo lectura).
+            if (!info.Exists) throw new ReglaNegocioException(MensajeCambiado);
+            if (IdentidadArchivo.EsEnlace(info)) throw new ReglaNegocioException(MensajeEnlace);
+            if (info.Attributes.HasFlag(FileAttributes.ReadOnly)) throw new ReglaNegocioException(MensajeSoloLectura);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            throw new ReglaNegocioException(MensajeNoGuardado);
+        }
+
+        // Los enlaces duros solo se saben contar en Windows (donde corre la app); si ahí no se puede, no se escribe.
+        if (!OperatingSystem.IsWindows()) return;
+        var identidad = IdentidadArchivo.Leer(ruta) ?? throw new ReglaNegocioException(MensajeNoGuardado);
+        if (identidad.Enlaces > 1) throw new ReglaNegocioException(MensajeEnlace);
+    }
+}
