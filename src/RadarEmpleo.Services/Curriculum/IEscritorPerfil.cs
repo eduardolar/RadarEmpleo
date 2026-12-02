@@ -14,7 +14,11 @@ public interface IEscritorPerfil
     /// escribir guarda una copia del original fuera de Curriculum; si algo falla antes de sustituirlo, no cambia nada.
     /// </summary>
     /// <param name="hashLeido">SHA-256 del perfil cuando se abrió (<see cref="TextoLeido.Hash"/>).</param>
-    /// <param name="transformar">Recibe el texto actual (sin BOM) y devuelve el nuevo. Sus excepciones salen tal cual.</param>
+    /// <param name="transformar">
+    /// Recibe el texto actual decodificado SIN quitar el BOM (si el archivo lo tiene, el texto empieza por «﻿») y
+    /// devuelve el nuevo, que se escribe tal cual: lo que no cambie sale con los mismos bytes. Si el archivo empezaba por
+    /// un BOM y el resultado no, se le vuelve a poner. Sus excepciones salen tal cual.
+    /// </param>
     /// <exception cref="ReglaNegocioException">
     /// Claude está trabajando, el perfil ha cambiado, no es un archivo que la app pueda sustituir (no UTF-8, solo
     /// lectura, enlace), el resultado no vale (vacío o demasiado largo) o no se ha podido copiar o escribir.

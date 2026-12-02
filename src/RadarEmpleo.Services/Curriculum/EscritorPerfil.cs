@@ -31,6 +31,9 @@ public sealed partial class EscritorPerfil : IEscritorPerfil
     public const string MensajeNoGuardado =
         "No se ha podido guardar el perfil: puede que esté abierto en otro programa. No se ha cambiado nada; vuelve a intentarlo en un momento.";
 
+    /// <summary>El BOM tal como queda en el texto decodificado sin quitarlo.</summary>
+    private const string Bom = "﻿";
+
     private static readonly TimeSpan PausaSustituir = TimeSpan.FromMilliseconds(100);
     private const int IntentosSustituir = 5;
 
@@ -128,11 +131,12 @@ public sealed partial class EscritorPerfil : IEscritorPerfil
             ?? throw new ReglaNegocioException(TextoCurriculum.MensajeNoUtf8(RutasCurriculum.ArchivoPerfil));
 
         var nuevo = transformar(texto);
-        if (string.IsNullOrWhiteSpace(nuevo)) throw new ReglaNegocioException(MensajeVacio);
+        if (string.IsNullOrWhiteSpace(nuevo?.Replace(Bom, ""))) throw new ReglaNegocioException(MensajeVacio);
+        // El texto va y vuelve con su BOM dentro y sus finales de línea: aquí no se toca ninguno. Solo si el archivo
+        // empezaba por un BOM y transformar lo ha perdido, se le vuelve a poner.
+        if (texto.StartsWith(Bom, StringComparison.Ordinal) && !nuevo.StartsWith(Bom, StringComparison.Ordinal)) nuevo = Bom + nuevo;
         if (nuevo.Length > MaximoCaracteres) throw new ReglaNegocioException(MensajeDemasiadoLargo);
-        // Con BOM si lo tenía; los finales de línea son los que traiga el texto: aquí no se toca ninguno.
-        var nuevos = TextoCurriculum.CodificarUtf8(nuevo, TextoCurriculum.TieneBomUtf8(leidos))
-            ?? throw new ReglaNegocioException(MensajeCaracteresNoValidos);
+        var nuevos = TextoCurriculum.CodificarUtf8(nuevo) ?? throw new ReglaNegocioException(MensajeCaracteresNoValidos);
         var hashNuevo = TextoCurriculum.Hash(nuevos);
         // Nada que cambiar: ni se escribe ni se gasta una de las copias.
         if (hashNuevo == hashAntes) return new PerfilGuardado(hashAntes, null);

@@ -261,9 +261,79 @@ public sealed class EscritorPerfilTests : IDisposable
             return texto.Replace("Málaga", "Cádiz y Málaga");
         });
 
-        // A transformar le llega el texto sin BOM y con sus CRLF; al archivo vuelven los dos tal cual.
-        Assert.Equal("# Perfil\r\n\r\nMálaga\r\n", recibido);
+        // A transformar le llega el texto con su BOM (sin quitar) y sus CRLF; al archivo vuelven los dos tal cual.
+        Assert.Equal("﻿# Perfil\r\n\r\nMálaga\r\n", recibido);
         Assert.Equal([.. bom, .. Utf8SinBom.GetBytes("# Perfil\r\n\r\nCádiz y Málaga\r\n")], File.ReadAllBytes(Perfil));
+    }
+
+    /// <summary>
+    /// Con un BOM y con dos seguidos (un archivo guardado dos veces «con BOM» por programas distintos): cambiando solo el
+    /// cuerpo de una sección, todos los bytes de fuera de ella salen idénticos, BOM incluidos.
+    /// </summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Guardar_ConBomSimpleODoble_LosBytesDeFueraDeLaSeccionNoCambian(int boms)
+    {
+        byte[] bom = [0xEF, 0xBB, 0xBF];
+        var cabecera = Enumerable.Repeat(bom, boms).SelectMany(b => b).ToArray();
+        var antes = Utf8SinBom.GetBytes("# Perfil\r\n\r\n## Zona\r\n\r\n");
+        var despues = Utf8SinBom.GetBytes("\r\n## Sueldo\n\nMás de 30.000 €, señor.\r\n");
+        var hash = Sembrar([.. cabecera, .. antes, .. Utf8SinBom.GetBytes("Málaga"), .. despues]);
+        string? recibido = null;
+
+        var guardado = await _escritor.GuardarAsync(hash, texto =>
+        {
+            recibido = texto;
+            return texto.Replace("Málaga", "Cádiz o teletrabajo");
+        });
+
+        byte[] esperado = [.. cabecera, .. antes, .. Utf8SinBom.GetBytes("Cádiz o teletrabajo"), .. despues];
+        var escrito = File.ReadAllBytes(Perfil);
+        Assert.Equal(esperado, escrito);
+        Assert.Equal(TextoCurriculum.Hash(esperado), guardado.Hash);
+        // Por partes: lo de delante (con todos sus BOM) y lo de detrás de la sección.
+        Assert.Equal([.. cabecera, .. antes], escrito[..(cabecera.Length + antes.Length)]);
+        Assert.Equal(despues, escrito[^despues.Length..]);
+        Assert.StartsWith(new string('﻿', boms) + "# Perfil", recibido);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Guardar_ConBomSinCambiarNada_NoEscribe(int boms)
+    {
+        byte[] bom = [0xEF, 0xBB, 0xBF];
+        byte[] bytes = [.. Enumerable.Repeat(bom, boms).SelectMany(b => b), .. Utf8SinBom.GetBytes("# Perfil\r\n")];
+        var hash = Sembrar(bytes);
+
+        Assert.Equal(new PerfilGuardado(hash, null), await _escritor.GuardarAsync(hash, texto => texto));
+
+        Assert.Equal(bytes, File.ReadAllBytes(Perfil));
+        Assert.Empty(Copias());
+    }
+
+    [Fact]
+    public async Task Guardar_SiTransformarPierdeElBomDelPrincipio_SeVuelveAPoner()
+    {
+        byte[] bom = [0xEF, 0xBB, 0xBF];
+        var hash = Sembrar([.. bom, .. Utf8SinBom.GetBytes("viejo\n")]);
+
+        await _escritor.GuardarAsync(hash, _ => "nuevo\n");
+
+        Assert.Equal([.. bom, .. Utf8SinBom.GetBytes("nuevo\n")], File.ReadAllBytes(Perfil));
+    }
+
+    [Fact]
+    public async Task Guardar_SiSoloQuedaElBom_CuentaComoVacio()
+    {
+        byte[] original = [0xEF, 0xBB, 0xBF, .. Utf8SinBom.GetBytes("viejo\n")];
+        var hash = Sembrar(original);
+
+        await AssertRechazaAsync(EscritorPerfil.MensajeVacio, hash, _ => "﻿ \r\n");
+
+        Assert.Equal(original, File.ReadAllBytes(Perfil));
+        Assert.Empty(Copias());
     }
 
     [Fact]

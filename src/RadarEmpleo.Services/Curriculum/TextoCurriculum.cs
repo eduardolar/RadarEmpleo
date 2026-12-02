@@ -20,8 +20,6 @@ public static class TextoCurriculum
     private static readonly UTF32Encoding Utf32LeEstricto = new(bigEndian: false, byteOrderMark: false, throwOnInvalidCharacters: true);
     private static readonly UTF32Encoding Utf32BeEstricto = new(bigEndian: true, byteOrderMark: false, throwOnInvalidCharacters: true);
 
-    private static ReadOnlySpan<byte> BomUtf8 => [0xEF, 0xBB, 0xBF];
-
     /// <summary>
     /// El archivo entero de una vez (el registro ronda los 140 KB), para que el texto y su hash salgan de la misma
     /// lectura. Se abre compartido: Eduardo o un agente pueden tenerlo abierto, guardarlo o sustituirlo mientras tanto.
@@ -78,23 +76,19 @@ public static class TextoCurriculum
         return Decodificar(codificacion, bytes, salto);
     }
 
-    /// <summary>¿Empieza por el BOM de UTF-8?</summary>
-    public static bool TieneBomUtf8(byte[] bytes) => bytes.AsSpan().StartsWith(BomUtf8);
-
     /// <summary>
-    /// El texto sin su BOM solo si es UTF-8 (con BOM o sin él); null si está en otra codificación, aunque se pueda leer
-    /// (UTF-16, UTF-32): lo que se va a escribir de vuelta tiene que salir en la misma en la que estaba.
+    /// El texto tal cual solo si es UTF-8; null si está en otra codificación, aunque se pueda leer (UTF-16, UTF-32). Aquí
+    /// el BOM NO se quita: se queda como «﻿» al principio (y cualquier otro que hubiera, donde esté), para que
+    /// <see cref="CodificarUtf8"/> devuelva exactamente los mismos bytes de lo que no se haya cambiado.
     /// </summary>
-    public static string? DecodificarUtf8(byte[] bytes) =>
-        Decodificar(Utf8Estricto, bytes, TieneBomUtf8(bytes) ? BomUtf8.Length : 0);
+    public static string? DecodificarUtf8(byte[] bytes) => Decodificar(Utf8Estricto, bytes, 0);
 
-    /// <summary>Los bytes en UTF-8, con BOM si se pide; null si el texto no se puede escribir (una mitad de par suelta).</summary>
-    public static byte[]? CodificarUtf8(string texto, bool conBom)
+    /// <summary>Los bytes en UTF-8, sin añadir ni quitar ningún BOM; null si el texto no se puede escribir (una mitad de par suelta).</summary>
+    public static byte[]? CodificarUtf8(string texto)
     {
         try
         {
-            var cuerpo = Utf8Estricto.GetBytes(texto);
-            return conBom ? [.. BomUtf8, .. cuerpo] : cuerpo;
+            return Utf8Estricto.GetBytes(texto);
         }
         catch (EncoderFallbackException)
         {
