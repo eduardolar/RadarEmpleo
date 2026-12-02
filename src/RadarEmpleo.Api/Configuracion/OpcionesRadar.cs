@@ -22,9 +22,23 @@ public sealed class OpcionesRadar
 
     /// <summary>
     /// Carpeta Curriculum. Admite variables de entorno. La app lee de ella el registro y solo escribe
-    /// <c>radar\candidaturas.md</c>. Si está vacía, la importación avisa y el radar no se genera.
+    /// <c>radar\candidaturas.md</c> y, cuando Eduardo lo edita, <c>perfil-busqueda.md</c>. Si está vacía, la importación
+    /// avisa y el radar no se genera.
     /// </summary>
     public string? CarpetaCurriculum { get; set; }
+
+    /// <summary>
+    /// Carpeta de las copias que se hacen de <c>perfil-busqueda.md</c> antes de guardarlo desde la app. Admite variables
+    /// de entorno. Vacía: <c>copias\perfil</c> junto a la base de datos (<c>%LOCALAPPDATA%\RadarEmpleo\copias\perfil</c>
+    /// con la BD por defecto; con una BD temporal, también temporal).
+    /// </summary>
+    public string? CarpetaCopiasPerfil { get; set; }
+
+    /// <summary>Carpeta final de las copias del perfil, con las variables de entorno expandidas.</summary>
+    public string CarpetaCopiasPerfilEfectiva() =>
+        string.IsNullOrWhiteSpace(CarpetaCopiasPerfil)
+            ? Path.Combine(Path.GetDirectoryName(RutaBaseDatosEfectiva())!, "copias", "perfil")
+            : Path.GetFullPath(Environment.ExpandEnvironmentVariables(CarpetaCopiasPerfil));
 
     /// <summary>
     /// Comprueba al arrancar que la ruta de la BD es solo una ruta: con «;», «=» o comillas podría llevar otra cadena de

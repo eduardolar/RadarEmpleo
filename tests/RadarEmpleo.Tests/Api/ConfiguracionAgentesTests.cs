@@ -32,6 +32,18 @@ public sealed class ConfiguracionAgentesTests : IDisposable
         Directory.Delete(_raiz, recursive: true);
     }
 
+    [Fact]
+    public void CopiasDelPerfil_VanJuntoALaBdSalvoQueSeDigaOtraCarpeta()
+    {
+        var bd = Path.Combine(_datos, "radar.db");
+        var otra = Path.Combine(_raiz, "otras-copias");
+
+        Assert.Equal(Path.Combine(_datos, "copias", "perfil"), new OpcionesRadar { RutaBaseDatos = bd }.CarpetaCopiasPerfilEfectiva());
+        Assert.Equal(Path.Combine(_datos, "copias", "perfil"),
+            new OpcionesRadar { RutaBaseDatos = bd, CarpetaCopiasPerfil = "  " }.CarpetaCopiasPerfilEfectiva());
+        Assert.Equal(otra, new OpcionesRadar { RutaBaseDatos = bd, CarpetaCopiasPerfil = otra }.CarpetaCopiasPerfilEfectiva());
+    }
+
     [Theory]
     [InlineData("x.db;Data Source=C:\\otra\\radar.db")]
     [InlineData("x.db=1")]
