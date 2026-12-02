@@ -11,7 +11,7 @@ using RadarEmpleo.Data;
 namespace RadarEmpleo.Data.Migraciones
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261129235622_Preparaciones")]
+    [Migration("20261202194340_Preparaciones")]
     partial class Preparaciones
     {
         /// <inheritdoc />
@@ -512,6 +512,7 @@ namespace RadarEmpleo.Data.Migraciones
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Estado")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
@@ -519,6 +520,9 @@ namespace RadarEmpleo.Data.Migraciones
                     b.Property<string>("EstadoAlFallar")
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("FallosDeReglas")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("FechaAlta")
                         .HasColumnType("TEXT");
@@ -536,6 +540,7 @@ namespace RadarEmpleo.Data.Migraciones
                         .HasColumnType("TEXT");
 
                     b.Property<int>("Paso")
+                        .IsConcurrencyToken()
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("PuentesJson")

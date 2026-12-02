@@ -30,6 +30,7 @@ namespace RadarEmpleo.Data.Migraciones
                     CarpetaSemana = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
                     Veredicto = table.Column<string>(type: "TEXT", maxLength: 20, nullable: true),
                     InformeRevisorJson = table.Column<string>(type: "TEXT", nullable: true),
+                    FallosDeReglas = table.Column<bool>(type: "INTEGER", nullable: false),
                     CambiosJson = table.Column<string>(type: "TEXT", nullable: true),
                     PuentesJson = table.Column<string>(type: "TEXT", nullable: true),
                     DudasJson = table.Column<string>(type: "TEXT", nullable: true),

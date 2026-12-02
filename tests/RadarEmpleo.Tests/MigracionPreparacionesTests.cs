@@ -42,10 +42,29 @@ public sealed class MigracionPreparacionesTests : IDisposable
             INSERT INTO "EjecucionesAgente" ("Id", "Tarea", "ParametrosJson", "Estado", "FechaAlta", "PresupuestoUsd", "TiempoMaximoSegundos", "CancelacionPedida", "CandidaturaId", "PreparacionId", "Paso", "CosteUsd", "Resumen") VALUES
                 (30, 'AnalizarEncaje', '{"candidaturaId":7}', 'Ok', '2026-11-16 08:00:00', '0.50', 300, 0, 7, NULL, NULL, '0.1834', 'Encaje alto.'),
                 (31, 'Rastreo', '{}', 'Error', '2026-11-17 08:00:00', '3.0', 1800, 0, NULL, 5, 2, NULL, NULL);
+
+            INSERT INTO "Rastreos" ("Id", "Clave", "Origen", "Titulo", "Fecha", "RutaInforme", "Hash", "TextoInforme", "FechaEscaneo", "EjecucionAgenteId") VALUES
+                (3, 'rastreos/rastreo_2026-11-17.json', 'App', 'Rastreo del 17', '2026-11-17', 'rastreos/rastreo_2026-11-17.json', 'abc', '- oferta 1', '2026-11-17 10:00:00', 31);
+            INSERT INTO "OfertasRastreo" ("Id", "RastreoId", "Linea", "TextoOriginal", "Empresa", "Puesto", "Enlace", "Encaje", "Estado", "CandidaturaId", "FechaEstado") VALUES
+                (10, 3, 1, '- oferta 1', 'Acme', 'Desarrollador .NET', 'https://ejemplo.com/1', 'Alto', 'Convertida', 7, '2026-11-17 11:00:00');
             """);
 
+        _indicesAntes = Indices();
         using (var db = new AppDbContext(_options))
             db.Database.Migrate();
+    }
+
+    private readonly Dictionary<string, string> _indicesAntes;
+
+    /// <summary>Todos los índices con nombre de la BD, con el SQL que los crea.</summary>
+    private Dictionary<string, string> Indices()
+    {
+        using var comando = _connection.CreateCommand();
+        comando.CommandText = "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL";
+        using var lector = comando.ExecuteReader();
+        var indices = new Dictionary<string, string>();
+        while (lector.Read()) indices.Add(lector.GetString(0), lector.GetString(1));
+        return indices;
     }
 
     public void Dispose() => _connection.Dispose();
@@ -106,6 +125,97 @@ public sealed class MigracionPreparacionesTests : IDisposable
         comprobar.CommandText = "PRAGMA foreign_key_check;";
         using var lector = await comprobar.ExecuteReaderAsync();
         Assert.False(await lector.ReadAsync());
+    }
+
+    [Fact]
+    public void Migrar_ConservaTodosLosIndicesYSoloAnadeLosTresNuevos()
+    {
+        var despues = Indices();
+        string[] nuevos = ["IX_EjecucionesAgente_PreparacionId", "IX_Preparaciones_CandidaturaId", AppDbContext.IndicePreparacionActiva];
+
+        Assert.Equal(_indicesAntes.Keys.Concat(nuevos).Order(StringComparer.Ordinal), despues.Keys.Order(StringComparer.Ordinal));
+        Assert.All(_indicesAntes, antes => Assert.Equal(antes.Value, despues[antes.Key]));
+        // Los de las dos tablas reconstruidas estaban antes y siguen (si no, el test no probaría nada).
+        Assert.Contains(AppDbContext.IndiceVigentePorTipo, _indicesAntes.Keys);
+        Assert.Contains("IX_EjecucionesAgente_Tarea_CandidaturaId", _indicesAntes.Keys);
+        Assert.Equal(
+            """CREATE INDEX "IX_EjecucionesAgente_PreparacionId" ON "EjecucionesAgente" ("PreparacionId")""",
+            despues["IX_EjecucionesAgente_PreparacionId"]);
+        Assert.Equal(
+            """CREATE INDEX "IX_Preparaciones_CandidaturaId" ON "Preparaciones" ("CandidaturaId")""",
+            despues["IX_Preparaciones_CandidaturaId"]);
+    }
+
+    [Fact]
+    public async Task Migrar_ElRastreoSigueEnlazadoASuEjecucionYConSusOfertas()
+    {
+        await using (var db = new AppDbContext(_options))
+        {
+            // Reconstruir EjecucionesAgente no puede soltar lo que apunta a ella.
+            var rastreo = await db.Rastreos.AsNoTracking().Include(r => r.Ofertas).SingleAsync();
+            Assert.Equal(31, rastreo.EjecucionAgenteId);
+            Assert.Equal("rastreos/rastreo_2026-11-17.json", rastreo.Clave);
+            var oferta = Assert.Single(rastreo.Ofertas);
+            Assert.Equal((10, 7, EstadoOfertaRastreo.Convertida), (oferta.Id, oferta.CandidaturaId, oferta.Estado));
+
+            // Y la clave foránea sigue viva: borrar la ejecución desenlaza el rastreo, sin borrarlo.
+            await db.EjecucionesAgente.Where(e => e.Id == 31).ExecuteDeleteAsync();
+        }
+
+        await using var lectura = new AppDbContext(_options);
+        var despues = await lectura.Rastreos.AsNoTracking().Include(r => r.Ofertas).SingleAsync();
+        Assert.Null(despues.EjecucionAgenteId);
+        Assert.Single(despues.Ofertas);
+    }
+
+    [Fact]
+    public async Task CancelarYAprobarALaVez_SoloGuardaElPrimero()
+    {
+        var revisando = Nueva();
+        revisando.EmpezarRedaccion(Ahora);
+        revisando.PasarARevision(Ahora, null, null, null);
+        var id = await GuardarAsync(revisando);
+
+        await using var deEduardo = new AppDbContext(_options);
+        await using var delOrquestador = new AppDbContext(_options);
+        var paraCancelar = await deEduardo.Preparaciones.SingleAsync(p => p.Id == id);
+        var paraAprobar = await delOrquestador.Preparaciones.SingleAsync(p => p.Id == id);
+
+        paraCancelar.Cancelar(Ahora.AddMinutes(1));
+        await deEduardo.SaveChangesAsync();
+        paraAprobar.Aprobar(Ahora.AddMinutes(1), "{}");
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => delOrquestador.SaveChangesAsync());
+
+        await using var lectura = new AppDbContext(_options);
+        var guardada = await lectura.Preparaciones.AsNoTracking().SingleAsync(p => p.Id == id);
+        Assert.Equal(EstadoPreparacion.Cancelada, guardada.Estado);
+        Assert.Null(guardada.Veredicto);
+        Assert.Null(guardada.InformeRevisorJson);
+    }
+
+    [Fact]
+    public async Task DosResultadosDelMismoPasoALaVez_SoloGuardaElPrimero()
+    {
+        // El estado final es el mismo (Corrigiendo): lo que los distingue es el paso.
+        var corrigiendo = Nueva();
+        corrigiendo.EmpezarRedaccion(Ahora);
+        corrigiendo.AnotarFallos(Ahora, "{}");
+        var id = await GuardarAsync(corrigiendo);
+
+        await using var uno = new AppDbContext(_options);
+        await using var otro = new AppDbContext(_options);
+        var primera = await uno.Preparaciones.SingleAsync(p => p.Id == id);
+        var segunda = await otro.Preparaciones.SingleAsync(p => p.Id == id);
+
+        primera.AnotarFallos(Ahora, """{"de":"uno"}""");
+        await uno.SaveChangesAsync();
+        segunda.AnotarFallos(Ahora, """{"de":"otro"}""");
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => otro.SaveChangesAsync());
+
+        await using var lectura = new AppDbContext(_options);
+        var guardada = await lectura.Preparaciones.AsNoTracking().SingleAsync(p => p.Id == id);
+        Assert.Equal((EstadoPreparacion.Corrigiendo, 3, 2), (guardada.Estado, guardada.Paso, guardada.Vuelta));
+        Assert.Equal("""{"de":"uno"}""", guardada.InformeRevisorJson);
     }
 
     [Fact]
@@ -210,6 +320,7 @@ public sealed class MigracionPreparacionesTests : IDisposable
         Assert.Null(leida.DestinoCorreo);
         Assert.Equal(VeredictoRevision.Corregir, leida.Veredicto);
         Assert.Equal("""{"fallos":[]}""", leida.InformeRevisorJson);
+        Assert.False(leida.FallosDeReglas);
         Assert.Equal(("""["c"]""", """["p"]""", """["d"]"""), (leida.CambiosJson, leida.PuentesJson, leida.DudasJson));
         Assert.False(leida.AceptadaPorEduardo);
         Assert.Equal(1.2345m, leida.CosteUsd);

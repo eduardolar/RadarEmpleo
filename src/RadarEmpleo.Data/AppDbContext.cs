@@ -184,7 +184,10 @@ public class AppDbContext : DbContext
         b.Entity<Preparacion>(p =>
         {
             p.ToTable("Preparaciones");
-            p.Property(x => x.Estado).HasConversion<string>().HasMaxLength(20);
+            // Concurrencia optimista sin columna nueva: todo cambio de estado toca Estado o Paso, así que de dos
+            // peticiones a la vez sobre la misma preparación (Cancelar y el resultado de un paso) solo guarda la primera.
+            p.Property(x => x.Estado).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
+            p.Property(x => x.Paso).IsConcurrencyToken();
             p.Property(x => x.Veredicto).HasConversion<string>().HasMaxLength(20);
             p.Property(x => x.CanalPrevisto).HasConversion<string>().HasMaxLength(20);
             p.Property(x => x.EstadoAlFallar).HasConversion<string>().HasMaxLength(20);

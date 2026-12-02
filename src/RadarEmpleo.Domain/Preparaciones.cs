@@ -48,7 +48,7 @@ public enum CanalEnvio
 /// EnCola → Redactando → Revisando → (Corrigiendo → Revisando)×2 → Lista | ConFallos
 /// Redactando | Corrigiendo → Corrigiendo | ConFallos   (las reglas de la app fallan: no llega al revisor)
 /// EnCola | Redactando | Revisando | Corrigiendo → Error | Cancelada
-/// ConFallos → Lista (UsarIgualmente) | Corrigiendo (Reintentar, con una corrección más)
+/// ConFallos → Lista (UsarIgualmente, solo si los fallos son del revisor) | Corrigiendo (Reintentar, con una corrección más)
 /// Error → el estado en el que falló (Reintentar)
 /// </code>
 /// Cualquier otra transición lanza <see cref="ReglaNegocioException"/>. Sin BD ni reloj: la hora llega de fuera, en UTC.
@@ -94,6 +94,11 @@ public class Preparacion
     public VeredictoRevision? Veredicto { get; private set; }
     /// <summary>La última revisión (fallos y sugerencias), en JSON.</summary>
     public string? InformeRevisorJson { get; private set; }
+    /// <summary>
+    /// Los últimos fallos son de las reglas de la app (2 páginas, un tramo fijo cambiado…) y no del revisor: los documentos
+    /// de la última vuelta no valen y no se pueden publicar, así que no cabe «Usarla igualmente».
+    /// </summary>
+    public bool FallosDeReglas { get; private set; }
     /// <summary>Lo que ha cambiado respecto al CV de partida, en JSON (lista de frases).</summary>
     public string? CambiosJson { get; private set; }
     /// <summary>Qué decir en la entrevista de lo que no se tiene, en JSON (lista de frases).</summary>
@@ -135,7 +140,8 @@ public class Preparacion
 
     public bool PuedeCancelar => EsActiva;
     public bool PuedeReintentar => Estado is EstadoPreparacion.Error or EstadoPreparacion.ConFallos;
-    public bool PuedeUsarIgualmente => Estado == EstadoPreparacion.ConFallos;
+    /// <summary>Con fallos del revisor sobre documentos que cumplen las reglas de la app: hay algo que publicar.</summary>
+    public bool PuedeUsarIgualmente => Estado == EstadoPreparacion.ConFallos && !FallosDeReglas;
 
     /// <summary>Una preparación nueva, en cola desde <paramref name="ahoraUtc"/>.</summary>
     /// <exception cref="ArgumentException">Falta la ruta, el stack o la carpeta (los valida antes el servicio: aquí son de código).</exception>
@@ -186,6 +192,7 @@ public class Preparacion
         Exigir(EstadoPreparacion.Revisando);
         Veredicto = VeredictoRevision.Lista;
         InformeRevisorJson = informeJson;
+        FallosDeReglas = false;
         Reposar(EstadoPreparacion.Lista, ahoraUtc);
     }
 
@@ -197,6 +204,7 @@ public class Preparacion
     public EstadoPreparacion AnotarFallos(DateTime ahoraUtc, string informeJson)
     {
         Exigir(EstadoPreparacion.Redactando, EstadoPreparacion.Revisando, EstadoPreparacion.Corrigiendo);
+        FallosDeReglas = Estado != EstadoPreparacion.Revisando;
         Veredicto = VeredictoRevision.Corregir;
         InformeRevisorJson = informeJson;
         if (QuedanCorrecciones)
@@ -211,12 +219,17 @@ public class Preparacion
         return Estado;
     }
 
-    /// <summary>ConFallos → Lista: Eduardo la da por buena con sus fallos. El veredicto no cambia.</summary>
-    /// <exception cref="ReglaNegocioException">No está en ConFallos.</exception>
+    /// <summary>
+    /// ConFallos → Lista: Eduardo la da por buena con los fallos del revisor. El veredicto no cambia. Si los fallos son de
+    /// las reglas de la app (<see cref="FallosDeReglas"/>) no vale: no hay documentos que publicar.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">No está en ConFallos, o la última vuelta no dejó documentos válidos.</exception>
     public void UsarIgualmente(DateTime ahoraUtc)
     {
         if (Estado != EstadoPreparacion.ConFallos)
             throw new ReglaNegocioException("Solo se puede usar igualmente una preparación que ha quedado con fallos.");
+        if (FallosDeReglas)
+            throw new ReglaNegocioException("La última corrección no dejó un CV válido: pide que lo corrija otra vez.");
         AceptadaPorEduardo = true;
         Reposar(EstadoPreparacion.Lista, ahoraUtc);
     }

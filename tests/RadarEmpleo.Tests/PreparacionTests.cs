@@ -177,6 +177,7 @@ public class PreparacionTests
         Assert.Equal(EstadoPreparacion.ConFallos, p.AnotarFallos(Luego, "tres"));
         Assert.Equal((EstadoPreparacion.ConFallos, 6, 2), (p.Estado, p.Paso, p.Vuelta));
         Assert.Equal("tres", p.InformeRevisorJson);
+        Assert.False(p.FallosDeReglas);
         Assert.Equal(Luego, p.Fin);
         Assert.False(p.EsActiva);
         Assert.True(p.PuedeReintentar);
@@ -209,6 +210,55 @@ public class PreparacionTests
         Assert.Equal((3, 2), (p.Paso, p.Vuelta));
         Assert.Equal(VeredictoRevision.Corregir, p.Veredicto);
         Assert.Equal("y sigue", p.InformeRevisorJson);
+        Assert.True(p.FallosDeReglas);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UsarIgualmente_SiLaUltimaVueltaNoDejoDocumentosValidos_NoVale(bool unaVueltaAnteriorSiValia)
+    {
+        var p = En(EstadoPreparacion.Redactando);
+        if (unaVueltaAnteriorSiValia)
+        {
+            // La primera redacción llegó al revisor; son las correcciones las que rompen las reglas.
+            p.PasarARevision(Ahora, null, null, null);
+            p.AnotarFallos(Ahora, "del revisor");
+            Assert.False(p.FallosDeReglas);
+        }
+        while (p.AnotarFallos(Ahora, "2 páginas") != EstadoPreparacion.ConFallos) { }
+        Assert.True(p.FallosDeReglas);
+        Assert.False(p.PuedeUsarIgualmente);
+        Assert.True(p.PuedeReintentar);
+
+        var error = Assert.Throws<ReglaNegocioException>(() => p.UsarIgualmente(Luego));
+
+        Assert.Equal("La última corrección no dejó un CV válido: pide que lo corrija otra vez.", error.Message);
+        Assert.Equal(EstadoPreparacion.ConFallos, p.Estado);
+        Assert.False(p.AceptadaPorEduardo);
+
+        // Si la corrección que pide Eduardo cumple las reglas y el revisor vuelve a poner pegas, ya sí hay qué usar.
+        p.Reintentar(Luego);
+        p.PasarARevision(Luego, null, null, null);
+        Assert.Equal(EstadoPreparacion.ConFallos, p.AnotarFallos(Luego, "del revisor"));
+        Assert.False(p.FallosDeReglas);
+        Assert.True(p.PuedeUsarIgualmente);
+        p.UsarIgualmente(Luego);
+        Assert.Equal(EstadoPreparacion.Lista, p.Estado);
+    }
+
+    [Fact]
+    public void Aprobar_TrasUnosFallosDeReglas_LosDaPorResueltos()
+    {
+        var p = En(EstadoPreparacion.Redactando);
+        p.AnotarFallos(Ahora, "2 páginas");
+        Assert.True(p.FallosDeReglas);
+        p.PasarARevision(Ahora, null, null, null);
+
+        p.Aprobar(Luego, null);
+
+        Assert.False(p.FallosDeReglas);
+        Assert.Equal(VeredictoRevision.Lista, p.Veredicto);
     }
 
     [Fact]
@@ -329,11 +379,13 @@ public class PreparacionTests
             Id: 3, CandidaturaId: 12, Estado: EstadoPreparacion.ConFallos, Activa: false, Paso: 6, Vuelta: 2, VueltasMaximas: 2,
             CvPartidaRuta: "CVs/CV_Ejemplo_Persona_NET.docx", Stack: "NET", ConCarta: true, CarpetaSemana: "Semana 2026-11-30",
             Veredicto: VeredictoRevision.Corregir, AceptadaPorEduardo: false,
-            Fallos: [new FalloPreparacionDto(TipoDocumento.Carta, "p2.t1", "cinco proyectos", "No es verdad", "Quitarlo")],
+            Fallos: [new FalloPreparacionDto(TipoDocumento.Carta, "p2.t1", "cinco proyectos", "No es verdad", "Quitarlo"),
+                new FalloPreparacionDto(TipoDocumento.CV, null, null, "Ocupa dos hojas", "Acortarlo")],
+            FallosDeReglas: false,
             Sugerencias: ["Acortar el titular"], Cambios: ["Titular nuevo"], Puentes: ["Docker: visto en el curso"], Dudas: [],
             Documentos: [new DocumentoDto(8, 12, TipoDocumento.CV, "CV.pdf", "Candidaturas/S/CV.pdf", "Candidaturas/S", "pdf", true,
                 OrigenDocumento.Preparacion, true, Ahora)],
-            CosteUsd: 1.25m, Error: null, FechaAlta: Ahora, Inicio: Ahora, FechaEstado: Luego, Fin: Luego,
+            CosteUsd: 1.25m, Error: null, EstadoAlFallar: null, FechaAlta: Ahora, Inicio: Ahora, FechaEstado: Luego, Fin: Luego,
             PuedeCancelar: false, PuedeReintentar: true, PuedeUsarIgualmente: true);
 
         var json = JsonSerializer.Serialize(dto, FabricaApi.Json);
@@ -343,11 +395,12 @@ public class PreparacionTests
             {"id":3,"candidaturaId":12,"estado":"ConFallos","activa":false,"paso":6,"vuelta":2,"vueltasMaximas":2,
             "cvPartidaRuta":"CVs/CV_Ejemplo_Persona_NET.docx","stack":"NET","conCarta":true,"carpetaSemana":"Semana 2026-11-30",
             "veredicto":"Corregir","aceptadaPorEduardo":false,
-            "fallos":[{"documento":"Carta","tramo":"p2.t1","cita":"cinco proyectos","problema":"No es verdad","arreglo":"Quitarlo"}],
+            "fallos":[{"documento":"Carta","tramo":"p2.t1","cita":"cinco proyectos","problema":"No es verdad","arreglo":"Quitarlo"},
+            {"documento":"CV","tramo":null,"cita":null,"problema":"Ocupa dos hojas","arreglo":"Acortarlo"}],"fallosDeReglas":false,
             "sugerencias":["Acortar el titular"],"cambios":["Titular nuevo"],"puentes":["Docker: visto en el curso"],"dudas":[],
             "documentos":[{"id":8,"candidaturaId":12,"tipo":"CV","nombreArchivo":"CV.pdf","rutaRelativa":"Candidaturas/S/CV.pdf",
             "carpeta":"Candidaturas/S","extension":"pdf","encontrado":true,"origen":"Preparacion","vigente":true,"fechaAlta":"2026-11-30T09:00:00Z"}],
-            "costeUsd":1.25,"error":null,"fechaAlta":"2026-11-30T09:00:00Z","inicio":"2026-11-30T09:00:00Z",
+            "costeUsd":1.25,"error":null,"estadoAlFallar":null,"fechaAlta":"2026-11-30T09:00:00Z","inicio":"2026-11-30T09:00:00Z",
             "fechaEstado":"2026-11-30T09:05:00Z","fin":"2026-11-30T09:05:00Z",
             "puedeCancelar":false,"puedeReintentar":true,"puedeUsarIgualmente":true}
             """.ReplaceLineEndings("");
