@@ -315,6 +315,14 @@ public class DocumentoPerfilTests
     [InlineData("uno\u2029dos", 1, "2029")]
     [InlineData("a\u202Eb", 1, "202E")]
     [InlineData("x\n\u0085", 2, "0085")]
+    [InlineData("a\U000E0041b", 1, "E0041")]
+    [InlineData("a\u3164b", 1, "3164")]
+    [InlineData("a\u2800b", 1, "2800")]
+    [InlineData("a\u115Fb", 1, "115F")]
+    [InlineData("letra\u200Dletra", 1, "200D")]
+    [InlineData("\u200D\U0001F4BB", 1, "200D")]
+    [InlineData("\U0001F469\u200D", 1, "200D")]
+    [InlineData("\U0001F469\u200D a", 1, "200D")]
     public void ValidarSeccion_CaracterInvisibleODeControl_SeRechaza(string markdown, int linea, string codigo)
     {
         var error = Assert.Throws<ValidacionException>(() => DocumentoPerfil.ValidarSeccion(markdown));
@@ -340,7 +348,8 @@ public class DocumentoPerfilTests
     [InlineData(" ## con espacio delante")]
     [InlineData("#### Cuatro")]
     [InlineData("- C#\tcon tabulador y emoji 😀, € y ñ")]
-    [InlineData("texto con espacio duro")]
+    [InlineData("texto con espacio\u00A0duro")]
+    [InlineData("programadora \U0001F469\u200D\U0001F4BB y \u2764\u200D\U0001F525")]
     [InlineData("")]
     public void ValidarSeccion_TextoNormal_Vale(string markdown)
     {

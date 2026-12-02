@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 using RadarEmpleo.Domain;
@@ -133,23 +134,42 @@ public sealed class DocumentoPerfil
                     $"La línea {n + 1} empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».",
                     "markdown");
 
-            for (var i = 0; i < linea.Length; i++)
+            // Por runas (y no con EnumerateRunes, que cambia un medio par suplente por U+FFFD sin avisar).
+            var resto = linea.AsSpan();
+            Rune? anterior = null;
+            while (!resto.IsEmpty)
             {
-                var c = linea[i];
-                var parEntero = char.IsHighSurrogate(c) && i + 1 < linea.Length && char.IsLowSurrogate(linea[i + 1]);
-                if (parEntero) { i++; continue; }
-                if (EsInvisible(c))
-                    throw new ValidacionException(
-                        $"La línea {n + 1} lleva un carácter de control o invisible (U+{(int)c:X4}). Quítalo y vuelve a guardar.",
-                        "markdown");
+                if (Rune.DecodeFromUtf16(resto, out var runa, out var usados) != OperationStatus.Done)
+                    throw CaracterInvisible(n, resto[0]);
+                resto = resto[usados..];
+                if (EsInvisible(runa) && !(runa.Value == UnidorEmojis && EsEmoji(anterior) && EsEmoji(Primera(resto))))
+                    throw CaracterInvisible(n, runa.Value);
+                anterior = runa;
             }
         }
     }
 
-    /// <summary>Control (salvo el tabulador), formato invisible, separadores U+2028/U+2029 o medio par suplente.</summary>
-    private static bool EsInvisible(char c) =>
-        c != '\t' && (char.IsControl(c) || char.IsSurrogate(c) || CharUnicodeInfo.GetUnicodeCategory(c) is
-            UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator);
+    /// <summary>U+200D, que une dos emojis en uno (mujer + U+200D + ordenador); solo vale entre dos emojis.</summary>
+    private const int UnidorEmojis = 0x200D;
+
+    private static ValidacionException CaracterInvisible(int linea, int codigo) => new(
+        $"La línea {linea + 1} lleva un carácter de control o invisible (U+{codigo:X4}). Quítalo y vuelve a guardar.",
+        "markdown");
+
+    /// <summary>
+    /// Control (salvo el tabulador), formato invisible (también las «etiquetas» U+E0000–E007F, texto oculto
+    /// para un modelo), separadores U+2028/U+2029 y los rellenos que se ven en blanco (U+115F, U+2800, U+3164).
+    /// </summary>
+    private static bool EsInvisible(Rune runa) =>
+        runa.Value != '\t' && (Rune.IsControl(runa) || runa.Value is 0x115F or 0x2800 or 0x3164
+            || Rune.GetUnicodeCategory(runa) is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator);
+
+    /// <summary>Fuera del plano básico o símbolo (So): lo que puede ir a cada lado de un <see cref="UnidorEmojis"/>.</summary>
+    private static bool EsEmoji(Rune? runa) =>
+        runa is { } r && (r.Value > 0xFFFF || Rune.GetUnicodeCategory(r) == UnicodeCategory.OtherSymbol);
+
+    private static Rune? Primera(ReadOnlySpan<char> texto) =>
+        Rune.DecodeFromUtf16(texto, out var runa, out _) == OperationStatus.Done ? runa : null;
 
     /// <summary>El salto del título; si no tiene (acaba el archivo), el primero del documento o «\n».</summary>
     private string SaltoParaLineasNuevas(TramoSeccion tramo)
