@@ -13,6 +13,8 @@
   <ItemGroup>
     <!-- Plantillas y esquemas de las tareas de los agentes: embebidos, para que no se puedan cambiar en tiempo de ejecución. -->
     <EmbeddedResource Include="..\..\prompts\*" LogicalName="prompts/%(Filename)%(Extension)" />
+    <!-- El script que pasa un .docx a PDF con Word (ConversorPdfWord): embebido por lo mismo. -->
+    <EmbeddedResource Include="..\..\scripts\convertir-pdf.ps1" LogicalName="scripts/convertir-pdf.ps1" />
   </ItemGroup>
 
   <PropertyGroup>

@@ -83,6 +83,19 @@ public sealed class FactSoloWindowsAttribute : FactAttribute
     public FactSoloWindowsAttribute(string motivo) => Skip = RequisitosSistema.SoloWindows(motivo);
 }
 
+/// <summary>
+/// <c>[Fact]</c> que abre un Word de verdad (oculto): solo en Windows y solo si quien lanza los tests lo pide con la
+/// variable de entorno <c>RADAR_PRUEBA_WORD=1</c>. Nunca en el CI ni en una pasada normal de <c>dotnet test</c>.
+/// </summary>
+public sealed class FactConWordAttribute : FactAttribute
+{
+    public const string Variable = "RADAR_PRUEBA_WORD";
+
+    public FactConWordAttribute() =>
+        Skip = RequisitosSistema.SoloWindows("la conversión a PDF usa Word")
+            ?? (Environment.GetEnvironmentVariable(Variable) == "1" ? null : $"Abre Word de verdad: solo con {Variable}=1 y el visto bueno de Eduardo.");
+}
+
 /// <summary><c>[Theory]</c> que solo se ejecuta en Windows; en otro sistema sale omitido con el motivo.</summary>
 public sealed class TheorySoloWindowsAttribute : TheoryAttribute
 {

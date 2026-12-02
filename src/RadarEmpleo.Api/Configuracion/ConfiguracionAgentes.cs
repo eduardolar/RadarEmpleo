@@ -2,6 +2,7 @@ using RadarEmpleo.Services;
 using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Curriculum;
 using RadarEmpleo.Services.Ofertas;
+using RadarEmpleo.Services.Pdf;
 
 namespace RadarEmpleo.Api.Configuracion;
 
@@ -69,6 +70,15 @@ public static class ConfiguracionAgentes
         agentes.Ejecutor == TipoEjecutor.Falso
             ? new DescargadorOfertasFalso().CargarDe(CarpetaRespuestasFalso(agentes))
             : new DescargadorOfertasHttp(new ConectorSeguro(new ResolvedorDnsSistema()));
+
+    /// <summary>
+    /// El conversor de .docx a PDF: con el ejecutor falso, también el falso (ni la demo ni los tests abren Word); si no,
+    /// Word oculto (<see cref="ConversorPdfWord"/>), que no lanza nada hasta que se le pide una conversión.
+    /// </summary>
+    public static IConversorPdf ConversorPdf(IServiceProvider servicios, OpcionesAgentes agentes) =>
+        agentes.Ejecutor == TipoEjecutor.Falso
+            ? new ConversorPdfFalso()
+            : ActivatorUtilities.CreateInstance<ConversorPdfWord>(servicios, OpcionesConversorPdf.PorDefecto());
 
     private static string CarpetaRespuestasFalso(OpcionesAgentes agentes) =>
         string.IsNullOrWhiteSpace(agentes.CarpetaRespuestasFalso)

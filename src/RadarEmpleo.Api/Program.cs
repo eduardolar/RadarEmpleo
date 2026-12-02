@@ -64,6 +64,7 @@ builder.Services.AddSingleton(sp => ConfiguracionAgentes.Opciones(
 builder.Services.AddSingleton(sp => ConfiguracionAgentes.Ejecutor(sp,
     sp.GetRequiredService<IOptions<OpcionesAgentes>>().Value, sp.GetRequiredService<IOptions<OpcionesRadar>>().Value));
 builder.Services.AddSingleton(sp => ConfiguracionAgentes.Descargador(sp.GetRequiredService<IOptions<OpcionesAgentes>>().Value));
+builder.Services.AddSingleton(sp => ConfiguracionAgentes.ConversorPdf(sp, sp.GetRequiredService<IOptions<OpcionesAgentes>>().Value));
 builder.Services.AddSingleton<ComprobadorOfertaAbierta>();
 builder.Services.AddScoped<IManejadorTarea, ManejadorAnalizarEncaje>();
 builder.Services.AddScoped<IManejadorTarea, ManejadorExtraerRegistro>();
