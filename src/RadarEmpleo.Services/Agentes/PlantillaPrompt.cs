@@ -157,14 +157,7 @@ public static partial class PlantillaPrompt
     /// Quita los controles (salvo tabulador y saltos), los de formato, los de uso privado y los «tag»: lo que serviría para
     /// esconder texto que Claude lee y Eduardo no ve. También lo usa <see cref="Ofertas.HtmlATexto"/>.
     /// </summary>
-    internal static string QuitarInvisibles(string texto) => Invisibles().Replace(texto, "");
-
-    // Controles (salvo tabulador y saltos), formato, uso privado, rellenos de Hangul, CGJ, selectores de variante y los
-    // \u00ABtag\u00BB U+E0000-E007F y los selectores de variante suplementarios U+E0100-E01EF (en UTF-16, U+DB40 seguido de
-    // U+DC00-DC7F y de U+DD00-DDEF).
-    [GeneratedRegex(@"[\p{Cc}\p{Cf}\p{Co}\u034F\u115F\u1160\u3164\uFFA0\uFE00-\uFE0F-[\t\n\r]]|\uDB40[\uDC00-\uDC7F\uDD00-\uDDEF]",
-        RegexOptions.CultureInvariant)]
-    private static partial Regex Invisibles();
+    internal static string QuitarInvisibles(string texto) => Textos.QuitarInvisibles(texto);
 
     [GeneratedRegex(@"\{\{([a-zA-Z][a-zA-Z0-9]*)\}\}", RegexOptions.CultureInvariant)]
     private static partial Regex Marcador();
