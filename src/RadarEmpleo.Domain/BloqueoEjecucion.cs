@@ -33,6 +33,12 @@ public static class BloqueoEjecucion
     public const string QuienTareaLunes = "TareaLunes";
     public const string QuienEmpleo = "Empleo";
 
+    /// <summary>La «tarea» del bloqueo que pone la app al guardar el perfil (no es una <see cref="TareaAgente"/>).</summary>
+    public const string TareaGuardarPerfil = "GuardarPerfil";
+
+    /// <summary>Lo que dura como mucho el bloqueo de guardar el perfil.</summary>
+    public static readonly TimeSpan CaducidadGuardarPerfil = TimeSpan.FromMinutes(1);
+
     /// <summary>Lo que se añade al tiempo máximo de la tarea para fijar <see cref="BloqueoLeido.CaducaUtc"/>.</summary>
     public static readonly TimeSpan MargenCaducidad = TimeSpan.FromMinutes(5);
 
@@ -66,6 +72,13 @@ public static class BloqueoEjecucion
     /// <summary>El bloqueo que pone la app para una ejecución.</summary>
     public static BloqueoLeido DeLaApp(TareaAgente tarea, int ejecucionId, int pid, DateTime inicioUtc, TimeSpan tiempoMaximo) =>
         new(Version, QuienRadar, tarea.ToString(), ejecucionId, pid, inicioUtc, inicioUtc + tiempoMaximo + MargenCaducidad, UsaChrome: false);
+
+    /// <summary>
+    /// El bloqueo que pone la app mientras guarda el perfil (F14): no es de ninguna ejecución y dura lo que tarda en
+    /// escribirse el archivo, así que caduca al minuto.
+    /// </summary>
+    public static BloqueoLeido DeGuardarPerfil(int pid, DateTime inicioUtc) =>
+        new(Version, QuienRadar, TareaGuardarPerfil, null, pid, inicioUtc, inicioUtc + CaducidadGuardarPerfil, UsaChrome: false);
 
     /// <summary>Una línea JSON con el formato del apartado 4.6 del plan de la F7.</summary>
     public static string Serializar(BloqueoLeido b) => JsonSerializer.Serialize(new
