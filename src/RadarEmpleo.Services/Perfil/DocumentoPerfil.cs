@@ -145,13 +145,16 @@ public sealed class DocumentoPerfil
                 resto = resto[usados..];
                 if (EsInvisible(runa) && !(runa.Value == UnidorEmojis && EsEmoji(anterior) && EsEmoji(Primera(resto))))
                     throw CaracterInvisible(n, runa.Value);
-                anterior = runa;
+                if (runa.Value != SelectorEmoji) anterior = runa; // en «❤ + U+FE0F + U+200D + 🔥» cuenta el ❤
             }
         }
     }
 
     /// <summary>U+200D, que une dos emojis en uno (mujer + U+200D + ordenador); solo vale entre dos emojis.</summary>
     private const int UnidorEmojis = 0x200D;
+
+    /// <summary>U+FE0F, que pide dibujar como emoji el carácter de antes; no cuenta como vecino del unidor.</summary>
+    private const int SelectorEmoji = 0xFE0F;
 
     private static ValidacionException CaracterInvisible(int linea, int codigo) => new(
         $"La línea {linea + 1} lleva un carácter de control o invisible (U+{codigo:X4}). Quítalo y vuelve a guardar.",
