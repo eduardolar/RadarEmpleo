@@ -8,7 +8,7 @@ using RadarEmpleo.Services.Pdf;
 namespace RadarEmpleo.Tests;
 
 /// <summary>
-/// <see cref="ConversorPdfWord"/> con el PowerShell y el Word de verdad (pruebas W1–W3 del plan de la F8). Abren un Word
+/// <see cref="ConversorPdfWord"/> con el PowerShell y el Word de verdad (pruebas W1–W4 del plan de la F8). Abren un Word
 /// oculto en el PC: solo se ejecutan en Windows y con <c>RADAR_PRUEBA_WORD=1</c> (<see cref="FactConWordAttribute"/>), con
 /// el visto bueno de Eduardo. Mejor con Word cerrado o, si está abierto, sin abrir ni cerrar documentos mientras duran.
 /// Van solas (<see cref="ColeccionWordReal"/>): cuentan los <c>WINWORD.EXE</c> de la máquina.
@@ -68,7 +68,7 @@ public sealed class ConversorPdfWordRealTests : IDisposable
 
     /// <summary>
     /// W3: una conversión cortada a medias (aquí por cancelación; el tope pasa por el mismo código) mata el Word oculto que
-    /// había creado y ningún otro, y no deja PDF. El documento es enorme para que a Word no le dé tiempo a acabar.
+    /// había creado y ningún otro, y no deja PDF.
     /// </summary>
     [FactConWord]
     public async Task W3_CortadaAMedias_MataSoloSuWordYNoDejaPdf()
@@ -76,14 +76,58 @@ public sealed class ConversorPdfWordRealTests : IDisposable
         var antes = Process.GetProcessesByName("WINWORD");
         try
         {
-            var docx = CrearDocx("Documento_Enorme.docx", paginas: 3000);
-            var pdf = Path.ChangeExtension(docx, ".pdf");
-            using var cancelar = new CancellationTokenSource();
+            await CortarAlAnunciarAsync(Conversor(), antes);
+        }
+        finally
+        {
+            foreach (var word in antes) word.Dispose();
+        }
+    }
 
-            var conversion = Conversor().ConvertirAsync(docx, pdf, cancelar.Token);
-            await Esperar.HastaAsync(() => HayWordNuevo(antes) || conversion.IsCompleted, "No ha aparecido el Word oculto de la conversión.");
-            // Un momento, para que el script anuncie su Word y empiece a abrir el documento.
-            await Task.Delay(TimeSpan.FromSeconds(2));
+    /// <summary>W4: después de un corte como el de W3, la siguiente conversión sale bien y tampoco deja ningún Word.</summary>
+    [FactConWord]
+    public async Task W4_TrasUnCorte_LaSiguienteConversionSaleBien()
+    {
+        var antes = Process.GetProcessesByName("WINWORD");
+        try
+        {
+            var conversor = Conversor();
+            await CortarAlAnunciarAsync(conversor, antes);
+            var docx = CrearDocx("CV_Despues_Del_Corte.docx", paginas: 1);
+            var pdf = Path.ChangeExtension(docx, ".pdf");
+
+            var resultado = await conversor.ConvertirAsync(docx, pdf, CancellationToken.None);
+
+            Assert.Equal(new ResultadoConversionPdf(1, 1), resultado);
+            Assert.Equal("%PDF-", Encoding.ASCII.GetString(File.ReadAllBytes(pdf), 0, 5));
+            await Esperar.HastaAsync(() => !HayWordNuevo(antes), "Ha quedado un WINWORD.EXE que no estaba antes de la conversión.");
+            Assert.All(antes, word => Assert.False(word.HasExited));
+        }
+        finally
+        {
+            foreach (var word in antes) word.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Lanza una conversión larga y la cancela en un momento conocido: cuando el script acaba de anunciar su Word y aún
+    /// no ha abierto el documento. Comprueba que se cierra ese Word y ninguno de los que había, y que no queda PDF.
+    /// </summary>
+    private async Task CortarAlAnunciarAsync(ConversorPdfWord conversor, Process[] antes)
+    {
+        var docx = CrearDocx($"Documento_Largo_{Guid.NewGuid():N}.docx", paginas: 300);
+        var pdf = Path.ChangeExtension(docx, ".pdf");
+        using var cancelar = new CancellationTokenSource();
+        var anunciado = new TaskCompletionSource<WordAnunciado>(TaskCreationOptions.RunContinuationsAsynchronously);
+        conversor.AlAnunciarWord = anuncio => anunciado.TrySetResult(anuncio);
+        try
+        {
+            var conversion = conversor.ConvertirAsync(docx, pdf, cancelar.Token);
+            if (await Task.WhenAny(anunciado.Task, conversion) != anunciado.Task)
+            {
+                await conversion;
+                Assert.Fail("La conversión ha acabado sin anunciar su Word: no se puede probar el corte.");
+            }
             cancelar.Cancel();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => conversion);
@@ -93,7 +137,9 @@ public sealed class ConversorPdfWordRealTests : IDisposable
         }
         finally
         {
-            foreach (var word in antes) word.Dispose();
+            conversor.AlAnunciarWord = null;
+            // Pase lo que pase, el test no deja su Word oculto: el que el script anunció, y solo ese.
+            if (anunciado.Task.IsCompletedSuccessfully) ConversorPdfWord.MatarWordAnunciado(anunciado.Task.Result);
         }
     }
 

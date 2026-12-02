@@ -51,7 +51,7 @@ public sealed class ConversorPdfTests : IDisposable
         return [$"--sim:modo={modo}", $"--sim:respuesta={Ruta("respuesta.txt")}"];
     }
 
-    private sealed record Registro(string[] Argumentos, string Entrada);
+    private sealed record Registro(string[] Argumentos, string Entrada, Dictionary<string, string> Entorno);
 
     // ---------- El falso ----------
 
@@ -138,7 +138,7 @@ public sealed class ConversorPdfTests : IDisposable
     // ---------- ConversorPdfWord contra el proceso simulado ----------
 
     [Fact]
-    public async Task LosArgumentosSonLosExactosYElScriptSeBorraAlAcabar()
+    public async Task LosArgumentosSonLosExactosYLasRutasVanEnElEntorno()
     {
         string[] opciones = [.. Responde("{\"pidWord\":999999999,\"inicioWord\":1}\n{\"paginasWord\":2,\"paginasPdf\":1}\n"),
             $"--sim:registro={Ruta("registro.json")}", $"--sim:archivo={_pdf}"];
@@ -147,35 +147,57 @@ public sealed class ConversorPdfTests : IDisposable
 
         Assert.Equal(new ResultadoConversionPdf(2, 1), resultado);
         var registro = JsonSerializer.Deserialize<Registro>(File.ReadAllText(Ruta("registro.json")), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
-        var script = registro.Argumentos[3];
-        Assert.Equal(["-NoProfile", "-NonInteractive", "-File", script, "-Docx", _docx, "-Pdf", _pdf], registro.Argumentos);
+        // El script va entero en -EncodedCommand (UTF-16 en base64), sin pasar por el disco; las rutas, en el entorno.
+        Assert.Equal(["-NoProfile", "-NonInteractive", "-EncodedCommand", registro.Argumentos[3]], registro.Argumentos);
+        Assert.Equal(ConversorPdfWord.Script, Encoding.Unicode.GetString(Convert.FromBase64String(registro.Argumentos[3])));
+        Assert.Equal(new Dictionary<string, string> { ["RADAR_PDF_DOCX"] = _docx, ["RADAR_PDF_PDF"] = _pdf },
+            registro.Entorno.OrderBy(v => v.Key).ToDictionary());
         Assert.Equal("", registro.Entrada);
-        Assert.Equal("convertir-pdf.ps1", Path.GetFileName(script));
-        Assert.StartsWith(Path.Combine(Path.GetTempPath(), "radar-pdf-"), script);
-        Assert.False(Directory.Exists(Path.GetDirectoryName(script)));
         Assert.True(File.Exists(_pdf));
     }
 
     [Fact]
-    public void Argumentos_LasRutasVanComoValoresUnoAUno() =>
-        Assert.Equal(["-NoProfile", "-NonInteractive", "-File", @"C:\t\convertir-pdf.ps1", "-Docx", @"C:\a b\CV; rm $x 'y'.docx", "-Pdf", @"C:\a b\CV.pdf"],
-            ConversorPdfWord.Argumentos(@"C:\t\convertir-pdf.ps1", @"C:\a b\CV; rm $x 'y'.docx", @"C:\a b\CV.pdf"));
+    public void Argumentos_SonSiempreLosMismosYCabenEnUnaLineaDeOrdenesDeWindows()
+    {
+        var argumentos = ConversorPdfWord.Argumentos;
+
+        Assert.Equal(["-NoProfile", "-NonInteractive", "-EncodedCommand"], argumentos.Take(3));
+        Assert.Equal(4, argumentos.Count);
+        // Windows admite 32 767 caracteres en total, con la ruta de powershell.exe: que quede margen.
+        Assert.True(argumentos[3].Length < 28_000, $"El script codificado ocupa {argumentos[3].Length} caracteres.");
+    }
+
+    [Fact]
+    public async Task ConUnPdfQueYaExiste_NoLanzaNadaNiLoBorra()
+    {
+        File.WriteAllText(_pdf, "el de antes");
+        var conversor = Conversor("--sim:modo=basura", $"--sim:registro={Ruta("registro.json")}");
+
+        var error = await Assert.ThrowsAsync<ConversionPdfException>(() => conversor.ConvertirAsync(_docx, _pdf, CancellationToken.None));
+
+        Assert.Equal(FalloConversionPdf.EntradaNoValida, error.Fallo);
+        Assert.Equal("Ya existe un PDF con ese nombre y no se pisa.", error.Message);
+        Assert.Equal("el de antes", File.ReadAllText(_pdf));
+        Assert.False(File.Exists(Ruta("registro.json")));
+    }
 
     [Fact]
     public async Task PasadoElTope_MataElProcesoYASuHijoYNoDejaPdfAMedias()
     {
         var cronometro = Stopwatch.StartNew();
-        // El proceso deja un «PDF» y se cuelga 300 s; el tope es de 2.
-        var conversor = Conversor(TimeSpan.FromSeconds(2), "WINWORD", "--sim:modo=hijo", "--sim:segundos=300",
+        // El proceso deja un «PDF» y se cuelga 300 s; el tope es de 5 (que le dé tiempo a lanzar a su hijo).
+        var conversor = Conversor(TimeSpan.FromSeconds(5), "WINWORD", "--sim:modo=hijo", "--sim:segundos=300",
             $"--sim:pidhijo={Ruta("hijo.txt")}", $"--sim:archivo={_pdf}");
 
         var error = await Assert.ThrowsAsync<ConversionPdfException>(() => conversor.ConvertirAsync(_docx, _pdf, CancellationToken.None));
 
         Assert.Equal(FalloConversionPdf.TiempoAgotado, error.Fallo);
-        Assert.Equal("Word no ha terminado de pasar el documento a PDF en 2 segundos.", error.Message);
+        Assert.Equal("Word no ha terminado de pasar el documento a PDF en 5 segundos.", error.Message);
         // Ni de lejos los 300 s que habría esperado.
         Assert.True(cronometro.Elapsed < TimeSpan.FromSeconds(100), $"Ha tardado {cronometro.Elapsed}.");
         Assert.False(File.Exists(_pdf));
+        Assert.True(File.Exists(Ruta("hijo.txt")),
+            "El proceso simulado no ha llegado a lanzar a su hijo antes del tope de 5 s: no se puede comprobar que el corte lo mata.");
         var hijo = int.Parse(File.ReadAllText(Ruta("hijo.txt")), CultureInfo.InvariantCulture);
         await Esperar.HastaAsync(() => !Vivo(hijo), $"Sigue vivo el hijo {hijo} del proceso cortado.");
     }
@@ -204,10 +226,13 @@ public sealed class ConversorPdfTests : IDisposable
             var anuncio = $"{{\"pidWord\":{word.Id},\"inicioWord\":{word.StartTime.ToUniversalTime().Ticks}}}\n";
             // El «Word» de este test se llama ClaudeSimulado: no es hijo del proceso que se cuelga, como el de verdad.
             var conversor = Conversor(TimeSpan.FromSeconds(2), "ClaudeSimulado", [.. Responde(anuncio, "respuestayespera"), "--sim:segundos=300"]);
+            WordAnunciado? avisado = null;
+            conversor.AlAnunciarWord = anunciado => avisado = anunciado;
 
             var error = await Assert.ThrowsAsync<ConversionPdfException>(() => conversor.ConvertirAsync(_docx, _pdf, CancellationToken.None));
 
             Assert.Equal(FalloConversionPdf.TiempoAgotado, error.Fallo);
+            Assert.Equal(new WordAnunciado(word.Id, word.StartTime.ToUniversalTime()), avisado);
             await Esperar.HastaAsync(() => word.HasExited, "El Word anunciado sigue vivo tras el tope.");
         }
         finally
@@ -237,7 +262,7 @@ public sealed class ConversorPdfTests : IDisposable
     }
 
     [FactSoloWindows("el Word que anuncia el script solo existe en Windows")]
-    public async Task MatarWordAnunciado_SoloSiCoincidenElPidElNombreYLaHoraDeInicio()
+    public void MatarWordAnunciado_SoloSiCoincidenElPidElNombreYLaHoraDeInicioYNoEnsenaVentana()
     {
         using var word = LanzarWordFalso();
         try
@@ -245,15 +270,18 @@ public sealed class ConversorPdfTests : IDisposable
             var inicio = word.StartTime.ToUniversalTime();
 
             // Otro nombre, u otra hora de inicio (un pid reutilizado): no se toca.
-            Assert.False(ConversorPdfWord.MatarWordAnunciado(new WordAnunciado(word.Id, inicio), "WINWORD"));
-            Assert.False(ConversorPdfWord.MatarWordAnunciado(new WordAnunciado(word.Id, inicio.AddMinutes(-5)), "ClaudeSimulado"));
-            Assert.False(ConversorPdfWord.MatarWordAnunciado(new WordAnunciado(word.Id, inicio.AddMinutes(5)), "ClaudeSimulado"));
-            Assert.False(word.HasExited);
+            Assert.Equal(CorteWord.NoEsElMismo, ConversorPdfWord.MatarWordAnunciado(new WordAnunciado(word.Id, inicio), "WINWORD"));
+            Assert.Equal(CorteWord.NoEsElMismo, ConversorPdfWord.MatarWordAnunciado(new WordAnunciado(word.Id, inicio.AddMinutes(-5)), "ClaudeSimulado"));
+            Assert.Equal(CorteWord.NoEsElMismo, ConversorPdfWord.MatarWordAnunciado(new WordAnunciado(word.Id, inicio.AddMinutes(5)), "ClaudeSimulado"));
             // Un pid que no existe.
-            Assert.False(ConversorPdfWord.MatarWordAnunciado(new WordAnunciado(999_999_999, inicio), "ClaudeSimulado"));
+            Assert.Equal(CorteWord.NoEsElMismo, ConversorPdfWord.MatarWordAnunciado(new WordAnunciado(999_999_999, inicio), "ClaudeSimulado"));
+            // Es el anunciado, pero enseña una ventana (puede tener un documento de Eduardo): tampoco.
+            Assert.Equal(CorteWord.ConVentana, ConversorPdfWord.MatarWordAnunciado(new WordAnunciado(word.Id, inicio), "ClaudeSimulado", _ => true));
+            Assert.False(word.HasExited);
 
-            Assert.True(ConversorPdfWord.MatarWordAnunciado(new WordAnunciado(word.Id, inicio), "ClaudeSimulado"));
-            await Esperar.HastaAsync(() => word.HasExited, "El proceso anunciado sigue vivo.");
+            // Sin ventana (la comprobación de verdad: el proceso simulado no tiene ninguna), se mata y se espera a que acabe.
+            Assert.Equal(CorteWord.Cerrado, ConversorPdfWord.MatarWordAnunciado(new WordAnunciado(word.Id, inicio), "ClaudeSimulado"));
+            Assert.True(word.HasExited);
         }
         finally
         {
@@ -363,6 +391,14 @@ public sealed class ConversorPdfTests : IDisposable
         Assert.Null(ConversorPdfWord.LeerAnuncio("{\"pidWord\":1234,\"inicioWord\":-1}"));
     }
 
+    [Fact]
+    public void Avisos_SonLasLineasDeAvisoDelScript()
+    {
+        Assert.Equal(["No se ha podido saber cual es el WINWORD.EXE creado."],
+            ConversorPdfWord.Avisos("{\"aviso\":\"No se ha podido saber cual es el WINWORD.EXE creado.\"}\n{\"paginasWord\":1,\"paginasPdf\":1}\n"));
+        Assert.Empty(ConversorPdfWord.Avisos("ruido\n{\"aviso\":7}\n{\"pidWord\":8,\"inicioWord\":5}"));
+    }
+
     // ---------- El script embebido y la configuración ----------
 
     [Fact]
@@ -376,7 +412,16 @@ public sealed class ConversorPdfTests : IDisposable
         Assert.Contains("$word.Visible = $false", script);
         Assert.Contains("$word.DisplayAlerts = 0", script);
         Assert.Contains("$word.AutomationSecurity = 3", script);
-        Assert.Contains("$word.Documents.Open([ref]$Docx, [ref]$false, [ref]$true, [ref]$false, [ref]'sin-clave')", script);
+        // Solo lectura, sin conversión ni recientes, con claves de relleno (también la de escritura) y sin diálogo de codificación.
+        Assert.Contains("$word.Documents.Open([ref]$Docx, [ref]$false, [ref]$true, [ref]$false, [ref]$clave, [ref]$clave, [ref]$false,", script);
+        Assert.Contains("[ref]$clave, [ref]$clave, [ref]0, [ref]65001, [ref]$true, [ref]$false, [ref]0, [ref]$true)", script);
+        // Las rutas le llegan por el entorno; su Word es el nuevo que lleva -Embedding, con el manejador abierto.
+        Assert.Contains("$Docx = $env:RADAR_PDF_DOCX", script);
+        Assert.Contains("$Pdf = $env:RADAR_PDF_PDF", script);
+        Assert.Contains("$_.CommandLine -match '[-/]Embedding'", script);
+        Assert.Contains("$null = $proceso.Handle", script);
+        // Si deja la instancia abierta para Eduardo, con las macros como estaban.
+        Assert.Contains("$word.AutomationSecurity = $seguridadAntes", script);
         Assert.Contains("$documento.ComputeStatistics(2)", script);
         Assert.Contains("$documento.ExportAsFixedFormat($Pdf, 17, $false)", script);
         Assert.Contains("[Windows.Data.Pdf.PdfDocument]::LoadFromFileAsync", script);
