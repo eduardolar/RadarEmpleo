@@ -10,6 +10,13 @@ public sealed record IdentidadArchivo(uint Volumen, ulong Indice, uint Enlaces)
     /// <summary>¿Son el mismo objeto del disco?</summary>
     public bool MismoQue(IdentidadArchivo otra) => Volumen == otra.Volumen && Indice == otra.Indice;
 
+    /// <summary>
+    /// ¿Es un enlace simbólico o una junction? El atributo primero, que ya viene del listado: LinkTarget pide más datos
+    /// al disco (y un archivo de OneDrive sin descargar tiene el atributo sin ser un enlace).
+    /// </summary>
+    public static bool EsEnlace(FileSystemInfo info) =>
+        info.Attributes.HasFlag(FileAttributes.ReparsePoint) && info.LinkTarget is not null;
+
     /// <summary>La identidad de un archivo o carpeta, o null si no existe, no se puede abrir o no es Windows.</summary>
     public static IdentidadArchivo? Leer(string ruta)
     {
