@@ -12,7 +12,10 @@ namespace RadarEmpleo.Domain;
 /// <param name="Documento">De qué documento es: <see cref="TipoDocumento.CV"/> o <see cref="TipoDocumento.Carta"/>.</param>
 public sealed record Tramo(string Id, string Texto, bool Fijo, TipoDocumento Documento = TipoDocumento.CV);
 
-/// <summary>Por qué un texto de un .docx no se ve al abrirlo o al imprimirlo, aunque esté en el archivo.</summary>
+/// <summary>
+/// Por qué un texto de un .docx no se manda a Claude: casi siempre porque no se ve al abrirlo o al imprimirlo, aunque
+/// esté en el archivo. El encabezado y el pie sí se ven, pero tampoco se mandan (<see cref="LecturaDocx.AvisoEncabezadoYPie"/>).
+/// </summary>
 public enum MotivoOculto
 {
     /// <summary>Marcado como oculto en Word (<c>w:vanish</c> o <c>w:specVanish</c>).</summary>
@@ -27,17 +30,35 @@ public enum MotivoOculto
     NotaAlFinal,
     Encabezado,
     PiePagina,
-    /// <summary>Texto borrado con el control de cambios y sin aceptar: sigue en el archivo.</summary>
-    Borrado
+    /// <summary>Texto borrado o movido con el control de cambios y sin aceptar: sigue en el archivo.</summary>
+    Borrado,
+    /// <summary>Letras estrechadas o montadas unas sobre otras hasta no leerse (<c>w:w</c>, <c>w:fitText</c>, <c>w:spacing</c>).</summary>
+    LetraComprimida,
+    /// <summary>
+    /// Un formato que la app no sabe interpretar (un efecto de texto, un color del tema que no existe, un estilo de
+    /// tabla que cambia colores según la fila…): ante la duda, no se manda.
+    /// </summary>
+    FormatoDudoso,
+    /// <summary>La instrucción de un campo de Word: lo que hay entre llaves al pulsar Alt+F9.</summary>
+    InstruccionCampo,
+    /// <summary>El resultado que un campo tiene guardado y que Word sustituye al abrir o al imprimir.</summary>
+    ResultadoCampo,
+    /// <summary>En una fila de tabla o un renglón de menos de 4 puntos de alto.</summary>
+    SinAltura
 }
 
 /// <summary>Texto de un .docx que no va en el cuerpo visible. Nunca se manda a Claude; se enseña a Eduardo.</summary>
+/// <param name="Motivo">Por qué no se manda.</param>
+/// <param name="Texto">El texto, tal cual está en el archivo.</param>
 /// <param name="Id">Id del tramo si está en el cuerpo; null si viene de otra parte (comentarios, encabezados…).</param>
 public sealed record TramoOculto(MotivoOculto Motivo, string Texto, string? Id);
 
-/// <summary>Lo que se saca de un .docx: lo que se puede mandar a Claude y lo que no.</summary>
+/// <summary>
+/// Lo que se saca de un .docx: lo que se puede mandar a Claude y lo que no. <b>Antes de mandar nada hay que mirar
+/// <see cref="Apto"/>:</b> si el documento no es apto, sus tramos no son de fiar.
+/// </summary>
 /// <param name="Tramos">Tramos visibles del cuerpo, en orden.</param>
-/// <param name="TramosOcultos">Texto que no se ve o que está fuera del cuerpo. No se manda a Claude.</param>
+/// <param name="TramosOcultos">Texto que no se ve o que está fuera del cuerpo (también el encabezado y el pie). No se manda a Claude.</param>
 /// <param name="MotivoNoApto">Si no es null, el documento no sirve como CV de partida, y dice por qué.</param>
 public sealed record LecturaDocx(
     IReadOnlyList<Tramo> Tramos,
@@ -54,18 +75,29 @@ public sealed record LecturaDocx(
 
     /// <summary>
     /// Aviso para enseñar a Eduardo si el documento lleva texto que no se ve («Tu CV tiene texto oculto: …»), o null.
-    /// Cita los primeros textos, recortados y en una línea.
+    /// Cita los primeros textos, recortados y en una línea. El encabezado y el pie no cuentan: sí se ven.
     /// </summary>
-    public string? AvisoTextoOculto
+    public string? AvisoTextoOculto =>
+        Aviso(TramosOcultos.Where(o => !EsEncabezadoOPie(o)).ToList(), "Tu CV tiene texto oculto",
+            "No se manda a Claude; revísalo en Word.");
+
+    /// <summary>
+    /// Aviso si el documento tiene encabezado o pie con texto, o null. Se ven al abrirlo, pero la app no los manda a
+    /// Claude ni los adapta: salen en la candidatura tal como están.
+    /// </summary>
+    public string? AvisoEncabezadoYPie =>
+        Aviso(TramosOcultos.Where(EsEncabezadoOPie).ToList(), "Tu CV tiene encabezado o pie de página",
+            "No se manda a Claude ni se adapta: sale en la candidatura tal como está.");
+
+    private static bool EsEncabezadoOPie(TramoOculto oculto) => oculto.Motivo is MotivoOculto.Encabezado or MotivoOculto.PiePagina;
+
+    private static string? Aviso(List<TramoOculto> ocultos, string principio, string final)
     {
-        get
-        {
-            if (TramosOcultos.Count == 0) return null;
-            var citas = TramosOcultos.Take(CitasAviso).Select(o => $"«{Recortar(o.Texto)}» ({Nombre(o.Motivo)})");
-            var resto = TramosOcultos.Count - CitasAviso;
-            var cola = resto > 0 ? $" y {resto} más" : "";
-            return $"Tu CV tiene texto oculto: {string.Join("; ", citas)}{cola}. No se manda a Claude; revísalo en Word.";
-        }
+        if (ocultos.Count == 0) return null;
+        var citas = ocultos.Take(CitasAviso).Select(o => $"«{Recortar(o.Texto)}» ({Nombre(o.Motivo)})");
+        var resto = ocultos.Count - CitasAviso;
+        var cola = resto > 0 ? $" y {resto} más" : "";
+        return $"{principio}: {string.Join("; ", citas)}{cola}. {final}";
     }
 
     private static string Recortar(string texto)
@@ -86,6 +118,11 @@ public sealed record LecturaDocx(
         MotivoOculto.Encabezado => "en el encabezado",
         MotivoOculto.PiePagina => "en el pie de página",
         MotivoOculto.Borrado => "borrado con el control de cambios",
+        MotivoOculto.LetraComprimida => "letra comprimida hasta no leerse",
+        MotivoOculto.FormatoDudoso => "con un formato que la app no sabe interpretar",
+        MotivoOculto.InstruccionCampo => "en la instrucción de un campo",
+        MotivoOculto.ResultadoCampo => "guardado en un campo que Word recalcula",
+        MotivoOculto.SinAltura => "en una fila o un renglón sin altura",
         _ => "oculto"
     };
 }
@@ -96,36 +133,54 @@ public sealed record CambioTramo(string Tramo, string Texto);
 /// <summary>Reglas puras sobre los tramos de un documento.</summary>
 public static partial class ReglasTramo
 {
+    /// <summary>Por encima de este largo un tramo es fijo sin mirarlo: ningún texto de un CV es tan largo.</summary>
+    public const int LargoMaximo = 5000;
+
+    /// <summary>Tiempo máximo de cada expresión regular. Con el tope de largo sobra; si se agota, el tramo es fijo.</summary>
+    private const int TiempoMaximoMs = 1000;
+
     /// <summary>
     /// ¿Lleva el texto un dato que no se puede inventar ni retocar? Un año (1900–2099), un nivel de idioma (A1–C2,
     /// «bilingüe», «fluido»), un correo, un teléfono o una dirección web. Un tramo así se manda a Claude para que lo
-    /// lea, pero no lo puede cambiar.
+    /// lea, pero no lo puede cambiar. Ante la duda (un texto larguísimo, o uno que agota el tiempo), es fijo.
     /// </summary>
-    public static bool EsFijo(string? texto) =>
-        !string.IsNullOrEmpty(texto) &&
-        (Anio().IsMatch(texto) || NivelIdioma().IsMatch(texto) || PalabraNivel().IsMatch(texto) ||
-         Correo().IsMatch(texto) || Telefono().IsMatch(texto) || Url().IsMatch(texto));
+    public static bool EsFijo(string? texto)
+    {
+        if (string.IsNullOrEmpty(texto)) return false;
+        if (texto.Length > LargoMaximo) return true;
+        try
+        {
+            return Anio().IsMatch(texto) || NivelIdioma().IsMatch(texto) || PalabraNivel().IsMatch(texto) ||
+                   Correo().IsMatch(texto) || Telefono().IsMatch(texto) || Url().IsMatch(texto);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return true;
+        }
+    }
 
-    [GeneratedRegex(@"(?<![\p{L}\p{N}])(19|20)\d{2}(?![\p{L}\p{N}])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![\p{L}\p{N}])(19|20)\d{2}(?![\p{L}\p{N}])", RegexOptions.CultureInvariant, TiempoMaximoMs)]
     private static partial Regex Anio();
 
     // En mayúsculas, como se escriben: «a2» o «c1» dentro de una palabra no son un nivel.
-    [GeneratedRegex(@"(?<![\p{L}\p{N}])[ABC][12](?![\p{L}\p{N}])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![\p{L}\p{N}])[ABC][12](?![\p{L}\p{N}])", RegexOptions.CultureInvariant, TiempoMaximoMs)]
     private static partial Regex NivelIdioma();
 
-    [GeneratedRegex(@"(?<!\p{L})(biling[uü]es?|fluid[oa]s?)(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<!\p{L})(biling[uü]es?|fluid[oa]s?)(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TiempoMaximoMs)]
     private static partial Regex PalabraNivel();
 
-    [GeneratedRegex(@"[^\s@]+@[^\s@]+\.[^\s@]+", RegexOptions.CultureInvariant)]
+    // Solo se prueba desde el principio de cada palabra: así un texto largo sin arrobas se recorre una vez.
+    [GeneratedRegex(@"(?<![^\s@])[^\s@]+@[^\s@]+\.[^\s@]+", RegexOptions.CultureInvariant, TiempoMaximoMs)]
     private static partial Regex Correo();
 
     // Nueve cifras o más, juntas o separadas por espacios, puntos, guiones o paréntesis, con o sin «+34».
-    [GeneratedRegex(@"(?<![\p{L}\p{N}])\+?\d(?:[ .\-()]{0,2}\d){8,}(?!\p{L})", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![\p{L}\p{N}])\+?\d(?:[ .\-()]{0,2}\d){8,}(?!\p{L})", RegexOptions.CultureInvariant, TiempoMaximoMs)]
     private static partial Regex Telefono();
 
     // Con «http», con «www.» o un dominio suelto («linkedin.com/in/…», «midominio.es»). «.net» y «.io» solo cuentan con
-    // una ruta detrás, y «ASP.NET» nunca: son nombres de tecnologías que un CV repite mucho.
-    [GeneratedRegex(@"https?://|www\.|(?<![\p{L}\p{N}@.])(?!asp\.net)[a-z0-9-]+(\.[a-z0-9-]+)*\.((com|es|org|eu|dev|me|app|cat)(?![\p{L}\p{N}])|(net|io)/[\w~])",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    // una ruta detrás, y «ASP.NET» nunca: son nombres de tecnologías que un CV repite mucho. El dominio se lee de una
+    // vez y sin vuelta atrás (grupos atómicos, y solo desde el principio de una palabra), y después se mira en qué acaba.
+    [GeneratedRegex(@"https?://|www\.|(?<![\p{L}\p{N}@.\-])(?!asp\.net)(?>[a-z0-9-]+)(?>(?:\.[a-z0-9-]+)+)(?:(?<=\.(?:com|es|org|eu|dev|me|app|cat))(?![\p{L}\p{N}])|(?<=\.(?:net|io))/[\w~])",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TiempoMaximoMs)]
     private static partial Regex Url();
 }

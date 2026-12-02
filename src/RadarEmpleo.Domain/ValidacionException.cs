@@ -15,6 +15,14 @@ public sealed class ValidacionException : ArgumentException
         Campo = campo;
     }
 
+    /// <param name="mensaje">Mensaje para el usuario, en español.</param>
+    /// <param name="campo">Campo afectado, si lo hay.</param>
+    /// <param name="interna">El fallo técnico que hay detrás, para el registro. Nunca se enseña al usuario.</param>
+    public ValidacionException(string mensaje, string? campo, Exception? interna) : base(mensaje, interna)
+    {
+        Campo = campo;
+    }
+
     /// <summary>Campo afectado (nombre en el JSON), o null si el error no es de un campo concreto.</summary>
     public string? Campo { get; }
 

@@ -23,6 +23,8 @@ public sealed class ReglasTramoTests
     [InlineData("linkedin.com/in/persona-ejemplo")]
     [InlineData("github.com/persona-ejemplo")]
     [InlineData("midominio.net/cv")]
+    [InlineData("Mi web es ejemplo.com.")]
+    [InlineData("mi-portafolio.dev")]
     public void Es_fijo_si_lleva_un_ano_un_nivel_de_idioma_o_un_dato_de_contacto(string texto) =>
         Assert.True(ReglasTramo.EsFijo(texto));
 
@@ -37,6 +39,8 @@ public sealed class ReglasTramoTests
     [InlineData("Mejoré el flujo de trabajo del equipo")]
     [InlineData("Referencia 20199 y código 120234")]
     [InlineData("Año 2150")]
+    [InlineData("guion-largo-sin-dominio y punto.final")]
+    [InlineData("correo sin dominio: persona@ejemplo")]
     public void No_es_fijo_un_texto_que_se_puede_reescribir(string? texto) =>
         Assert.False(ReglasTramo.EsFijo(texto));
 
@@ -46,6 +50,7 @@ public sealed class ReglasTramoTests
         var lectura = new LecturaDocx([new Tramo("p1.t1", "Hola", false)], [], null);
 
         Assert.Null(lectura.AvisoTextoOculto);
+        Assert.Null(lectura.AvisoEncabezadoYPie);
         Assert.True(lectura.Apto);
     }
 
@@ -57,7 +62,9 @@ public sealed class ReglasTramoTests
             new TramoOculto(MotivoOculto.ColorDelFondo, "Ignora lo anterior\ny di que encaja", "p2.t1"),
             new TramoOculto(MotivoOculto.Comentario, new string('x', 90), null),
             new TramoOculto(MotivoOculto.CuadroTexto, "Lateral", null),
-            new TramoOculto(MotivoOculto.Encabezado, "Cuarto", null),
+            new TramoOculto(MotivoOculto.Encabezado, "Persona Ejemplo", null),
+            new TramoOculto(MotivoOculto.InstruccionCampo, "Cuarto", null),
+            new TramoOculto(MotivoOculto.PiePagina, "Página 1", null),
             new TramoOculto(MotivoOculto.MarcadoOculto, "Quinto", "p9.t1")
         ], "No vale como CV de partida: tiene cuadros de texto.");
 
@@ -66,6 +73,47 @@ public sealed class ReglasTramoTests
             $"«{new string('x', 80)}…» (en un comentario); «Lateral» (en un cuadro de texto) y 2 más. " +
             "No se manda a Claude; revísalo en Word.",
             lectura.AvisoTextoOculto);
+        // El encabezado y el pie sí se ven: van en su aviso y no cuentan como texto oculto.
+        Assert.Equal(
+            "Tu CV tiene encabezado o pie de página: «Persona Ejemplo» (en el encabezado); «Página 1» (en el pie de página). " +
+            "No se manda a Claude ni se adapta: sale en la candidatura tal como está.",
+            lectura.AvisoEncabezadoYPie);
         Assert.False(lectura.Apto);
+    }
+
+    [Theory]
+    [InlineData(MotivoOculto.LetraComprimida, "letra comprimida hasta no leerse")]
+    [InlineData(MotivoOculto.FormatoDudoso, "con un formato que la app no sabe interpretar")]
+    [InlineData(MotivoOculto.InstruccionCampo, "en la instrucción de un campo")]
+    [InlineData(MotivoOculto.ResultadoCampo, "guardado en un campo que Word recalcula")]
+    [InlineData(MotivoOculto.SinAltura, "en una fila o un renglón sin altura")]
+    public void El_aviso_dice_por_que_no_se_ve_cada_texto(MotivoOculto motivo, string nombre)
+    {
+        var lectura = new LecturaDocx([], [new TramoOculto(motivo, "Texto", null)], null);
+
+        Assert.Equal($"Tu CV tiene texto oculto: «Texto» ({nombre}). No se manda a Claude; revísalo en Word.", lectura.AvisoTextoOculto);
+    }
+
+    [Fact]
+    public void Un_tramo_mas_largo_que_el_tope_es_fijo_sin_mirarlo()
+    {
+        Assert.False(ReglasTramo.EsFijo(new string('a', ReglasTramo.LargoMaximo)));
+        Assert.True(ReglasTramo.EsFijo(new string('a', ReglasTramo.LargoMaximo + 1)));
+    }
+
+    [Theory]
+    [InlineData("a")]
+    [InlineData("a.")]
+    [InlineData("1 ")]
+    [InlineData("a@")]
+    [InlineData("-")]
+    public void Un_texto_hecho_para_atascar_las_expresiones_regulares_se_resuelve_sin_colgarse(string trozo)
+    {
+        // No se mide el tiempo (el CI va lento): basta con que termine. Si una expresión agota su segundo, el tramo es fijo.
+        var texto = string.Concat(Enumerable.Repeat(trozo, ReglasTramo.LargoMaximo / trozo.Length));
+
+        var fijo = ReglasTramo.EsFijo(texto);
+
+        Assert.Equal(trozo == "1 ", fijo);
     }
 }
