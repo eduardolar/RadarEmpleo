@@ -332,6 +332,8 @@ namespace RadarEmpleo.Data.Migraciones
 
                     b.HasIndex("Inicio");
 
+                    b.HasIndex("PreparacionId");
+
                     b.HasIndex("Tarea", "CandidaturaId");
 
                     b.ToTable("EjecucionesAgente");
@@ -455,6 +457,108 @@ namespace RadarEmpleo.Data.Migraciones
                     b.HasIndex("RastreoId");
 
                     b.ToTable("OfertasRastreo");
+                });
+
+            modelBuilder.Entity("RadarEmpleo.Domain.Preparacion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("AceptadaPorEduardo")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CambiosJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CanalPrevisto")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("CandidaturaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CarpetaSemana")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("ConCarta")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CorreccionesExtra")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("CosteUsd")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CvPartidaRuta")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DestinoCorreo")
+                        .HasMaxLength(254)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DudasJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EstadoAlFallar")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("FechaAlta")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("FechaEstado")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("Fin")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("InformeRevisorJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("Inicio")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Paso")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PuentesJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Stack")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Veredicto")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Vuelta")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CandidaturaId");
+
+                    b.HasIndex(new[] { "CandidaturaId" }, "IX_Preparaciones_CandidaturaId_Activa")
+                        .IsUnique()
+                        .HasFilter("\"Estado\" IN ('EnCola', 'Redactando', 'Revisando', 'Corrigiendo')");
+
+                    b.ToTable("Preparaciones", (string)null);
                 });
 
             modelBuilder.Entity("RadarEmpleo.Domain.Rastreo", b =>
@@ -596,6 +700,11 @@ namespace RadarEmpleo.Data.Migraciones
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("RadarEmpleo.Domain.Preparacion", null)
+                        .WithMany("Documentos")
+                        .HasForeignKey("PreparacionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Candidatura");
                 });
 
@@ -604,6 +713,11 @@ namespace RadarEmpleo.Data.Migraciones
                     b.HasOne("RadarEmpleo.Domain.Candidatura", "Candidatura")
                         .WithMany()
                         .HasForeignKey("CandidaturaId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("RadarEmpleo.Domain.Preparacion", null)
+                        .WithMany()
+                        .HasForeignKey("PreparacionId")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Candidatura");
@@ -636,6 +750,17 @@ namespace RadarEmpleo.Data.Migraciones
                     b.Navigation("Candidatura");
 
                     b.Navigation("Rastreo");
+                });
+
+            modelBuilder.Entity("RadarEmpleo.Domain.Preparacion", b =>
+                {
+                    b.HasOne("RadarEmpleo.Domain.Candidatura", "Candidatura")
+                        .WithMany()
+                        .HasForeignKey("CandidaturaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Candidatura");
                 });
 
             modelBuilder.Entity("RadarEmpleo.Domain.Rastreo", b =>
@@ -672,6 +797,11 @@ namespace RadarEmpleo.Data.Migraciones
             modelBuilder.Entity("RadarEmpleo.Domain.Empresa", b =>
                 {
                     b.Navigation("Candidaturas");
+                });
+
+            modelBuilder.Entity("RadarEmpleo.Domain.Preparacion", b =>
+                {
+                    b.Navigation("Documentos");
                 });
 
             modelBuilder.Entity("RadarEmpleo.Domain.Rastreo", b =>
