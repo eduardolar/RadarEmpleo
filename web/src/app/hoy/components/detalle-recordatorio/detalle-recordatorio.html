@@ -149,11 +149,11 @@
               <p class="font-mono text-xs text-on-surface-variant">
                 <time [attr.datetime]="nota.fecha">{{ nota.fecha | fechaMadrid: 'dia-hora' }}</time>
               </p>
-              <p
-                class="mt-1 rounded-md bg-surface-container px-3 py-2 wrap-break-word whitespace-pre-line text-on-surface"
-              >
-                {{ nota.texto }}
-              </p>
+              <app-texto-markdown
+                class="mt-1 rounded-md bg-surface-container px-3 py-2"
+                saltosDeLinea
+                [markdown]="nota.texto"
+              />
             </li>
           }
         </ul>

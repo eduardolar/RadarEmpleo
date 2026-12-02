@@ -460,7 +460,7 @@
             @if (c.analisis) {
               <div>
                 <h3 class="etiqueta text-on-surface-variant">Análisis</h3>
-                <p class="mt-1 text-sm leading-relaxed whitespace-pre-line">{{ c.analisis }}</p>
+                <app-texto-markdown class="mt-1" saltosDeLinea [markdown]="c.analisis" />
               </div>
             }
             @if (bloqueClaude()) {
@@ -706,9 +706,12 @@
                       Borrar
                     </button>
                   </div>
-                  <p class="mt-1 rounded-md bg-surface-container px-3 py-2 whitespace-pre-line">
-                    {{ elemento.nota.texto }}
-                  </p>
+                  <!-- En Markdown: Claude guarda aquí el análisis anterior cuando lo sustituye -->
+                  <app-texto-markdown
+                    class="mt-1 rounded-md bg-surface-container px-3 py-2"
+                    saltosDeLinea
+                    [markdown]="elemento.nota.texto"
+                  />
                 </div>
               }
             }

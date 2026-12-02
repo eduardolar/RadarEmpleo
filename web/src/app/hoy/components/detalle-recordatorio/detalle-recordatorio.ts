@@ -16,6 +16,7 @@ import { CandidaturasService } from '../../../candidaturas/services/candidaturas
 import { ETIQUETAS_ESTADO } from '../../../candidaturas/utils/etiquetas';
 import { esEstadoFinal } from '../../../candidaturas/utils/transiciones-permitidas';
 import { InsigniaTipo } from '../../../recordatorios/components/insignia-tipo/insignia-tipo';
+import { TextoMarkdown } from '../../../shared/components/texto-markdown/texto-markdown';
 import { FechaMadridPipe } from '../../../shared/pipes/fecha-madrid.pipe';
 import { RecordatorioAgenda } from '../../interfaces/panel-hoy.interface';
 
@@ -26,7 +27,14 @@ import { RecordatorioAgenda } from '../../interfaces/panel-hoy.interface';
  * como hecho, editarlo o apuntar otro para la misma candidatura.
  */
 @Component({
-  imports: [RouterLink, MatButtonModule, MatProgressBarModule, FechaMadridPipe, InsigniaTipo],
+  imports: [
+    RouterLink,
+    MatButtonModule,
+    MatProgressBarModule,
+    FechaMadridPipe,
+    InsigniaTipo,
+    TextoMarkdown,
+  ],
   selector: 'app-detalle-recordatorio',
   templateUrl: './detalle-recordatorio.html',
   host: { class: 'block' },

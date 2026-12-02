@@ -44,6 +44,7 @@ import { AccionesRecordatorioService } from '../../../recordatorios/services/acc
 import { tipoInicialSegunEstado } from '../../../recordatorios/utils/tipo-inicial';
 import { confirmar } from '../../../shared/components/dialogo-confirmacion/dialogo-confirmacion';
 import { EnlaceVolver } from '../../../shared/components/enlace-volver/enlace-volver';
+import { TextoMarkdown } from '../../../shared/components/texto-markdown/texto-markdown';
 import { FechaMadridPipe } from '../../../shared/pipes/fecha-madrid.pipe';
 import { AvisosService } from '../../../shared/services/avisos.service';
 import { FechaActualService } from '../../../shared/services/fecha-actual.service';
@@ -91,6 +92,7 @@ import { esEstadoFinal } from '../../utils/transiciones-permitidas';
     EnlaceVolver,
     TarjetaRecordatorio,
     EstadoEjecucion,
+    TextoMarkdown,
   ],
   selector: 'app-ficha-page',
   templateUrl: './ficha-page.component.html',

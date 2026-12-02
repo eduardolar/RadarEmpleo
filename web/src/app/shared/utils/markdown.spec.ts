@@ -16,6 +16,68 @@ describe('markdownAHtml', () => {
     expect(html).toContain('<ul>');
   });
 
+  it('sin saltosDeLinea, las líneas seguidas son un párrafo; con él, cada salto se ve', () => {
+    const texto = 'Encaje: medio\nPega: sin salario\n\nOtro párrafo';
+
+    expect(markdownAHtml(texto)).not.toContain('<br>');
+    expect(markdownAHtml(texto, { saltosDeLinea: true })).toBe(
+      '<p>Encaje: medio<br>Pega: sin salario</p>\n<p>Otro párrafo</p>\n',
+    );
+  });
+
+  describe('con saltosDeLinea (textos de la app)', () => {
+    const textoDe = (markdown: string) =>
+      parsear(markdownAHtml(markdown, { saltosDeLinea: true })).textContent;
+
+    it('lo escrito entre < y > no se pierde: se enseña tal cual', () => {
+      const html = markdownAHtml('Hablé con <Recursos> hoy', { saltosDeLinea: true });
+
+      expect(html).toBe('<p>Hablé con &lt;Recursos&gt; hoy</p>\n');
+      expect(textoDe('Hablé con <Recursos> hoy')).toBe('Hablé con <Recursos> hoy\n');
+    });
+
+    it('tampoco si va solo en su línea o es HTML de verdad: queda escrito, no se interpreta', () => {
+      expect(textoDe('<Recursos>\nme llamó')).toContain('<Recursos>');
+      const contenido = parsear(
+        markdownAHtml('Mira <b>esto</b> <script>alert(1)</script>', { saltosDeLinea: true }),
+      );
+
+      expect(contenido.querySelector('b, script')).toBeNull();
+      expect(contenido.textContent).toContain('<b>esto</b> <script>alert(1)</script>');
+    });
+
+    it('los autoenlaces <https://…> y <http://…> siguen siendo enlaces', () => {
+      const contenido = parsear(
+        markdownAHtml('Ver <https://ejemplo.com/o/1> y <http://ejemplo.com/o/2>', {
+          saltosDeLinea: true,
+        }),
+      );
+
+      expect([...contenido.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([
+        'https://ejemplo.com/o/1',
+        'http://ejemplo.com/o/2',
+      ]);
+      expect(contenido.textContent).not.toContain('<');
+    });
+
+    it('el código no se escapa dos veces', () => {
+      expect(textoDe('Usa `List<string>` aquí')).toBe('Usa List<string> aquí\n');
+    });
+  });
+
+  it('un enlace escrito en HTML con target lleva siempre rel="noopener noreferrer"', () => {
+    const enlaces = parsear(
+      markdownAHtml(
+        '<a href="https://ejemplo.com/a" target="_blank">uno</a> <a href="https://ejemplo.com/b" target="_blank" rel="opener">dos</a>',
+      ),
+    ).querySelectorAll('a');
+
+    expect([...enlaces].map((a) => a.getAttribute('rel'))).toEqual([
+      'noopener noreferrer',
+      'noopener noreferrer',
+    ]);
+  });
+
   it('los enlaces se abren en otra pestaña', () => {
     const html = markdownAHtml('[Ver la oferta](https://ejemplo.com/o/1 "La oferta")');
 

@@ -4,9 +4,10 @@ import { TextoMarkdown } from './texto-markdown';
 describe('TextoMarkdown', () => {
   let fixture: ComponentFixture<TextoMarkdown>;
 
-  function pintar(markdown: string | null): HTMLElement {
+  function pintar(markdown: string | null, saltosDeLinea = false): HTMLElement {
     fixture = TestBed.createComponent(TextoMarkdown);
     fixture.componentRef.setInput('markdown', markdown);
+    fixture.componentRef.setInput('saltosDeLinea', saltosDeLinea);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
@@ -45,6 +46,11 @@ describe('TextoMarkdown', () => {
     const enlaces = [...elemento.querySelectorAll('a')].map((a) => a.getAttribute('href'));
     expect(enlaces).toEqual(['https://espia.example/p.png', 'https://espia.example/q.png']);
     expect(elemento.textContent).toContain('Imagen: logo');
+  });
+
+  it('con saltosDeLinea, un texto de varias líneas conserva sus saltos', () => {
+    expect(pintar('Una\nDos').querySelector('br')).toBeNull();
+    expect(pintar('Una\nDos', true).querySelectorAll('br')).toHaveLength(1);
   });
 
   it('sin texto no pinta nada', () => {
