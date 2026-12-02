@@ -1,5 +1,6 @@
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Wordprocessing;
+using Microsoft.Extensions.Logging;
 using RadarEmpleo.Domain;
 
 namespace RadarEmpleo.Services.Documentos;
@@ -22,7 +23,7 @@ public static class EditorDocx
     /// <exception cref="ValidacionException">Un tramo no existe, es fijo o está repetido, o el texto no vale.</exception>
     /// <exception cref="ReglaNegocioException">El documento no vale como CV de partida.</exception>
     /// <exception cref="IOException">La copia ya existe (nunca se pisa un archivo) o no se puede leer el original.</exception>
-    public static void CopiarYAplicar(string rutaOriginal, string rutaCopia, IReadOnlyCollection<CambioTramo> cambios)
+    public static void CopiarYAplicar(string rutaOriginal, string rutaCopia, IReadOnlyCollection<CambioTramo> cambios, ILogger? registro = null)
     {
         ArgumentNullException.ThrowIfNull(cambios);
         // CreateNew: si ya hay un archivo (el original incluido), falla aquí y no se toca.
@@ -31,7 +32,7 @@ public static class EditorDocx
         {
             using (var original = new FileStream(rutaOriginal, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 original.CopyTo(copia);
-            Aplicar(copia, cambios);
+            Aplicar(copia, cambios, registro);
         }
         catch
         {
@@ -47,7 +48,7 @@ public static class EditorDocx
     /// </summary>
     /// <exception cref="ValidacionException">Un tramo no existe, es fijo o está repetido, o el texto no vale.</exception>
     /// <exception cref="ReglaNegocioException">El documento no vale como CV de partida.</exception>
-    public static void Aplicar(Stream copia, IReadOnlyCollection<CambioTramo> cambios)
+    public static void Aplicar(Stream copia, IReadOnlyCollection<CambioTramo> cambios, ILogger? registro = null)
     {
         ArgumentNullException.ThrowIfNull(copia);
         ArgumentNullException.ThrowIfNull(cambios);
@@ -55,13 +56,15 @@ public static class EditorDocx
             throw new ArgumentException("La copia tiene que ser un flujo de lectura y escritura.", nameof(copia));
 
         // Una pasada solo de lectura para comprobar; la de escritura, solo si hay algo que cambiar.
-        var textos = LectorDocx.ConDocumento(copia, editable: false, recorrido => Comprobar(recorrido, cambios));
+        var textos = LectorDocx.ConDocumento(copia, editable: false, registro, (_, recorrido) => Comprobar(recorrido, cambios));
         if (textos.Count == 0) return;
 
-        LectorDocx.ConDocumento(copia, editable: true, recorrido =>
+        LectorDocx.ConDocumento(copia, editable: true, registro, (documento, recorrido) =>
         {
             foreach (var grupo in recorrido.Grupos)
                 if (textos.TryGetValue(grupo.Id, out var texto)) Escribir(grupo, texto);
+            // Solo se guarda el cuerpo: los estilos, el encabezado y las demás partes se quedan como estaban.
+            documento.MainDocumentPart!.Document!.Save();
             return true;
         });
     }

@@ -241,8 +241,13 @@ public sealed class LectorDocxTests
         Assert.Null(lectura.MotivoNoApto);
         Assert.Equal(
             "Tu CV tiene texto oculto: «En un comentario» (en un comentario); «En una nota al pie» (en una nota al pie); " +
-            "«En una nota al final» (en una nota al final) y 2 más. No se manda a Claude; revísalo en Word.",
+            "«En una nota al final» (en una nota al final). No se manda a Claude; revísalo en Word.",
             lectura.AvisoTextoOculto);
+        // El encabezado y el pie se ven: no son «texto oculto», pero tampoco se mandan ni se adaptan.
+        Assert.Equal(
+            "Tu CV tiene encabezado o pie de página: «En el encabezado» (en el encabezado); «En el pie» (en el pie de página). " +
+            "No se manda a Claude ni se adapta: sale en la candidatura tal como está.",
+            lectura.AvisoEncabezadoYPie);
     }
 
     // --- Campos, control de cambios y otros documentos que no valen ---
@@ -279,7 +284,13 @@ public sealed class LectorDocxTests
         var lectura = Leer(P(R("Hoy es "), Campo(instruccion, R("un día"))));
 
         Assert.Equal($"No vale como CV de partida: tiene un campo de Word («{nombre}») que la app no sabe conservar.", lectura.MotivoNoApto);
-        Assert.Equal([new Tramo("p1.t1", "Hoy es ", false), new Tramo("p1.t2", "un día", true)], lectura.Tramos);
+        // Ni lo que el campo tiene guardado ni su instrucción se mandan: Word puede enseñar otra cosa.
+        Assert.Equal([new Tramo("p1.t1", "Hoy es ", false)], lectura.Tramos);
+        Assert.Equal(
+        [
+            new TramoOculto(MotivoOculto.ResultadoCampo, "un día", "p1.t2"),
+            new TramoOculto(MotivoOculto.InstruccionCampo, instruccion.Trim(), null)
+        ], lectura.TramosOcultos);
     }
 
     [Fact]
