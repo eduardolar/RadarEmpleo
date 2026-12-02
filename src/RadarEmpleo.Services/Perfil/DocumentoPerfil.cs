@@ -73,8 +73,9 @@ public sealed class DocumentoPerfil
     /// <summary>
     /// Cambia el núcleo de la sección <paramref name="indice"/> por <paramref name="markdown"/> (sin sus
     /// líneas vacías del principio y del final). El título, las líneas vacías que rodean el núcleo y el
-    /// resto del archivo no se tocan. Las líneas nuevas llevan el salto de la línea del título; la última,
-    /// ninguno si el núcleo acababa el archivo sin salto. Con el mismo contenido devuelve este documento.
+    /// resto del archivo no se tocan. Las líneas nuevas llevan el salto de la línea del título, salvo la última,
+    /// que se queda con el que había tras el núcleo (o tras el título si estaba vacía), así lo de después no
+    /// cambia. Con el mismo contenido devuelve este documento.
     /// </summary>
     /// <param name="titulo">Título que se espera en esa sección (si no coincide, el perfil ha cambiado).</param>
     /// <exception cref="ValidacionException">Si el markdown no vale (ver <see cref="ValidarSeccion"/>).</exception>
@@ -95,21 +96,21 @@ public sealed class DocumentoPerfil
         string saltoUltima;
         if (tramo.PrimeraLlena is int primera && tramo.UltimaLlena is int ultima)
         {
-            saltoUltima = lineas[ultima].Terminador.Length == 0 ? "" : salto;
+            saltoUltima = lineas[ultima].Terminador;
             lineas.RemoveRange(primera, ultima - primera + 1);
             posicion = primera;
         }
         else
         {
             var lineaTitulo = lineas[tramo.LineaTitulo];
-            saltoUltima = lineaTitulo.Terminador.Length == 0 ? "" : salto;
+            saltoUltima = lineaTitulo.Terminador;
             lineas[tramo.LineaTitulo] = lineaTitulo with { Terminador = salto };
             posicion = tramo.LineaTitulo + 1;
         }
         lineas.InsertRange(posicion, nuevas.Select((texto, i) =>
             new LineaPerfil(texto, i == nuevas.Count - 1 ? saltoUltima : salto)));
 
-        // Se vuelve a partir por si un «\r» suelto queda delante de un «\n» y se juntan en un CRLF.
+        // Se vuelve a partir por si al vaciar el núcleo un «\r» suelto queda delante de un «\n» y se juntan en un CRLF.
         return Partir(new DocumentoPerfil(Bom, lineas).Recomponer());
     }
 

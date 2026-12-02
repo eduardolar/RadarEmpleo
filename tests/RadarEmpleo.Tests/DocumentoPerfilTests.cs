@@ -253,15 +253,25 @@ public class DocumentoPerfilTests
     }
 
     [Fact]
-    public void ReemplazarSeccion_RetornoDeCarroSueltoDelanteDeLf_SeJuntanEnUnCrLfYElNucleoEsElNuevo()
+    public void ReemplazarSeccion_TituloConRetornoDeCarroSuelto_LaUltimaLineaNuevaGuardaSuSaltoYNoSeComeLaLineaEnBlanco()
     {
         const string texto = "## A\rx\n\n## B";
 
-        var resultado = DocumentoPerfil.Partir(texto).ReemplazarSeccion(0, "A", "y");
+        var resultado = DocumentoPerfil.Partir(texto).ReemplazarSeccion(0, "A", "y\nz");
 
-        Assert.Equal("## A\ry\r\n## B", resultado.Recomponer());
-        Assert.Equal([new("## A", "\r"), new("y", "\r\n"), new LineaPerfil("## B", "")], resultado.Lineas);
-        Assert.Equal(["y", ""], [resultado.Nucleo(0), resultado.Nucleo(1)]);
+        Assert.Equal("## A\ry\rz\n\n## B", resultado.Recomponer());
+        Assert.Equal(["y\nz", ""], [resultado.Nucleo(0), resultado.Nucleo(1)]);
+    }
+
+    [Fact]
+    public void ReemplazarSeccion_VaciarConRetornoDeCarroSueltoDelanteDeLf_SeJuntanEnUnCrLf()
+    {
+        const string texto = "## A\rx\n\n## B";
+
+        var resultado = DocumentoPerfil.Partir(texto).ReemplazarSeccion(0, "A", "");
+
+        Assert.Equal("## A\r\n## B", resultado.Recomponer());
+        Assert.Equal([new("## A", "\r\n"), new LineaPerfil("## B", "")], resultado.Lineas);
     }
 
     [Fact]
@@ -388,7 +398,10 @@ public class DocumentoPerfilTests
             documento.Secciones.Select((s, i) => (s.Titulo, documento.Nucleo(i))));
     }
 
-    /// <summary>El texto que debe quedar: lo de fuera del núcleo tal cual y las líneas nuevas con el salto del título.</summary>
+    /// <summary>
+    /// El texto que debe quedar: lo de fuera del núcleo tal cual y las líneas nuevas con el salto del título,
+    /// salvo la última, que se queda con el salto de después del núcleo (o del título si estaba vacía).
+    /// </summary>
     private static string Esperado(DocumentoPerfil documento, int indice, string markdown)
     {
         var texto = documento.Recomponer();
@@ -407,15 +420,12 @@ public class DocumentoPerfilTests
             var terminador = lineas[ultima].Terminador;
             return nuevas.Count == 0
                 ? texto[..Inicio(documento, primera)] + texto[(finUltima + terminador.Length)..]
-                : texto[..Inicio(documento, primera)] + string.Join(salto, nuevas)
-                  + (terminador.Length == 0 ? "" : salto) + texto[(finUltima + terminador.Length)..];
+                : texto[..Inicio(documento, primera)] + string.Join(salto, nuevas) + texto[finUltima..];
         }
 
         if (nuevas.Count == 0) return texto;
         var finTitulo = Inicio(documento, tramo.LineaTitulo) + lineas[tramo.LineaTitulo].Texto.Length;
-        var delTitulo = lineas[tramo.LineaTitulo].Terminador;
-        return texto[..finTitulo] + salto + string.Join(salto, nuevas)
-               + (delTitulo.Length == 0 ? "" : salto) + texto[(finTitulo + delTitulo.Length)..];
+        return texto[..finTitulo] + salto + string.Join(salto, nuevas) + texto[finTitulo..];
     }
 
     private static int Inicio(DocumentoPerfil documento, int linea) =>
