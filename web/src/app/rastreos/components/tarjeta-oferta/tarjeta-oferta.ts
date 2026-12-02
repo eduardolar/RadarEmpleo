@@ -38,6 +38,18 @@ export class TarjetaOferta {
 
   protected readonly etiquetasEstado = ETIQUETAS_ESTADO;
 
+  /**
+   * El servidor del enlace, para las apartadas: se ve adónde lleva antes de abrirlo. Tal como lo
+   * entiende el navegador (un nombre con letras parecidas sale en punycode); null si no es una URL
+   */
+  protected readonly dominio = computed(() => {
+    try {
+      return new URL(this.oferta().enlace).hostname || null;
+    } catch {
+      return null;
+    }
+  });
+
   protected readonly parecidasALaVista = computed(() =>
     this.parecidas().slice(0, PARECIDAS_A_LA_VISTA),
   );

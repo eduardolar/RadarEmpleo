@@ -724,6 +724,10 @@ En la F7a, con el ejecutor falso, se puede probar con una tarea de prueba que so
     - sus ofertas de fuera de la lista nacen apartadas, también si el informe crece después;
     - si la ejecución acabó en Error o Cancelada (sin tiempo, cancelada, error de Claude después de escribir), **todas** nacen apartadas.
 
+    Dos reglas más para esas apartadas sin comprobar (las de «El rastreo no terminó bien y nadie ha comprobado esta oferta.»; prueba del tester del PR 5), para que el reintento que sí acaba bien no las pierda:
+    - **Reaparece en otro informe:** una oferta se guarda una sola vez (por su enlace) y se queda en el rastreo donde salió primero, salvo esta. Si vuelve a salir en otro informe, pasa a ese rastreo como pendiente, sin motivo (`RastreosService`, al escanear).
+    - **No van como «ya vistas»:** al preparar el rastreo, el bloque VISTAS no las incluye (`ManejadorRastreo`). Si fueran, Claude no las volvería a proponer nunca.
+
     El nombre no basta (N1 de la segunda vuelta): una ejecución cancelada antes de escribir deja su nombre apuntado, y un `/empleo` a mano puede crear después un archivo que se llame igual. El informe solo es de la ejecución si **se modificó mientras corría**: entre su inicio y su fin (o ahora, si sigue en curso), con 2 minutos de margen (`ReglasInformeRastreo.EsDeLaEjecucion`, con la fecha de modificación que da el lector). Si no, es un informe normal: de los lunes y sin filtrar.
 
     Con la salida no válida, `AplicarAsync` lee igualmente el informe, lo deja de la app y aparta todas sus pendientes antes de dar el Error (la ejecución en Error trae entonces su `rastreoId`). El escaneo salta los `.md` de más de 200 KB con un aviso.
@@ -796,7 +800,7 @@ Se siguen las convenciones de siempre:
   - El aviso actual de «N envíos en texto que no se importan» (`avisoEnvios`) gana el botón con borde «Extraer el texto libre con Claude». El relleno sigue siendo «Aplicar».
   - Debajo va `estado-ejecucion`. Al terminar en Ok se pide `extraccion/{id}/previsualizar` y la misma `lista-importacion` enseña la vista combinada, con la línea «Tabla + texto libre leído con Claude (34 de texto libre)» y las `dudas` de Claude plegadas en `app-seccion-plegable`, como texto y nunca como HTML.
   - `aplicar()` manda `{origen, ejecucionId, hashRegistro, claves}`. Con un 409 por el hash, vuelve a previsualizar y sale el aviso del servidor.
-- **Rastreos** (F7c, `rastreos/pages/rastreos-page/*`): «Lanzar rastreo» con borde en la cabecera, solo con agentes disponibles. El relleno sigue siendo el «Pasar al tablero» de la primera pendiente. Lleva su `estado-ejecucion`. Al terminar en Ok, la página vuelve a pedir la lista y abre el rastreo nuevo.
+- **Rastreos** (F7c, `rastreos/pages/rastreos-page/*`): «Lanzar rastreo» con borde en la cabecera, solo con agentes disponibles. El relleno sigue siendo el «Pasar al tablero» de la primera pendiente. Lleva su `estado-ejecucion`. Al terminar en Ok, la página vuelve a pedir la lista y abre el rastreo nuevo. *(Hecho en el PR 5 de la F7c, con la revisión de UX:* el botón se llama «Buscar ofertas nuevas con Claude», va antes de «Actualizar» (antes «Volver a buscar») y no se quita mientras Claude busca, se desactiva; al terminar bien se pinta el resumen y el foco va a las ofertas del rastreo nuevo; al volver a la página se retoma el que siga en marcha y, si terminó bien hace menos de 10 min, se enseña y se abre su rastreo; las ofertas con `motivoApartada` van en «Apartadas para que las revises»; los rastreos de la app dicen «· desde la app» en el selector. El detalle, en `DISENO.md`, «Agentes y ejecuciones», «En Rastreos».*)*
 - **Ajustes** (`ajustes/pages/ajustes-page/*`): el bloque nuevo «Agentes de Claude» es un `dl`, sin botones, con:
   - Estado: «Encendidos», «Apagados» o «Solo desde el PC»;
   - Gastado hoy;

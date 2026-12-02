@@ -1,4 +1,4 @@
-import { RastreoResumen } from '../interfaces/rastreo.interface';
+import { OrigenRastreo, RastreoResumen } from '../interfaces/rastreo.interface';
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 
@@ -23,6 +23,15 @@ export function etiquetaRastreo(
   }
   const posicion = mismoDia.findIndex((r) => r.id === rastreo.id) + 1;
   return `${base} · ${posicion} de ${mismoDia.length}`;
+}
+
+/**
+ * «desde la app» para los que se lanzan con «Lanzar rastreo»; null en los demás (los del registro y
+ * los de la tarea de los lunes son lo normal y no se dice). Va aparte de la etiqueta: así la frase
+ * «En el rastreo del 06/11 (viernes) quedan…» no lo arrastra
+ */
+export function textoOrigen(origen: OrigenRastreo): string | null {
+  return origen === 'App' ? 'desde la app' : null;
 }
 
 /**

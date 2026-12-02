@@ -319,7 +319,7 @@ el foco vuelve a la tarjeta en el tablero o al bloque «Cambiar estado» en la f
 | «Próximos 7 días» sin nada | —                                                                     | «Nada en los próximos 7 días.» (monoespaciada)     | —                                                                                             | —                                                        |
 | Tablero sin candidaturas   | Página de clasificados con el hueco del anuncio                       | «Todavía no hay candidaturas.»                     | —                                                                                             | «Nueva candidatura»                                      |
 | Columna vacía              | Ficha discontinua con chincheta del color del estado                  | «Sin candidaturas»                                 | Una frase por estado; Entrevista: «Nadie ha respondido todavía. Los procesos van a su ritmo.» | —                                                        |
-| Rastreos sin rastreos      | El radar en un bloque de tinta                                        | «Todavía no hay rastreos.»                         | «El radar está encendido. Solo falta que pase algo por delante.»                              | —                                                        |
+| Rastreos sin rastreos      | El radar en un bloque de tinta                                        | «Todavía no hay rastreos.»                         | «El radar está encendido. Solo falta que pase algo por delante.»                              | «Buscar ofertas nuevas con Claude», si hay Claude        |
 | Bandeja de rastreos a cero | Bandeja en un bloque de lima                                          | «Ya has mirado todas las ofertas de este rastreo.» | «Bandeja a cero. Hasta el próximo rastreo.»                                                   | Ir a otro rastreo, si tiene ofertas                      |
 
 ### Inicio y recordatorios
@@ -565,7 +565,8 @@ es una caja interna gris. Día y hora, en dos columnas desde `sm`.
 ### Agentes y ejecuciones
 
 Desde la F7b (noviembre de 2026) la app lanza tareas de Claude desde el PC: **analizar el encaje**
-(en la ficha) y **leer el texto libre del registro** (en Importación). Cada lanzamiento es una
+(en la ficha), **leer el texto libre del registro** (en Importación) y, desde la F7c, **lanzar un
+rastreo** (en Rastreos). Cada lanzamiento es una
 «tarea de Claude» y se enseña siempre con la misma tarjeta. En pantalla se dice «tarea», en
 femenino («Hecha», «Cancelada»); «ejecución» queda para el código.
 
@@ -574,7 +575,8 @@ femenino («Hecha», «Cancelada»); «ejecución» queda para el código.
 1. **Sin relleno lima y sin `mat-flat-button`.** Lanzar, cancelar y reintentar van con borde
    (`mat-stroked-button`) o como botón de texto. Un spec lo comprueba en la tarjeta.
 2. **Un solo relleno por pantalla, y no es el de Claude.** En la ficha sigue siendo el cambio de
-   estado; en Importación, «Aplicar». `/agentes` y Ajustes no tienen ninguno.
+   estado; en Importación, «Aplicar»; en Rastreos, el «Pasar al tablero» de la primera oferta
+   pendiente. `/agentes` y Ajustes no tienen ninguno.
 3. **«Uso estimado» en porcentaje del tope, nunca en USD.** Claude Code va con la suscripción, así
    que no se cobra aparte: no sale ninguna cifra en dólares en ninguna pantalla (decisión de
    Eduardo del 14/11/2026; textos aprobados el 23/11/2026). Por dentro la API sigue dando los
@@ -794,6 +796,54 @@ Sabido y aceptado: un texto escrito sin pensar en Markdown puede cambiar de aspe
   como lista.
 - Cuatro espacios delante de una línea la pintan como código.
 - Varias líneas en blanco seguidas se quedan en una sola separación.
+
+**En Rastreos** (F7c). Arriba, junto al selector de rastreo, dos botones con borde:
+
+- **«Buscar ofertas nuevas con Claude»** va primero: pide a Claude un rastreo nuevo. Solo sale con
+  agentes disponibles. Pegado debajo, en pequeño y sin alinear a la derecha, lo que lo describe
+  (es su `aria-describedby`): «Puede tardar hasta 30 min. Puedes seguir usando la app. Usa un poco
+  de tu tope diario de Claude.».
+- **«Actualizar»** (antes «Volver a buscar») solo vuelve a leer los informes que ya hay en la
+  carpeta; mientras, «Actualizando…».
+- A 390 px el selector y los dos botones van uno debajo de otro, a todo el ancho y de 48 px de
+  alto; desde 640 px, en una fila, y si no caben bajan de línea.
+- **El botón de Claude no se quita**, se desactiva con `disabledInteractive` (un doble clic no
+  lanza dos y el foco no se pierde): «Empezando…» mientras se manda la petición y «Claude está
+  buscando…» con un rastreo en cola o en curso. Si la tarea no sale o se cancela y la tarjeta
+  ofrece «Reintentar», también se desactiva y su descripción pasa a «Usa «Reintentar» en el aviso
+  de abajo.»: no hay dos botones para lo mismo.
+- **La tarjeta** sale debajo de los botones y recibe el foco al lanzar. Como no ocupa el sitio del
+  botón, aquí no hace falta la pausa contra el doble toque.
+- **Al terminar bien**, bajo la tarjeta se pinta el resumen de Claude (cuántas ha traído y cuáles
+  ha dejado de lado), como texto. La página vuelve a leer los informes y abre el rastreo nuevo,
+  aunque se estuviera mirando otro, y el foco va a «Ofertas (N)». El titular de ese escaneo («No
+  hay nada nuevo.») no se enseña si no trae ofertas nuevas: al lado de «3 ofertas nuevas…» diría
+  lo contrario. Lo que avisa de verdad (líneas sin leer, avisos de la API) sale igual, sin titular.
+  Tampoco sale «No hay nada nuevo.» mientras Claude espera en cola o busca.
+- **Salir con el lanzamiento a medias** no lo corta: la tarea sigue, al volver se retoma y, si la
+  API dice que no (falta el perfil), el aviso sale en la página en la que estés.
+- **Si no sale o se cancela**, lo dice la tarjeta y no se toca ni la lista ni el rastreo abierto.
+  Salvo que la tarea haya dejado un rastreo a medias: entonces se abre, para que se vean sus
+  ofertas apartadas, pero el foco no se mueve (lo que hay que leer es el error de la tarjeta).
+- **Al volver a la página:** se retoma el rastreo que siga en marcha. Si terminó bien **hace menos
+  de 10 min** (lo normal: te fuiste mientras trabajaba), se enseña su tarjeta con el resumen y se
+  abre su rastreo en vez del que estaba elegido, una sola vez: si después eliges otro y vuelves,
+  no se te lleva de nuevo, tampoco tras recargar la página (se apunta en `sessionStorage`). Uno más antiguo, o que no salió, no se enseña.
+- **«· desde la app».** En la lista abierta del selector, los rastreos lanzados así lo dicen detrás
+  de la fecha: «Rastreo del 29/11 (domingo) · desde la app · 4 nuevas». Con el selector cerrado no
+  cabe a 390 px: dentro va «Rastreo del 29/11 (domingo) · 4 nuevas» y debajo, como ayuda del
+  campo, «Lanzado desde la app». Los del registro y los de la tarea de los lunes no dicen nada.
+- **«Apartadas para que las revises (N)».** Las ofertas que la app deja de lado (su enlace no es de un
+  portal conocido, no estaban en la respuesta de Claude o el rastreo no terminó bien) van en un
+  grupo propio, **abierto**, antes de «No me interesan» (que son
+  las que has descartado tú y sigue plegado). Cada tarjeta dice su motivo, como texto, y se puede
+  pasar al tablero como cualquier otra. Debajo del motivo, «Enlace a: dominio» en monoespaciada:
+  se ve adónde lleva antes de abrirlo.
+- **Sin rastreos:** con Claude disponible, el botón va dentro del estado vacío (arriba no se
+  repite) con «Pulsa «Buscar ofertas nuevas con Claude» y el primero saldrá aquí.»; mientras
+  Claude busca, «Claude está buscando: cuando termine, el primero saldrá aquí.». Sin Claude,
+  «Cuando Claude haga un rastreo desde tu PC, saldrá aquí.». El estado vacío no se quita mientras
+  se actualiza: el botón no salta de sitio.
 
 ### El momento cumbre: pasar a «Enviada»
 

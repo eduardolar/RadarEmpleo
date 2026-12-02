@@ -105,16 +105,21 @@ public class OfertaRastreo
         return true;
     }
 
-    /// <summary>«No me interesa». Si ya estaba ignorada no cambia nada.</summary>
+    /// <summary>
+    /// «No me interesa». Si ya la había dejado de lado Eduardo (o el informe), no cambia nada. Si la había apartado la app
+    /// (<see cref="MotivoApartada"/>), pasa a ser suya: pierde el motivo, y ya no vuelve como pendiente aunque reaparezca
+    /// en otro informe.
+    /// </summary>
     /// <exception cref="ReglaNegocioException">Ya está en el tablero.</exception>
     public void Ignorar(DateTime ahoraUtc)
     {
         if (EstadoVisible(Estado, CandidaturaId) == EstadoOfertaRastreo.Convertida)
             throw new ReglaNegocioException("Esta oferta ya está en el tablero. Si ya no te interesa, descártala desde su ficha.");
-        if (Estado == EstadoOfertaRastreo.Ignorada) return;
+        if (Estado == EstadoOfertaRastreo.Ignorada && MotivoApartada is null) return;
 
         Estado = EstadoOfertaRastreo.Ignorada;
         CandidaturaId = null;
         FechaEstado = ahoraUtc;
+        MotivoApartada = null;
     }
 }

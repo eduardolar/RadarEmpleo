@@ -36,6 +36,15 @@ export class FechaActualService {
     this.programarMedianoche();
   }
 
+  /**
+   * El momento de ahora mismo, dejando el signal al día: para comparar instantes («hace menos de
+   * 10 min») en una pestaña que lleva rato abierta, donde `ahora()` puede ser de hace horas
+   */
+  ponerAlDia(): Date {
+    this.actualizar();
+    return this._ahora();
+  }
+
   private actualizar(): void {
     this._ahora.set(new Date());
     this.programarMedianoche();

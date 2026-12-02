@@ -18,6 +18,20 @@ describe('agruparOfertas', () => {
     expect(grupos.ignoradas.map((o) => o.id)).toEqual([2, 5]);
   });
 
+  it('las apartadas por la app van aparte de las que no interesan', () => {
+    const motivo = 'Su enlace no es de un portal de la lista.';
+    const grupos = agruparOfertas([
+      crearOferta({ id: 1, linea: 1, estado: 'Ignorada', motivoApartada: motivo }),
+      crearOferta({ id: 2, linea: 2, estado: 'Ignorada' }),
+      // Recuperada: ya no está apartada, aunque conserve el motivo
+      crearOferta({ id: 3, linea: 3, estado: 'Convertida', motivoApartada: motivo }),
+    ]);
+
+    expect(grupos.apartadas.map((o) => o.id)).toEqual([1]);
+    expect(grupos.ignoradas.map((o) => o.id)).toEqual([2]);
+    expect(grupos.enElTablero.map((o) => o.id)).toEqual([3]);
+  });
+
   it('con la misma línea, por id', () => {
     const grupos = agruparOfertas([
       crearOferta({ id: 9, linea: 1 }),
@@ -49,8 +63,13 @@ describe('agruparOfertas', () => {
     expect(grupos.enElTablero.map((o) => o.id)).toEqual([4]);
   });
 
-  it('sin ofertas, tres grupos vacíos', () => {
-    expect(agruparOfertas([])).toEqual({ pendientes: [], enElTablero: [], ignoradas: [] });
+  it('sin ofertas, todos los grupos vacíos', () => {
+    expect(agruparOfertas([])).toEqual({
+      pendientes: [],
+      enElTablero: [],
+      apartadas: [],
+      ignoradas: [],
+    });
   });
 });
 

@@ -5,11 +5,15 @@ export interface OfertasAgrupadas {
   /** Las que quedan por decidir y, en su sitio, las que se acaban de pasar al tablero */
   pendientes: OfertaRastreo[];
   enElTablero: OfertaRastreo[];
+  /** Las que la app ha dejado de lado: aparte, para que se vean y se sepa por qué */
+  apartadas: OfertaRastreo[];
+  /** Las que ha dejado de lado Eduardo */
   ignoradas: OfertaRastreo[];
 }
 
 /**
- * Pendientes primero, luego las que ya están en el tablero y al final las que no interesan.
+ * Pendientes primero, luego las que ya están en el tablero, las apartadas por la app y al final
+ * las que no interesan.
  * `enSuSitio`: ofertas pasadas al tablero en esta visita. Se quedan donde estaban, con «En el
  * tablero · Abrir ficha», para que la lista no salte bajo el dedo y la tarjeta siguiente no reciba
  * por error un segundo toque.
@@ -21,10 +25,12 @@ export function agruparOfertas(
   const ordenadas = [...ofertas].sort((a, b) => a.linea - b.linea || a.id - b.id);
   const arriba = (o: OfertaRastreo) =>
     o.estado === 'Pendiente' || (o.estado === 'Convertida' && enSuSitio.has(o.id));
+  const apartada = (o: OfertaRastreo) => o.estado === 'Ignorada' && Boolean(o.motivoApartada);
   return {
     pendientes: ordenadas.filter(arriba),
     enElTablero: ordenadas.filter((o) => o.estado === 'Convertida' && !arriba(o)),
-    ignoradas: ordenadas.filter((o) => o.estado === 'Ignorada'),
+    apartadas: ordenadas.filter(apartada),
+    ignoradas: ordenadas.filter((o) => o.estado === 'Ignorada' && !apartada(o)),
   };
 }
 

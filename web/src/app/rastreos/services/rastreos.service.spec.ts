@@ -8,7 +8,7 @@ import {
   crearRastreo,
   crearResultadoEscaneo,
 } from '../utils/rastreo-de-prueba';
-import { RastreosService } from './rastreos.service';
+import { CLAVE_TAREA_ABIERTA, RastreosService } from './rastreos.service';
 
 describe('RastreosService', () => {
   let service: RastreosService;
@@ -22,7 +22,10 @@ describe('RastreosService', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.verify();
+    sessionStorage.clear();
+  });
 
   /** Deja abierto un rastreo con dos ofertas pendientes */
   function abrirRastreo(): void {
@@ -99,12 +102,123 @@ describe('RastreosService', () => {
       http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
     });
 
+    it('con un rastreo que abrir, pasa a ese aunque se estuviera viendo otro', () => {
+      service.seleccionar(4);
+      http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
+
+      service.escanear(6);
+      http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
+      http
+        .expectOne('/api/rastreos')
+        .flush([crearRastreo({ id: 6 }), crearRastreo({ id: 5 }), crearRastreo({ id: 4 })]);
+
+      expect(service.seleccionado()).toBe(6);
+      http.expectOne('/api/rastreos/6').flush(crearDetalleRastreo({ id: 6 }));
+    });
+
+    it('si el que hay que abrir no está en la lista, se queda en el que se estaba viendo', () => {
+      service.seleccionar(4);
+      http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
+
+      service.cargarLista(9);
+      http.expectOne('/api/rastreos').flush([crearRastreo({ id: 5 }), crearRastreo({ id: 4 })]);
+
+      expect(service.seleccionado()).toBe(4);
+      http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
+    });
+
     it('un error deja el mensaje', () => {
       service.cargarLista();
       http.expectOne('/api/rastreos').flush(null, { status: 500, statusText: 'Error' });
 
       expect(service.error()).toContain('error inesperado');
       expect(service.cargando()).toBe(false);
+    });
+  });
+
+  describe('abrir', () => {
+    it('con la lista aún en camino, lo abre al llegar en vez del que se estaba viendo', () => {
+      service.seleccionar(4);
+      http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
+      service.escanear();
+
+      expect(service.abrir(6)).toBe(true);
+      http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
+      expect(service.abrir(6)).toBe(true);
+      http.expectOne('/api/rastreos').flush([crearRastreo({ id: 6 }), crearRastreo({ id: 4 })]);
+
+      expect(service.seleccionado()).toBe(6);
+      http.expectOne('/api/rastreos/6').flush(crearDetalleRastreo({ id: 6 }));
+    });
+
+    it('con la lista ya cargada, lo abre al momento; si no está en ella, no hace nada', () => {
+      service.cargarLista();
+      http.expectOne('/api/rastreos').flush([crearRastreo({ id: 6 }), crearRastreo({ id: 4 })]);
+      http.expectOne('/api/rastreos/6').flush(crearDetalleRastreo({ id: 6 }));
+
+      expect(service.abrir(9)).toBe(false);
+      expect(service.seleccionado()).toBe(6);
+      // Ya abierto: lo da por abierto sin volver a pedirlo
+      expect(service.abrir(6)).toBe(true);
+
+      expect(service.abrir(4)).toBe(true);
+      expect(service.seleccionado()).toBe(4);
+      http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
+
+      // Lo pedido para una lista anterior no se queda para la siguiente
+      service.cargarLista();
+      http.expectOne('/api/rastreos').flush([crearRastreo({ id: 9 }), crearRastreo({ id: 4 })]);
+      expect(service.seleccionado()).toBe(4);
+      http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
+    });
+
+    it('si la lista falla, lo pedido no se queda para la siguiente', () => {
+      service.seleccionar(4);
+      http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
+      service.cargarLista();
+      service.abrir(6);
+      http.expectOne('/api/rastreos').flush(null, { status: 500, statusText: 'Error' });
+
+      service.cargarLista();
+      http.expectOne('/api/rastreos').flush([crearRastreo({ id: 6 }), crearRastreo({ id: 4 })]);
+
+      expect(service.seleccionado()).toBe(4);
+      http.expectOne('/api/rastreos/4').flush(crearDetalleRastreo({ id: 4 }));
+    });
+
+    it('recuerda la tarea de Claude cuyo rastreo ya se ha abierto', () => {
+      expect(service.tareaYaAbierta(7)).toBe(false);
+
+      service.apuntarTareaAbierta(7);
+
+      expect(service.tareaYaAbierta(7)).toBe(true);
+      expect(service.tareaYaAbierta(8)).toBe(false);
+    });
+
+    it('la recuerda tras una recarga de la pestaña (sessionStorage)', () => {
+      service.apuntarTareaAbierta(7);
+      expect(sessionStorage.getItem(CLAVE_TAREA_ABIERTA)).toBe('7');
+
+      // Como tras un F5: otra instancia del servicio, la misma sesión
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideHttpClient(), provideHttpClientTesting()],
+      });
+      http = TestBed.inject(HttpTestingController);
+      const recargado = TestBed.inject(RastreosService);
+
+      expect(recargado.tareaYaAbierta(7)).toBe(true);
+    });
+
+    it('si lo guardado no es un id, no recuerda ninguna', () => {
+      sessionStorage.setItem(CLAVE_TAREA_ABIERTA, 'abc');
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideHttpClient(), provideHttpClientTesting()],
+      });
+      http = TestBed.inject(HttpTestingController);
+
+      expect(TestBed.inject(RastreosService).tareaYaAbierta(Number.NaN)).toBe(false);
     });
   });
 

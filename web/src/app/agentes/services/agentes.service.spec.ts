@@ -224,6 +224,28 @@ describe('AgentesService', () => {
       peticion.flush(crearEjecucion({ tarea: 'ExtraerRegistro', candidaturaId: null }));
     });
 
+    it('lanzar un rastreo: POST con {}, la registra y la sigue', () => {
+      const ejecucion = crearEjecucion({
+        id: 9,
+        tarea: 'Rastreo',
+        candidaturaId: null,
+        candidatura: null,
+      });
+      let lanzada: EjecucionAgente | undefined;
+
+      service.lanzarRastreo().subscribe((e) => (lanzada = e));
+      // Un doble clic: la segunda no se manda mientras la primera espera a la API
+      service.lanzarRastreo().subscribe();
+
+      const peticion = http.expectOne('/api/agentes/rastreo');
+      expect(peticion.request.method).toBe('POST');
+      expect(peticion.request.body).toEqual({});
+      peticion.flush(ejecucion);
+
+      expect(lanzada).toEqual(ejecucion);
+      expect(service.ejecuciones().get(9)).toEqual(ejecucion);
+    });
+
     it('no manda un segundo lanzamiento igual mientras va el primero', () => {
       service.lanzarAnalisis(12).subscribe();
       service.lanzarAnalisis(12).subscribe();

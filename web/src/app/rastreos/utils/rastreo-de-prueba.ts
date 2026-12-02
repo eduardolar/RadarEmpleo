@@ -18,6 +18,7 @@ export function crearOferta(cambios: Partial<OfertaRastreo> = {}): OfertaRastreo
     encaje: 'Alto',
     pega: null,
     estado: 'Pendiente',
+    motivoApartada: null,
     candidaturaId: null,
     fechaEstado: '2026-11-06T09:00:00Z',
     textoOriginal: '- **Alto · Acme — Desarrollador Angular** https://ejemplo.com/ofertas/1',
