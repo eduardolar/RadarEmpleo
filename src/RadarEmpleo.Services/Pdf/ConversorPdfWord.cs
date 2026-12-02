@@ -30,71 +30,91 @@ public sealed record OpcionesConversorPdf(
 /// <summary>El Word que el script dice haber creado: su pid y su hora de inicio (UTC).</summary>
 public sealed record WordAnunciado(int Pid, DateTime InicioUtc);
 
+/// <summary>Qué ha pasado al ir a cerrar el Word de una conversión cortada.</summary>
+public enum CorteWord
+{
+    /// <summary>Era el anunciado y se ha matado.</summary>
+    Cerrado,
+    /// <summary>Ya no existe, o ese pid es ahora de otro proceso (otro nombre u otra hora de inicio): no se toca.</summary>
+    NoEsElMismo,
+    /// <summary>Es el anunciado pero enseña una ventana: puede tener un documento de Eduardo. No se toca.</summary>
+    ConVentana
+}
+
 /// <summary>
-/// Pasa un .docx a PDF con Word, solo en Windows: lanza <c>powershell.exe -NoProfile -NonInteractive -File</c> con el
-/// script embebido <c>scripts/convertir-pdf.ps1</c>, sin ventana, con los argumentos uno a uno
-/// (<see cref="ProcessStartInfo.ArgumentList"/>) y con un tope de tiempo. El script crea un Word nuevo y oculto, con las
-/// macros apagadas, abre el documento en solo lectura y solo cierra lo suyo.
+/// Pasa un .docx a PDF con Word, solo en Windows: lanza <c>powershell.exe -NoProfile -NonInteractive -EncodedCommand</c>
+/// con el script embebido <c>scripts/convertir-pdf.ps1</c>, sin ventana, con los argumentos uno a uno
+/// (<see cref="ProcessStartInfo.ArgumentList"/>) y con un tope de tiempo. El script no se escribe en el disco (nadie
+/// puede cambiarlo entre que se escribe y se lanza, y no depende de la política de ejecución de scripts) y las rutas
+/// le llegan en variables de entorno de ese proceso, como datos. El script crea un Word nuevo y oculto, con las macros
+/// apagadas, abre el documento en solo lectura y solo cierra lo suyo.
 /// <para>
 /// <b>El Word no es hijo de PowerShell</b> (lo arranca COM): ni <see cref="Process.Kill(bool)"/> ni el
 /// <see cref="TrabajoWindows"/> lo alcanzan. Por eso el script anuncia en su salida el pid y la hora de inicio del
 /// <c>WINWORD.EXE</c> que ha creado, y si la conversión se corta (tope o cancelación) se mata ese proceso y ningún otro:
-/// solo si sigue teniendo ese pid, ese nombre y esa hora de inicio (<see cref="MatarWordAnunciado"/>).
+/// solo si sigue teniendo ese pid, ese nombre y esa hora de inicio, y no enseña ninguna ventana
+/// (<see cref="MatarWordAnunciado"/>). Si no se puede cerrar, queda dicho en el log.
 /// </para>
 /// Las conversiones van de una en una: dos Word nuevos a la vez no dejarían saber cuál es el de cada una.
 /// </summary>
 public sealed class ConversorPdfWord(OpcionesConversorPdf opciones, ILogger<ConversorPdfWord> log) : IConversorPdf
 {
+    /// <summary>La variable de entorno del proceso lanzado con la ruta del .docx.</summary>
+    public const string VariableDocx = "RADAR_PDF_DOCX";
+
+    /// <summary>La variable de entorno del proceso lanzado con la ruta del PDF.</summary>
+    public const string VariablePdf = "RADAR_PDF_PDF";
+
     private const string RecursoScript = "scripts/convertir-pdf.ps1";
-    private const string NombreScript = "convertir-pdf.ps1";
     private static readonly UTF8Encoding Utf8SinBom = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly TimeSpan EsperaTrasMatar = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan MargenInicio = TimeSpan.FromSeconds(1);
-    private static readonly Lazy<byte[]> BytesScript = new(LeerScript);
+    private const int EsperaTrasCerrarWordMs = 5000;
+    private static readonly Lazy<string> TextoScript = new(() => Encoding.ASCII.GetString(LeerScript()));
+    // -EncodedCommand: el texto en UTF-16 (little endian) y en base64.
+    private static readonly Lazy<string> ComandoCodificado = new(() => Convert.ToBase64String(Encoding.Unicode.GetBytes(TextoScript.Value)));
 
     private readonly SemaphoreSlim _turno = new(1, 1);
 
-    /// <summary>El script embebido, tal cual se escribe en el disco para lanzarlo.</summary>
-    public static string Script => Encoding.ASCII.GetString(BytesScript.Value);
+    /// <summary>El script embebido, tal cual se le pasa a PowerShell.</summary>
+    public static string Script => TextoScript.Value;
 
-    /// <summary>Los argumentos de <c>powershell.exe</c>, uno a uno. Las rutas van como valores de <c>-Docx</c> y <c>-Pdf</c>: nunca como código.</summary>
-    public static IReadOnlyList<string> Argumentos(string rutaScript, string rutaDocx, string rutaPdf) =>
-        ["-NoProfile", "-NonInteractive", "-File", rutaScript, "-Docx", rutaDocx, "-Pdf", rutaPdf];
+    /// <summary>
+    /// Los argumentos de <c>powershell.exe</c>, uno a uno y siempre los mismos: las rutas no van aquí, sino en
+    /// <see cref="VariableDocx"/> y <see cref="VariablePdf"/>.
+    /// </summary>
+    public static IReadOnlyList<string> Argumentos => ["-NoProfile", "-NonInteractive", "-EncodedCommand", ComandoCodificado.Value];
+
+    /// <summary>
+    /// Se llama en cuanto el script anuncia el Word que ha creado, con la conversión todavía en marcha. Para los tests
+    /// con Word de verdad, que así cortan en un momento conocido.
+    /// </summary>
+    public Action<WordAnunciado>? AlAnunciarWord { get; set; }
 
     public async Task<ResultadoConversionPdf> ConvertirAsync(string rutaDocx, string rutaPdf, CancellationToken cancelacion)
     {
-        var (docx, pdf) = ReglasConversionPdf.Validar(rutaDocx, rutaPdf);
-        if (!File.Exists(opciones.RutaPowerShell))
-            throw new ConversionPdfException(FalloConversionPdf.NoDisponible,
-                "En este equipo no se puede pasar el documento a PDF: hace falta Windows con Word.");
-
         await _turno.WaitAsync(cancelacion);
-        // El script, en una carpeta nueva para esta conversión: se borra al acabar.
-        var carpetaScript = Path.Combine(Path.GetTempPath(), $"radar-pdf-{Guid.NewGuid():N}");
         try
         {
-            Directory.CreateDirectory(carpetaScript);
-            var script = Path.Combine(carpetaScript, NombreScript);
-            await File.WriteAllBytesAsync(script, BytesScript.Value, cancelacion);
-            return await LanzarAsync(Argumentos(script, docx, pdf), pdf, cancelacion);
-        }
-        catch
-        {
-            // El PDF no existía al empezar (Validar): lo que haya ahora es de esta conversión, a medias o sin contar.
-            BorrarSiSePuede(() => File.Delete(pdf));
-            throw;
+            // Ya con el turno: lo que se comprueba (que el PDF no existe) sigue valiendo al lanzar.
+            var (docx, pdf) = ReglasConversionPdf.Validar(rutaDocx, rutaPdf);
+            if (!File.Exists(opciones.RutaPowerShell))
+                throw new ConversionPdfException(FalloConversionPdf.NoDisponible,
+                    "En este equipo no se puede pasar el documento a PDF: hace falta Windows con Word.");
+            return await LanzarAsync(docx, pdf, cancelacion);
         }
         finally
         {
-            BorrarSiSePuede(() => Directory.Delete(carpetaScript, recursive: true));
             _turno.Release();
         }
     }
 
-    private async Task<ResultadoConversionPdf> LanzarAsync(IReadOnlyList<string> argumentos, string pdf, CancellationToken cancelacion)
+    private async Task<ResultadoConversionPdf> LanzarAsync(string docx, string pdf, CancellationToken cancelacion)
     {
-        using var proceso = new Process { StartInfo = Preparar(opciones.ArgumentosPrevios.Concat(argumentos)) };
+        using var proceso = new Process { StartInfo = Preparar(opciones.ArgumentosPrevios.Concat(Argumentos), docx, pdf) };
         using var trabajo = CrearTrabajo();
+        // Justo antes de lanzar: solo se borrará un PDF que no estuviera ya (el de esta conversión, a medias o sin contar).
+        var existia = File.Exists(pdf);
         try
         {
             proceso.Start();
@@ -104,10 +124,28 @@ public sealed class ConversorPdfWord(OpcionesConversorPdf opciones, ILogger<Conv
             throw new ConversionPdfException(FalloConversionPdf.NoDisponible, "No se ha podido lanzar la conversión a PDF.", error.Message);
         }
 
+        try
+        {
+            return await SeguirAsync(proceso, trabajo, pdf, cancelacion);
+        }
+        catch
+        {
+            if (!existia) BorrarPdf(pdf);
+            throw;
+        }
+    }
+
+    private async Task<ResultadoConversionPdf> SeguirAsync(Process proceso, TrabajoWindows? trabajo, string pdf, CancellationToken cancelacion)
+    {
         MeterEnTrabajo(trabajo, proceso);
         // Sin entrada: nada puede quedarse esperando a que alguien escriba.
         proceso.StandardInput.Close();
-        var salida = proceso.StandardOutput.ReadToEndAsync(CancellationToken.None);
+        WordAnunciado? anunciado = null;
+        var salida = LeerSalidaAsync(proceso.StandardOutput, anuncio =>
+        {
+            anunciado = anuncio;
+            AlAnunciarWord?.Invoke(anuncio);
+        });
         var errores = proceso.StandardError.ReadToEndAsync(CancellationToken.None);
 
         using var limite = CancellationTokenSource.CreateLinkedTokenSource(cancelacion);
@@ -123,15 +161,8 @@ public sealed class ConversorPdfWord(OpcionesConversorPdf opciones, ILogger<Conv
             trabajo?.Dispose();
             await EsperarFinAsync(proceso);
             // Muerto PowerShell, su salida está entera: ahí está (o no) el Word que había creado.
-            if (LeerAnuncio(await LeerConLimiteAsync(salida)) is { } anuncio)
-            {
-                if (MatarWordAnunciado(anuncio, opciones.NombreProcesoWord))
-                    log.LogWarning("Conversión a PDF cortada: se ha cerrado el Word oculto que había creado (pid {Pid}).", anuncio.Pid);
-            }
-            else
-            {
-                log.LogWarning("Conversión a PDF cortada sin saber qué Word había creado: no se cierra ninguno.");
-            }
+            await LeerConLimiteAsync(salida);
+            CerrarWordDeLaCortada(anunciado);
             cancelacion.ThrowIfCancellationRequested();
             throw new ConversionPdfException(FalloConversionPdf.TiempoAgotado,
                 $"Word no ha terminado de pasar el documento a PDF en {opciones.TiempoMaximo.TotalSeconds.ToString("0", CultureInfo.InvariantCulture)} segundos.");
@@ -139,6 +170,7 @@ public sealed class ConversorPdfWord(OpcionesConversorPdf opciones, ILogger<Conv
 
         var textoSalida = await LeerConLimiteAsync(salida);
         var textoError = await LeerConLimiteAsync(errores);
+        foreach (var aviso in Avisos(textoSalida)) log.LogWarning("Conversión a PDF: {Aviso}", aviso);
         try
         {
             var resultado = Interpretar(textoSalida, proceso.ExitCode);
@@ -150,6 +182,30 @@ public sealed class ConversorPdfWord(OpcionesConversorPdf opciones, ILogger<Conv
         {
             log.LogWarning("Conversión a PDF fallida ({Fallo}): {Detalle} {Errores}", error.Fallo, error.Detalle, Recortar(textoError));
             throw;
+        }
+    }
+
+    // Lo que pase con el Word de una conversión cortada queda siempre en el log, en claro.
+    private void CerrarWordDeLaCortada(WordAnunciado? anunciado)
+    {
+        if (anunciado is null)
+        {
+            log.LogWarning("Conversión a PDF cortada sin saber qué Word había creado (el script no ha llegado a anunciarlo o no ha podido): " +
+                "no se cierra ninguno. Puede haber quedado un WINWORD.EXE oculto.");
+            return;
+        }
+        switch (MatarWordAnunciado(anunciado, opciones.NombreProcesoWord))
+        {
+            case CorteWord.Cerrado:
+                log.LogWarning("Conversión a PDF cortada: se ha cerrado el Word oculto que había creado (pid {Pid}).", anunciado.Pid);
+                break;
+            case CorteWord.ConVentana:
+                log.LogWarning("Conversión a PDF cortada: el Word que había creado (pid {Pid}) enseña una ventana y puede tener un documento abierto. " +
+                    "NO se cierra: queda abierto.", anunciado.Pid);
+                break;
+            default:
+                log.LogInformation("Conversión a PDF cortada: el Word que había creado (pid {Pid}) ya no está. No se cierra nada.", anunciado.Pid);
+                break;
         }
     }
 
@@ -188,27 +244,71 @@ public sealed class ConversorPdfWord(OpcionesConversorPdf opciones, ILogger<Conv
         return null;
     }
 
+    /// <summary>Lo que el script avisa (<c>{"aviso":"…"}</c>): que no ha podido saber cuál es su Word.</summary>
+    public static IReadOnlyList<string> Avisos(string salida) =>
+        [.. Lineas(salida).Select(LeerObjeto).OfType<JsonElement>()
+            .Where(raiz => raiz.TryGetProperty("aviso", out var aviso) && aviso.ValueKind == JsonValueKind.String)
+            .Select(raiz => Recortar(raiz.GetProperty("aviso").GetString()!))];
+
     /// <summary>
     /// Mata el Word anunciado solo si es el mismo proceso: mismo pid, que se llame <paramref name="nombreProceso"/> y que
     /// haya empezado a la hora anunciada (Windows reutiliza los pid). Lo primero es abrir su manejador: mientras está
-    /// abierto, ese pid no puede pasar a otro proceso entre la comprobación y el corte. Devuelve si lo ha matado.
+    /// abierto, ese pid no puede pasar a otro proceso entre la comprobación y el corte. Y nunca si enseña una ventana:
+    /// Windows puede haber metido en esa instancia un documento que Eduardo ha abierto mientras tanto; más vale dejar un
+    /// Word de más que cerrarle uno.
     /// </summary>
-    public static bool MatarWordAnunciado(WordAnunciado anuncio, string nombreProceso = "WINWORD")
+    /// <param name="tieneVentana">Solo para los tests; por defecto, si el proceso tiene ventana principal.</param>
+    public static CorteWord MatarWordAnunciado(WordAnunciado anuncio, string nombreProceso = "WINWORD", Func<Process, bool>? tieneVentana = null)
     {
         try
         {
             using var word = Process.GetProcessById(anuncio.Pid);
             _ = word.SafeHandle;
-            if (word.HasExited) return false;
-            if (!string.Equals(word.ProcessName, nombreProceso, StringComparison.OrdinalIgnoreCase)) return false;
-            if ((word.StartTime.ToUniversalTime() - anuncio.InicioUtc).Duration() > MargenInicio) return false;
+            if (word.HasExited) return CorteWord.NoEsElMismo;
+            if (!string.Equals(word.ProcessName, nombreProceso, StringComparison.OrdinalIgnoreCase)) return CorteWord.NoEsElMismo;
+            if ((word.StartTime.ToUniversalTime() - anuncio.InicioUtc).Duration() > MargenInicio) return CorteWord.NoEsElMismo;
+            if ((tieneVentana ?? TieneVentanaPrincipal)(word)) return CorteWord.ConVentana;
             word.Kill();
-            return true;
+            word.WaitForExit(EsperaTrasCerrarWordMs);
+            return CorteWord.Cerrado;
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
         {
             // Ya no existe o Windows no deja abrirlo: no es algo que se pueda (ni se deba) matar.
-            return false;
+            return CorteWord.NoEsElMismo;
+        }
+    }
+
+    private static bool TieneVentanaPrincipal(Process proceso)
+    {
+        proceso.Refresh();
+        return proceso.MainWindowHandle != IntPtr.Zero;
+    }
+
+    /// <summary>Lee la salida línea a línea y avisa del Word anunciado en cuanto llega, sin esperar al final.</summary>
+    private static async Task<string> LeerSalidaAsync(StreamReader lector, Action<WordAnunciado> alAnunciar)
+    {
+        var texto = new StringBuilder();
+        var anunciado = false;
+        while (await lector.ReadLineAsync() is { } linea)
+        {
+            texto.Append(linea).Append('\n');
+            if (anunciado || LeerAnuncio(linea) is not { } anuncio) continue;
+            anunciado = true;
+            alAnunciar(anuncio);
+        }
+        return texto.ToString();
+    }
+
+    private static void BorrarPdf(string pdf)
+    {
+        try
+        {
+            File.Delete(pdf);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Lo tiene abierto otro (un antivirus, el Word recién cortado): no tapa el resultado de la conversión.
         }
     }
 
@@ -238,7 +338,7 @@ public sealed class ConversorPdfWord(OpcionesConversorPdf opciones, ILogger<Conv
 
     private static string Recortar(string texto) => texto.Length <= 300 ? texto : texto[..300] + "…";
 
-    private ProcessStartInfo Preparar(IEnumerable<string> argumentos)
+    private ProcessStartInfo Preparar(IEnumerable<string> argumentos, string docx, string pdf)
     {
         var inicio = new ProcessStartInfo(opciones.RutaPowerShell)
         {
@@ -253,6 +353,9 @@ public sealed class ConversorPdfWord(OpcionesConversorPdf opciones, ILogger<Conv
             WorkingDirectory = Path.GetTempPath()
         };
         foreach (var argumento in argumentos) inicio.ArgumentList.Add(argumento);
+        // Las rutas, en variables solo de ese proceso: el script las lee como datos, nunca como código.
+        inicio.Environment[VariableDocx] = docx;
+        inicio.Environment[VariablePdf] = pdf;
         return inicio;
     }
 
@@ -314,18 +417,6 @@ public sealed class ConversorPdfWord(OpcionesConversorPdf opciones, ILogger<Conv
     {
         var terminada = await Task.WhenAny(lectura, Task.Delay(EsperaTrasMatar));
         return terminada == lectura ? await lectura : "";
-    }
-
-    private static void BorrarSiSePuede(Action borrar)
-    {
-        try
-        {
-            borrar();
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            // Lo tiene abierto otro (un antivirus, el Word recién cortado): no tapa el resultado de la conversión.
-        }
     }
 
     private static byte[] LeerScript()
