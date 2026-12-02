@@ -92,6 +92,7 @@ public sealed class EditorDocxTests : IDisposable
     public void Los_saltos_de_linea_y_los_tabuladores_del_texto_nuevo_se_escriben_como_los_de_Word()
     {
         using var docx = Crear(P(R("Una línea", "<w:i/>")));
+        Assert.Empty(FallosDeEsquema(docx));
 
         EditorDocx.Aplicar(docx, [new CambioTramo("p1.t1", "Madrid\tRemoto\r\nHíbrido ")]);
 
@@ -99,6 +100,60 @@ public sealed class EditorDocxTests : IDisposable
             "<w:r><w:rPr><w:i /></w:rPr><w:t xml:space=\"preserve\">Madrid</w:t><w:tab /><w:t xml:space=\"preserve\">Remoto</w:t>" +
             "<w:br /><w:t xml:space=\"preserve\">Híbrido </w:t></w:r>", Cuerpo(docx));
         Assert.Equal([new Tramo("p1.t1", "Madrid\tRemoto\nHíbrido ", false)], LectorDocx.Tramos(docx).Tramos);
+        Assert.Empty(FallosDeEsquema(docx));
+    }
+
+    [Fact]
+    public void Solo_se_reescribe_el_cuerpo_y_el_resultado_sigue_siendo_un_docx_valido()
+    {
+        const string estilos = "<w:style   w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style>";
+        using var docx = Crear(Cv.Replace("<w:pStyle w:val=\"Titulo\"/>", "<w:pStyle w:val=\"Normal\"/>"), estilos, principal =>
+        {
+            PonerTema(principal);
+            Escribir(principal.AddNewPart<DocumentFormat.OpenXml.Packaging.HeaderPart>(), "hdr", P(R("Persona   Ejemplo")));
+        });
+        var antes = Archivos(docx);
+        var fallosAntes = FallosDeEsquema(docx);
+
+        EditorDocx.Aplicar(docx, [new CambioTramo("p2.t2", "de servicios\tweb\ny más"), new CambioTramo("p5.t1", "")]);
+
+        // Los estilos, el tema y el encabezado quedan byte a byte como estaban (con sus espacios de más y todo).
+        var despues = Archivos(docx);
+        Assert.Equal(antes.Keys.Order(), despues.Keys.Order());
+        Assert.Equal(["word/document.xml"], antes.Keys.Where(nombre => !antes[nombre].SequenceEqual(despues[nombre])));
+        // El validador de OpenXml no encuentra nada que no estuviera ya (a la tabla de prueba le falta su rejilla).
+        Assert.Equal(fallosAntes, FallosDeEsquema(docx));
+    }
+
+    [Fact]
+    public void Editar_al_lado_de_un_simbolo_o_de_un_campo_los_deja_como_estaban()
+    {
+        const string simbolo = "<w:r><w:sym w:font=\"Wingdings\" w:char=\"F0FC\"/></w:r>";
+        const string campo =
+            "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText xml:space=\"preserve\"> PAGE </w:instrText></w:r>" +
+            "<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r>";
+        using var docx = Crear(P(R("Antes"), simbolo, R("Después"), campo));
+        var antes = Cuerpo(docx);
+
+        EditorDocx.Aplicar(docx, [new CambioTramo("p1.t1", "Primero"), new CambioTramo("p1.t2", "Segundo")]);
+
+        Assert.Equal(antes.Replace("Antes", "Primero").Replace("Después", "Segundo"), Cuerpo(docx));
+        Assert.Equal(
+        [
+            new Tramo("p1.t1", "Primero", false),
+            new Tramo("p1.t2", "Segundo", false),
+            new Tramo("p1.t3", "1", true)
+        ], LectorDocx.Tramos(docx).Tramos);
+        var ex = Assert.Throws<ValidacionException>(() => EditorDocx.Aplicar(docx, [new CambioTramo("p1.t3", "7")]));
+        Assert.Equal("El tramo «p1.t3» es fijo (un año, un nivel de idioma, un dato de contacto o un campo) y no se puede cambiar.", ex.Message);
+    }
+
+    [Fact]
+    public void Un_tramo_con_un_formato_dudoso_no_existe_para_el_editor()
+    {
+        const string cuerpo = "<w:p><w:r><w:rPr><w:emboss/></w:rPr><w:t>Con relieve</w:t></w:r></w:p>";
+
+        AssertRechazado(cuerpo, "El tramo «p1.t1» no existe en el documento.", new CambioTramo("p1.t1", "Nuevo"));
     }
 
     [Fact]
