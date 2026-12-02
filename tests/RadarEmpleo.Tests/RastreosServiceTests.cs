@@ -935,6 +935,44 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
     }
 
     [Fact]
+    public void Ignorar_UnaApartadaPorLaApp_PasaASerDeEduardoYPierdeElMotivo()
+    {
+        var ahora = new DateTime(2026, 11, 16, 11, 0, 0, DateTimeKind.Utc);
+        var oferta = new OfertaRastreo { Enlace = DeLever };
+        oferta.Apartar(ReglasInformeRastreo.MotivoRastreoSinTerminar, ahora);
+
+        oferta.Ignorar(ahora.AddHours(1));
+
+        Assert.Equal((EstadoOfertaRastreo.Ignorada, (string?)null, ahora.AddHours(1)), (oferta.Estado, oferta.MotivoApartada, oferta.FechaEstado));
+        // Ya es suya: repetirlo no cambia ni la fecha, y la app no la vuelve a apartar con otro motivo.
+        oferta.Ignorar(ahora.AddHours(2));
+        Assert.False(oferta.Apartar("Otro.", ahora.AddHours(3)));
+        Assert.Equal(((string?)null, ahora.AddHours(1)), (oferta.MotivoApartada, oferta.FechaEstado));
+    }
+
+    [Fact]
+    public async Task Ignorar_UnaApartadaSinComprobar_YaNoPasaAlInformeEnElQueVuelveASalir()
+    {
+        EscribirInformeDeLaApp(ClaveApp, InformeConCuatro);
+        await EjecucionConInformeAsync(ClaveApp, EstadoEjecucion.Error);
+        await _rastreos.EscanearAsync();
+        var fallido = await RastreoAsync(ClaveApp);
+        var deLever = (await _rastreos.ObtenerAsync(fallido.Id))!.Ofertas.Single(o => o.Enlace == DeLever);
+        Assert.Equal(ReglasInformeRastreo.MotivoRastreoSinTerminar, deLever.MotivoApartada);
+
+        var ignorada = await _rastreos.IgnorarAsync(deLever.Id);
+
+        Assert.Equal((EstadoOfertaRastreo.Ignorada, (string?)null), (ignorada!.Estado, ignorada.MotivoApartada));
+        // Vuelve a salir en otro informe, junto con la de InfoJobs, que nadie ha tocado: solo se mueve esa.
+        Reloj.Avanzar(TimeSpan.FromMinutes(30));
+        EscribirInforme(ClaveAppSegundo, "- **Alto · Empresa A — Backend** " + DeLever + "\n- **Medio · Empresa B — .NET** " + DeInfojobs + "\n");
+        await _rastreos.EscanearAsync();
+
+        Assert.Equal([(DeInfojobs, EstadoOfertaRastreo.Pendiente, null)], await OfertasDeAsync(ClaveAppSegundo));
+        Assert.Contains((DeLever, EstadoOfertaRastreo.Ignorada, (string?)null), await OfertasDeAsync(ClaveApp));
+    }
+
+    [Fact]
     public void Apartar_SoloUnaPendiente_YConvertirLeQuitaElMotivo()
     {
         var ahora = new DateTime(2026, 11, 16, 11, 0, 0, DateTimeKind.Utc);
