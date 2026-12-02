@@ -1,0 +1,148 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace RadarEmpleo.Domain;
+
+/// <summary>
+/// Nombres de los archivos que la app deja en la carpeta de la semana al preparar una candidatura:
+/// «CV_&lt;Persona&gt;_&lt;Stack&gt;_&lt;Empresa&gt;» y «Carta_Presentacion_&lt;Persona&gt;_&lt;Empresa&gt;», con
+/// .docx y .pdf. La persona sale de la configuración (<c>Preparacion:NombreArchivos</c>), nunca del código.
+/// Si alguno de los nombres ya está en la carpeta, todo el juego lleva el mismo sufijo («_2», «_3»…).
+/// </summary>
+public static partial class NombresCandidatura
+{
+    /// <summary>Campo del JSON al que se asocian los errores del stack.</summary>
+    public const string CampoStack = "stack";
+
+    /// <summary>Largo máximo del stack en el nombre.</summary>
+    public const int LargoStack = 20;
+
+    /// <summary>Largo máximo de la empresa en el nombre.</summary>
+    public const int LargoEmpresa = 30;
+
+    /// <summary>Largo máximo de la persona configurada.</summary>
+    public const int LargoPersona = 60;
+
+    /// <summary>Último sufijo que se prueba antes de rendirse («_99»).</summary>
+    public const int SufijoMaximo = 99;
+
+    /// <summary>Lo que se usa si de la empresa no queda ninguna letra ni número (un nombre solo con símbolos).</summary>
+    public const string EmpresaSinNombre = "Empresa";
+
+    /// <summary>Extensiones que lleva cada nombre del juego.</summary>
+    public static readonly IReadOnlyList<string> Extensiones = [".docx", ".pdf"];
+
+    /// <summary>Mensaje cuando falta la persona en la configuración o no tiene la forma esperada.</summary>
+    public const string MensajeSinPersona =
+        "Falta configurar el nombre que llevan tus CV y cartas (solo letras y números separados por «_»).";
+
+    [GeneratedRegex(@"^[A-Za-z0-9]{1,20}$", RegexOptions.CultureInvariant)]
+    private static partial Regex StackValido();
+
+    [GeneratedRegex(@"^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$", RegexOptions.CultureInvariant)]
+    private static partial Regex PersonaValida();
+
+    [GeneratedRegex(@"[A-Za-z0-9]+", RegexOptions.CultureInvariant)]
+    private static partial Regex Palabras();
+
+    /// <summary>
+    /// Nombres del juego (sin extensión) que no chocan con <paramref name="existentes"/> (los nombres de
+    /// archivo que ya hay en la carpeta, con extensión). Mayúsculas y minúsculas cuentan igual, como en Windows.
+    /// </summary>
+    /// <param name="persona">El valor de <c>Preparacion:NombreArchivos</c>.</param>
+    /// <param name="stack">Lo que eligió Eduardo en el diálogo («NET», «Java»…).</param>
+    /// <param name="empresa">El nombre de la empresa tal como está en la ficha.</param>
+    /// <param name="conCarta">¿El juego lleva carta?</param>
+    /// <exception cref="ValidacionException">El stack no es válido.</exception>
+    /// <exception cref="ReglaNegocioException">Falta la persona, o ya están ocupados todos los sufijos.</exception>
+    public static JuegoNombres Elegir(string? persona, string? stack, string? empresa, bool conCarta, IEnumerable<string> existentes)
+    {
+        var personaValida = Persona(persona);
+        var stackValido = Stack(stack);
+        var empresaLimpia = Empresa(empresa);
+        var ocupados = new HashSet<string>(existentes, StringComparer.OrdinalIgnoreCase);
+
+        for (var n = 1; n <= SufijoMaximo; n++)
+        {
+            var sufijo = n == 1 ? "" : $"_{n.ToString(CultureInfo.InvariantCulture)}";
+            var juego = new JuegoNombres(
+                $"CV_{personaValida}_{stackValido}_{empresaLimpia}{sufijo}",
+                conCarta ? $"Carta_Presentacion_{personaValida}_{empresaLimpia}{sufijo}" : null);
+            if (!juego.Archivos().Any(ocupados.Contains)) return juego;
+        }
+        throw new ReglaNegocioException(
+            $"Ya hay {SufijoMaximo} versiones de esta candidatura en la carpeta de la semana. Aparta alguna y vuelve a intentarlo.");
+    }
+
+    /// <summary>La persona configurada, comprobada: letras y números ASCII separados por «_».</summary>
+    /// <exception cref="ReglaNegocioException">Falta o no tiene esa forma.</exception>
+    public static string Persona(string? configurada)
+    {
+        var persona = configurada?.Trim() ?? "";
+        if (persona.Length > LargoPersona || !PersonaValida().IsMatch(persona))
+            throw new ReglaNegocioException(MensajeSinPersona);
+        return persona;
+    }
+
+    /// <summary>El stack tal cual, si cumple <c>[A-Za-z0-9]{1,20}</c>.</summary>
+    /// <exception cref="ValidacionException">No lo cumple.</exception>
+    public static string Stack(string? stack)
+    {
+        if (stack is null || !StackValido().IsMatch(stack))
+            throw new ValidacionException(
+                $"El stack solo puede llevar letras sin tildes y números, sin espacios ni símbolos, y como mucho {LargoStack} (por ejemplo, «NET»).",
+                CampoStack);
+        return stack;
+    }
+
+    /// <summary>
+    /// La empresa en PascalCase, sin tildes, símbolos ni forma jurídica final, y como mucho
+    /// <see cref="LargoEmpresa"/> caracteres: «Telefónica Tech, S.A.U.» → «TelefonicaTech». Cada palabra
+    /// empieza en mayúscula y conserva el resto como viene («NovaIT» sigue siendo «NovaIT»). Si no queda
+    /// nada, <see cref="EmpresaSinNombre"/>.
+    /// </summary>
+    public static string Empresa(string? nombre)
+    {
+        var palabras = PalabrasAscii(nombre);
+        // La forma jurídica se quita con las reglas de NombresEmpresa: sus palabras son el principio de las del
+        // nombre (solo pasa a minúsculas y recorta el final), así que basta con quedarse con tantas como deja.
+        var sinForma = PalabrasAscii(NombresEmpresa.Normalizar(nombre)).Count;
+        if (sinForma > 0 && sinForma < palabras.Count)
+            palabras = palabras.Take(sinForma).ToList();
+
+        var texto = string.Concat(palabras.Select(p => char.ToUpperInvariant(p[0]) + p[1..]));
+        if (texto.Length == 0) return EmpresaSinNombre;
+        return texto.Length <= LargoEmpresa ? texto : texto[..LargoEmpresa];
+    }
+
+    /// <summary>Palabras de letras y números ASCII, sin tildes («ñ» pasa a «n»).</summary>
+    private static List<string> PalabrasAscii(string? texto)
+    {
+        var descompuesto = (texto ?? "").Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(descompuesto.Length);
+        foreach (var c in descompuesto)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+                sb.Append(c);
+        }
+        return Palabras().Matches(sb.ToString()).Select(m => m.Value).ToList();
+    }
+}
+
+/// <summary>Nombres (sin extensión) de un juego de candidatura: el CV y, si la lleva, la carta.</summary>
+public sealed record JuegoNombres(string Cv, string? Carta)
+{
+    /// <summary>Nombre base del documento de ese tipo (solo CV o carta).</summary>
+    /// <exception cref="ArgumentException">Otro tipo, o una carta en un juego sin carta.</exception>
+    public string Base(TipoDocumento tipo) => tipo switch
+    {
+        TipoDocumento.CV => Cv,
+        TipoDocumento.Carta => Carta ?? throw new ArgumentException("Este juego no lleva carta.", nameof(tipo)),
+        _ => throw new ArgumentException("Una candidatura solo lleva CV y carta.", nameof(tipo)),
+    };
+
+    /// <summary>Todos los nombres de archivo del juego, con cada extensión de <see cref="NombresCandidatura.Extensiones"/>.</summary>
+    public IEnumerable<string> Archivos() =>
+        new[] { Cv, Carta }.OfType<string>().SelectMany(b => NombresCandidatura.Extensiones.Select(e => b + e));
+}
