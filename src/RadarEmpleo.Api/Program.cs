@@ -120,12 +120,17 @@ ConfiguracionAgentes.ExigirFalsoPermitido(app.Services.GetRequiredService<IOptio
     app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value);
 ConfiguracionAgentes.ExigirModeloValido(app.Services.GetRequiredService<IOptions<OpcionesAgentes>>().Value);
 
-// Crea la base de datos si no existe y aplica las migraciones pendientes.
+// Crea la base de datos si no existe y aplica las migraciones pendientes, con una copia de la BD al lado antes de
+// tocarla (una migración cortada a medias no se deshace sola). Si la copia falla, no se migra y la app no arranca.
 using (var scope = app.Services.CreateScope())
 {
     var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
     using var db = factory.CreateDbContext();
-    db.Database.Migrate();
+    var copia = MigracionConCopia.Migrar(db,
+        scope.ServiceProvider.GetRequiredService<IOptions<OpcionesRadar>>().Value.RutaBaseDatosEfectiva(),
+        scope.ServiceProvider.GetRequiredService<IClock>().AhoraUtc);
+    if (copia is not null)
+        app.Logger.LogInformation("Base de datos actualizada. La de antes queda en {Copia}.", copia);
 
     // Temporales del radar que dejó una exportación cortada. Nunca debe impedir el arranque.
     try

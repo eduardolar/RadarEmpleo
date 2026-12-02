@@ -24,7 +24,7 @@ public class Documento
     /// <summary>Si estaba en su sitio al vincularlo. La ficha lo vuelve a mirar en el disco cada vez.</summary>
     public bool Encontrado { get; set; }
     public OrigenDocumento Origen { get; set; } = OrigenDocumento.Manual;
-    /// <summary>Preparación de la F8 que lo generó. Sin clave foránea hasta que exista esa tabla.</summary>
+    /// <summary>Preparación de la F8 que lo generó. Queda en null si se borra.</summary>
     public int? PreparacionId { get; set; }
     public bool Vigente { get; set; }
     /// <summary>SHA-256 en hexadecimal del archivo al vincularlo.</summary>

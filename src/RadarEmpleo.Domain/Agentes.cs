@@ -93,7 +93,7 @@ public class EjecucionAgente
     /// <summary>Candidatura de la tarea (AnalizarEncaje). Queda en null si se borra.</summary>
     public int? CandidaturaId { get; set; }
     public Candidatura? Candidatura { get; set; }
-    /// <summary>Preparación de la F8. Sin clave foránea todavía.</summary>
+    /// <summary>Preparación de la F8 a la que pertenece. Queda en null si se borra.</summary>
     public int? PreparacionId { get; set; }
     /// <summary>Envío de la F9-F10. Sin clave foránea todavía.</summary>
     public int? EnvioId { get; set; }

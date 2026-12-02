@@ -1,0 +1,323 @@
+namespace RadarEmpleo.Domain;
+
+/// <summary>
+/// Estado de una <see cref="Preparacion"/>. Los cuatro primeros son los de trabajo («activa»): hay un paso en cola o en
+/// marcha. <see cref="Lista"/>, <see cref="ConFallos"/>, <see cref="Error"/> y <see cref="Cancelada"/> son de reposo.
+/// </summary>
+public enum EstadoPreparacion
+{
+    /// <summary>Creada; todavía no ha empezado a redactar.</summary>
+    EnCola,
+    /// <summary>Claude propone los textos del CV (y de la carta) y la app escribe los documentos.</summary>
+    Redactando,
+    /// <summary>El revisor comprueba los documentos.</summary>
+    Revisando,
+    /// <summary>Claude arregla los fallos de la revisión (o de las reglas de la app).</summary>
+    Corrigiendo,
+    /// <summary>Revisada sin fallos, o aceptada por Eduardo con ellos (<see cref="Preparacion.AceptadaPorEduardo"/>).</summary>
+    Lista,
+    /// <summary>Se han gastado las correcciones y siguen quedando fallos: decide Eduardo.</summary>
+    ConFallos,
+    /// <summary>Un paso ha fallado (tiempo, tope de gasto, Word…). Se puede reintentar.</summary>
+    Error,
+    /// <summary>Cancelada por Eduardo.</summary>
+    Cancelada
+}
+
+/// <summary>Lo que dice la última revisión de los documentos.</summary>
+public enum VeredictoRevision
+{
+    /// <summary>Sin fallos: se puede enviar.</summary>
+    Lista,
+    /// <summary>Hay fallos que arreglar.</summary>
+    Corregir
+}
+
+/// <summary>Por dónde se piensa enviar la candidatura (se usará en la F9-F10).</summary>
+public enum CanalEnvio
+{
+    Correo,
+    LinkedIn,
+    InfoJobs,
+    WebEmpresa
+}
+
+/// <summary>
+/// Una preparación de CV y carta para una candidatura (F8). El estado SOLO cambia con sus métodos, que siguen esta máquina:
+/// <code>
+/// EnCola → Redactando → Revisando → (Corrigiendo → Revisando)×2 → Lista | ConFallos
+/// Redactando | Corrigiendo → Corrigiendo | ConFallos   (las reglas de la app fallan: no llega al revisor)
+/// EnCola | Redactando | Revisando | Corrigiendo → Error | Cancelada
+/// ConFallos → Lista (UsarIgualmente, solo si los fallos son del revisor) | Corrigiendo (Reintentar, con una corrección más)
+/// Error → el estado en el que falló (Reintentar)
+/// </code>
+/// Cualquier otra transición lanza <see cref="ReglaNegocioException"/>. Sin BD ni reloj: la hora llega de fuera, en UTC.
+/// </summary>
+public class Preparacion
+{
+    public const int LargoRuta = Documento.LargoRutaRelativa, LargoStack = 20, LargoCarpetaSemana = 100;
+    public const int LargoDestinoCorreo = 254, LargoError = 1000;
+
+    /// <summary>Correcciones que se hacen solas antes de dejarla en <see cref="EstadoPreparacion.ConFallos"/>.</summary>
+    public const int CorreccionesAutomaticas = 2;
+
+    /// <summary>Error que queda en la que estaba trabajando cuando se cerró la API.</summary>
+    public const string MensajeInterrumpida = "Se cortó porque la app se cerró mientras trabajaba.";
+
+    public int Id { get; set; }
+    public int CandidaturaId { get; set; }
+    public Candidatura Candidatura { get; set; } = null!;
+    public EstadoPreparacion Estado { get; private set; }
+    /// <summary>
+    /// Número del paso actual, desde 1 (0 mientras está en cola). Sube cada vez que empieza un paso de trabajo (redactar,
+    /// revisar, corregir o repetir uno que falló) y es el <see cref="EjecucionAgente.Paso"/> de la ejecución que lo hace:
+    /// el resultado de una ejecución con otro número es de un paso viejo y no se aplica.
+    /// </summary>
+    public int Paso { get; private set; }
+    /// <summary>
+    /// Correcciones empezadas: 0 en la primera redacción, 1 y 2 en las correcciones. Nunca baja (da nombre a la carpeta
+    /// <c>vuelta-n</c>) y no pasa de <see cref="VueltasMaximas"/>.
+    /// </summary>
+    public int Vuelta { get; private set; }
+    /// <summary>Correcciones de más que ha pedido Eduardo desde ConFallos («Pedir que lo corrija otra vez»).</summary>
+    public int CorreccionesExtra { get; private set; }
+    /// <summary>CV del que se parte, como ruta dentro de Curriculum, con «/».</summary>
+    public string CvPartidaRuta { get; set; } = "";
+    /// <summary>El <c>&lt;Stack&gt;</c> del nombre del CV («NET», «Angular»…).</summary>
+    public string Stack { get; set; } = "";
+    public bool ConCarta { get; set; }
+    public CanalEnvio? CanalPrevisto { get; set; }
+    public string? DestinoCorreo { get; set; }
+    /// <summary>Nombre de la carpeta de la semana en la que se dejan los documentos (<see cref="CarpetasSemana.Nombre(DateTime)"/>).</summary>
+    public string CarpetaSemana { get; set; } = "";
+    /// <summary>El de la última revisión; null si todavía no se ha revisado. Si las reglas de la app fallan, es Corregir.</summary>
+    public VeredictoRevision? Veredicto { get; private set; }
+    /// <summary>La última revisión (fallos y sugerencias), en JSON.</summary>
+    public string? InformeRevisorJson { get; private set; }
+    /// <summary>
+    /// Los últimos fallos son de las reglas de la app (2 páginas, un tramo fijo cambiado…) y no del revisor: los documentos
+    /// de la última vuelta no valen y no se pueden publicar, así que no cabe «Usarla igualmente».
+    /// </summary>
+    public bool FallosDeReglas { get; private set; }
+    /// <summary>Lo que ha cambiado respecto al CV de partida, en JSON (lista de frases).</summary>
+    public string? CambiosJson { get; private set; }
+    /// <summary>Qué decir en la entrevista de lo que no se tiene, en JSON (lista de frases).</summary>
+    public string? PuentesJson { get; private set; }
+    /// <summary>Dudas para Eduardo, en JSON (lista de frases).</summary>
+    public string? DudasJson { get; private set; }
+    /// <summary>Eduardo la ha dado por buena con fallos («Usarla igualmente»).</summary>
+    public bool AceptadaPorEduardo { get; private set; }
+    /// <summary>Lo gastado en todos sus pasos.</summary>
+    public decimal CosteUsd { get; private set; }
+    /// <summary>Cuándo se pidió.</summary>
+    public DateTime FechaAlta { get; set; }
+    /// <summary>Cuándo empezó a redactar por primera vez.</summary>
+    public DateTime? Inicio { get; private set; }
+    /// <summary>Cuándo entró en su <see cref="Estado"/> actual.</summary>
+    public DateTime FechaEstado { get; private set; }
+    /// <summary>Cuándo quedó en reposo (Lista, ConFallos, Error o Cancelada); null mientras trabaja.</summary>
+    public DateTime? Fin { get; private set; }
+    /// <summary>Mensaje en español para Eduardo (el detalle técnico va al log).</summary>
+    public string? Error { get; private set; }
+    /// <summary>En qué estado estaba cuando falló: a él vuelve <see cref="Reintentar"/>.</summary>
+    public EstadoPreparacion? EstadoAlFallar { get; private set; }
+
+    /// <summary>Los documentos que ha publicado en la ficha.</summary>
+    public ICollection<Documento> Documentos { get; set; } = new List<Documento>();
+
+    /// <summary>Tiene un paso en cola o en marcha. Solo puede haber una activa por candidatura.</summary>
+    public bool EsActiva => EstadosActivos.Contains(Estado);
+
+    /// <summary>Los estados de trabajo: los que cuentan para «una sola preparación activa por candidatura».</summary>
+    public static readonly IReadOnlyList<EstadoPreparacion> EstadosActivos =
+        [EstadoPreparacion.EnCola, EstadoPreparacion.Redactando, EstadoPreparacion.Revisando, EstadoPreparacion.Corrigiendo];
+
+    /// <summary>Correcciones que puede llegar a hacer: las automáticas más las que ha pedido Eduardo.</summary>
+    public int VueltasMaximas => CorreccionesAutomaticas + CorreccionesExtra;
+
+    /// <summary>Si todavía puede corregir sola otra vez.</summary>
+    public bool QuedanCorrecciones => Vuelta < VueltasMaximas;
+
+    public bool PuedeCancelar => EsActiva;
+    public bool PuedeReintentar => Estado is EstadoPreparacion.Error or EstadoPreparacion.ConFallos;
+    /// <summary>Con fallos del revisor sobre documentos que cumplen las reglas de la app: hay algo que publicar.</summary>
+    public bool PuedeUsarIgualmente => Estado == EstadoPreparacion.ConFallos && !FallosDeReglas;
+
+    /// <summary>Una preparación nueva, en cola desde <paramref name="ahoraUtc"/>.</summary>
+    /// <exception cref="ArgumentException">Falta la ruta, el stack o la carpeta (los valida antes el servicio: aquí son de código).</exception>
+    public static Preparacion Nueva(int candidaturaId, string cvPartidaRuta, string stack, bool conCarta, string carpetaSemana,
+        DateTime ahoraUtc)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(cvPartidaRuta);
+        ArgumentException.ThrowIfNullOrWhiteSpace(stack);
+        ArgumentException.ThrowIfNullOrWhiteSpace(carpetaSemana);
+        return new Preparacion
+        {
+            CandidaturaId = candidaturaId,
+            Estado = EstadoPreparacion.EnCola,
+            CvPartidaRuta = cvPartidaRuta,
+            Stack = stack,
+            ConCarta = conCarta,
+            CarpetaSemana = carpetaSemana,
+            FechaAlta = ahoraUtc,
+            FechaEstado = ahoraUtc
+        };
+    }
+
+    /// <summary>EnCola → Redactando (paso 1).</summary>
+    public void EmpezarRedaccion(DateTime ahoraUtc)
+    {
+        Exigir(EstadoPreparacion.EnCola);
+        Inicio = ahoraUtc;
+        EmpezarPaso(EstadoPreparacion.Redactando, ahoraUtc);
+    }
+
+    /// <summary>
+    /// Redactando o Corrigiendo → Revisando: los documentos de esta vuelta están escritos y cumplen las reglas de la app.
+    /// Guarda lo que cuenta el redactor (sustituye a lo de la vuelta anterior).
+    /// </summary>
+    public void PasarARevision(DateTime ahoraUtc, string? cambiosJson, string? puentesJson, string? dudasJson)
+    {
+        Exigir(EstadoPreparacion.Redactando, EstadoPreparacion.Corrigiendo);
+        CambiosJson = cambiosJson;
+        PuentesJson = puentesJson;
+        DudasJson = dudasJson;
+        EmpezarPaso(EstadoPreparacion.Revisando, ahoraUtc);
+    }
+
+    /// <summary>Revisando → Lista: el revisor no encuentra fallos.</summary>
+    /// <param name="informeJson">La revisión (sin fallos; puede traer sugerencias).</param>
+    public void Aprobar(DateTime ahoraUtc, string? informeJson)
+    {
+        Exigir(EstadoPreparacion.Revisando);
+        Veredicto = VeredictoRevision.Lista;
+        InformeRevisorJson = informeJson;
+        FallosDeReglas = false;
+        Reposar(EstadoPreparacion.Lista, ahoraUtc);
+    }
+
+    /// <summary>
+    /// Hay fallos: del revisor (desde Revisando) o de las reglas de la app, que no llegan al revisor (desde Redactando o
+    /// Corrigiendo). Si <see cref="QuedanCorrecciones"/>, pasa a Corrigiendo con una vuelta más; si no, queda en ConFallos.
+    /// </summary>
+    /// <returns>El estado en el que queda: Corrigiendo o ConFallos.</returns>
+    public EstadoPreparacion AnotarFallos(DateTime ahoraUtc, string informeJson)
+    {
+        Exigir(EstadoPreparacion.Redactando, EstadoPreparacion.Revisando, EstadoPreparacion.Corrigiendo);
+        FallosDeReglas = Estado != EstadoPreparacion.Revisando;
+        Veredicto = VeredictoRevision.Corregir;
+        InformeRevisorJson = informeJson;
+        if (QuedanCorrecciones)
+        {
+            Vuelta++;
+            EmpezarPaso(EstadoPreparacion.Corrigiendo, ahoraUtc);
+        }
+        else
+        {
+            Reposar(EstadoPreparacion.ConFallos, ahoraUtc);
+        }
+        return Estado;
+    }
+
+    /// <summary>
+    /// ConFallos → Lista: Eduardo la da por buena con los fallos del revisor. El veredicto no cambia. Si los fallos son de
+    /// las reglas de la app (<see cref="FallosDeReglas"/>) no vale: no hay documentos que publicar.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">No está en ConFallos, o la última vuelta no dejó documentos válidos.</exception>
+    public void UsarIgualmente(DateTime ahoraUtc)
+    {
+        if (Estado != EstadoPreparacion.ConFallos)
+            throw new ReglaNegocioException("Solo se puede usar igualmente una preparación que ha quedado con fallos.");
+        if (FallosDeReglas)
+            throw new ReglaNegocioException("La última corrección no dejó un CV válido: pide que lo corrija otra vez.");
+        AceptadaPorEduardo = true;
+        Reposar(EstadoPreparacion.Lista, ahoraUtc);
+    }
+
+    /// <summary>
+    /// Desde Error, vuelve al estado en el que falló para repetir ese paso (la vuelta no cambia). Desde ConFallos, pasa a
+    /// Corrigiendo con una corrección más de las automáticas («Pedir que lo corrija otra vez»).
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">No está en Error ni en ConFallos.</exception>
+    public void Reintentar(DateTime ahoraUtc)
+    {
+        switch (Estado)
+        {
+            case EstadoPreparacion.Error:
+                var vuelve = EstadoAlFallar ?? EstadoPreparacion.EnCola;
+                Error = null;
+                EstadoAlFallar = null;
+                if (vuelve == EstadoPreparacion.EnCola)
+                {
+                    Estado = EstadoPreparacion.EnCola;
+                    FechaEstado = ahoraUtc;
+                    Fin = null;
+                }
+                else
+                {
+                    EmpezarPaso(vuelve, ahoraUtc);
+                }
+                break;
+            case EstadoPreparacion.ConFallos:
+                CorreccionesExtra++;
+                Vuelta++;
+                EmpezarPaso(EstadoPreparacion.Corrigiendo, ahoraUtc);
+                break;
+            default:
+                throw new ReglaNegocioException("Solo se puede reintentar una preparación que ha fallado o ha quedado con fallos.");
+        }
+    }
+
+    /// <summary>Cualquier estado de trabajo → Error, con el mensaje para Eduardo. Recuerda en qué estado falló.</summary>
+    public void Fallar(DateTime ahoraUtc, string error)
+    {
+        ExigirActiva();
+        EstadoAlFallar = Estado;
+        Error = Textos.Recortar(error, LargoError);
+        Reposar(EstadoPreparacion.Error, ahoraUtc);
+    }
+
+    /// <summary>Cualquier estado de trabajo → Cancelada.</summary>
+    public void Cancelar(DateTime ahoraUtc)
+    {
+        ExigirActiva();
+        Reposar(EstadoPreparacion.Cancelada, ahoraUtc);
+    }
+
+    /// <summary>Suma el coste de un paso, en cualquier estado (el de un paso que falla o se cancela llega después).</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Coste negativo.</exception>
+    public void SumarCoste(decimal costeUsd)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(costeUsd);
+        CosteUsd += costeUsd;
+    }
+
+    private void EmpezarPaso(EstadoPreparacion estado, DateTime ahoraUtc)
+    {
+        Estado = estado;
+        Paso++;
+        FechaEstado = ahoraUtc;
+        Fin = null;
+    }
+
+    private void Reposar(EstadoPreparacion estado, DateTime ahoraUtc)
+    {
+        Estado = estado;
+        FechaEstado = ahoraUtc;
+        Fin = ahoraUtc;
+    }
+
+    private void Exigir(params ReadOnlySpan<EstadoPreparacion> estados)
+    {
+        if (!estados.Contains(Estado)) throw NoSePuede();
+    }
+
+    private void ExigirActiva()
+    {
+        if (!EsActiva) throw NoSePuede();
+    }
+
+    private ReglaNegocioException NoSePuede() => EsActiva
+        ? new ReglaNegocioException("Esta preparación no está en el paso adecuado para eso.")
+        : new ReglaNegocioException("Esta preparación ya ha terminado.");
+}

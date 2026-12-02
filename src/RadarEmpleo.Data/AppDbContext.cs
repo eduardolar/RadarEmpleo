@@ -23,9 +23,13 @@ public class AppDbContext : DbContext
     public DbSet<Rastreo> Rastreos => Set<Rastreo>();
     public DbSet<OfertaRastreo> OfertasRastreo => Set<OfertaRastreo>();
     public DbSet<EjecucionAgente> EjecucionesAgente => Set<EjecucionAgente>();
+    public DbSet<Preparacion> Preparaciones => Set<Preparacion>();
 
     /// <summary>Índice único parcial de un documento vigente por tipo y candidatura.</summary>
     public const string IndiceVigentePorTipo = "IX_Documentos_CandidaturaId_Tipo_Vigente";
+
+    /// <summary>Índice único parcial de una sola preparación activa por candidatura.</summary>
+    public const string IndicePreparacionActiva = "IX_Preparaciones_CandidaturaId_Activa";
 
     /// <summary>
     /// SQLite guarda las fechas como texto sin zona: al leerlas EF las devuelve con
@@ -106,7 +110,10 @@ public class AppDbContext : DbContext
         // vinculan a la vez, también la BD (índice parcial: solo cuenta las filas vigentes).
         b.Entity<Documento>().HasIndex(d => new { d.CandidaturaId, d.Tipo }).IsUnique()
             .HasFilter("\"Vigente\" = 1").HasDatabaseName(IndiceVigentePorTipo);
-        // PreparacionId sin clave foránea: la tabla Preparacion llega en la F8, con SetNull.
+        // Borrar la preparación no borra sus documentos de la ficha: solo los desenlaza.
+        b.Entity<Documento>()
+            .HasOne<Preparacion>().WithMany(p => p.Documentos)
+            .HasForeignKey(d => d.PreparacionId).IsRequired(false).OnDelete(DeleteBehavior.SetNull);
         b.Entity<Documento>().HasIndex(d => d.PreparacionId);
         b.Entity<Documento>().Property(d => d.NombreArchivo).HasMaxLength(Documento.LargoNombreArchivo);
         b.Entity<Documento>().Property(d => d.RutaRelativa).HasMaxLength(Documento.LargoRutaRelativa);
@@ -166,7 +173,36 @@ public class AppDbContext : DbContext
             // Borrar la candidatura deja la ejecución en la lista, sin ella.
             e.HasOne(x => x.Candidatura).WithMany()
                 .HasForeignKey(x => x.CandidaturaId).IsRequired(false).OnDelete(DeleteBehavior.SetNull);
-            // PreparacionId y EnvioId sin clave foránea: sus tablas llegan en la F8-F10.
+            // Borrar la preparación deja sus ejecuciones en la lista, sin ella.
+            e.HasOne<Preparacion>().WithMany()
+                .HasForeignKey(x => x.PreparacionId).IsRequired(false).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(x => x.PreparacionId);
+            // EnvioId sin clave foránea: su tabla llega en la F9-F10.
+        });
+
+        // --- Preparaciones de CV y carta (F8): enums como texto; se borran con su candidatura ---
+        b.Entity<Preparacion>(p =>
+        {
+            p.ToTable("Preparaciones");
+            // Concurrencia optimista sin columna nueva: todo cambio de estado toca Estado o Paso, así que de dos
+            // peticiones a la vez sobre la misma preparación (Cancelar y el resultado de un paso) solo guarda la primera.
+            p.Property(x => x.Estado).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
+            p.Property(x => x.Paso).IsConcurrencyToken();
+            p.Property(x => x.Veredicto).HasConversion<string>().HasMaxLength(20);
+            p.Property(x => x.CanalPrevisto).HasConversion<string>().HasMaxLength(20);
+            p.Property(x => x.EstadoAlFallar).HasConversion<string>().HasMaxLength(20);
+            p.Property(x => x.CvPartidaRuta).HasMaxLength(Preparacion.LargoRuta);
+            p.Property(x => x.Stack).HasMaxLength(Preparacion.LargoStack);
+            p.Property(x => x.CarpetaSemana).HasMaxLength(Preparacion.LargoCarpetaSemana);
+            p.Property(x => x.DestinoCorreo).HasMaxLength(Preparacion.LargoDestinoCorreo);
+            p.Property(x => x.Error).HasMaxLength(Preparacion.LargoError);
+            p.HasOne(x => x.Candidatura).WithMany()
+                .HasForeignKey(x => x.CandidaturaId).OnDelete(DeleteBehavior.Cascade);
+            p.HasIndex(x => x.CandidaturaId);
+            // Una sola preparación trabajando por candidatura: si dos peticiones la piden a la vez, la BD rechaza la
+            // segunda (índice parcial: solo cuenta las activas, Preparacion.EstadosActivos).
+            p.HasIndex(x => x.CandidaturaId, IndicePreparacionActiva).IsUnique()
+                .HasFilter($"\"Estado\" IN ({string.Join(", ", Preparacion.EstadosActivos.Select(e => $"'{e}'"))})");
         });
     }
 }
