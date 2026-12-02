@@ -1,0 +1,484 @@
+using System.Text;
+using RadarEmpleo.Domain;
+using RadarEmpleo.Services.Perfil;
+
+namespace RadarEmpleo.Tests;
+
+/// <summary><see cref="DocumentoPerfil"/>: partir, recomponer y cambiar una sección sin tocar nada más.</summary>
+public class DocumentoPerfilTests
+{
+    private const string Bom = "\uFEFF";
+
+    [Theory]
+    [InlineData("\r\n")]
+    [InlineData("\n")]
+    [InlineData("\r")]
+    public void Partir_UnSoloTipoDeSalto_LoGuardaEnCadaLinea(string salto)
+    {
+        var texto = $"# Perfil{salto}{salto}## Stack{salto}- C#{salto}";
+
+        var documento = DocumentoPerfil.Partir(texto);
+
+        Assert.Equal(
+            [new("# Perfil", salto), new("", salto), new("## Stack", salto), new("- C#", salto), new LineaPerfil("", "")],
+            documento.Lineas);
+        Assert.Equal("", documento.Bom);
+        Assert.Equal(texto, documento.Recomponer());
+    }
+
+    [Fact]
+    public void Partir_SaltosMezclados_GuardaElDeCadaLinea()
+    {
+        const string texto = "# Perfil\r\n## A\nuno\r\rdos\n\r\n## B";
+
+        var documento = DocumentoPerfil.Partir(texto);
+
+        Assert.Equal(
+            [new("# Perfil", "\r\n"), new("## A", "\n"), new("uno", "\r"), new("", "\r"), new("dos", "\n"),
+             new("", "\r\n"), new LineaPerfil("## B", "")],
+            documento.Lineas);
+        Assert.Equal(texto, documento.Recomponer());
+    }
+
+    [Fact]
+    public void Partir_ConBom_LoApartaDeLaPrimeraLinea()
+    {
+        var texto = Bom + "## Filtros\r\n- Remoto\r\n";
+
+        var documento = DocumentoPerfil.Partir(texto);
+
+        Assert.Equal(Bom, documento.Bom);
+        Assert.Equal(new LineaPerfil("## Filtros", "\r\n"), documento.Lineas[0]);
+        Assert.Equal("Filtros", Assert.Single(documento.Secciones).Titulo);
+        Assert.Equal(Encoding.UTF8.GetBytes(texto), Encoding.UTF8.GetBytes(documento.Recomponer()));
+    }
+
+    [Fact]
+    public void Partir_TextoVacio_UnaLineaVaciaYSinSecciones()
+    {
+        var documento = DocumentoPerfil.Partir("");
+
+        Assert.Equal([new LineaPerfil("", "")], documento.Lineas);
+        Assert.Empty(documento.Secciones);
+        Assert.Equal("", documento.Recomponer());
+    }
+
+    [Fact]
+    public void Partir_Secciones_TramosConSuNucleo()
+    {
+        const string texto = "# Perfil\n\n## Stack\n\n- C#\n\n### Front\n- Angular\n\n\n## Zona\nMálaga\n";
+
+        var documento = DocumentoPerfil.Partir(texto);
+
+        Assert.Equal(
+            [new TramoSeccion("Stack", 2, 10, 4, 7), new TramoSeccion("Zona", 10, 13, 11, 11)],
+            documento.Secciones);
+        Assert.Equal("- C#\n\n### Front\n- Angular", documento.Nucleo(0));
+        Assert.Equal("Málaga", documento.Nucleo(1));
+    }
+
+    [Fact]
+    public void Partir_AlmohadillasDentroDeUnBloqueDeCodigo_CortanLaSeccionComoEnElAnalizador()
+    {
+        const string texto = "## Notas\n```\n## dentro\n```\n";
+
+        var documento = DocumentoPerfil.Partir(texto);
+
+        Assert.Equal(["Notas", "dentro"], documento.Secciones.Select(s => s.Titulo));
+        Assert.Equal(["```", "```"], [documento.Nucleo(0), documento.Nucleo(1)]);
+        ComprobarIgualQueElAnalizador(texto, documento);
+    }
+
+    [Fact]
+    public void Partir_SeparadorDeLineaUnicode_NoEsSaltoComoEnElAnalizador()
+    {
+        const string texto = "## A\u2028## B\nuno\u2028dos\n";
+
+        var documento = DocumentoPerfil.Partir(texto);
+
+        Assert.Equal([new("## A\u2028## B", "\n"), new("uno\u2028dos", "\n"), new LineaPerfil("", "")], documento.Lineas);
+        Assert.Equal("A\u2028## B", Assert.Single(documento.Secciones).Titulo);
+        Assert.Equal("uno\u2028dos", documento.Nucleo(0));
+        ComprobarIgualQueElAnalizador(texto, documento);
+    }
+
+    [Fact]
+    public void Recomponer_TextosGenerados_DevuelveElMismoTextoYLeeLasSeccionesComoElAnalizador()
+    {
+        for (var semilla = 0; semilla < 3000; semilla++)
+        {
+            var texto = TextoAlAzar(new Random(semilla));
+
+            var documento = DocumentoPerfil.Partir(texto);
+
+            Assert.True(texto == documento.Recomponer(), $"Semilla {semilla}: no se recompone igual.");
+            ComprobarIgualQueElAnalizador(texto, documento);
+        }
+    }
+
+    [Fact]
+    public void ReemplazarSeccion_TextosGenerados_SoloCambiaElNucleoDeEsaSeccion()
+    {
+        var probadas = 0;
+        for (var semilla = 0; semilla < 3000; semilla++)
+        {
+            var azar = new Random(semilla);
+            var texto = TextoAlAzar(azar);
+            var documento = DocumentoPerfil.Partir(texto);
+            if (documento.Secciones.Count == 0) continue;
+            var indice = azar.Next(documento.Secciones.Count);
+            var markdown = MarkdownValidoAlAzar(azar);
+
+            var resultado = documento.ReemplazarSeccion(indice, documento.Secciones[indice].Titulo, markdown).Recomponer();
+
+            Assert.True(Esperado(documento, indice, markdown) == resultado, $"Semilla {semilla}: el texto no es el esperado.");
+            var antes = AnalizadorPerfil.Analizar(texto);
+            var despues = AnalizadorPerfil.Analizar(resultado);
+            Assert.Equal((antes.Titulo, antes.Introduccion), (despues.Titulo, despues.Introduccion));
+            Assert.Equal(
+                antes.Secciones.Select((s, i) => i == indice ? s with { Markdown = Juntar(markdown) } : s),
+                despues.Secciones);
+            probadas++;
+        }
+        Assert.True(probadas > 1000, $"Solo se han probado {probadas} textos con secciones.");
+    }
+
+    [Fact]
+    public void ReemplazarSeccion_TextosGenerados_ConSuMismoContenidoDejaLosMismosBytes()
+    {
+        var probadas = 0;
+        for (var semilla = 0; semilla < 3000; semilla++)
+        {
+            var texto = TextoAlAzar(new Random(semilla));
+            var documento = DocumentoPerfil.Partir(texto);
+            for (var i = 0; i < documento.Secciones.Count; i++)
+            {
+                var nucleo = documento.Nucleo(i);
+                if (!EsValido(nucleo)) continue;
+
+                var resultado = documento.ReemplazarSeccion(i, documento.Secciones[i].Titulo, nucleo);
+
+                Assert.True(texto == resultado.Recomponer(), $"Semilla {semilla}, sección {i}: han cambiado los bytes.");
+                probadas++;
+            }
+        }
+        Assert.True(probadas > 1000, $"Solo se han probado {probadas} secciones.");
+    }
+
+    [Fact]
+    public void ReemplazarSeccion_MismoContenidoConOtrosSaltosYLineasVacias_DejaLosMismosBytes()
+    {
+        var texto = Bom + "# Perfil\r\n\r\n## Stack\n\n- C#\r\n- SQL\n\n## Zona\r\nMálaga";
+        var documento = DocumentoPerfil.Partir(texto);
+
+        var resultado = documento.ReemplazarSeccion(0, "Stack", "\r\n\n- C#\n- SQL\r\n\r\n");
+
+        Assert.Same(documento, resultado);
+        Assert.Equal(Encoding.UTF8.GetBytes(texto), Encoding.UTF8.GetBytes(resultado.Recomponer()));
+    }
+
+    [Fact]
+    public void ReemplazarSeccion_CrLf_LasLineasNuevasLlevanCrLfYLoDemasNoCambia()
+    {
+        var texto = Bom + "# Perfil\r\n\r\n## Stack\r\n\r\n- C#\r\n\r\n## Zona\r\nMálaga\r\n";
+
+        var resultado = DocumentoPerfil.Partir(texto).ReemplazarSeccion(0, "Stack", "- C#\n\n### Front\n- Angular").Recomponer();
+
+        Assert.Equal(Bom + "# Perfil\r\n\r\n## Stack\r\n\r\n- C#\r\n\r\n### Front\r\n- Angular\r\n\r\n## Zona\r\nMálaga\r\n", resultado);
+    }
+
+    [Fact]
+    public void ReemplazarSeccion_SaltosMezclados_LasNuevasLlevanElDelTituloYFueraDelNucleoSeQuedanLosSuyos()
+    {
+        const string texto = "## Stack\r\n\n- C#\n- SQL\r\n\n## Zona\nMálaga\n";
+
+        var resultado = DocumentoPerfil.Partir(texto).ReemplazarSeccion(0, "Stack", "uno\ndos").Recomponer();
+
+        Assert.Equal("## Stack\r\n\nuno\r\ndos\r\n\n## Zona\nMálaga\n", resultado);
+    }
+
+    [Fact]
+    public void ReemplazarSeccion_NucleoAlFinalSinSalto_SigueSinSalto()
+    {
+        var resultado = DocumentoPerfil.Partir("## Zona\r\nMálaga").ReemplazarSeccion(0, "Zona", "Málaga\nSevilla\n\n").Recomponer();
+
+        Assert.Equal("## Zona\r\nMálaga\r\nSevilla", resultado);
+    }
+
+    [Fact]
+    public void ReemplazarSeccion_TitulosRepetidos_SoloCambiaLaDelIndice()
+    {
+        const string texto = "## Notas\nuno\n## Notas\ndos\n## Notas\ntres\n";
+
+        var resultado = DocumentoPerfil.Partir(texto).ReemplazarSeccion(1, "Notas", "otra").Recomponer();
+
+        Assert.Equal("## Notas\nuno\n## Notas\notra\n## Notas\ntres\n", resultado);
+    }
+
+    [Fact]
+    public void ReemplazarSeccion_SeccionVacia_PoneElTextoTrasElTitulo()
+    {
+        const string texto = "## Vacía\n\n## Llena\nalgo\n";
+
+        var resultado = DocumentoPerfil.Partir(texto).ReemplazarSeccion(0, "Vacía", "\nnuevo\n").Recomponer();
+
+        Assert.Equal("## Vacía\nnuevo\n\n## Llena\nalgo\n", resultado);
+    }
+
+    [Fact]
+    public void ReemplazarSeccion_SeccionVaciaAlFinalSinSalto_UsaElPrimerSaltoDelArchivo()
+    {
+        var resultado = DocumentoPerfil.Partir("# Perfil\r\n## Vacía").ReemplazarSeccion(0, "Vacía", "uno\ndos").Recomponer();
+
+        Assert.Equal("# Perfil\r\n## Vacía\r\nuno\r\ndos", resultado);
+    }
+
+    [Fact]
+    public void ReemplazarSeccion_ArchivoSinNingunSalto_UsaLf()
+    {
+        var resultado = DocumentoPerfil.Partir("## Vacía").ReemplazarSeccion(0, "Vacía", "uno").Recomponer();
+
+        Assert.Equal("## Vacía\nuno", resultado);
+    }
+
+    [Fact]
+    public void ReemplazarSeccion_ConTextoVacio_QuitaElNucleoYDejaLasLineasVacias()
+    {
+        const string texto = "## Stack\n\n- C#\n- SQL\n\n## Zona\nMálaga\n";
+
+        var resultado = DocumentoPerfil.Partir(texto).ReemplazarSeccion(0, "Stack", " \n\t\n").Recomponer();
+
+        Assert.Equal("## Stack\n\n\n## Zona\nMálaga\n", resultado);
+        Assert.Equal("", AnalizadorPerfil.Analizar(resultado).Secciones[0].Markdown);
+    }
+
+    [Fact]
+    public void ReemplazarSeccion_TituloConRetornoDeCarroSuelto_LaUltimaLineaNuevaGuardaSuSaltoYNoSeComeLaLineaEnBlanco()
+    {
+        const string texto = "## A\rx\n\n## B";
+
+        var resultado = DocumentoPerfil.Partir(texto).ReemplazarSeccion(0, "A", "y\nz");
+
+        Assert.Equal("## A\ry\rz\n\n## B", resultado.Recomponer());
+        Assert.Equal(["y\nz", ""], [resultado.Nucleo(0), resultado.Nucleo(1)]);
+    }
+
+    [Fact]
+    public void ReemplazarSeccion_VaciarConRetornoDeCarroSueltoDelanteDeLf_SeJuntanEnUnCrLf()
+    {
+        const string texto = "## A\rx\n\n## B";
+
+        var resultado = DocumentoPerfil.Partir(texto).ReemplazarSeccion(0, "A", "");
+
+        Assert.Equal("## A\r\n## B", resultado.Recomponer());
+        Assert.Equal([new("## A", "\r\n"), new LineaPerfil("## B", "")], resultado.Lineas);
+    }
+
+    [Fact]
+    public void ReemplazarSeccion_AlmohadillasDeUnBloqueDeCodigo_CadaTramoEsSuSeccion()
+    {
+        const string texto = "## Notas\n```\n## dentro\n```\n";
+
+        var resultado = DocumentoPerfil.Partir(texto).ReemplazarSeccion(1, "dentro", "```\nfin\n```").Recomponer();
+
+        Assert.Equal("## Notas\n```\n## dentro\n```\nfin\n```\n", resultado);
+    }
+
+    [Theory]
+    [InlineData(-1, "Stack")]
+    [InlineData(2, "Stack")]
+    [InlineData(0, "Zona")]
+    [InlineData(0, "stack")]
+    public void ReemplazarSeccion_IndiceOTituloQueNoEstan_ReglaDeNegocioSinCambiarNada(int indice, string titulo)
+    {
+        const string texto = "## Stack\n- C#\n## Zona\nMálaga\n";
+        var documento = DocumentoPerfil.Partir(texto);
+
+        var error = Assert.Throws<ReglaNegocioException>(() => documento.ReemplazarSeccion(indice, titulo, "otro"));
+
+        Assert.Equal("Esa sección ya no está en el perfil. Vuelvo a leerlo.", error.Message);
+        Assert.Equal(texto, documento.Recomponer());
+    }
+
+    [Theory]
+    [InlineData("texto\n## Otra", 2)]
+    [InlineData("##", 1)]
+    [InlineData("##Pegado", 1)]
+    [InlineData("# Título", 1)]
+    [InlineData("uno\r\n\r\n#hashtag", 3)]
+    [InlineData("uno\r#", 2)]
+    public void ValidarSeccion_LineaDeTitulo_PideUsarTresAlmohadillas(string markdown, int linea)
+    {
+        var error = Assert.Throws<ValidacionException>(() => DocumentoPerfil.ValidarSeccion(markdown));
+
+        Assert.Equal(
+            $"La línea {linea} empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».",
+            error.Message);
+        Assert.Equal("markdown", error.Campo);
+    }
+
+    [Theory]
+    [InlineData("uno\n\u200Bdos", 2, "200B")]
+    [InlineData("pi\u0007tido", 1, "0007")]
+    [InlineData("\uFEFFhola", 1, "FEFF")]
+    [InlineData("uno\u2028dos", 1, "2028")]
+    [InlineData("uno\u2029dos", 1, "2029")]
+    [InlineData("a\u202Eb", 1, "202E")]
+    [InlineData("x\n\u0085", 2, "0085")]
+    [InlineData("a\U000E0041b", 1, "E0041")]
+    [InlineData("a\u3164b", 1, "3164")]
+    [InlineData("a\u2800b", 1, "2800")]
+    [InlineData("a\u115Fb", 1, "115F")]
+    [InlineData("letra\u200Dletra", 1, "200D")]
+    [InlineData("\u200D\U0001F4BB", 1, "200D")]
+    [InlineData("\U0001F469\u200D", 1, "200D")]
+    [InlineData("\U0001F469\u200D a", 1, "200D")]
+    [InlineData("a\uFE0F\u200Db", 1, "200D")]
+    public void ValidarSeccion_CaracterInvisibleODeControl_SeRechaza(string markdown, int linea, string codigo)
+    {
+        var error = Assert.Throws<ValidacionException>(() => DocumentoPerfil.ValidarSeccion(markdown));
+
+        Assert.Equal($"La línea {linea} lleva un carácter de control o invisible (U+{codigo}). Quítalo y vuelve a guardar.", error.Message);
+        Assert.Equal("markdown", error.Campo);
+    }
+
+    /// <summary>Aparte de la teoría porque xUnit cambia los suplentes sueltos de un <c>InlineData</c> por U+FFFD.</summary>
+    [Fact]
+    public void ValidarSeccion_MedioParSuplente_SeRechaza()
+    {
+        foreach (var (markdown, codigo) in new[] { ("medio \uD83D par", "D83D"), ("medio \uDE00 par", "DE00"), ("al final \uD83D", "D83D") })
+        {
+            var error = Assert.Throws<ValidacionException>(() => DocumentoPerfil.ValidarSeccion(markdown));
+
+            Assert.Equal($"La línea 1 lleva un carácter de control o invisible (U+{codigo}). Quítalo y vuelve a guardar.", error.Message);
+        }
+    }
+
+    [Theory]
+    [InlineData("### Front\n- Angular")]
+    [InlineData(" ## con espacio delante")]
+    [InlineData("#### Cuatro")]
+    [InlineData("- C#\tcon tabulador y emoji 😀, € y ñ")]
+    [InlineData("texto con espacio\u00A0duro")]
+    [InlineData("programadora \U0001F469\u200D\U0001F4BB y \u2764\u200D\U0001F525")]
+    [InlineData("\u2764\uFE0F\u200D\U0001F525 y \U0001F3F3\uFE0F\u200D\U0001F308")]
+    [InlineData("")]
+    public void ValidarSeccion_TextoNormal_Vale(string markdown)
+    {
+        DocumentoPerfil.ValidarSeccion(markdown);
+    }
+
+    [Fact]
+    public void ValidarSeccion_Longitud_HastaVeinteMilCaracteres()
+    {
+        DocumentoPerfil.ValidarSeccion(new string('a', 20_000));
+
+        var error = Assert.Throws<ValidacionException>(() => DocumentoPerfil.ValidarSeccion(new string('a', 20_001)));
+
+        Assert.Equal("La sección no puede pasar de 20.000 caracteres.", error.Message);
+        Assert.Equal("markdown", error.Campo);
+    }
+
+    [Fact]
+    public void ReemplazarSeccion_MarkdownNoValido_NoCambiaElDocumento()
+    {
+        const string texto = "## Stack\n- C#\n";
+        var documento = DocumentoPerfil.Partir(texto);
+
+        var error = Assert.Throws<ValidacionException>(() => documento.ReemplazarSeccion(0, "Stack", "- C#\n## Nueva"));
+
+        Assert.Equal("markdown", error.Campo);
+        Assert.Equal(texto, documento.Recomponer());
+    }
+
+    /// <summary>Mismas secciones (título y markdown) que <see cref="AnalizadorPerfil"/>.</summary>
+    private static void ComprobarIgualQueElAnalizador(string texto, DocumentoPerfil documento)
+    {
+        var analizado = AnalizadorPerfil.Analizar(texto);
+        Assert.Equal(
+            analizado.Secciones.Select(s => (s.Titulo, s.Markdown)),
+            documento.Secciones.Select((s, i) => (s.Titulo, documento.Nucleo(i))));
+    }
+
+    /// <summary>
+    /// El texto que debe quedar: lo de fuera del núcleo tal cual y las líneas nuevas con el salto del título,
+    /// salvo la última, que se queda con el salto de después del núcleo (o del título si estaba vacía).
+    /// </summary>
+    private static string Esperado(DocumentoPerfil documento, int indice, string markdown)
+    {
+        var texto = documento.Recomponer();
+        var tramo = documento.Secciones[indice];
+        var nuevas = LineasSinVaciasEnLosExtremos(markdown);
+        var lineas = documento.Lineas;
+        var nucleo = tramo.PrimeraLlena is int p && tramo.UltimaLlena is int u
+            ? lineas.Skip(p).Take(u - p + 1).Select(l => l.Texto) : [];
+        if (nuevas.SequenceEqual(nucleo)) return texto; // con el mismo contenido no cambia nada
+        var salto = lineas[tramo.LineaTitulo].Terminador is { Length: > 0 } t ? t
+            : lineas.Select(l => l.Terminador).FirstOrDefault(x => x.Length > 0) ?? "\n";
+
+        if (tramo.PrimeraLlena is int primera && tramo.UltimaLlena is int ultima)
+        {
+            var finUltima = Inicio(documento, ultima) + lineas[ultima].Texto.Length;
+            var terminador = lineas[ultima].Terminador;
+            return nuevas.Count == 0
+                ? texto[..Inicio(documento, primera)] + texto[(finUltima + terminador.Length)..]
+                : texto[..Inicio(documento, primera)] + string.Join(salto, nuevas) + texto[finUltima..];
+        }
+
+        if (nuevas.Count == 0) return texto;
+        var finTitulo = Inicio(documento, tramo.LineaTitulo) + lineas[tramo.LineaTitulo].Texto.Length;
+        return texto[..finTitulo] + salto + string.Join(salto, nuevas) + texto[finTitulo..];
+    }
+
+    private static int Inicio(DocumentoPerfil documento, int linea) =>
+        documento.Bom.Length + documento.Lineas.Take(linea).Sum(l => l.Texto.Length + l.Terminador.Length);
+
+    private static List<string> LineasSinVaciasEnLosExtremos(string markdown)
+    {
+        var lineas = markdown.Split(["\r\n", "\r", "\n"], StringSplitOptions.None).ToList();
+        while (lineas.Count > 0 && lineas[0].Trim().Length == 0) lineas.RemoveAt(0);
+        while (lineas.Count > 0 && lineas[^1].Trim().Length == 0) lineas.RemoveAt(lineas.Count - 1);
+        return lineas;
+    }
+
+    private static string Juntar(string markdown) => string.Join("\n", LineasSinVaciasEnLosExtremos(markdown));
+
+    private static bool EsValido(string markdown)
+    {
+        try { DocumentoPerfil.ValidarSeccion(markdown); return true; }
+        catch (ValidacionException) { return false; }
+    }
+
+    private static readonly string[] Trozos =
+    [
+        "\r\n", "\n", "\r", "\r\n", "\n", "## ", "## ", "# ", "### ", "##", "#", "Stack", "Zona", "- C#", "á", " ", "\t",
+        "```", "\u2028", "\u200B", Bom, "x #", "  ", "😀", "\u0085",
+    ];
+
+    /// <summary>Un texto inventado con saltos mezclados, títulos, BOM y caracteres raros.</summary>
+    private static string TextoAlAzar(Random azar)
+    {
+        var texto = new StringBuilder();
+        if (azar.Next(4) == 0) texto.Append(Bom);
+        var trozos = azar.Next(0, 40);
+        for (var i = 0; i < trozos; i++)
+        {
+            // Los títulos de sección, siempre a principio de línea para que haya bastantes.
+            if (azar.Next(6) == 0) texto.Append(azar.Next(2) == 0 ? "\n## Sección\n" : "\r\n## Otra\r\n");
+            texto.Append(Trozos[azar.Next(Trozos.Length)]);
+        }
+        return texto.ToString();
+    }
+
+    private static readonly string[] LineasValidas = ["- C#", "### Front", "", " ", "\t", "Málaga 😀", "texto # suelto", "```"];
+    private static readonly string[] Saltos = ["\n", "\r\n", "\r"];
+
+    /// <summary>Un cuerpo de sección válido, a veces vacío y con líneas vacías en los extremos.</summary>
+    private static string MarkdownValidoAlAzar(Random azar)
+    {
+        var lineas = Enumerable.Range(0, azar.Next(0, 6)).Select(_ => LineasValidas[azar.Next(LineasValidas.Length)]);
+        var texto = new StringBuilder();
+        foreach (var linea in lineas) texto.Append(linea).Append(Saltos[azar.Next(Saltos.Length)]);
+        return texto.ToString();
+    }
+}

@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using RadarEmpleo.Services.Contratos;
 
 namespace RadarEmpleo.Services.Perfil;
@@ -10,23 +9,14 @@ public sealed record PerfilAnalizado(string Titulo, string? Introduccion, IReadO
 /// Parte <c>perfil-busqueda.md</c> por sus secciones «## » (función pura). El título es el primer «# »;
 /// lo que va antes de la primera sección es la introducción. Los «### » quedan dentro de su sección.
 /// </summary>
-public static partial class AnalizadorPerfil
+public static class AnalizadorPerfil
 {
     /// <summary>Título cuando el archivo no empieza por un «# ».</summary>
     public const string TituloPorDefecto = "Perfil de búsqueda";
 
-    [GeneratedRegex(@"\r\n|\r|\n")]
-    private static partial Regex SaltoDeLinea();
-
-    [GeneratedRegex(@"^#(?!#)\s*(.*?)[\s#]*$")]
-    private static partial Regex TituloPrincipal();
-
-    [GeneratedRegex(@"^##(?!#)\s*(.*?)[\s#]*$")]
-    private static partial Regex TituloSeccion();
-
     public static PerfilAnalizado Analizar(string texto)
     {
-        var lineas = SaltoDeLinea().Split(texto.TrimStart('﻿'));
+        var lineas = SintaxisPerfil.SaltoDeLinea().Split(texto.TrimStart(SintaxisPerfil.Bom));
         string? titulo = null;
         var introduccion = new List<string>();
         var secciones = new List<SeccionPerfilDto>();
@@ -41,7 +31,7 @@ public static partial class AnalizadorPerfil
 
         foreach (var linea in lineas)
         {
-            var encabezado = TituloSeccion().Match(linea);
+            var encabezado = SintaxisPerfil.TituloSeccion().Match(linea);
             if (encabezado.Success)
             {
                 CerrarSeccion();
@@ -49,8 +39,8 @@ public static partial class AnalizadorPerfil
                 continue;
             }
 
-            if (seccion is null && titulo is null && introduccion.All(l => l.Trim().Length == 0)
-                && TituloPrincipal().Match(linea) is { Success: true } principal)
+            if (seccion is null && titulo is null && introduccion.All(SintaxisPerfil.EsVacia)
+                && SintaxisPerfil.TituloPrincipal().Match(linea) is { Success: true } principal)
             {
                 titulo = principal.Groups[1].Value.Trim();
                 continue;
@@ -70,9 +60,9 @@ public static partial class AnalizadorPerfil
     /// <summary>Las líneas sin las vacías del principio y del final.</summary>
     private static string Juntar(List<string> lineas)
     {
-        var desde = lineas.FindIndex(l => l.Trim().Length > 0);
+        var desde = lineas.FindIndex(l => !SintaxisPerfil.EsVacia(l));
         if (desde < 0) return "";
-        var hasta = lineas.FindLastIndex(l => l.Trim().Length > 0);
+        var hasta = lineas.FindLastIndex(l => !SintaxisPerfil.EsVacia(l));
         return string.Join("\n", lineas.GetRange(desde, hasta - desde + 1));
     }
 }
