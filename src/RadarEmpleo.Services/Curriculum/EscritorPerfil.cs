@@ -32,20 +32,27 @@ public sealed partial class EscritorPerfil : IEscritorPerfil
         "No se ha podido guardar el perfil: puede que esté abierto en otro programa. No se ha cambiado nada; vuelve a intentarlo en un momento.";
 
     /// <summary>El BOM tal como queda en el texto decodificado sin quitarlo.</summary>
-    private const string Bom = "﻿";
+    private const string Bom = "\uFEFF";
 
     private static readonly TimeSpan PausaSustituir = TimeSpan.FromMilliseconds(100);
     private const int IntentosSustituir = 5;
+
+    /// <summary>Cuántas veces se intenta volver a leer el perfil recién sustituido si no se deja.</summary>
+    public const int IntentosReleer = 3;
 
     private readonly RutasCurriculum _rutas;
     private readonly BloqueoCompartido _bloqueo;
     private readonly CopiasPerfil _copias;
     private readonly IClock _reloj;
     private readonly ILogger<EscritorPerfil> _registro;
+    private readonly Func<string, Task<byte[]>> _releer;
     private readonly SemaphoreSlim _turno = new(1, 1);
 
-    public EscritorPerfil(RutasCurriculum rutas, BloqueoCompartido bloqueo, CopiasPerfil copias, IClock reloj, ILogger<EscritorPerfil> registro)
+    /// <param name="releer">Cómo se vuelve a leer el perfil recién sustituido para comprobarlo. Por defecto, del disco; solo cambia en los tests.</param>
+    public EscritorPerfil(RutasCurriculum rutas, BloqueoCompartido bloqueo, CopiasPerfil copias, IClock reloj, ILogger<EscritorPerfil> registro,
+        Func<string, Task<byte[]>>? releer = null)
     {
+        _releer = releer ?? LeerAsync;
         _rutas = rutas;
         _bloqueo = bloqueo;
         _copias = copias;
@@ -57,9 +64,13 @@ public sealed partial class EscritorPerfil : IEscritorPerfil
     [GeneratedRegex(@"^perfil-busqueda\.md\.[0-9a-f]{32}\.tmp$", RegexOptions.CultureInvariant)]
     private static partial Regex TemporalHuerfano();
 
-    /// <summary>Lo que se dice si, ya sustituido, el archivo no se lee como se escribió (lo ha cambiado otro a la vez).</summary>
-    public static string MensajeNoComprobado(string copia) =>
-        $"He guardado el perfil, pero al volver a leerlo no es lo que he escrito: puede que otro programa lo haya cambiado a la vez. Revísalo; lo que había antes está en la copia {copia}.";
+    /// <summary>Lo que se dice con <see cref="ComprobacionPerfil.NoSeDejaLeer"/>: guardado, pero sin poder volver a leerlo.</summary>
+    public static string MensajeGuardadoSinPoderLeerlo(string copia) =>
+        $"He guardado el perfil, pero no he podido volver a leerlo para comprobarlo: puede que esté abierto en otro programa. Lo que había antes está en la copia {copia}.";
+
+    /// <summary>Lo que se dice con <see cref="ComprobacionPerfil.Distinto"/>: guardado, pero otro lo ha cambiado justo después.</summary>
+    public static string MensajeGuardadoPeroCambiado(string copia) =>
+        $"He guardado el perfil, pero otro programa lo ha cambiado justo después. Vuelvo a leerlo; lo que había antes de guardar está en la copia {copia}.";
 
     public async Task<PerfilGuardado> GuardarAsync(string hashLeido, Func<string, string> transformar)
     {
@@ -154,25 +165,44 @@ public sealed partial class EscritorPerfil : IEscritorPerfil
 
         await SustituirAsync(ruta, nuevos, hashAntes);
 
-        // Lo escrito, leído otra vez del disco: si no coincide, alguien lo ha cambiado justo después (o el disco miente).
-        string? hashEscrito = null;
-        try
+        // A partir de aquí el perfil YA está sustituido: lo que pase al comprobarlo no es «no se ha guardado» y no lanza.
+        var hashEscrito = await ReleerHashAsync(ruta);
+        if (hashEscrito is null)
         {
-            hashEscrito = TextoCurriculum.Hash(await LeerAsync(ruta));
-        }
-        catch (ReglaNegocioException)
-        {
-            // No se deja leer: se trata igual que si no coincidiera.
+            _registro.LogWarning("Perfil guardado, pero no se deja leer para comprobarlo: antes {HashAntes}, escrito {HashNuevo}, copia {Copia}.",
+                hashAntes, hashNuevo, copia);
+            return new PerfilGuardado(hashNuevo, copia, ComprobacionPerfil.NoSeDejaLeer);
         }
         if (hashEscrito != hashNuevo)
         {
-            _registro.LogError("Perfil guardado sin poder comprobarlo: antes {HashAntes}, escrito {HashNuevo}, leído {HashEscrito}, copia {Copia}.",
-                hashAntes, hashNuevo, hashEscrito ?? "(no se lee)", copia);
-            throw new ReglaNegocioException(MensajeNoComprobado(copia));
+            // Alguien lo ha cambiado justo después (o el disco miente): se devuelve el hash de lo que hay ahora.
+            _registro.LogError("Perfil guardado, pero al leerlo es otro: antes {HashAntes}, escrito {HashNuevo}, leído {HashEscrito}, copia {Copia}.",
+                hashAntes, hashNuevo, hashEscrito, copia);
+            return new PerfilGuardado(hashEscrito, copia, ComprobacionPerfil.Distinto);
         }
 
         _registro.LogInformation("Perfil guardado: antes {HashAntes}, ahora {HashNuevo}, copia {Copia}.", hashAntes, hashNuevo, copia);
         return new PerfilGuardado(hashNuevo, copia);
+    }
+
+    /// <summary>
+    /// El hash del perfil leído otra vez del disco, con unos reintentos si no se deja leer (un antivirus o un editor que lo
+    /// abren justo al cambiar); null si no se deja ninguna de las veces.
+    /// </summary>
+    private async Task<string?> ReleerHashAsync(string ruta)
+    {
+        for (var intento = 1; ; intento++)
+        {
+            try
+            {
+                return TextoCurriculum.Hash(await _releer(ruta));
+            }
+            catch (Exception error) when (error is ReglaNegocioException or IOException or UnauthorizedAccessException)
+            {
+                if (intento >= IntentosReleer) return null;
+                await Task.Delay(PausaSustituir);
+            }
+        }
     }
 
     /// <summary>
@@ -194,6 +224,12 @@ public sealed partial class EscritorPerfil : IEscritorPerfil
             if (TextoCurriculum.Hash(await LeerAsync(ruta)) != hashAntes) throw new ReglaNegocioException(MensajeCambiado);
             ExigirSustituible(ruta);
 
+            // Entre esta comprobación y el cambio de nombre queda una ventana de microsegundos que no se puede cerrar sin
+            // bloquear el archivo: si alguien lo guarda justo ahí, lo suyo se pisa (y NO está en la copia, que es de antes).
+            // La relectura de después no lo detecta. Se acepta: el bloqueo compartido deja fuera a Claude y solo queda
+            // Eduardo guardando a mano en ese instante.
+            // Además, el archivo nuevo es otro: no hereda del anterior ni la fecha de creación, ni los permisos propios
+            // (toma los de la carpeta), ni las marcas de oculto o archivo, ni los flujos alternativos de datos.
             await MoverAsync(temporal, ruta);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)

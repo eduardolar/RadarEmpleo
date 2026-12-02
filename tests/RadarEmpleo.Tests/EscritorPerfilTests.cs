@@ -47,9 +47,12 @@ public sealed class EscritorPerfilTests : IDisposable
         Directory.Delete(_raiz, recursive: true);
     }
 
-    private EscritorPerfil Crear(RutasCurriculum rutas, string carpetaCopias) =>
+    /// <param name="releer">Cómo relee el escritor el perfil recién sustituido (null: del disco).</param>
+    /// <param name="releerCopia">Cómo se relee la copia recién escrita (null: del disco).</param>
+    private EscritorPerfil Crear(RutasCurriculum rutas, string carpetaCopias, Func<string, Task<byte[]>>? releer = null,
+        Func<string, byte[]>? releerCopia = null) =>
         new(rutas, new BloqueoCompartido(rutas, NullLogger<BloqueoCompartido>.Instance, _ => _reloj.AhoraUtc.AddHours(-1)),
-            new CopiasPerfil(new OpcionesEscritorPerfil(carpetaCopias), NullLogger<CopiasPerfil>.Instance), _reloj, _registro);
+            new CopiasPerfil(new OpcionesEscritorPerfil(carpetaCopias), NullLogger<CopiasPerfil>.Instance, releerCopia), _reloj, _registro, releer);
 
     private string Perfil => _rutas.Perfil!;
     private string RutaBloqueo => _bloqueo.Ruta!;
@@ -262,7 +265,7 @@ public sealed class EscritorPerfilTests : IDisposable
         });
 
         // A transformar le llega el texto con su BOM (sin quitar) y sus CRLF; al archivo vuelven los dos tal cual.
-        Assert.Equal("﻿# Perfil\r\n\r\nMálaga\r\n", recibido);
+        Assert.Equal("\uFEFF# Perfil\r\n\r\nMálaga\r\n", recibido);
         Assert.Equal([.. bom, .. Utf8SinBom.GetBytes("# Perfil\r\n\r\nCádiz y Málaga\r\n")], File.ReadAllBytes(Perfil));
     }
 
@@ -295,7 +298,7 @@ public sealed class EscritorPerfilTests : IDisposable
         // Por partes: lo de delante (con todos sus BOM) y lo de detrás de la sección.
         Assert.Equal([.. cabecera, .. antes], escrito[..(cabecera.Length + antes.Length)]);
         Assert.Equal(despues, escrito[^despues.Length..]);
-        Assert.StartsWith(new string('﻿', boms) + "# Perfil", recibido);
+        Assert.StartsWith(new string('\uFEFF', boms) + "# Perfil", recibido);
     }
 
     [Theory]
@@ -330,7 +333,7 @@ public sealed class EscritorPerfilTests : IDisposable
         byte[] original = [0xEF, 0xBB, 0xBF, .. Utf8SinBom.GetBytes("viejo\n")];
         var hash = Sembrar(original);
 
-        await AssertRechazaAsync(EscritorPerfil.MensajeVacio, hash, _ => "﻿ \r\n");
+        await AssertRechazaAsync(EscritorPerfil.MensajeVacio, hash, _ => "\uFEFF \r\n");
 
         Assert.Equal(original, File.ReadAllBytes(Perfil));
         Assert.Empty(Copias());
@@ -549,6 +552,157 @@ public sealed class EscritorPerfilTests : IDisposable
         Assert.DoesNotContain(quedan, c => c.StartsWith("perfil-busqueda_20261130T100000000Z_", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Copias_LaRotacionVaPorLaFechaDelArchivoYNoPorElNombre()
+    {
+        var copias = new CopiasPerfil(new OpcionesEscritorPerfil(_carpetaCopias), NullLogger<CopiasPerfil>.Instance);
+        var nombres = new List<string>();
+        for (var i = 0; i < CopiasPerfil.Maximo; i++)
+        {
+            var bytes = Utf8SinBom.GetBytes($"version {i}\n");
+            nombres.Add(copias.Guardar(bytes, TextoCurriculum.Hash(bytes), Ahora.AddMinutes(i)));
+            // La fecha del disco, al revés que la del nombre: la del nombre más nuevo es la más antigua de verdad.
+            File.SetLastWriteTimeUtc(Path.Combine(_carpetaCopias, nombres[i]), Ahora.AddDays(-1).AddMinutes(-i));
+        }
+        var nueva = Utf8SinBom.GetBytes("la que hace 31\n");
+
+        var recien = copias.Guardar(nueva, TextoCurriculum.Hash(nueva), Ahora.AddHours(1));
+
+        // Se va la de fecha de disco más antigua (la del último nombre), no la del primer nombre.
+        Assert.Equal(nombres.Take(CopiasPerfil.Maximo - 1).Append(recien).Order(StringComparer.Ordinal), Copias());
+    }
+
+    [Fact]
+    public void Copias_ConLaMismaFechaDeArchivo_DesempataElNombre()
+    {
+        var copias = new CopiasPerfil(new OpcionesEscritorPerfil(_carpetaCopias), NullLogger<CopiasPerfil>.Instance);
+        var nombres = new List<string>();
+        for (var i = 0; i < CopiasPerfil.Maximo; i++)
+        {
+            var bytes = Utf8SinBom.GetBytes($"version {i}\n");
+            nombres.Add(copias.Guardar(bytes, TextoCurriculum.Hash(bytes), Ahora.AddMinutes(i)));
+            File.SetLastWriteTimeUtc(Path.Combine(_carpetaCopias, nombres[i]), Ahora.AddDays(-1));
+        }
+        var nueva = Utf8SinBom.GetBytes("la que hace 31\n");
+
+        var recien = copias.Guardar(nueva, TextoCurriculum.Hash(nueva), Ahora.AddHours(1));
+
+        Assert.Equal(nombres.Skip(1).Append(recien).Order(StringComparer.Ordinal), Copias());
+    }
+
+    public static TheoryData<string> FallosAlComprobarLaCopia => new() { "distinta", "IOException", "UnauthorizedAccessException" };
+
+    /// <summary>La copia se escribe pero al comprobarla no vale (se lee distinta o no se deja leer): no se queda en la carpeta.</summary>
+    [Theory]
+    [MemberData(nameof(FallosAlComprobarLaCopia))]
+    public void Copias_SiNoSeTerminaDeComprobar_SeBorraYNoCuentaEnLaRotacion(string fallo)
+    {
+        var buenas = new CopiasPerfil(new OpcionesEscritorPerfil(_carpetaCopias), NullLogger<CopiasPerfil>.Instance);
+        var anterior = Utf8SinBom.GetBytes("una copia anterior, entera\n");
+        var nombreAnterior = buenas.Guardar(anterior, TextoCurriculum.Hash(anterior), Ahora.AddDays(-1));
+        var copias = new CopiasPerfil(new OpcionesEscritorPerfil(_carpetaCopias), NullLogger<CopiasPerfil>.Instance, ruta => fallo switch
+        {
+            // El disco devuelve la mitad de lo escrito.
+            "distinta" => File.ReadAllBytes(ruta)[..5],
+            "IOException" => throw new IOException("de prueba"),
+            _ => throw new UnauthorizedAccessException("de prueba")
+        });
+        var bytes = Utf8SinBom.GetBytes(Original);
+
+        var error = Record.Exception(() => copias.Guardar(bytes, TextoCurriculum.Hash(bytes), Ahora));
+
+        Assert.True(error is IOException or UnauthorizedAccessException, error?.GetType().Name);
+        Assert.Equal([nombreAnterior], Copias());
+    }
+
+    [Fact]
+    public async Task Guardar_SiLaCopiaNoSePuedeComprobar_NoEscribeNiDejaLaCopiaAMedias()
+    {
+        var hash = Sembrar();
+        var escritor = Crear(_rutas, _carpetaCopias, releerCopia: _ => [1, 2, 3]);
+
+        await AssertRechazaAsync(EscritorPerfil.MensajeSinCopia, hash, escritor: escritor);
+
+        Assert.Equal(Original, File.ReadAllText(Perfil));
+        Assert.Empty(Copias());
+        AssertSoloElPerfil();
+    }
+
+    // ---------------------------------------------------------------- comprobación después de sustituir
+
+    [Fact]
+    public async Task Guardar_SiDespuesNoSeDejaLeer_EstaGuardadoYLoDiceSinLanzar()
+    {
+        var hash = Sembrar();
+        var intentos = 0;
+        var escritor = Crear(_rutas, _carpetaCopias, releer: _ =>
+        {
+            intentos++;
+            throw new ReglaNegocioException("No se ha podido leer perfil-busqueda.md. Vuelve a intentarlo en un momento.");
+        });
+
+        var guardado = await escritor.GuardarAsync(hash, _ => Nuevo);
+
+        // No es «no se ha guardado»: el archivo ya es el nuevo y la copia del anterior está hecha.
+        var copia = Assert.Single(Copias());
+        Assert.Equal(new PerfilGuardado(TextoCurriculum.Hash(Utf8SinBom.GetBytes(Nuevo)), copia, ComprobacionPerfil.NoSeDejaLeer), guardado);
+        Assert.False(guardado.Comprobado);
+        Assert.Equal(EscritorPerfil.IntentosReleer, intentos);
+        Assert.Equal(Nuevo, File.ReadAllText(Perfil));
+        Assert.Equal(Original, File.ReadAllText(Path.Combine(_carpetaCopias, copia)));
+        AssertSoloElPerfil();
+        Assert.False(File.Exists(RutaBloqueo));
+        Assert.Equal(
+            [$"Perfil guardado, pero no se deja leer para comprobarlo: antes {hash}, escrito {guardado.Hash}, copia {copia}."],
+            _registro.Mensajes);
+        Assert.Equal(
+            $"He guardado el perfil, pero no he podido volver a leerlo para comprobarlo: puede que esté abierto en otro programa. Lo que había antes está en la copia {copia}.",
+            EscritorPerfil.MensajeGuardadoSinPoderLeerlo(copia));
+    }
+
+    [Fact]
+    public async Task Guardar_SiLaRelecturaFallaUnaVezYLuegoSeDeja_QuedaComprobado()
+    {
+        var hash = Sembrar();
+        var intentos = 0;
+        var escritor = Crear(_rutas, _carpetaCopias, releer: ruta =>
+            ++intentos == 1 ? throw new IOException("de prueba") : Task.FromResult(File.ReadAllBytes(ruta)));
+
+        var guardado = await escritor.GuardarAsync(hash, _ => Nuevo);
+
+        Assert.Equal(new PerfilGuardado(TextoCurriculum.Hash(Utf8SinBom.GetBytes(Nuevo)), Assert.Single(Copias())), guardado);
+        Assert.True(guardado.Comprobado);
+        Assert.Equal(2, intentos);
+    }
+
+    [Fact]
+    public async Task Guardar_SiDespuesSeLeeOtraCosa_EstaGuardadoPeroDiceQueEsDistintoConElHashDeLoQueHay()
+    {
+        var hash = Sembrar();
+        var deOtro = Utf8SinBom.GetBytes("# Perfil\n\nOtro programa lo ha cambiado justo después.\n");
+        var intentos = 0;
+        var escritor = Crear(_rutas, _carpetaCopias, releer: _ =>
+        {
+            intentos++;
+            return Task.FromResult(deOtro);
+        });
+
+        var guardado = await escritor.GuardarAsync(hash, _ => Nuevo);
+
+        var copia = Assert.Single(Copias());
+        var hashEscrito = TextoCurriculum.Hash(Utf8SinBom.GetBytes(Nuevo));
+        Assert.Equal(new PerfilGuardado(TextoCurriculum.Hash(deOtro), copia, ComprobacionPerfil.Distinto), guardado);
+        Assert.False(guardado.Comprobado);
+        // Leerlo distinto no es un fallo de lectura: no se reintenta.
+        Assert.Equal(1, intentos);
+        Assert.Equal(
+            [$"Perfil guardado, pero al leerlo es otro: antes {hash}, escrito {hashEscrito}, leído {guardado.Hash}, copia {copia}."],
+            _registro.Mensajes);
+        Assert.Equal(
+            $"He guardado el perfil, pero otro programa lo ha cambiado justo después. Vuelvo a leerlo; lo que había antes de guardar está en la copia {copia}.",
+            EscritorPerfil.MensajeGuardadoPeroCambiado(copia));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("copias")]
@@ -602,11 +756,12 @@ public sealed class EscritorPerfilTests : IDisposable
     }
 
     /// <summary>
-    /// El caso del plan de la F14: para <see cref="BloqueoEjecucion.EstaCaducado"/>, el bloqueo de guardar el perfil (mismo
-    /// pid que la API, sin ejecución) está «caducado» visto desde la ejecución 12. Lo que impide que esa ejecución se lo
-    /// quite es que el archivo sigue abierto y Windows no deja borrarlo: da Ocupado y el bloqueo sigue ahí.
+    /// El caso del plan de la F14: el bloqueo de guardar el perfil (mismo pid que la API, sin ejecución), visto desde la
+    /// ejecución 12 y con el archivo abierto. No cuenta como caducado (<see cref="BloqueoEjecucion.EstaCaducado"/> no le
+    /// aplica la regla de «es de otra ejecución de esta API»), así que ni se intenta borrar: da Ocupado y sigue ahí, en
+    /// Windows y en Linux (donde un archivo abierto sí se dejaría borrar).
     /// </summary>
-    [FactSoloWindows("en otros sistemas un archivo abierto se puede borrar")]
+    [Fact]
     public async Task Guardar_MientrasEscribe_UnaEjecucionDeLaMismaApiNoLeQuitaElBloqueo()
     {
         // Con la hora de verdad: así la fecha del archivo no cuenta como futura y lo que decide es el pid y la ejecución.
@@ -629,7 +784,7 @@ public sealed class EscritorPerfilTests : IDisposable
             return Nuevo;
         });
 
-        Assert.True(caducadoParaLaEjecucion);
+        Assert.False(caducadoParaLaEjecucion);
         Assert.Equal("otra ventana de RadarEmpleo", ocupadoPor);
         Assert.True(sigueAhi);
         Assert.Contains("\"tarea\":\"GuardarPerfil\"", textoDurante);
@@ -656,6 +811,8 @@ public sealed class EscritorPerfilTests : IDisposable
         var hash = Sembrar(corta);
         using var parar = new CancellationTokenSource();
         var lecturas = 0;
+        var lecturasDurante = 0;
+        var ultimo = corta;
         var aMedias = new List<int>();
 
         var lector = Task.Run(() =>
@@ -688,12 +845,15 @@ public sealed class EscritorPerfilTests : IDisposable
         try
         {
             var cronometro = System.Diagnostics.Stopwatch.StartNew();
-            for (var vuelta = 0; vuelta < 30;)
+            // Hasta 30 guardados y, además, hasta que el lector haya leído al menos 10 veces mientras se guarda (en una
+            // máquina cargada puede tardar en arrancar): sin tope de tiempo justo, se sigue guardando lo que haga falta.
+            for (var vuelta = 0; vuelta < 30 || (Volatile.Read(ref lecturas) < 10 && cronometro.Elapsed < Esperar.Tope);)
             {
                 var texto = vuelta % 2 == 0 ? larga : corta;
                 try
                 {
                     hash = (await _escritor.GuardarAsync(hash, _ => texto)).Hash;
+                    ultimo = texto;
                     vuelta++;
                 }
                 catch (ReglaNegocioException error) when (error.Message == EscritorPerfil.MensajeNoGuardado && cronometro.Elapsed < Esperar.Tope)
@@ -703,9 +863,7 @@ public sealed class EscritorPerfilTests : IDisposable
                 }
                 _reloj.Avanzar(TimeSpan.FromSeconds(1));
             }
-            // Que el lector haya leído de verdad entre medias (sin tope de tiempo justo: espera lo que haga falta).
-            var antes = Volatile.Read(ref lecturas);
-            await Esperar.HastaAsync(() => Volatile.Read(ref lecturas) > antes, "El lector no ha llegado a leer el perfil.");
+            lecturasDurante = Volatile.Read(ref lecturas);
         }
         finally
         {
@@ -714,7 +872,8 @@ public sealed class EscritorPerfilTests : IDisposable
         }
 
         Assert.Empty(aMedias);
-        Assert.Equal(corta, File.ReadAllText(Perfil));
+        Assert.True(lecturasDurante >= 10, $"El lector solo ha leído {lecturasDurante} veces mientras se guardaba.");
+        Assert.Equal(ultimo, File.ReadAllText(Perfil));
         AssertSoloElPerfil();
     }
 

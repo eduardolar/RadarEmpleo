@@ -78,7 +78,7 @@ public static class TextoCurriculum
 
     /// <summary>
     /// El texto tal cual solo si es UTF-8; null si está en otra codificación, aunque se pueda leer (UTF-16, UTF-32). Aquí
-    /// el BOM NO se quita: se queda como «﻿» al principio (y cualquier otro que hubiera, donde esté), para que
+    /// el BOM NO se quita: se queda como «\uFEFF» al principio (y cualquier otro que hubiera, donde esté), para que
     /// <see cref="CodificarUtf8"/> devuelva exactamente los mismos bytes de lo que no se haya cambiado.
     /// </summary>
     public static string? DecodificarUtf8(byte[] bytes) => Decodificar(Utf8Estricto, bytes, 0);
