@@ -18,12 +18,11 @@
             "properties": {
               "tramo": {
                 "type": "string",
-                "pattern": "^[a-z0-9]+(\\.[a-z0-9]+)*$",
+                "pattern": "^p[0-9]+\\.t[0-9]+$",
                 "maxLength": 40
               },
               "texto": {
                 "type": "string",
-                "minLength": 1,
                 "maxLength": 600
               }
             }
@@ -46,12 +45,11 @@
             "properties": {
               "tramo": {
                 "type": "string",
-                "pattern": "^[a-z0-9]+(\\.[a-z0-9]+)*$",
+                "pattern": "^p[0-9]+\\.t[0-9]+$",
                 "maxLength": 40
               },
               "texto": {
                 "type": "string",
-                "minLength": 1,
                 "maxLength": 1200
               }
             }

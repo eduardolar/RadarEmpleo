@@ -9,8 +9,8 @@ namespace RadarEmpleo.Services.Agentes;
 public sealed record TramoRedactar(string Id, string Texto, bool Fijo = false);
 
 /// <summary>Un fallo que hay que corregir: de las reglas de la app o del revisor. También es un dato, no una orden.</summary>
-/// <param name="Documento">«CV» o «Carta».</param>
-/// <param name="Tramo">El tramo del fallo, si se sabe.</param>
+/// <param name="Documento"><see cref="PromptRedactar.DocumentoCv"/> o <see cref="PromptRedactar.DocumentoCarta"/>.</param>
+/// <param name="Tramo">El tramo del fallo (<see cref="PromptRedactar.EsIdTramo"/>), o null si es del documento entero.</param>
 /// <param name="Cita">El texto exacto del documento, si lo hay.</param>
 public sealed record FalloRedactar(string Documento, string? Tramo, string? Cita, string Problema, string? Arreglo);
 
@@ -18,8 +18,12 @@ public sealed record FalloRedactar(string Documento, string? Tramo, string? Cita
 /// <param name="Modalidad">Ya en texto («Híbrido (2 días en Madrid)»).</param>
 /// <param name="TextoOferta">El texto descargado por la app, o null si no se ha podido leer.</param>
 /// <param name="Encaje">El del análisis de encaje, ya en texto («Medio»).</param>
-/// <param name="Cv">Los tramos del CV de partida (o de la vuelta anterior, si es una corrección), en el orden del documento.</param>
-/// <param name="Carta">Los de la carta, o null si no se pide carta.</param>
+/// <param name="Cv">Los tramos del CV de partida, en el orden del documento. Siempre el de partida, también en una corrección:
+/// es, con el perfil, lo único que prueba lo que la persona tiene.</param>
+/// <param name="Carta">Los de la carta de partida, o null si no se pide carta.</param>
+/// <param name="CvAnterior">En una corrección, los tramos del CV tal como los dejó la vuelta anterior (los mismos
+/// identificadores y en el mismo orden que <paramref name="Cv"/>); null en la primera redacción.</param>
+/// <param name="CartaAnterior">Lo mismo para la carta.</param>
 /// <param name="Fallos">Lo que hay que corregir; null o vacía en la primera redacción.</param>
 /// <param name="OfertaRecortada">La descarga solo trajo el principio de la página.</param>
 /// <param name="ConCorreo">Se pide también el correo de envío (F8b).</param>
@@ -36,14 +40,23 @@ public sealed record DatosRedactar(
     string Perfil,
     IReadOnlyList<TramoRedactar> Cv,
     IReadOnlyList<TramoRedactar>? Carta = null,
+    IReadOnlyList<TramoRedactar>? CvAnterior = null,
+    IReadOnlyList<TramoRedactar>? CartaAnterior = null,
     IReadOnlyList<FalloRedactar>? Fallos = null,
     bool OfertaRecortada = false,
     bool ConCorreo = false);
 
+/// <summary>Los tramos de un documento tal como van al prompt, y cuáles se ofrecen para cambiar.</summary>
+/// <param name="Partida">Las líneas del documento de partida.</param>
+/// <param name="Anterior">Las de la versión anterior, o null si no la hay.</param>
+/// <param name="Ofrecidos">Los identificadores que Claude puede cambiar: los que ha visto en todas las versiones y sin
+/// <see cref="PromptRedactar.MarcaFijo"/>. Un cambio a cualquier otro tramo se rechaza.</param>
+public sealed record TramosPrompt(string Partida, string LecturaPartida, string? Anterior, string? LecturaAnterior, IReadOnlySet<string> Ofrecidos);
+
 /// <summary>
 /// Monta el prompt de Redactar con su plantilla embebida y <see cref="PlantillaPrompt.RellenarPorSecciones"/>: la ficha, la
-/// oferta, el análisis de encaje, el perfil, los tramos del CV, los de la carta y los fallos van cada uno en su bloque, con
-/// una clave distinta por bloque y por redacción. Salvo por esas claves, es pura.
+/// oferta, el análisis de encaje, el perfil, los tramos del CV y de la carta de partida, los de la versión anterior y los
+/// fallos van cada uno en su bloque, con una clave distinta por bloque y por redacción. Salvo por esas claves, es pura.
 /// </summary>
 public static partial class PromptRedactar
 {
@@ -55,7 +68,10 @@ public static partial class PromptRedactar
     public const int LargoPega = 2000;
     public const int LargoAnalisis = 8000;
 
-    /// <summary>Largo máximo del texto de un tramo y de todos los tramos de un documento, con sus saltos de línea.</summary>
+    /// <summary>
+    /// Largo máximo del texto de un tramo (uno más largo se enseña recortado y con <see cref="MarcaFijo"/>) y de todos los
+    /// tramos de un documento, con sus saltos de línea.
+    /// </summary>
     public const int LargoTramo = 2000;
     public const int LargoDocumento = 20_000;
 
@@ -66,24 +82,31 @@ public static partial class PromptRedactar
     public const int LargoFallos = 15_000;
     public const int LargoCampoFallo = 300;
 
-    /// <summary>Cómo es el identificador de un tramo; es también el patrón del esquema (<c>prompts/redactar.schema.json</c>).</summary>
-    public const string PatronIdTramo = @"^[a-z0-9]+(\.[a-z0-9]+)*$";
+    /// <summary>Cómo es el identificador de un tramo («p12.t2»); es también el patrón del esquema (<c>prompts/redactar.schema.json</c>).</summary>
+    public const string PatronIdTramo = @"^p[0-9]+\.t[0-9]+$";
+
+    /// <summary>Los dos valores de <see cref="FalloRedactar.Documento"/>.</summary>
+    public const string DocumentoCv = "CV";
+    public const string DocumentoCarta = "Carta";
 
     public const string MarcaFijo = "FIJO";
     public const string OfertaSinLeer = "no se ha podido leer: trabaja con la ficha y el análisis y dilo en las dudas";
     public const string SinAnalisis = "(sin análisis)";
     public const string SinCarta = "(sin carta)";
     public const string LecturaSinCarta = "no se pide carta: `carta` es null";
+    public const string SinAnterior = "(no hay)";
+    public const string LecturaSinAnterior = "no hay: es la primera redacción";
     public const string SinFallos = "(ninguno)";
-    public const string LecturaSinFallos = "ninguno: es la primera redacción";
+    public const string LecturaSinFallos = "ninguno";
 
     /// <param name="nuevaClave">De dónde salen las claves de los bloques; por defecto, al azar (los tests ponen las suyas).</param>
-    /// <exception cref="ArgumentException">El CV no trae tramos, la carta viene sin ninguno o hay un identificador de tramo
-    /// que no vale o repetido (errores de código: los tramos los numera la app).</exception>
+    /// <exception cref="ArgumentException">Los tramos o los fallos no valen (<see cref="Tramos"/>, <see cref="FalloRedactar"/>):
+    /// son errores de código, porque los tramos los numera la app y los fallos los limpia quien llama.</exception>
     public static string Montar(DatosRedactar datos, Func<string>? nuevaClave = null)
     {
-        if (datos.Cv.Count == 0) throw new ArgumentException("El CV no trae tramos.", nameof(datos));
-        if (datos.Carta is { Count: 0 }) throw new ArgumentException("La carta no trae tramos: si no se pide, va null.", nameof(datos));
+        var (cv, carta) = TramosDe(datos);
+        if (datos.Fallos?.FirstOrDefault(f => f.Documento is not (DocumentoCv or DocumentoCarta) || (f.Tramo is not null && !EsIdTramo(f.Tramo))) is not null)
+            throw new ArgumentException("Hay un fallo con un documento que no es CV ni Carta o con un tramo que no vale.", nameof(datos));
 
         // Como en AnalizarEncaje: se mide lo que de verdad entraría, para avisar justo cuando la plantilla recorta.
         var oferta = PlantillaPrompt.Normalizar(datos.TextoOferta, unaLinea: false, neutralizar: false);
@@ -93,8 +116,6 @@ public static partial class PromptRedactar
         var lecturaOferta = !leida ? OfertaSinLeer
             : datos.OfertaRecortada || oferta.Length > LargoOferta ? PromptAnalizarEncaje.OfertaRecortada
             : PromptAnalizarEncaje.OfertaEntera;
-        var (cv, lecturaCv) = Tramos(datos.Cv);
-        var (carta, lecturaCarta) = datos.Carta is null ? (SinCarta, LecturaSinCarta) : Tramos(datos.Carta);
         var (fallos, cuantosFallos) = Lineas((datos.Fallos ?? []).Select(Fallo), LargoFallos);
         var totalFallos = datos.Fallos?.Count ?? 0;
 
@@ -113,16 +134,38 @@ public static partial class PromptRedactar
             ["analisis"] = new(analisis.Length > 0 ? analisis : SinAnalisis, LargoAnalisis, UnaLinea: false),
             ["lecturaPerfil"] = new(perfil.Length > LargoPerfil ? PromptAnalizarEncaje.PerfilRecortado : PromptAnalizarEncaje.PerfilEntero, 200),
             ["perfil"] = new(perfil, LargoPerfil, UnaLinea: false),
-            ["lecturaCv"] = new(lecturaCv, 200),
-            ["cv"] = new(cv, LargoDocumento, UnaLinea: false),
-            ["lecturaCarta"] = new(lecturaCarta, 200),
-            ["carta"] = new(carta, LargoDocumento, UnaLinea: false),
+            ["lecturaCv"] = new(cv.LecturaPartida, 200),
+            ["cv"] = new(cv.Partida, LargoDocumento, UnaLinea: false),
+            ["lecturaCarta"] = new(carta?.LecturaPartida ?? LecturaSinCarta, 200),
+            ["carta"] = new(carta?.Partida ?? SinCarta, LargoDocumento, UnaLinea: false),
+            ["lecturaCvAnterior"] = new(cv.LecturaAnterior ?? LecturaSinAnterior, 200),
+            ["cvAnterior"] = new(cv.Anterior ?? SinAnterior, LargoDocumento, UnaLinea: false),
+            ["lecturaCartaAnterior"] = new(carta?.LecturaAnterior ?? LecturaSinAnterior, 200),
+            ["cartaAnterior"] = new(carta?.Anterior ?? SinAnterior, LargoDocumento, UnaLinea: false),
             ["lecturaFallos"] = new(LecturaFallos(cuantosFallos, totalFallos), 200),
             ["fallos"] = new(cuantosFallos == 0 ? SinFallos : fallos, LargoFallos, UnaLinea: false)
         }, nuevaClave);
     }
 
-    /// <summary>¿Vale como identificador de un tramo? Letras minúsculas y cifras separadas por puntos, hasta <see cref="LargoIdTramo"/>.</summary>
+    /// <summary>
+    /// Los tramos que <see cref="Montar"/> ofrece a Claude para cambiar con estos datos, del CV y de la carta (vacío si no
+    /// se pide): quien aplica la respuesta rechaza los cambios a cualquier otro.
+    /// </summary>
+    /// <exception cref="ArgumentException">Como en <see cref="Tramos"/>.</exception>
+    public static (IReadOnlySet<string> Cv, IReadOnlySet<string> Carta) Ofrecidos(DatosRedactar datos)
+    {
+        var (cv, carta) = TramosDe(datos);
+        return (cv.Ofrecidos, carta?.Ofrecidos ?? new HashSet<string>());
+    }
+
+    private static (TramosPrompt Cv, TramosPrompt? Carta) TramosDe(DatosRedactar datos)
+    {
+        if (datos.Carta is null && datos.CartaAnterior is not null)
+            throw new ArgumentException("Hay versión anterior de una carta que no se pide.", nameof(datos));
+        return (Tramos(datos.Cv, datos.CvAnterior), datos.Carta is null ? null : Tramos(datos.Carta, datos.CartaAnterior));
+    }
+
+    /// <summary>¿Vale como identificador de un tramo? «p12.t2», hasta <see cref="LargoIdTramo"/>.</summary>
     public static bool EsIdTramo(string? id) =>
         // En .NET «$» también vale antes de un salto de línea final: la coincidencia tiene que ser el texto entero.
         id is { Length: > 0 and <= LargoIdTramo } && IdTramo().Match(id).Length == id.Length;
@@ -130,20 +173,33 @@ public static partial class PromptRedactar
     /// <summary>
     /// Los tramos de un documento, uno por línea y en su orden: «[p12.t2] texto» los que se ofrecen para cambiar y
     /// «[p3.t1 FIJO] texto» los fijos. El texto va en una línea y limpio, así que un tramo no puede fingir que es dos ni
-    /// cerrar el bloque, y la marca de fijo va dentro de los corchetes, que solo escribe la app. Hasta
-    /// <see cref="LargoDocumento"/>: el primero que no cabe entero y los que van detrás se quedan fuera, y el título lo dice.
-    /// También la usará el prompt de Revisar.
+    /// cerrar el bloque, y la marca de fijo va dentro de los corchetes del principio, que solo escribe la app.
+    /// <para>Además de los que la app da por fijos, se enseñan con <see cref="MarcaFijo"/> los que el prompt no puede
+    /// enseñar tal como son: los que llevan saltos de línea o tabuladores y los de más de <see cref="LargoTramo"/> (que van
+    /// recortados). Con versión anterior, un tramo es fijo si lo es en cualquiera de las dos.</para>
+    /// <para>Hasta <see cref="LargoDocumento"/>: el primero que no cabe entero y los que van detrás se quedan fuera, el
+    /// título lo dice y no se ofrecen. También la usará el prompt de Revisar.</para>
     /// </summary>
-    /// <exception cref="ArgumentException">Hay un identificador que no vale o repetido.</exception>
-    public static (string Texto, string Lectura) Tramos(IReadOnlyList<TramoRedactar> tramos)
+    /// <exception cref="ArgumentException">No hay tramos, hay un identificador que no vale o repetido, o la versión
+    /// anterior no trae los mismos identificadores en el mismo orden.</exception>
+    public static TramosPrompt Tramos(IReadOnlyList<TramoRedactar> partida, IReadOnlyList<TramoRedactar>? anterior = null)
     {
-        if (tramos.FirstOrDefault(t => !EsIdTramo(t.Id)) is not null)
-            throw new ArgumentException("Hay un tramo con un identificador que no vale.", nameof(tramos));
-        if (tramos.Select(t => t.Id).Distinct(StringComparer.Ordinal).Count() != tramos.Count)
-            throw new ArgumentException("Hay tramos con el identificador repetido.", nameof(tramos));
+        if (partida.Count == 0) throw new ArgumentException("El documento no trae tramos.", nameof(partida));
+        if (partida.FirstOrDefault(t => !EsIdTramo(t.Id)) is not null)
+            throw new ArgumentException("Hay un tramo con un identificador que no vale.", nameof(partida));
+        if (partida.Select(t => t.Id).Distinct(StringComparer.Ordinal).Count() != partida.Count)
+            throw new ArgumentException("Hay tramos con el identificador repetido.", nameof(partida));
+        if (anterior is not null && !anterior.Select(t => t.Id).SequenceEqual(partida.Select(t => t.Id), StringComparer.Ordinal))
+            throw new ArgumentException("La versión anterior no trae los mismos tramos que el documento de partida.", nameof(anterior));
 
-        var (texto, cuantos) = Lineas(tramos.Select(t => $"[{t.Id}{(t.Fijo ? " " + MarcaFijo : "")}] {PromptRastreo.Campo(t.Texto, LargoTramo)}"), LargoDocumento);
-        return (texto, LecturaTramos(cuantos, tramos.Count, tramos.Take(cuantos).Count(t => t.Fijo)));
+        var fijos = partida.Concat(anterior ?? []).Where(EsFijo).Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
+        var (textoPartida, lecturaPartida, vistos) = Documento(partida, fijos);
+        var ofrecidos = vistos.Where(id => !fijos.Contains(id)).ToHashSet(StringComparer.Ordinal);
+        if (anterior is null) return new TramosPrompt(textoPartida, lecturaPartida, null, null, ofrecidos);
+
+        var (textoAnterior, lecturaAnterior, vistosAntes) = Documento(anterior, fijos);
+        ofrecidos.IntersectWith(vistosAntes);
+        return new TramosPrompt(textoPartida, lecturaPartida, textoAnterior, lecturaAnterior, ofrecidos);
     }
 
     /// <summary>Lo que dice el título de un bloque de tramos: cuántos van, cuántos son fijos y, si no caben todos, de cuántos.</summary>
@@ -159,8 +215,21 @@ public static partial class PromptRedactar
         : cuantos == total ? $"los {total}: es una corrección"
         : $"solo los {cuantos} primeros de {total}: es una corrección";
 
+    // La app lo da por fijo, o el prompt no puede enseñarlo tal como es: en una línea cambiaría (saltos, tabuladores) o no cabe.
+    private static bool EsFijo(TramoRedactar tramo) =>
+        tramo.Fijo || tramo.Texto.Contains('\t') || PlantillaPrompt.EnUnaLinea(tramo.Texto) != tramo.Texto
+        || PlantillaPrompt.Normalizar(tramo.Texto, unaLinea: true, neutralizar: false).Length > LargoTramo;
+
+    private static (string Texto, string Lectura, IReadOnlyList<string> Vistos) Documento(IReadOnlyList<TramoRedactar> tramos, HashSet<string> fijos)
+    {
+        var (texto, cuantos) = Lineas(
+            tramos.Select(t => $"[{t.Id}{(fijos.Contains(t.Id) ? " " + MarcaFijo : "")}] {PromptRastreo.Campo(t.Texto, LargoTramo)}"), LargoDocumento);
+        var vistos = tramos.Take(cuantos).Select(t => t.Id).ToList();
+        return (texto, LecturaTramos(cuantos, tramos.Count, vistos.Count(fijos.Contains)), vistos);
+    }
+
     private static string Fallo(FalloRedactar fallo) =>
-        $"- Documento: {PromptRastreo.Campo(fallo.Documento, 20)} | Tramo: {PromptRastreo.Campo(fallo.Tramo, LargoIdTramo)}"
+        $"- Documento: {fallo.Documento} | Tramo: {fallo.Tramo ?? "(sin dato)"}"
         + $" | Cita: {PromptRastreo.Campo(fallo.Cita, LargoCampoFallo)} | Problema: {PromptRastreo.Campo(fallo.Problema, LargoCampoFallo)}"
         + $" | Arreglo: {PromptRastreo.Campo(fallo.Arreglo, LargoCampoFallo)}";
 
