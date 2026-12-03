@@ -45,9 +45,15 @@ internal sealed class VisibilidadDocx
 
     /// <summary>
     /// Formatos condicionales que cambian algo (colores, tamaños) y pueden tocar a la vez a un párrafo. Se prueban todas
-    /// sus combinaciones: 2^8 como mucho. Los estilos de tabla de Word no pasan de cuatro.
+    /// sus combinaciones: 2^5 como mucho. Los estilos de tabla de Word no pasan de cuatro.
     /// </summary>
-    private const int MaximoCondicionales = 8;
+    private const int MaximoCondicionales = 5;
+
+    /// <summary>
+    /// Evaluaciones de un run con una combinación de formatos condicionales en todo el documento. Un CV normal no pasa
+    /// de unos pocos miles; un archivo hecho para tener ocupado el proceso, sí. Al pasarlo, lo que queda es dudoso.
+    /// </summary>
+    public const int MaximoEvaluaciones = 200_000;
 
     // Formato de carácter que se sabe interpretar. Fuera quedan, a propósito, los efectos («outline», «emboss»,
     // «w14:textFill»…) y lo que no se conozca: con cualquiera de ellos el texto se da por oculto.
@@ -113,16 +119,31 @@ internal sealed class VisibilidadDocx
         ["background1"] = "light1", ["text1"] = "dark1", ["background2"] = "light2", ["text2"] = "dark2"
     };
     private readonly Dictionary<Table, Condicionales> _condicionales = [];
+    private readonly Dictionary<Table, int> _numerosTabla = [];
+
+    // Lo ya decidido, por contexto del párrafo y formato del run: los runs con el mismo formato en el mismo sitio se
+    // ven igual. Con el presupuesto, deja acotado el trabajo de un documento con muchas tablas o muchos formatos.
+    private readonly Dictionary<(string Contexto, string Formato), MotivoOculto?> _decididos = [];
+    private string _contexto = "";
+    private int _evaluaciones;
 
     // Fondos posibles de la página: el blanco del papel y, si el documento declara un color de página, también ese
     // (Word solo lo enseña a veces). Null si lo declara y no se puede saber cuál es.
     private readonly List<Rgb>? _fondosPagina;
 
     private Paragraph _parrafo = null!;
+
+    // Lo del párrafo que se consulta con cada run, leído una vez: si el párrafo no tiene «w:pPr», OpenXml recorre
+    // todos sus hijos para saberlo, y con miles de runs eso es lo que más tarda.
+    private ParagraphProperties? _formatoParrafo;
+    private List<Style> _estilosParrafo = [];
     private List<Table> _tablas = [];
 
     // Cada combinación de formatos condicionales que puede tocar al párrafo actual: un run se ve si se ve con todas.
     private List<HashSet<TableStyleProperties>> _escenarios = [[]];
+
+    /// <summary>¿Se ha acabado el presupuesto de <see cref="MaximoEvaluaciones"/>? Desde entonces todo run es dudoso.</summary>
+    public bool SinPresupuesto { get; private set; }
 
     public VisibilidadDocx(MainDocumentPart principal)
     {
@@ -173,8 +194,11 @@ internal sealed class VisibilidadDocx
     public MotivoOculto? Parrafo(Paragraph parrafo)
     {
         _parrafo = parrafo;
+        _formatoParrafo = parrafo.ParagraphProperties;
+        _estilosParrafo = [.. Estilos(_formatoParrafo?.ParagraphStyleId?.Val?.Value, _estiloParrafoPorDefecto)];
         _tablas = [.. parrafo.Ancestors<Table>()];
         _escenarios = [[]];
+        _contexto = Contexto(parrafo);
 
         foreach (var fila in parrafo.Ancestors<TableRow>())
         {
@@ -185,7 +209,7 @@ internal sealed class VisibilidadDocx
                 return MotivoOculto.SinAltura;
         }
 
-        var interlineado = new[] { parrafo.ParagraphProperties?.GetFirstChild<SpacingBetweenLines>() }
+        var interlineado = new[] { _formatoParrafo?.GetFirstChild<SpacingBetweenLines>() }
             .Concat(EstilosDelParrafo().Select(e => e.StyleParagraphProperties?.GetFirstChild<SpacingBetweenLines>()))
             .FirstOrDefault(s => s?.Line is not null);
         if (interlineado is not null && interlineado.LineRule?.InnerText == "exact" && !(Entero(interlineado.Line?.InnerText) >= AltoMinimo))
@@ -210,11 +234,51 @@ internal sealed class VisibilidadDocx
     /// </summary>
     public MotivoOculto? Run(Run run)
     {
+        var clave = (_contexto, run.RunProperties?.OuterXml ?? "");
+        if (_decididos.TryGetValue(clave, out var decidido)) return decidido;
+        if (_evaluaciones + _escenarios.Count > MaximoEvaluaciones)
+        {
+            SinPresupuesto = true;
+            return MotivoOculto.FormatoDudoso;
+        }
+
+        MotivoOculto? motivo = null;
         foreach (var activos in _escenarios)
         {
-            if (RunCon(run, activos) is { } motivo) return motivo;
+            _evaluaciones++;
+            if ((motivo = RunCon(run, activos)) is not null) break;
         }
-        return null;
+        return _decididos[clave] = motivo;
+    }
+
+    /// <summary>
+    /// Lo que del párrafo cuenta para ver un run: su estilo, su sombreado y el de las celdas y filas en las que está, y
+    /// las tablas (cada una con su número, porque su estilo y sus opciones deciden los formatos condicionales).
+    /// </summary>
+    private string Contexto(Paragraph parrafo)
+    {
+        var partes = new List<string?>
+        {
+            _formatoParrafo?.ParagraphStyleId?.Val?.Value,
+            _formatoParrafo?.GetFirstChild<Shading>()?.OuterXml
+        };
+        foreach (var contenedor in parrafo.Ancestors())
+        {
+            partes.Add(contenedor switch
+            {
+                TableCell celda => "c" + celda.TableCellProperties?.GetFirstChild<Shading>()?.OuterXml,
+                TableRow fila => "f" + fila.TablePropertyExceptions?.GetFirstChild<Shading>()?.OuterXml,
+                Table tabla => "t" + NumeroTabla(tabla),
+                _ => null
+            });
+        }
+        return string.Join("|", partes);
+    }
+
+    private int NumeroTabla(Table tabla)
+    {
+        if (!_numerosTabla.TryGetValue(tabla, out var numero)) _numerosTabla[tabla] = numero = _numerosTabla.Count;
+        return numero;
     }
 
     private MotivoOculto? RunCon(Run run, HashSet<TableStyleProperties> activos)
@@ -272,8 +336,7 @@ internal sealed class VisibilidadDocx
         if (_formatoPorDefecto is not null) yield return _formatoPorDefecto;
     }
 
-    private IEnumerable<Style> EstilosDelParrafo() =>
-        Estilos(_parrafo.ParagraphProperties?.ParagraphStyleId?.Val?.Value, _estiloParrafoPorDefecto);
+    private List<Style> EstilosDelParrafo() => _estilosParrafo;
 
     private IEnumerable<Style> EstilosDeTabla(Table tabla) =>
         Estilos(tabla.GetFirstChild<TableProperties>()?.TableStyle?.Val?.Value, _estiloTablaPorDefecto);
@@ -416,7 +479,7 @@ internal sealed class VisibilidadDocx
                     yield return new Relleno(true, ColoresResaltado.TryGetValue(resaltado, out var hex) ? Hex(hex) : null);
                 yield return DeSombreado(formato.GetFirstChild<Shading>());
             }
-            yield return DeSombreado(_parrafo.ParagraphProperties?.GetFirstChild<Shading>());
+            yield return DeSombreado(_formatoParrafo?.GetFirstChild<Shading>());
             foreach (var estilo in EstilosDelParrafo())
                 yield return DeSombreado(estilo.StyleParagraphProperties?.GetFirstChild<Shading>());
             foreach (var contenedor in _parrafo.Ancestors())

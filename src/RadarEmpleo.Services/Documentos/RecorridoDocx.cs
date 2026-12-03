@@ -334,7 +334,8 @@ internal sealed partial class RecorridoDocx
             };
             // Red de seguridad: un tramo del cuerpo que no se sabe si se ve no se puede dejar fuera sin más, porque
             // el CV llegaría a Claude a medias (sin la experiencia de una tabla, por ejemplo).
-            if (oculto == MotivoOculto.FormatoDudoso) NoApto(_parrafoOculto == MotivoOculto.FormatoDudoso ? TablaDudosa : FormatoDudoso);
+            if (oculto == MotivoOculto.FormatoDudoso)
+                NoApto(_parrafoOculto == MotivoOculto.FormatoDudoso || _visibilidad.SinPresupuesto ? TablaDudosa : FormatoDudoso);
             Grupos.Add(new GrupoRuns($"p{_numeroParrafo}.t{_numeroTramo}", _runs, texto, oculto,
                 _fijoForzado || ReglasTramo.EsFijo(texto)));
         }

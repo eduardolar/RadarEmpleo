@@ -312,6 +312,38 @@ public sealed class LectorDocxSeguridadTests
         Assert.Equal([new Tramo("p1.t3", "Gris", false)], lectura.Tramos);
     }
 
+    private static string EstiloConCondicionales(params string[] tipos) =>
+        "<w:style w:type=\"table\" w:styleId=\"Muchas\"><w:name w:val=\"Muchas\"/>" +
+        string.Concat(tipos.Select(t => $"<w:tblStylePr w:type=\"{t}\"><w:rPr><w:color w:val=\"1F3864\"/></w:rPr></w:tblStylePr>")) + "</w:style>";
+
+    [Fact]
+    public void Una_tabla_con_mas_de_cinco_formatos_condicionales_que_cambian_algo_no_es_apta()
+    {
+        const string todoEncendido = "<w:tblLook w:val=\"01E0\"/>";
+        var cinco = Leer(TablaDeWord("Muchas", todoEncendido), Estilos + EstiloConCondicionales("firstRow", "lastRow", "firstCol", "lastCol", "band1Horz"));
+        var seis = Leer(TablaDeWord("Muchas", todoEncendido), Estilos + EstiloConCondicionales("firstRow", "lastRow", "firstCol", "lastCol", "band1Horz", "band2Horz"));
+
+        Assert.Equal(6, cinco.Tramos.Count);
+        Assert.Null(cinco.MotivoNoApto);
+        Assert.Empty(seis.Tramos);
+        Assert.Equal(NoAptoPorTabla, seis.MotivoNoApto);
+    }
+
+    [Fact]
+    public void Con_demasiadas_combinaciones_que_probar_se_corta_y_el_documento_no_es_apto()
+    {
+        // 5 formatos condicionales (32 combinaciones) y 7000 runs con formatos distintos: con el presupuesto de 200.000
+        // evaluaciones se deciden 6250 y el resto se da por dudoso sin mirarlo.
+        var runs = string.Concat(Enumerable.Range(0, 7000).Select(i => $"<w:r><w:rPr><w:kern w:val=\"{i}\"/></w:rPr><w:t>a</w:t></w:r>"));
+        var tabla = $"<w:tbl><w:tblPr><w:tblStyle w:val=\"Muchas\"/></w:tblPr><w:tr><w:tc><w:p>{runs}</w:p></w:tc></w:tr></w:tbl>";
+
+        var lectura = Leer(tabla, Estilos + EstiloConCondicionales("firstRow", "lastRow", "firstCol", "lastCol", "band1Horz"));
+
+        Assert.Equal(200_000 / 32, lectura.Tramos.Count);
+        Assert.Equal(7000 - 200_000 / 32, lectura.TramosOcultos.Count(o => o.Motivo == MotivoOculto.FormatoDudoso));
+        Assert.Equal(NoAptoPorTabla, lectura.MotivoNoApto);
+    }
+
     // --- Contenido que no está donde se espera ---
 
     [Fact]
