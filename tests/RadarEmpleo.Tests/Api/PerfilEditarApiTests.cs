@@ -360,17 +360,19 @@ public sealed class PerfilEditarApiTests
         using var fabrica = Fabrica();
         using var http = fabrica.CreateClient();
         var antes = File.ReadAllBytes(RutaPerfil(fabrica));
-        var ahora = DateTime.UtcNow;
-        // El bloqueo compartido que coge una preparación de la F8 (Redactar) mientras trabaja.
-        using (var bloqueo = fabrica.Services.GetRequiredService<BloqueoCompartido>()
-                   .Intentar(BloqueoEjecucion.DeLaApp(TareaAgente.Redactar, 1, Environment.ProcessId, ahora, TimeSpan.FromMinutes(30)), ahora))
-        {
-            Assert.True(bloqueo.Cogido);
+        // El bloqueo de una preparación de la F8 (Redactar) de esta misma API, que sigue viva. El archivo se deja CERRADO
+        // a propósito: si la regla lo diera por caducado se podría borrar en cualquier sistema, así que el 409 sale de la
+        // regla y no de que Windows no deje borrar un archivo abierto.
+        var ruta = fabrica.Services.GetRequiredService<BloqueoCompartido>().Ruta!;
+        Directory.CreateDirectory(Path.GetDirectoryName(ruta)!);
+        var bloqueo = BloqueoEjecucion.Serializar(
+            BloqueoEjecucion.DeLaApp(TareaAgente.Redactar, 1, Environment.ProcessId, DateTime.UtcNow, TimeSpan.FromMinutes(30)));
+        File.WriteAllText(ruta, bloqueo);
 
-            var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo });
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo });
 
-            await AssertConflicto(respuesta, EscritorPerfil.MensajeClaudeTrabajando);
-        }
+        await AssertConflicto(respuesta, EscritorPerfil.MensajeClaudeTrabajando);
+        Assert.Equal(bloqueo, File.ReadAllText(ruta));
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
         Assert.Empty(Copias(fabrica));
     }
