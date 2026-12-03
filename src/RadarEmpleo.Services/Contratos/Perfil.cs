@@ -1,15 +1,34 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace RadarEmpleo.Services.Contratos;
 
-/// <summary>El perfil de búsqueda (<c>perfil-busqueda.md</c>) partido en secciones. Es de solo lectura.</summary>
+/// <summary>El perfil de búsqueda (<c>perfil-busqueda.md</c>) partido en secciones.</summary>
 /// <param name="Titulo">El del primer «# », o «Perfil de búsqueda» si no hay.</param>
 /// <param name="FechaModificacion">Última vez que se cambió el archivo (UTC).</param>
 /// <param name="Introduccion">Lo que va entre el título y la primera sección (Markdown), o null.</param>
 /// <param name="Secciones">Una por cada «## », en el orden del archivo.</param>
+/// <param name="Hash">SHA-256 del archivo leído: hay que devolverlo al guardar una sección.</param>
+/// <param name="Editable">Si desde esta petición se puede guardar una sección (desde el PC, modo Local y <c>RadarEmpleo:EditarPerfil</c>).</param>
+/// <param name="DemasiadoLargo">Si el archivo ya pasa del máximo que la app guarda (60.000 caracteres): no se podrá guardar.</param>
+/// <param name="Aviso">Solo al guardar: algo que hay que decir aunque se haya guardado (otro programa lo cambió justo después). Null si nada.</param>
 public sealed record PerfilDto(
     string Titulo,
     DateTime FechaModificacion,
     string? Introduccion,
-    IReadOnlyList<SeccionPerfilDto> Secciones);
+    IReadOnlyList<SeccionPerfilDto> Secciones,
+    string Hash,
+    bool Editable,
+    bool DemasiadoLargo,
+    string? Aviso = null);
 
 /// <summary>Una sección «## » del perfil con su Markdown (sin el título).</summary>
 public sealed record SeccionPerfilDto(string Titulo, string Markdown);
+
+/// <summary>El cuerpo nuevo de una sección del perfil.</summary>
+/// <param name="Hash">El <see cref="PerfilDto.Hash"/> del perfil que se editó: si el archivo ya es otro, 409.</param>
+/// <param name="Titulo">El título de la sección que se editó, para comprobar que el índice es el suyo.</param>
+/// <param name="Markdown">El cuerpo nuevo, sin el título (puede ir vacío). Se valida con <c>DocumentoPerfil.ValidarSeccion</c>.</param>
+public sealed record GuardarSeccionPerfilDto(
+    [Required(ErrorMessage = "Falta el hash del perfil que se ha editado."), MaxLength(100, ErrorMessage = "El hash del perfil no es válido.")] string Hash,
+    [Required(ErrorMessage = "Falta el título de la sección."), MaxLength(500, ErrorMessage = "El título de la sección no puede tener más de 500 caracteres.")] string Titulo,
+    [Required(AllowEmptyStrings = true, ErrorMessage = "Falta el texto de la sección.")] string Markdown);
