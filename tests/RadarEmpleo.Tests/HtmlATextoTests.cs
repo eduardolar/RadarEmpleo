@@ -129,16 +129,18 @@ public class HtmlATextoTests
         Assert.Equal("La oferta", HtmlATexto.Convertir("<html style=\"visibility:hidden\"><body hidden><p>La oferta</p></body></html>"));
     }
 
+    /// <summary>
+    /// Cada oculto sin cierre recorre lo que queda de página: sin el tope serían 200.000 recorridos de 4 MB. Aun con él
+    /// tarda en torno a 1 s, y un tope fijo de reloj fallaba con el equipo cargado: se compara con una página 16 veces
+    /// menor, que también pasa de sobra del tope de ocultos (<see cref="TardaEnProporcion"/>).
+    /// </summary>
     [Fact]
     public void Convertir_MilesDeOcultosSinCierre_NoSeAtasca()
     {
-        // Cada oculto sin cierre recorre lo que queda de página: sin el tope serían 100.000 recorridos de 2 MB.
-        var html = string.Concat(Enumerable.Repeat("<div hidden><span style='display:none'>x", 100_000));
+        static string Ocultos(int veces) => string.Concat(Enumerable.Repeat("<div hidden><span style='display:none'>x", veces));
 
-        var reloj = Stopwatch.StartNew();
-        var texto = HtmlATexto.Convertir(html);
+        var texto = TardaEnProporcion(Ocultos(100_000 / 16), Ocultos(100_000), 16);
 
-        Assert.True(reloj.Elapsed < TimeSpan.FromSeconds(10), $"Ha tardado {reloj.Elapsed}.");
         Assert.StartsWith("x", texto);
     }
 
@@ -160,12 +162,7 @@ public class HtmlATextoTests
         Assert.True(reloj.Elapsed < TimeSpan.FromSeconds(10), $"Ha tardado {reloj.Elapsed}.");
     }
 
-    /// <summary>
-    /// El tiempo crece en proporción al tamaño, no al cuadrado. Se compara el mejor tiempo de dos tamaños (el grande, 16 veces el pequeño)
-    /// en vez de poner un tope fijo de reloj, que con la cobertura puesta o el equipo cargado fallaba sin motivo: lo que
-    /// frena al uno frena al otro. Lineal sale unas 16 veces más; cuadrático, unas 256. El tope absoluto, muy holgado,
-    /// solo está para que un atasco de verdad no pase por bueno.
-    /// </summary>
+    /// <summary>El tiempo crece en proporción al tamaño, no al cuadrado (<see cref="TardaEnProporcion"/>).</summary>
     [Theory]
     [InlineData(" ")]
     [InlineData("\n")]
@@ -176,6 +173,19 @@ public class HtmlATextoTests
         const int grande = 2 * 1024 * 1024, veces = 16;
         var htmlPequeno = ConRelleno(relleno, grande / veces);
         var htmlGrande = ConRelleno(relleno, grande);
+
+        Assert.Equal("a\n\nb", TardaEnProporcion(htmlPequeno, htmlGrande, veces));
+    }
+
+    /// <summary>
+    /// Convierte las dos páginas (la grande, <paramref name="veces"/> la pequeña) y comprueba que el tiempo crece en
+    /// proporción al tamaño, no al cuadrado; devuelve el texto de la grande. Se compara el mejor tiempo de cada una en vez
+    /// de poner un tope fijo de reloj, que con la cobertura puesta o el equipo cargado fallaba sin motivo: lo que frena a
+    /// la una frena a la otra. Con 16 veces, lineal sale unas 16 veces más; cuadrático, unas 256. El tope absoluto, muy
+    /// holgado, solo está para que un atasco de verdad no pase por bueno.
+    /// </summary>
+    private static string TardaEnProporcion(string htmlPequeno, string htmlGrande, int veces)
+    {
         HtmlATexto.Convertir(htmlPequeno);
 
         // Alternando, para que una racha mala del equipo (el CI, con las clases en paralelo) pille a los dos tamaños.
@@ -186,11 +196,11 @@ public class HtmlATextoTests
             mayor = Menor(mayor, Medir(() => texto = HtmlATexto.Convertir(htmlGrande)));
         }
 
-        Assert.Equal("a\n\nb", texto);
-        // 4 veces de margen sobre lo lineal, y 5 ms de suelo por si el pequeño mide casi cero.
+        // 4 veces de margen sobre lo lineal, y 5 ms de suelo por si la pequeña mide casi cero.
         var tope = TimeSpan.FromTicks(pequeno.Ticks * veces * 4) + TimeSpan.FromMilliseconds(5);
         Assert.True(mayor < tope, $"Con {veces} veces más texto ha tardado {mayor} y con el pequeño {pequeno}: crece más que en proporción.");
         Assert.True(mayor < TimeSpan.FromSeconds(30), $"Ha tardado {mayor}.");
+        return texto;
     }
 
     private static string ConRelleno(string relleno, int largo) =>
