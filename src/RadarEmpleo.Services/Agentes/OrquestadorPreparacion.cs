@@ -106,7 +106,8 @@ public sealed class OrquestadorPreparacion(IDbContextFactory<AppDbContext> facto
     /// <summary>
     /// Una ejecución acaba de quedar terminada en <paramref name="db"/> (sin guardar): suma su coste a su preparación y,
     /// si la preparación sigue activa y no tiene otra ejecución viva, encola <paramref name="siguiente"/> (si terminó bien y
-    /// es el paso que tiene pendiente) o la deja en Error o Cancelada. Dentro del cerrojo de la cola.
+    /// es el paso que tiene pendiente) o la deja en Error o Cancelada (también si terminó bien pero se había pedido
+    /// cancelarla: no se encadena nada). Dentro del cerrojo de la cola.
     /// </summary>
     /// <returns>La ejecución nueva que hay que avisar después de guardar, o null.</returns>
     internal static async Task<EjecucionAgente?> AlCerrarAsync(AppDbContext db, EjecucionAgente cerrada, PasoPreparacion? siguiente,
@@ -122,6 +123,13 @@ public sealed class OrquestadorPreparacion(IDbContextFactory<AppDbContext> facto
                 && (e.Estado == EstadoEjecucion.EnCola || e.Estado == EstadoEjecucion.EnCurso), cancelacion))
             return null;
 
+        // Eduardo pidió cancelarla (desde la lista de ejecuciones) cuando Claude ya había respondido: la ejecución termina
+        // con lo hecho, pero la preparación no sigue.
+        if (cerrada.Estado == EstadoEjecucion.Cancelada || cerrada.CancelacionPedida)
+        {
+            preparacion.Cancelar(ahoraUtc);
+            return null;
+        }
         if (cerrada.Estado == EstadoEjecucion.Ok && siguiente is { } paso && paso.PreparacionId == id
             && preparacion.EjecucionPendiente?.Paso == paso.Paso)
         {
@@ -136,8 +144,7 @@ public sealed class OrquestadorPreparacion(IDbContextFactory<AppDbContext> facto
             }
         }
         // Sin siguiente paso y todavía activa: nadie la va a seguir llevando.
-        if (cerrada.Estado == EstadoEjecucion.Cancelada) preparacion.Cancelar(ahoraUtc);
-        else preparacion.Fallar(ahoraUtc, cerrada.Error ?? MensajesEjecucion.Inesperado);
+        preparacion.Fallar(ahoraUtc, cerrada.Error ?? MensajesEjecucion.Inesperado);
         return null;
     }
 

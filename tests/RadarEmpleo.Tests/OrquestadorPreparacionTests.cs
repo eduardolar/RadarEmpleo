@@ -581,6 +581,24 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CancelarLaEjecucionCuandoClaudeYaHaRespondido_NoEncadenaElSiguiente_YLaPreparacionQuedaCancelada()
+    {
+        var id = await NuevaAsync();
+        await _orquestador.EmpezarAsync(id);
+        var ejecucionId = (await EjecucionesAsync(id)).Single().Id;
+        // Ya ha respondido (no mira el corte): la cancelación solo deja la marca y la respuesta llega como buena.
+        _falso.AntesDeResponder = async (_, _) => await _cola.CancelarAsync(ejecucionId);
+
+        Assert.Equal(1, await ProcesarTodoAsync());
+
+        var p = await LeerAsync(id);
+        Assert.Equal(EstadoPreparacion.Cancelada, p.Estado);
+        Assert.Equal(0.01m, p.CosteUsd);
+        var ejecucion = Assert.Single(await EjecucionesAsync(id));
+        Assert.Equal((EstadoEjecucion.Ok, true), (ejecucion.Estado, ejecucion.CancelacionPedida));
+    }
+
+    [Fact]
     public async Task Cancelar_UnaTerminada_Lanza409_YUnaQueNoExisteEsNull()
     {
         var id = await NuevaAsync(p => p.Cancelar(Ahora));
