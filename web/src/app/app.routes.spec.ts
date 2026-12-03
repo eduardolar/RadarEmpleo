@@ -223,6 +223,24 @@ describe('Navegación', () => {
     activos.forEach((enlace) => expect(enlace.getAttribute('href')).toBe('/mas'));
   });
 
+  it('salir del perfil con una sección a medio editar pregunta y se queda si no se confirma', async () => {
+    const harness = await RouterTestingHarness.create('/perfil');
+    http.expectOne('/api/perfil').flush(crearPerfil({ editable: true }));
+    await harness.fixture.whenStable();
+    const pagina = harness.routeNativeElement!;
+    pagina.querySelector<HTMLButtonElement>('#editar-seccion-0')!.click();
+    await harness.fixture.whenStable();
+    const cuadro = pagina.querySelector('textarea')!;
+    cuadro.value = '- Híbrido';
+    cuadro.dispatchEvent(new Event('input'));
+
+    const navegado = await TestBed.inject(Router).navigateByUrl('/mas');
+
+    expect(abrirDialogo).toHaveBeenCalledTimes(1);
+    expect(navegado).toBe(false);
+    expect(TestBed.inject(Router).url).toBe('/perfil');
+  });
+
   describe('salir de Apuntar', () => {
     async function apuntarConAlgoEscrito(): Promise<void> {
       const harness = await RouterTestingHarness.create('/apuntar');

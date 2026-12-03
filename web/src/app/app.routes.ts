@@ -60,6 +60,7 @@ export const routes: Routes = [
         path: 'perfil',
         title: 'Perfil y filtros · RadarEmpleo',
         loadComponent: () => import('./perfil/pages/perfil-page/perfil-page.component'),
+        canDeactivate: [sinCambiosGuard],
       },
       {
         path: 'estadisticas',
