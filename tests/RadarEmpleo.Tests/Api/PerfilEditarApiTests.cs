@@ -34,6 +34,14 @@ public sealed class PerfilEditarApiTests
     private static string[] Copias(FabricaApi fabrica) =>
         Directory.Exists(fabrica.CarpetaCopiasPerfil) ? Directory.GetFiles(fabrica.CarpetaCopiasPerfil) : [];
 
+    /// <summary>Lee un archivo que otro tiene abierto para escribir (el bloqueo cogido).</summary>
+    private static string LeerCompartido(string ruta)
+    {
+        using var flujo = new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var lector = new StreamReader(flujo);
+        return lector.ReadToEnd();
+    }
+
     private static async Task<JsonElement> Problema(HttpResponseMessage respuesta) =>
         await respuesta.Content.ReadFromJsonAsync<JsonElement>();
 
@@ -450,19 +458,21 @@ public sealed class PerfilEditarApiTests
         using var fabrica = Fabrica();
         using var http = fabrica.CreateClient();
         var antes = File.ReadAllBytes(RutaPerfil(fabrica));
-        // El bloqueo de una preparación de la F8 (Redactar) de esta misma API, que sigue viva. El archivo se deja CERRADO
-        // a propósito: si la regla lo diera por caducado se podría borrar en cualquier sistema, así que el 409 sale de la
-        // regla y no de que Windows no deje borrar un archivo abierto.
-        var ruta = fabrica.Services.GetRequiredService<BloqueoCompartido>().Ruta!;
-        Directory.CreateDirectory(Path.GetDirectoryName(ruta)!);
-        var bloqueo = BloqueoEjecucion.Serializar(
-            BloqueoEjecucion.DeLaApp(TareaAgente.Redactar, 1, Environment.ProcessId, DateTime.UtcNow, TimeSpan.FromMinutes(30)));
-        File.WriteAllText(ruta, bloqueo);
+        // El bloqueo que coge una preparación de la F8 (Redactar) de esta misma API mientras trabaja. El 409 sale de la regla
+        // (la ejecución 1 lo tiene abierto), no de que Windows no deje borrar un archivo abierto: en Linux sí se dejaría, y
+        // por eso se comprueba que sigue ahí con lo mismo. Si la ejecución ya lo hubiera soltado, el guardado lo borraría
+        // (EscritorPerfilTests.Guardar_ConElBloqueoQueDejoUnaEjecucionYaTerminada_LoBorraYGuarda).
+        var compartido = fabrica.Services.GetRequiredService<BloqueoCompartido>();
+        var ahora = DateTime.UtcNow;
+        using var preparacion = compartido.Intentar(
+            BloqueoEjecucion.DeLaApp(TareaAgente.Redactar, 1, Environment.ProcessId, ahora, TimeSpan.FromMinutes(30)), ahora);
+        Assert.True(preparacion.Cogido);
+        var bloqueo = LeerCompartido(compartido.Ruta!);
 
         var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo });
 
         await AssertConflicto(respuesta, EscritorPerfil.MensajeClaudeTrabajando, CodigosPerfil.Ocupado);
-        Assert.Equal(bloqueo, File.ReadAllText(ruta));
+        Assert.Equal(bloqueo, LeerCompartido(compartido.Ruta!));
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
         Assert.Empty(Copias(fabrica));
     }

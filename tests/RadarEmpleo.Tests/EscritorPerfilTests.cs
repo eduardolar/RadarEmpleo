@@ -793,6 +793,49 @@ public sealed class EscritorPerfilTests : IDisposable
         Assert.False(File.Exists(RutaBloqueo));
     }
 
+    /// <summary>Una preparación de la F8 de esta misma API con el bloqueo abierto: el guardado espera (409) y no se lo quita.</summary>
+    [Fact]
+    public async Task Guardar_ConUnaEjecucionDeLaMismaApiTrabajando_Da409SinQuitarleElBloqueo()
+    {
+        _reloj.AhoraUtc = DateTime.UtcNow;
+        var hash = Sembrar();
+        using var preparacion = _bloqueo.Intentar(
+            BloqueoEjecucion.DeLaApp(TareaAgente.Redactar, 1, Environment.ProcessId, _reloj.AhoraUtc, TimeSpan.FromMinutes(30)), _reloj.AhoraUtc);
+        Assert.True(preparacion.Cogido);
+        var bloqueo = LeerCompartido(RutaBloqueo);
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _escritor.GuardarAsync(hash, _ => Nuevo));
+
+        Assert.Equal((EscritorPerfil.MensajeClaudeTrabajando, CodigosPerfil.Ocupado), (error.Message, error.Codigo));
+        Assert.Equal(bloqueo, LeerCompartido(RutaBloqueo));
+        Assert.Equal(Original, File.ReadAllText(Perfil));
+    }
+
+    /// <summary>
+    /// Una ejecución ya terminada que no pudo borrar su bloqueo (un antivirus lo tenía abierto al soltarlo): el guardado lo
+    /// da por caducado, lo borra y guarda, sin esperar a su fecha.
+    /// </summary>
+    [Fact]
+    public async Task Guardar_ConElBloqueoQueDejoUnaEjecucionYaTerminada_LoBorraYGuarda()
+    {
+        _reloj.AhoraUtc = DateTime.UtcNow;
+        var hash = Sembrar();
+        var contenido = BloqueoEjecucion.DeLaApp(TareaAgente.Redactar, 1, Environment.ProcessId, _reloj.AhoraUtc, TimeSpan.FromMinutes(30));
+        string dejado;
+        using (var ejecucion = _bloqueo.Intentar(contenido, _reloj.AhoraUtc))
+        {
+            Assert.True(ejecucion.Cogido);
+            dejado = LeerCompartido(RutaBloqueo);
+        }
+        // Lo que habría quedado si el borrado al soltarlo hubiera fallado.
+        File.WriteAllText(RutaBloqueo, dejado);
+
+        await _escritor.GuardarAsync(hash, _ => Nuevo);
+
+        Assert.Equal(Nuevo, File.ReadAllText(Perfil));
+        Assert.False(File.Exists(RutaBloqueo));
+    }
+
     private static string LeerCompartido(string ruta)
     {
         using var flujo = new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);

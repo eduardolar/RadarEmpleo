@@ -201,24 +201,34 @@ public class BloqueoEjecucionTests
     }
 
     /// <summary>
-    /// Al revés que el de arriba: el guardado del perfil (sin ejecución) ve el bloqueo de una ejecución viva de su misma API
-    /// (una preparación de la F8). No lo puede dar por caducado: solo por su fecha o porque su proceso ya no existe.
+    /// Al revés que el de arriba: el guardado del perfil (sin ejecución) ve el bloqueo de una ejecución de su misma API.
+    /// Si esa ejecución aún lo tiene abierto (una preparación de la F8 en marcha), está ocupado hasta su fecha o hasta que
+    /// muera su proceso; si ya lo soltó y el archivo se quedó porque no se pudo borrar, está caducado.
     /// </summary>
     [Fact]
-    public void EstaCaducado_UnaEjecucionDeLaMismaApiVistaDesdeElGuardadoDelPerfil_NoHastaSuFechaOSuProceso()
+    public void EstaCaducado_UnaEjecucionDeLaMismaApiVistaDesdeElGuardadoDelPerfil_SoloSiYaNoLoTieneAbierto()
     {
         var preparando = BloqueoEjecucion.DeLaApp(TareaAgente.Redactar, 1, 4321, Ahora, TimeSpan.FromMinutes(30));
 
+        // Viva: la ejecución 1 lo tiene abierto.
         Assert.False(BloqueoEjecucion.EstaCaducado(preparando, Ahora, Ahora, _ => Ahora.AddHours(-1),
-            pidPropio: 4321, ejecucionActual: null, preguntaGuardarPerfil: true));
-        // Sin ser el guardado del perfil (al arrancar, con el mismo pid), la regla del pid propio sigue valiendo.
+            pidPropio: 4321, ejecucionActual: null, ejecucionesConBloqueo: [1]));
+        // Su fecha y su proceso la caducan igual.
+        Assert.True(BloqueoEjecucion.EstaCaducado(preparando, Ahora, preparando.CaducaUtc.AddSeconds(1), _ => Ahora.AddHours(-1),
+            pidPropio: 4321, ejecucionActual: null, ejecucionesConBloqueo: [1]));
+        Assert.True(BloqueoEjecucion.EstaCaducado(preparando, Ahora, Ahora, _ => null,
+            pidPropio: 4321, ejecucionActual: null, ejecucionesConBloqueo: [1]));
+        // Terminada (ya no lo tiene nadie, u otra ejecución distinta): el archivo que quedó está caducado.
+        Assert.True(BloqueoEjecucion.EstaCaducado(preparando, Ahora, Ahora, _ => Ahora.AddHours(-1),
+            pidPropio: 4321, ejecucionActual: null, ejecucionesConBloqueo: []));
+        Assert.True(BloqueoEjecucion.EstaCaducado(preparando, Ahora, Ahora, _ => Ahora.AddHours(-1),
+            pidPropio: 4321, ejecucionActual: null, ejecucionesConBloqueo: [2]));
+        // Sin la lista (al arrancar, con el mismo pid), la regla del pid propio sigue como antes.
         Assert.True(BloqueoEjecucion.EstaCaducado(preparando, Ahora, Ahora, _ => Ahora.AddHours(-1),
             pidPropio: 4321, ejecucionActual: null));
-        // Su fecha y su proceso, sí.
-        Assert.True(BloqueoEjecucion.EstaCaducado(preparando, Ahora, preparando.CaducaUtc.AddSeconds(1), _ => Ahora.AddHours(-1),
-            pidPropio: 4321, ejecucionActual: null, preguntaGuardarPerfil: true));
-        Assert.True(BloqueoEjecucion.EstaCaducado(preparando, Ahora, Ahora, _ => null,
-            pidPropio: 4321, ejecucionActual: null, preguntaGuardarPerfil: true));
+        // De otra API viva (otro pid), la lista no cuenta: ocupado.
+        Assert.False(BloqueoEjecucion.EstaCaducado(preparando, Ahora, Ahora, _ => Ahora.AddHours(-1),
+            pidPropio: 9999, ejecucionActual: null, ejecucionesConBloqueo: []));
     }
 
     [Theory]
