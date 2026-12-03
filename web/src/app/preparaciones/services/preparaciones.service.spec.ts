@@ -191,6 +191,64 @@ describe('PreparacionesService', () => {
       }
     });
 
+    it('usar igualmente una ConFallos (que ya no se sigue) avisa por terminada$ una vez', () => {
+      const terminadas: Preparacion[] = [];
+      service.terminada$.subscribe((p) => terminadas.push(p));
+      service.cargarDeCandidatura(12).subscribe();
+      const conFallos = crearPreparacion({ estado: 'ConFallos', paso: 5, vuelta: 2 });
+      http.expectOne(URL_DE_CANDIDATURA).flush([conFallos]);
+      expect(terminadas).toEqual([]);
+
+      service.usarIgualmente(conFallos).subscribe();
+      const lista = despues(10, { estado: 'Lista', paso: 5, aceptadaPorEduardo: true });
+      http.expectOne(`${URL_PREPARACIONES}/1/usar-igualmente`).flush(lista);
+
+      expect(terminadas).toEqual([lista]);
+      service.cargarDeCandidatura(12).subscribe();
+      http.expectOne(URL_DE_CANDIDATURA).flush([lista]);
+      expect(terminadas).toEqual([lista]);
+    });
+
+    it('cancelar una que se sigue avisa por terminada$ una sola vez', () => {
+      const terminadas: Preparacion[] = [];
+      service.terminada$.subscribe((p) => terminadas.push(p));
+      preparar();
+
+      service.cancelar(crearPreparacion()).subscribe();
+      const cancelada = despues(3, { estado: 'Cancelada' });
+      http.expectOne(`${URL_PREPARACIONES}/1/cancelar`).flush(cancelada);
+
+      expect(terminadas).toEqual([cancelada]);
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS * 2);
+      ninguno();
+    });
+
+    it('con un 409 (la ha cambiado otra pestaña) da el error y vuelve a pedir la preparación', () => {
+      const terminadas: Preparacion[] = [];
+      let error: ErrorApi | undefined;
+      service.terminada$.subscribe((p) => terminadas.push(p));
+      service.cargarDeCandidatura(12).subscribe();
+      const conFallos = crearPreparacion({ estado: 'ConFallos', paso: 5, vuelta: 2 });
+      http.expectOne(URL_DE_CANDIDATURA).flush([conFallos]);
+
+      // La otra pestaña ya la ha usado igualmente: aquí todavía se ve ConFallos
+      service.reintentar(conFallos).subscribe({ error: (e: ErrorApi) => (error = e) });
+      http
+        .expectOne(`${URL_PREPARACIONES}/1/reintentar`)
+        .flush(
+          { detail: 'Esta preparación ya ha terminado.' },
+          { status: 409, statusText: 'Conflict' },
+        );
+
+      expect(error?.mensaje).toBe('Esta preparación ya ha terminado.');
+      const lista = despues(10, { estado: 'Lista', paso: 5, aceptadaPorEduardo: true });
+      const refresco = seguimiento();
+      expect(refresco.request.method).toBe('GET');
+      refresco.flush(lista);
+      expect(service.preparaciones().get(1)).toEqual(lista);
+      expect(terminadas).toEqual([lista]);
+    });
+
     it('una operación a la vez por preparación', () => {
       const preparacion = crearPreparacion({ id: 5, estado: 'Redactando' });
       let segunda = false;

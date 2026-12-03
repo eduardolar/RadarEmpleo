@@ -73,6 +73,7 @@ export class PreparacionesService {
   private consultando = false;
   private destruido = false;
   private peticionSeguimiento?: Subscription;
+  private readonly refrescos = new Subscription();
 
   constructor() {
     fromEvent(this.documento, 'visibilitychange')
@@ -83,6 +84,7 @@ export class PreparacionesService {
       this.destruido = true;
       this.pararTemporizador();
       this.peticionSeguimiento?.unsubscribe();
+      this.refrescos.unsubscribe();
       this._terminada.complete();
       this._perdida.complete();
     });
@@ -173,6 +175,10 @@ export class PreparacionesService {
     this.programar();
   }
 
+  /**
+   * Con un 409 (otra pestaña la ha cambiado, o ya ha terminado) el error llega a quien se suscribe y,
+   * además, se vuelve a pedir la preparación para que la pantalla enseñe cómo está de verdad
+   */
   private operar(
     preparacion: Preparacion,
     accion: 'cancelar' | 'reintentar' | 'usar-igualmente',
@@ -181,17 +187,32 @@ export class PreparacionesService {
       claveOperacion(preparacion.id),
       `${URL_PREPARACIONES}/${preparacion.id}/${accion}`,
       {},
+      preparacion,
+    ).pipe(
+      tap({
+        error: (error: ErrorApi) => {
+          if (error.estado === 409) {
+            this.refrescar(preparacion);
+          }
+        },
+      }),
     );
   }
 
-  private enviar(clave: string, url: string, cuerpo: object): Observable<Preparacion> {
+  /** `operada`: la preparación sobre la que se opera (ver `registrar`) */
+  private enviar(
+    clave: string,
+    url: string,
+    cuerpo: object,
+    operada?: Preparacion,
+  ): Observable<Preparacion> {
     return defer(() => {
       if (!this.disponibles() || this.operaciones.has(clave)) {
         return EMPTY;
       }
       this.operaciones.add(clave);
       return this.http.post<Preparacion>(url, cuerpo).pipe(
-        tap((preparacion) => this.registrar(preparacion)),
+        tap((preparacion) => this.registrar(preparacion, operada)),
         conErrorApi(),
         tap({ error: (error: ErrorApi) => this.siRechazados(error) }),
         finalize(() => this.operaciones.delete(clave)),
@@ -199,7 +220,22 @@ export class PreparacionesService {
     });
   }
 
-  private registrar(preparacion: Preparacion): void {
+  private refrescar(preparacion: Preparacion): void {
+    this.refrescos.add(
+      this.http.get<Preparacion>(`${URL_PREPARACIONES}/${preparacion.id}`).subscribe({
+        next: (actual) => this.registrar(actual, preparacion),
+        error: (error: unknown) =>
+          this.alFallarSeguimiento(preparacion.id, convertirErrorApi(error)),
+      }),
+    );
+  }
+
+  /**
+   * `operada` es la que tenía la pantalla al cancelar, reintentar o usarla igualmente: si la respuesta
+   * la deja en reposo en otro estado, sale por `terminada$` aunque no se siguiera (usar igualmente una
+   * ConFallos la deja Lista y la ficha tiene que pasar a Preparada). Nunca sale dos veces por lo mismo
+   */
+  private registrar(preparacion: Preparacion, operada?: Preparacion): void {
     // Una respuesta vieja del seguimiento (se registra al final de la vuelta) no puede deshacer lo que
     // ha contestado entretanto un cancelar o un reintentar
     const previa = this._preparaciones().get(preparacion.id);
@@ -212,7 +248,12 @@ export class PreparacionesService {
       if (!this._rechazados()) {
         this.seguir(preparacion.id);
       }
-    } else if (this.seguidas.delete(preparacion.id)) {
+      return;
+    }
+    const seguida = this.seguidas.delete(preparacion.id);
+    const conocida = previa ?? operada;
+    const cambiada = operada !== undefined && conocida?.estado !== preparacion.estado;
+    if (seguida || cambiada) {
       this._terminada.next(preparacion);
     }
   }
