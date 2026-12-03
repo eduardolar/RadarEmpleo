@@ -25,6 +25,24 @@ public class ManejadorExcepcionesTests
     }
 
     [Theory]
+    [InlineData("PerfilCambiado")]
+    [InlineData(null)]
+    public async Task ReglaDeNegocio_Da409ConSuCodigoEnLaExtensionSoloSiLoTrae(string? codigo)
+    {
+        var escritor = new EscritorFalso();
+        var http = new DefaultHttpContext();
+
+        var gestionada = await new ManejadorExcepciones(escritor).TryHandleAsync(http,
+            new RadarEmpleo.Domain.ReglaNegocioException("No se puede.", codigo), default);
+
+        Assert.True(gestionada);
+        Assert.Equal(StatusCodes.Status409Conflict, http.Response.StatusCode);
+        Assert.Equal("No se puede.", escritor.Problema?.Detail);
+        if (codigo is null) Assert.Empty(escritor.Problema!.Extensions);
+        else Assert.Equal(codigo, Assert.Single(escritor.Problema!.Extensions, e => e.Key == "codigo").Value);
+    }
+
+    [Theory]
     [InlineData(StatusCodes.Status413PayloadTooLarge, StatusCodes.Status413PayloadTooLarge, ManejadorExcepciones.MensajeDemasiadoGrande)]
     [InlineData(StatusCodes.Status400BadRequest, StatusCodes.Status400BadRequest, null)]
     [InlineData(StatusCodes.Status408RequestTimeout, StatusCodes.Status408RequestTimeout, null)]

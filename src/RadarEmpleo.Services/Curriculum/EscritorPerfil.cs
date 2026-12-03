@@ -84,7 +84,7 @@ public sealed partial class EscritorPerfil : IEscritorPerfil
             // Mientras Claude trabaja (o la tarea de los lunes, o /empleo) el perfil no se toca: lo están leyendo.
             var ahora = _reloj.AhoraUtc;
             using var bloqueo = _bloqueo.Intentar(BloqueoEjecucion.DeGuardarPerfil(Environment.ProcessId, ahora), ahora);
-            if (!bloqueo.Cogido) throw new ReglaNegocioException(MensajeClaudeTrabajando);
+            if (!bloqueo.Cogido) throw new ReglaNegocioException(MensajeClaudeTrabajando, CodigosPerfil.Ocupado);
             return await GuardarConTurnoAsync(ruta, hashLeido, transformar);
         }
         finally
@@ -135,7 +135,7 @@ public sealed partial class EscritorPerfil : IEscritorPerfil
     {
         var leidos = await LeerAsync(ruta);
         var hashAntes = TextoCurriculum.Hash(leidos);
-        if (hashAntes != hashLeido) throw new ReglaNegocioException(MensajeCambiado);
+        if (hashAntes != hashLeido) throw new ReglaNegocioException(MensajeCambiado, CodigosPerfil.Cambiado);
 
         ExigirSustituible(ruta);
         var texto = TextoCurriculum.DecodificarUtf8(leidos)
@@ -221,7 +221,7 @@ public sealed partial class EscritorPerfil : IEscritorPerfil
             }
 
             // Entre la primera lectura y ahora ha pasado la copia: si Eduardo lo ha guardado a mano entre medias, manda lo suyo.
-            if (TextoCurriculum.Hash(await LeerAsync(ruta)) != hashAntes) throw new ReglaNegocioException(MensajeCambiado);
+            if (TextoCurriculum.Hash(await LeerAsync(ruta)) != hashAntes) throw new ReglaNegocioException(MensajeCambiado, CodigosPerfil.Cambiado);
             ExigirSustituible(ruta);
 
             // Entre esta comprobación y el cambio de nombre queda una ventana de microsegundos que no se puede cerrar sin
@@ -291,7 +291,7 @@ public sealed partial class EscritorPerfil : IEscritorPerfil
         {
             info = new FileInfo(ruta);
             // Lo han borrado o cambiado de nombre entre medias (sin esto, sus atributos «-1» parecerían solo lectura).
-            if (!info.Exists) throw new ReglaNegocioException(MensajeCambiado);
+            if (!info.Exists) throw new ReglaNegocioException(MensajeCambiado, CodigosPerfil.Cambiado);
             if (IdentidadArchivo.EsEnlace(info)) throw new ReglaNegocioException(MensajeEnlace);
             if (info.Attributes.HasFlag(FileAttributes.ReadOnly)) throw new ReglaNegocioException(MensajeSoloLectura);
         }
