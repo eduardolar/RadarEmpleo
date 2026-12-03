@@ -51,7 +51,7 @@ public static partial class ConstructorArgumentos
             argumentos.AddRange(["--disallowedTools", Sustituir(denegadas, valores)]);
         if (definicion.Modelo is { } modelo)
         {
-            // Puede venir de la configuración (Agentes:ModeloExtraerRegistro, Agentes:ModeloRastreo): se vuelve a mirar aquí, donde se usa.
+            // Puede venir de la configuración (Agentes:ModeloExtraerRegistro, Agentes:ModeloRastreo, Agentes:ModeloRedactar): se vuelve a mirar aquí, donde se usa.
             if (!EsModeloValido(modelo)) throw new ArgumentException("El modelo de la tarea no es un nombre de modelo válido.", nameof(definicion));
             argumentos.AddRange(["--model", modelo]);
         }

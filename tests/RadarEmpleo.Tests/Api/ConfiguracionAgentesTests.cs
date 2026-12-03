@@ -161,6 +161,40 @@ public sealed class ConfiguracionAgentesTests : IDisposable
         Assert.Null(ConfiguracionAgentes.Opciones(new OpcionesAgentes { ModeloRastreo = " ", CarpetaDatos = _raiz }, radar).ModeloRastreo);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("sonnet")]
+    [InlineData("claude-sonnet-4-5[1m]")]
+    public void ModeloDeRedactar_VacioOUnNombre_Arranca(string? modelo) =>
+        ConfiguracionAgentes.ExigirModeloValido(new OpcionesAgentes { ModeloRedactar = modelo });
+
+    [Theory]
+    [MemberData(nameof(ModelosQueNoArrancan))]
+    public void ModeloDeRedactar_QueNoEsUnNombre_NoArranca(string modelo)
+    {
+        var agentes = new OpcionesAgentes { ModeloRedactar = modelo, CarpetaDatos = _raiz };
+
+        Assert.Equal("Agentes:ModeloRedactar no es un nombre de modelo válido («sonnet», «haiku», «claude-haiku-4-5»…); déjalo vacío para usar el de por defecto.",
+            Assert.Throws<InvalidOperationException>(() => ConfiguracionAgentes.ExigirModeloValido(agentes)).Message);
+        Assert.Throws<InvalidOperationException>(() => ConfiguracionAgentes.Opciones(agentes, new OpcionesRadar { RutaBaseDatos = Path.Combine(_raiz, "x.db") }));
+    }
+
+    [Fact]
+    public void ModeloDeRedactar_LlegaAlEjecutorSinEspaciosYVacioEsNull()
+    {
+        var radar = new OpcionesRadar { RutaBaseDatos = Path.Combine(_raiz, "x.db") };
+        var opciones = ConfiguracionAgentes.Opciones(new OpcionesAgentes { ModeloRedactar = " sonnet ", CarpetaDatos = _raiz }, radar);
+
+        Assert.Equal("sonnet", opciones.ModeloRedactar);
+        // Cada tarea, el suyo: el de Redactar no cambia los otros.
+        Assert.Null(opciones.ModeloRastreo);
+        Assert.Null(opciones.ModeloExtraerRegistro);
+        Assert.Null(ConfiguracionAgentes.Opciones(new OpcionesAgentes { ModeloRedactar = " ", CarpetaDatos = _raiz }, radar).ModeloRedactar);
+        // Y el manejador lo pondrá con ConModelo: solo cambia el modelo de la definición.
+        Assert.Equal(RadarEmpleo.Services.Agentes.DefinicionesTareas.Redactar with { Modelo = "sonnet" }, RadarEmpleo.Services.Agentes.DefinicionesTareas.Redactar.ConModelo(opciones.ModeloRedactar));
+    }
+
     [Fact]
     public void ModeloDeExtraerRegistro_LlegaAlEjecutorSinEspaciosYVacioEsNull()
     {

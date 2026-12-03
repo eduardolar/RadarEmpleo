@@ -61,6 +61,39 @@ public class ConstructorArgumentosTests
             ConstructorArgumentos.Construir(DefinicionesTareas.ExtraerRegistro, Esquema, Valores(), presupuesto: 0.33m));
     }
 
+    [Fact]
+    public void Redactar_ListaExactaSinNingunaHerramienta()
+    {
+        // Decisiones del 30/11: Claude solo propone textos por tramo; la app escribe el .docx y el PDF.
+        Assert.Equal(Con("1.00", "--tools", ""), Construir(DefinicionesTareas.Redactar));
+        Assert.Equal(
+            new DefinicionTarea(TareaAgente.Redactar, 1.00m, TimeSpan.FromMinutes(8), CarpetaTrabajo.Ejecucion, Herramientas: "", Permitidas: null,
+                Denegadas: null, Modelo: null, NombrePrompt: "redactar", SalidaConDatosPersonales: true, Partes: null),
+            DefinicionesTareas.Redactar);
+        Assert.Same(DefinicionesTareas.Redactar, DefinicionesTareas.De(TareaAgente.Redactar));
+        // Las nuevas, al final: el orden de las anteriores no cambia.
+        Assert.Equal([TareaAgente.AnalizarEncaje, TareaAgente.ExtraerRegistro, TareaAgente.Rastreo, TareaAgente.Redactar],
+            DefinicionesTareas.Todas.Select(d => d.Tarea));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    public void Redactar_SinModeloEnLaConfiguracion_VaConElDePorDefecto(string? configurado)
+    {
+        Assert.Same(DefinicionesTareas.Redactar, DefinicionesTareas.Redactar.ConModelo(configurado));
+        Assert.DoesNotContain("--model", Construir(DefinicionesTareas.Redactar.ConModelo(configurado)));
+    }
+
+    [Fact]
+    public void Redactar_ConModeloEnLaConfiguracion_SoloCambiaElModelo()
+    {
+        var definicion = DefinicionesTareas.Redactar.ConModelo(" sonnet ");
+
+        Assert.Equal(DefinicionesTareas.Redactar with { Modelo = "sonnet" }, definicion);
+        Assert.Equal(Con("1.00", "--tools", "", "--model", "sonnet"), Construir(definicion));
+    }
+
     [Theory]
     [InlineData("-p")]
     [InlineData("--dangerously-skip-permissions")]
@@ -213,7 +246,7 @@ public class ConstructorArgumentosTests
         Assert.Throws<ArgumentException>(() => ConstructorArgumentos.Construir(DefinicionesTareas.AnalizarEncaje, "{no", Valores()));
     }
 
-    private static readonly TareaAgente[] TodasLasTareas = [TareaAgente.AnalizarEncaje, TareaAgente.ExtraerRegistro, TareaAgente.Rastreo];
+    private static readonly TareaAgente[] TodasLasTareas = [TareaAgente.AnalizarEncaje, TareaAgente.ExtraerRegistro, TareaAgente.Rastreo, TareaAgente.Redactar];
 
     public static TheoryData<TareaAgente> Tareas => new(TodasLasTareas);
 
@@ -326,9 +359,9 @@ public class ConstructorArgumentosTests
     }
 
     [Fact]
-    public void LasTareasDeLaF8EnAdelanteNoTienenDefinicion()
+    public void LasTareasQueFaltanNoTienenDefinicion()
     {
-        Assert.Null(DefinicionesTareas.De(TareaAgente.Redactar));
+        Assert.Null(DefinicionesTareas.De(TareaAgente.RellenarEnvio));
         Assert.Null(DefinicionesTareas.De(TareaAgente.ConfirmarEnvio));
     }
 
