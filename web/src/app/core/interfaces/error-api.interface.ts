@@ -5,4 +5,11 @@ export interface ErrorApi {
   mensaje: string;
   /** Campo del JSON («empresa», «puesto»...) → mensajes en español. Vacío si no es un 400 */
   errores: Record<string, string[]>;
+  /**
+   * La extensión `codigo` del ProblemDetails, para distinguir conflictos que se tratan distinto
+   * («PreparacionActiva»). Sin ella, no viene
+   */
+  codigo?: string;
+  /** La extensión `preparacionActivaId` del 409 de «ya hay una preparación en marcha» */
+  preparacionActivaId?: number;
 }

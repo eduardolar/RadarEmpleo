@@ -41,7 +41,16 @@ export function convertirErrorApi(error: unknown): ErrorApi {
   const mensaje =
     textoNoVacio(problema['detail']) ?? titulo ?? POR_CODIGO[error.status] ?? inesperado;
 
-  return { estado: error.status, mensaje, errores };
+  const convertido: ErrorApi = { estado: error.status, mensaje, errores };
+  const codigo = textoNoVacio(problema['codigo']);
+  if (codigo !== null) {
+    convertido.codigo = codigo;
+  }
+  const activa = problema['preparacionActivaId'];
+  if (typeof activa === 'number' && Number.isInteger(activa)) {
+    convertido.preparacionActivaId = activa;
+  }
+  return convertido;
 }
 
 /** Los errores de las operaciones llegan a quien se suscribe ya convertidos en ErrorApi */
