@@ -191,7 +191,9 @@ public sealed class EditorDocxTests : IDisposable
         { "espacios a los dos lados", P(R("Soy"), R(" muy ", Negrita), R("bueno")), ["p1.t2"] },
         { "el espacio ya está en lo de antes", P(R("Soy "), R("muy ", Negrita), R("bueno")), ["p1.t2"] },
         { "el espacio ya está en lo de después", P(R("Soy"), R(" muy", Negrita), R(" bueno")), ["p1.t2"] },
-        { "dos tramos seguidos vaciados", P(R("Soy"), R(" muy ", Negrita), R(" pero que muy ", "<w:i/>"), R("bueno")), ["p1.t2", "p1.t3"] }
+        { "dos tramos seguidos vaciados", P(R("Soy"), R(" muy ", Negrita), R(" pero que muy ", "<w:i/>"), R("bueno")), ["p1.t2", "p1.t3"] },
+        // Lo oculto no separa: si contara como vecino, se perdería el espacio y quedaría «Soybueno» a la vista.
+        { "un texto oculto entre el tramo y la palabra de al lado", P(R("Soy"), R(" muy ", Negrita), R(" x", "<w:vanish/>"), R("bueno")), ["p1.t2"] }
     };
 
     [Theory]
@@ -202,7 +204,7 @@ public sealed class EditorDocxTests : IDisposable
 
         EditorDocx.Aplicar(docx, [.. vaciados.Select(id => new CambioTramo(id, "")), new CambioTramo("p2.t2", "")]);
 
-        Assert.True(Parrafos(docx).SequenceEqual(["Soy bueno", "Al final"]), caso);
+        Assert.True(Parrafos(docx).Select(p => p.Replace(" x", "", StringComparison.Ordinal)).SequenceEqual(["Soy bueno", "Al final"]), caso);
     }
 
     [Fact]

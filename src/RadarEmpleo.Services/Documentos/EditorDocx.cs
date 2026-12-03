@@ -102,27 +102,31 @@ public static class EditorDocx
     /// Lo que se escribe en cada tramo cambiado: el texto nuevo, que es el del núcleo, con los espacios de los bordes
     /// del tramo (<see cref="ReglasTramo.ConBordes"/>). Para no pegar palabras al vaciar un tramo hace falta saber qué
     /// queda a cada lado en el párrafo: a la izquierda ya está decidido; a la derecha, lo que se vaya a vaciar no cuenta.
+    /// Los tramos ocultos no cuentan como vecinos: no se ven, así que no separan nada.
     /// </summary>
     private static Dictionary<string, string> ConBordes(List<GrupoRuns> grupos, Dictionary<string, string> nuevos)
     {
+        var parrafos = grupos.Select(g => g.Runs[0].Ancestors<Paragraph>().FirstOrDefault()).ToList();
         var finales = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var i = 0; i < grupos.Count; i++)
         {
-            var grupo = grupos[i];
-            if (!nuevos.TryGetValue(grupo.Id, out var nuevo)) continue;
-            var parrafo = Parrafo(grupo);
-            var izquierda = Enumerable.Reverse(grupos.Take(i)).TakeWhile(g => Parrafo(g) == parrafo)
-                .Select(g => finales.TryGetValue(g.Id, out var final) ? final : g.Texto)
-                .FirstOrDefault(t => t.Length > 0) ?? "";
-            var derecha = grupos.Skip(i + 1).TakeWhile(g => Parrafo(g) == parrafo)
-                .Select(g => nuevos.TryGetValue(g.Id, out var suyo) ? ReglasTramo.ConBordes(Partir(g), suyo, "", "") : g.Texto)
-                .FirstOrDefault(t => t.Length > 0) ?? "";
-            finales[grupo.Id] = ReglasTramo.ConBordes(Partir(grupo), nuevo, izquierda, derecha);
+            if (!nuevos.TryGetValue(grupos[i].Id, out var nuevo)) continue;
+            var izquierda = "";
+            for (var j = i - 1; j >= 0 && parrafos[j] == parrafos[i] && izquierda.Length == 0; j--)
+            {
+                if (grupos[j].Oculto is null) izquierda = finales.TryGetValue(grupos[j].Id, out var final) ? final : grupos[j].Texto;
+            }
+            var derecha = "";
+            for (var j = i + 1; j < grupos.Count && parrafos[j] == parrafos[i] && derecha.Length == 0; j++)
+            {
+                if (grupos[j].Oculto is null)
+                    derecha = nuevos.TryGetValue(grupos[j].Id, out var suyo) ? ReglasTramo.ConBordes(Partir(grupos[j]), suyo, "", "") : grupos[j].Texto;
+            }
+            finales[grupos[i].Id] = ReglasTramo.ConBordes(Partir(grupos[i]), nuevo, izquierda, derecha);
         }
         return finales;
 
         static Tramo Partir(GrupoRuns grupo) => Tramo.Partir(grupo.Id, grupo.Texto, grupo.Fijo);
-        static Paragraph? Parrafo(GrupoRuns grupo) => grupo.Runs[0].Ancestors<Paragraph>().FirstOrDefault();
     }
 
     /// <summary>El id que llegó, recortado y solo con letras, cifras y puntos, para poder citarlo en el mensaje.</summary>
