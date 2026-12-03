@@ -1,7 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialog } from '@angular/material/dialog';
 import { of, Subject } from 'rxjs';
-import { confirmar, DialogoConfirmacion, intentosDeCerrar } from './dialogo-confirmacion';
+import {
+  confirmar,
+  DatosConfirmacion,
+  DialogoConfirmacion,
+  intentosDeCerrar,
+} from './dialogo-confirmacion';
 
 describe('confirmar', () => {
   const DATOS = { titulo: 'Borrar nota', mensaje: 'No se puede deshacer.', confirmar: 'Borrar' };
@@ -37,6 +42,22 @@ describe('confirmar', () => {
 
     expect(config.role).toBe('alertdialog');
     expect(descripcion?.textContent).toContain('No se puede deshacer.');
+  });
+
+  it('el botón que no hace nada dice «Cancelar» o lo que se pida', async () => {
+    async function textoCancelar(datos: DatosConfirmacion): Promise<string | undefined> {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [DialogoConfirmacion],
+        providers: [{ provide: MAT_DIALOG_DATA, useValue: datos }],
+      });
+      const fixture = TestBed.createComponent(DialogoConfirmacion);
+      await fixture.whenStable();
+      return (fixture.nativeElement as HTMLElement).querySelector('button')?.textContent?.trim();
+    }
+
+    expect(await textoCancelar(DATOS)).toBe('Cancelar');
+    expect(await textoCancelar({ ...DATOS, cancelar: 'Seguir editando' })).toBe('Seguir editando');
   });
 });
 

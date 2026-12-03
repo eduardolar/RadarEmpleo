@@ -14,6 +14,8 @@ export interface DatosConfirmacion {
   mensaje: string;
   /** Texto del botón que confirma («Borrar», «Descartar»...) */
   confirmar: string;
+  /** Texto del botón que no hace nada («Seguir editando»...); por defecto, «Cancelar» */
+  cancelar?: string;
 }
 
 const ID_MENSAJE = 'dialogo-confirmacion-mensaje';
@@ -47,11 +49,17 @@ export function confirmar(dialog: MatDialog, datos: DatosConfirmacion): Observab
     .pipe(map((resultado) => resultado === true));
 }
 
-/** La misma pregunta en todos los sitios donde se puede perder lo escrito en un formulario */
-export function confirmarSalirSinGuardar(dialog: MatDialog): Observable<boolean> {
+/**
+ * La misma pregunta en todos los sitios donde se puede perder lo escrito en un formulario. El mensaje
+ * se puede cambiar para decir qué se pierde
+ */
+export function confirmarSalirSinGuardar(
+  dialog: MatDialog,
+  mensaje = 'Lo que has escrito en el formulario se perderá.',
+): Observable<boolean> {
   return confirmar(dialog, {
     titulo: '¿Salir sin guardar?',
-    mensaje: 'Lo que has escrito en el formulario se perderá.',
+    mensaje,
     confirmar: 'Salir sin guardar',
   });
 }
