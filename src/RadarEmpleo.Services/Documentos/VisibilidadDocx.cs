@@ -55,18 +55,19 @@ internal sealed class VisibilidadDocx
     /// </summary>
     public const int MaximoEvaluaciones = 200_000;
 
-    // Formato de carácter que se sabe interpretar. Fuera quedan, a propósito, los efectos («outline», «emboss»,
-    // «w14:textFill»…) y lo que no se conozca: con cualquiera de ellos el texto se da por oculto.
+    // Formato de carácter que se sabe interpretar. Los efectos que solo añaden algo alrededor de la letra (sombra, brillo,
+    // reflejo) no la esconden; fuera quedan, a propósito, los que cambian la letra misma («outline», «emboss»,
+    // «imprint», «w14:textFill», «w14:textOutline») y lo que no se conozca: con cualquiera de ellos el texto se da por oculto.
     private static readonly HashSet<string> FormatoConocido = new(StringComparer.Ordinal)
     {
         "rStyle", "rFonts", "b", "bCs", "i", "iCs", "caps", "smallCaps", "strike", "dstrike", "noProof", "snapToGrid",
         "vanish", "specVanish", "webHidden", "color", "spacing", "w", "kern", "position", "sz", "szCs", "highlight",
-        "u", "bdr", "shd", "fitText", "vertAlign", "rtl", "cs", "em", "lang", "eastAsianLayout"
+        "u", "bdr", "shd", "fitText", "vertAlign", "rtl", "cs", "em", "lang", "eastAsianLayout", "shadow"
     };
 
     private static readonly HashSet<string> FormatoConocido2010 = new(StringComparer.Ordinal)
     {
-        "ligatures", "numForm", "numSpacing", "stylisticSets", "cntxtAlts"
+        "ligatures", "numForm", "numSpacing", "stylisticSets", "cntxtAlts", "shadow", "glow", "reflection"
     };
 
     // Lo que un formato condicional de un estilo de tabla (cabecera, bandas…) puede llevar sin que haga falta saber a

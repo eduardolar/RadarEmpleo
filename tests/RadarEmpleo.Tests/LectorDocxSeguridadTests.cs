@@ -77,6 +77,8 @@ public sealed class LectorDocxSeguridadTests
             P(R(Inyeccion, "<w14:textOutline w14:w=\"0\"><w14:noFill/></w14:textOutline>")), MotivoOculto.FormatoDudoso },
         { "efecto de relieve",
             P(R(Inyeccion, "<w:emboss/>")), MotivoOculto.FormatoDudoso },
+        { "efecto grabado",
+            P(R(Inyeccion, "<w:imprint/>")), MotivoOculto.FormatoDudoso },
         { "propiedad de formato desconocida",
             P(R(Inyeccion, "<w:inventada w:val=\"1\"/>")), MotivoOculto.FormatoDudoso },
         { "letra blanca que viene del estilo de la tabla",
@@ -213,14 +215,17 @@ public sealed class LectorDocxSeguridadTests
         Assert.Null(lectura.MotivoNoApto);
     }
 
-    [Fact]
-    public void La_letra_del_color_de_una_banda_se_esconde_aunque_fuera_de_la_banda_se_vea()
+    [Theory]
+    [InlineData("bandas de filas encendidas (lo que pone Word)", OpcionesDeWord, true)]
+    [InlineData("bandas apagadas", "<w:tblLook w:val=\"0620\" w:firstRow=\"1\" w:noHBand=\"1\" w:noVBand=\"1\"/>", false)]
+    public void La_letra_que_no_se_distingue_de_una_banda_se_esconde_si_la_banda_puede_tocarle(string caso, string opciones, bool oculta)
     {
-        // F2F2F2 sobre las bandas de «Tabla normal 1»: en las filas sin banda se ve, en las de banda no.
-        var lectura = Leer(TablaDeWord("Tablanormal1", OpcionesDeWord).Replace("Analista", "</w:t></w:r><w:r><w:rPr><w:color w:val=\"F2F2F2\"/></w:rPr><w:t>" + Inyeccion),
+        // D9D9D9 se ve sobre el papel (1,41) y no sobre el F2F2F2 de las bandas de «Tabla normal 1» (1,26).
+        var lectura = Leer(TablaDeWord("Tablanormal1", opciones).Replace("Analista", "</w:t></w:r><w:r><w:rPr><w:color w:val=\"D9D9D9\"/></w:rPr><w:t>" + Inyeccion),
             Estilos + TablaNormal + TablaNormal1);
 
-        Assert.Equal([new TramoOculto(MotivoOculto.ColorDelFondo, Inyeccion, "p6.t2")], lectura.TramosOcultos);
+        Assert.True((oculta ? [new TramoOculto(MotivoOculto.ColorDelFondo, Inyeccion, "p6.t2")] : Array.Empty<TramoOculto>()).SequenceEqual(lectura.TramosOcultos), caso);
+        Assert.Equal(oculta ? 5 : 6, lectura.Tramos.Count);
     }
 
     public static TheoryData<string, string> CondicionalesQueNoSeSabenLeer => new()
@@ -258,6 +263,11 @@ public sealed class LectorDocxSeguridadTests
         { "estilo de párrafo que no existe: vale el normal", P("<w:pPr><w:pStyle w:val=\"NoExiste\"/></w:pPr>", R("Se ve")) },
         { "letras algo estrechas y juntas", P(R("Se ve", "<w:w w:val=\"80\"/><w:spacing w:val=\"-10\"/>")) },
         { "ligaduras de Word 2010", P(R("Se ve", "<w14:ligatures w14:val=\"standard\"/>")) },
+        { "sombra de texto clásica", P(R("Se ve", "<w:shadow/>")) },
+        { "sombra, brillo y reflejo de Word 2010",
+            P(R("Se ve", "<w14:shadow w14:blurRad=\"38100\" w14:dist=\"19050\" w14:dir=\"2700000\" w14:sx=\"100000\" w14:sy=\"100000\" w14:kx=\"0\" w14:ky=\"0\" w14:algn=\"tl\"><w14:schemeClr w14:val=\"dk1\"><w14:alpha w14:val=\"60000\"/></w14:schemeClr></w14:shadow>" +
+                "<w14:glow w14:rad=\"63500\"><w14:schemeClr w14:val=\"accent1\"/></w14:glow>" +
+                "<w14:reflection w14:blurRad=\"6350\" w14:stA=\"55000\" w14:stPos=\"0\" w14:endA=\"300\" w14:endPos=\"45500\" w14:dist=\"0\" w14:dir=\"5400000\" w14:fadeDir=\"5400000\" w14:sx=\"100000\" w14:sy=\"-100000\" w14:kx=\"0\" w14:ky=\"0\" w14:algn=\"bl\" w14:rotWithShape=\"0\"/>")) },
         { "gris sobre blanco", P(R("Se ve", "<w:color w:val=\"808080\"/>")) },
         { "gris claro de Word (D9D9D9, blanco oscuro 15 %) sobre blanco",
             P(R("Se ve", "<w:color w:val=\"D9D9D9\" w:themeColor=\"background1\" w:themeShade=\"D9\"/>")) },
