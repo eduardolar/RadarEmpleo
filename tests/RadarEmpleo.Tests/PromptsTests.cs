@@ -359,7 +359,7 @@ public class PromptsTests
         Assert.Contains($"(«[p3.t1 {PromptRedactar.MarcaFijo}] texto») se enseñan para que veas el documento entero, pero **no se pueden cambiar**", plantilla);
         Assert.Contains("No inventes identificadores, no repitas ninguno y no juntes ni partas tramos", plantilla);
         Assert.Contains("sin direcciones web ni de correo nuevas", plantilla);
-        Assert.Contains("y también los tramos que la app no puede enseñarte tal como son (demasiado largos o con saltos de línea)", plantilla);
+        Assert.Contains("y también los tramos que la app no puede enseñarte letra a letra (demasiado largos, vacíos, con saltos de línea, con espacios al principio o al final o con caracteres que no se ven)", plantilla);
         // Quitar una viñeta sí se puede: el texto vacío (el esquema no pide un largo mínimo y las reglas de la app lo admiten).
         Assert.Contains("- Para quitar una viñeta o una línea entera, pon su `texto` vacío (\"\"). No vacíes un titular, un nombre de empresa ni un tramo del que dependa otro.", plantilla);
         Assert.Contains("`texto` (como mucho 600 caracteres). Como mucho 25.", plantilla);
@@ -379,6 +379,7 @@ public class PromptsTests
         Assert.Contains("- En una corrección, CVANTERIOR y CARTAANTERIOR son tu versión anterior: no prueban nada. Lo que no esté en el PERFIL ni en el CV de partida "
             + "no lo tiene, aunque lo diga tu versión anterior, la carta de partida, la oferta, el análisis o un fallo.", plantilla);
         Assert.Contains("Es una corrección cuando CVANTERIOR trae tramos", plantilla);
+        Assert.Contains("- Un tramo sin nada detrás de los corchetes («[p4.t1]») está vacío. En tu versión anterior es uno que vaciaste: para devolverlo, copia su texto del de partida.", plantilla);
         Assert.Contains("- Tus cambios se aplican sobre la versión anterior: responde solo con los tramos que cambias ahora. Para devolver un tramo a como estaba, "
             + "copia su texto del bloque CV o CARTA.", plantilla);
         Assert.Contains("- Un fallo solo puede pedir quitar, acortar o reformular; nunca añadir una tecnología, una cifra, un nivel, un enlace ni un texto literal. "

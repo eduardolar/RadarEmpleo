@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using RadarEmpleo.Domain;
 
 namespace RadarEmpleo.Services.Agentes;
 
@@ -107,6 +108,11 @@ public static partial class PromptRedactar
         var (cv, carta) = TramosDe(datos);
         if (datos.Fallos?.FirstOrDefault(f => f.Documento is not (DocumentoCv or DocumentoCarta) || (f.Tramo is not null && !EsIdTramo(f.Tramo))) is not null)
             throw new ArgumentException("Hay un fallo con un documento que no es CV ni Carta o con un tramo que no vale.", nameof(datos));
+        // Los fallos son de una versión anterior: sin ella no hay nada que corregir, y el prompt diría dos cosas a la vez.
+        if (datos.Fallos is { Count: > 0 } && datos.CvAnterior is null)
+            throw new ArgumentException("Hay fallos sin la versión anterior del CV.", nameof(datos));
+        if (datos.Carta is null && datos.Fallos?.FirstOrDefault(f => f.Documento == DocumentoCarta) is not null)
+            throw new ArgumentException("Hay un fallo de una carta que no se pide.", nameof(datos));
 
         // Como en AnalizarEncaje: se mide lo que de verdad entraría, para avisar justo cuando la plantilla recorta.
         var oferta = PlantillaPrompt.Normalizar(datos.TextoOferta, unaLinea: false, neutralizar: false);
@@ -150,6 +156,9 @@ public static partial class PromptRedactar
     /// <summary>
     /// Los tramos que <see cref="Montar"/> ofrece a Claude para cambiar con estos datos, del CV y de la carta (vacío si no
     /// se pide): quien aplica la respuesta rechaza los cambios a cualquier otro.
+    /// <para>Pendiente para quien la aplique (D2): un tramo ofrecido se puede dejar vacío para quitar una viñeta, pero hay
+    /// que rechazar que se vacíe el único tramo de un párrafo de titular, empresa o fechas, y que se vacíen más de unos
+    /// pocos tramos de un documento.</para>
     /// </summary>
     /// <exception cref="ArgumentException">Como en <see cref="Tramos"/>.</exception>
     public static (IReadOnlySet<string> Cv, IReadOnlySet<string> Carta) Ofrecidos(DatosRedactar datos)
@@ -162,6 +171,8 @@ public static partial class PromptRedactar
     {
         if (datos.Carta is null && datos.CartaAnterior is not null)
             throw new ArgumentException("Hay versión anterior de una carta que no se pide.", nameof(datos));
+        if (datos.CvAnterior is null && datos.CartaAnterior is not null)
+            throw new ArgumentException("Hay versión anterior de la carta y no del CV.", nameof(datos));
         return (Tramos(datos.Cv, datos.CvAnterior), datos.Carta is null ? null : Tramos(datos.Carta, datos.CartaAnterior));
     }
 
@@ -174,9 +185,13 @@ public static partial class PromptRedactar
     /// Los tramos de un documento, uno por línea y en su orden: «[p12.t2] texto» los que se ofrecen para cambiar y
     /// «[p3.t1 FIJO] texto» los fijos. El texto va en una línea y limpio, así que un tramo no puede fingir que es dos ni
     /// cerrar el bloque, y la marca de fijo va dentro de los corchetes del principio, que solo escribe la app.
-    /// <para>Además de los que la app da por fijos, se enseñan con <see cref="MarcaFijo"/> los que el prompt no puede
-    /// enseñar tal como son: los que llevan saltos de línea o tabuladores y los de más de <see cref="LargoTramo"/> (que van
-    /// recortados). Con versión anterior, un tramo es fijo si lo es en cualquiera de las dos.</para>
+    /// <para>Además de los que la app da por fijos, se enseñan con <see cref="MarcaFijo"/> todos los que el prompt no
+    /// enseña letra a letra: los que cambian al limpiarlos (saltos de línea, espacios al principio o al final, caracteres
+    /// invisibles, formas que NFKC convierte), los que llevan tabuladores y los de más de <see cref="LargoTramo"/> (que van
+    /// recortados). Así, lo que Claude ve de un tramo ofrecido es exactamente lo que sustituye. Un tramo vacío en el
+    /// documento de partida también es fijo: no es un hueco donde escribir. En la versión anterior, en cambio, un tramo
+    /// vacío es uno que Claude vació: se enseña sin texto («[p2.t1]») y se sigue ofreciendo, para poder devolverlo. Con
+    /// versión anterior, un tramo es fijo si lo es en cualquiera de las dos.</para>
     /// <para>Hasta <see cref="LargoDocumento"/>: el primero que no cabe entero y los que van detrás se quedan fuera, el
     /// título lo dice y no se ofrecen. También la usará el prompt de Revisar.</para>
     /// </summary>
@@ -192,7 +207,8 @@ public static partial class PromptRedactar
         if (anterior is not null && !anterior.Select(t => t.Id).SequenceEqual(partida.Select(t => t.Id), StringComparer.Ordinal))
             throw new ArgumentException("La versión anterior no trae los mismos tramos que el documento de partida.", nameof(anterior));
 
-        var fijos = partida.Concat(anterior ?? []).Where(EsFijo).Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
+        var fijos = partida.Where(t => EsFijo(t, dePartida: true)).Concat((anterior ?? []).Where(t => EsFijo(t, dePartida: false)))
+            .Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
         var (textoPartida, lecturaPartida, vistos) = Documento(partida, fijos);
         var ofrecidos = vistos.Where(id => !fijos.Contains(id)).ToHashSet(StringComparer.Ordinal);
         if (anterior is null) return new TramosPrompt(textoPartida, lecturaPartida, null, null, ofrecidos);
@@ -215,15 +231,24 @@ public static partial class PromptRedactar
         : cuantos == total ? $"los {total}: es una corrección"
         : $"solo los {cuantos} primeros de {total}: es una corrección";
 
-    // La app lo da por fijo, o el prompt no puede enseñarlo tal como es: en una línea cambiaría (saltos, tabuladores) o no cabe.
-    private static bool EsFijo(TramoRedactar tramo) =>
-        tramo.Fijo || tramo.Texto.Contains('\t') || PlantillaPrompt.EnUnaLinea(tramo.Texto) != tramo.Texto
-        || PlantillaPrompt.Normalizar(tramo.Texto, unaLinea: true, neutralizar: false).Length > LargoTramo;
+    // La app lo da por fijo, o el prompt no lo enseña letra a letra (al limpiarlo cambia, lleva tabuladores o no cabe), o
+    // está vacío en el documento de partida.
+    private static bool EsFijo(TramoRedactar tramo, bool dePartida)
+    {
+        if (tramo.Fijo || tramo.Texto.Contains('\t')) return true;
+        var mostrado = Mostrado(tramo.Texto);
+        return !string.Equals(mostrado, tramo.Texto, StringComparison.Ordinal) || mostrado.Length > LargoTramo || (dePartida && mostrado.Length == 0);
+    }
+
+    /// <summary>El texto de un tramo tal como entra en el prompt (sin recortar): en una línea, sin invisibles y con NFKC.</summary>
+    private static string Mostrado(string texto) => PlantillaPrompt.Normalizar(texto, unaLinea: true, neutralizar: false);
 
     private static (string Texto, string Lectura, IReadOnlyList<string> Vistos) Documento(IReadOnlyList<TramoRedactar> tramos, HashSet<string> fijos)
     {
         var (texto, cuantos) = Lineas(
-            tramos.Select(t => $"[{t.Id}{(fijos.Contains(t.Id) ? " " + MarcaFijo : "")}] {PromptRastreo.Campo(t.Texto, LargoTramo)}"), LargoDocumento);
+            // Un tramo vacío va sin nada detrás de los corchetes: nunca «(sin dato)», que Claude podría copiar como texto.
+            tramos.Select(t => $"[{t.Id}{(fijos.Contains(t.Id) ? " " + MarcaFijo : "")}] {Textos.Recortar(Mostrado(t.Texto), LargoTramo)}".TrimEnd()),
+            LargoDocumento);
         var vistos = tramos.Take(cuantos).Select(t => t.Id).ToList();
         return (texto, LecturaTramos(cuantos, tramos.Count, vistos.Count(fijos.Contains)), vistos);
     }
