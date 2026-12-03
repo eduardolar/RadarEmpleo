@@ -36,6 +36,35 @@ public class NombresCandidaturaTests
         Assert.Matches("^[A-Za-z0-9]+$", empresa);
     }
 
+    [Theory]
+    [InlineData("CV_Ejemplo_Persona_NET_Acme.docx", "Carta_Presentacion_Ejemplo_Persona_Acme.docx")]
+    [InlineData("CV_Ejemplo_Persona_NET_Acme_2.docx", "Carta_Presentacion_Ejemplo_Persona_Acme_2.docx")]
+    [InlineData("cv_ejemplo_persona_net_acme.DOCX", "Carta_Presentacion_Ejemplo_Persona_Acme.docx")]
+    [InlineData("CV_Ejemplo_Persona_NET.docx", "Carta_Presentacion_Ejemplo_Persona.docx")]
+    [InlineData("CV_Ejemplo_Persona_Java_Acme.docx", "Carta_Presentacion_Ejemplo_Persona_Acme.docx")] // la carta no lleva el stack
+    [InlineData("CV_Ejemplo_Persona_NET_Otra.docx", null)]
+    [InlineData("Ejemplo_Persona_NET_Acme.docx", null)]
+    [InlineData("CV_Ejemplo_Persona_NET_Acme.pdf", null)]
+    public void CartaDe_LaDeLaMismaPersonaYEmpresa_QuitandoElStack(string cv, string? esperada)
+    {
+        string[] carpeta =
+        [
+            "CV_Ejemplo_Persona_NET_Acme.docx", "Carta_Presentacion_Ejemplo_Persona_Acme.docx",
+            "Carta_Presentacion_Ejemplo_Persona_Acme.pdf", "Carta_Presentacion_Ejemplo_Persona_Acme_2.docx",
+            "Carta_Presentacion_Ejemplo_Persona.docx", "Carta_Presentacion_Otra_Persona_Acme.docx", "Notas_Acme.docx"
+        ];
+
+        Assert.Equal(esperada, NombresCandidatura.CartaDe(cv, carpeta));
+    }
+
+    [Fact]
+    public void CartaDe_ConDosQueValen_NoElige()
+    {
+        // Quitando «Persona» o quitando «NET» sale una carta distinta: no se sabe cuál es.
+        Assert.Null(NombresCandidatura.CartaDe("CV_Ejemplo_Persona_NET.docx",
+            ["Carta_Presentacion_Ejemplo_Persona.docx", "Carta_Presentacion_Ejemplo_NET.docx"]));
+    }
+
     [Fact]
     public void Elegir_CarpetaVacia_NombresSinSufijo()
     {
