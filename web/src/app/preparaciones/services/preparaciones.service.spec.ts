@@ -164,11 +164,17 @@ describe('PreparacionesService', () => {
     });
 
     it.each([
-      ['cancelar', 'cancelar'],
-      ['reintentar', 'reintentar'],
-      ['usarIgualmente', 'usar-igualmente'],
-    ] as const)('%s: POST con {} a /%s', (metodo, ruta) => {
-      const preparacion = crearPreparacion({ id: 5, estado: 'ConFallos' });
+      ['cancelar', 'cancelar', 'Redactando', { estado: 'Cancelada', paso: 1 }],
+      ['reintentar', 'reintentar', 'ConFallos', { estado: 'Corrigiendo', paso: 6, vuelta: 3 }],
+      [
+        'usarIgualmente',
+        'usar-igualmente',
+        'ConFallos',
+        { estado: 'Lista', paso: 5, veredicto: 'Corregir', aceptadaPorEduardo: true },
+      ],
+    ] as const)('%s: POST con {} a /%s', (metodo, ruta, antes, respuesta) => {
+      const preparacion = crearPreparacion({ id: 5, estado: antes });
+      const despuesDeOperar = despues(10, { id: 5, ...respuesta });
 
       service[metodo](preparacion).subscribe();
 
@@ -176,9 +182,13 @@ describe('PreparacionesService', () => {
       expect(peticion.request.method).toBe('POST');
       expect(peticion.request.body).toEqual({});
       expect(service.ocupada(5)).toBe(true);
-      peticion.flush(despues(10, { id: 5, estado: 'Cancelada' }));
+      peticion.flush(despuesDeOperar);
       expect(service.ocupada(5)).toBe(false);
-      expect(service.preparaciones().get(5)?.estado).toBe('Cancelada');
+      expect(service.preparaciones().get(5)).toEqual(despuesDeOperar);
+      if (despuesDeOperar.activa) {
+        vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+        seguimiento(5).flush(despues(20, { id: 5, estado: 'Lista' }));
+      }
     });
 
     it('una operación a la vez por preparación', () => {
@@ -296,6 +306,44 @@ describe('PreparacionesService', () => {
       vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
       ninguno(1);
       seguimiento(2).flush(despues(10, { id: 2, candidaturaId: 13, estado: 'Lista' }));
+    });
+
+    it('una lista vieja con Error no deshace un reintento contestado entretanto', () => {
+      const terminadas: Preparacion[] = [];
+      service.terminada$.subscribe((p) => terminadas.push(p));
+      const conError = despues(10, {
+        estado: 'Error',
+        paso: 2,
+        estadoAlFallar: 'Revisando',
+        error: 'Word no ha contestado.',
+      });
+      service.cargarDeCandidatura(12).subscribe();
+      http.expectOne(URL_DE_CANDIDATURA).flush([conError]);
+
+      service.cargarDeCandidatura(12).subscribe();
+      const enVuelo = http.expectOne(URL_DE_CANDIDATURA);
+      service.reintentar(conError).subscribe();
+      const revisando = despues(20, { estado: 'Revisando', paso: 3 });
+      http.expectOne(`${URL_PREPARACIONES}/1/reintentar`).flush(revisando);
+      enVuelo.flush([conError]);
+
+      expect(service.preparaciones().get(1)).toEqual(revisando);
+      expect(terminadas).toEqual([]);
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      seguimiento().flush(despues(30, { estado: 'Lista', paso: 3 }));
+    });
+
+    it('con la misma fechaEstado descarta la de un paso anterior', () => {
+      service.cargarDeCandidatura(12).subscribe();
+      http.expectOne(URL_DE_CANDIDATURA).flush([despues(5, { estado: 'Lista', paso: 3 })]);
+
+      service.cargarDeCandidatura(12).subscribe();
+      http.expectOne(URL_DE_CANDIDATURA).flush([despues(5, { estado: 'Revisando', paso: 2 })]);
+
+      expect(service.preparaciones().get(1)?.estado).toBe('Lista');
+      expect(service.preparaciones().get(1)?.paso).toBe(3);
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      ninguno();
     });
 
     it('con la misma fechaEstado acepta el coste que llega después', () => {
