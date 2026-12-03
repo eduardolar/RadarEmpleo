@@ -32,24 +32,34 @@ public sealed class OrquestadorPreparacion(IDbContextFactory<AppDbContext> facto
     /// <summary>Veces que se repite cancelar si otro guardado ha cambiado la preparación entre medias.</summary>
     private const int Intentos = 3;
 
+    /// <summary>Se pide reintentar una preparación que ya tiene un paso en cola o en marcha.</summary>
+    public const string MensajePasoEnMarcha = "Esta preparación ya tiene un paso en marcha: espera a que termine.";
+
     /// <summary>
-    /// Lanza una preparación recién creada (EnCola): encola su paso 1 (Redactar). Pedirlo dos veces no encola otra.
-    /// Devuelve la preparación como queda, o null si no existe.
+    /// Lanza una preparación recién creada (EnCola): encola su paso 1 (Redactar). Pedirlo dos veces no encola otra: la
+    /// segunda devuelve <c>Nueva = false</c> (doble clic). Devuelve la preparación como queda, o null si no existe.
     /// </summary>
     /// <exception cref="ReglaNegocioException">Ya ha empezado o terminado, o no se puede encolar (ver <see cref="ColaEjecuciones.EncolarAsync(int, int, CancellationToken)"/>).</exception>
-    public async Task<Preparacion?> EmpezarAsync(int preparacionId, CancellationToken cancelacion = default) =>
-        await cola.EncolarAsync(preparacionId, 1, cancelacion) is null ? null : await LeerAsync(preparacionId, cancelacion);
+    public async Task<(Preparacion Preparacion, bool Nueva)?> EmpezarAsync(int preparacionId, CancellationToken cancelacion = default) =>
+        await cola.EncolarAsync(preparacionId, 1, cancelacion) is { } encolada
+            ? (await LeerAsync(preparacionId, cancelacion), encolada.Nueva)
+            : null;
 
     /// <summary>
     /// Desde Error repite el paso en el que falló; desde ConFallos pide una corrección más (<see cref="Preparacion.Reintentar"/>).
     /// El cambio de estado y la ejecución nueva se guardan juntos: si no se puede encolar (tope…), la preparación no cambia.
     /// Devuelve la preparación como queda, o null si no existe.
     /// </summary>
-    /// <exception cref="ReglaNegocioException">No está en Error ni en ConFallos, o no se puede encolar.</exception>
-    public async Task<Preparacion?> ReintentarAsync(int preparacionId, CancellationToken cancelacion = default) =>
-        await cola.EncolarPreparacionAsync(preparacionId, p => p.Reintentar(reloj.AhoraUtc), cancelacion) is null
-            ? null
-            : await LeerAsync(preparacionId, cancelacion);
+    /// <exception cref="ReglaNegocioException">No está en Error ni en ConFallos, ya tiene un paso en marcha
+    /// (<see cref="MensajePasoEnMarcha"/>; no debería pasar: en reposo no tiene ninguno) o no se puede encolar.</exception>
+    public async Task<Preparacion?> ReintentarAsync(int preparacionId, CancellationToken cancelacion = default)
+    {
+        var encolada = await cola.EncolarPreparacionAsync(preparacionId, p => p.Reintentar(reloj.AhoraUtc), cancelacion);
+        if (encolada is null) return null;
+        // Con una ejecución viva no se ha guardado nada: no se reintenta en silencio.
+        if (!encolada.Value.Nueva) throw new ReglaNegocioException(MensajePasoEnMarcha);
+        return await LeerAsync(preparacionId, cancelacion);
+    }
 
     /// <summary>
     /// Deja la preparación Cancelada y cancela su ejecución: si estaba en cola, al momento; si estaba en curso, se corta
@@ -164,9 +174,9 @@ public sealed class OrquestadorPreparacion(IDbContextFactory<AppDbContext> facto
         return activas.Count;
     }
 
-    private async Task<Preparacion?> LeerAsync(int id, CancellationToken cancelacion)
+    private async Task<Preparacion> LeerAsync(int id, CancellationToken cancelacion)
     {
         await using var db = await factory.CreateDbContextAsync(cancelacion);
-        return await db.Preparaciones.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, cancelacion);
+        return await db.Preparaciones.AsNoTracking().SingleAsync(p => p.Id == id, cancelacion);
     }
 }

@@ -193,9 +193,11 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     {
         var id = await NuevaAsync();
 
-        var preparacion = await _orquestador.EmpezarAsync(id);
+        var empezada = await _orquestador.EmpezarAsync(id);
 
-        Assert.NotNull(preparacion);
+        Assert.NotNull(empezada);
+        var (preparacion, nueva) = empezada.Value;
+        Assert.True(nueva);
         Assert.Equal((EstadoPreparacion.EnCola, 0), (preparacion.Estado, preparacion.Paso));
         var ejecucion = Assert.Single(await EjecucionesAsync(id));
         Assert.Equal((TareaAgente.Redactar, EstadoEjecucion.EnCola, 1, _candidatura), (ejecucion.Tarea, ejecucion.Estado, ejecucion.Paso, ejecucion.CandidaturaId));
@@ -212,10 +214,15 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         await _orquestador.EmpezarAsync(id);
 
         var otra = await _cola.EncolarAsync(id, 1);
+        var otraVez = await _orquestador.EmpezarAsync(id);
 
         Assert.NotNull(otra);
         Assert.False(otra.Value.Nueva);
         Assert.Equal((await EjecucionesAsync(id)).Single().Id, otra.Value.Ejecucion.Id);
+        Assert.NotNull(otraVez);
+        Assert.False(otraVez.Value.Nueva);
+        Assert.Equal((EstadoPreparacion.EnCola, 0), (otraVez.Value.Preparacion.Estado, otraVez.Value.Preparacion.Paso));
+        Assert.Single(await EjecucionesAsync(id));
     }
 
     [Fact]
@@ -534,6 +541,32 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         Assert.Equal("Solo se puede reintentar una preparación que ha fallado o ha quedado con fallos.", error.Message);
         Assert.Single(await EjecucionesAsync(id));
         Assert.Null(await _orquestador.ReintentarAsync(999));
+    }
+
+    [Fact]
+    public async Task Reintentar_ConUnPasoVivo_Lanza409_YNoCambiaNada()
+    {
+        // No debería pasar (en reposo no tiene ninguno), pero si pasa no se reintenta en silencio.
+        var id = await NuevaAsync(p =>
+        {
+            p.EmpezarRedaccion(Ahora);
+            p.Fallar(Ahora, "Mal");
+        });
+        await using (var db = _factory.CreateDbContext())
+        {
+            var viva = EjecucionAgente.Nueva(TareaAgente.Redactar, "{}", PresupuestoRedactar, 300, null, Ahora, _candidatura);
+            viva.PreparacionId = id;
+            viva.Paso = 1;
+            db.EjecucionesAgente.Add(viva);
+            await db.SaveChangesAsync();
+        }
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.ReintentarAsync(id));
+
+        Assert.Equal("Esta preparación ya tiene un paso en marcha: espera a que termine.", error.Message);
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.Error, 1), (p.Estado, p.Paso));
+        Assert.Single(await EjecucionesAsync(id));
     }
 
     [Fact]
