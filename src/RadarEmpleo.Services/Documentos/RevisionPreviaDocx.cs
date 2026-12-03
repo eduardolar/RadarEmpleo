@@ -43,19 +43,21 @@ internal static class RevisionPreviaDocx
         if (zip.Entries.Count > MaximoPartes || zip.Entries.Sum(e => e.Length) > MaximoBytesDescomprimidos)
             throw new ValidacionException("El documento tiene demasiadas partes o es demasiado grande al descomprimirlo.");
 
-        // La lista de tipos va primero: dice qué partes son XML, se llamen como se llamen.
-        var listaTipos = zip.GetEntry(ArchivoTipos);
+        // La lista de tipos va primero: dice qué partes son XML, se llamen como se llamen. OpenXml la busca sin
+        // distinguir mayúsculas, y aquí igual.
+        var listaTipos = zip.Entries.FirstOrDefault(e => string.Equals(e.FullName, ArchivoTipos, StringComparison.OrdinalIgnoreCase));
         var tipos = listaTipos is null ? new TiposDeclarados([], []) : LeerTipos(listaTipos);
 
+        // Sin adivinar por el contenido: todas las partes pasan por el lector de profundidad. Las que por nombre o por
+        // tipo declarado tienen que ser XML, con todo el rigor; las demás (imágenes, también un SVG) solo hasta donde
+        // se puedan leer como XML.
         foreach (var entrada in zip.Entries.Where(e => e != listaTipos))
         {
-            // OpenXml lee como XML la parte que digan las relaciones y la lista de tipos, no la que tenga un nombre
-            // concreto: se revisa la que se llame como un XML, la que la lista declare XML y la que lo parezca.
             var tipo = tipos.De(entrada.FullName);
             var nombreXml = ExtensionesXml.Contains(Path.GetExtension(entrada.Name), StringComparer.OrdinalIgnoreCase);
-            if (!nombreXml && !EsTipoXml(tipo) && !PareceXml(entrada)) continue;
-            if (!nombreXml && tipo?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true) ComprobarImagen(entrada);
-            else ComprobarXml(entrada);
+            var esImagen = tipo?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true;
+            if (nombreXml || (EsTipoXml(tipo) && !esImagen)) ComprobarXml(entrada);
+            else ComprobarSiEsXml(entrada);
         }
     }
 
@@ -87,33 +89,6 @@ internal static class RevisionPreviaDocx
     private static bool EsTipoXml(string? tipo) =>
         tipo is not null && (tipo.EndsWith("+xml", StringComparison.OrdinalIgnoreCase) || tipo.EndsWith("/xml", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>
-    /// ¿Empieza por «&lt;» (tras la marca de orden de bytes y todos los espacios que haya) o está en UTF-16? Si los
-    /// espacios no se acaban antes del tope de una parte XML, se da por XML y la revisión la rechaza por tamaño.
-    /// </summary>
-    private static bool PareceXml(ZipArchiveEntry entrada)
-    {
-        using var flujo = entrada.Open();
-        var bloque = new byte[4096];
-        var leidos = flujo.ReadAtLeast(bloque, 3, throwOnEndOfStream: false);
-        var bytes = bloque.AsSpan(0, leidos);
-        if (bytes.StartsWith<byte>([0xFF, 0xFE]) || bytes.StartsWith<byte>([0xFE, 0xFF])) return true;
-        if (bytes.StartsWith<byte>([0xEF, 0xBB, 0xBF])) bytes = bytes[3..];
-        long vistos = 0;
-        while (true)
-        {
-            foreach (var b in bytes)
-            {
-                if (b is not ((byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')) return b == (byte)'<';
-            }
-            vistos += bytes.Length;
-            if (vistos > MaximoCaracteresPorParte) return true;
-            leidos = flujo.Read(bloque);
-            if (leidos == 0) return false;
-            bytes = bloque.AsSpan(0, leidos);
-        }
-    }
-
     private static XmlReaderSettings Opciones(DtdProcessing dtd = DtdProcessing.Prohibit) => new()
     {
         DtdProcessing = dtd,
@@ -125,29 +100,30 @@ internal static class RevisionPreviaDocx
     };
 
     /// <summary>
-    /// Una imagen en XML (un SVG): ni OpenXml ni el lector la abren como XML, pero Inkscape e Illustrator le ponen un
-    /// DTD, a veces con entidades. Se miran los mismos topes saltándose el DTD y, si después no se puede leer (una
-    /// entidad que solo el DTD declaraba), se deja: cualquier lector se pararía en el mismo sitio, y lo que hay antes
-    /// ya está revisado.
+    /// Una parte que no tiene por qué ser XML (una foto, un SVG, un binario): se lee como XML saltándose el DTD (Inkscape
+    /// e Illustrator lo ponen), con los mismos topes. En cuanto deja de poder leerse, se deja: cualquier lector XML se
+    /// pararía en el mismo sitio, y lo que hay antes ya está revisado. Así da igual cómo empiece o en qué codificación
+    /// venga: si OpenXml la puede leer como XML, aquí también se ha leído.
     /// </summary>
-    private static void ComprobarImagen(ZipArchiveEntry entrada)
+    private static void ComprobarSiEsXml(ZipArchiveEntry entrada)
     {
         try
         {
-            ComprobarXml(entrada, DtdProcessing.Ignore);
+            ComprobarXml(entrada, estricto: false);
         }
         catch (XmlException)
         {
-            // No es un XML que se pueda leer: como imagen, no es asunto del lector.
+            // No es XML (o deja de serlo): no es asunto del lector.
         }
     }
 
-    private static void ComprobarXml(ZipArchiveEntry entrada, DtdProcessing dtd = DtdProcessing.Prohibit)
+    /// <param name="estricto">Sin DTD y con tope de tamaño según el zip; si no, el tope es el del lector.</param>
+    private static void ComprobarXml(ZipArchiveEntry entrada, bool estricto = true)
     {
-        if (entrada.Length > MaximoCaracteresPorParte)
+        if (estricto && entrada.Length > MaximoCaracteresPorParte)
             throw new ValidacionException("El documento tiene demasiado texto para ser un CV.");
         using var flujo = entrada.Open();
-        using var lector = XmlReader.Create(flujo, Opciones(dtd));
+        using var lector = XmlReader.Create(flujo, Opciones(estricto ? DtdProcessing.Prohibit : DtdProcessing.Ignore));
         while (lector.Read())
         {
             if (lector.Depth > MaximoProfundidad)

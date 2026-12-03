@@ -577,15 +577,23 @@ public sealed class LectorDocxSeguridadTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void La_profundidad_se_mira_en_una_parte_con_otro_nombre_aunque_empiece_por_muchos_espacios(bool esElCuerpo)
+    [InlineData("[Content_Types].xml", "utf-8 con 70 espacios delante", true)]
+    [InlineData("[content_types].xml", "utf-16 big endian sin BOM", true)]
+    [InlineData("[Content_Types].xml", "utf-16 big endian sin BOM", true)]
+    [InlineData("[content_types].xml", "utf-8 con 70 espacios delante", true)]
+    [InlineData("[Content_Types].xml", "utf-8 con 70 espacios delante", false)]
+    [InlineData("[Content_Types].xml", "utf-16 big endian sin BOM", false)]
+    public void La_profundidad_se_mira_en_una_parte_con_otro_nombre_empiece_como_empiece(string listaTipos, string codificacion, bool esElCuerpo)
     {
-        // 70 espacios delante: antes solo se miraban los primeros 64 bytes y el cuerpo, llamado «doc.bin», tiraba el proceso.
+        // El cuerpo llamado «doc.bin», con la lista de tipos en minúsculas (OpenXml la encuentra igual) o en UTF-16 sin
+        // marca: antes se adivinaba por los primeros bytes si era XML, y con 800 tablas anidadas se caía el proceso.
         using var hondo = Crear(Anidadas(800));
         using var limpio = Crear(P(R("Visible")));
         var archivos = Archivos(hondo);
-        var contenido = Encoding.UTF8.GetBytes(new string(' ', 70) + Encoding.UTF8.GetString(archivos["word/document.xml"]));
+        var texto = Encoding.UTF8.GetString(archivos["word/document.xml"]).TrimStart('﻿');
+        var contenido = codificacion.StartsWith("utf-8", StringComparison.Ordinal)
+            ? Encoding.UTF8.GetBytes(new string(' ', 70) + texto)
+            : new UnicodeEncoding(bigEndian: true, byteOrderMark: false).GetBytes(texto);
         using var docx = new MemoryStream();
         using (var zip = new ZipArchive(docx, ZipArchiveMode.Create, leaveOpen: true))
         {
@@ -596,14 +604,15 @@ public sealed class LectorDocxSeguridadTests
                     "word/document.xml" when esElCuerpo => ("word/doc.bin", contenido),
                     "word/document.xml" => (nombre, Archivos(limpio)["word/document.xml"]),
                     "_rels/.rels" when esElCuerpo => (nombre, Cambiar(bytes, "document.xml", "doc.bin")),
-                    "[Content_Types].xml" when esElCuerpo => (nombre, Cambiar(bytes, "</Types>",
+                    "[Content_Types].xml" when esElCuerpo => (listaTipos, Cambiar(bytes, "</Types>",
                         "<Override PartName=\"/word/doc.bin\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>")),
+                    "[Content_Types].xml" => (listaTipos, bytes),
                     _ => (nombre, bytes)
                 };
                 using var entrada = zip.CreateEntry(nuevoNombre).Open();
                 entrada.Write(nuevo);
             }
-            // Sin declarar en ningún sitio: se mira por el contenido.
+            // Sin declarar en ningún sitio ni colgar de nada.
             if (!esElCuerpo) using (var suelta = zip.CreateEntry("word/media/doc.bin").Open()) suelta.Write(contenido);
         }
 
