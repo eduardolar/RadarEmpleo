@@ -114,7 +114,7 @@ public sealed class AgentesService
     /// El <c>estadoOferta</c> que AnalizarEncaje deja en su <c>ResultadoJson</c> (<see cref="AnalisisEncajeGuardado"/>);
     /// null en otras tareas, si no lo hay o si no se entiende.
     /// </summary>
-    private static EstadoOferta? EstadoOfertaDe(EjecucionAgente e)
+    internal static EstadoOferta? EstadoOfertaDe(EjecucionAgente e)
     {
         if (e.Tarea != TareaAgente.AnalizarEncaje || string.IsNullOrWhiteSpace(e.ResultadoJson)) return null;
         try

@@ -7,16 +7,48 @@ namespace RadarEmpleo.Services.Contratos;
 /// Pedir la preparación del CV (y de la carta) de una candidatura: <c>POST /api/candidaturas/{id}/preparaciones</c>.
 /// </summary>
 /// <param name="RutaCvPartida">CV .docx del que se parte, como ruta dentro de Curriculum, con «/».</param>
-/// <param name="Stack">El <c>&lt;Stack&gt;</c> del nombre del CV («NET», «Angular»…): de 1 a 20 letras o números, sin espacios.</param>
+/// <param name="Stack">El <c>&lt;Stack&gt;</c> del nombre del CV («NET», «Angular»…): de 1 a 20 letras o números, sin espacios.
+/// Se recorta antes de comprobarlo (<see cref="NombresCandidatura.Stack"/>), así que « NET » vale.</param>
 /// <param name="ConCarta">Si además se redacta la carta de presentación.</param>
 public sealed record PrepararCandidaturaRequest(
     [Required(ErrorMessage = "Falta el CV de partida."),
      MaxLength(Preparacion.LargoRuta, ErrorMessage = "La ruta del CV de partida no puede tener más de 500 caracteres.")]
     string RutaCvPartida,
-    [Required(ErrorMessage = "Falta el stack."),
-     RegularExpression("^[A-Za-z0-9]{1,20}$", ErrorMessage = "El stack solo puede llevar letras y números (20 como mucho).")]
+    [Required(ErrorMessage = "Falta el stack.")]
     string Stack,
     bool ConCarta);
+
+/// <summary>Un CV .docx de Curriculum que se puede usar de partida.</summary>
+/// <param name="RutaRelativa">Ruta dentro de Curriculum, con «/»: es lo que se manda en <see cref="PrepararCandidaturaRequest.RutaCvPartida"/>.</param>
+/// <param name="Carpeta">Carpeta que lo contiene, con «/» («» para la raíz).</param>
+/// <param name="FechaModificacion">Última modificación del archivo (UTC).</param>
+public sealed record CvPartidaDto(string RutaRelativa, string NombreArchivo, string Carpeta, DateTime FechaModificacion);
+
+/// <summary>Cómo se llamarán los archivos si se prepara ahora (sin extensión: salen el .docx y el .pdf).</summary>
+/// <param name="CarpetaSemana">La carpeta de la semana en la que se dejarán («Semana 2026-11-30 (30 nov - 6 dic)»).</param>
+/// <param name="Cv">«CV_&lt;Persona&gt;_&lt;Stack&gt;_&lt;Empresa&gt;», con el stack sugerido o, si no lo hay,
+/// <see cref="OpcionesPreparacionDto.MarcadorStack"/> en su sitio para que el front lo sustituya.</param>
+/// <param name="Carta">«Carta_Presentacion_&lt;Persona&gt;_&lt;Empresa&gt;»: siempre, aunque no se sugiera carta.</param>
+public sealed record NombresPrevistosDto(string CarpetaSemana, string Cv, string Carta);
+
+/// <summary>
+/// Lo que propone la app para el diálogo «Preparar CV y carta»: <c>GET /api/candidaturas/{id}/preparaciones/opciones</c>.
+/// </summary>
+/// <param name="PuedePreparar">Si se puede pedir ahora; si no, <paramref name="Motivo"/> dice por qué.</param>
+/// <param name="Motivo">En español, para enseñarlo tal cual (el mismo <c>detail</c> que daría el 409 al pedirla); null si se puede.</param>
+/// <param name="CvsPartida">Los CV .docx que se pueden usar, el sugerido primero y luego del más nuevo al más viejo.</param>
+/// <param name="RutaCvSugerida">El que propone la app, siempre uno de <paramref name="CvsPartida"/>; null si no hay ninguno.</param>
+/// <param name="StackSugerido">El <c>&lt;Stack&gt;</c> de uno de esos CV que sale en el puesto; null si no se sabe.</param>
+/// <param name="ConCartaSugerida">Si junto al CV sugerido está su carta («Carta_Presentacion_…» de la misma candidatura).</param>
+/// <param name="EncajeAnalizado">La ficha tiene el encaje y el análisis: sin ellos no se puede preparar.</param>
+/// <param name="PreparacionActivaId">La que está en marcha para esta candidatura (solo puede haber una), o null.</param>
+public sealed record OpcionesPreparacionDto(
+    bool PuedePreparar, string? Motivo, IReadOnlyList<CvPartidaDto> CvsPartida, string? RutaCvSugerida, string? StackSugerido,
+    bool ConCartaSugerida, bool EncajeAnalizado, int? PreparacionActivaId, NombresPrevistosDto NombresPrevistos)
+{
+    /// <summary>Lo que va en el sitio del stack en <see cref="NombresPrevistosDto.Cv"/> si no hay stack sugerido.</summary>
+    public const string MarcadorStack = "Stack";
+}
 
 /// <summary>Un fallo de la última revisión de los documentos.</summary>
 /// <param name="Documento">En qué documento está: <c>CV</c> o <c>Carta</c>.</param>
