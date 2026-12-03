@@ -14,4 +14,13 @@ namespace RadarEmpleo.Domain;
 public sealed class ReglaNegocioException : InvalidOperationException
 {
     public ReglaNegocioException(string mensaje) : base(mensaje) { }
+
+    /// <param name="codigo">Código fijo que la API añade al 409 (<c>codigo</c>) para que el front sepa qué hacer sin leer el texto.</param>
+    public ReglaNegocioException(string mensaje, string? codigo) : base(mensaje)
+    {
+        Codigo = codigo;
+    }
+
+    /// <summary>Código fijo del caso («PerfilCambiado»…), o null si basta con el mensaje.</summary>
+    public string? Codigo { get; }
 }

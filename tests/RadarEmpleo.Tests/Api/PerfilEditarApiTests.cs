@@ -1,0 +1,503 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using RadarEmpleo.Api.Seguridad;
+using RadarEmpleo.Domain;
+using RadarEmpleo.Services;
+using RadarEmpleo.Services.Agentes;
+using RadarEmpleo.Services.Curriculum;
+using RadarEmpleo.Services.Perfil;
+
+namespace RadarEmpleo.Tests.Api;
+
+/// <summary>
+/// Editar <c>perfil-busqueda.md</c> por secciones (F14a): <c>GET /api/perfil</c> con su hash y si se puede editar, y
+/// <c>PUT /api/perfil/secciones/{indice}</c> contra la API real, siempre con la carpeta Curriculum y las copias temporales
+/// de <see cref="FabricaApi"/> (el perfil inventado de <c>datos-ejemplo</c>).
+/// </summary>
+public sealed class PerfilEditarApiTests
+{
+    private const string Url = "/api/perfil/secciones/0";
+    private const string Titulo = "Filtros de búsqueda";
+    private const string Nuevo = "- Puestos: backend .NET.\n- Zona: Málaga, Cádiz o remoto.";
+
+    private static FabricaApi Fabrica(CanalPeticion canal = CanalPeticion.Local, string modo = "Local", bool editarPerfil = true) =>
+        new(modo: modo, canal: canal,
+            configuracion: new Dictionary<string, string?> { ["RadarEmpleo:EditarPerfil"] = editarPerfil ? "true" : "false" });
+
+    private static string RutaPerfil(FabricaApi fabrica) => Path.Combine(fabrica.CarpetaCurriculum, RutasCurriculum.ArchivoPerfil);
+
+    private static string HashDelArchivo(FabricaApi fabrica) => TextoCurriculum.Hash(File.ReadAllBytes(RutaPerfil(fabrica)));
+
+    private static string[] Copias(FabricaApi fabrica) =>
+        Directory.Exists(fabrica.CarpetaCopiasPerfil) ? Directory.GetFiles(fabrica.CarpetaCopiasPerfil) : [];
+
+    /// <summary>Lee un archivo que otro tiene abierto para escribir (el bloqueo cogido).</summary>
+    private static string LeerCompartido(string ruta)
+    {
+        using var flujo = new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var lector = new StreamReader(flujo);
+        return lector.ReadToEnd();
+    }
+
+    private static async Task<JsonElement> Problema(HttpResponseMessage respuesta) =>
+        await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+
+    /// <summary>El 400 dice el mensaje en <c>detail</c> y en <c>errors</c>, solo con ese campo.</summary>
+    private static async Task AssertValidacion(HttpResponseMessage respuesta, string campo, string mensaje)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
+        var problema = await Problema(respuesta);
+        Assert.Equal(mensaje, problema.GetProperty("detail").GetString());
+        var errores = problema.GetProperty("errors").EnumerateObject().ToList();
+        Assert.Equal([campo], errores.Select(e => e.Name));
+        Assert.Equal([mensaje], errores[0].Value.EnumerateArray().Select(m => m.GetString()));
+    }
+
+    private static async Task AssertProhibido(HttpResponseMessage respuesta, string mensaje)
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, respuesta.StatusCode);
+        Assert.Equal(mensaje, (await Problema(respuesta)).GetProperty("detail").GetString());
+    }
+
+    /// <summary>El 409 con su mensaje y su código fijo (la extensión <c>codigo</c>).</summary>
+    private static async Task AssertConflicto(HttpResponseMessage respuesta, string mensaje, string codigo)
+    {
+        Assert.Equal(HttpStatusCode.Conflict, respuesta.StatusCode);
+        var problema = await Problema(respuesta);
+        Assert.Equal(mensaje, problema.GetProperty("detail").GetString());
+        Assert.Equal(codigo, problema.GetProperty("codigo").GetString());
+    }
+
+    // --- GET ---
+
+    [Fact]
+    public async Task Obtener_DesdeElPc_DaElHashDelArchivo_EditableYNoDemasiadoLargo()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+
+        var perfil = await http.GetFromJsonAsync<JsonElement>("/api/perfil");
+
+        Assert.Equal(HashDelArchivo(fabrica), perfil.GetProperty("hash").GetString());
+        Assert.True(perfil.GetProperty("editable").GetBoolean());
+        Assert.False(perfil.GetProperty("demasiadoLargo").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, perfil.GetProperty("noGuardable").ValueKind);
+        Assert.Equal(JsonValueKind.Null, perfil.GetProperty("aviso").ValueKind);
+    }
+
+    [Theory]
+    [InlineData(CanalPeticion.Remoto, "Local", true)]
+    [InlineData(CanalPeticion.Local, "Demo", true)]
+    [InlineData(CanalPeticion.Local, "Local", false)]
+    public async Task Obtener_DesdeElMovil_EnLaDemoOConEditarApagado_NoEsEditablePeroSeLee(CanalPeticion canal, string modo, bool editarPerfil)
+    {
+        using var fabrica = Fabrica(canal, modo, editarPerfil);
+        using var http = fabrica.CreateClient();
+
+        var perfil = await http.GetFromJsonAsync<JsonElement>("/api/perfil");
+
+        Assert.False(perfil.GetProperty("editable").GetBoolean());
+        Assert.Equal(HashDelArchivo(fabrica), perfil.GetProperty("hash").GetString());
+        Assert.Equal(3, perfil.GetProperty("secciones").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Obtener_DesdeOtraWeb_NoEsEditable()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        using var peticion = new HttpRequestMessage(HttpMethod.Get, "/api/perfil");
+        peticion.Headers.Add("Sec-Fetch-Site", "cross-site");
+
+        var perfil = await (await http.SendAsync(peticion)).Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.False(perfil.GetProperty("editable").GetBoolean());
+    }
+
+    /// <summary>Se cuenta como al guardar: con el BOM, 60.000 caracteres justos ya pasan.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task Obtener_DemasiadoLargo_CuentaElBomComoAlGuardar(bool conBom, bool demasiadoLargo)
+    {
+        using var fabrica = Fabrica();
+        const string cabecera = "# Perfil\n\n## Notas\n\n";
+        File.WriteAllText(RutaPerfil(fabrica), cabecera + new string('a', EscritorPerfil.MaximoCaracteres - cabecera.Length),
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: conBom));
+        using var http = fabrica.CreateClient();
+
+        var perfil = await http.GetFromJsonAsync<JsonElement>("/api/perfil");
+
+        Assert.Equal(demasiadoLargo, perfil.GetProperty("demasiadoLargo").GetBoolean());
+        Assert.Equal(demasiadoLargo ? PerfilService.MensajeYaDemasiadoLargo : null, perfil.GetProperty("noGuardable").GetString());
+        Assert.True(perfil.GetProperty("editable").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Obtener_PerfilEnUtf16_SeLeePeroDiceQueNoSePuedeGuardar_YAlGuardarDa409NoGuardable()
+    {
+        using var fabrica = Fabrica();
+        File.WriteAllText(RutaPerfil(fabrica), "# Perfil\n\n## Filtros de búsqueda\n\n- Málaga\n", Encoding.Unicode);
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+        using var http = fabrica.CreateClient();
+
+        var perfil = await http.GetFromJsonAsync<JsonElement>("/api/perfil");
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash = perfil.GetProperty("hash").GetString(), titulo = Titulo, markdown = Nuevo });
+
+        var mensaje = TextoCurriculum.MensajeNoUtf8(RutasCurriculum.ArchivoPerfil);
+        Assert.Equal("- Málaga", perfil.GetProperty("secciones")[0].GetProperty("markdown").GetString());
+        Assert.True(perfil.GetProperty("editable").GetBoolean());
+        Assert.False(perfil.GetProperty("demasiadoLargo").GetBoolean());
+        Assert.Equal(mensaje, perfil.GetProperty("noGuardable").GetString());
+        await AssertConflicto(respuesta, mensaje, CodigosPerfil.NoGuardable);
+        Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+        Assert.Empty(Copias(fabrica));
+    }
+
+    [Fact]
+    public async Task GuardarSeccion_SiElPerfilPasariaDe60000_Da409NoGuardable()
+    {
+        using var fabrica = Fabrica();
+        // La sección cabe (20.000), pero el archivo entero se pasaría.
+        File.AppendAllText(RutaPerfil(fabrica), "\n" + new string('a', EscritorPerfil.MaximoCaracteres - 20_000));
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+        using var http = fabrica.CreateClient();
+
+        var respuesta = await http.PutAsJsonAsync(Url,
+            new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = new string('b', DocumentoPerfil.MaximoCaracteresSeccion) });
+
+        await AssertConflicto(respuesta, EscritorPerfil.MensajeDemasiadoLargo, CodigosPerfil.NoGuardable);
+        Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+        Assert.Empty(Copias(fabrica));
+    }
+
+    // --- PUT: 200 ---
+
+    [Fact]
+    public async Task GuardarSeccion_CambiaSoloEsaSeccion_DevuelveElPerfilNuevoConSuHash_YDejaUnaCopiaDelOriginal()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var original = File.ReadAllText(RutaPerfil(fabrica));
+        var hash = HashDelArchivo(fabrica);
+
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash, titulo = Titulo, markdown = Nuevo });
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        var esperado = DocumentoPerfil.Partir(original).ReemplazarSeccion(0, Titulo, Nuevo).Recomponer();
+        Assert.Equal(esperado, File.ReadAllText(RutaPerfil(fabrica)));
+        Assert.Equal(original.Replace(
+            "- Puestos: desarrollador .NET, Angular o full stack.\n- Zona: Málaga o remoto.\n- Salario mínimo: 22.000 € brutos al año.",
+            Nuevo), esperado);
+
+        var perfil = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(HashDelArchivo(fabrica), perfil.GetProperty("hash").GetString());
+        Assert.NotEqual(hash, perfil.GetProperty("hash").GetString());
+        Assert.True(perfil.GetProperty("editable").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, perfil.GetProperty("aviso").ValueKind);
+        var secciones = perfil.GetProperty("secciones").EnumerateArray().ToList();
+        Assert.Equal([Titulo, "Lo que no encaja", "Notas"], secciones.Select(s => s.GetProperty("titulo").GetString()));
+        Assert.Equal(Nuevo, secciones[0].GetProperty("markdown").GetString());
+
+        var copia = Assert.Single(Copias(fabrica));
+        Assert.Equal(original, File.ReadAllText(copia));
+    }
+
+    [Fact]
+    public async Task GuardarSeccion_ConLosAgentesApagados_TambienGuarda()
+    {
+        // FabricaApi arranca con Agentes:Habilitado=false: editar el perfil no depende de Claude.
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+
+        var respuesta = await http.PutAsJsonAsync("/api/perfil/secciones/2",
+            new { hash = HashDelArchivo(fabrica), titulo = "Notas", markdown = "" });
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        var perfil = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("", perfil.GetProperty("secciones")[2].GetProperty("markdown").GetString());
+    }
+
+    [Fact]
+    public async Task GuardarSeccion_ConElMismoTexto_NoEscribeNiHaceCopia()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+        var hash = HashDelArchivo(fabrica);
+        var actual = (await http.GetFromJsonAsync<JsonElement>("/api/perfil")).GetProperty("secciones")[0].GetProperty("markdown").GetString();
+
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash, titulo = Titulo, markdown = actual });
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        Assert.Equal(hash, (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("hash").GetString());
+        Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+        Assert.Empty(Copias(fabrica));
+    }
+
+    [Fact]
+    public async Task GuardarSeccion_ConBomYSaltosDeWindows_LosConserva_YElRestoQuedaIgual()
+    {
+        using var fabrica = Fabrica();
+        var original = "# Perfil\r\n\r\n## Filtros de búsqueda\r\n\r\n- Málaga\r\n\r\n## Notas\r\n\r\n- Señor.\r\n";
+        File.WriteAllText(RutaPerfil(fabrica), original, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        using var http = fabrica.CreateClient();
+
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = "- Cádiz\n- Remoto" });
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        Assert.Equal(
+            [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(original.Replace("- Málaga", "- Cádiz\r\n- Remoto"))],
+            File.ReadAllBytes(RutaPerfil(fabrica)));
+    }
+
+    // --- PUT: 400 ---
+
+    [Theory]
+    [InlineData("- Uno\n## Otra sección", "La línea 2 empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».")]
+    [InlineData("# Otro título", "La línea 1 empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».")]
+    [InlineData("Málaga​", "La línea 1 lleva un carácter de control o invisible (U+200B). Quítalo y vuelve a guardar.")]
+    public async Task GuardarSeccion_MarkdownQueNoVale_Da400ConElCampo_YNoTocaNada(string markdown, string mensaje)
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown });
+
+        await AssertValidacion(respuesta, "markdown", mensaje);
+        Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+        Assert.Empty(Copias(fabrica));
+    }
+
+    [Fact]
+    public async Task GuardarSeccion_DeMasDe20000Caracteres_Da400()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+
+        var respuesta = await http.PutAsJsonAsync(Url,
+            new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = new string('a', DocumentoPerfil.MaximoCaracteresSeccion + 1) });
+
+        await AssertValidacion(respuesta, "markdown", "La sección no puede pasar de 20.000 caracteres.");
+        Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+    }
+
+    [Fact]
+    public async Task GuardarSeccion_ConUnTituloQueNoEsElDeEsaSeccion_Da400_YNoTocaNada()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = "Notas", markdown = Nuevo });
+
+        await AssertValidacion(respuesta, "titulo", PerfilService.MensajeOtraSeccion);
+        Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+        Assert.Empty(Copias(fabrica));
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(-1)]
+    public async Task GuardarSeccion_ConUnIndiceQueNoExiste_Da400(int indice)
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+
+        var respuesta = await http.PutAsJsonAsync($"/api/perfil/secciones/{indice}",
+            new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo });
+
+        await AssertValidacion(respuesta, "indice", PerfilService.MensajeSinSeccion);
+        Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+    }
+
+    [Fact]
+    public async Task GuardarSeccion_SinHash_Da400EnEspanol()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+
+        var respuesta = await http.PutAsJsonAsync(Url, new { titulo = Titulo, markdown = Nuevo });
+
+        await AssertValidacion(respuesta, "hash", "Falta el hash del perfil que se ha editado.");
+    }
+
+    // --- PUT: 403 ---
+
+    [Fact]
+    public async Task GuardarSeccion_DesdeElMovil_Da403AntesDeMirarElCuerpo()
+    {
+        using var fabrica = Fabrica(CanalPeticion.Remoto);
+        using var http = fabrica.CreateClient();
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+
+        var valida = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo });
+        var noValida = await http.PutAsync(Url, new StringContent("no es json", Encoding.UTF8, "text/plain"));
+
+        await AssertProhibido(valida, DisponibilidadAgentes.MensajeSoloElPc);
+        await AssertProhibido(noValida, DisponibilidadAgentes.MensajeSoloElPc);
+        Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+        Assert.Empty(Copias(fabrica));
+    }
+
+    [Fact]
+    public async Task GuardarSeccion_EnLaDemo_Da403()
+    {
+        using var fabrica = Fabrica(modo: "Demo");
+        using var http = fabrica.CreateClient();
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo });
+
+        await AssertProhibido(respuesta, DisponibilidadAgentes.MensajeDemo);
+        Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+    }
+
+    [Fact]
+    public async Task GuardarSeccion_ConEditarPerfilApagado_Da403AntesDeMirarElCuerpo()
+    {
+        using var fabrica = Fabrica(editarPerfil: false);
+        using var http = fabrica.CreateClient();
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+
+        var valida = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo });
+        var noValida = await http.PutAsJsonAsync(Url, new { titulo = Titulo });
+
+        await AssertProhibido(valida, DisponibilidadAgentes.MensajeEditarPerfilApagado);
+        await AssertProhibido(noValida, DisponibilidadAgentes.MensajeEditarPerfilApagado);
+        Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+    }
+
+    [Fact]
+    public async Task GuardarSeccion_DesdeOtraWeb_Da403()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+        using var peticion = new HttpRequestMessage(HttpMethod.Put, Url)
+        {
+            Content = JsonContent.Create(new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo })
+        };
+        peticion.Headers.Add("Sec-Fetch-Site", "cross-site");
+
+        var respuesta = await http.SendAsync(peticion);
+
+        await AssertProhibido(respuesta, DisponibilidadAgentes.MensajeOtroSitio);
+        Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+    }
+
+    /// <summary>Un navegador antiguo no manda Sec-Fetch-Site: entonces manda Origin, y uno ajeno no pasa.</summary>
+    [Fact]
+    public async Task GuardarSeccion_ConOriginAjenoYSinSecFetchSite_Da403()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+        using var peticion = new HttpRequestMessage(HttpMethod.Put, Url)
+        {
+            Content = JsonContent.Create(new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo })
+        };
+        peticion.Headers.Add("Origin", "https://otra-web.example");
+
+        var respuesta = await http.SendAsync(peticion);
+
+        await AssertProhibido(respuesta, DisponibilidadAgentes.MensajeOtroSitio);
+        Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+        Assert.Empty(Copias(fabrica));
+    }
+
+    // --- PUT: 409 ---
+
+    [Fact]
+    public async Task GuardarSeccion_ConElPerfilDeSoloLectura_Da409NoGuardable_YNoLoToca()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+        File.SetAttributes(RutaPerfil(fabrica), FileAttributes.ReadOnly);
+        try
+        {
+            var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo });
+
+            await AssertConflicto(respuesta, EscritorPerfil.MensajeSoloLectura, CodigosPerfil.NoGuardable);
+            Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+            Assert.Empty(Copias(fabrica));
+        }
+        finally
+        {
+            File.SetAttributes(RutaPerfil(fabrica), FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
+    public async Task GuardarSeccion_SiElPerfilHaCambiadoDesdeQueSeLeyo_Da409_YNoPisaElCambio()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var hashLeido = HashDelArchivo(fabrica);
+        // Lo cambia /empleo (o Eduardo a mano) mientras la pantalla está abierta.
+        File.AppendAllText(RutaPerfil(fabrica), "- Añadido a mano.\n");
+        var cambiado = File.ReadAllBytes(RutaPerfil(fabrica));
+
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash = hashLeido, titulo = Titulo, markdown = Nuevo });
+
+        await AssertConflicto(respuesta, "El perfil ha cambiado desde que lo abriste. Vuelvo a leerlo.", CodigosPerfil.Cambiado);
+        Assert.Equal(cambiado, File.ReadAllBytes(RutaPerfil(fabrica)));
+        Assert.Empty(Copias(fabrica));
+    }
+
+    [Fact]
+    public async Task GuardarSeccion_ConUnaPreparacionDeClaudeEnMarcha_Da409_YNoTocaNada()
+    {
+        // La API con su BloqueoCompartido de siempre, pero apuntando lo que da por caducado e intenta borrar.
+        var caducadosBorrados = new List<string>();
+        using var fabrica = new FabricaApi(servicios: s =>
+        {
+            s.RemoveAll<BloqueoCompartido>();
+            s.AddSingleton(sp => new BloqueoCompartido(sp.GetRequiredService<RutasCurriculum>(),
+                sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<BloqueoCompartido>>(), alBorrarCaducado: caducadosBorrados.Add));
+        });
+        using var http = fabrica.CreateClient();
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+        // El bloqueo que coge una preparación de la F8 (Redactar) de esta misma API mientras trabaja. El 409 sale de la regla
+        // (la ejecución 1 lo tiene abierto): el guardado ni intenta borrarlo, que es lo que no depende del sistema (en Windows
+        // un archivo abierto no se deja borrar; en Linux, sí). Si la ejecución ya lo hubiera soltado, el guardado lo borraría
+        // (EscritorPerfilTests.Guardar_ConElBloqueoQueDejoUnaEjecucionYaTerminada_LoBorraYGuarda).
+        var compartido = fabrica.Services.GetRequiredService<BloqueoCompartido>();
+        var ahora = DateTime.UtcNow;
+        using var preparacion = compartido.Intentar(
+            BloqueoEjecucion.DeLaApp(TareaAgente.Redactar, 1, Environment.ProcessId, ahora, TimeSpan.FromMinutes(30)), ahora);
+        Assert.True(preparacion.Cogido);
+        var bloqueo = LeerCompartido(compartido.Ruta!);
+
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo });
+
+        await AssertConflicto(respuesta, EscritorPerfil.MensajeClaudeTrabajando, CodigosPerfil.Ocupado);
+        Assert.Empty(caducadosBorrados);
+        Assert.Equal(bloqueo, LeerCompartido(compartido.Ruta!));
+        Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+        Assert.Empty(Copias(fabrica));
+    }
+
+    [Fact]
+    public async Task GuardarSeccion_SinElPerfil_Da409()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var hash = HashDelArchivo(fabrica);
+        File.Delete(RutaPerfil(fabrica));
+
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash, titulo = Titulo, markdown = Nuevo });
+
+        await AssertConflicto(respuesta,
+            "Falta tu perfil de búsqueda (perfil-busqueda.md) en la carpeta Curriculum. Ponlo ahí y vuelve a intentarlo.", CodigosPerfil.NoGuardable);
+        Assert.False(File.Exists(RutaPerfil(fabrica)));
+    }
+}

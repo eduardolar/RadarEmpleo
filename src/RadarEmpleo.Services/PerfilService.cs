@@ -6,21 +6,94 @@ using RadarEmpleo.Services.Perfil;
 namespace RadarEmpleo.Services;
 
 /// <summary>
-/// El perfil de búsqueda de Eduardo, de solo lectura: lo escribe el equipo /empleo en
-/// <c>perfil-busqueda.md</c> y la app solo lo enseña.
+/// El perfil de búsqueda de Eduardo (<c>perfil-busqueda.md</c>): lo escribe el equipo /empleo y, desde la F14, también
+/// Eduardo desde la app, una sección «## » cada vez (solo su cuerpo; el resto del archivo no se toca).
 /// </summary>
 public sealed class PerfilService
 {
+    public const string MensajeSinSeccion = "No hay ninguna sección con ese número en el perfil.";
+    public const string MensajeOtraSeccion = "El título no es el de esa sección del perfil.";
+    public const string MensajeYaDemasiadoLargo =
+        "El perfil pasa de 60.000 caracteres y la app no lo puede guardar. Acórtalo a mano para poder editarlo aquí.";
+
     private readonly ILectorCurriculum _lector;
+    private readonly IEscritorPerfil _escritor;
 
-    public PerfilService(ILectorCurriculum lector) => _lector = lector;
-
-    /// <summary>El perfil partido en secciones, con la fecha de su última modificación.</summary>
-    /// <exception cref="ReglaNegocioException">Falta la carpeta Curriculum o el perfil, o no se puede leer (409).</exception>
-    public async Task<PerfilDto> ObtenerAsync(CancellationToken cancelacion = default)
+    public PerfilService(ILectorCurriculum lector, IEscritorPerfil escritor)
     {
-        var leido = await _lector.LeerPerfilAsync(cancelacion);
+        _lector = lector;
+        _escritor = escritor;
+    }
+
+    /// <summary>El perfil partido en secciones, con la fecha de su última modificación y su hash.</summary>
+    /// <param name="editable">Si quien lo pide puede guardarlo (lo decide la API: canal, modo y configuración).</param>
+    /// <exception cref="ReglaNegocioException">Falta la carpeta Curriculum o el perfil, o no se puede leer (409).</exception>
+    public async Task<PerfilDto> ObtenerAsync(bool editable, CancellationToken cancelacion = default) =>
+        Dto(await _lector.LeerPerfilAsync(cancelacion), editable);
+
+    /// <summary>
+    /// Cambia el cuerpo de la sección <paramref name="indice"/> (en el orden del archivo) solo si el perfil sigue siendo el
+    /// que se leyó (<see cref="GuardarSeccionPerfilDto.Hash"/>), y devuelve el perfil como ha quedado.
+    /// </summary>
+    /// <exception cref="ValidacionException">El markdown no vale, o el índice o el título no son los de una sección (400).</exception>
+    /// <exception cref="ReglaNegocioException">
+    /// El perfil ha cambiado, Claude está trabajando o no se ha podido guardar (<see cref="IEscritorPerfil.GuardarAsync"/>);
+    /// o se ha guardado pero ya no se deja leer (409). Siempre con su <see cref="CodigosPerfil"/>.
+    /// </exception>
+    public async Task<PerfilDto> GuardarSeccionAsync(int indice, GuardarSeccionPerfilDto seccion)
+    {
+        // Antes de esperar turno ni leer nada: un texto que no vale no necesita el archivo para saberlo.
+        DocumentoPerfil.ValidarSeccion(seccion.Markdown);
+
+        PerfilGuardado guardado;
+        try
+        {
+            guardado = await _escritor.GuardarAsync(seccion.Hash, texto =>
+            {
+                // Aquí el hash ya coincide: el perfil es el que se editó, así que un índice o un título que no cuadran son
+                // un error de la petición (400), no un cambio del archivo.
+                var documento = DocumentoPerfil.Partir(texto);
+                if (indice < 0 || indice >= documento.Secciones.Count) throw new ValidacionException(MensajeSinSeccion, "indice");
+                if (documento.Secciones[indice].Titulo != seccion.Titulo) throw new ValidacionException(MensajeOtraSeccion, "titulo");
+                return documento.ReemplazarSeccion(indice, seccion.Titulo, seccion.Markdown).Recomponer();
+            });
+        }
+        catch (ReglaNegocioException error) when (error.Codigo is null)
+        {
+            // Lo que no es «ha cambiado» ni «Claude trabaja» (no UTF-8, 60.000, solo lectura, sin copia, no se deja leer…):
+            // no se ha guardado y el front conserva lo escrito.
+            throw new ReglaNegocioException(error.Message, CodigosPerfil.NoGuardable);
+        }
+
+        TextoLeido leido;
+        try
+        {
+            leido = await _lector.LeerPerfilAsync();
+        }
+        catch (ReglaNegocioException error)
+        {
+            // Ya está guardado (o no hacía falta): el 409 lo dice, y dónde está lo de antes.
+            throw new ReglaNegocioException(
+                guardado.Copia is { } copia ? EscritorPerfil.MensajeGuardadoSinPoderLeerlo(copia) : error.Message,
+                CodigosPerfil.GuardadoSinComprobar);
+        }
+
+        // Si otro programa lo ha cambiado justo después de guardar (lo dice el escritor, o se ve al leerlo ahora), se
+        // devuelve lo que hay ahora, con el aviso: lo de Eduardo ya no está en el archivo.
+        var cambiadoDespues = guardado.Comprobacion == ComprobacionPerfil.Distinto || leido.Hash != guardado.Hash;
+        var aviso = cambiadoDespues && guardado.Copia is { } copiaAntes ? EscritorPerfil.MensajeGuardadoPeroCambiado(copiaAntes) : null;
+        return Dto(leido, editable: true) with { Aviso = aviso };
+    }
+
+    private static PerfilDto Dto(TextoLeido leido, bool editable)
+    {
         var perfil = AnalizadorPerfil.Analizar(leido.Texto);
-        return new PerfilDto(perfil.Titulo, leido.FechaModificacion, perfil.Introduccion, perfil.Secciones);
+        // Se cuenta como al guardar (UTF-8 con el BOM); si no es UTF-8, el texto leído es lo que hay.
+        var demasiadoLargo = (leido.CaracteresUtf8 ?? leido.Texto.Length) > EscritorPerfil.MaximoCaracteres;
+        var noGuardable = leido.CaracteresUtf8 is null ? TextoCurriculum.MensajeNoUtf8(RutasCurriculum.ArchivoPerfil)
+            : demasiadoLargo ? MensajeYaDemasiadoLargo
+            : null;
+        return new PerfilDto(perfil.Titulo, leido.FechaModificacion, perfil.Introduccion, perfil.Secciones, leido.Hash, editable,
+            demasiadoLargo, noGuardable);
     }
 }

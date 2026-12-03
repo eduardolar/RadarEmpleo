@@ -126,14 +126,21 @@ public static class BloqueoEjecucion
     /// <see cref="DuracionMaxima"/>), si su proceso no existe, si existe pero empezó después que el bloqueo (es otro
     /// proceso con el mismo pid) o si es de esta misma API (<paramref name="pidPropio"/>) pero de una ejecución que ya no
     /// es la actual (salvo el de guardar el perfil, <see cref="TareaGuardarPerfil"/>, que no es de ninguna y solo caduca
-    /// por su fecha o si su proceso ya no existe).
+    /// por su fecha o si su proceso ya no existe). Cuando quien pregunta es el guardado del perfil, que no es ninguna
+    /// ejecución, esa regla se afina con <paramref name="ejecucionesConBloqueo"/>: el bloqueo de una ejecución de esta API
+    /// está ocupado mientras esa ejecución lo tenga abierto (una preparación en marcha), y caducado si ya lo soltó y se
+    /// quedó el archivo porque no se pudo borrar.
     /// </summary>
     /// <param name="modificadoUtc">Última modificación del archivo.</param>
     /// <param name="inicioDelProceso">Hora de inicio (UTC) del proceso con ese pid, o null si no existe.</param>
     /// <param name="pidPropio">El pid de quien pregunta (0 si no importa).</param>
-    /// <param name="ejecucionActual">La ejecución que quiere el bloqueo, o null si ninguna (al arrancar).</param>
+    /// <param name="ejecucionActual">La ejecución que quiere el bloqueo, o null si ninguna (al arrancar o al guardar el perfil).</param>
+    /// <param name="ejecucionesConBloqueo">
+    /// Solo para el guardado del perfil (<see cref="DeGuardarPerfil"/>): las ejecuciones de esta API que tienen ahora mismo
+    /// el bloqueo abierto. Null para las ejecuciones y al arrancar.
+    /// </param>
     public static bool EstaCaducado(BloqueoLeido b, DateTime modificadoUtc, DateTime ahoraUtc, Func<int, DateTime?> inicioDelProceso,
-        int pidPropio = 0, int? ejecucionActual = null)
+        int pidPropio = 0, int? ejecucionActual = null, IReadOnlyCollection<int>? ejecucionesConBloqueo = null)
     {
         if (EsFutura(modificadoUtc, ahoraUtc)) return true;
         var tope = modificadoUtc + DuracionMaxima;
@@ -141,8 +148,10 @@ public static class BloqueoEjecucion
         if (b.Pid is not { } pid) return false;
         // El de guardar el perfil no es de ninguna ejecución: mientras no pase su minuto (ya mirado arriba) y la API
         // siga viva, está ocupado también para las ejecuciones de esta misma API.
+        // Y el guardado del perfil no da por terminada una ejecución de su propia API que aún lo tiene abierto.
         if (pidPropio != 0 && pid == pidPropio && b.Quien == QuienRadar && b.Tarea != TareaGuardarPerfil
-            && b.EjecucionId != ejecucionActual) return true;
+            && b.EjecucionId != ejecucionActual
+            && !(ejecucionesConBloqueo is not null && b.EjecucionId is { } suya && ejecucionesConBloqueo.Contains(suya))) return true;
         if (inicioDelProceso(pid) is not { } inicioProceso) return true;
         return b.InicioUtc is { } inicioBloqueo && inicioProceso > inicioBloqueo + HolguraInicio;
     }

@@ -65,6 +65,25 @@ public enum ComprobacionPerfil
     Distinto
 }
 
+/// <summary>
+/// Los códigos fijos de los 409 al guardar el perfil (la extensión <c>codigo</c> del ProblemDetails): el front decide con
+/// ellos qué hacer con lo que Eduardo ha escrito, sin depender del texto del mensaje.
+/// </summary>
+public static class CodigosPerfil
+{
+    /// <summary>El archivo ya no es el que se leyó (o lo han borrado): hay que volver a leerlo.</summary>
+    public const string Cambiado = "PerfilCambiado";
+
+    /// <summary>Claude (o la tarea de los lunes, o /empleo) tiene el bloqueo: se puede volver a guardar luego.</summary>
+    public const string Ocupado = "PerfilOcupado";
+
+    /// <summary>No se ha guardado por el archivo o por lo escrito (60.000, solo lectura, enlace, no UTF-8, sin copia…): se conserva lo escrito.</summary>
+    public const string NoGuardable = "PerfilNoGuardable";
+
+    /// <summary>SÍ se ha guardado, pero no se ha podido volver a leer para comprobarlo.</summary>
+    public const string GuardadoSinComprobar = "GuardadoSinComprobar";
+}
+
 /// <summary>Dónde van las copias del perfil. Va aparte de las opciones de la API porque Services no referencia a Api.</summary>
 /// <param name="CarpetaCopias">Carpeta de las copias (<c>%LOCALAPPDATA%\RadarEmpleo\copias\perfil</c>); en los tests, una temporal.</param>
 public sealed record OpcionesEscritorPerfil(string CarpetaCopias);

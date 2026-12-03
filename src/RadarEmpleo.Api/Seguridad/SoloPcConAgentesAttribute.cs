@@ -14,6 +14,11 @@ public sealed class DisponibilidadAgentes(IClasificadorCanal clasificador, IOpti
     public const string MensajeApagados = "Los agentes de Claude están apagados en la configuración de la app.";
     public const string MensajeOtroSitio = "Esto solo se puede hacer desde la propia app RadarEmpleo.";
 
+    /// <summary>Lo que no es de Claude pero tampoco se puede hacer desde el móvil (editar el perfil).</summary>
+    public const string MensajeSoloElPc = "Esto solo se puede hacer desde el PC donde está instalada la app.";
+    public const string MensajeDemo = "Esto no se puede hacer en la demo.";
+    public const string MensajeEditarPerfilApagado = "Editar el perfil desde la app está desactivado en la configuración.";
+
     /// <summary>Al aplicar desde el móvil un lote con lo que ha leído Claude: dice qué sí se puede hacer desde ahí.</summary>
     public const string MensajeAplicarSoloPc =
         "Lo que ha leído Claude solo se puede añadir desde el PC. Desde aquí puedes añadir las de la tabla con «Ver solo la tabla».";
@@ -40,6 +45,21 @@ public sealed class DisponibilidadAgentes(IClasificadorCanal clasificador, IOpti
         if (!Encendidos) return MensajeApagados;
         return DesdeRadarEmpleo(http.Request, entorno.IsDevelopment()) ? null : MensajeOtroSitio;
     }
+
+    /// <summary>
+    /// Como <see cref="Motivo"/>, pero sin mirar <c>Agentes:Habilitado</c>: para lo que solo se hace desde el PC y no usa
+    /// Claude (editar el perfil). El canal, el modo Local y que venga de RadarEmpleo; null si se puede.
+    /// </summary>
+    public string? MotivoSoloPc(HttpContext http)
+    {
+        if (!DesdeElPc(http)) return MensajeSoloElPc;
+        if (radar.Value.Modo != ModoEjecucion.Local) return MensajeDemo;
+        return DesdeRadarEmpleo(http.Request, entorno.IsDevelopment()) ? null : MensajeOtroSitio;
+    }
+
+    /// <summary>Si se puede editar el perfil desde esta petición: <see cref="MotivoSoloPc"/> y <c>RadarEmpleo:EditarPerfil</c>.</summary>
+    public string? MotivoEditarPerfil(HttpContext http) =>
+        MotivoSoloPc(http) ?? (radar.Value.EditarPerfil ? null : MensajeEditarPerfilApagado);
 
     /// <summary>Lo que <c>/api/sistema/info</c> puede decir de <c>Agentes:Habilitado</c>: por el remoto, siempre false.</summary>
     public bool HabilitadosVisibles(HttpContext http) =>
