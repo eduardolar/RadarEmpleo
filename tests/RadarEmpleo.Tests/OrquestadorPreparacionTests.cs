@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -38,6 +39,32 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     private OrquestadorPreparacion _orquestador;
 
     private readonly LogDePrueba _log = new();
+    private readonly ChoquesDePrueba _choques = new();
+
+    /// <summary>
+    /// Hace fallar con <see cref="DbUpdateConcurrencyException"/> los próximos <see cref="Pendientes"/> guardados que cambian
+    /// a la vez una preparación y una ejecución (cerrar un paso, cancelar), como si otra petición hubiera guardado la
+    /// preparación entre medias. Los guardados del manejador (solo la preparación) no los toca.
+    /// </summary>
+    private sealed class ChoquesDePrueba : SaveChangesInterceptor
+    {
+        public int Pendientes { get; set; }
+        public int Provocados { get; private set; }
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            var cambios = eventData.Context!.ChangeTracker;
+            if (Pendientes > 0 && cambios.Entries<Preparacion>().Any(e => e.State == EntityState.Modified)
+                && cambios.Entries<EjecucionAgente>().Any(e => e.State is EntityState.Modified or EntityState.Added))
+            {
+                Pendientes--;
+                Provocados++;
+                throw new DbUpdateConcurrencyException("Choque de prueba.");
+            }
+            return base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
+    }
 
     /// <summary>Guarda los errores que escribe el procesador, ya formateados.</summary>
     private sealed class LogDePrueba : ILogger<ProcesadorEjecuciones>
@@ -67,7 +94,8 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         _rutas = new RutasCurriculum(carpeta);
 
         var opcionesBd = new DbContextOptionsBuilder<AppDbContext>()
-            .UseSqlite(new SqliteConnectionStringBuilder { DataSource = Path.Combine(_raiz, "radar.db") }.ToString()).Options;
+            .UseSqlite(new SqliteConnectionStringBuilder { DataSource = Path.Combine(_raiz, "radar.db") }.ToString())
+            .AddInterceptors(_choques).Options;
         using (var db = new AppDbContext(opcionesBd))
         {
             db.Database.EnsureCreated();
@@ -428,6 +456,82 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         var ejecucion = Assert.Single(await EjecucionesAsync(id));
         Assert.Equal($"La ejecución {ejecucion.Id} (paso 1) de la preparación {id} terminó bien sin siguiente paso, con la " +
             "preparación en Revisando (paso 2): queda en Error.", Assert.Single(_log.Errores));
+    }
+
+    // --- Choques al guardar la preparación (tokens de concurrencia) ---
+
+    /// <summary>Provoca <paramref name="choques"/> choques al cerrar la primera ejecución de Redactar (ya empezada).</summary>
+    private void ChocarAlCerrarRedactar(int choques) =>
+        _falso.AntesDeResponder = (peticion, _) =>
+        {
+            if (peticion.Tarea == TareaAgente.Redactar && _choques.Provocados == 0) _choques.Pendientes = choques;
+            return Task.CompletedTask;
+        };
+
+    [Fact]
+    public async Task AlCerrarUnPaso_SiChocaDosVeces_LoRepiteYEncadenaIgual()
+    {
+        var id = await NuevaAsync();
+        ChocarAlCerrarRedactar(2);
+        await _orquestador.EmpezarAsync(id);
+
+        Assert.Equal(2, await ProcesarTodoAsync());
+
+        Assert.Equal(2, _choques.Provocados);
+        Assert.Equal((EstadoPreparacion.Lista, 0.02m), ((await LeerAsync(id)).Estado, (await LeerAsync(id)).CosteUsd));
+        Assert.Equal([EstadoEjecucion.Ok, EstadoEjecucion.Ok], (await EjecucionesAsync(id)).Select(e => e.Estado));
+        Assert.Empty(_log.Errores);
+    }
+
+    [Fact]
+    public async Task AlCerrarUnPaso_SiChocaSiempre_LaEjecucionNoSeQuedaEnCurso_YNoEncadena()
+    {
+        var id = await NuevaAsync();
+        ChocarAlCerrarRedactar(int.MaxValue);
+        await _orquestador.EmpezarAsync(id);
+
+        Assert.Equal(1, await ProcesarTodoAsync());
+
+        // 3 intentos y el cierre de emergencia con la preparación; el último guardado ya no la toca.
+        Assert.Equal(4, _choques.Provocados);
+        var ejecucion = Assert.Single(await EjecucionesAsync(id));
+        Assert.Equal((EstadoEjecucion.Error, MensajesEjecucion.Inesperado, 0.01m), (ejecucion.Estado, ejecucion.Error, ejecucion.CosteUsd));
+        // La preparación se queda como la dejó el manejador, sin ejecución: la recoge la recuperación al arrancar.
+        Assert.Equal(EstadoPreparacion.Revisando, (await LeerAsync(id)).Estado);
+        Assert.Equal(
+            [$"La preparación de la ejecución {ejecucion.Id} ha cambiado entre medias 3 veces al cerrarla.",
+             $"La ejecución {ejecucion.Id} se cierra sin apuntarlo en su preparación, que sigue cambiando."],
+            _log.Errores);
+    }
+
+    [Fact]
+    public async Task Cancelar_SiChocaDosVeces_LoRepiteYQuedaCancelada()
+    {
+        var id = await NuevaAsync();
+        await _orquestador.EmpezarAsync(id);
+        _choques.Pendientes = 2;
+
+        var preparacion = await _orquestador.CancelarAsync(id);
+
+        Assert.Equal(2, _choques.Provocados);
+        Assert.NotNull(preparacion);
+        Assert.Equal(EstadoPreparacion.Cancelada, (await LeerAsync(id)).Estado);
+        Assert.Equal(EstadoEjecucion.Cancelada, Assert.Single(await EjecucionesAsync(id)).Estado);
+    }
+
+    [Fact]
+    public async Task Cancelar_SiChocaSiempre_Lanza409EnEspanol_YNoCambiaNada()
+    {
+        var id = await NuevaAsync();
+        await _orquestador.EmpezarAsync(id);
+        _choques.Pendientes = int.MaxValue;
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.CancelarAsync(id));
+
+        Assert.Equal("La preparación acaba de cambiar; vuelve a intentarlo.", error.Message);
+        Assert.Equal(3, _choques.Provocados);
+        Assert.Equal(EstadoPreparacion.EnCola, (await LeerAsync(id)).Estado);
+        Assert.Equal(EstadoEjecucion.EnCola, Assert.Single(await EjecucionesAsync(id)).Estado);
     }
 
     // --- Topes ---

@@ -37,6 +37,9 @@ public sealed class OrquestadorPreparacion(IDbContextFactory<AppDbContext> facto
     /// <summary>Veces que se repite cancelar si otro guardado ha cambiado la preparación entre medias.</summary>
     private const int Intentos = 3;
 
+    /// <summary>Al cancelar, la preparación ha cambiado entre medias todas las veces que se ha intentado.</summary>
+    public const string MensajeCambiada = "La preparación acaba de cambiar; vuelve a intentarlo.";
+
     /// <summary>Se pide reintentar una preparación que ya tiene un paso en cola o en marcha.</summary>
     public const string MensajePasoEnMarcha = "Esta preparación ya tiene un paso en marcha: espera a que termine.";
 
@@ -70,7 +73,7 @@ public sealed class OrquestadorPreparacion(IDbContextFactory<AppDbContext> facto
     /// Deja la preparación Cancelada y cancela su ejecución: si estaba en cola, al momento; si estaba en curso, se corta
     /// (su coste se sumará cuando muera). Devuelve la preparación como queda, o null si no existe.
     /// </summary>
-    /// <exception cref="ReglaNegocioException">Ya ha terminado.</exception>
+    /// <exception cref="ReglaNegocioException">Ya ha terminado, o ha cambiado entre medias cada vez (<see cref="MensajeCambiada"/>).</exception>
     public async Task<Preparacion?> CancelarAsync(int preparacionId, CancellationToken cancelacion = default)
     {
         await cola.Cerrojo.WaitAsync(cancelacion);
@@ -95,6 +98,10 @@ public sealed class OrquestadorPreparacion(IDbContextFactory<AppDbContext> facto
                 {
                     // El manejador de un paso ha guardado la preparación justo ahora: se vuelve a leer y a cancelar.
                     continue;
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    throw new ReglaNegocioException(MensajeCambiada);
                 }
                 foreach (var ejecucion in vivas) await cola.CortarAsync(ejecucion);
                 return preparacion;

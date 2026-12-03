@@ -484,6 +484,13 @@ public sealed class ProcesadorEjecuciones : BackgroundService
                 {
                     continue;
                 }
+                catch (DbUpdateConcurrencyException error)
+                {
+                    // Solo choca lo que toca una preparación, es decir, un cierre: no puede quedarse en curso.
+                    _log.LogError(error, "La preparación de la ejecución {Id} ha cambiado entre medias {Veces} veces al cerrarla.", id, IntentosGuardado);
+                    await CerrarTrasChoqueAsync(id, ejecucion.CosteUsd);
+                    return true;
+                }
                 if (nueva is not null) _cola.Avisar(nueva.Id);
                 return true;
             }
@@ -496,6 +503,32 @@ public sealed class ProcesadorEjecuciones : BackgroundService
 
     /// <summary>Veces que se repite un cambio si otra petición ha cambiado su preparación entre medias.</summary>
     private const int IntentosGuardado = 3;
+
+    /// <summary>
+    /// Cuando cerrar una ejecución choca una y otra vez con su preparación (dentro del cerrojo): la deja en Error
+    /// (<see cref="MensajesEjecucion.Inesperado"/>) con el coste que se sabe, sin encadenar nada. Intenta apuntarlo también en la
+    /// preparación; si vuelve a chocar, guarda solo la ejecución (la preparación, sin ejecución viva, queda para la
+    /// recuperación al arrancar).
+    /// </summary>
+    private async Task CerrarTrasChoqueAsync(int id, decimal? coste)
+    {
+        await using var db = await _factory.CreateDbContextAsync(CancellationToken.None);
+        var ejecucion = await db.EjecucionesAgente.FirstOrDefaultAsync(e => e.Id == id, CancellationToken.None);
+        if (ejecucion is null || ejecucion.EsTerminal) return;
+        var ahora = _reloj.AhoraUtc;
+        ejecucion.Fallar(ahora, MensajesEjecucion.Inesperado, coste);
+        await OrquestadorPreparacion.AlCerrarAsync(db, ejecucion, null, _cola, _log, ahora, CancellationToken.None);
+        try
+        {
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (DbUpdateConcurrencyException error)
+        {
+            _log.LogError(error, "La ejecución {Id} se cierra sin apuntarlo en su preparación, que sigue cambiando.", id);
+            foreach (var entrada in db.ChangeTracker.Entries<Preparacion>().ToList()) entrada.State = EntityState.Detached;
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
+    }
 
     /// <summary>
     /// Pasa la ejecución de EnCola a EnCurso solo si nadie la ha tocado entre medias, también desde otra API sobre
