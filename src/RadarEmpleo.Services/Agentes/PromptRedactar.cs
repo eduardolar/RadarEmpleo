@@ -255,12 +255,16 @@ public static partial class PromptRedactar
 
     // La app lo da por fijo, o el prompt no lo enseña letra a letra (al limpiarlo cambia, lleva tabuladores o no cabe), o
     // está vacío en el documento de partida.
-    private static bool EsFijo(TramoRedactar tramo, bool dePartida)
-    {
-        if (tramo.Fijo || tramo.Texto.Contains('\t')) return true;
-        var mostrado = Mostrado(tramo.Texto);
-        return !string.Equals(mostrado, tramo.Texto, StringComparison.Ordinal) || mostrado.Length > LargoTramo || (dePartida && mostrado.Length == 0);
-    }
+    private static bool EsFijo(TramoRedactar tramo, bool dePartida) =>
+        tramo.Fijo || !SeVeTalCual(tramo.Texto) || (dePartida && tramo.Texto.Length == 0);
+
+    /// <summary>
+    /// ¿El prompt enseña este texto letra a letra? No, si lleva tabuladores, si al limpiarlo cambia (saltos de línea,
+    /// espacios en los bordes, invisibles, formas que NFKC convierte) o si pasa de <see cref="LargoTramo"/>: un tramo así
+    /// se enseña con <see cref="MarcaFijo"/> y ya no se ofrece.
+    /// </summary>
+    internal static bool SeVeTalCual(string texto) =>
+        !texto.Contains('\t') && texto.Length <= LargoTramo && string.Equals(Mostrado(texto), texto, StringComparison.Ordinal);
 
     /// <summary>El texto de un tramo tal como entra en el prompt (sin recortar): en una línea, sin invisibles y con NFKC.</summary>
     internal static string Mostrado(string texto) => PlantillaPrompt.Normalizar(texto, unaLinea: true, neutralizar: false);

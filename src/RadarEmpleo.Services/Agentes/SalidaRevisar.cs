@@ -201,7 +201,7 @@ public static partial class SalidaRevisar
     /// alargarlo); null si no es un texto, se pasa de largo, no se puede normalizar o se queda vacío.
     /// </summary>
     /// <param name="puedeQuedarVacio">La cita: vacía o en blanco vale aquí (se descarta luego, con su aviso).</param>
-    private static string? Texto(JsonElement elemento, bool puedeQuedarVacio = false)
+    internal static string? Texto(JsonElement elemento, bool puedeQuedarVacio = false)
     {
         if (elemento.ValueKind != JsonValueKind.String) return null;
         string limpio;
@@ -234,7 +234,7 @@ public static partial class SalidaRevisar
     }
 
     /// <summary>Las propiedades del objeto si son justo esas, cada una una vez y con esas mayúsculas; si no, null.</summary>
-    private static Dictionary<string, JsonElement>? Campos(JsonElement objeto, string[] nombres)
+    internal static Dictionary<string, JsonElement>? Campos(JsonElement objeto, string[] nombres)
     {
         var campos = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         foreach (var propiedad in objeto.EnumerateObject())
