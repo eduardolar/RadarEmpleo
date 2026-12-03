@@ -75,8 +75,8 @@ public class SalidaRevisarTests
     }
 
     [Theory]
-    [InlineData("API  con .NET\ty Azure", "API con .NET y Azure")]
-    [InlineData("  API con .NET y​ Azure  ", "API con .NET y Azure")]
+    [InlineData("API  con\u00A0.NET\ty Azure", "API con .NET y Azure")]
+    [InlineData("  API con .NET y\u200B Azure  ", "API con .NET y Azure")]
     [InlineData("ＡＰＩ con .NET y Azure", "API con .NET y Azure")]
     public void Cita_ConOtrosEspaciosInvisiblesOAnchoCompleto_SeEncuentraYSeGuardaComoSeEnseña(string cita, string guardada)
     {
@@ -88,7 +88,7 @@ public class SalidaRevisarTests
     [Fact]
     public void Cita_ConEspaciosRarosEnElDocumento_TambienSeEncuentra()
     {
-        TramoRedactar[] cv = [PromptRevisarTests.Cv[0], PromptRevisarTests.Cv[1], new("p3.t1", "Perfil:  API con .NET y Azure.")];
+        TramoRedactar[] cv = [PromptRevisarTests.Cv[0], PromptRevisarTests.Cv[1], new("p3.t1", "Perfil:  API\u00A0con .NET y Azure.")];
 
         var revision = Validar(Salida("Corregir", Fallo(cita: "API con .NET y Azure")), PromptRevisarTests.Datos(cv: cv));
 
@@ -184,7 +184,7 @@ public class SalidaRevisarTests
                 """{"veredicto":"Lista","fallos":[],"sugerencias":null}""",
                 """{"veredicto":"Lista","fallos":[],"sugerencias":[""]}""",
                 """{"veredicto":"Lista","fallos":[],"sugerencias":["   "]}""",
-                """{"veredicto":"Lista","fallos":[],"sugerencias":["​"]}""",
+                """{"veredicto":"Lista","fallos":[],"sugerencias":["\u200B"]}""",
                 """{"veredicto":"Lista","fallos":[],"sugerencias":[1]}""",
                 """{"veredicto":"Lista","fallos":[],"sugerencias":[null]}""",
                 Salida("Lista", sugerencias: Json(new string('x', 301))),
@@ -208,7 +208,7 @@ public class SalidaRevisarTests
                 Salida("Corregir", Fallo(cita: "")),
                 Salida("Corregir", Fallo(cita: " ")),
                 Salida("Corregir", Fallo(problema: "")),
-                Salida("Corregir", Fallo(arreglo: "​")),
+                Salida("Corregir", Fallo(arreglo: "\u200B")),
                 Salida("Corregir", Fallo(cita: "API con .NET y Azure" + new string(' ', 281))),
                 Salida("Corregir", Fallo(problema: new string('x', 301))),
                 Salida("Corregir", Fallo(arreglo: new string('x', 301))),
@@ -251,7 +251,7 @@ public class SalidaRevisarTests
     [Fact]
     public void Textos_SeGuardanEnUnaLineaSinInvisiblesNiEspaciosDeMas()
     {
-        var revision = Validar(Salida("Corregir", Fallo(problema: "Azure\nno está‮ en  el perfil. ", arreglo: "\tQuitar​ Azure."),
+        var revision = Validar(Salida("Corregir", Fallo(problema: "Azure\nno está\u202E en  el perfil. ", arreglo: "\tQuitar\u200B Azure."),
             JsonSerializer.Serialize("Nombrar\r\nAngular.")));
 
         var fallo = Assert.Single(revision.Fallos);

@@ -124,7 +124,7 @@ public class PromptRevisarTests
         Assert.Equal("Tramos de la carta que se va a enviar (no se pide carta: no hay fallos de la carta)\n(sin carta)", Bloque(prompt, "CARTA"));
         Assert.Equal("Lo que el redactor dice que ha cambiado (no dice ninguno)\n(no dice)", Bloque(prompt, "CAMBIOS"));
         // Una lista vacía o solo con textos en blanco es lo mismo que ninguna.
-        Assert.Equal("Lo que el redactor dice que ha cambiado (no dice ninguno)\n(no dice)", Bloque(Montar(Datos(cambios: ["", " ​ "])), "CAMBIOS"));
+        Assert.Equal("Lo que el redactor dice que ha cambiado (no dice ninguno)\n(no dice)", Bloque(Montar(Datos(cambios: ["", " \u200B "])), "CAMBIOS"));
     }
 
     [Fact]
