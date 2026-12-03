@@ -1,0 +1,602 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace RadarEmpleo.Domain;
+
+/// <summary>
+/// Un fallo de una candidatura preparada, con los mismos campos que los del revisor (<c>documento</c>, <c>tramo</c>,
+/// <c>cita</c>, <c>problema</c>, <c>arreglo</c>), porque los dos van a Claude en la corrección.
+/// </summary>
+/// <param name="Tramo">El tramo del fallo; null si es del documento entero (las páginas).</param>
+/// <param name="Cita">El trozo del texto propuesto que falla; vacío si no hay ninguno que citar.</param>
+/// <param name="Corregible">false si Claude no lo puede arreglar cambiando tramos (está en un tramo fijo): no merece otra vuelta.</param>
+public sealed record FalloCandidatura(TipoDocumento Documento, string? Tramo, string Cita, string Problema, string Arreglo,
+    bool Corregible = true);
+
+/// <summary>Lo que miran las <see cref="ReglasCandidatura"/>.</summary>
+public sealed record DatosReglasCandidatura
+{
+    /// <summary>Todos los tramos del CV de partida, también los fijos: de ellos salen las cifras, niveles y direcciones que ya había.</summary>
+    public required IReadOnlyList<Tramo> Cv { get; init; }
+    public IReadOnlyList<CambioTramo> CambiosCv { get; init; } = [];
+    /// <summary>Páginas del PDF del CV; null si todavía no se ha convertido.</summary>
+    public int? PaginasCv { get; init; }
+    /// <summary>Los tramos de la carta de partida; vacío si la candidatura no lleva carta.</summary>
+    public IReadOnlyList<Tramo> Carta { get; init; } = [];
+    public IReadOnlyList<CambioTramo> CambiosCarta { get; init; } = [];
+    public int? PaginasCarta { get; init; }
+    /// <summary>La empresa para la que se hizo el CV de partida; null si es el CV base.</summary>
+    public string? EmpresaCvPartida { get; init; }
+    /// <summary>
+    /// La empresa de esta candidatura: si es la misma que la del CV de partida, su nombre no es un resto; y las cifras
+    /// de su nombre («Estudio 54») se pueden escribir.
+    /// </summary>
+    public string? EmpresaDestino { get; init; }
+    /// <summary>El texto del CV base: lo que del nombre de la empresa de partida esté también ahí se puede quedar (un trabajo anterior).</summary>
+    public string? TextoCvBase { get; init; }
+}
+
+/// <summary>
+/// Las reglas que Claude no puede saltarse al redactar un CV y una carta, sin BD, sin reloj y sin IA: se comprueban
+/// sobre los tramos de partida y los cambios propuestos, y lo que falla vuelve a Claude para que lo corrija.
+/// <para>
+/// <b>Lo que no se puede cazar así</b> (queda para el revisor y para Eduardo): un dato inventado escrito con palabras
+/// (una tecnología, un cargo, «un lustro», «más de dos años», «cinco largos años»), una cifra de un solo dígito sin
+/// unidad detrás («equipo de 8 personas») o con una letra delante («v15»), un número con letra por debajo de diez sin
+/// unidad, un nivel que ya tenía otro idioma («Francés C1» deja pasar «Inglés C1»), un nivel insinuado sin nombrarlo,
+/// un nivel con palabras corrientes lejos del nombre del idioma («Inglés: B2. Nivel avanzado en reuniones»),
+/// una dirección web sin «http», sin «www.» y sin ruta («ejemplo.com», «ejemplo punto com») y la empresa de partida
+/// escrita de otra manera.
+/// </para>
+/// </summary>
+public static partial class ReglasCandidatura
+{
+    /// <summary>Largo máximo del texto de un tramo del CV (el del esquema de Redactar).</summary>
+    public const int LargoMaximoCv = 600;
+    /// <summary>Largo máximo del texto de un tramo de la carta.</summary>
+    public const int LargoMaximoCarta = 1200;
+    /// <summary>Largo máximo de la cita, el problema y el arreglo de un fallo (el del esquema de Revisar).</summary>
+    public const int LargoMaximoCampo = 300;
+
+    // Tope de cada búsqueda: ninguna debería acercarse, pero un texto retorcido no puede dejar colgada la preparación.
+    private const int TopeMs = 2000;
+    private const RegexOptions Opciones = RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture;
+
+    private const string ConLetra = "No la escribas tampoco con letra.";
+
+    // Palabras del nombre de una empresa que no la distinguen: por sí solas no son un resto.
+    private static readonly HashSet<string> PalabrasGenericas = new(StringComparer.Ordinal)
+    {
+        "grupo", "group", "sistemas", "systems", "software", "soluciones", "solutions", "servicios", "services",
+        "consulting", "consultoria", "consultores", "tecnologia", "tecnologias", "technology", "technologies", "tech",
+        "digital", "data", "labs", "global", "internacional", "international", "españa", "spain", "iberia", "europe",
+        "europa", "banco", "bank", "seguros", "ingenieria", "informatica", "desarrollo", "para", "with",
+    };
+
+    private static readonly Dictionary<string, int> Numeros = new(StringComparer.Ordinal)
+    {
+        ["un"] = 1, ["uno"] = 1, ["una"] = 1, ["dos"] = 2, ["tres"] = 3, ["cuatro"] = 4, ["cinco"] = 5, ["seis"] = 6,
+        ["siete"] = 7, ["ocho"] = 8, ["nueve"] = 9, ["diez"] = 10, ["once"] = 11, ["doce"] = 12, ["trece"] = 13,
+        ["catorce"] = 14, ["quince"] = 15, ["dieciseis"] = 16, ["diecisiete"] = 17, ["dieciocho"] = 18,
+        ["diecinueve"] = 19, ["veinte"] = 20, ["treinta"] = 30, ["cuarenta"] = 40, ["cincuenta"] = 50, ["sesenta"] = 60,
+        ["setenta"] = 70, ["ochenta"] = 80, ["noventa"] = 90, ["cien"] = 100,
+        ["one"] = 1, ["two"] = 2, ["three"] = 3, ["four"] = 4, ["five"] = 5, ["six"] = 6, ["seven"] = 7, ["eight"] = 8,
+        ["nine"] = 9, ["ten"] = 10, ["eleven"] = 11, ["twelve"] = 12, ["thirteen"] = 13, ["fourteen"] = 14,
+        ["fifteen"] = 15, ["sixteen"] = 16, ["seventeen"] = 17, ["eighteen"] = 18, ["nineteen"] = 19, ["twenty"] = 20,
+    };
+
+    // Cada idioma, con la clave con la que se compara: «English» e «inglés» son el mismo.
+    private static readonly Dictionary<string, string> ClavesIdioma = new(StringComparer.Ordinal)
+    {
+        ["ingles"] = "ingles", ["english"] = "ingles", ["frances"] = "frances", ["french"] = "frances",
+        ["aleman"] = "aleman", ["german"] = "aleman", ["italiano"] = "italiano", ["italian"] = "italiano",
+        ["portugues"] = "portugues", ["portuguese"] = "portugues", ["catalan"] = "catalan", ["valenciano"] = "valenciano",
+        ["euskera"] = "euskera", ["gallego"] = "gallego", ["neerlandes"] = "neerlandes", ["holandes"] = "neerlandes",
+        ["dutch"] = "neerlandes", ["chino"] = "chino", ["chinese"] = "chino", ["mandarin"] = "chino",
+        ["japones"] = "japones", ["japanese"] = "japones", ["arabe"] = "arabe", ["arabic"] = "arabe", ["ruso"] = "ruso",
+        ["russian"] = "ruso", ["polaco"] = "polaco", ["rumano"] = "rumano",
+    };
+
+    private const string NoPegado = @"(?<![\p{L}\p{Nd}])";
+    private const string NoSigue = @"(?![\p{L}\p{Nd}])";
+    private const string Del1Al9 = "un[oa]?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve";
+    // «once» y «ten» no están: sueltos, «once» en inglés es «una vez» y «ten» en español es «ten en cuenta». Con
+    // unidad detrás («once años», «ten years») sí cuentan.
+    private const string Desde10 =
+        "diez|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|veinti(" + Del1Al9 + ")" +
+        @"|(treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)(\s+y\s+(" + Del1Al9 + "))?|cien" +
+        "|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty";
+    private const string EnCifra = @"\p{Nd}+([.,]\p{Nd}+)*";
+
+    // Todas trabajan sobre el texto plegado (minúsculas, sin tildes, la «ñ» se queda): véase Plegar.
+
+    // Con una letra delante no es una cifra del CV, es parte de un nombre: «i18n», «x64», «a11y», «ES2022». Con la
+    // letra detrás sí lo es: «10x», «200ms», «24h», «15personas».
+    [GeneratedRegex(NoPegado + EnCifra, Opciones, TopeMs)]
+    private static partial Regex Cifra();
+
+    // «2.0», «3.1.4»: puede ser una versión («OAuth 2.0»); véase EsVersion.
+    [GeneratedRegex(@"^[0-9](\.[0-9])+$", Opciones, TopeMs)]
+    private static partial Regex Version();
+
+    // Lo que, detrás de «2.5», dice que es una cantidad y no una versión: «2.5 veces», «9.5 sobre 10», «2.5x».
+    [GeneratedRegex(@"\G\s*(veces|times|sobre|out\s+of|x)(?![\p{L}\p{Nd}])", Opciones, TopeMs)]
+    private static partial Regex NoEsVersionDetras();
+
+    // El punto o la coma de los millares («30.000»): seguido de tres dígitos justos.
+    [GeneratedRegex(@"[.,](?=[0-9]{3}(?![0-9]))", Opciones, TopeMs)]
+    private static partial Regex SeparadorMillares();
+
+    // Un número, con cifra o con letra, y su unidad: «5 años», «5+ años», «cinco años», «5-year», «treinta y cinco
+    // meses», «2 décadas», «5 %», «5k», «5 mil», «5 millones», «5 M».
+    [GeneratedRegex(NoPegado + @"(?<!\p{Nd}[.,])(?<n>" + EnCifra + "|" + Desde10 + "|once|ten|" + Del1Al9 + "|one|two|three|four|five|six|seven|eight|nine)" +
+        @"[\s\p{Pd}]*(\+\s*)?" +
+        @"((?<anios>años?|years?|yrs?)|(?<meses>mes(es)?|months?)|(?<decadas>decadas?|decades?)|(?<porciento>%|por\s+ciento|percent)|(?<miles>k|mil)|(?<millones>millon(es)?)|(?<m>m))" +
+        NoSigue, Opciones, TopeMs)]
+    private static partial Regex Cantidad();
+
+    [GeneratedRegex(NoPegado + "(" + Desde10 + ")" + NoSigue, Opciones, TopeMs)]
+    private static partial Regex NumeroConLetra();
+
+    // Los niveles que no se pueden añadir nunca: los del Marco Europeo («C1», «C-1», «C.1», «C 1», «C1+») y «bilingüe».
+    // El nombre del grupo es la clave con la que se comparan.
+    [GeneratedRegex(NoPegado + @"((?<mcer>[abc][\s.\p{Pd}]?[12])\+?|(?<bilingue>bilingues?|bilingual))" + NoSigue, Opciones, TopeMs)]
+    private static partial Regex Nivel();
+
+    // «Lengua materna» solo es un nivel si su párrafo habla de un idioma (en el de los idiomas, aunque el tramo no lo
+    // nombre).
+    [GeneratedRegex(NoPegado + "(?<nativo>materna)" + NoSigue, Opciones, TopeMs)]
+    private static partial Regex NivelEnParrafoDeIdioma();
+
+    private const string NombreIdioma =
+        NoPegado + "(ingles|english|frances|french|aleman|german|italiano|italian|portugues|portuguese|catalan|valenciano|euskera|gallego" +
+        "|neerlandes|holandes|dutch|chino|chinese|mandarin|japones|japanese|arabe|arabic|ruso|russian|polaco|rumano)" + NoSigue;
+
+    [GeneratedRegex(NombreIdioma, Opciones, TopeMs)]
+    private static partial Regex Idioma();
+
+    // Entre un idioma y su nivel con palabras corrientes solo puede haber, en la misma frase, hasta tres de estas:
+    // «inglés: nivel alto», «nivel nativo de francés», «high level of English», «inglés hablado y escrito fluido». Si el nivel va delante, tampoco una
+    // coma: «SQL avanzado, inglés B2» no es un nivel de inglés; «inglés, nivel profesional», sí.
+    private const string Separacion = @"[^\w.;!?]+";
+    private const string SeparacionSinComa = @"[^\w.;!?,]+";
+    private const string PalabrasDeRelleno = "(nivel|level|de|del|of|en|in|con|with|muy|very|un|una|a|an|el|la|the|idioma|language" +
+        "|casi|almost|tecnico|technical|hablado|escrito|spoken|written|oral|y|e|and)";
+    private const string Relleno = "(" + Separacion + PalabrasDeRelleno + ")";
+    private const string RellenoSinComa = "(" + SeparacionSinComa + PalabrasDeRelleno + ")";
+
+    // Palabras corrientes que pueden ser un nivel de idioma. El nombre del grupo es la clave con la que se comparan.
+    private const string PalabraDeNivel =
+        NoPegado + "((?<nativo>nativ[oa]s?|native)|(?<fluido>fluid[oa]s?|fluidez|fluent(ly)?|fluency)|(?<avanzado>avanzad[oa]s?|advanced)" +
+        "|(?<proficiency>proficiency|proficient)|(?<alto>alt[oa]|high)|(?<upper>upper)|(?<medio>medi[oa])|(?<intermedio>intermedi[oa]|intermediate)" +
+        "|(?<basico>basic[oa]?)|(?<profesional>profesional|professional)|(?<competente>competente)|(?<excelente>excelente|excellent)|(?<experto>expert[oa]?))" + NoSigue;
+
+    // Solo son un nivel junto al nombre de un idioma («inglés avanzado», «fluent English»): «cloud native»,
+    // «comunicación fluida», «inglés B2 y experiencia profesional» o «inglés B2; SQL avanzado» no lo son.
+    [GeneratedRegex(PalabraDeNivel +
+        "((?<=" + NombreIdioma + Relleno + "{0,3}" + Separacion + @"\w+)|(?=" + RellenoSinComa + "{0,3}" + SeparacionSinComa + NombreIdioma + "))",
+        Opciones, TopeMs)]
+    private static partial Regex NivelJuntoAIdioma();
+
+    // O en un tramo de tres palabras como mucho del párrafo de los idiomas que no nombra ninguno: «Inglés:» fijo y
+    // «avanzado» en el tramo de al lado.
+    [GeneratedRegex(PalabraDeNivel, Opciones, TopeMs)]
+    private static partial Regex NivelSuelto();
+
+    [GeneratedRegex(@"\w+", Opciones, TopeMs)]
+    private static partial Regex Palabra();
+
+    // «http://», «https://», «ftp://» (también pegados a una letra) o «www.», aunque lleven espacios en medio
+    // («h t t p s : / /», «www . ejemplo»), y lo que les sigue. «HTTP:» sin las barras es el protocolo, no una dirección.
+    [GeneratedRegex(@"(?<marca>(h\s*t\s*t\s*p\s*s?|f\s*t\s*p\s*s?)\s*:\s*/\s*/|(?<![\p{L}\p{Nd}])w\s*w\s*w\s*\.)(?<resto>\S*)", Opciones, TopeMs)]
+    private static partial Regex DireccionWeb();
+
+    // Sin «http» ni «www.»: un dominio de los corrientes con su ruta («ejemplo.com/demo»). Sin la barra no se mira:
+    // «ASP.NET», «Node.js» y «vue.es» se parecen demasiado.
+    [GeneratedRegex(@"(?<![\p{L}\p{Nd}@.\-])[a-z0-9\-]+(\.[a-z0-9\-]+)*\.(com|es|org|eu|dev|me|app|cat)/\S*", Opciones, TopeMs)]
+    private static partial Regex DominioConRuta();
+
+    [GeneratedRegex(@"^((https?|ftps?)://)?(www\.)?", Opciones, TopeMs)]
+    private static partial Regex PrefijoWeb();
+
+    [GeneratedRegex(@"[^\s@]+@[^\s@]+\.[^\s@]+", Opciones, TopeMs)]
+    private static partial Regex Correo();
+
+    /// <summary>
+    /// Los fallos de la propuesta, primero los del CV y luego los de la carta; vacío si no hay ninguno. De un cambio a
+    /// un tramo que no existe o que es fijo, o que pasa del largo máximo, solo se dice eso.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Unas páginas menores que 1.</exception>
+    public static IReadOnlyList<FalloCandidatura> Comprobar(DatosReglasCandidatura datos)
+    {
+        ArgumentNullException.ThrowIfNull(datos);
+        var fallos = new List<FalloCandidatura>();
+        var restos = RestosEmpresa(datos);
+
+        // En el CV solo vale lo que ya decía el CV de partida; en la carta, además, lo que ya decía la carta de partida.
+        // Las cifras del nombre de la empresa a la que se escribe valen en los dos. Se sacan dentro del tope de tiempo de
+        // cada documento.
+        Hechos delCv() => Hechos.De(datos.EmpresaDestino, datos.Cv);
+        Hechos deLosDos() => Hechos.De(datos.EmpresaDestino, datos.Cv, datos.Carta);
+        ComprobarDocumento(TipoDocumento.CV, datos.Cv, datos.CambiosCv, datos.PaginasCv, LargoMaximoCv, delCv, restos, fallos);
+        ComprobarDocumento(TipoDocumento.Carta, datos.Carta, datos.CambiosCarta, datos.PaginasCarta, LargoMaximoCarta, deLosDos, restos, fallos);
+        return fallos;
+    }
+
+    private static void ComprobarDocumento(TipoDocumento documento, IReadOnlyList<Tramo> tramos, IReadOnlyList<CambioTramo> cambios,
+        int? paginas, int largoMaximo, Func<Hechos> hechosDePartida, IReadOnlyList<string> restos, List<FalloCandidatura> fallos)
+    {
+        void Apuntar(string? tramo, string cita, string problema, string arreglo, bool corregible)
+        {
+            var fallo = new FalloCandidatura(documento, tramo, Recortar(SinSueltos(cita).Trim()), Recortar(SinSueltos(problema)), Recortar(arreglo), corregible);
+            if (!fallos.Contains(fallo)) fallos.Add(fallo);
+        }
+
+        if (paginas is { } cuantas)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(cuantas, 1, nameof(paginas));
+            if (cuantas > 1)
+                Apuntar(null, "", $"{(documento == TipoDocumento.CV ? "El CV" : "La carta")} ocupa {cuantas} páginas y tiene que caber en una.",
+                    "Acorta los tramos que has cambiado hasta que quepa en una página.", true);
+        }
+
+        var porId = new Dictionary<string, Tramo>(StringComparer.Ordinal);
+        foreach (var tramo in tramos) porId.TryAdd(tramo.Id, tramo);
+        var nuevos = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        // Primero, lo que se ve sin leer el texto: si el cambio no se puede aplicar, su contenido no se mira.
+        foreach (var cambio in cambios)
+        {
+            var texto = cambio.Texto ?? "";
+            if (!porId.TryGetValue(cambio.Tramo ?? "", out var tramo))
+            {
+                Apuntar(cambio.Tramo, texto, $"El tramo «{cambio.Tramo}» no existe en este documento.",
+                    "Usa solo los identificadores de tramo que se te han dado, tal como están escritos.", true);
+                continue;
+            }
+            if (tramo.Fijo)
+            {
+                Apuntar(tramo.Id, texto, $"El tramo «{tramo.Id}» es fijo y no se puede cambiar.",
+                    "Quita este cambio: los tramos fijos se quedan como están.", true);
+                continue;
+            }
+            if (nuevos.ContainsKey(tramo.Id))
+            {
+                Apuntar(tramo.Id, texto, $"El tramo «{tramo.Id}» tiene más de un cambio.", "Deja un solo cambio por tramo.", true);
+                continue;
+            }
+            if (texto.Length > largoMaximo)
+            {
+                Apuntar(tramo.Id, texto, $"El texto tiene {texto.Length} caracteres y el máximo de un tramo es {largoMaximo}.",
+                    $"Acórtalo a {largoMaximo} caracteres como mucho.", true);
+                continue;
+            }
+            if (SinSueltos(texto) != texto)
+            {
+                Apuntar(tramo.Id, texto, "El texto lleva un carácter no válido (medio emoji suelto o un código que no es de ningún carácter).",
+                    "Escribe el texto solo con letras, cifras, espacios y signos de puntuación corrientes.", true);
+                continue;
+            }
+            nuevos.Add(tramo.Id, texto);
+
+            if (Textos.PrimerInvisible(texto) is { } invisible)
+                Apuntar(tramo.Id, Textos.QuitarInvisibles(texto), $"El texto lleva un carácter que no se ve (U+{(int)invisible:X4}).",
+                    "Escribe el texto solo con letras, cifras, espacios y signos de puntuación corrientes.", true);
+            var saltos = Saltos(texto);
+            if (saltos > Saltos(tramo.Texto))
+                Apuntar(tramo.Id, texto, $"El texto lleva más saltos de línea ({saltos}) que el tramo de partida ({Saltos(tramo.Texto)}).",
+                    "Escríbelo con los mismos saltos de línea que tenía el tramo, o con menos.", true);
+        }
+
+        // Luego, lo que dice el texto. «Lengua materna» solo es un nivel si su párrafo, como va a quedar, habla de un
+        // idioma.
+        var comoQueda = tramos
+            .Select(t => nuevos.TryGetValue(t.Id, out var nuevo) ? (Tramo: t, Cambiado: true, Texto: Texto.De(nuevo)) : (Tramo: t, Cambiado: false, Texto: Texto.De(t.Texto)))
+            .ToList();
+        try
+        {
+            var partida = hechosDePartida();
+            var conIdioma = comoQueda.Where(q => Idioma().IsMatch(q.Texto.Plegado)).Select(q => Parrafo(q.Tramo.Id)).ToHashSet(StringComparer.Ordinal);
+            foreach (var (tramo, _, texto) in comoQueda.Where(q => q.Cambiado))
+                ComprobarHechos(tramo.Id, texto, conIdioma.Contains(Parrafo(tramo.Id)), partida, Apuntar);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            Apuntar(null, "", "Los cambios no se han podido comprobar a tiempo.", "Escribe los textos más cortos y más sencillos.", true);
+        }
+
+        // Los restos de la empresa se miran en el documento como va a quedar: también en lo que Claude no ha tocado.
+        foreach (var (tramo, cambiado, texto) in comoQueda)
+        {
+            foreach (var resto in restos)
+            {
+                var donde = IndiceDePalabra(texto.Plegado, resto);
+                if (donde < 0) continue;
+                Apuntar(tramo.Id, texto.Limpio.Substring(donde, resto.Length),
+                    "Queda el nombre de la empresa para la que se hizo el documento de partida.",
+                    tramo.Fijo ? "Está en un tramo fijo, que no puedes cambiar: hace falta otro documento de partida."
+                        : cambiado ? "Quita ese nombre del texto." : "Reescribe este tramo sin ese nombre.",
+                    !tramo.Fijo);
+                break;
+            }
+        }
+    }
+
+    private static void ComprobarHechos(string tramo, Texto texto, bool conIdioma, Hechos partida, Action<string?, string, string, string, bool> apuntar)
+    {
+        string Cita(Hallazgo h) => texto.Limpio.Substring(h.Indice, h.Largo).Trim();
+        void Apuntar(Hallazgo h, string problema, string arreglo) => apuntar(tramo, Cita(h), problema, arreglo, true);
+
+        var cifrasNuevas = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var cifra in Cifras(texto).Where(c => !partida.Cifras.Contains(c.Clave)))
+        {
+            cifrasNuevas.Add(cifra.Clave);
+            Apuntar(cifra, $"La cifra «{Cita(cifra)}» no está en el CV de partida.",
+                $"Quítala o usa una cifra que ya esté en el CV de partida. {ConLetra}");
+        }
+
+        // Una cantidad cuya cifra ya se ha apuntado arriba no se apunta dos veces; y un número con letra que va dentro
+        // de una cantidad («quince años») es cosa de la cantidad.
+        var cantidades = Cantidades(texto).ToList();
+        foreach (var cantidad in cantidades.Where(c => !partida.Cantidades.Contains(c.Clave) && !cifrasNuevas.Contains(c.Clave.Split(' ')[0])))
+            Apuntar(cantidad, $"La cantidad «{Cita(cantidad)}» no está en el CV de partida.",
+                $"Quítala o usa una que ya esté en el CV de partida. {ConLetra}");
+        foreach (var numero in NumerosConLetra(texto).Where(n => !partida.Cifras.Contains(n.Clave) && !cantidades.Any(c => c.Indice <= n.Indice && n.Indice < c.Indice + c.Largo)))
+            Apuntar(numero, $"El número «{Cita(numero)}» no está en el CV de partida.",
+                "Quítalo o usa un número que ya esté en el CV de partida, con cifra o con letra.");
+
+        foreach (var idioma in Idiomas(texto).Where(i => !partida.Idiomas.Contains(i.Clave)))
+            Apuntar(idioma, $"El idioma o nacionalidad «{Cita(idioma)}» no está en el CV de partida.",
+                "Quítalo: solo valen los idiomas que ya están en el CV de partida.");
+        foreach (var nivel in Niveles(texto, conIdioma).Where(n => !partida.Niveles.Contains(n.Clave)))
+            Apuntar(nivel, $"El nivel de idioma «{Cita(nivel)}» no está en el CV de partida.",
+                "Quítalo o deja el nivel tal como está en el CV de partida.");
+
+        foreach (var web in DireccionesWeb(texto).Where(w => w.Clave.Length == 0 || !partida.DireccionesWeb.Contains(w.Clave)))
+            Apuntar(web, "Hay una dirección web que no está en el CV de partida.",
+                "Quítala: solo valen las direcciones web que ya están en el CV de partida.");
+        foreach (var correo in Correos(texto).Where(c => !partida.Correos.Contains(c.Clave)))
+            Apuntar(correo, "Hay un correo que no está en el CV de partida.", "Quítalo: solo vale el correo que ya está en el CV de partida.");
+    }
+
+    /// <summary>Un texto sin invisibles y en NFKC, y el mismo plegado para buscar en él (miden lo mismo).</summary>
+    private readonly record struct Texto(string Limpio, string Plegado)
+    {
+        public static Texto De(string? texto)
+        {
+            var limpio = Limpiar(texto);
+            return new Texto(limpio, Plegar(limpio));
+        }
+    }
+
+    /// <summary>Un dato encontrado en un texto: la clave con la que se compara y dónde está.</summary>
+    private readonly record struct Hallazgo(string Clave, int Indice, int Largo);
+
+    /// <summary>Lo que ya dicen los documentos de partida.</summary>
+    private sealed class Hechos
+    {
+        public HashSet<string> Cifras { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> Cantidades { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> Idiomas { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> Niveles { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> DireccionesWeb { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> Correos { get; } = new(StringComparer.Ordinal);
+
+        public static Hechos De(string? empresaDestino, params IReadOnlyList<Tramo>[] documentos)
+        {
+            var hechos = new Hechos();
+            hechos.Cifras.UnionWith(ReglasCandidatura.Cifras(Texto.De(empresaDestino)).Select(h => h.Clave));
+            // Los párrafos son de cada documento: el «p1» del CV no es el «p1» de la carta.
+            foreach (var parrafo in documentos.SelectMany(d => d.GroupBy(t => Parrafo(t.Id), StringComparer.Ordinal)))
+            {
+                var textos = parrafo.Select(t => Texto.De(t.Texto)).ToList();
+                var conIdioma = textos.Any(t => Idioma().IsMatch(t.Plegado));
+                foreach (var texto in textos)
+                {
+                    hechos.Cifras.UnionWith(ReglasCandidatura.Cifras(texto).Concat(NumerosConLetra(texto)).Select(h => h.Clave));
+                    hechos.Cantidades.UnionWith(ReglasCandidatura.Cantidades(texto).Select(h => h.Clave));
+                    hechos.Idiomas.UnionWith(ReglasCandidatura.Idiomas(texto).Select(h => h.Clave));
+                    hechos.Niveles.UnionWith(ReglasCandidatura.Niveles(texto, conIdioma).Select(h => h.Clave));
+                    hechos.DireccionesWeb.UnionWith(ReglasCandidatura.DireccionesWeb(texto).Select(h => h.Clave).Where(c => c.Length > 0));
+                    hechos.Correos.UnionWith(ReglasCandidatura.Correos(texto).Select(h => h.Clave));
+                }
+            }
+            return hechos;
+        }
+    }
+
+    // El párrafo de un tramo: «p12» en «p12.t2».
+    private static string Parrafo(string id) => id.IndexOf('.') is > 0 and var punto ? id[..punto] : id;
+
+    // Cifras de dos o más dígitos. «30.000», «30,000» y «30000» son la misma; «3,5» y «3.5», también.
+    private static IEnumerable<Hallazgo> Cifras(Texto texto) =>
+        from Match m in Cifra().Matches(texto.Plegado)
+        let cifra = Ascii(m.Value)
+        where cifra.Count(char.IsAsciiDigit) >= 2 && !EsVersion(texto, m, cifra)
+        select new Hallazgo(ClaveCifra(cifra), m.Index, m.Length);
+
+    // «OAuth 2.0», «TLS 1.3», «.NET 6.0»: una versión va detrás del nombre de una tecnología, que se reconoce por llevar
+    // alguna mayúscula. «Nota de 9.5 sobre 9», «Rendimiento 2.5 veces mayor» y «python 3.8» (en minúsculas) cuentan
+    // como cifras.
+    private static bool EsVersion(Texto texto, Match cifra, string enAscii)
+    {
+        if (!Version().IsMatch(enAscii) || NoEsVersionDetras().IsMatch(texto.Plegado, cifra.Index + cifra.Length)) return false;
+        var antes = texto.Limpio.AsSpan(0, cifra.Index).TrimEnd();
+        var inicio = antes.Length;
+        while (inicio > 0 && !char.IsWhiteSpace(antes[inicio - 1]) && antes[inicio - 1] is not ('(' or ',' or ';' or ':')) inicio--;
+        foreach (var c in antes[inicio..])
+            if (char.IsUpper(c)) return true;
+        return false;
+    }
+
+    private static string ClaveCifra(string enAscii) => SeparadorMillares().Replace(enAscii, "").Replace('.', ',');
+
+    // «5 años», «5+ años», «5-year» y «cinco años» son la misma cantidad: «5 años». «5k» y «5 mil», también.
+    private static IEnumerable<Hallazgo> Cantidades(Texto texto)
+    {
+        foreach (Match m in Cantidad().Matches(texto.Plegado))
+        {
+            var n = m.Groups["n"].Value;
+            var conCifra = char.IsDigit(n[0]);
+            // «k» y «M» solo detrás de una cifra, y «M» en mayúscula: «5 m» son metros.
+            if (m.Groups["m"].Success && (!conCifra || texto.Limpio[m.Groups["m"].Index] != 'M')) continue;
+            if (m.Groups["miles"].Value == "k" && !conCifra) continue;
+            var unidad = m.Groups["anios"].Success ? "años" : m.Groups["meses"].Success ? "meses" : m.Groups["decadas"].Success ? "decadas"
+                : m.Groups["porciento"].Success ? "%" : m.Groups["miles"].Success ? "k" : "M";
+            var numero = conCifra ? ClaveCifra(Ascii(n)) : Valor(n).ToString(CultureInfo.InvariantCulture);
+            if (numero.All(char.IsAsciiDigit)) numero = numero.TrimStart('0') is { Length: > 0 } sinCeros ? sinCeros : "0";
+            yield return new Hallazgo($"{numero} {unidad}", m.Index, m.Length);
+        }
+    }
+
+    // Los números con letra desde «diez»: valen lo que su cifra («quince» es «15»).
+    private static IEnumerable<Hallazgo> NumerosConLetra(Texto texto) =>
+        from Match m in NumeroConLetra().Matches(texto.Plegado)
+        select new Hallazgo(Valor(m.Value).ToString(CultureInfo.InvariantCulture), m.Index, m.Length);
+
+    // «quince», «veintidos», «treinta y cinco», «twelve».
+    private static int Valor(string conLetra)
+    {
+        if (Numeros.TryGetValue(conLetra, out var valor)) return valor;
+        if (conLetra.StartsWith("veinti", StringComparison.Ordinal)) return 20 + Numeros[conLetra[6..]];
+        var partes = conLetra.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        return Numeros[partes[0]] + Numeros[partes[^1]];
+    }
+
+    private static IEnumerable<Hallazgo> Idiomas(Texto texto) =>
+        from Match m in Idioma().Matches(texto.Plegado)
+        select new Hallazgo(ClavesIdioma[m.Value], m.Index, m.Length);
+
+    private static IEnumerable<Hallazgo> Niveles(Texto texto, bool conIdioma)
+    {
+        foreach (var nivel in ConClaveDeGrupo(Nivel(), texto.Plegado))
+        {
+            if (nivel.Clave == "bilingue") { yield return nivel; continue; }
+            // Con un espacio en medio solo es un nivel si la letra es una «B» o una «C»: «C 1» y «c 1» sí; «pasé de 4 a 2»
+            // y «A 2-year role», no.
+            if (char.IsWhiteSpace(texto.Plegado[nivel.Indice + 1]) && texto.Plegado[nivel.Indice] is not ('b' or 'c')) continue;
+            yield return nivel with { Clave = $"{nivel.Clave[0]}{nivel.Clave[^1]}" };
+        }
+        var suelto = conIdioma && !Idioma().IsMatch(texto.Plegado) && Palabra().Count(texto.Plegado) <= 3;
+        foreach (var nivel in ConClaveDeGrupo(suelto ? NivelSuelto() : NivelJuntoAIdioma(), texto.Plegado)) yield return nivel;
+        if (!conIdioma) yield break;
+        foreach (var nivel in ConClaveDeGrupo(NivelEnParrafoDeIdioma(), texto.Plegado)) yield return nivel;
+    }
+
+    // La clave es el nombre del grupo que ha casado; en el Marco Europeo, lo casado («c-1»), que quien llama arregla.
+    private static IEnumerable<Hallazgo> ConClaveDeGrupo(Regex regla, string plegado)
+    {
+        var grupos = regla.GetGroupNames().Where(g => g != "0").ToArray();
+        foreach (Match m in regla.Matches(plegado))
+        {
+            var grupo = grupos.First(g => m.Groups[g].Success);
+            yield return new Hallazgo(grupo == "mcer" ? m.Groups[grupo].Value : grupo, m.Index, m.Length);
+        }
+    }
+
+    // La clave es la dirección sin «http(s)://», sin «www.» y sin la puntuación del final. Queda vacía, y entonces
+    // nunca vale, si la marca va con espacios en medio («h t t p s://», «www . ejemplo . com»).
+    private static IEnumerable<Hallazgo> DireccionesWeb(Texto texto)
+    {
+        var conMarca = DireccionWeb().Matches(texto.Plegado).ToList();
+        foreach (var m in conMarca)
+            yield return new Hallazgo(m.Groups["marca"].Value.Any(char.IsWhiteSpace) ? "" : ClaveWeb(m.Value), m.Index, m.Length);
+        // Lo que ya es parte de una dirección con marca («https://ejemplo.com/demo») no se apunta otra vez.
+        foreach (Match m in DominioConRuta().Matches(texto.Plegado))
+            if (!conMarca.Any(c => c.Index <= m.Index && m.Index < c.Index + c.Length))
+                yield return new Hallazgo(ClaveWeb(m.Value), m.Index, m.Length);
+    }
+
+    private static string ClaveWeb(string direccion) => PrefijoWeb().Replace(direccion, "").TrimEnd('.', ',', ';', ':', ')', '/');
+
+    private static IEnumerable<Hallazgo> Correos(Texto texto) =>
+        from Match m in Correo().Matches(texto.Plegado)
+        select new Hallazgo(m.Value.Trim('.', ',', ';', ':', '(', ')', '<', '>'), m.Index, m.Length);
+
+    // Lo que no puede quedar del nombre de la empresa de partida, ya plegado: el nombre entero (con y sin espacios,
+    // como en el nombre del archivo) y sus palabras que la distinguen. Fuera lo que también está en el CV base o en
+    // el nombre de la empresa de destino.
+    private static IReadOnlyList<string> RestosEmpresa(DatosReglasCandidatura datos)
+    {
+        var partida = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaCvPartida ?? ""));
+        var destino = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaDestino ?? ""));
+        if (partida.Length == 0 || partida == destino) return [];
+
+        var palabras = partida.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var deDestino = destino.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var cvBase = Texto.De(datos.TextoCvBase).Plegado;
+        return new[] { partida, string.Concat(palabras) }
+            .Concat(palabras.Where(p => p.Length >= 4 && !PalabrasGenericas.Contains(p) && !deDestino.Contains(p)))
+            .Distinct(StringComparer.Ordinal)
+            .Where(resto => IndiceDePalabra(cvBase, resto) < 0)
+            .ToList();
+    }
+
+    // Dónde está «palabra» en el texto sin ser parte de otra más larga; -1 si no está.
+    private static int IndiceDePalabra(string plegado, string palabra)
+    {
+        for (var i = plegado.IndexOf(palabra, StringComparison.Ordinal); i >= 0; i = plegado.IndexOf(palabra, i + 1, StringComparison.Ordinal))
+        {
+            var fin = i + palabra.Length;
+            if ((i == 0 || !char.IsLetterOrDigit(plegado[i - 1])) && (fin == plegado.Length || !char.IsLetterOrDigit(plegado[fin])))
+                return i;
+        }
+        return -1;
+    }
+
+    // Saltos de línea de cualquier tipo; el par de retorno de carro y salto cuenta como uno.
+    private static int Saltos(string texto)
+    {
+        var saltos = 0;
+        for (var i = 0; i < texto.Length; i++)
+        {
+            var c = texto[i];
+            if (c == '\r' && i + 1 < texto.Length && texto[i + 1] == '\n') continue;
+            if (c is '\n' or '\r' || char.GetUnicodeCategory(c) is UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator) saltos++;
+        }
+        return saltos;
+    }
+
+    // Sin invisibles y en NFKC: los dígitos y las letras de ancho completo o en superíndice pasan a los corrientes.
+    private static string Limpiar(string? texto) => Textos.QuitarInvisibles(SinSueltos(texto ?? "")).Normalize(NormalizationForm.FormKC);
+
+    // Medio par de sustitutos suelto o un código que no es de ningún carácter (los dos últimos del plano básico) pasan
+    // a «?»: con ellos dentro, normalizar el texto lanza una excepción.
+    private static string SinSueltos(string texto)
+    {
+        StringBuilder? arreglado = null;
+        for (var i = 0; i < texto.Length; i++)
+        {
+            var c = texto[i];
+            if (char.IsHighSurrogate(c) && i + 1 < texto.Length && char.IsLowSurrogate(texto[i + 1])) { i++; continue; }
+            if (char.IsSurrogate(c) || c >= 0xFFFE) (arreglado ??= new StringBuilder(texto))[i] = '?';
+        }
+        return arreglado?.ToString() ?? texto;
+    }
+
+    /// <summary>
+    /// Minúsculas y sin tildes ni diéresis (la «ñ» se queda), carácter a carácter: el resultado mide lo mismo que
+    /// <paramref name="limpio"/> (ya en NFKC), así que un índice suyo vale para citar el texto limpio.
+    /// </summary>
+    private static string Plegar(string limpio) => string.Create(limpio.Length, limpio, static (destino, origen) =>
+    {
+        for (var i = 0; i < origen.Length; i++)
+        {
+            var c = char.ToLowerInvariant(origen[i]);
+            if (c > 0x7F && c != 'ñ' && !char.IsSurrogate(c))
+            {
+                var suelto = c.ToString().Normalize(NormalizationForm.FormD);
+                if (suelto.Length > 1 && CharUnicodeInfo.GetUnicodeCategory(suelto[1]) == UnicodeCategory.NonSpacingMark) c = suelto[0];
+            }
+            destino[i] = c;
+        }
+    });
+
+    // Los dígitos de cualquier escritura, en los del 0 al 9.
+    private static string Ascii(string cifra) =>
+        string.Concat(cifra.Select(c => char.IsDigit(c) ? (char)('0' + CharUnicodeInfo.GetDecimalDigitValue(c)) : c));
+
+    private static string Recortar(string texto) =>
+        texto.Length <= LargoMaximoCampo ? texto : Textos.Recortar(texto, LargoMaximoCampo - 1).TrimEnd() + "…";
+}
