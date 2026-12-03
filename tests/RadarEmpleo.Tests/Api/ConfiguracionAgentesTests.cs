@@ -151,11 +151,11 @@ public sealed class ConfiguracionAgentesTests : IDisposable
     }
 
     [Fact]
-    public void TopePreparacion_PorDefectoEs4_YElDeLaConfiguracionLlegaAlEjecutor()
+    public void TopePreparacion_PorDefectoEs4Y50_YElDeLaConfiguracionLlegaAlEjecutor()
     {
         var radar = new OpcionesRadar { RutaBaseDatos = Path.Combine(_raiz, "x.db") };
 
-        Assert.Equal(4.00m, ConfiguracionAgentes.Opciones(new OpcionesAgentes { CarpetaDatos = _raiz }, radar).TopePreparacionUsd);
+        Assert.Equal(4.50m, ConfiguracionAgentes.Opciones(new OpcionesAgentes { CarpetaDatos = _raiz }, radar).TopePreparacionUsd);
         Assert.Equal(2.50m, ConfiguracionAgentes.Opciones(new OpcionesAgentes { TopePreparacionUsd = 2.50m, CarpetaDatos = _raiz }, radar)
             .TopePreparacionUsd);
     }
