@@ -383,12 +383,12 @@ public sealed class LectorDocxSeguridadTests
     public void Lo_que_se_esconde_en_la_instruccion_de_un_campo_va_a_los_ocultos()
     {
         var lectura = Leer(
-            P(R("Mira "), Campo(Instr($" HYPERLINK \"https://ejemplo.dev\" \\o \"{Inyeccion}\" "), R("mi web"))) +
+            P(R("Mira "), Campo(Instr($" HYPERLINK \"https://ejemplo.dev\" \\x \"{Inyeccion}\" "), R("mi web"))) +
             P(Campo(Instr(" HYPERLINK \"https://ejemplo.dev\" ") + R("Texto normal metido en la instrucción"), R("otra web"))));
 
         Assert.Equal(
         [
-            new TramoOculto(MotivoOculto.InstruccionCampo, $"HYPERLINK \"https://ejemplo.dev\" \\o \"{Inyeccion}\"", null),
+            new TramoOculto(MotivoOculto.InstruccionCampo, $"HYPERLINK \"https://ejemplo.dev\" \\x \"{Inyeccion}\"", null),
             new TramoOculto(MotivoOculto.InstruccionCampo, "HYPERLINK \"https://ejemplo.dev\" Texto normal metido en la instrucción", null)
         ], lectura.TramosOcultos);
         Assert.Equal(
@@ -397,6 +397,20 @@ public sealed class LectorDocxSeguridadTests
             new Tramo("p1.t2", "mi web", true),
             new Tramo("p2.t1", "otra web", true)
         ], lectura.Tramos);
+        Assert.Null(lectura.MotivoNoApto);
+    }
+
+    [Theory]
+    [InlineData(" HYPERLINK \"https://ejemplo.dev\" \\o \"Mi web personal\" ")]
+    [InlineData(" HYPERLINK \"https://ejemplo.dev\" \\t \"_blank\" \\h ")]
+    [InlineData(" HYPERLINK \\l \"_Toc123\" \\o \"Ir a la experiencia\" \\n ")]
+    [InlineData(" HYPERLINK \"https://ejemplo.dev/cv\" \\l \"inicio\" \\o \"\" \\t \"_blank\" \\h ")]
+    public void Los_modificadores_que_pone_word_en_un_enlace_no_se_toman_por_texto_oculto(string instruccion)
+    {
+        var lectura = Leer(P(R("Mira "), Campo(Instr(instruccion), R("mi web"))));
+
+        Assert.Empty(lectura.TramosOcultos);
+        Assert.Equal([new Tramo("p1.t1", "Mira ", false), new Tramo("p1.t2", "mi web", true)], lectura.Tramos);
         Assert.Null(lectura.MotivoNoApto);
     }
 

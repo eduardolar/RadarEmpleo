@@ -387,9 +387,10 @@ internal sealed partial class RecorridoDocx
         return nombre;
     }
 
-    // «PAGE», «NUMPAGES \* Arabic \* MERGEFORMAT» o «HYPERLINK "direccion-sin-espacios"» (con «\l "marcador"» si lo hay):
-    // ahí no cabe una frase.
-    [GeneratedRegex("""^\s*(?:(?:PAGE|NUMPAGES|SECTIONPAGES)(?:\s+\\\*\s+[A-Za-z]{1,20}){0,3}|HYPERLINK(?:\s+"[^"\s\\]{1,500}")?(?:\s+\\l\s+"[^"\s\\]{1,100}")?)\s*$""",
+    // «PAGE», «NUMPAGES \* Arabic \* MERGEFORMAT» o «HYPERLINK "direccion-sin-espacios"» con los modificadores que pone
+    // Word: «\l "marcador"», «\t "_blank"», «\h», «\n» y la información en pantalla, «\o "Mi perfil"». Esa se ve al pasar
+    // el ratón y nunca se manda a Claude: no es texto escondido. Fuera de eso no cabe una frase.
+    [GeneratedRegex("""^\s*(?:(?:PAGE|NUMPAGES|SECTIONPAGES)(?:\s+\\\*\s+[A-Za-z]{1,20}){0,3}|HYPERLINK(?:\s+"[^"\s\\]{1,500}")?(?:\s+(?:\\[lt]\s+"[^"\s\\]{1,100}"|\\o\s+"[^"\\]{0,255}"|\\[hn])){0,5})\s*$""",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex InstruccionSimple();
 
