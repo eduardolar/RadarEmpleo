@@ -198,16 +198,17 @@ public static partial class ReglasCandidatura
         var restos = RestosEmpresa(datos);
 
         // En el CV solo vale lo que ya decía el CV de partida; en la carta, además, lo que ya decía la carta de partida.
-        // Las cifras del nombre de la empresa a la que se escribe valen en los dos.
-        var delCv = Hechos.De(datos.EmpresaDestino, datos.Cv);
-        var deLosDos = Hechos.De(datos.EmpresaDestino, datos.Cv, datos.Carta);
+        // Las cifras del nombre de la empresa a la que se escribe valen en los dos. Se sacan dentro del tope de tiempo de
+        // cada documento.
+        Hechos delCv() => Hechos.De(datos.EmpresaDestino, datos.Cv);
+        Hechos deLosDos() => Hechos.De(datos.EmpresaDestino, datos.Cv, datos.Carta);
         ComprobarDocumento(TipoDocumento.CV, datos.Cv, datos.CambiosCv, datos.PaginasCv, LargoMaximoCv, delCv, restos, fallos);
         ComprobarDocumento(TipoDocumento.Carta, datos.Carta, datos.CambiosCarta, datos.PaginasCarta, LargoMaximoCarta, deLosDos, restos, fallos);
         return fallos;
     }
 
     private static void ComprobarDocumento(TipoDocumento documento, IReadOnlyList<Tramo> tramos, IReadOnlyList<CambioTramo> cambios,
-        int? paginas, int largoMaximo, Hechos partida, IReadOnlyList<string> restos, List<FalloCandidatura> fallos)
+        int? paginas, int largoMaximo, Func<Hechos> hechosDePartida, IReadOnlyList<string> restos, List<FalloCandidatura> fallos)
     {
         void Apuntar(string? tramo, string cita, string problema, string arreglo, bool corregible)
         {
@@ -278,6 +279,7 @@ public static partial class ReglasCandidatura
             .ToList();
         try
         {
+            var partida = hechosDePartida();
             var conIdioma = comoQueda.Where(q => Idioma().IsMatch(q.Texto.Plegado)).Select(q => Parrafo(q.Tramo.Id)).ToHashSet(StringComparer.Ordinal);
             foreach (var (tramo, _, texto) in comoQueda.Where(q => q.Cambiado))
                 ComprobarHechos(tramo.Id, texto, conIdioma.Contains(Parrafo(tramo.Id)), partida, Apuntar);
