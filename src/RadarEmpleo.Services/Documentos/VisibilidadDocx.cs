@@ -40,6 +40,12 @@ internal sealed class VisibilidadDocx
 
     private const int MaximoEstilosEncadenados = 20;
 
+    /// <summary>
+    /// Formatos condicionales que cambian algo (colores, tamaños) y pueden tocar a la vez a un párrafo. Se prueban todas
+    /// sus combinaciones: 2^8 como mucho. Los estilos de tabla de Word no pasan de cuatro.
+    /// </summary>
+    private const int MaximoCondicionales = 8;
+
     // Formato de carácter que se sabe interpretar. Fuera quedan, a propósito, los efectos («outline», «emboss»,
     // «w14:textFill»…) y lo que no se conozca: con cualquiera de ellos el texto se da por oculto.
     private static readonly HashSet<string> FormatoConocido = new(StringComparer.Ordinal)
@@ -54,13 +60,20 @@ internal sealed class VisibilidadDocx
         "ligatures", "numForm", "numSpacing", "stylisticSets", "cntxtAlts"
     };
 
-    // Lo único que un formato condicional de un estilo de tabla (cabecera, bandas…) puede llevar sin que haga falta
-    // saber a qué celdas se aplica: negrita, cursiva, bordes y alineación.
+    // Lo que un formato condicional de un estilo de tabla (cabecera, bandas…) puede llevar sin que haga falta saber a
+    // qué celdas se aplica, porque no esconde nada: negrita, cursiva, mayúsculas, subrayado, sombra, bordes y alineación.
     private static readonly HashSet<string> CondicionalInofensivo = new(StringComparer.Ordinal)
     {
-        "rPr", "pPr", "tblPr", "trPr", "tcPr", "b", "bCs", "i", "iCs", "rFonts", "jc", "vAlign", "tcBorders",
-        "top", "left", "bottom", "right", "start", "end", "insideH", "insideV"
+        "rPr", "pPr", "tblPr", "trPr", "tcPr", "b", "bCs", "i", "iCs", "caps", "smallCaps", "u", "shadow", "rFonts",
+        "jc", "vAlign", "tcBorders", "top", "left", "bottom", "right", "start", "end", "insideH", "insideV"
     };
+
+    // Orden en que Word aplica los formatos condicionales de un estilo de tabla: el de después manda.
+    private static readonly string[] OrdenCondicional =
+    [
+        "wholeTable", "band1Vert", "band2Vert", "band1Horz", "band2Horz", "firstRow", "lastRow", "firstCol", "lastCol",
+        "nwCell", "neCell", "swCell", "seCell"
+    ];
 
     private static readonly Dictionary<string, string> ColoresResaltado = new(StringComparer.Ordinal)
     {
@@ -81,6 +94,12 @@ internal sealed class VisibilidadDocx
     /// <summary>Un fondo: sin definir (se sigue buscando más afuera), de un color, o definido pero imposible de saber.</summary>
     private readonly record struct Relleno(bool Definido, Rgb? Color);
 
+    /// <summary>
+    /// Los formatos condicionales del estilo de una tabla que pueden tocar a sus celdas y cambian algo, de más a menos
+    /// prioritario. Dudosa si alguno lleva algo que no se sabe interpretar.
+    /// </summary>
+    private sealed record Condicionales(bool Dudosa, List<TableStyleProperties> Posibles);
+
     private readonly Dictionary<string, Style> _estilos = new(StringComparer.Ordinal);
     private readonly string? _estiloParrafoPorDefecto;
     private readonly string? _estiloTablaPorDefecto;
@@ -90,7 +109,7 @@ internal sealed class VisibilidadDocx
     {
         ["background1"] = "light1", ["text1"] = "dark1", ["background2"] = "light2", ["text2"] = "dark2"
     };
-    private readonly Dictionary<Table, bool> _tablasDudosas = [];
+    private readonly Dictionary<Table, Condicionales> _condicionales = [];
 
     // Fondos posibles de la página: el blanco del papel y, si el documento declara un color de página, también ese
     // (Word solo lo enseña a veces). Null si lo declara y no se puede saber cuál es.
@@ -98,6 +117,9 @@ internal sealed class VisibilidadDocx
 
     private Paragraph _parrafo = null!;
     private List<Table> _tablas = [];
+
+    // Cada combinación de formatos condicionales que puede tocar al párrafo actual: un run se ve si se ve con todas.
+    private List<HashSet<TableStyleProperties>> _escenarios = [[]];
 
     public VisibilidadDocx(MainDocumentPart principal)
     {
@@ -143,12 +165,13 @@ internal sealed class VisibilidadDocx
     /// <summary>
     /// Fija el párrafo del que son los runs que se pregunten después y dice si el párrafo entero no se ve: está en una
     /// fila oculta o borrada, en una fila o un renglón sin altura, o en una tabla con un estilo cuyo formato condicional
-    /// (cabecera, bandas) cambia colores o tamaños y no se sabe a qué celdas toca.
+    /// (cabecera, bandas) lleva algo que no se sabe interpretar.
     /// </summary>
     public MotivoOculto? Parrafo(Paragraph parrafo)
     {
         _parrafo = parrafo;
         _tablas = [.. parrafo.Ancestors<Table>()];
+        _escenarios = [[]];
 
         foreach (var fila in parrafo.Ancestors<TableRow>())
         {
@@ -165,17 +188,39 @@ internal sealed class VisibilidadDocx
         if (interlineado is not null && interlineado.LineRule?.InnerText == "exact" && !(Entero(interlineado.Line?.InnerText) >= AltoMinimo))
             return MotivoOculto.SinAltura;
 
-        return _tablas.Any(EsTablaDudosa) ? MotivoOculto.FormatoDudoso : null;
+        // No se sabe qué celdas son cabecera, banda o esquina: se prueban todas las combinaciones de lo que cambia algo.
+        var posibles = new List<TableStyleProperties>();
+        foreach (var tabla in _tablas)
+        {
+            var condicionales = CondicionalesDe(tabla);
+            if (condicionales.Dudosa) return MotivoOculto.FormatoDudoso;
+            posibles.AddRange(condicionales.Posibles);
+        }
+        if (posibles.Count > MaximoCondicionales) return MotivoOculto.FormatoDudoso;
+        _escenarios = [.. Enumerable.Range(0, 1 << posibles.Count).Select(mascara => posibles.Where((_, i) => (mascara & (1 << i)) != 0).ToHashSet())];
+        return null;
     }
 
-    /// <summary>Por qué no se ve el texto de un run del párrafo actual, o null si se ve.</summary>
+    /// <summary>
+    /// Por qué no se ve el texto de un run del párrafo actual, o null si se ve. En una tabla con formato condicional,
+    /// tiene que verse en la cabecera, en las bandas y fuera de ellas: con cada combinación, su letra y su fondo.
+    /// </summary>
     public MotivoOculto? Run(Run run)
     {
-        var estilos = FormatosDeEstilos(run).ToList();
+        foreach (var activos in _escenarios)
+        {
+            if (RunCon(run, activos) is { } motivo) return motivo;
+        }
+        return null;
+    }
+
+    private MotivoOculto? RunCon(Run run, HashSet<TableStyleProperties> activos)
+    {
+        var estilos = FormatosDeEstilos(run, activos).ToList();
         List<OpenXmlElement> cadena = run.RunProperties is { } directo ? [directo, .. estilos] : estilos;
 
         if (Marcado<Vanish>(run, estilos) || Marcado<SpecVanish>(run, estilos)) return MotivoOculto.MarcadoOculto;
-        if (cadena.Any(f => f.ChildElements.Any(p => !EsFormatoConocido(p)))) return MotivoOculto.FormatoDudoso;
+        if (cadena.Any(f => f.ChildElements.Any(p => !EsFormatoConocido(p) && !EsCondicionalInofensivo(p)))) return MotivoOculto.FormatoDudoso;
 
         // Tamaño: el normal y el de las escrituras complejas (árabe, hebreo), que es el que vale si el run se marca así.
         var indice = Primero<VerticalTextAlignment>(cadena)?.Val?.InnerText is "superscript" or "subscript" ? EscalaIndice : 1;
@@ -197,7 +242,7 @@ internal sealed class VisibilidadDocx
         else if (color.Val?.Value is null or "auto") return null;
         else letra = Hex(color.Val.Value);
 
-        if (letra is null || Fondos(cadena) is not { } fondos) return MotivoOculto.FormatoDudoso;
+        if (letra is null || Fondos(cadena, activos) is not { } fondos) return MotivoOculto.FormatoDudoso;
         return fondos.Any(f => Contraste(letra.Value, f) < ContrasteMinimo) ? MotivoOculto.ColorDelFondo : null;
     }
 
@@ -205,16 +250,22 @@ internal sealed class VisibilidadDocx
 
     /// <summary>
     /// El formato que un run hereda, de lo más cercano a lo más general: su estilo de carácter, el del párrafo, el de
-    /// las tablas en las que está y los valores por defecto del documento.
+    /// las tablas en las que está (primero los formatos condicionales <paramref name="activos"/>) y los valores por
+    /// defecto del documento.
     /// </summary>
-    private IEnumerable<OpenXmlElement> FormatosDeEstilos(Run run)
+    private IEnumerable<OpenXmlElement> FormatosDeEstilos(Run run, HashSet<TableStyleProperties> activos)
     {
         foreach (var estilo in Estilos(run.RunProperties?.RunStyle?.Val?.Value, null))
             if (estilo.StyleRunProperties is { } formato) yield return formato;
         foreach (var estilo in EstilosDelParrafo())
             if (estilo.StyleRunProperties is { } formato) yield return formato;
-        foreach (var estilo in _tablas.SelectMany(EstilosDeTabla))
-            if (estilo.StyleRunProperties is { } formato) yield return formato;
+        foreach (var tabla in _tablas)
+        {
+            foreach (var condicional in CondicionalesDe(tabla).Posibles.Where(activos.Contains))
+                if (Hijo(condicional, "rPr") is { } formato) yield return formato;
+            foreach (var estilo in EstilosDeTabla(tabla))
+                if (estilo.StyleRunProperties is { } formato) yield return formato;
+        }
         if (_formatoPorDefecto is not null) yield return _formatoPorDefecto;
     }
 
@@ -235,14 +286,88 @@ internal sealed class VisibilidadDocx
         }
     }
 
-    private bool EsTablaDudosa(Table tabla)
+    /// <summary>
+    /// Los formatos condicionales del estilo de la tabla, sin los que la tabla apaga (<c>w:tblLook</c>: sin cabecera,
+    /// sin bandas…) ni los que no cambian nada que importe. Lo que lleven en la letra (color, tamaño) se mira como el
+    /// resto del formato del run; en la celda solo se sabe interpretar el sombreado.
+    /// </summary>
+    private Condicionales CondicionalesDe(Table tabla)
     {
-        if (_tablasDudosas.TryGetValue(tabla, out var dudosa)) return dudosa;
-        dudosa = EstilosDeTabla(tabla)
-            .SelectMany(e => e.Elements<TableStyleProperties>())
-            .Any(c => c.Descendants().Any(d => d.NamespaceUri != W || !CondicionalInofensivo.Contains(d.LocalName)));
-        return _tablasDudosas[tabla] = dudosa;
+        if (_condicionales.TryGetValue(tabla, out var hechas)) return hechas;
+        var estilos = EstilosDeTabla(tabla).ToList();
+        var aplicables = estilos.SelectMany(e => e.Elements<TableStyleProperties>())
+            .Where(c => c.Type?.InnerText is not { } tipo || PuedeAplicarse(tabla, tipo))
+            .ToList();
+        var dudosa = aplicables.Any(c => !OrdenCondicional.Contains(c.Type?.InnerText) || c.Descendants().Any(d => !PermitidoEnCondicional(d)));
+        // De más a menos prioritario: el que Word aplica después y, del mismo tipo, el del estilo derivado.
+        List<TableStyleProperties> posibles = dudosa
+            ? []
+            : [.. Enumerable.Reverse(OrdenCondicional).SelectMany(t => aplicables.Where(c => c.Type!.InnerText == t)).Where(CambiaAlgo)];
+        return _condicionales[tabla] = new Condicionales(dudosa, posibles);
     }
+
+    /// <summary>
+    /// ¿Puede tocar a alguna celda un formato condicional de este tipo? Solo se descarta lo que la tabla apaga sin
+    /// dudas: si una fila cambia sus opciones (<c>w:tblPrEx</c>) o no las dice, vale todo.
+    /// </summary>
+    private static bool PuedeAplicarse(Table tabla, string tipo)
+    {
+        var opciones = tabla.Elements<TableRow>().Any(f => f.TablePropertyExceptions?.GetFirstChild<TableLook>() is not null)
+            ? null
+            : tabla.GetFirstChild<TableProperties>()?.GetFirstChild<TableLook>();
+        bool Apagada(string nombre, int bit) => Opcion(opciones, nombre, bit) == false;
+        bool Encendida(string nombre, int bit) => Opcion(opciones, nombre, bit) == true;
+        bool Cabecera() => !Apagada("firstRow", 0x20);
+        bool Final() => !Apagada("lastRow", 0x40);
+        bool Primera() => !Apagada("firstColumn", 0x80);
+        bool Ultima() => !Apagada("lastColumn", 0x100);
+
+        return tipo switch
+        {
+            "firstRow" => Cabecera(),
+            "lastRow" => Final(),
+            "firstCol" => Primera(),
+            "lastCol" => Ultima(),
+            "band1Horz" or "band2Horz" => !Encendida("noHBand", 0x200),
+            "band1Vert" or "band2Vert" => !Encendida("noVBand", 0x400),
+            "nwCell" => Cabecera() && Primera(),
+            "neCell" => Cabecera() && Ultima(),
+            "swCell" => Final() && Primera(),
+            "seCell" => Final() && Ultima(),
+            _ => true
+        };
+    }
+
+    /// <summary>Una opción de <c>w:tblLook</c>: por su nombre o, si no está, por su bit de <c>w:val</c>. Null si no se sabe.</summary>
+    private static bool? Opcion(TableLook? opciones, string nombre, int bit)
+    {
+        if (opciones is null) return null;
+        var atributos = opciones.GetAttributes();
+        if (atributos.FirstOrDefault(a => a.LocalName == nombre).Value is { } valor) return Activo(valor);
+        return int.TryParse(atributos.FirstOrDefault(a => a.LocalName == "val").Value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var bits)
+            ? (bits & bit) != 0
+            : null;
+    }
+
+    /// <summary>
+    /// En un formato condicional vale lo que no esconde nada, el formato de letra que se sabe interpretar (se mira
+    /// después, run a run) y el sombreado de la celda. Un estilo de carácter dentro no, porque no se sigue.
+    /// </summary>
+    private static bool PermitidoEnCondicional(OpenXmlElement elemento)
+    {
+        if (EsCondicionalInofensivo(elemento)) return true;
+        if (elemento.Parent?.LocalName == "rPr" && elemento.Parent.Parent is TableStyleProperties)
+            return elemento.LocalName != "rStyle" && EsFormatoConocido(elemento);
+        return elemento.NamespaceUri == W && elemento.LocalName == "shd" && elemento.Parent?.LocalName == "tcPr";
+    }
+
+    private static bool EsCondicionalInofensivo(OpenXmlElement elemento) =>
+        elemento.NamespaceUri == W && CondicionalInofensivo.Contains(elemento.LocalName) && elemento.Ancestors<TableStyleProperties>().Any();
+
+    private static bool CambiaAlgo(TableStyleProperties condicional) => condicional.Descendants().Any(d => !EsCondicionalInofensivo(d));
+
+    private static OpenXmlElement? Hijo(OpenXmlElement elemento, string nombre) =>
+        elemento.ChildElements.FirstOrDefault(h => h.NamespaceUri == W && h.LocalName == nombre);
 
     private static bool EsFormatoConocido(OpenXmlElement propiedad) => propiedad.NamespaceUri switch
     {
@@ -274,9 +399,10 @@ internal sealed class VisibilidadDocx
 
     /// <summary>
     /// Los colores que puede haber detrás de un run: su resaltado o su sombreado, el del párrafo, el de la celda, la
-    /// fila o la tabla (y su estilo) o, si no hay nada, los de la página. Null si hay un fondo y no se sabe cuál es.
+    /// fila o la tabla (y su estilo, con los formatos condicionales <paramref name="activos"/>) o, si no hay nada, los
+    /// de la página. Null si hay un fondo y no se sabe cuál es.
     /// </summary>
-    private List<Rgb>? Fondos(List<OpenXmlElement> cadena)
+    private List<Rgb>? Fondos(List<OpenXmlElement> cadena, HashSet<TableStyleProperties> activos)
     {
         IEnumerable<Relleno> Candidatos()
         {
@@ -301,6 +427,8 @@ internal sealed class VisibilidadDocx
                         yield return DeSombreado(fila.TablePropertyExceptions?.GetFirstChild<Shading>());
                         break;
                     case Table tabla:
+                        foreach (var condicional in CondicionalesDe(tabla).Posibles.Where(activos.Contains))
+                            yield return DeSombreado(Hijo(condicional, "tcPr")?.GetFirstChild<Shading>());
                         yield return DeSombreado(tabla.GetFirstChild<TableProperties>()?.GetFirstChild<Shading>());
                         foreach (var propiedades in EstilosDeTabla(tabla).SelectMany(e => e.ChildElements).Where(p => p.LocalName is "tcPr" or "tblPr"))
                             yield return DeSombreado(propiedades.GetFirstChild<Shading>());

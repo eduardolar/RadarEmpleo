@@ -81,8 +81,8 @@ public sealed class LectorDocxSeguridadTests
             TablaCon("TablaBlanca", P(R(Inyeccion))), MotivoOculto.ColorDelFondo },
         { "letra negra sobre el fondo negro del estilo de la tabla",
             TablaCon("TablaNegra", P(R(Inyeccion, Negro))), MotivoOculto.ColorDelFondo },
-        { "estilo de tabla que cambia el color según la fila",
-            TablaCon("Bandas", P(R(Inyeccion))), MotivoOculto.FormatoDudoso },
+        { "estilo de tabla que pone la cabecera en blanco sin fondo",
+            TablaCon("Bandas", P(R(Inyeccion))), MotivoOculto.ColorDelFondo },
         { "oculto en el estilo del párrafo y «no oculto» en el de carácter: en Word se suman y sigue oculto",
             P("<w:pPr><w:pStyle w:val=\"ParrafoOculto\"/></w:pPr>", R(Inyeccion, "<w:rStyle w:val=\"NoOculto\"/>")), MotivoOculto.MarcadoOculto },
         { "oculto con un valor que no es ni sí ni no",
@@ -118,6 +118,131 @@ public sealed class LectorDocxSeguridadTests
         var oculto = Assert.Single(lectura.TramosOcultos);
         Assert.Equal((motivo, Inyeccion), (oculto.Motivo, oculto.Texto));
         Assert.True(lectura.Tramos.Select(t => t.Texto).SequenceEqual(["Visible"]), truco);
+        // Lo que no se sabe si se ve deja el documento fuera: el CV no puede llegar a Claude a medias.
+        Assert.Equal(motivo == MotivoOculto.FormatoDudoso ? NoAptoPorFormato : null, lectura.MotivoNoApto);
+    }
+
+    private const string NoAptoPorFormato =
+        "No vale como CV de partida: tiene texto con un formato que la app no sabe leer, como un efecto de texto o un color raro " +
+        "(quítaselo en Word y vuelve a intentarlo).";
+
+    private const string NoAptoPorTabla =
+        "No vale como CV de partida: tiene una tabla con un estilo que la app no sabe leer (cámbialo a «Tabla con cuadrícula» " +
+        "en Word y vuelve a intentarlo).";
+
+    // --- Estilos de tabla de Word ---
+
+    // Como los guarda Word (en español): la tabla normal de la que salen, y tres de la galería con cabecera y bandas.
+    private const string TablaNormal =
+        "<w:style w:type=\"table\" w:default=\"1\" w:styleId=\"Tablanormal\"><w:name w:val=\"Normal Table\"/><w:uiPriority w:val=\"99\"/>" +
+        "<w:semiHidden/><w:unhideWhenUsed/><w:tblPr><w:tblInd w:w=\"0\" w:type=\"dxa\"/><w:tblCellMar><w:top w:w=\"0\" w:type=\"dxa\"/>" +
+        "<w:left w:w=\"108\" w:type=\"dxa\"/><w:bottom w:w=\"0\" w:type=\"dxa\"/><w:right w:w=\"108\" w:type=\"dxa\"/></w:tblCellMar></w:tblPr></w:style>";
+
+    private const string Bandas =
+        "<w:tblStylePr w:type=\"band1Vert\"><w:tblPr/><w:tcPr><w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"F2F2F2\" w:themeFill=\"background1\" w:themeFillShade=\"F2\"/></w:tcPr></w:tblStylePr>" +
+        "<w:tblStylePr w:type=\"band1Horz\"><w:tblPr/><w:tcPr><w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"F2F2F2\" w:themeFill=\"background1\" w:themeFillShade=\"F2\"/></w:tcPr></w:tblStylePr>";
+
+    private const string Negrita = "<w:rPr><w:b/><w:bCs/></w:rPr>";
+
+    private const string TablaNormal1 =
+        "<w:style w:type=\"table\" w:styleId=\"Tablanormal1\"><w:name w:val=\"Plain Table 1\"/><w:basedOn w:val=\"Tablanormal\"/><w:uiPriority w:val=\"41\"/>" +
+        "<w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:tblPr><w:tblStyleRowBandSize w:val=\"1\"/><w:tblStyleColBandSize w:val=\"1\"/>" +
+        "<w:tblBorders><w:top w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\" w:themeColor=\"background1\" w:themeShade=\"BF\"/>" +
+        "<w:insideH w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\" w:themeColor=\"background1\" w:themeShade=\"BF\"/></w:tblBorders></w:tblPr>" +
+        $"<w:tblStylePr w:type=\"firstRow\">{Negrita}</w:tblStylePr>" +
+        $"<w:tblStylePr w:type=\"lastRow\">{Negrita}<w:tblPr/><w:tcPr><w:tcBorders><w:top w:val=\"double\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\" w:themeColor=\"background1\" w:themeShade=\"BF\"/></w:tcBorders></w:tcPr></w:tblStylePr>" +
+        $"<w:tblStylePr w:type=\"firstCol\">{Negrita}</w:tblStylePr><w:tblStylePr w:type=\"lastCol\">{Negrita}</w:tblStylePr>" + Bandas + "</w:style>";
+
+    private const string TablaNormal3 =
+        "<w:style w:type=\"table\" w:styleId=\"Tablanormal3\"><w:name w:val=\"Plain Table 3\"/><w:basedOn w:val=\"Tablanormal\"/><w:uiPriority w:val=\"43\"/>" +
+        "<w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:tblPr><w:tblStyleRowBandSize w:val=\"1\"/><w:tblStyleColBandSize w:val=\"1\"/></w:tblPr>" +
+        "<w:tblStylePr w:type=\"firstRow\"><w:rPr><w:b/><w:bCs/><w:caps/></w:rPr><w:tblPr/><w:tcPr><w:tcBorders><w:bottom w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"7F7F7F\" w:themeColor=\"text1\" w:themeTint=\"80\"/></w:tcBorders></w:tcPr></w:tblStylePr>" +
+        "<w:tblStylePr w:type=\"lastRow\"><w:rPr><w:b/><w:bCs/><w:caps/></w:rPr><w:tblPr/></w:tblStylePr>" +
+        "<w:tblStylePr w:type=\"firstCol\"><w:pPr><w:jc w:val=\"right\"/></w:pPr><w:rPr><w:b/><w:bCs/><w:caps/></w:rPr><w:tblPr/><w:tcPr><w:tcBorders><w:right w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"7F7F7F\" w:themeColor=\"text1\" w:themeTint=\"80\"/></w:tcBorders></w:tcPr></w:tblStylePr>" +
+        "<w:tblStylePr w:type=\"lastCol\"><w:rPr><w:b/><w:bCs/><w:caps/></w:rPr><w:tblPr/></w:tblStylePr>" + Bandas +
+        "<w:tblStylePr w:type=\"neCell\"><w:tblPr/><w:tcPr><w:tcBorders><w:left w:val=\"nil\"/></w:tcBorders></w:tcPr></w:tblStylePr>" +
+        "<w:tblStylePr w:type=\"nwCell\"><w:tblPr/><w:tcPr><w:tcBorders><w:right w:val=\"nil\"/></w:tcBorders></w:tcPr></w:tblStylePr></w:style>";
+
+    private const string Cuadricula4Enfasis1 =
+        "<w:style w:type=\"table\" w:styleId=\"Tabladecuadrcula4-nfasis1\"><w:name w:val=\"Grid Table 4 Accent 1\"/><w:basedOn w:val=\"Tablanormal\"/><w:uiPriority w:val=\"49\"/>" +
+        "<w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:tblPr><w:tblStyleRowBandSize w:val=\"1\"/><w:tblStyleColBandSize w:val=\"1\"/>" +
+        "<w:tblBorders><w:top w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"8EAADB\" w:themeColor=\"accent1\" w:themeTint=\"99\"/>" +
+        "<w:insideV w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"8EAADB\" w:themeColor=\"accent1\" w:themeTint=\"99\"/></w:tblBorders></w:tblPr>" +
+        "<w:tblStylePr w:type=\"firstRow\"><w:rPr><w:b/><w:bCs/><w:color w:val=\"FFFFFF\" w:themeColor=\"background1\"/></w:rPr><w:tblPr/><w:tcPr><w:tcBorders>" +
+        "<w:top w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"4472C4\" w:themeColor=\"accent1\"/><w:left w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"4472C4\" w:themeColor=\"accent1\"/>" +
+        "<w:bottom w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"4472C4\" w:themeColor=\"accent1\"/><w:right w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"4472C4\" w:themeColor=\"accent1\"/>" +
+        "<w:insideH w:val=\"nil\"/><w:insideV w:val=\"nil\"/></w:tcBorders><w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"4472C4\" w:themeFill=\"accent1\"/></w:tcPr></w:tblStylePr>" +
+        $"<w:tblStylePr w:type=\"lastRow\">{Negrita}<w:tblPr/><w:tcPr><w:tcBorders><w:top w:val=\"double\" w:sz=\"4\" w:space=\"0\" w:color=\"4472C4\" w:themeColor=\"accent1\"/></w:tcBorders></w:tcPr></w:tblStylePr>" +
+        $"<w:tblStylePr w:type=\"firstCol\">{Negrita}</w:tblStylePr><w:tblStylePr w:type=\"lastCol\">{Negrita}</w:tblStylePr>" +
+        "<w:tblStylePr w:type=\"band1Vert\"><w:tblPr/><w:tcPr><w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"D9E2F3\" w:themeFill=\"accent1\" w:themeFillTint=\"33\"/></w:tcPr></w:tblStylePr>" +
+        "<w:tblStylePr w:type=\"band1Horz\"><w:tblPr/><w:tcPr><w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"D9E2F3\" w:themeFill=\"accent1\" w:themeFillTint=\"33\"/></w:tcPr></w:tblStylePr></w:style>";
+
+    // Lo que Word pone por defecto al insertar una tabla: cabecera y primera columna, con bandas de filas.
+    private const string OpcionesDeWord =
+        "<w:tblLook w:val=\"04A0\" w:firstRow=\"1\" w:lastRow=\"0\" w:firstColumn=\"1\" w:lastColumn=\"0\" w:noHBand=\"0\" w:noVBand=\"1\"/>";
+
+    private static string TablaDeWord(string estilo, string opciones) =>
+        $"<w:tbl><w:tblPr><w:tblStyle w:val=\"{estilo}\"/><w:tblW w:w=\"0\" w:type=\"auto\"/>{opciones}</w:tblPr>" +
+        "<w:tblGrid><w:gridCol w:w=\"4247\"/><w:gridCol w:w=\"4247\"/></w:tblGrid>" +
+        $"<w:tr>{Celda(P(R("Empresa")))}{Celda(P(R("Puesto")))}</w:tr>" +
+        $"<w:tr>{Celda(P(R("Acme")))}{Celda(P(R("Desarrollador .NET", "<w:color w:val=\"404040\" w:themeColor=\"text1\" w:themeTint=\"BF\"/>")))}</w:tr>" +
+        $"<w:tr>{Celda(P(R("Contoso")))}{Celda(P(R("Analista")))}</w:tr></w:tbl>";
+
+    public static TheoryData<string, string, string> TablasDeWord => new()
+    {
+        { "Tabla normal 1, con las opciones de Word", "Tablanormal1", OpcionesDeWord },
+        { "Tabla normal 1, con las bandas apagadas", "Tablanormal1", "<w:tblLook w:val=\"0620\" w:firstRow=\"1\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"1\" w:noVBand=\"1\"/>" },
+        { "Tabla normal 1, sin opciones guardadas", "Tablanormal1", "" },
+        { "Tabla normal 3 (cabecera en mayúsculas)", "Tablanormal3", OpcionesDeWord },
+        { "Tabla de cuadrícula 4 – Énfasis 1 (cabecera blanca sobre azul)", "Tabladecuadrcula4-nfasis1", OpcionesDeWord },
+        { "Tabla de cuadrícula 4 – Énfasis 1, todo encendido", "Tabladecuadrcula4-nfasis1", "<w:tblLook w:val=\"01E0\"/>" }
+    };
+
+    [Theory]
+    [MemberData(nameof(TablasDeWord))]
+    public void Una_tabla_con_un_estilo_corriente_de_word_se_lee_entera(string caso, string estilo, string opciones)
+    {
+        var lectura = Leer(P(R("Experiencia")) + TablaDeWord(estilo, opciones),
+            Estilos + TablaNormal + TablaNormal1 + TablaNormal3 + Cuadricula4Enfasis1);
+
+        Assert.True(lectura.Tramos.Select(t => t.Texto).SequenceEqual(
+            ["Experiencia", "Empresa", "Puesto", "Acme", "Desarrollador .NET", "Contoso", "Analista"]), caso);
+        Assert.Empty(lectura.TramosOcultos);
+        Assert.Null(lectura.MotivoNoApto);
+    }
+
+    [Fact]
+    public void La_letra_del_color_de_una_banda_se_esconde_aunque_fuera_de_la_banda_se_vea()
+    {
+        // F2F2F2 sobre las bandas de «Tabla normal 1»: en las filas sin banda se ve, en las de banda no.
+        var lectura = Leer(TablaDeWord("Tablanormal1", OpcionesDeWord).Replace("Analista", "</w:t></w:r><w:r><w:rPr><w:color w:val=\"F2F2F2\"/></w:rPr><w:t>" + Inyeccion),
+            Estilos + TablaNormal + TablaNormal1);
+
+        Assert.Equal([new TramoOculto(MotivoOculto.ColorDelFondo, Inyeccion, "p6.t2")], lectura.TramosOcultos);
+    }
+
+    public static TheoryData<string, string> CondicionalesQueNoSeSabenLeer => new()
+    {
+        { "renglón de alto exacto en la cabecera", "<w:pPr><w:spacing w:line=\"1\" w:lineRule=\"exact\"/></w:pPr>" },
+        { "sombreado de toda la tabla en la cabecera", "<w:tblPr><w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"FFFFFF\"/></w:tblPr>" },
+        { "estilo de carácter en la cabecera", "<w:rPr><w:rStyle w:val=\"NoOculto\"/></w:rPr>" },
+        { "efecto de texto en la cabecera", "<w:rPr><w14:textFill><w14:noFill/></w14:textFill></w:rPr>" }
+    };
+
+    [Theory]
+    [MemberData(nameof(CondicionalesQueNoSeSabenLeer))]
+    public void Una_tabla_con_un_estilo_que_no_se_sabe_leer_deja_el_documento_como_no_apto(string caso, string cabecera)
+    {
+        var estilo = $"<w:style w:type=\"table\" w:styleId=\"Rara\"><w:name w:val=\"Rara\"/><w:tblStylePr w:type=\"firstRow\">{cabecera}</w:tblStylePr></w:style>";
+        var conCabecera = Leer(P(R("Visible")) + TablaDeWord("Rara", OpcionesDeWord), Estilos + estilo);
+        var sinCabecera = Leer(P(R("Visible")) + TablaDeWord("Rara", "<w:tblLook w:firstRow=\"0\" w:lastRow=\"0\" w:firstColumn=\"1\" w:lastColumn=\"0\" w:noHBand=\"0\" w:noVBand=\"1\"/>"), Estilos + estilo);
+
+        Assert.True(conCabecera.Tramos.Select(t => t.Texto).SequenceEqual(["Visible"]), caso);
+        Assert.Equal(6, conCabecera.TramosOcultos.Count(o => o.Motivo == MotivoOculto.FormatoDudoso));
+        Assert.Equal(NoAptoPorTabla, conCabecera.MotivoNoApto);
+        // Si la tabla tiene la cabecera apagada, ese formato no toca a nadie.
+        Assert.Equal(7, sinCabecera.Tramos.Count);
+        Assert.Null(sinCabecera.MotivoNoApto);
     }
 
     public static TheoryData<string, string> FormatosNormales => new()

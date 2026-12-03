@@ -19,8 +19,9 @@ namespace RadarEmpleo.Services.Documentos;
 /// </para>
 /// <para>
 /// <b>Quien use la lectura tiene que mirar <see cref="LecturaDocx.Apto"/> antes de mandar nada a Claude.</b> Con
-/// cuadros de texto, campos que no sean un enlace o un número de página, cambios sin aceptar, macros o contenido
-/// traído de fuera del archivo, el documento no vale como CV de partida y sus tramos no son de fiar.
+/// cuadros de texto, campos que no sean un enlace o un número de página, cambios sin aceptar, macros, contenido
+/// traído de fuera del archivo o texto del cuerpo con un formato que no se sabe si se ve (una tabla con un estilo raro,
+/// un efecto de texto), el documento no vale como CV de partida y sus tramos no son de fiar.
 /// </para>
 /// <para>
 /// <b>Lo que no se puede cazar aquí.</b> El lector mira el formato, no la maquetación: no sabe si una imagen o una

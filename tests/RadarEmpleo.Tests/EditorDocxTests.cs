@@ -149,11 +149,17 @@ public sealed class EditorDocxTests : IDisposable
     }
 
     [Fact]
-    public void Un_tramo_con_un_formato_dudoso_no_existe_para_el_editor()
+    public void Con_un_tramo_de_formato_dudoso_el_documento_no_se_edita()
     {
-        const string cuerpo = "<w:p><w:r><w:rPr><w:emboss/></w:rPr><w:t>Con relieve</w:t></w:r></w:p>";
+        using var docx = Crear("<w:p><w:r><w:t>Normal</w:t></w:r><w:r><w:rPr><w:emboss/></w:rPr><w:t>Con relieve</w:t></w:r></w:p>");
+        var antes = docx.ToArray();
 
-        AssertRechazado(cuerpo, "El tramo «p1.t1» no existe en el documento.", new CambioTramo("p1.t1", "Nuevo"));
+        var ex = Assert.Throws<ReglaNegocioException>(() => EditorDocx.Aplicar(docx, [new CambioTramo("p1.t1", "Nuevo")]));
+
+        Assert.Equal(
+            "No vale como CV de partida: tiene texto con un formato que la app no sabe leer, como un efecto de texto o un " +
+            "color raro (quítaselo en Word y vuelve a intentarlo).", ex.Message);
+        Assert.Equal(antes, docx.ToArray());
     }
 
     [Fact]

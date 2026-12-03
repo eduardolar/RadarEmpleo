@@ -27,6 +27,10 @@ internal sealed record GrupoRuns(string Id, IReadOnlyList<Run> Runs, string Text
 internal sealed partial class RecorridoDocx
 {
     private const string CambiosSinAceptar = "tiene cambios sin aceptar (control de cambios)";
+    private const string TablaDudosa =
+        "tiene una tabla con un estilo que la app no sabe leer (cámbialo a «Tabla con cuadrícula» en Word y vuelve a intentarlo)";
+    private const string FormatoDudoso =
+        "tiene texto con un formato que la app no sabe leer, como un efecto de texto o un color raro (quítaselo en Word y vuelve a intentarlo)";
     private const string CampoEnlace = "HYPERLINK";
 
     /// <summary>Campos que Word recalcula al abrir o al imprimir: lo guardado solo vale si es un número.</summary>
@@ -328,6 +332,9 @@ internal sealed partial class RecorridoDocx
                 TipoCampo.Pagina when !Numero().IsMatch(texto) => MotivoOculto.ResultadoCampo,
                 _ => _visibilidad.Run(_runs[0])
             };
+            // Red de seguridad: un tramo del cuerpo que no se sabe si se ve no se puede dejar fuera sin más, porque
+            // el CV llegaría a Claude a medias (sin la experiencia de una tabla, por ejemplo).
+            if (oculto == MotivoOculto.FormatoDudoso) NoApto(_parrafoOculto == MotivoOculto.FormatoDudoso ? TablaDudosa : FormatoDudoso);
             Grupos.Add(new GrupoRuns($"p{_numeroParrafo}.t{_numeroTramo}", _runs, texto, oculto,
                 _fijoForzado || ReglasTramo.EsFijo(texto)));
         }
