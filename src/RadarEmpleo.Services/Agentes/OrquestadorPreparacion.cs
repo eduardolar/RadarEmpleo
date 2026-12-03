@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
 
@@ -23,6 +24,10 @@ namespace RadarEmpleo.Services.Agentes;
 /// reinicio), con <see cref="Preparacion.MensajeInterrumpida"/> y el estado en el que iba: «Reintentar» repite ese paso.
 /// </item>
 /// </list>
+/// Para los manejadores de los pasos (D2, D3): cambian y guardan la preparación en su propio contexto, fuera del cerrojo.
+/// Si ese guardado lanza <see cref="DbUpdateConcurrencyException"/> es que «Cancelar» (u otro cambio) la ha guardado entre
+/// medias (tokens de concurrencia Estado y Paso): hay que capturarla y no devolver <see cref="ResultadoTarea.Siguiente"/>;
+/// la preparación ya está como debe y <see cref="AlCerrarAsync"/> solo le sumará el coste.
 /// El tope de uso de la preparación (<see cref="OpcionesEjecutor.TopePreparacionUsd"/>) se mira cada vez que se encola un
 /// paso (<see cref="ColaEjecuciones.NuevaDePreparacionAsync"/>): si no cabe, Error con
 /// <see cref="MensajesEjecucion.TopePreparacion"/>.
@@ -120,8 +125,10 @@ public sealed class OrquestadorPreparacion(IDbContextFactory<AppDbContext> facto
     /// cancelarla: no se encadena nada). Dentro del cerrojo de la cola.
     /// </summary>
     /// <returns>La ejecución nueva que hay que avisar después de guardar, o null.</returns>
+    /// <param name="log">Donde se explica por qué queda en Error con <see cref="MensajesEjecucion.Inesperado"/> (un fallo de
+    /// código del manejador: un siguiente paso viejo o ninguno con la preparación activa).</param>
     internal static async Task<EjecucionAgente?> AlCerrarAsync(AppDbContext db, EjecucionAgente cerrada, PasoPreparacion? siguiente,
-        ColaEjecuciones cola, DateTime ahoraUtc, CancellationToken cancelacion)
+        ColaEjecuciones cola, ILogger log, DateTime ahoraUtc, CancellationToken cancelacion)
     {
         if (cerrada.PreparacionId is not { } id) return null;
         var preparacion = await db.Preparaciones.FirstOrDefaultAsync(p => p.Id == id, cancelacion);
@@ -154,6 +161,11 @@ public sealed class OrquestadorPreparacion(IDbContextFactory<AppDbContext> facto
             }
         }
         // Sin siguiente paso y todavía activa: nadie la va a seguir llevando.
+        if (cerrada.Estado == EstadoEjecucion.Ok)
+            log.LogError("La ejecución {Id} (paso {Paso}) de la preparación {Preparacion} terminó bien {Motivo}, con la preparación " +
+                "en {Estado} (paso {PasoPreparacion}): queda en Error.", cerrada.Id, cerrada.Paso, id,
+                siguiente is null ? "sin siguiente paso" : $"con un siguiente paso que no es el pendiente ({siguiente.PreparacionId}, {siguiente.Paso})",
+                preparacion.Estado, preparacion.Paso);
         preparacion.Fallar(ahoraUtc, cerrada.Error ?? MensajesEjecucion.Inesperado);
         return null;
     }

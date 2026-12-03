@@ -29,7 +29,8 @@ public sealed record PasoPreparacion(int PreparacionId, int Paso);
 /// <summary>Lo que deja una tarea al terminar bien: la frase para enseñar y la salida ya validada.</summary>
 /// <param name="Siguiente">Solo en los pasos de una preparación: el que hay que lanzar ahora (el manejador ya ha llevado
 /// la preparación a su estado). El procesador lo encola al cerrar esta ejecución, en el mismo guardado
-/// (<see cref="OrquestadorPreparacion"/>). Null si la preparación ha quedado en reposo (Lista, ConFallos…).</param>
+/// (<see cref="OrquestadorPreparacion"/>). Null si la preparación ha quedado en reposo (Lista, ConFallos…) o si al guardarla
+/// salta <c>DbUpdateConcurrencyException</c> (la han cancelado entre medias: ver <see cref="OrquestadorPreparacion"/>).</param>
 public sealed record ResultadoTarea(string Resumen, string? ResultadoJson, PasoPreparacion? Siguiente = null);
 
 /// <summary>

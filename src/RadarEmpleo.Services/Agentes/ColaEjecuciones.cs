@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Curriculum;
@@ -237,7 +238,7 @@ public sealed class ColaEjecuciones
         ejecucion.PedirCancelacion(ahora);
         if (ejecucion.Estado == EstadoEjecucion.EnCurso && _guardia.LlevaLaCola && !_activas.ContainsKey(ejecucion.Id))
             ejecucion.ConfirmarCancelacion(ahora, null, null, null);
-        if (ejecucion.EsTerminal) await OrquestadorPreparacion.AlCerrarAsync(db, ejecucion, null, this, ahora, cancelacion);
+        if (ejecucion.EsTerminal) await OrquestadorPreparacion.AlCerrarAsync(db, ejecucion, null, this, NullLogger.Instance, ahora, cancelacion);
     }
 
     /// <summary>Corta el proceso de una ejecución en curso que lleva esta API (ya marcada y guardada).</summary>

@@ -475,7 +475,7 @@ public sealed class ProcesadorEjecuciones : BackgroundService
                 if (!cambio(ejecucion)) return false;
                 EjecucionAgente? nueva = null;
                 if (abierta && ejecucion.EsTerminal)
-                    nueva = await OrquestadorPreparacion.AlCerrarAsync(db, ejecucion, siguiente, _cola, _reloj.AhoraUtc, CancellationToken.None);
+                    nueva = await OrquestadorPreparacion.AlCerrarAsync(db, ejecucion, siguiente, _cola, _log, _reloj.AhoraUtc, CancellationToken.None);
                 try
                 {
                     await db.SaveChangesAsync(CancellationToken.None);

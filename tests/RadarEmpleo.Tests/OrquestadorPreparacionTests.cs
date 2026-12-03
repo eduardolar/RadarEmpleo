@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
@@ -35,6 +36,23 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     private ColaEjecuciones _cola;
     private ProcesadorEjecuciones _procesador;
     private OrquestadorPreparacion _orquestador;
+
+    private readonly LogDePrueba _log = new();
+
+    /// <summary>Guarda los errores que escribe el procesador, ya formateados.</summary>
+    private sealed class LogDePrueba : ILogger<ProcesadorEjecuciones>
+    {
+        public List<string> Errores { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= LogLevel.Error) lock (Errores) Errores.Add(formatter(state, exception));
+        }
+    }
 
     /// <summary>Lo que devuelve cada revisión, en orden: true aprueba; false anota fallos. Sin nada más, aprueba.</summary>
     private readonly Queue<bool> _revisiones = new();
@@ -83,7 +101,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         var bloqueo = new BloqueoCompartido(_rutas, NullLogger<BloqueoCompartido>.Instance,
             pid => pid == Environment.ProcessId ? Ahora.AddDays(-1) : null);
         var procesador = new ProcesadorEjecuciones(_factory, _reloj, _rutas, opciones, cola, bloqueo, _falso, new LectorCurriculum(_rutas),
-            ambitos, _guardia, NullLogger<ProcesadorEjecuciones>.Instance);
+            ambitos, _guardia, _log);
         return (cola, procesador, new OrquestadorPreparacion(_factory, _reloj, cola));
     }
 
@@ -390,7 +408,9 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         var p = await LeerAsync(id);
         Assert.Equal((EstadoPreparacion.Error, EstadoPreparacion.Revisando), (p.Estado, p.EstadoAlFallar));
         Assert.Equal(MensajesEjecucion.Inesperado, p.Error);
-        Assert.Single(await EjecucionesAsync(id));
+        var ejecucion = Assert.Single(await EjecucionesAsync(id));
+        Assert.Equal($"La ejecución {ejecucion.Id} (paso 1) de la preparación {id} terminó bien con un siguiente paso que no es el " +
+            $"pendiente ({id}, 7), con la preparación en Revisando (paso 2): queda en Error.", Assert.Single(_log.Errores));
     }
 
     [Fact]
@@ -405,6 +425,9 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         var p = await LeerAsync(id);
         Assert.Equal(EstadoPreparacion.Error, p.Estado);
         Assert.Equal(MensajesEjecucion.Inesperado, p.Error);
+        var ejecucion = Assert.Single(await EjecucionesAsync(id));
+        Assert.Equal($"La ejecución {ejecucion.Id} (paso 1) de la preparación {id} terminó bien sin siguiente paso, con la " +
+            "preparación en Revisando (paso 2): queda en Error.", Assert.Single(_log.Errores));
     }
 
     // --- Topes ---
