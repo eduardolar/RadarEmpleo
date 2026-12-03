@@ -51,9 +51,11 @@ internal static class RevisionPreviaDocx
         {
             // OpenXml lee como XML la parte que digan las relaciones y la lista de tipos, no la que tenga un nombre
             // concreto: se revisa la que se llame como un XML, la que la lista declare XML y la que lo parezca.
-            if (!ExtensionesXml.Contains(Path.GetExtension(entrada.Name), StringComparer.OrdinalIgnoreCase) &&
-                !EsTipoXml(tipos.De(entrada.FullName)) && !PareceXml(entrada)) continue;
-            ComprobarXml(entrada);
+            var tipo = tipos.De(entrada.FullName);
+            var nombreXml = ExtensionesXml.Contains(Path.GetExtension(entrada.Name), StringComparer.OrdinalIgnoreCase);
+            if (!nombreXml && !EsTipoXml(tipo) && !PareceXml(entrada)) continue;
+            if (!nombreXml && tipo?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true) ComprobarImagen(entrada);
+            else ComprobarXml(entrada);
         }
     }
 
@@ -112,9 +114,9 @@ internal static class RevisionPreviaDocx
         }
     }
 
-    private static XmlReaderSettings Opciones() => new()
+    private static XmlReaderSettings Opciones(DtdProcessing dtd = DtdProcessing.Prohibit) => new()
     {
-        DtdProcessing = DtdProcessing.Prohibit,
+        DtdProcessing = dtd,
         XmlResolver = null,
         // Por si el zip miente sobre lo que ocupa la parte: de aquí no pasa.
         MaxCharactersInDocument = MaximoCaracteresPorParte,
@@ -122,12 +124,30 @@ internal static class RevisionPreviaDocx
         IgnoreProcessingInstructions = true
     };
 
-    private static void ComprobarXml(ZipArchiveEntry entrada)
+    /// <summary>
+    /// Una imagen en XML (un SVG): ni OpenXml ni el lector la abren como XML, pero Inkscape e Illustrator le ponen un
+    /// DTD, a veces con entidades. Se miran los mismos topes saltándose el DTD y, si después no se puede leer (una
+    /// entidad que solo el DTD declaraba), se deja: cualquier lector se pararía en el mismo sitio, y lo que hay antes
+    /// ya está revisado.
+    /// </summary>
+    private static void ComprobarImagen(ZipArchiveEntry entrada)
+    {
+        try
+        {
+            ComprobarXml(entrada, DtdProcessing.Ignore);
+        }
+        catch (XmlException)
+        {
+            // No es un XML que se pueda leer: como imagen, no es asunto del lector.
+        }
+    }
+
+    private static void ComprobarXml(ZipArchiveEntry entrada, DtdProcessing dtd = DtdProcessing.Prohibit)
     {
         if (entrada.Length > MaximoCaracteresPorParte)
             throw new ValidacionException("El documento tiene demasiado texto para ser un CV.");
         using var flujo = entrada.Open();
-        using var lector = XmlReader.Create(flujo, Opciones());
+        using var lector = XmlReader.Create(flujo, Opciones(dtd));
         while (lector.Read())
         {
             if (lector.Depth > MaximoProfundidad)

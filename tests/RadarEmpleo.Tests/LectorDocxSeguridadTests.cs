@@ -470,6 +470,36 @@ public sealed class LectorDocxSeguridadTests
             Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(bytes).Replace(antes, despues, StringComparison.Ordinal));
     }
 
+    private const string DtdSvg = "<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\"";
+
+    private static MemoryStream ConSvg(string svg) => Crear(P(R("Visible")), partes: p =>
+    {
+        using var imagen = new MemoryStream(Encoding.UTF8.GetBytes(svg));
+        p.AddImagePart(ImagePartType.Svg).FeedData(imagen);
+    });
+
+    [Theory]
+    [InlineData("Inkscape", DtdSvg + "><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/></svg>")]
+    [InlineData("Illustrator", DtdSvg + " [<!ENTITY ns_svg \"http://www.w3.org/2000/svg\">]><svg xmlns=\"&ns_svg;\"><rect width=\"10\" height=\"10\"/></svg>")]
+    public void Un_svg_con_dtd_no_deja_fuera_el_cv(string programa, string svg)
+    {
+        using var docx = ConSvg("<?xml version=\"1.0\" encoding=\"utf-8\"?>" + svg);
+
+        var lectura = LectorDocx.Tramos(docx);
+
+        Assert.True(lectura.Tramos.SequenceEqual([new Tramo("p1.t1", "Visible", false)]), programa);
+        Assert.Null(lectura.MotivoNoApto);
+    }
+
+    [Fact]
+    public void Un_svg_con_dtd_sigue_teniendo_tope_de_profundidad()
+    {
+        var hondo = string.Concat(Enumerable.Repeat("<g>", 150)) + string.Concat(Enumerable.Repeat("</g>", 150));
+        using var docx = ConSvg(DtdSvg + $"><svg xmlns=\"http://www.w3.org/2000/svg\">{hondo}</svg>");
+
+        AssertRechazado(docx, "El documento tiene demasiados niveles anidados (tablas dentro de tablas, por ejemplo).");
+    }
+
     [Fact]
     public void Un_documento_con_dtd_se_rechaza()
     {
