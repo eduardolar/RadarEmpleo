@@ -1,0 +1,170 @@
+import { NBSP } from '../../agentes/utils/textos-ejecucion';
+import {
+  EstadoPreparacion,
+  FalloPreparacion,
+  Preparacion,
+} from '../interfaces/preparacion.interface';
+import { crearPreparacion } from './preparacion-de-prueba';
+import {
+  documentosDe,
+  ETIQUETA_ESTADO_PREPARACION,
+  relojPreparacion,
+  textoEstadoPreparacion,
+  textoReintentar,
+  textoVuelta,
+} from './textos-preparacion';
+
+// La de prueba entra en su estado a las 10:00:00 UTC
+const AHORA = new Date('2026-12-01T10:01:20Z');
+
+const FALLO: FalloPreparacion = {
+  documento: 'CV',
+  tramo: 'p3.t1',
+  cita: '5 años con Angular',
+  problema: 'El perfil dice 3 años.',
+  arreglo: 'Deja los años como en el CV de partida.',
+};
+
+function texto(cambios: Partial<Preparacion>, ahora: Date | null = null): string {
+  return textoEstadoPreparacion(crearPreparacion(cambios), ahora);
+}
+
+describe('ETIQUETA_ESTADO_PREPARACION', () => {
+  it('tiene una etiqueta para cada estado', () => {
+    const estados: EstadoPreparacion[] = [
+      'EnCola',
+      'Redactando',
+      'Revisando',
+      'Corrigiendo',
+      'Lista',
+      'ConFallos',
+      'Error',
+      'Cancelada',
+    ];
+    expect(estados.map((e) => ETIQUETA_ESTADO_PREPARACION[e])).toEqual([
+      'En cola',
+      'Redactando',
+      'Revisando',
+      'Corrigiendo',
+      'Lista',
+      'Con fallos',
+      'No ha salido',
+      'Cancelada',
+    ]);
+  });
+});
+
+describe('documentosDe, textoVuelta y textoReintentar', () => {
+  it('nombra la carta solo si la hay', () => {
+    expect(documentosDe({ conCarta: true })).toBe('el CV y la carta');
+    expect(documentosDe({ conCarta: false })).toBe('el CV');
+  });
+
+  it('la vuelta solo desde la primera corrección', () => {
+    expect(textoVuelta({ vuelta: 0, vueltasMaximas: 2 })).toBeNull();
+    expect(textoVuelta({ vuelta: 1, vueltasMaximas: 2 })).toBe('vuelta 1 de 2');
+    expect(textoVuelta({ vuelta: 3, vueltasMaximas: 3 })).toBe('vuelta 3 de 3');
+  });
+
+  it('en ConFallos reintentar es pedir otra corrección', () => {
+    expect(textoReintentar({ estado: 'ConFallos' })).toBe('Pedir que lo corrija otra vez');
+    expect(textoReintentar({ estado: 'Error' })).toBe('Reintentar');
+  });
+});
+
+describe('relojPreparacion', () => {
+  it('lo que lleva en el paso de trabajo, con espacio de no separación', () => {
+    expect(relojPreparacion(crearPreparacion({ estado: 'Revisando' }), AHORA)).toBe(
+      `1${NBSP}min 20${NBSP}s`,
+    );
+  });
+
+  it.each<EstadoPreparacion>(['EnCola', 'Lista', 'Error', 'Cancelada'])('null en %s', (estado) => {
+    expect(relojPreparacion(crearPreparacion({ estado }), AHORA)).toBeNull();
+  });
+
+  it('null con una fecha inválida', () => {
+    expect(
+      relojPreparacion(crearPreparacion({ estado: 'Redactando', fechaEstado: 'x' }), AHORA),
+    ).toBeNull();
+  });
+});
+
+describe('textoEstadoPreparacion', () => {
+  it('en cola', () => {
+    expect(texto({ estado: 'EnCola' }, AHORA)).toBe('En cola: empieza en unos segundos.');
+  });
+
+  it('redactando, con o sin carta y con el reloj si se le da la hora', () => {
+    expect(texto({ estado: 'Redactando' })).toBe('Redactando el CV y la carta…');
+    expect(texto({ estado: 'Redactando', conCarta: false })).toBe('Redactando el CV…');
+    expect(texto({ estado: 'Redactando' }, AHORA)).toBe(
+      `Redactando el CV y la carta… · 1${NBSP}min 20${NBSP}s`,
+    );
+  });
+
+  it('revisando: la primera vez los documentos; después, la corrección con su vuelta', () => {
+    expect(texto({ estado: 'Revisando' })).toBe('Revisando el CV y la carta…');
+    expect(texto({ estado: 'Revisando', vuelta: 1 })).toBe(
+      'Revisando la corrección (vuelta 1 de 2)…',
+    );
+  });
+
+  it('corrigiendo, con la vuelta n de m', () => {
+    expect(texto({ estado: 'Corrigiendo', vuelta: 2, vueltasMaximas: 2 })).toBe(
+      'Corrigiendo los fallos (vuelta 2 de 2)…',
+    );
+    expect(texto({ estado: 'Corrigiendo', vuelta: 3, vueltasMaximas: 3 }, AHORA)).toBe(
+      `Corrigiendo los fallos (vuelta 3 de 3)… · 1${NBSP}min 20${NBSP}s`,
+    );
+  });
+
+  it('lista: sin fallos o dada por buena por Eduardo', () => {
+    expect(texto({ estado: 'Lista', veredicto: 'Lista' }, AHORA)).toBe(
+      'Lista: revisada sin fallos.',
+    );
+    expect(
+      texto({
+        estado: 'Lista',
+        veredicto: 'Corregir',
+        aceptadaPorEduardo: true,
+        fallos: [FALLO],
+      }),
+    ).toBe('Lista: la has dado por buena aunque el revisor encontró fallos.');
+  });
+
+  it('con fallos del revisor: cuántos y qué se puede hacer', () => {
+    expect(texto({ estado: 'ConFallos', vuelta: 2, fallos: [FALLO] })).toBe(
+      'Tras 2 correcciones, el revisor sigue viendo un fallo. Puedes pedir que lo corrija otra vez o usarla igualmente.',
+    );
+    expect(texto({ estado: 'ConFallos', vuelta: 3, fallos: [FALLO, FALLO] })).toBe(
+      'Tras 3 correcciones, el revisor sigue viendo 2 fallos. Puedes pedir que lo corrija otra vez o usarla igualmente.',
+    );
+  });
+
+  it('con fallos de las reglas de la app: solo cabe pedir otra corrección', () => {
+    expect(texto({ estado: 'ConFallos', vuelta: 2, fallosDeReglas: true, fallos: [FALLO] })).toBe(
+      'Tras 2 correcciones, el CV y la carta siguen sin cumplir las reglas de la app. Pide que lo corrija otra vez.',
+    );
+    expect(texto({ estado: 'ConFallos', vuelta: 1, conCarta: false, fallosDeReglas: true })).toBe(
+      'Tras una corrección, el CV sigue sin cumplir las reglas de la app. Pide que lo corrija otra vez.',
+    );
+  });
+
+  it('error: en qué paso y el motivo con punto final', () => {
+    expect(
+      texto({ estado: 'Error', estadoAlFallar: 'Revisando', error: 'Word no ha contestado' }),
+    ).toBe('No ha salido al revisar. Word no ha contestado.');
+    expect(texto({ estado: 'Error', estadoAlFallar: 'EnCola', error: '  ' })).toBe(
+      'No ha salido antes de empezar.',
+    );
+    expect(texto({ estado: 'Error', error: 'Se cortó porque la app se cerró.' })).toBe(
+      'No ha salido. Se cortó porque la app se cerró.',
+    );
+  });
+
+  it('cancelada, antes de empezar o a medias', () => {
+    expect(texto({ estado: 'Cancelada' })).toBe('Cancelada antes de empezar.');
+    expect(texto({ estado: 'Cancelada', inicio: '2026-12-01T10:00:05Z' })).toBe('Cancelada.');
+  });
+});
