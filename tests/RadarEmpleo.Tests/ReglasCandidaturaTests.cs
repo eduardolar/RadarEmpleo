@@ -337,6 +337,7 @@ public class ReglasCandidaturaTests
     [InlineData("Inglés: nivel C-1.", "C-1")]
     [InlineData("Inglés: nivel C.1.", "C.1")]
     [InlineData("Inglés: nivel C 1.", "C 1")]
+    [InlineData("Inglés: nivel c 1.", "c 1")]
     [InlineData("Inglés C1+ certificado.", "C1+")]
     [InlineData("Certificado C1 de Cambridge.", "C1")] // sin nombrar el idioma
     [InlineData("Perfil bilingüe.", "bilingüe")] // sin nombrar el idioma
@@ -349,6 +350,7 @@ public class ReglasCandidaturaTests
     [InlineData("Excelente inglés.", "Excelente")]
     [InlineData("Experto en inglés técnico.", "Experto")]
     [InlineData("Fluent English.", "Fluent")]
+    [InlineData("Speaks English fluently.", "fluently")]
     [InlineData("English fluency.", "fluency")]
     [InlineData("High level of English.", "High")]
     [InlineData("Upper level of English.", "Upper")]

@@ -159,7 +159,7 @@ public static partial class ReglasCandidatura
 
     // Palabras corrientes que solo son un nivel junto al nombre de un idioma («inglés avanzado», «fluent English»):
     // «cloud native», «comunicación fluida», «inglés B2 y experiencia profesional» o «inglés B2; SQL avanzado» no lo son.
-    [GeneratedRegex(NoPegado + "((?<nativo>nativ[oa]s?|native)|(?<fluido>fluid[oa]s?|fluidez|fluent|fluency)|(?<avanzado>avanzad[oa]s?|advanced)" +
+    [GeneratedRegex(NoPegado + "((?<nativo>nativ[oa]s?|native)|(?<fluido>fluid[oa]s?|fluidez|fluent(ly)?|fluency)|(?<avanzado>avanzad[oa]s?|advanced)" +
         "|(?<proficiency>proficiency|proficient)|(?<alto>alt[oa]|high)|(?<upper>upper)|(?<medio>medi[oa])|(?<intermedio>intermedi[oa]|intermediate)" +
         "|(?<basico>basic[oa]?)|(?<profesional>profesional|professional)|(?<competente>competente)|(?<excelente>excelente|excellent)|(?<experto>expert[oa]?))" + NoSigue +
         "((?<=" + NombreIdioma + Relleno + "{0,3}" + Separacion + @"\w+)|(?=" + Relleno + "{0,3}" + Separacion + NombreIdioma + "))",
@@ -436,9 +436,9 @@ public static partial class ReglasCandidatura
         foreach (var nivel in ConClaveDeGrupo(Nivel(), texto.Plegado))
         {
             if (nivel.Clave == "bilingue") { yield return nivel; continue; }
-            // Con un espacio en medio solo es un nivel si la letra es una «B» o una «C» mayúscula: «C 1» sí; «pasé de
-            // 4 a 2» y «A 2-year role», no.
-            if (char.IsWhiteSpace(texto.Plegado[nivel.Indice + 1]) && texto.Limpio[nivel.Indice] is not ('B' or 'C')) continue;
+            // Con un espacio en medio solo es un nivel si la letra es una «B» o una «C»: «C 1» y «c 1» sí; «pasé de 4 a 2»
+            // y «A 2-year role», no.
+            if (char.IsWhiteSpace(texto.Plegado[nivel.Indice + 1]) && texto.Plegado[nivel.Indice] is not ('b' or 'c')) continue;
             yield return nivel with { Clave = $"{nivel.Clave[0]}{nivel.Clave[^1]}" };
         }
         foreach (var nivel in ConClaveDeGrupo(NivelJuntoAIdioma(), texto.Plegado)) yield return nivel;
