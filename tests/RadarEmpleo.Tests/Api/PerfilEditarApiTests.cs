@@ -54,10 +54,13 @@ public sealed class PerfilEditarApiTests
         Assert.Equal(mensaje, (await Problema(respuesta)).GetProperty("detail").GetString());
     }
 
-    private static async Task AssertConflicto(HttpResponseMessage respuesta, string mensaje)
+    /// <summary>El 409 con su mensaje y su código fijo (la extensión <c>codigo</c>).</summary>
+    private static async Task AssertConflicto(HttpResponseMessage respuesta, string mensaje, string codigo)
     {
         Assert.Equal(HttpStatusCode.Conflict, respuesta.StatusCode);
-        Assert.Equal(mensaje, (await Problema(respuesta)).GetProperty("detail").GetString());
+        var problema = await Problema(respuesta);
+        Assert.Equal(mensaje, problema.GetProperty("detail").GetString());
+        Assert.Equal(codigo, problema.GetProperty("codigo").GetString());
     }
 
     // --- GET ---
@@ -73,6 +76,7 @@ public sealed class PerfilEditarApiTests
         Assert.Equal(HashDelArchivo(fabrica), perfil.GetProperty("hash").GetString());
         Assert.True(perfil.GetProperty("editable").GetBoolean());
         Assert.False(perfil.GetProperty("demasiadoLargo").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, perfil.GetProperty("noGuardable").ValueKind);
         Assert.Equal(JsonValueKind.Null, perfil.GetProperty("aviso").ValueKind);
     }
 
@@ -105,16 +109,61 @@ public sealed class PerfilEditarApiTests
         Assert.False(perfil.GetProperty("editable").GetBoolean());
     }
 
-    [Fact]
-    public async Task Obtener_PerfilDeMasDe60000Caracteres_DiceDemasiadoLargo()
+    /// <summary>Se cuenta como al guardar: con el BOM, 60.000 caracteres justos ya pasan.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task Obtener_DemasiadoLargo_CuentaElBomComoAlGuardar(bool conBom, bool demasiadoLargo)
     {
         using var fabrica = Fabrica();
-        File.WriteAllText(RutaPerfil(fabrica), "# Perfil\n\n## Notas\n\n" + new string('a', EscritorPerfil.MaximoCaracteres));
+        const string cabecera = "# Perfil\n\n## Notas\n\n";
+        File.WriteAllText(RutaPerfil(fabrica), cabecera + new string('a', EscritorPerfil.MaximoCaracteres - cabecera.Length),
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: conBom));
         using var http = fabrica.CreateClient();
 
         var perfil = await http.GetFromJsonAsync<JsonElement>("/api/perfil");
 
-        Assert.True(perfil.GetProperty("demasiadoLargo").GetBoolean());
+        Assert.Equal(demasiadoLargo, perfil.GetProperty("demasiadoLargo").GetBoolean());
+        Assert.Equal(demasiadoLargo ? PerfilService.MensajeYaDemasiadoLargo : null, perfil.GetProperty("noGuardable").GetString());
+        Assert.True(perfil.GetProperty("editable").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Obtener_PerfilEnUtf16_SeLeePeroDiceQueNoSePuedeGuardar_YAlGuardarDa409NoGuardable()
+    {
+        using var fabrica = Fabrica();
+        File.WriteAllText(RutaPerfil(fabrica), "# Perfil\n\n## Filtros de búsqueda\n\n- Málaga\n", Encoding.Unicode);
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+        using var http = fabrica.CreateClient();
+
+        var perfil = await http.GetFromJsonAsync<JsonElement>("/api/perfil");
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash = perfil.GetProperty("hash").GetString(), titulo = Titulo, markdown = Nuevo });
+
+        var mensaje = TextoCurriculum.MensajeNoUtf8(RutasCurriculum.ArchivoPerfil);
+        Assert.Equal("- Málaga", perfil.GetProperty("secciones")[0].GetProperty("markdown").GetString());
+        Assert.True(perfil.GetProperty("editable").GetBoolean());
+        Assert.False(perfil.GetProperty("demasiadoLargo").GetBoolean());
+        Assert.Equal(mensaje, perfil.GetProperty("noGuardable").GetString());
+        await AssertConflicto(respuesta, mensaje, CodigosPerfil.NoGuardable);
+        Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+        Assert.Empty(Copias(fabrica));
+    }
+
+    [Fact]
+    public async Task GuardarSeccion_SiElPerfilPasariaDe60000_Da409NoGuardable()
+    {
+        using var fabrica = Fabrica();
+        // La sección cabe (20.000), pero el archivo entero se pasaría.
+        File.AppendAllText(RutaPerfil(fabrica), "\n" + new string('a', EscritorPerfil.MaximoCaracteres - 20_000));
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+        using var http = fabrica.CreateClient();
+
+        var respuesta = await http.PutAsJsonAsync(Url,
+            new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = new string('b', DocumentoPerfil.MaximoCaracteresSeccion) });
+
+        await AssertConflicto(respuesta, EscritorPerfil.MensajeDemasiadoLargo, CodigosPerfil.NoGuardable);
+        Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+        Assert.Empty(Copias(fabrica));
     }
 
     // --- PUT: 200 ---
@@ -335,7 +384,48 @@ public sealed class PerfilEditarApiTests
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
     }
 
+    /// <summary>Un navegador antiguo no manda Sec-Fetch-Site: entonces manda Origin, y uno ajeno no pasa.</summary>
+    [Fact]
+    public async Task GuardarSeccion_ConOriginAjenoYSinSecFetchSite_Da403()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+        using var peticion = new HttpRequestMessage(HttpMethod.Put, Url)
+        {
+            Content = JsonContent.Create(new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo })
+        };
+        peticion.Headers.Add("Origin", "https://otra-web.example");
+
+        var respuesta = await http.SendAsync(peticion);
+
+        await AssertProhibido(respuesta, DisponibilidadAgentes.MensajeOtroSitio);
+        Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+        Assert.Empty(Copias(fabrica));
+    }
+
     // --- PUT: 409 ---
+
+    [Fact]
+    public async Task GuardarSeccion_ConElPerfilDeSoloLectura_Da409NoGuardable_YNoLoToca()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+        File.SetAttributes(RutaPerfil(fabrica), FileAttributes.ReadOnly);
+        try
+        {
+            var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo });
+
+            await AssertConflicto(respuesta, EscritorPerfil.MensajeSoloLectura, CodigosPerfil.NoGuardable);
+            Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+            Assert.Empty(Copias(fabrica));
+        }
+        finally
+        {
+            File.SetAttributes(RutaPerfil(fabrica), FileAttributes.Normal);
+        }
+    }
 
     [Fact]
     public async Task GuardarSeccion_SiElPerfilHaCambiadoDesdeQueSeLeyo_Da409_YNoPisaElCambio()
@@ -349,7 +439,7 @@ public sealed class PerfilEditarApiTests
 
         var respuesta = await http.PutAsJsonAsync(Url, new { hash = hashLeido, titulo = Titulo, markdown = Nuevo });
 
-        await AssertConflicto(respuesta, "El perfil ha cambiado desde que lo abriste. Vuelvo a leerlo.");
+        await AssertConflicto(respuesta, "El perfil ha cambiado desde que lo abriste. Vuelvo a leerlo.", CodigosPerfil.Cambiado);
         Assert.Equal(cambiado, File.ReadAllBytes(RutaPerfil(fabrica)));
         Assert.Empty(Copias(fabrica));
     }
@@ -371,7 +461,7 @@ public sealed class PerfilEditarApiTests
 
         var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo });
 
-        await AssertConflicto(respuesta, EscritorPerfil.MensajeClaudeTrabajando);
+        await AssertConflicto(respuesta, EscritorPerfil.MensajeClaudeTrabajando, CodigosPerfil.Ocupado);
         Assert.Equal(bloqueo, File.ReadAllText(ruta));
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
         Assert.Empty(Copias(fabrica));
@@ -388,7 +478,7 @@ public sealed class PerfilEditarApiTests
         var respuesta = await http.PutAsJsonAsync(Url, new { hash, titulo = Titulo, markdown = Nuevo });
 
         await AssertConflicto(respuesta,
-            "Falta tu perfil de búsqueda (perfil-busqueda.md) en la carpeta Curriculum. Ponlo ahí y vuelve a intentarlo.");
+            "Falta tu perfil de búsqueda (perfil-busqueda.md) en la carpeta Curriculum. Ponlo ahí y vuelve a intentarlo.", CodigosPerfil.NoGuardable);
         Assert.False(File.Exists(RutaPerfil(fabrica)));
     }
 }

@@ -157,7 +157,8 @@ public sealed class PerfilServiceTests : IDisposable
         var escritor = new EscritorFalso(() =>
         {
             File.WriteAllText(RutaPerfil, "# Perfil\n\n## Filtros\n\nCambiado por otro\n");
-            return new PerfilGuardado("hash-de-lo-escrito", "perfil-copia.md", ComprobacionPerfil.Distinto);
+            // Como el escritor de verdad: con Distinto, el hash es el de lo que hay ahora en el disco, no el de lo escrito.
+            return new PerfilGuardado(TextoCurriculum.Hash(File.ReadAllBytes(RutaPerfil)), "perfil-copia.md", ComprobacionPerfil.Distinto);
         });
         var servicio = new PerfilService(new LectorCurriculum(new RutasCurriculum(_carpeta)), escritor);
 
@@ -184,6 +185,35 @@ public sealed class PerfilServiceTests : IDisposable
             servicio.GuardarSeccionAsync(0, new GuardarSeccionPerfilDto("hash", "Filtros", "Cádiz")));
 
         Assert.Equal(EscritorPerfil.MensajeGuardadoSinPoderLeerlo("perfil-copia.md"), error.Message);
+        Assert.Equal(CodigosPerfil.GuardadoSinComprobar, error.Codigo);
+    }
+
+    [Theory]
+    [InlineData(CodigosPerfil.Cambiado)]
+    [InlineData(CodigosPerfil.Ocupado)]
+    public async Task GuardarSeccion_LosDelEscritorConCodigo_SalenTalCual(string codigo)
+    {
+        File.WriteAllText(RutaPerfil, "# Perfil\n\n## Filtros\n\nMálaga\n");
+        var servicio = new PerfilService(new LectorCurriculum(new RutasCurriculum(_carpeta)),
+            new EscritorFalso(() => throw new ReglaNegocioException("mensaje", codigo)));
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
+            servicio.GuardarSeccionAsync(0, new GuardarSeccionPerfilDto("hash", "Filtros", "Cádiz")));
+
+        Assert.Equal(("mensaje", codigo), (error.Message, error.Codigo));
+    }
+
+    [Fact]
+    public async Task GuardarSeccion_LoDemasQueNoGuarda_SaleComoNoGuardableConSuMensaje()
+    {
+        File.WriteAllText(RutaPerfil, "# Perfil\n\n## Filtros\n\nMálaga\n");
+        var servicio = new PerfilService(new LectorCurriculum(new RutasCurriculum(_carpeta)),
+            new EscritorFalso(() => throw new ReglaNegocioException(EscritorPerfil.MensajeSinCopia)));
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
+            servicio.GuardarSeccionAsync(0, new GuardarSeccionPerfilDto("hash", "Filtros", "Cádiz")));
+
+        Assert.Equal((EscritorPerfil.MensajeSinCopia, CodigosPerfil.NoGuardable), (error.Message, error.Codigo));
     }
 
     private sealed record PerfilDtoLeido(string Titulo, int Secciones);

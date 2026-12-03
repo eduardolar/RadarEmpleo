@@ -189,7 +189,8 @@ public sealed class LectorCurriculum : ILectorCurriculum
     private static async Task<TextoLeido> LeerConFechaAsync(string ruta, string nombre, CancellationToken cancelacion)
     {
         var bytes = await TextoCurriculum.LeerBytesAsync(ruta, nombre, cancelacion);
-        return new TextoLeido(TextoCurriculum.Decodificar(bytes, nombre), File.GetLastWriteTimeUtc(ruta), TextoCurriculum.Hash(bytes));
+        return new TextoLeido(TextoCurriculum.Decodificar(bytes, nombre), File.GetLastWriteTimeUtc(ruta), TextoCurriculum.Hash(bytes),
+            TextoCurriculum.DecodificarUtf8(bytes)?.Length);
     }
 
     private static async Task<string> LeerTextoAsync(string ruta, string nombre, CancellationToken cancelacion) =>
