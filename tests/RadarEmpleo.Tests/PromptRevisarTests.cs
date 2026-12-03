@@ -211,6 +211,23 @@ public class PromptRevisarTests
     }
 
     [Fact]
+    public void Montar_TramosLeidosDelDocx_EnseñaElNucleoSinLosBordesYSeOfrece()
+    {
+        // Con «De», a Claude solo le llega el núcleo: un tramo con espacios en los bordes no pasa a FIJO por ellos.
+        TramoRedactar[] cv =
+        [
+            TramoRedactar.De(Domain.Tramo.Partir("p1.t1", "Desarrollador ", fijo: false)),
+            TramoRedactar.De(Domain.Tramo.Partir("p1.t2", "Java", fijo: false)),
+            TramoRedactar.De(Domain.Tramo.Partir("p2.t1", "   ", fijo: false))
+        ];
+
+        var prompt = Montar(Datos(cvPartida: cv, cv: cv));
+
+        Assert.EndsWith("\n[p1.t1] Desarrollador\n[p1.t2] Java\n[p2.t1 FIJO]", Bloque(prompt, "CV"));
+        Assert.Equal(["p1.t1", "p1.t2"], PromptRevisar.Tramos(Datos(cvPartida: cv, cv: cv)).Cv.Ofrecidos.Order());
+    }
+
+    [Fact]
     public void Tramos_LosQueElRedactorPuedeCambiar_SonLosNoFijosDeLasDosVersiones()
     {
         TramoRedactar[] cv = [Cv[0], Cv[1], new("p3.t1", "")];

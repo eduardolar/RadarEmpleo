@@ -253,6 +253,29 @@ public class SalidaRevisarTests
         if (esta) Assert.Null(revision.Fallos[1].Tramo);
     }
 
+    [Theory]
+    // El núcleo de «Desarrollador » y el de «Java» van sin el espacio: la búsqueda lo pone con los bordes del .docx.
+    [InlineData("Desarrollador Java", true)]
+    [InlineData("DesarrolladorJava", false)]
+    public void FalloSinTramo_EntreDosTramosDeUnParrafo_SeBuscaConLosBordesDelDocx(string cita, bool esta)
+    {
+        TramoRedactar[] cv =
+        [
+            TramoRedactar.De(Tramo.Partir("p1.t1", "Desarrollador ", fijo: false)),
+            TramoRedactar.De(Tramo.Partir("p1.t2", "Java", fijo: false)),
+            TramoRedactar.De(Tramo.Partir("p2.t1", "  con proyecto propio. ", fijo: false))
+        ];
+        var datos = PromptRevisarTests.Datos(cvPartida: cv, cv: cv);
+
+        var revision = Validar(Salida("Corregir", string.Join(',', Fallo(tramo: null, cita: "con proyecto"), Fallo(tramo: null, cita: cita))), datos);
+
+        Assert.Equal(new TramoRedactar("p1.t1", "Desarrollador", Despues: " "), cv[0]);
+        Assert.Equal(esta ? 2 : 1, revision.Fallos.Count);
+        if (esta) Assert.Equal((null, true), (revision.Fallos[1].Tramo, revision.Fallos[1].Corregible));
+        // Una cita dentro de un solo tramo se queda con él.
+        Assert.Equal("p2.t1", revision.Fallos[0].Tramo);
+    }
+
     [Fact]
     public void Textos_SeMidenEnCaracteresUnicodeComoElEsquema()
     {

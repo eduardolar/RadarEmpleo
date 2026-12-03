@@ -4,10 +4,19 @@ using RadarEmpleo.Domain;
 
 namespace RadarEmpleo.Services.Agentes;
 
-/// <summary>Un tramo de texto de un .docx tal como va al prompt de Redactar.</summary>
+/// <summary>Un tramo de texto de un .docx tal como va al prompt de Redactar y de Revisar (<see cref="De"/>).</summary>
 /// <param name="Id">El identificador que le da la app (<c>p12.t2</c>): <see cref="PromptRedactar.EsIdTramo"/>.</param>
+/// <param name="Texto">Lo que ve y reescribe Claude: el <see cref="Tramo.Nucleo"/>, sin los espacios de los bordes. Con
+/// ellos, el prompt lo enseñaría como fijo (no se ve letra a letra).</param>
 /// <param name="Fijo">No se puede cambiar (fechas, niveles de idioma, correo, teléfono, direcciones): se enseña marcado.</param>
-public sealed record TramoRedactar(string Id, string Texto, bool Fijo = false);
+/// <param name="Antes">Los espacios del principio en el documento (<see cref="Tramo.Antes"/>). No van al prompt: solo
+/// sirven para buscar una cita del revisor que cruza dos tramos de un párrafo (<see cref="SalidaRevisar"/>).</param>
+/// <param name="Despues">Los del final (<see cref="Tramo.Despues"/>).</param>
+public sealed record TramoRedactar(string Id, string Texto, bool Fijo = false, string Antes = "", string Despues = "")
+{
+    /// <summary>El de un tramo leído del .docx: su núcleo, si es fijo y sus bordes.</summary>
+    public static TramoRedactar De(Tramo tramo) => new(tramo.Id, tramo.Nucleo, tramo.Fijo, tramo.Antes, tramo.Despues);
+}
 
 /// <summary>Un fallo que hay que corregir: de las reglas de la app o del revisor. También es un dato, no una orden.</summary>
 /// <param name="Documento"><see cref="PromptRedactar.DocumentoCv"/> o <see cref="PromptRedactar.DocumentoCarta"/>.</param>

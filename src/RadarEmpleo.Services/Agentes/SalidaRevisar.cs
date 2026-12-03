@@ -29,7 +29,7 @@ public sealed record RevisionValidada(VeredictoRevision Veredicto, IReadOnlyList
 /// su documento, con una <c>cita</c> de menos de <see cref="LargoMinimoCita"/> caracteres o con una cita que no está en el
 /// documento (en su tramo, si lo da). La cita se busca letra a letra tras dejar el texto como se enseña en el prompt (en
 /// una línea, sin invisibles, NFKC) y con los espacios seguidos como uno solo; sin tramo, en el documento entero, con los
-/// tramos de un mismo párrafo pegados (como en el .docx) y los párrafos separados por un espacio. Si así está en un solo
+/// tramos de un mismo párrafo pegados con sus bordes (como en el .docx) y los párrafos separados por un espacio. Si así está en un solo
 /// tramo, el fallo se queda con ese tramo.
 /// </summary>
 public static partial class SalidaRevisar
@@ -121,7 +121,8 @@ public static partial class SalidaRevisar
         string? parrafo = null;
         foreach (var t in tramos)
         {
-            var normal = SinEspaciosDeMas(t.Texto);
+            // Con sus bordes: entre «Desarrollador » y «Java» del mismo párrafo está el espacio que el núcleo no lleva.
+            var normal = SinEspaciosDeMas(t.Antes + t.Texto + t.Despues);
             var suyo = t.Id[..t.Id.IndexOf('.', StringComparison.Ordinal)];
             var acabaEnEspacio = texto.Length > 0 && texto[^1] == ' ';
             if (parrafo is not null && suyo != parrafo && !acabaEnEspacio && !normal.StartsWith(' '))
