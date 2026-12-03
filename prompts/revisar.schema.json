@@ -1,0 +1,55 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["veredicto", "fallos", "sugerencias"],
+  "properties": {
+    "veredicto": {
+      "type": "string",
+      "enum": ["Lista", "Corregir"]
+    },
+    "fallos": {
+      "type": "array",
+      "maxItems": 15,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["documento", "tramo", "cita", "problema", "arreglo"],
+        "properties": {
+          "documento": {
+            "type": "string",
+            "enum": ["CV", "Carta"]
+          },
+          "tramo": {
+            "type": ["string", "null"],
+            "pattern": "^p[0-9]+\\.t[0-9]+$",
+            "maxLength": 40
+          },
+          "cita": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "problema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "arreglo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      }
+    },
+    "sugerencias": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      }
+    }
+  }
+}

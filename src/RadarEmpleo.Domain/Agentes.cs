@@ -1,7 +1,7 @@
 namespace RadarEmpleo.Domain;
 
 /// <summary>
-/// Tarea fija que la app puede lanzar con Claude. Las tres últimas son de la F8-F10 y todavía no tienen
+/// Tarea fija que la app puede lanzar con Claude. Las dos últimas son de la F9-F10 y todavía no tienen
 /// plantilla: no se pueden encolar.
 /// </summary>
 public enum TareaAgente

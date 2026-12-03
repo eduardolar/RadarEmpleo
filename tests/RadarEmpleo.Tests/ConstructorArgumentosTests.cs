@@ -72,8 +72,20 @@ public class ConstructorArgumentosTests
             DefinicionesTareas.Redactar);
         Assert.Same(DefinicionesTareas.Redactar, DefinicionesTareas.De(TareaAgente.Redactar));
         // Las nuevas, al final: el orden de las anteriores no cambia.
-        Assert.Equal([TareaAgente.AnalizarEncaje, TareaAgente.ExtraerRegistro, TareaAgente.Rastreo, TareaAgente.Redactar],
+        Assert.Equal([TareaAgente.AnalizarEncaje, TareaAgente.ExtraerRegistro, TareaAgente.Rastreo, TareaAgente.Redactar, TareaAgente.Revisar],
             DefinicionesTareas.Todas.Select(d => d.Tarea));
+    }
+
+    [Fact]
+    public void Revisar_ListaExactaSinNingunaHerramienta()
+    {
+        // Decisiones del 30/11: el revisor solo lee los tramos que le da la app y responde un veredicto; 0,50 USD y 5 min.
+        Assert.Equal(Con("0.50", "--tools", ""), Construir(DefinicionesTareas.Revisar));
+        Assert.Equal(
+            new DefinicionTarea(TareaAgente.Revisar, 0.50m, TimeSpan.FromMinutes(5), CarpetaTrabajo.Ejecucion, Herramientas: "", Permitidas: null,
+                Denegadas: null, Modelo: null, NombrePrompt: "revisar", SalidaConDatosPersonales: true, Partes: null),
+            DefinicionesTareas.Revisar);
+        Assert.Same(DefinicionesTareas.Revisar, DefinicionesTareas.De(TareaAgente.Revisar));
     }
 
     [Theory]
@@ -246,7 +258,7 @@ public class ConstructorArgumentosTests
         Assert.Throws<ArgumentException>(() => ConstructorArgumentos.Construir(DefinicionesTareas.AnalizarEncaje, "{no", Valores()));
     }
 
-    private static readonly TareaAgente[] TodasLasTareas = [TareaAgente.AnalizarEncaje, TareaAgente.ExtraerRegistro, TareaAgente.Rastreo, TareaAgente.Redactar];
+    private static readonly TareaAgente[] TodasLasTareas = [TareaAgente.AnalizarEncaje, TareaAgente.ExtraerRegistro, TareaAgente.Rastreo, TareaAgente.Redactar, TareaAgente.Revisar];
 
     public static TheoryData<TareaAgente> Tareas => new(TodasLasTareas);
 
