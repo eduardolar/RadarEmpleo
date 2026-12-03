@@ -11,6 +11,7 @@ import { routes } from './app.routes';
 import { crearDetalle } from './candidaturas/utils/candidatura-de-prueba';
 import { crearSistemaInfo } from './core/utils/sistema-de-prueba';
 import { crearVista } from './importacion/utils/importacion-de-prueba';
+import { crearPerfil } from './perfil/utils/perfil-de-prueba';
 import { crearPanel } from './recordatorios/utils/recordatorio-de-prueba';
 
 describe('Navegación', () => {
@@ -143,12 +144,7 @@ describe('Navegación', () => {
 
     expect(TestBed.inject(Router).url).toBe('/perfil');
     expect(TestBed.inject(Title).getTitle()).toBe('Perfil y filtros · RadarEmpleo');
-    http.expectOne('/api/perfil').flush({
-      titulo: 'Perfil de ejemplo',
-      fechaModificacion: '2026-11-06T10:00:00Z',
-      introduccion: null,
-      secciones: [{ titulo: 'Filtros de búsqueda', markdown: '- Remoto' }],
-    });
+    http.expectOne('/api/perfil').flush(crearPerfil());
     await harness.fixture.whenStable();
 
     expect(pagina.querySelector('h1')?.textContent).toContain('Perfil y filtros');

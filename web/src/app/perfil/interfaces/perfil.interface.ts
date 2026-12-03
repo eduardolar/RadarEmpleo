@@ -1,4 +1,4 @@
-// Tipos del contrato de GET /api/perfil (RadarEmpleo.Services/Contratos/Perfil.cs).
+// Tipos del contrato de /api/perfil (RadarEmpleo.Services/Contratos/Perfil.cs).
 // Las fechas viajan como cadenas ISO en UTC (terminan en «Z»).
 
 /** Una sección «## » de perfil-busqueda.md, con su Markdown sin el título */
@@ -7,7 +7,7 @@ export interface SeccionPerfil {
   markdown: string;
 }
 
-/** El perfil de búsqueda partido en secciones. Solo se lee: lo cambia el equipo /empleo */
+/** El perfil de búsqueda partido en secciones. Desde el PC se puede cambiar el cuerpo de cada sección */
 export interface Perfil {
   titulo: string;
   /** Última vez que se cambió el archivo */
@@ -15,4 +15,35 @@ export interface Perfil {
   /** Lo que va entre el título y la primera sección, o null */
   introduccion: string | null;
   secciones: SeccionPerfil[];
+  /** Huella del archivo leído: hay que devolverla al guardar una sección */
+  hash: string;
+  /** Si desde aquí se puede guardar (desde el PC y con la edición activada; desde el móvil, no) */
+  editable: boolean;
+  /** Si el archivo ya pasa de lo que la app puede guardar (60.000 caracteres) */
+  demasiadoLargo: boolean;
+  /** Por qué no se podrá guardar aunque sea editable (no es UTF-8, demasiado largo...), o null */
+  noGuardable: string | null;
+  /** Solo al guardar: algo que hay que decir aunque se haya guardado */
+  aviso?: string | null;
 }
+
+/** Cuerpo de PUT /api/perfil/secciones/{indice} */
+export interface GuardarSeccionPerfil {
+  /** El hash del perfil que se editó: si el archivo ya es otro, la API da 409 */
+  hash: string;
+  /** El título de la sección, para comprobar que el índice sigue siendo el suyo */
+  titulo: string;
+  markdown: string;
+}
+
+/** La extensión «codigo» de los 409 al guardar una sección */
+export const CODIGOS_PERFIL = {
+  /** El archivo ya no es el que se leyó: hay que volver a leerlo */
+  cambiado: 'PerfilCambiado',
+  /** Claude (o /empleo) está trabajando con el perfil: se puede volver a probar luego */
+  ocupado: 'PerfilOcupado',
+  /** No se ha guardado por el archivo o por lo escrito: se conserva lo escrito */
+  noGuardable: 'PerfilNoGuardable',
+  /** Sí se ha guardado, pero no se ha podido volver a leer para comprobarlo */
+  guardadoSinComprobar: 'GuardadoSinComprobar',
+} as const;

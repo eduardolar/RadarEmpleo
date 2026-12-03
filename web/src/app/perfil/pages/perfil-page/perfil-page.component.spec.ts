@@ -3,21 +3,20 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Perfil } from '../../interfaces/perfil.interface';
+import { crearPerfil } from '../../utils/perfil-de-prueba';
 import PerfilPageComponent from './perfil-page.component';
 
 describe('PerfilPageComponent', () => {
   let fixture: ComponentFixture<PerfilPageComponent>;
   let http: HttpTestingController;
 
-  const PERFIL: Perfil = {
-    titulo: 'Perfil de ejemplo',
-    fechaModificacion: '2026-11-06T10:00:00Z',
+  const PERFIL: Perfil = crearPerfil({
     introduccion: 'Ficha **del equipo**.',
     secciones: [
       { titulo: 'Experiencia', markdown: '- Acme' },
       { titulo: 'Filtros de búsqueda (confirmados)', markdown: '- Remoto' },
     ],
-  };
+  });
 
   async function abrir(): Promise<HTMLElement> {
     TestBed.configureTestingModule({

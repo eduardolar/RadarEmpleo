@@ -1,19 +1,16 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { ErrorApi } from '../../core/interfaces/error-api.interface';
 import { Perfil } from '../interfaces/perfil.interface';
+import { crearPerfil } from '../utils/perfil-de-prueba';
 import { PerfilService } from './perfil.service';
 
 describe('PerfilService', () => {
   let service: PerfilService;
   let http: HttpTestingController;
 
-  const perfil: Perfil = {
-    titulo: 'Perfil de ejemplo',
-    fechaModificacion: '2026-11-06T10:00:00Z',
-    introduccion: null,
-    secciones: [{ titulo: 'Filtros de búsqueda', markdown: '- Remoto' }],
-  };
+  const perfil = crearPerfil({ editable: true });
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -63,5 +60,118 @@ describe('PerfilService', () => {
 
     expect(primera.cancelled).toBe(true);
     http.expectOne('/api/perfil').flush(perfil);
+  });
+
+  describe('guardarSeccion', () => {
+    const CUERPO = { hash: 'hash-1', titulo: 'Filtros de búsqueda', markdown: '- Híbrido' };
+    const GUARDADO: Perfil = {
+      ...perfil,
+      hash: 'hash-2',
+      secciones: [{ titulo: 'Filtros de búsqueda', markdown: '- Híbrido' }],
+    };
+
+    function guardar(): { respuesta?: Perfil; error?: ErrorApi } {
+      const resultado: { respuesta?: Perfil; error?: ErrorApi } = {};
+      service.guardarSeccion(0, CUERPO).subscribe({
+        next: (r) => (resultado.respuesta = r),
+        error: (e: ErrorApi) => (resultado.error = e),
+      });
+      return resultado;
+    }
+
+    function conflicto(codigo: string, detail: string): void {
+      http
+        .expectOne('/api/perfil/secciones/0')
+        .flush({ detail, codigo }, { status: 409, statusText: 'Conflict' });
+    }
+
+    it('manda hash, título y texto con PUT y deja el perfil como ha quedado', () => {
+      const resultado = guardar();
+
+      const peticion = http.expectOne('/api/perfil/secciones/0');
+      expect(peticion.request.method).toBe('PUT');
+      expect(peticion.request.body).toEqual(CUERPO);
+      peticion.flush(GUARDADO);
+
+      expect(resultado.respuesta).toEqual(GUARDADO);
+      expect(service.perfil()).toEqual(GUARDADO);
+      expect(service.aviso()).toBeNull();
+    });
+
+    it('el aviso de un 200 se queda a la vista hasta la siguiente lectura', () => {
+      guardar();
+      http
+        .expectOne('/api/perfil/secciones/0')
+        .flush({ ...GUARDADO, aviso: 'Otro programa lo ha cambiado justo después.' });
+
+      expect(service.aviso()).toBe('Otro programa lo ha cambiado justo después.');
+
+      service.cargar();
+      expect(service.aviso()).toBeNull();
+      http.expectOne('/api/perfil').flush(perfil);
+    });
+
+    it('al guardar cancela una lectura en marcha, que traería el perfil de antes', () => {
+      service.cargar();
+      const lectura = http.expectOne('/api/perfil');
+
+      guardar();
+      http.expectOne('/api/perfil/secciones/0').flush(GUARDADO);
+
+      expect(lectura.cancelled).toBe(true);
+      expect(service.cargando()).toBe(false);
+      expect(service.perfil()).toEqual(GUARDADO);
+    });
+
+    it('si el perfil ha cambiado, da el error con su código y lo vuelve a leer', () => {
+      const resultado = guardar();
+      conflicto('PerfilCambiado', 'El perfil ha cambiado desde que lo abriste. Vuelvo a leerlo.');
+
+      expect(resultado.error).toEqual({
+        estado: 409,
+        mensaje: 'El perfil ha cambiado desde que lo abriste. Vuelvo a leerlo.',
+        errores: {},
+        codigo: 'PerfilCambiado',
+      });
+      http.expectOne('/api/perfil').flush(GUARDADO);
+      expect(service.perfil()).toEqual(GUARDADO);
+    });
+
+    it('guardado sin comprobar: lo vuelve a leer y deja el mensaje como aviso', () => {
+      const resultado = guardar();
+      conflicto('GuardadoSinComprobar', 'Se ha guardado, pero no lo puedo volver a leer.');
+
+      expect(resultado.error?.codigo).toBe('GuardadoSinComprobar');
+      expect(service.aviso()).toBe('Se ha guardado, pero no lo puedo volver a leer.');
+      http.expectOne('/api/perfil').flush(GUARDADO);
+      expect(service.aviso()).toBe('Se ha guardado, pero no lo puedo volver a leer.');
+    });
+
+    it('con Claude trabajando, o si no se puede guardar, no vuelve a leer ni toca el perfil', () => {
+      service.cargar();
+      http.expectOne('/api/perfil').flush(perfil);
+
+      const ocupado = guardar();
+      conflicto('PerfilOcupado', 'Claude está trabajando con tu perfil.');
+      const noGuardable = guardar();
+      conflicto('PerfilNoGuardable', 'El archivo es de solo lectura.');
+
+      expect(ocupado.error?.codigo).toBe('PerfilOcupado');
+      expect(noGuardable.error?.mensaje).toBe('El archivo es de solo lectura.');
+      expect(service.perfil()).toEqual(perfil);
+      expect(service.aviso()).toBeNull();
+    });
+
+    it('un 400 llega con los errores por campo', () => {
+      const resultado = guardar();
+      http
+        .expectOne('/api/perfil/secciones/0')
+        .flush(
+          { detail: 'Mal.', errors: { markdown: ['La línea 2 empieza por «#».'] } },
+          { status: 400, statusText: 'Bad Request' },
+        );
+
+      expect(resultado.error?.errores).toEqual({ markdown: ['La línea 2 empieza por «#».'] });
+    });
   });
 });
