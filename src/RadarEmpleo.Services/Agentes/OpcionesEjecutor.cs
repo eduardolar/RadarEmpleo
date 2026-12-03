@@ -20,6 +20,12 @@ public sealed record OpcionesEjecutor(
     /// <summary>Cada cuánto se vuelve a mirar la cola y el bloqueo ocupado. Los tests lo bajan.</summary>
     public TimeSpan IntervaloSondeo { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// Tope de uso de una preparación de CV y carta (F8), sumando todos sus pasos: si el siguiente no cabe, no se lanza y
+    /// la preparación queda en Error (<see cref="MensajesEjecucion.TopePreparacion"/>). Decisión de Eduardo del 30/11: 4,00.
+    /// </summary>
+    public decimal TopePreparacionUsd { get; init; } = 4.00m;
+
     /// <summary>Cuánto se espera a que se libere el bloqueo antes de dar la ejecución por fallida.</summary>
     public TimeSpan EsperaMaximaBloqueo { get; init; } = TimeSpan.FromMinutes(60);
 

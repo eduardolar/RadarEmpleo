@@ -406,4 +406,39 @@ public class PreparacionTests
             """.ReplaceLineEndings("");
         Assert.Equal(esperado, json);
     }
+
+    [Theory]
+    [InlineData(EstadoPreparacion.EnCola, TareaAgente.Redactar, 1)]
+    [InlineData(EstadoPreparacion.Redactando, TareaAgente.Redactar, 1)]
+    [InlineData(EstadoPreparacion.Revisando, TareaAgente.Revisar, 2)]
+    [InlineData(EstadoPreparacion.Corrigiendo, TareaAgente.Redactar, 2)]
+    public void EjecucionPendiente_EnTrabajo_EsLaTareaDeSuEstadoConSuPaso(EstadoPreparacion estado, TareaAgente tarea, int paso)
+    {
+        Assert.Equal((tarea, paso), En(estado).EjecucionPendiente);
+    }
+
+    [Theory]
+    [InlineData(EstadoPreparacion.Lista)]
+    [InlineData(EstadoPreparacion.ConFallos)]
+    [InlineData(EstadoPreparacion.Error)]
+    [InlineData(EstadoPreparacion.Cancelada)]
+    public void EjecucionPendiente_EnReposo_EsNull(EstadoPreparacion estado)
+    {
+        Assert.Null(En(estado).EjecucionPendiente);
+    }
+
+    [Fact]
+    public void EjecucionPendiente_AlReintentarDesdeError_RepiteLaTareaConUnPasoNuevo()
+    {
+        var revisando = En(EstadoPreparacion.Revisando);
+        revisando.Fallar(Luego, "Mal");
+        revisando.Reintentar(Luego);
+        Assert.Equal((TareaAgente.Revisar, 3), revisando.EjecucionPendiente);
+
+        // Si falló en cola (no llegó a empezar), vuelve a ser el paso 1.
+        var enCola = Nueva();
+        enCola.Fallar(Luego, "Mal");
+        enCola.Reintentar(Luego);
+        Assert.Equal((TareaAgente.Redactar, 1), enCola.EjecucionPendiente);
+    }
 }

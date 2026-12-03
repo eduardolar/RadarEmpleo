@@ -36,6 +36,14 @@ public static class MensajesEjecucion
     public const string PresupuestoNoLlegaParaLasPartes =
         "El tope de uso de esta tarea no da para repartirlo entre todas sus partes, así que no la he lanzado.";
 
+    /// <summary>El siguiente paso de una preparación de CV y carta no cabe en su tope de uso (<see cref="OpcionesEjecutor.TopePreparacionUsd"/>).</summary>
+    public const string TopePreparacion =
+        "Esta preparación ha llegado a su tope de uso estimado y la he parado para que no gaste más. Si quieres seguir, pide una nueva.";
+
+    /// <summary>Una ejecución que es un paso de una preparación no se reintenta suelta: la reintenta la preparación.</summary>
+    public const string PasoDePreparacion =
+        "Esta ejecución es un paso de la preparación del CV y la carta: reinténtala desde la preparación, en la ficha de la candidatura.";
+
     /// <summary>Error al encolar o al empezar cuando ya no cabe en el tope de uso de hoy.</summary>
     public const string TopeDiario = "Has llegado al tope de uso estimado de hoy. Mañana se puede volver a lanzar.";
 

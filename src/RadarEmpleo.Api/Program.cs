@@ -77,6 +77,8 @@ builder.Services.AddScoped<IManejadorTarea, ManejadorRastreo>();
 builder.Services.AddSingleton<BloqueoCompartido>();
 builder.Services.AddSingleton<GuardiaCola>();
 builder.Services.AddSingleton<ColaEjecuciones>();
+// Lleva las preparaciones de CV y carta (F8) por sus pasos sobre la cola.
+builder.Services.AddSingleton<OrquestadorPreparacion>();
 builder.Services.AddScoped<AgentesService>();
 builder.Services.AddHostedService<ProcesadorEjecuciones>();
 builder.Services.AddSingleton<IClasificadorCanal, ClasificadorCanalKestrel>();

@@ -143,6 +143,19 @@ public class Preparacion
     /// <summary>Con fallos del revisor sobre documentos que cumplen las reglas de la app: hay algo que publicar.</summary>
     public bool PuedeUsarIgualmente => Estado == EstadoPreparacion.ConFallos && !FallosDeReglas;
 
+    /// <summary>
+    /// La ejecución que tiene que estar en cola o en marcha mientras está activa: Redactar en EnCola (será el paso 1, que
+    /// empieza con <see cref="EmpezarRedaccion"/> cuando la cola la lanza), en Redactando y en Corrigiendo (la corrección es
+    /// otra redacción, con los fallos); Revisar en Revisando. Null en reposo: no hay nada que lanzar.
+    /// </summary>
+    public (TareaAgente Tarea, int Paso)? EjecucionPendiente => Estado switch
+    {
+        EstadoPreparacion.EnCola => (TareaAgente.Redactar, Paso + 1),
+        EstadoPreparacion.Redactando or EstadoPreparacion.Corrigiendo => (TareaAgente.Redactar, Paso),
+        EstadoPreparacion.Revisando => (TareaAgente.Revisar, Paso),
+        _ => null
+    };
+
     /// <summary>Una preparación nueva, en cola desde <paramref name="ahoraUtc"/>.</summary>
     /// <exception cref="ArgumentException">Falta la ruta, el stack o la carpeta (los valida antes el servicio: aquí son de código).</exception>
     public static Preparacion Nueva(int candidaturaId, string cvPartidaRuta, string stack, bool conCarta, string carpetaSemana,

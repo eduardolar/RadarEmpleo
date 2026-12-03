@@ -10,7 +10,8 @@ namespace RadarEmpleo.Services.Contratos;
 /// <param name="RastreoId">El rastreo que generó (tarea Rastreo), si lo hay.</param>
 /// <param name="EstadoOferta">Si la oferta seguía publicada, según AnalizarEncaje (de su <c>ResultadoJson</c>); null en otras tareas o si no se llegó a comprobar.</param>
 /// <param name="PuedeCancelar">En cola, o en curso sin la cancelación pedida todavía.</param>
-/// <param name="PuedeReintentar">Ha terminado en Error o Cancelada y su tarea se puede volver a lanzar.</param>
+/// <param name="PuedeReintentar">Ha terminado en Error o Cancelada, su tarea se puede volver a lanzar y no es un paso de una
+/// preparación de CV y carta (ese se reintenta desde la preparación).</param>
 public sealed record EjecucionAgenteDto(
     int Id, TareaAgente Tarea, EstadoEjecucion Estado, MotivoEspera? Espera, string? QuienBloquea,
     DateTime FechaAlta, DateTime? Inicio, DateTime? Fin,
