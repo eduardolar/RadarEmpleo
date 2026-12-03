@@ -309,6 +309,26 @@ public sealed class LectorDocxSeguridadTests
     }
 
     [Fact]
+    public void Un_estilo_de_parrafo_con_un_nombre_raro_no_se_confunde_con_otro_parrafo_ya_visto()
+    {
+        // B: letra blanca sobre un párrafo negro, dentro de un control de contenido: se ve. A: la misma letra blanca,
+        // sin fondo, con un estilo que se llama como lo que la app apuntaba de B. Antes A salía visible por ser «igual».
+        const string blanco = "<w:color w:val=\"FFFFFF\"/>";
+        const string sombreado = "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"000000\"/>";
+        var b = $"<w:sdt><w:sdtContent><w:p><w:pPr><w:pStyle w:val=\"S\"/>{sombreado}</w:pPr>{R("Blanco sobre negro", blanco)}</w:p></w:sdtContent></w:sdt>";
+        string xmlSombreado;
+        using (var soloB = Crear(b))
+        using (var documento = WordprocessingDocument.Open(soloB, false))
+            xmlSombreado = documento.MainDocumentPart!.Document!.Body!.Descendants<DocumentFormat.OpenXml.Wordprocessing.Shading>().Single().OuterXml;
+        var a = P($"<w:pPr><w:pStyle w:val=\"{System.Security.SecurityElement.Escape("S|" + xmlSombreado + "|")}\"/></w:pPr>", R(Inyeccion, blanco));
+
+        var lectura = Leer(b + a);
+
+        Assert.Equal([new Tramo("p1.t1", "Blanco sobre negro", false)], lectura.Tramos);
+        Assert.Equal([new TramoOculto(MotivoOculto.ColorDelFondo, Inyeccion, "p2.t1")], lectura.TramosOcultos);
+    }
+
+    [Fact]
     public void Con_color_de_pagina_la_letra_tiene_que_verse_sobre_ese_color_y_sobre_el_papel()
     {
         // Word solo enseña el color de página a veces (y no lo imprime): la letra tiene que distinguirse de los dos.

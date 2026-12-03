@@ -254,26 +254,34 @@ internal sealed class VisibilidadDocx
 
     /// <summary>
     /// Lo que del párrafo cuenta para ver un run: su estilo, su sombreado y el de las celdas y filas en las que está, y
-    /// las tablas (cada una con su número, porque su estilo y sus opciones deciden los formatos condicionales).
+    /// las tablas (cada una con su número, porque su estilo y sus opciones deciden los formatos condicionales). Cada
+    /// trozo va con su largo delante: el nombre de un estilo es texto libre, y sin eso un párrafo podría llamar a su
+    /// estilo como la clave de otro y heredar lo que se decidió para aquel.
     /// </summary>
     private string Contexto(Paragraph parrafo)
     {
-        var partes = new List<string?>
-        {
-            _formatoParrafo?.ParagraphStyleId?.Val?.Value,
-            _formatoParrafo?.GetFirstChild<Shading>()?.OuterXml
-        };
+        var clave = new System.Text.StringBuilder();
+        Anadir("e", _formatoParrafo?.ParagraphStyleId?.Val?.Value);
+        Anadir("s", _formatoParrafo?.GetFirstChild<Shading>()?.OuterXml);
         foreach (var contenedor in parrafo.Ancestors())
         {
-            partes.Add(contenedor switch
+            switch (contenedor)
             {
-                TableCell celda => "c" + celda.TableCellProperties?.GetFirstChild<Shading>()?.OuterXml,
-                TableRow fila => "f" + fila.TablePropertyExceptions?.GetFirstChild<Shading>()?.OuterXml,
-                Table tabla => "t" + NumeroTabla(tabla),
-                _ => null
-            });
+                case TableCell celda:
+                    Anadir("c", celda.TableCellProperties?.GetFirstChild<Shading>()?.OuterXml);
+                    break;
+                case TableRow fila:
+                    Anadir("f", fila.TablePropertyExceptions?.GetFirstChild<Shading>()?.OuterXml);
+                    break;
+                case Table tabla:
+                    Anadir("t", NumeroTabla(tabla).ToString(CultureInfo.InvariantCulture));
+                    break;
+            }
         }
-        return string.Join("|", partes);
+        return clave.ToString();
+
+        void Anadir(string tipo, string? valor) =>
+            clave.Append(tipo).Append(valor is null ? "-" : valor.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(valor);
     }
 
     private int NumeroTabla(Table tabla)
