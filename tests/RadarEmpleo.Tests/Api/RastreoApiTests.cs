@@ -585,7 +585,10 @@ public sealed class RastreoApiTests : IDisposable
 
         var id = (await LeerAsync(await PostAsync(), HttpStatusCode.Accepted)).GetProperty("id").GetInt32();
         Assert.Equal(id, (await LeerAsync(await PostAsync(), HttpStatusCode.OK)).GetProperty("id").GetInt32());
-        await EsperarAsync(id, "EnCurso");
+        // Hasta que Claude (el falso, que no responde) está lanzado: «EnCurso» llega antes, al empezar a preparar la
+        // petición, y cancelar entonces la deja Cancelada sin lanzarlo (eso lo prueba ProcesadorEjecucionesTests).
+        await Esperar.HastaAsync(() => Falso.Peticiones.Count > 0, "No se ha lanzado Claude.");
+        Assert.Equal("EnCurso", (await EsperarAsync(id, "EnCurso")).GetProperty("estado").GetString());
         var repetida = await PostAsync();
         Assert.Equal(id, (await LeerAsync(repetida, HttpStatusCode.OK)).GetProperty("id").GetInt32());
         Assert.Null(repetida.Headers.Location);
@@ -595,6 +598,7 @@ public sealed class RastreoApiTests : IDisposable
         var cancelada = await EsperarAsync(id, "Cancelada");
         Assert.Equal("Cancelada", cancelada.GetProperty("estado").GetString());
         Assert.Single(Falso.Peticiones);
+        Assert.Equal(1, Falso.Canceladas);
         await using var db = await BdAsync();
         Assert.Equal(1, await db.EjecucionesAgente.CountAsync());
         Assert.False(File.Exists(Ruta("rastreos", InformeDeHoy)));
