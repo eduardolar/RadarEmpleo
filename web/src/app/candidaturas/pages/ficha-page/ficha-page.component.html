@@ -484,18 +484,18 @@
                 @if (resumenAnalisis(); as resumen) {
                   <p class="text-sm text-on-surface-variant">{{ resumen }}</p>
                 }
-                <!-- tabindex: recibe el foco al pedirla, porque ocupa el sitio del botón -->
-                @if (preparacionActiva()) {
+                <!-- tabindex: recibe el foco al pedirla, porque ocupa el sitio del botón. Hasta la E3
+                     también se queda la última que acabó en ConFallos o Error -->
+                @if (preparacion()) {
                   <div
                     #bloquePreparacion
                     tabindex="-1"
                     class="w-full rounded-md border-2 border-trazo p-3 outline-none focus-visible:ring-3 focus-visible:ring-primary"
                   >
-                    <p class="etiqueta text-on-surface-variant">Preparación del CV y la carta</p>
+                    <p class="etiqueta text-on-surface-variant">{{ tituloPreparacion() }}</p>
                     <p role="status" class="mt-1 text-sm">{{ textoPreparacion() }}</p>
                   </div>
                 }
-                <!-- Un solo aviso del gasto para los dos botones de Claude -->
                 @if (verBotonAnalizar() || verBotonPreparar()) {
                   <div class="flex flex-wrap gap-3">
                     @if (verBotonAnalizar()) {
@@ -506,7 +506,7 @@
                         class="min-h-12"
                         disabledInteractive
                         [disabled]="lanzandoAnalisis()"
-                        aria-describedby="gasto-claude"
+                        aria-describedby="gasto-analisis"
                         (click)="analizarEncaje()"
                       >
                         {{ lanzandoAnalisis() ? 'Lanzando…' : textoAnalizar() }}
@@ -518,16 +518,32 @@
                         mat-stroked-button
                         type="button"
                         class="min-h-12"
-                        aria-describedby="gasto-claude"
+                        disabledInteractive
+                        [disabled]="prepararDesactivado()"
+                        [attr.aria-describedby]="
+                          motivoNoPreparar() ? 'motivo-preparar gasto-preparar' : 'gasto-preparar'
+                        "
                         (click)="prepararCandidatura()"
                       >
                         Preparar CV y carta
                       </button>
                     }
                   </div>
-                  <p id="gasto-claude" class="-mt-1 text-xs text-on-surface-variant">
-                    {{ avisoGasto }}
-                  </p>
+                  @if (verBotonPreparar() && motivoNoPreparar(); as motivo) {
+                    <p id="motivo-preparar" class="-mt-1 text-sm text-on-surface-variant">
+                      {{ motivo }}
+                    </p>
+                  }
+                  @if (verBotonAnalizar()) {
+                    <p id="gasto-analisis" class="-mt-1 text-xs text-on-surface-variant">
+                      {{ avisoGasto }}
+                    </p>
+                  }
+                  @if (verBotonPreparar()) {
+                    <p id="gasto-preparar" class="-mt-1 text-xs text-on-surface-variant">
+                      {{ avisoGastoPreparar }}
+                    </p>
+                  }
                 }
                 @if (proponerDescartar()) {
                   <button
