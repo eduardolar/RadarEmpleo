@@ -1,0 +1,187 @@
+<!-- tabindex: recibe el foco si desaparece el botón que lo tenía (sin agentes, al retomar) -->
+<h2 #titulo mat-dialog-title tabindex="-1" class="outline-none">Preparar CV y carta</h2>
+
+<form [formGroup]="formulario" (ngSubmit)="preparar()">
+  <mat-dialog-content>
+    <p class="mb-4 rounded-md bg-surface-container p-3 text-sm text-on-surface">
+      <span class="etiqueta mr-1 text-on-surface-variant">Para:</span>
+      <span class="font-medium">{{ datos.puesto }}</span> · {{ datos.empresa }}
+    </p>
+
+    @switch (fase()) {
+      @case ('cargando') {
+        <mat-progress-bar mode="indeterminate" aria-hidden="true" />
+        <p role="status" class="mt-3 text-sm text-on-surface-variant">
+          Mirando qué CV y qué stack encajan con la oferta…
+        </p>
+      }
+      @case ('retomando') {
+        <mat-progress-bar mode="indeterminate" aria-hidden="true" />
+        <p role="status" class="mt-3 text-sm text-on-surface-variant">
+          Ya hay una preparación en marcha: abriéndola…
+        </p>
+      }
+      @case ('sinAgentes') {
+        <p role="status" class="text-sm text-on-surface">{{ textoSinAgentes() }}</p>
+      }
+      @case ('error') {
+        <div role="alert" class="rounded-md border-2 border-error bg-error-container p-3 text-sm">
+          <p class="text-on-error-container">{{ errorCarga() }}</p>
+          <button mat-stroked-button type="button" class="mt-2 min-h-11" (click)="cargar()">
+            Reintentar
+          </button>
+        </div>
+      }
+      @case ('lista') {
+        @if (opciones(); as o) {
+          @if (falta() === 'encaje') {
+            <!-- En «humo», como el inconveniente de la ficha: lo que hay que mirar antes de seguir -->
+            <div
+              id="falta-preparar"
+              class="mb-4 rounded-md bg-humo-suave p-3 text-sm text-on-surface"
+            >
+              <p class="font-semibold">Analiza primero el encaje</p>
+              <p class="mt-1">
+                Para adaptar el CV, Claude necesita saber qué pide la oferta y qué te falta.
+              </p>
+              @if (datos.puedeAnalizar) {
+                <button
+                  mat-stroked-button
+                  type="button"
+                  class="mt-2 min-h-11"
+                  aria-describedby="gasto-preparar"
+                  (click)="analizar()"
+                >
+                  Analizar encaje con Claude
+                </button>
+              } @else if (datos.analizando) {
+                <p class="mt-1">El análisis ya está en marcha: cuando acabe, vuelve aquí.</p>
+              } @else {
+                <p class="mt-1">Analízalo desde la ficha y, cuando acabe, vuelve aquí.</p>
+              }
+            </div>
+          } @else if (falta() === 'motivo' && o.motivo) {
+            <p
+              id="falta-preparar"
+              class="mb-4 rounded-md bg-humo-suave p-3 text-sm text-on-surface"
+            >
+              {{ o.motivo }}
+            </p>
+          }
+
+          <fieldset class="mb-4 min-w-0">
+            <legend id="titulo-cv-partida" class="etiqueta mb-1 text-on-surface-variant">
+              CV de partida
+            </legend>
+            @if (o.cvsPartida.length > 0) {
+              <!-- Con muchos CV la lista se desplaza: los botones de abajo siguen a la vista -->
+              <mat-radio-group
+                formControlName="rutaCvPartida"
+                required
+                aria-labelledby="titulo-cv-partida"
+                class="flex max-h-64 flex-col overflow-y-auto"
+              >
+                @for (cv of o.cvsPartida; track cv.rutaRelativa) {
+                  <mat-radio-button [value]="cv.rutaRelativa" class="min-h-12 min-w-0 py-1">
+                    <span class="block font-medium">
+                      {{ cv.nombreArchivo }}
+                      @if (cv.rutaRelativa === o.rutaCvSugerida) {
+                        <span class="insignia ml-1 bg-surface-container-high text-on-surface"
+                          >Sugerido</span
+                        >
+                      }
+                    </span>
+                    <span class="block text-xs text-on-surface-variant">
+                      {{ cv.carpeta }} · {{ cv.fechaModificacion | fechaMadrid }}
+                    </span>
+                  </mat-radio-button>
+                }
+              </mat-radio-group>
+            } @else {
+              <p class="text-sm text-on-surface-variant">
+                No hay ningún CV en Word (.docx) del que partir en tu carpeta de currículums.
+              </p>
+            }
+            @if (
+              formulario.controls.rutaCvPartida.touched && formulario.controls.rutaCvPartida.invalid
+            ) {
+              <p role="alert" class="mt-1 text-sm text-error">
+                {{ mensajeError(formulario.controls.rutaCvPartida.errors, campos.rutaCvPartida) }}
+              </p>
+            }
+          </fieldset>
+
+          <mat-form-field floatLabel="always" appearance="outline" class="w-full">
+            <mat-label>Stack</mat-label>
+            <input
+              matInput
+              formControlName="stack"
+              required
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              maxlength="20"
+            />
+            <mat-hint>Va en el nombre del CV: NET, Angular…</mat-hint>
+            <mat-error>{{
+              mensajeError(formulario.controls.stack.errors, campos.stack)
+            }}</mat-error>
+          </mat-form-field>
+
+          <mat-checkbox formControlName="conCarta" class="-ml-2 block min-h-12">
+            Preparar también la carta de presentación
+          </mat-checkbox>
+
+          @if (nombres(); as n) {
+            <div class="mt-3 rounded-md bg-surface-container p-3 text-sm">
+              <p class="etiqueta text-on-surface-variant">Se guardarán así</p>
+              <dl class="mt-1 space-y-1 font-mono text-xs">
+                <div>
+                  <dt class="sr-only">Carpeta</dt>
+                  <dd>{{ o.nombresPrevistos.carpetaSemana }}/</dd>
+                </div>
+                <div>
+                  <dt class="sr-only">CV</dt>
+                  <dd>{{ n.cv }}.docx y .pdf</dd>
+                </div>
+                @if (n.carta) {
+                  <div>
+                    <dt class="sr-only">Carta</dt>
+                    <dd>{{ n.carta }}.docx y .pdf</dd>
+                  </div>
+                }
+              </dl>
+            </div>
+          }
+
+          @if (errorEnvio(); as mensaje) {
+            <p role="alert" class="mt-3 text-sm text-error">{{ mensaje }}</p>
+          }
+
+          <p id="gasto-preparar" class="mt-3 text-xs text-on-surface-variant">{{ avisoGasto }}</p>
+        }
+      }
+    }
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    @if (fase() === 'lista') {
+      <button mat-button type="button" [disabled]="preparando()" (click)="cerrar()">
+        Cancelar
+      </button>
+      <button
+        mat-flat-button
+        type="submit"
+        disabledInteractive
+        [disabled]="!puedeEnviar()"
+        [attr.aria-describedby]="describePreparar()"
+      >
+        {{ preparando() ? 'Preparando…' : 'Preparar' }}
+      </button>
+    } @else {
+      <button mat-button type="button" [disabled]="fase() === 'retomando'" (click)="cerrar()">
+        Cerrar
+      </button>
+    }
+  </mat-dialog-actions>
+</form>
