@@ -665,6 +665,36 @@ public sealed class LectorDocxSeguridadTests
             Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(bytes).Replace(antes, despues, StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(".last.piece")]
+    [InlineData(".LAST.Piece")]
+    public void Un_documento_con_partes_partidas_en_trozos_se_rechaza_antes_de_abrirlo(string ultimo)
+    {
+        // Así guarda System.IO.Packaging una parte muy grande, y Word nunca. Leído trozo a trozo, cada uno tenía poca
+        // profundidad, pero OpenXml los junta: con 800 tablas anidadas se caía el proceso.
+        using var hondo = Crear(Anidadas(800));
+        var archivos = Archivos(hondo);
+        var cuerpo = archivos["word/document.xml"];
+        var tercio = cuerpo.Length / 3;
+        using var docx = new MemoryStream();
+        using (var zip = new ZipArchive(docx, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (nombre, bytes) in archivos.Where(a => a.Key != "word/document.xml"))
+            {
+                using var entrada = zip.CreateEntry(nombre).Open();
+                entrada.Write(bytes);
+            }
+            var trozos = new[] { ("[0].piece", cuerpo[..tercio]), ("[1].piece", cuerpo[tercio..(2 * tercio)]), ("[2]" + ultimo, cuerpo[(2 * tercio)..]) };
+            foreach (var (nombre, bytes) in trozos)
+            {
+                using var entrada = zip.CreateEntry("word/document.xml/" + nombre).Open();
+                entrada.Write(bytes);
+            }
+        }
+
+        AssertRechazado(docx, "El documento tiene partes partidas en trozos: guárdalo de nuevo en Word.");
+    }
+
     private const string DtdSvg = "<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\"";
 
     private static MemoryStream ConSvg(string svg) => Crear(P(R("Visible")), partes: p =>

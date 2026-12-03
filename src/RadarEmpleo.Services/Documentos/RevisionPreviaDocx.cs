@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text.RegularExpressions;
 using System.Xml;
 using RadarEmpleo.Domain;
 
@@ -9,7 +10,7 @@ namespace RadarEmpleo.Services.Documentos;
 /// cientos de tablas metidas unas en otras (y tirar el proceso entero al recorrerlas), descomprimirse en gigas o
 /// declarar un DTD. Aquí se rechaza con un mensaje para el usuario y sin cargar nada en memoria.
 /// </summary>
-internal static class RevisionPreviaDocx
+internal static partial class RevisionPreviaDocx
 {
     /// <summary>Un CV pesa unos cientos de KB, con foto incluida.</summary>
     public const long MaximoBytes = 5 * 1024 * 1024;
@@ -43,6 +44,11 @@ internal static class RevisionPreviaDocx
         if (zip.Entries.Count > MaximoPartes || zip.Entries.Sum(e => e.Length) > MaximoBytesDescomprimidos)
             throw new ValidacionException("El documento tiene demasiadas partes o es demasiado grande al descomprimirlo.");
 
+        // Una parte partida en trozos («word/document.xml/[0].piece» … «[3].last.piece») se lee aquí trozo a trozo y
+        // OpenXml la junta: la profundidad de cada trozo no dice nada de la del todo. Word nunca guarda así.
+        if (zip.Entries.Any(e => Trozo().IsMatch(e.FullName)))
+            throw new ValidacionException("El documento tiene partes partidas en trozos: guárdalo de nuevo en Word.");
+
         // La lista de tipos va primero: dice qué partes son XML, se llamen como se llamen. OpenXml la busca sin
         // distinguir mayúsculas, y aquí igual.
         var listaTipos = zip.Entries.FirstOrDefault(e => string.Equals(e.FullName, ArchivoTipos, StringComparison.OrdinalIgnoreCase));
@@ -60,6 +66,9 @@ internal static class RevisionPreviaDocx
             else ComprobarSiEsXml(entrada);
         }
     }
+
+    [GeneratedRegex(@"/\[\d+\](\.last)?\.piece$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Trozo();
 
     /// <summary>Los tipos de contenido de <c>[Content_Types].xml</c>: por extensión y, para partes concretas, por nombre.</summary>
     private sealed record TiposDeclarados(Dictionary<string, string> PorExtension, Dictionary<string, string> PorParte)
