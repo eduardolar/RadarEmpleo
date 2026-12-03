@@ -1,0 +1,356 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging.Abstractions;
+using RadarEmpleo.Data;
+using RadarEmpleo.Domain;
+using RadarEmpleo.Services.Agentes;
+using RadarEmpleo.Services.Curriculum;
+using RadarEmpleo.Services.Documentos;
+using RadarEmpleo.Services.Ofertas;
+using RadarEmpleo.Services.Pdf;
+using RadarEmpleo.Tests.Api;
+using static RadarEmpleo.Tests.DocxDePrueba;
+
+namespace RadarEmpleo.Tests;
+
+/// <summary>
+/// <see cref="ManejadorRedactar"/> llamado como lo llama el procesador (preparar y aplicar con la misma instancia), con
+/// la respuesta de Claude hecha en el test, <see cref="ConversorPdfFalso"/>, una BD SQLite temporal y una Curriculum
+/// temporal con un CV y una carta .docx creados aquí. Nunca se lanza Claude ni Word. Datos inventados.
+/// </summary>
+public sealed class ManejadorRedactarTests : IDisposable
+{
+    private const string CarpetaSemana = "Candidaturas/Semana 2026-11-30 (30 nov - 6 dic)";
+    private const string RutaCv = CarpetaSemana + "/CV_Ejemplo_Persona_NET_Previa.docx";
+    private const string RutaCarta = CarpetaSemana + "/Carta_Presentacion_Ejemplo_Persona_Previa.docx";
+
+    /// <summary>03/12/2026 a las 11:00 de Madrid.</summary>
+    private static readonly DateTime Ahora = new(2026, 12, 3, 10, 0, 0, DateTimeKind.Utc);
+
+    private readonly string _raiz = Path.Combine(Path.GetTempPath(), $"radar-redactar-{Guid.NewGuid():N}");
+    private readonly string _curriculum;
+    private readonly RelojFijo _reloj = new(Ahora);
+    private readonly DbContextOptions<AppDbContext> _opcionesBd;
+    private readonly TestDbContextFactory _factory;
+    private readonly CancelarAlGuardar _cancelarAlGuardar;
+    private readonly ConversorPdfFalso _conversor = new();
+    private readonly OpcionesEjecutor _opciones;
+    private readonly int _candidatura;
+
+    public ManejadorRedactarTests()
+    {
+        _curriculum = Path.Combine(_raiz, "Curriculum");
+        FabricaApi.CopiarDatosEjemplo(_curriculum);
+        Directory.CreateDirectory(Path.Combine(_curriculum, CarpetaSemana));
+        // El titular con su borde (« » entre «Desarrollador» y «Java» en negrita), una viñeta y unas fechas (fijas).
+        Guardar(RutaCv, P(R("Desarrollador "), R("Java", "<w:b/>")) + P(R("Experiencia con APIs REST y bases de datos.")) + P(R("2019 - 2024")));
+        Guardar(RutaCarta, P(R("Estimado equipo:")) + P(R("Me interesa el puesto.")));
+
+        var bd = new SqliteConnectionStringBuilder { DataSource = Path.Combine(_raiz, "radar.db") }.ToString();
+        var sinInterceptor = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(bd).Options;
+        _cancelarAlGuardar = new CancelarAlGuardar(sinInterceptor);
+        _opcionesBd = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(bd).AddInterceptors(_cancelarAlGuardar).Options;
+        using (var db = new AppDbContext(_opcionesBd))
+        {
+            db.Database.EnsureCreated();
+            var candidatura = Candidatura.Nueva(new Empresa { Nombre = "Acme Ficticia", NombreNormalizado = "acme ficticia" },
+                "Desarrollador .NET", Ahora, Origen.Manual);
+            db.Candidaturas.Add(candidatura);
+            db.SaveChanges();
+            _candidatura = candidatura.Id;
+        }
+        _factory = new TestDbContextFactory(_opcionesBd);
+        _opciones = new OpcionesEjecutor("claude.exe", [], Path.Combine(_raiz, "datos"), 15m, "2.1.185");
+    }
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        try { Directory.Delete(_raiz, recursive: true); } catch (IOException) { /* temporal */ }
+    }
+
+    /// <summary>Cancela la preparación desde otro contexto justo antes del próximo guardado que la cambia: como «Cancelar» en el hueco.</summary>
+    private sealed class CancelarAlGuardar(DbContextOptions<AppDbContext> otra) : SaveChangesInterceptor
+    {
+        public bool Armado { get; set; }
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            var cambiada = eventData.Context!.ChangeTracker.Entries<Preparacion>().FirstOrDefault(e => e.State == EntityState.Modified);
+            if (Armado && cambiada is not null)
+            {
+                Armado = false;
+                using var db = new AppDbContext(otra);
+                db.Preparaciones.Single(p => p.Id == cambiada.Entity.Id).Cancelar(Ahora);
+                db.SaveChanges();
+            }
+            return base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
+    }
+
+    private void Guardar(string ruta, string cuerpo)
+    {
+        using var docx = Crear(cuerpo);
+        File.WriteAllBytes(Path.Combine(_curriculum, ruta), docx.ToArray());
+    }
+
+    private CarpetaPreparacion Carpeta(int id) => new(_opciones.CarpetaPreparaciones, id);
+
+    private async Task<int> NuevaAsync(bool conCarta = true, Action<Preparacion>? llevar = null)
+    {
+        await using var db = _factory.CreateDbContext();
+        var p = Preparacion.Nueva(_candidatura, RutaCv, "NET", conCarta, "Semana 2026-11-30", Ahora);
+        p.EmpezarRedaccion(Ahora);
+        llevar?.Invoke(p);
+        db.Preparaciones.Add(p);
+        await db.SaveChangesAsync();
+        return p.Id;
+    }
+
+    private async Task<Preparacion> LeerAsync(int id)
+    {
+        await using var db = _factory.CreateDbContext();
+        return await db.Preparaciones.AsNoTracking().SingleAsync(p => p.Id == id);
+    }
+
+    private ManejadorRedactar Manejador() =>
+        new(_factory, _reloj, new LectorCurriculum(new RutasCurriculum(_curriculum)),
+            new ComprobadorOfertaAbierta(new DescargadorOfertasFalso()), _conversor, _opciones, NullLogger<ManejadorRedactar>.Instance);
+
+    private static object Salida(object[]? cv = null, object[]? carta = null) => new
+    {
+        cv = new { cambios = cv ?? [] },
+        carta = carta is null ? null : new { tramos = carta },
+        correo = (object?)null,
+        cambios = new[] { "Titular: más cerca de la oferta." },
+        puentes = new[] { "C#: contar el proyecto propio." },
+        dudas = Array.Empty<string>()
+    };
+
+    private static object Cambio(string tramo, string texto) => new { tramo, texto };
+
+    /// <summary>Un paso de Redactar en el paso actual de la preparación: el prompt que se manda y lo que devuelve al aplicar.</summary>
+    private async Task<(string Prompt, ResultadoTarea Resultado)> RedactarAsync(int id, object salida)
+    {
+        var (prompt, manejador, ejecucion) = await PrepararAsync(id);
+        var respuesta = new RespuestaClaude(true, "success", 0.30m, 1, "sesion", null, JsonSerializer.SerializeToElement(salida), null, null);
+        return (prompt!, await manejador.AplicarAsync(ejecucion, respuesta, CancellationToken.None));
+    }
+
+    private async Task<(string? Prompt, ManejadorRedactar Manejador, EjecucionAgente Ejecucion)> PrepararAsync(int id, int? paso = null)
+    {
+        var ejecucion = EjecucionAgente.Nueva(TareaAgente.Redactar, "{}", 1m, 480, null, Ahora, _candidatura);
+        ejecucion.PreparacionId = id;
+        ejecucion.Paso = paso ?? (await LeerAsync(id)).Paso;
+        var manejador = Manejador();
+        var tarea = await manejador.ConstruirAsync(ejecucion,
+            new ContextoTarea(Path.Combine(_raiz, "trabajo"), Path.Combine(_raiz, "log.txt"), _opciones.CarpetaDatos), CancellationToken.None);
+        return (tarea.Peticiones.SingleOrDefault()?.EntradaEstandar, manejador, ejecucion);
+    }
+
+    private static IReadOnlyList<Tramo> Tramos(string ruta)
+    {
+        using var docx = File.OpenRead(ruta);
+        return LectorDocx.Tramos(docx).Tramos;
+    }
+
+    [Fact]
+    public async Task PrimeraRedaccion_EscribeCvYCartaEnLaVuelta0_ConSusBordes_YPasaARevisar()
+    {
+        var hashCv = SHA256.HashData(File.ReadAllBytes(Path.Combine(_curriculum, RutaCv)));
+        var id = await NuevaAsync();
+
+        var (prompt, resultado) = await RedactarAsync(id,
+            Salida([Cambio("p1.t1", "Programador"), Cambio("p2.t1", "APIs REST con bases de datos.")], [Cambio("p2.t1", "Me interesa mucho el puesto.")]));
+
+        // A Claude le llega el núcleo de cada tramo, sin el espacio del borde, y las fechas como fijas.
+        Assert.Contains("[p1.t1] Desarrollador\n[p1.t2] Java\n", prompt);
+        Assert.Contains("[p3.t1 FIJO] 2019 - 2024", prompt);
+        Assert.Contains("[p2.t1] Me interesa el puesto.", prompt);
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.Revisando, 2, 0), (p.Estado, p.Paso, p.Vuelta));
+        Assert.Equal(new ResultadoTarea("CV y carta escritos: pasan a revisión.", null, new PasoPreparacion(id, 2)), resultado);
+        Assert.Equal([["Titular: más cerca de la oferta."], ["C#: contar el proyecto propio."], []],
+            new[] { p.CambiosJson, p.PuentesJson, p.DudasJson }.Select(j => JsonSerializer.Deserialize<string[]>(j!)!));
+
+        var carpeta = Carpeta(id);
+        Assert.Equal(
+        [
+            new Tramo("p1.t1", "Programador", false, Despues: " "), new Tramo("p1.t2", "Java", false),
+            new Tramo("p2.t1", "APIs REST con bases de datos.", false), new Tramo("p3.t1", "2019 - 2024", true)
+        ], Tramos(carpeta.Docx(0, TipoDocumento.CV)));
+        Assert.Equal("Me interesa mucho el puesto.", Tramos(carpeta.Docx(0, TipoDocumento.Carta))[1].Nucleo);
+        Assert.Equal([(carpeta.Docx(0, TipoDocumento.CV), carpeta.Pdf(0, TipoDocumento.CV)),
+            (carpeta.Docx(0, TipoDocumento.Carta), carpeta.Pdf(0, TipoDocumento.Carta))], _conversor.Llamadas);
+        Assert.True(File.Exists(carpeta.Pdf(0, TipoDocumento.Carta)));
+        // El original de Curriculum no se toca; la copia de partida queda en la carpeta de la preparación.
+        Assert.Equal(hashCv, SHA256.HashData(File.ReadAllBytes(Path.Combine(_curriculum, RutaCv))));
+        Assert.Equal(hashCv, SHA256.HashData(File.ReadAllBytes(carpeta.Partida(TipoDocumento.CV))));
+        var propuesta = carpeta.LeerPropuesta(0)!;
+        Assert.Equal([new CambioTramo("p1.t1", "Programador"), new CambioTramo("p2.t1", "APIs REST con bases de datos.")], propuesta.Cv);
+        Assert.Equal([new CambioTramo("p2.t1", "Me interesa mucho el puesto.")], propuesta.Carta);
+    }
+
+    [Fact]
+    public async Task SiLasReglasFallan_PasaACorregirSinEscribirNada_YLaCorreccionLlevaLaVersionAnteriorYLosFallos()
+    {
+        var id = await NuevaAsync(conCarta: false);
+
+        var (_, resultado) = await RedactarAsync(id, Salida([Cambio("p1.t1", "Programador"), Cambio("p2.t1", "10 años con APIs REST.")]));
+
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.Corrigiendo, 2, 1, true, VeredictoRevision.Corregir), (p.Estado, p.Paso, p.Vuelta, p.FallosDeReglas, p.Veredicto));
+        Assert.Equal(new ResultadoTarea("Las reglas de la app encuentran 1 fallo: se corrige (vuelta 1 de 2).", null, new PasoPreparacion(id, 2)),
+            resultado);
+        var fallo = Assert.Single(InformePreparacion.Leer(p.InformeRevisorJson)!.Fallos);
+        Assert.Equal((TipoDocumento.CV, "p2.t1", "10"), (fallo.Documento, fallo.Tramo, fallo.Cita));
+        Assert.Empty(_conversor.Llamadas);
+        Assert.False(File.Exists(Carpeta(id).Docx(0, TipoDocumento.CV)));
+
+        var (correccion, corregida) = await RedactarAsync(id, Salida([Cambio("p2.t1", "Años con APIs REST.")]));
+
+        Assert.Contains("[p1.t1] Programador\n[p1.t2] Java\n[p2.t1] 10 años con APIs REST.", correccion);
+        Assert.Contains($"Tramo: p2.t1 | Cita: 10 | Problema: {fallo.Problema}", correccion);
+        Assert.Equal(new PasoPreparacion(id, 3), corregida.Siguiente);
+        Assert.Equal(EstadoPreparacion.Revisando, (await LeerAsync(id)).Estado);
+        // Los cambios de la corrección van encima de los de la vuelta anterior.
+        Assert.Equal(["Programador", "Java", "Años con APIs REST.", "2019 - 2024"],
+            Tramos(Carpeta(id).Docx(1, TipoDocumento.CV)).Select(t => t.Nucleo));
+    }
+
+    [Fact]
+    public async Task UnTextoConSaltoDeLinea_EsUnFalloDeReglas()
+    {
+        var id = await NuevaAsync(conCarta: false);
+
+        await RedactarAsync(id, Salida([Cambio("p2.t1", "APIs REST\ny bases de datos.")]));
+
+        var fallo = Assert.Single(InformePreparacion.Leer((await LeerAsync(id)).InformeRevisorJson)!.Fallos);
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, "p2.t1", "APIs REST y bases de datos.", SalidaRedactar.ProblemaFijo, SalidaRedactar.ArregloFijo),
+            fallo);
+    }
+
+    [Fact]
+    public async Task ConDosPaginas_QuedanLosDocumentos_YPasaACorregirConElFalloDePaginas()
+    {
+        var id = await NuevaAsync(conCarta: false);
+        _conversor.PaginasPdf = 2;
+
+        var (_, resultado) = await RedactarAsync(id, Salida([Cambio("p1.t1", "Programador")]));
+
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.Corrigiendo, true), (p.Estado, p.FallosDeReglas));
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, null, "", "El CV ocupa 2 páginas y tiene que caber en una.",
+            "Acorta los tramos que has cambiado hasta que quepa en una página."), Assert.Single(InformePreparacion.Leer(p.InformeRevisorJson)!.Fallos));
+        Assert.Equal(new PasoPreparacion(id, 2), resultado.Siguiente);
+        Assert.True(File.Exists(Carpeta(id).Pdf(0, TipoDocumento.CV)));
+    }
+
+    [Fact]
+    public async Task SinCorreccionesQueHacer_QuedaConFallos_YNoSigue()
+    {
+        var id = await NuevaAsync(conCarta: false);
+        var conCifra = Salida([Cambio("p2.t1", "10 años con APIs REST.")]);
+
+        await RedactarAsync(id, conCifra);
+        await RedactarAsync(id, conCifra);
+        var (_, ultima) = await RedactarAsync(id, conCifra);
+
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.ConFallos, 2, false), (p.Estado, p.Vuelta, p.PuedeUsarIgualmente));
+        Assert.Equal(new ResultadoTarea("Las reglas de la app encuentran 1 fallo y no quedan correcciones.", null), ultima);
+    }
+
+    [Fact]
+    public async Task SiLaCancelanJustoAlGuardar_NoSigue_YQuedaCancelada()
+    {
+        var id = await NuevaAsync(conCarta: false);
+        _cancelarAlGuardar.Armado = true;
+
+        var (_, resultado) = await RedactarAsync(id, Salida([Cambio("p1.t1", "Programador")]));
+
+        Assert.Equal(new ResultadoTarea(ManejadorRedactar.MensajeCambiada, null), resultado);
+        Assert.Equal(EstadoPreparacion.Cancelada, (await LeerAsync(id)).Estado);
+    }
+
+    [Fact]
+    public async Task UnPasoViejo_NoPreparaNiEscribeNada()
+    {
+        var id = await NuevaAsync(conCarta: false);
+
+        var (prompt, _, _) = await PrepararAsync(id, paso: 7);
+
+        Assert.Null(prompt);
+        Assert.False(Directory.Exists(Carpeta(id).Raiz));
+
+        // Preparado en su paso, pero cancelada antes de aplicar: tampoco escribe la vuelta.
+        var (_, manejador, ejecucion) = await PrepararAsync(id);
+        await using (var db = _factory.CreateDbContext())
+        {
+            (await db.Preparaciones.SingleAsync(p => p.Id == id)).Cancelar(Ahora);
+            await db.SaveChangesAsync();
+        }
+        var resultado = await manejador.AplicarAsync(ejecucion, new RespuestaClaude(true, "success", 0.3m, 1, null, null,
+            JsonSerializer.SerializeToElement(Salida([Cambio("p1.t1", "Programador")])), null, null), CancellationToken.None);
+
+        Assert.Equal(new ResultadoTarea(ManejadorRedactar.MensajeNoSigue, null), resultado);
+        Assert.False(Directory.Exists(Carpeta(id).Vuelta(0)));
+    }
+
+    [Fact]
+    public async Task SinCartaJuntoAlCv_FallaConSuMensaje()
+    {
+        File.Delete(Path.Combine(_curriculum, RutaCarta));
+        var id = await NuevaAsync();
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => PrepararAsync(id));
+
+        Assert.Equal(ManejadorRedactar.MensajeSinCarta, error.Message);
+    }
+
+    [Fact]
+    public async Task UnCvDePartidaQueNoEsUnDocx_FallaConElMensajeDelLector()
+    {
+        File.WriteAllText(Path.Combine(_curriculum, RutaCv), "no es un docx");
+        var id = await NuevaAsync(conCarta: false);
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => PrepararAsync(id));
+
+        Assert.Equal("No puedo usar el CV de partida. El archivo no es un documento de Word (.docx) válido.", error.Message);
+    }
+
+    [Fact]
+    public async Task SiWordNoPuede_FallaConElMotivoDelConversor()
+    {
+        var id = await NuevaAsync(conCarta: false);
+        _conversor.Fallo = FalloConversionPdf.ErrorDeWord;
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => RedactarAsync(id, Salida([Cambio("p1.t1", "Programador")])));
+
+        Assert.Equal("No he podido pasar el CV a PDF: El conversor falso tiene programado un fallo.", error.Message);
+        Assert.Equal(EstadoPreparacion.Redactando, (await LeerAsync(id)).Estado);
+    }
+
+    [Fact]
+    public async Task UnaSalidaQueNoCumpleElEsquema_EsSalidaNoValida_YNoEscribeNada()
+    {
+        var id = await NuevaAsync(conCarta: false);
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => RedactarAsync(id, new { cv = "no" }));
+
+        Assert.Equal(MensajesEjecucion.SalidaNoValida, error.Message);
+        Assert.False(Directory.Exists(Carpeta(id).Vuelta(0)));
+    }
+
+    [Fact]
+    public async Task Validar_RedactarSolaNoSeEncola()
+    {
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Manejador().ValidarAsync(_candidatura, CancellationToken.None));
+
+        Assert.Equal(ColaEjecuciones.MensajeSoloConPreparacion, error.Message);
+    }
+}

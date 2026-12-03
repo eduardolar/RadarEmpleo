@@ -67,4 +67,7 @@ public sealed record OpcionesEjecutor(
 
     /// <summary>Carpetas de trabajo de las tareas que no trabajan en Curriculum (<c>ejecuciones\&lt;id&gt;\</c>).</summary>
     public string CarpetaEjecuciones => Path.Combine(CarpetaDatos, "ejecuciones");
+
+    /// <summary>Carpetas de trabajo de las preparaciones de CV y carta (<see cref="CarpetaPreparacion"/>).</summary>
+    public string CarpetaPreparaciones => Path.Combine(CarpetaDatos, "preparaciones");
 }
