@@ -1,6 +1,11 @@
 import { FormControl } from '@angular/forms';
 import { NombresPrevistos } from '../interfaces/preparacion.interface';
-import { nombresElegidos, stackValido, TEXTO_STACK_INVALIDO } from './nombres-preparacion';
+import {
+  limpiarStack,
+  nombresElegidos,
+  stackValido,
+  TEXTO_STACK_INVALIDO,
+} from './nombres-preparacion';
 
 const PREVISTOS: NombresPrevistos = {
   carpetaSemana: 'Semana 2026-11-30 (30 nov - 6 dic)',
@@ -28,6 +33,17 @@ describe('stackValido', () => {
   });
 });
 
+describe('limpiarStack', () => {
+  it.each([
+    ['.NET', 'NET'],
+    ['Spring Boot', 'SpringBoot'],
+    [' Node.js ', 'Nodejs'],
+    ['Angular', 'Angular'],
+  ])('«%s» → «%s»', (valor, limpio) => {
+    expect(limpiarStack(valor)).toBe(limpio);
+  });
+});
+
 describe('nombresElegidos', () => {
   it('con lo sugerido deja los nombres de la API', () => {
     expect(nombresElegidos(PREVISTOS, 'NET', 'NET', true)).toEqual({
@@ -44,14 +60,12 @@ describe('nombresElegidos', () => {
     );
   });
 
-  it('con un stack que no vale deja el sugerido', () => {
-    expect(nombresElegidos(PREVISTOS, 'NET', 'C#', true).cv).toBe('CV_Ejemplo_Persona_NET_Acme');
+  it('con un stack que no vale no da el nombre del CV como definitivo', () => {
+    expect(nombresElegidos(PREVISTOS, 'NET', 'C#', true).cv).toBeNull();
   });
 
-  it('sin stack sugerido no sabe dónde va y deja el nombre de la API', () => {
-    expect(nombresElegidos(PREVISTOS, null, 'Angular', true).cv).toBe(
-      'CV_Ejemplo_Persona_NET_Acme',
-    );
+  it('sin stack sugerido no sabe dónde va: no da el nombre del CV', () => {
+    expect(nombresElegidos(PREVISTOS, null, 'Angular', true).cv).toBeNull();
   });
 
   it('sin carta no la nombra', () => {
@@ -69,7 +83,8 @@ describe('nombresElegidos', () => {
   it('si el nombre del CV no tiene la forma esperada, no se inventa la carta', () => {
     const previstos = { ...PREVISTOS, cv: 'Curriculum', carta: null };
 
-    expect(nombresElegidos(previstos, 'NET', 'Angular', true)).toEqual({
+    expect(nombresElegidos(previstos, 'NET', 'Angular', true)).toEqual({ cv: null, carta: null });
+    expect(nombresElegidos(previstos, 'NET', 'NET', true)).toEqual({
       cv: 'Curriculum',
       carta: null,
     });

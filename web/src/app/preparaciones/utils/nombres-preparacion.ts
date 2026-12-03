@@ -19,9 +19,15 @@ export const stackValido: ValidatorFn = (control: AbstractControl): ValidationEr
   return { stack: TEXTO_STACK_INVALIDO };
 };
 
+/** Al salir del campo: «.NET» → «NET», «Spring Boot» → «SpringBoot» */
+export function limpiarStack(valor: string): string {
+  return valor.replace(/[.\s]/g, '');
+}
+
 /** Cómo se llamarán el CV y la carta (sin extensión) con lo elegido en el diálogo */
 export interface NombresElegidos {
-  cv: string;
+  /** null si con el stack elegido no se sabe todavía (no se puede poner en el nombre de la API) */
+  cv: string | null;
   /** null sin carta o si no se puede saber */
   carta: string | null;
 }
@@ -29,7 +35,8 @@ export interface NombresElegidos {
 /**
  * Los nombres previstos por la API, con el stack y la carta que se hayan elegido. El nombre del CV es
  * «CV_<Persona>_<Stack>_<Empresa>» y la empresa nunca lleva «_»: el stack es el penúltimo trozo. Solo se
- * cambia si ese trozo es el sugerido (si no, no se sabe dónde está) y si el elegido es válido
+ * cambia si ese trozo es el sugerido (si no, no se sabe dónde está) y si el elegido es válido; si no se
+ * puede, el CV sale null para no enseñar como definitivo un nombre con otro stack
  */
 export function nombresElegidos(
   previstos: NombresPrevistos,
@@ -40,8 +47,10 @@ export function nombresElegidos(
   const partes = previstos.cv.split('_');
   const conForma = partes.length >= 4 && partes[0] === 'CV';
   const posicionStack = partes.length - 2;
-  let cv = previstos.cv;
-  if (
+  let cv: string | null = null;
+  if (stackSugerido !== null && stack === stackSugerido) {
+    cv = previstos.cv;
+  } else if (
     conForma &&
     stackSugerido !== null &&
     partes[posicionStack] === stackSugerido &&

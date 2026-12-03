@@ -10,6 +10,7 @@ import {
   ETIQUETA_ESTADO_PREPARACION,
   relojPreparacion,
   textoEstadoPreparacion,
+  textoListaPara,
   textoReintentar,
   textoVuelta,
 } from './textos-preparacion';
@@ -28,6 +29,17 @@ const FALLO: FalloPreparacion = {
 function texto(cambios: Partial<Preparacion>, ahora: Date | null = null): string {
   return textoEstadoPreparacion(crearPreparacion(cambios), ahora);
 }
+
+describe('textoListaPara', () => {
+  it('con carta y sin ella', () => {
+    expect(textoListaPara({ conCarta: true }, 'Acme')).toBe(
+      'El CV y la carta para Acme están listos y revisados sin fallos.',
+    );
+    expect(textoListaPara({ conCarta: false }, 'Acme')).toBe(
+      'El CV para Acme está listo y revisado sin fallos.',
+    );
+  });
+});
 
 describe('ETIQUETA_ESTADO_PREPARACION', () => {
   it('tiene una etiqueta para cada estado', () => {

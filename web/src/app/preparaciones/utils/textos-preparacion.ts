@@ -15,6 +15,10 @@ export const ETIQUETA_ESTADO_PREPARACION: Record<EstadoPreparacion, string> = {
   Cancelada: 'Cancelada',
 };
 
+/** El gasto de preparar, en el diálogo y en la ficha: más que un análisis, porque redacta, revisa y corrige */
+export const AVISO_GASTO_PREPARAR =
+  'Usa parte de tu tope diario de Claude: más que analizar el encaje, porque redacta, revisa y corrige.';
+
 /** La API ya no la encuentra (404 en el seguimiento): sin esto se quedaría trabajando para siempre */
 export const TEXTO_PERDIDA_PREPARACION =
   'Ya no se encuentra esta preparación: no se puede saber cómo acabó. Si la necesitas, tendrás que pedirla de nuevo.';
@@ -50,6 +54,16 @@ type DatosPreparacion = Pick<
 /** «el CV y la carta» o «el CV» */
 export function documentosDe(preparacion: Pick<Preparacion, 'conCarta'>): string {
   return preparacion.conCarta ? 'el CV y la carta' : 'el CV';
+}
+
+/** El aviso de la ficha cuando queda Lista: «El CV y la carta para Acme están listos y revisados sin fallos.» */
+export function textoListaPara(
+  preparacion: Pick<Preparacion, 'conCarta'>,
+  empresa: string,
+): string {
+  return preparacion.conCarta
+    ? `El CV y la carta para ${empresa} están listos y revisados sin fallos.`
+    : `El CV para ${empresa} está listo y revisado sin fallos.`;
 }
 
 /** «vuelta 1 de 2» desde la primera corrección; null en la primera redacción */
