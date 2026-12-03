@@ -1,0 +1,450 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { INTERVALO_SEGUIMIENTO_MS } from '../../agentes/services/agentes.service';
+import { ErrorApi } from '../../core/interfaces/error-api.interface';
+import { SistemaService } from '../../core/services/sistema.service';
+import { crearSistemaInfo } from '../../core/utils/sistema-de-prueba';
+import {
+  EstadoPreparacion,
+  OpcionesPreparacion,
+  Preparacion,
+  PrepararCandidatura,
+} from '../interfaces/preparacion.interface';
+import { crearOpciones, crearPreparacion } from '../utils/preparacion-de-prueba';
+import { PreparacionesService } from './preparaciones.service';
+
+const URL_PREPARACIONES = '/api/preparaciones';
+const URL_DE_CANDIDATURA = '/api/candidaturas/12/preparaciones';
+const PEDIDO: PrepararCandidatura = {
+  rutaCvPartida: 'Candidaturas/Semana 2026-11-23 (23-29 nov)/CV_Ejemplo_Persona_NET_Acme.docx',
+  stack: 'NET',
+  conCarta: true,
+};
+
+describe('PreparacionesService', () => {
+  let service: PreparacionesService;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    service = TestBed.inject(PreparacionesService);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    http.verify();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function conInfo(agentesDisponibles: boolean): void {
+    TestBed.inject(SistemaService).cargarInfo();
+    http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ agentesDisponibles }));
+  }
+
+  /** Pide una preparación y responde con la dada (en cola, por defecto) */
+  function preparar(preparacion = crearPreparacion()): void {
+    service.preparar(preparacion.candidaturaId, PEDIDO).subscribe();
+    http
+      .expectOne(`/api/candidaturas/${preparacion.candidaturaId}/preparaciones`)
+      .flush(preparacion, { status: 202, statusText: 'Accepted' });
+  }
+
+  function seguimiento(id = 1): ReturnType<HttpTestingController['expectOne']> {
+    return http.expectOne(`${URL_PREPARACIONES}/${id}`);
+  }
+
+  function ninguno(id = 1): void {
+    expect(http.match(`${URL_PREPARACIONES}/${id}`)).toEqual([]);
+  }
+
+  function ponerVisibilidad(estado: DocumentVisibilityState): void {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(estado);
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
+
+  /** La preparación tal como queda tras `segundos` desde la de prueba (fechaEstado posterior) */
+  function despues(segundos: number, cambios: Partial<Preparacion>): Preparacion {
+    const fecha = new Date(Date.parse('2026-12-01T10:00:00Z') + segundos * 1000).toISOString();
+    return crearPreparacion({ fechaEstado: fecha, ...cambios });
+  }
+
+  describe('sin agentes disponibles', () => {
+    it('no pide nada: opciones y preparar acaban sin emitir, la lista sale vacía', () => {
+      conInfo(false);
+      let emitido = false;
+      let lista: Preparacion[] | undefined;
+
+      service.opciones(12).subscribe(() => (emitido = true));
+      service.preparar(12, PEDIDO).subscribe(() => (emitido = true));
+      service.cancelar(crearPreparacion()).subscribe(() => (emitido = true));
+      service.cargarDeCandidatura(12).subscribe((l) => (lista = l));
+
+      http.expectNone(() => true);
+      expect(emitido).toBe(false);
+      expect(lista).toEqual([]);
+      expect(service.disponibles()).toBe(false);
+    });
+
+    it('tampoco si /api/sistema/info todavía no ha contestado', () => {
+      service.preparar(12, PEDIDO).subscribe();
+
+      http.expectNone(() => true);
+    });
+  });
+
+  describe('opciones', () => {
+    beforeEach(() => conInfo(true));
+
+    it('GET a las opciones de la candidatura', () => {
+      let opciones: OpcionesPreparacion | undefined;
+      const respuesta = crearOpciones();
+
+      service.opciones(12).subscribe((o) => (opciones = o));
+
+      const peticion = http.expectOne(`${URL_DE_CANDIDATURA}/opciones`);
+      expect(peticion.request.method).toBe('GET');
+      peticion.flush(respuesta);
+      expect(opciones).toEqual(respuesta);
+    });
+
+    it('un 403 llega como ErrorApi y deja disponibles a false', () => {
+      let error: ErrorApi | undefined;
+
+      service.opciones(12).subscribe({ error: (e: ErrorApi) => (error = e) });
+      http
+        .expectOne(`${URL_DE_CANDIDATURA}/opciones`)
+        .flush({ detail: 'Solo desde el PC.' }, { status: 403, statusText: 'Forbidden' });
+
+      expect(error).toEqual({ estado: 403, mensaje: 'Solo desde el PC.', errores: {} });
+      expect(service.disponibles()).toBe(false);
+    });
+  });
+
+  describe('preparar y operar', () => {
+    beforeEach(() => conInfo(true));
+
+    it('preparar: POST con el pedido, la registra y la sigue', () => {
+      let creada: Preparacion | undefined;
+      const preparacion = crearPreparacion({ id: 3 });
+
+      service.preparar(12, PEDIDO).subscribe((p) => (creada = p));
+      // Un doble clic: la segunda no se manda mientras la primera espera a la API
+      service.preparar(12, PEDIDO).subscribe();
+
+      const peticion = http.expectOne(URL_DE_CANDIDATURA);
+      expect(peticion.request.method).toBe('POST');
+      expect(peticion.request.body).toEqual(PEDIDO);
+      peticion.flush(preparacion, { status: 202, statusText: 'Accepted' });
+
+      expect(creada).toEqual(preparacion);
+      expect(service.preparaciones().get(3)).toEqual(preparacion);
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      seguimiento(3).flush(crearPreparacion({ id: 3, estado: 'Lista' }));
+    });
+
+    it('un 409 (ya hay una en marcha, sin análisis…) llega como ErrorApi y no cambia nada', () => {
+      let error: ErrorApi | undefined;
+
+      service.preparar(12, PEDIDO).subscribe({ error: (e: ErrorApi) => (error = e) });
+      http
+        .expectOne(URL_DE_CANDIDATURA)
+        .flush(
+          { detail: 'Ya hay una preparación en marcha.' },
+          { status: 409, statusText: 'Conflict' },
+        );
+
+      expect(error?.mensaje).toBe('Ya hay una preparación en marcha.');
+      expect(service.disponibles()).toBe(true);
+      expect(service.preparaciones().size).toBe(0);
+    });
+
+    it.each([
+      ['cancelar', 'cancelar'],
+      ['reintentar', 'reintentar'],
+      ['usarIgualmente', 'usar-igualmente'],
+    ] as const)('%s: POST con {} a /%s', (metodo, ruta) => {
+      const preparacion = crearPreparacion({ id: 5, estado: 'ConFallos' });
+
+      service[metodo](preparacion).subscribe();
+
+      const peticion = http.expectOne(`${URL_PREPARACIONES}/5/${ruta}`);
+      expect(peticion.request.method).toBe('POST');
+      expect(peticion.request.body).toEqual({});
+      expect(service.ocupada(5)).toBe(true);
+      peticion.flush(despues(10, { id: 5, estado: 'Cancelada' }));
+      expect(service.ocupada(5)).toBe(false);
+      expect(service.preparaciones().get(5)?.estado).toBe('Cancelada');
+    });
+
+    it('una operación a la vez por preparación', () => {
+      const preparacion = crearPreparacion({ id: 5, estado: 'Redactando' });
+      let segunda = false;
+
+      service.cancelar(preparacion).subscribe();
+      service.cancelar(preparacion).subscribe(() => (segunda = true));
+      service.reintentar(preparacion).subscribe(() => (segunda = true));
+
+      http
+        .expectOne(`${URL_PREPARACIONES}/5/cancelar`)
+        .flush(despues(5, { id: 5, estado: 'Cancelada' }));
+      http.expectNone(`${URL_PREPARACIONES}/5/reintentar`);
+      expect(segunda).toBe(false);
+    });
+
+    it('reintentar una con Error la vuelve a seguir (mismo id) hasta que termina', () => {
+      const terminadas: Preparacion[] = [];
+      service.terminada$.subscribe((p) => terminadas.push(p));
+      const conError = crearPreparacion({
+        estado: 'Error',
+        estadoAlFallar: 'Revisando',
+        error: 'Word no ha contestado.',
+      });
+
+      service.reintentar(conError).subscribe();
+      http
+        .expectOne(`${URL_PREPARACIONES}/1/reintentar`)
+        .flush(despues(10, { estado: 'Revisando', paso: 3 }));
+
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      const lista = despues(60, { estado: 'Lista', paso: 3, veredicto: 'Lista' });
+      seguimiento().flush(lista);
+
+      expect(terminadas).toEqual([lista]);
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS * 2);
+      ninguno();
+    });
+  });
+
+  describe('seguimiento', () => {
+    beforeEach(() => conInfo(true));
+
+    it('pide la preparación cada 5 s mientras trabaja y para al quedar Lista', () => {
+      const terminadas: Preparacion[] = [];
+      service.terminada$.subscribe((p) => terminadas.push(p));
+      preparar();
+
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS - 1);
+      ninguno();
+      vi.advanceTimersByTime(1);
+      const primera = seguimiento();
+      expect(primera.request.method).toBe('GET');
+      primera.flush(despues(3, { estado: 'Redactando', paso: 1 }));
+      expect(service.preparaciones().get(1)?.estado).toBe('Redactando');
+
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      seguimiento().flush(despues(8, { estado: 'Revisando', paso: 2 }));
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      seguimiento().flush(despues(13, { estado: 'Corrigiendo', paso: 3, vuelta: 1 }));
+      expect(terminadas).toEqual([]);
+
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      const lista = despues(18, { estado: 'Lista', paso: 4, vuelta: 1, veredicto: 'Lista' });
+      seguimiento().flush(lista);
+
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS * 4);
+      ninguno();
+      expect(terminadas).toEqual([lista]);
+      expect(service.preparaciones().get(1)).toEqual(lista);
+    });
+
+    it.each<EstadoPreparacion>(['Lista', 'ConFallos', 'Error', 'Cancelada'])(
+      'para en %s',
+      (estado) => {
+        preparar();
+
+        vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+        seguimiento().flush(despues(5, { estado }));
+
+        vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS * 3);
+        ninguno();
+      },
+    );
+
+    it('terminada$ sale una sola vez aunque se vuelva a ver en reposo', () => {
+      const terminadas: Preparacion[] = [];
+      service.terminada$.subscribe((p) => terminadas.push(p));
+      preparar();
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      seguimiento().flush(despues(5, { estado: 'Lista' }));
+
+      service.cargarDeCandidatura(12).subscribe();
+      http.expectOne(URL_DE_CANDIDATURA).flush([despues(5, { estado: 'Lista' })]);
+
+      expect(terminadas.length).toBe(1);
+    });
+
+    it('una respuesta vieja del seguimiento no deshace una cancelación contestada entretanto', () => {
+      const terminadas: Preparacion[] = [];
+      service.terminada$.subscribe((p) => terminadas.push(p));
+      preparar(crearPreparacion({ id: 1 }));
+      preparar(crearPreparacion({ id: 2, candidaturaId: 13 }));
+
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      seguimiento(1).flush(despues(4, { id: 1, estado: 'Redactando', paso: 1 }));
+      service.cancelar(crearPreparacion({ id: 1 })).subscribe();
+      const cancelada = despues(6, { id: 1, estado: 'Cancelada', paso: 1 });
+      http.expectOne(`${URL_PREPARACIONES}/1/cancelar`).flush(cancelada);
+      seguimiento(2).flush(despues(4, { id: 2, candidaturaId: 13, estado: 'Redactando' }));
+
+      expect(service.preparaciones().get(1)).toEqual(cancelada);
+      expect(terminadas).toEqual([cancelada]);
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      ninguno(1);
+      seguimiento(2).flush(despues(10, { id: 2, candidaturaId: 13, estado: 'Lista' }));
+    });
+
+    it('con la misma fechaEstado acepta el coste que llega después', () => {
+      preparar();
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      seguimiento().flush(despues(5, { estado: 'Cancelada', costeUsd: 0 }));
+
+      service.cargarDeCandidatura(12).subscribe();
+      http
+        .expectOne(URL_DE_CANDIDATURA)
+        .flush([despues(5, { estado: 'Cancelada', costeUsd: 0.2 })]);
+
+      expect(service.preparaciones().get(1)?.costeUsd).toBe(0.2);
+    });
+
+    it('no solapa peticiones: si la API tarda, espera a la respuesta y otros 5 s', () => {
+      preparar();
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      const lenta = seguimiento();
+
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS * 3);
+      ninguno();
+      lenta.flush(despues(5, { estado: 'Redactando', paso: 1 }));
+
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      seguimiento().flush(despues(10, { estado: 'Lista' }));
+    });
+
+    it('se pausa con la pestaña oculta y, al volver, pregunta al momento', () => {
+      preparar();
+
+      ponerVisibilidad('hidden');
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS * 4);
+      ninguno();
+
+      ponerVisibilidad('visible');
+      seguimiento().flush(despues(5, { estado: 'Redactando', paso: 1 }));
+
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      seguimiento().flush(despues(10, { estado: 'Lista' }));
+    });
+
+    it('si falla la conexión, lo vuelve a intentar en 5 s', () => {
+      preparar();
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      seguimiento().error(new ProgressEvent('error'));
+
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      seguimiento().flush(despues(10, { estado: 'Lista' }));
+    });
+
+    it('un 404 la quita, avisa por perdida$ (no por terminada$) y deja de seguirla', () => {
+      const perdidas: number[] = [];
+      const terminadas: Preparacion[] = [];
+      service.perdida$.subscribe((id) => perdidas.push(id));
+      service.terminada$.subscribe((p) => terminadas.push(p));
+      preparar();
+
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      seguimiento().flush(null, { status: 404, statusText: 'Not Found' });
+
+      expect(service.preparaciones().has(1)).toBe(false);
+      expect(perdidas).toEqual([1]);
+      expect(terminadas).toEqual([]);
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS * 2);
+      ninguno();
+    });
+
+    it('un 403 deja de seguir todo y deja disponibles a false', () => {
+      preparar();
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      seguimiento().flush(null, { status: 403, statusText: 'Forbidden' });
+
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS * 2);
+      ninguno();
+      expect(service.disponibles()).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('tras un 403, otra respuesta que seguía en vuelo no vuelve a armar el seguimiento', () => {
+      preparar(crearPreparacion({ id: 1 }));
+      preparar(crearPreparacion({ id: 2, candidaturaId: 13 }));
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      const otra = seguimiento(2);
+
+      seguimiento(1).flush(null, { status: 403, statusText: 'Forbidden' });
+      otra.flush(despues(5, { id: 2, candidaturaId: 13, estado: 'Redactando' }));
+
+      expect(vi.getTimerCount()).toBe(0);
+      expect(service.preparaciones().get(2)?.estado).toBe('Redactando');
+    });
+
+    it('al destruirse no queda ningún temporizador', () => {
+      preparar();
+
+      TestBed.resetTestingModule();
+
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
+  describe('cargarDeCandidatura y ultimaDe', () => {
+    beforeEach(() => conInfo(true));
+
+    it('registra todas, sigue solo las activas y ultimaDe da la más nueva', () => {
+      let lista: Preparacion[] | undefined;
+      expect(service.ultimaDe(12)).toBeNull();
+
+      service.cargarDeCandidatura(12).subscribe((l) => (lista = l));
+      const peticion = http.expectOne(URL_DE_CANDIDATURA);
+      expect(peticion.request.method).toBe('GET');
+      peticion.flush([
+        crearPreparacion({ id: 4, estado: 'Revisando', paso: 2 }),
+        crearPreparacion({ id: 2, estado: 'Cancelada' }),
+      ]);
+
+      expect(lista?.map((p) => p.id)).toEqual([4, 2]);
+      expect(service.ultimaDe(12)?.id).toBe(4);
+      expect(service.ultimaDe(13)).toBeNull();
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      ninguno(2);
+      seguimiento(4).flush(despues(20, { id: 4, estado: 'Lista' }));
+    });
+
+    it('tras un 403 vuelve a preguntar y, si contesta bien, vuelve a estar disponible', () => {
+      service.cargarDeCandidatura(12).subscribe({ error: () => undefined });
+      http.expectOne(URL_DE_CANDIDATURA).flush(null, { status: 403, statusText: 'Forbidden' });
+      expect(service.disponibles()).toBe(false);
+
+      service.cargarDeCandidatura(12).subscribe();
+      http.expectOne(URL_DE_CANDIDATURA).flush([crearPreparacion({ estado: 'Redactando' })]);
+
+      expect(service.disponibles()).toBe(true);
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      seguimiento().flush(despues(5, { estado: 'Lista' }));
+    });
+
+    it('una lista pedida antes de un 403 que contesta después no vuelve a dar disponibles', () => {
+      service.cargarDeCandidatura(12).subscribe();
+      const lista = http.expectOne(URL_DE_CANDIDATURA);
+      service.opciones(12).subscribe({ error: () => undefined });
+      http
+        .expectOne(`${URL_DE_CANDIDATURA}/opciones`)
+        .flush(null, { status: 403, statusText: 'Forbidden' });
+
+      lista.flush([crearPreparacion({ estado: 'Redactando' })]);
+
+      expect(service.disponibles()).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+});
