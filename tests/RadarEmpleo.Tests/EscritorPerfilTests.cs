@@ -29,6 +29,9 @@ public sealed class EscritorPerfilTests : IDisposable
     private readonly RegistroEnMemoria<EscritorPerfil> _registro = new();
     private readonly EscritorPerfil _escritor;
 
+    /// <summary>Los bloqueos que el escritor ha dado por caducados e intentado borrar (lo que decide la regla, no el disco).</summary>
+    private readonly List<string> _caducadosBorrados = [];
+
     public EscritorPerfilTests()
     {
         _carpeta = Directory.CreateDirectory(Path.Combine(_raiz, "Curriculum")).FullName;
@@ -51,7 +54,8 @@ public sealed class EscritorPerfilTests : IDisposable
     /// <param name="releerCopia">Cómo se relee la copia recién escrita (null: del disco).</param>
     private EscritorPerfil Crear(RutasCurriculum rutas, string carpetaCopias, Func<string, Task<byte[]>>? releer = null,
         Func<string, byte[]>? releerCopia = null) =>
-        new(rutas, new BloqueoCompartido(rutas, NullLogger<BloqueoCompartido>.Instance, _ => _reloj.AhoraUtc.AddHours(-1)),
+        new(rutas, new BloqueoCompartido(rutas, NullLogger<BloqueoCompartido>.Instance, _ => _reloj.AhoraUtc.AddHours(-1),
+                alBorrarCaducado: _caducadosBorrados.Add),
             new CopiasPerfil(new OpcionesEscritorPerfil(carpetaCopias), NullLogger<CopiasPerfil>.Instance, releerCopia), _reloj, _registro, releer);
 
     private string Perfil => _rutas.Perfil!;
@@ -793,7 +797,11 @@ public sealed class EscritorPerfilTests : IDisposable
         Assert.False(File.Exists(RutaBloqueo));
     }
 
-    /// <summary>Una preparación de la F8 de esta misma API con el bloqueo abierto: el guardado espera (409) y no se lo quita.</summary>
+    /// <summary>
+    /// Una preparación de la F8 de esta misma API con el bloqueo abierto: el guardado espera (409) y no se lo quita. La
+    /// preparación lo coge con OTRA instancia de <see cref="BloqueoCompartido"/> (la del test), y el guardado ni siquiera
+    /// intenta borrarlo (<c>_caducadosBorrados</c>): lo decide la regla, no que Windows no deje borrar un archivo abierto.
+    /// </summary>
     [Fact]
     public async Task Guardar_ConUnaEjecucionDeLaMismaApiTrabajando_Da409SinQuitarleElBloqueo()
     {
@@ -807,6 +815,7 @@ public sealed class EscritorPerfilTests : IDisposable
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _escritor.GuardarAsync(hash, _ => Nuevo));
 
         Assert.Equal((EscritorPerfil.MensajeClaudeTrabajando, CodigosPerfil.Ocupado), (error.Message, error.Codigo));
+        Assert.Empty(_caducadosBorrados);
         Assert.Equal(bloqueo, LeerCompartido(RutaBloqueo));
         Assert.Equal(Original, File.ReadAllText(Perfil));
     }
@@ -833,6 +842,7 @@ public sealed class EscritorPerfilTests : IDisposable
         await _escritor.GuardarAsync(hash, _ => Nuevo);
 
         Assert.Equal(Nuevo, File.ReadAllText(Perfil));
+        Assert.Equal([RutaBloqueo], _caducadosBorrados);
         Assert.False(File.Exists(RutaBloqueo));
     }
 

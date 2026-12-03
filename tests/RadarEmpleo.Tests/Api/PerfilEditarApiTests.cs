@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using RadarEmpleo.Api.Seguridad;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services;
@@ -455,12 +456,19 @@ public sealed class PerfilEditarApiTests
     [Fact]
     public async Task GuardarSeccion_ConUnaPreparacionDeClaudeEnMarcha_Da409_YNoTocaNada()
     {
-        using var fabrica = Fabrica();
+        // La API con su BloqueoCompartido de siempre, pero apuntando lo que da por caducado e intenta borrar.
+        var caducadosBorrados = new List<string>();
+        using var fabrica = new FabricaApi(servicios: s =>
+        {
+            s.RemoveAll<BloqueoCompartido>();
+            s.AddSingleton(sp => new BloqueoCompartido(sp.GetRequiredService<RutasCurriculum>(),
+                sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<BloqueoCompartido>>(), alBorrarCaducado: caducadosBorrados.Add));
+        });
         using var http = fabrica.CreateClient();
         var antes = File.ReadAllBytes(RutaPerfil(fabrica));
         // El bloqueo que coge una preparación de la F8 (Redactar) de esta misma API mientras trabaja. El 409 sale de la regla
-        // (la ejecución 1 lo tiene abierto), no de que Windows no deje borrar un archivo abierto: en Linux sí se dejaría, y
-        // por eso se comprueba que sigue ahí con lo mismo. Si la ejecución ya lo hubiera soltado, el guardado lo borraría
+        // (la ejecución 1 lo tiene abierto): el guardado ni intenta borrarlo, que es lo que no depende del sistema (en Windows
+        // un archivo abierto no se deja borrar; en Linux, sí). Si la ejecución ya lo hubiera soltado, el guardado lo borraría
         // (EscritorPerfilTests.Guardar_ConElBloqueoQueDejoUnaEjecucionYaTerminada_LoBorraYGuarda).
         var compartido = fabrica.Services.GetRequiredService<BloqueoCompartido>();
         var ahora = DateTime.UtcNow;
@@ -472,6 +480,7 @@ public sealed class PerfilEditarApiTests
         var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo });
 
         await AssertConflicto(respuesta, EscritorPerfil.MensajeClaudeTrabajando, CodigosPerfil.Ocupado);
+        Assert.Empty(caducadosBorrados);
         Assert.Equal(bloqueo, LeerCompartido(compartido.Ruta!));
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
         Assert.Empty(Copias(fabrica));

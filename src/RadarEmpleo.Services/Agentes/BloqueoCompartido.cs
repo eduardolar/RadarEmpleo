@@ -81,13 +81,29 @@ public sealed class BloqueoCompartido
     private readonly ILogger<BloqueoCompartido> _log;
     private readonly Func<int, DateTime?> _inicioDelProceso;
     private readonly int _pidPropio;
+    private readonly Action<string>? _alBorrarCaducado;
 
     /// <summary>
-    /// Las ejecuciones de esta API que tienen ahora el bloqueo abierto. Solo lo consulta el guardado del perfil, para no
-    /// esperar por el archivo que dejó una ejecución ya terminada que no lo pudo borrar.
+    /// Las ejecuciones de ESTE PROCESO que tienen ahora el bloqueo abierto, por la ruta del archivo. Es de todo el proceso
+    /// (estática) y no de esta instancia, porque la regla del pid propio habla del proceso: aunque el escritor del perfil y
+    /// el procesador tuvieran cada uno su <see cref="BloqueoCompartido"/>, los dos ven lo mismo. Va con la ruta para que dos
+    /// carpetas Curriculum distintas (los tests en paralelo) no se mezclen. Solo la consulta el guardado del perfil, para
+    /// no esperar por el archivo que dejó una ejecución ya terminada que no lo pudo borrar.
     /// </summary>
-    private readonly HashSet<int> _ejecucionesConBloqueo = [];
-    private readonly Lock _cerrojoEjecuciones = new();
+    private static readonly HashSet<(string Ruta, int Ejecucion)> EjecucionesConBloqueoAbierto = new(ComparadorEjecuciones.Instancia);
+    private static readonly Lock CerrojoEjecuciones = new();
+
+    /// <summary>Compara la ruta como el sistema (sin mayúsculas en Windows) y el id tal cual.</summary>
+    private sealed class ComparadorEjecuciones : IEqualityComparer<(string Ruta, int Ejecucion)>
+    {
+        public static readonly ComparadorEjecuciones Instancia = new();
+        private static readonly StringComparer Rutas = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+        public bool Equals((string Ruta, int Ejecucion) x, (string Ruta, int Ejecucion) y) =>
+            x.Ejecucion == y.Ejecucion && Rutas.Equals(x.Ruta, y.Ruta);
+
+        public int GetHashCode((string Ruta, int Ejecucion) clave) => HashCode.Combine(Rutas.GetHashCode(clave.Ruta), clave.Ejecucion);
+    }
 
     /// <summary>El último bloqueo de «otro programa» apuntado en el log: cada uno se apunta una vez, no en cada sondeo.</summary>
     private volatile AvisoOcupado? _ultimoAvisado;
@@ -96,9 +112,14 @@ public sealed class BloqueoCompartido
 
     /// <param name="inicioDelProceso">Hora de inicio (UTC) del proceso con ese pid, o null si no existe. Por defecto, la real.</param>
     /// <param name="pidPropio">El pid de esta API (por defecto, el real).</param>
+    /// <param name="alBorrarCaducado">
+    /// Se llama con la ruta justo antes de borrar uno que se ha dado por caducado (null: nada). Solo para los tests: así
+    /// comprueban la decisión de la regla sin depender de si el sistema deja borrar un archivo abierto.
+    /// </param>
     public BloqueoCompartido(RutasCurriculum rutas, ILogger<BloqueoCompartido> log, Func<int, DateTime?>? inicioDelProceso = null,
-        int? pidPropio = null)
+        int? pidPropio = null, Action<string>? alBorrarCaducado = null)
     {
+        _alBorrarCaducado = alBorrarCaducado;
         _rutas = rutas;
         _log = log;
         _inicioDelProceso = inicioDelProceso ?? InicioDelProceso;
@@ -125,7 +146,7 @@ public sealed class BloqueoCompartido
 
         for (var intento = 0; ; intento++)
         {
-            if (Crear(ruta, contenido, Apuntar(contenido.EjecucionId)) is { } tomado) return tomado;
+            if (Crear(ruta, contenido, Apuntar(ruta, contenido.EjecucionId)) is { } tomado) return tomado;
             if (Directory.Exists(ruta))
             {
                 _log.LogWarning("En lugar del bloqueo hay una carpeta: cuenta como ocupado.");
@@ -192,16 +213,19 @@ public sealed class BloqueoCompartido
     /// Lo que se hace al cogerlo y al soltarlo para una ejecución: apuntarla y quitarla de las que lo tienen. Para el
     /// guardado del perfil (sin ejecución), nada.
     /// </summary>
-    private (Action Coger, Action Soltar)? Apuntar(int? ejecucionId)
+    private static (Action Coger, Action Soltar)? Apuntar(string ruta, int? ejecucionId)
     {
         if (ejecucionId is not { } id) return null;
-        return (() => { lock (_cerrojoEjecuciones) _ejecucionesConBloqueo.Add(id); },
-            () => { lock (_cerrojoEjecuciones) _ejecucionesConBloqueo.Remove(id); });
+        var clave = (Path.GetFullPath(ruta), id);
+        return (() => { lock (CerrojoEjecuciones) EjecucionesConBloqueoAbierto.Add(clave); },
+            () => { lock (CerrojoEjecuciones) EjecucionesConBloqueoAbierto.Remove(clave); });
     }
 
-    private int[] EjecucionesConBloqueo()
+    private static int[] EjecucionesConBloqueo(string ruta)
     {
-        lock (_cerrojoEjecuciones) return [.. _ejecucionesConBloqueo];
+        var completa = Path.GetFullPath(ruta);
+        lock (CerrojoEjecuciones)
+            return [.. EjecucionesConBloqueoAbierto.Where(e => ComparadorEjecuciones.Instancia.Equals(e, (completa, e.Ejecucion))).Select(e => e.Ejecucion)];
     }
 
     private static ResultadoBloqueo? Crear(string ruta, BloqueoLeido contenido, (Action Coger, Action Soltar)? apunte)
@@ -252,12 +276,13 @@ public sealed class BloqueoCompartido
         var caducado = leido is null
             ? BloqueoEjecucion.IlegibleCaducado(modificado, ahoraUtc)
             : BloqueoEjecucion.EstaCaducado(leido, modificado, ahoraUtc, _inicioDelProceso, _pidPropio, ejecucionActual,
-                preguntaGuardarPerfil ? EjecucionesConBloqueo() : null);
+                preguntaGuardarPerfil ? EjecucionesConBloqueo(ruta) : null);
         return (leido, caducado);
     }
 
     private bool Borrar(string ruta)
     {
+        _alBorrarCaducado?.Invoke(ruta);
         try
         {
             // Uno caducado de solo lectura (lo dejó así otro programa) también se borra.
