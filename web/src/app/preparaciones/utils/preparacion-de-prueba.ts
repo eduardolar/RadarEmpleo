@@ -51,6 +51,8 @@ export function crearPreparacion(cambios: Partial<Preparacion> = {}): Preparacio
 export function crearOpciones(cambios: Partial<OpcionesPreparacion> = {}): OpcionesPreparacion {
   const ruta = 'Candidaturas/Semana 2026-11-23 (23-29 nov)/CV_Ejemplo_Persona_NET_Acme.docx';
   return {
+    puedePreparar: true,
+    motivo: null,
     cvsPartida: [
       {
         rutaRelativa: ruta,
@@ -64,6 +66,11 @@ export function crearOpciones(cambios: Partial<OpcionesPreparacion> = {}): Opcio
     conCartaSugerida: true,
     encajeAnalizado: true,
     preparacionActivaId: null,
+    nombresPrevistos: {
+      carpetaSemana: 'Semana 2026-11-30 (30 nov - 6 dic)',
+      cv: 'CV_Ejemplo_Persona_NET_Acme',
+      carta: 'Carta_Presentacion_Ejemplo_Persona_Acme',
+    },
     ...cambios,
   };
 }

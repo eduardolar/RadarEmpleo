@@ -5,12 +5,14 @@ import { Documento, TipoDocumento } from '../../documentos/interfaces/documento.
 // nunca llegan a null: vacías si todavía no hay nada.
 //
 // Los endpoints son de la D4 y aún no existen. Lo que este front da por hecho, para que la D4 lo respete:
-// - POST /api/candidaturas/{id}/preparaciones con `PrepararCandidatura` → 202 o 200 con la `Preparacion`.
+// - POST /api/candidaturas/{id}/preparaciones con `PrepararCandidatura` → 202 con la `Preparacion` nueva;
+//   409 con ProblemDetails si ya hay una activa (el diálogo la retoma con `preparacionActivaId`). El canal
+//   de envío no va en esta petición.
 // - GET /api/preparaciones/{id} → `Preparacion`; 404 si ya no existe.
 // - GET /api/candidaturas/{id}/preparaciones → `Preparacion[]`, de la más nueva a la más vieja.
 // - GET /api/candidaturas/{id}/preparaciones/opciones → `OpcionesPreparacion` (forma propuesta aquí).
 // - POST /api/preparaciones/{id}/cancelar | reintentar | usar-igualmente con cuerpo `{}` → la misma
-//   `Preparacion` (mismo id) ya cambiada; 409 con ProblemDetails si no se puede.
+//   `Preparacion` (mismo id) ya cambiada; 409 con ProblemDetails si no se puede (el front la vuelve a pedir).
 // - 403 en todos ellos si no hay agentes disponibles desde aquí ([SoloPcConAgentes]).
 
 /** Los cuatro primeros son de trabajo (`activa`); los otros cuatro, de reposo */
@@ -106,20 +108,38 @@ export interface CvPartida {
   fechaModificacion: string;
 }
 
+/** Cómo se llamarán los archivos si se prepara ahora (propuesta para la D4) */
+export interface NombresPrevistos {
+  /** Nombre de la carpeta de la semana («Semana 2026-11-30 (30 nov - 6 dic)») */
+  carpetaSemana: string;
+  /** «CV_<Persona>_<Stack>_<Empresa>», sin extensión (salen el .docx y el .pdf) */
+  cv: string;
+  /** «Carta_Presentacion_<Persona>_<Empresa>», sin extensión; null si no se sugiere carta */
+  carta: string | null;
+}
+
 /**
  * Respuesta de GET /api/candidaturas/{id}/preparaciones/opciones, para prerrellenar el diálogo
  * (propuesta para la D4: el contrato C# todavía no existe)
  */
 export interface OpcionesPreparacion {
+  /** Si se puede pedir ahora; si no, `motivo` dice por qué */
+  puedePreparar: boolean;
+  /**
+   * En español, para enseñarlo tal cual: la oferta está cerrada, la candidatura no está en Detectada,
+   * falta el análisis del encaje, ya hay una en marcha… null si `puedePreparar`
+   */
+  motivo: string | null;
   /** Los CV que se pueden usar, el sugerido primero */
   cvsPartida: CvPartida[];
-  /** El que propone la app; null si no hay ninguno */
+  /** El que propone la app, siempre uno de `cvsPartida`; null si no hay ninguno */
   rutaCvSugerida: string | null;
-  /** El `<Stack>` que propone según la oferta; null si no se sabe */
+  /** El `<Stack>` que propone según la oferta, siempre `^[A-Za-z0-9]{1,20}$`; null si no se sabe */
   stackSugerido: string | null;
   conCartaSugerida: boolean;
   /** Sin análisis del encaje no se puede preparar: el diálogo ofrece «Analiza primero el encaje» */
   encajeAnalizado: boolean;
   /** Si ya hay una en marcha para esta candidatura (solo puede haber una), su id */
   preparacionActivaId: number | null;
+  nombresPrevistos: NombresPrevistos;
 }
