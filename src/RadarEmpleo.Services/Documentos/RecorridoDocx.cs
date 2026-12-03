@@ -73,9 +73,25 @@ internal sealed partial class RecorridoDocx
         ? null
         : $"No vale como CV de partida: {string.Join("; ", _motivosNoApto)}.";
 
+    /// <summary>
+    /// La parte principal (<c>word/document.xml</c>), o null si no la nombra. Si la nombra y no está en el paquete,
+    /// OpenXml lanza <see cref="InvalidOperationException"/>: es un archivo mal hecho, no un fallo nuestro.
+    /// </summary>
+    private static MainDocumentPart? PartePrincipal(WordprocessingDocument documento)
+    {
+        try
+        {
+            return documento.MainDocumentPart;
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new InvalidDataException("El documento nombra una parte principal que no está.", ex);
+        }
+    }
+
     public RecorridoDocx(WordprocessingDocument documento)
     {
-        var principal = documento.MainDocumentPart;
+        var principal = PartePrincipal(documento);
         var cuerpo = principal?.Document?.Body ?? throw new InvalidDataException("El documento no tiene cuerpo.");
         _visibilidad = new VisibilidadDocx(principal!);
 
