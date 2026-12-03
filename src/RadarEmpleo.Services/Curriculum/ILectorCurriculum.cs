@@ -4,7 +4,7 @@ namespace RadarEmpleo.Services.Curriculum;
 
 /// <summary>
 /// Acceso de SOLO LECTURA a la carpeta Curriculum. A propósito no tiene ningún método de escritura: lo
-/// único que la app escribe ahí pasa por <see cref="IExportadorRadar"/>.
+/// único que la app escribe ahí pasa por <see cref="IExportadorRadar"/> (el radar) y por <see cref="IEscritorPerfil"/> (el perfil).
 /// </summary>
 public interface ILectorCurriculum
 {
@@ -78,7 +78,7 @@ public sealed record InformesRastreo(
 /// <param name="Hash">SHA-256 de los mismos bytes de los que sale <paramref name="Texto"/> (como <see cref="ILectorCurriculum.LeerHashAsync"/>).</param>
 public sealed record TextoLeido(string Texto, DateTime FechaModificacion, string Hash);
 
-/// <summary>Archivos de Curriculum que la app vigila (y nunca escribe) mientras trabaja un agente.</summary>
+/// <summary>Archivos de Curriculum que la app vigila mientras trabaja un agente (y entonces nunca escribe: <see cref="IEscritorPerfil"/> espera).</summary>
 public enum ArchivoVigilado
 {
     Registro,

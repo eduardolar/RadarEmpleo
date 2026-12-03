@@ -33,6 +33,12 @@ public static class BloqueoEjecucion
     public const string QuienTareaLunes = "TareaLunes";
     public const string QuienEmpleo = "Empleo";
 
+    /// <summary>La «tarea» del bloqueo que pone la app al guardar el perfil (no es una <see cref="TareaAgente"/>).</summary>
+    public const string TareaGuardarPerfil = "GuardarPerfil";
+
+    /// <summary>Lo que dura como mucho el bloqueo de guardar el perfil.</summary>
+    public static readonly TimeSpan CaducidadGuardarPerfil = TimeSpan.FromMinutes(1);
+
     /// <summary>Lo que se añade al tiempo máximo de la tarea para fijar <see cref="BloqueoLeido.CaducaUtc"/>.</summary>
     public static readonly TimeSpan MargenCaducidad = TimeSpan.FromMinutes(5);
 
@@ -66,6 +72,13 @@ public static class BloqueoEjecucion
     /// <summary>El bloqueo que pone la app para una ejecución.</summary>
     public static BloqueoLeido DeLaApp(TareaAgente tarea, int ejecucionId, int pid, DateTime inicioUtc, TimeSpan tiempoMaximo) =>
         new(Version, QuienRadar, tarea.ToString(), ejecucionId, pid, inicioUtc, inicioUtc + tiempoMaximo + MargenCaducidad, UsaChrome: false);
+
+    /// <summary>
+    /// El bloqueo que pone la app mientras guarda el perfil (F14): no es de ninguna ejecución y dura lo que tarda en
+    /// escribirse el archivo, así que caduca al minuto.
+    /// </summary>
+    public static BloqueoLeido DeGuardarPerfil(int pid, DateTime inicioUtc) =>
+        new(Version, QuienRadar, TareaGuardarPerfil, null, pid, inicioUtc, inicioUtc + CaducidadGuardarPerfil, UsaChrome: false);
 
     /// <summary>Una línea JSON con el formato del apartado 4.6 del plan de la F7.</summary>
     public static string Serializar(BloqueoLeido b) => JsonSerializer.Serialize(new
@@ -112,7 +125,8 @@ public static class BloqueoEjecucion
     /// ¿Se puede dar por libre? Sí si ya pasó <see cref="BloqueoLeido.CaducaUtc"/> (como mucho, la última modificación más
     /// <see cref="DuracionMaxima"/>), si su proceso no existe, si existe pero empezó después que el bloqueo (es otro
     /// proceso con el mismo pid) o si es de esta misma API (<paramref name="pidPropio"/>) pero de una ejecución que ya no
-    /// es la actual.
+    /// es la actual (salvo el de guardar el perfil, <see cref="TareaGuardarPerfil"/>, que no es de ninguna y solo caduca
+    /// por su fecha o si su proceso ya no existe).
     /// </summary>
     /// <param name="modificadoUtc">Última modificación del archivo.</param>
     /// <param name="inicioDelProceso">Hora de inicio (UTC) del proceso con ese pid, o null si no existe.</param>
@@ -125,7 +139,10 @@ public static class BloqueoEjecucion
         var tope = modificadoUtc + DuracionMaxima;
         if ((b.CaducaUtc < tope ? b.CaducaUtc : tope) < ahoraUtc) return true;
         if (b.Pid is not { } pid) return false;
-        if (pidPropio != 0 && pid == pidPropio && b.Quien == QuienRadar && b.EjecucionId != ejecucionActual) return true;
+        // El de guardar el perfil no es de ninguna ejecución: mientras no pase su minuto (ya mirado arriba) y la API
+        // siga viva, está ocupado también para las ejecuciones de esta misma API.
+        if (pidPropio != 0 && pid == pidPropio && b.Quien == QuienRadar && b.Tarea != TareaGuardarPerfil
+            && b.EjecucionId != ejecucionActual) return true;
         if (inicioDelProceso(pid) is not { } inicioProceso) return true;
         return b.InicioUtc is { } inicioBloqueo && inicioProceso > inicioBloqueo + HolguraInicio;
     }

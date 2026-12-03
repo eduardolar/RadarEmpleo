@@ -56,6 +56,11 @@ builder.Services.AddSingleton(sp =>
     new RutasCurriculum(sp.GetRequiredService<IOptions<OpcionesRadar>>().Value.CarpetaCurriculum));
 builder.Services.AddSingleton<ILectorCurriculum, LectorCurriculum>();
 builder.Services.AddSingleton<IExportadorRadar, ExportadorRadarMd>();
+// El perfil es el único archivo original de Curriculum que la app escribe; sus copias van junto a la BD.
+builder.Services.AddSingleton(sp =>
+    new OpcionesEscritorPerfil(sp.GetRequiredService<IOptions<OpcionesRadar>>().Value.CarpetaCopiasPerfilEfectiva()));
+builder.Services.AddSingleton<CopiasPerfil>();
+builder.Services.AddSingleton<IEscritorPerfil, EscritorPerfil>();
 
 // --- Agentes de Claude: una ejecución a la vez, con la BD como fuente de verdad ---
 // Un manejador por tarea (IManejadorTarea): sin manejador, la tarea no se encola.
@@ -117,6 +122,7 @@ var app = builder.Build();
 // Antes de abrir la BD: una ruta que parezca una cadena de conexión no se admite, y el ejecutor falso nunca con la
 // BD por defecto ni en la demo.
 app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value.ExigirRutaBaseDatosValida();
+app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value.ExigirCopiasPerfilFueraDeCurriculum();
 ConfiguracionAgentes.ExigirFalsoPermitido(app.Services.GetRequiredService<IOptions<OpcionesAgentes>>().Value,
     app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value);
 ConfiguracionAgentes.ExigirModeloValido(app.Services.GetRequiredService<IOptions<OpcionesAgentes>>().Value);
@@ -133,14 +139,15 @@ using (var scope = app.Services.CreateScope())
     if (copia is not null)
         app.Logger.LogInformation("Base de datos actualizada. La de antes queda en {Copia}.", copia);
 
-    // Temporales del radar que dejó una exportación cortada. Nunca debe impedir el arranque.
+    // Temporales del radar y del perfil que dejó una escritura cortada. Nunca debe impedir el arranque.
     try
     {
         scope.ServiceProvider.GetRequiredService<IExportadorRadar>().LimpiarTemporalesHuerfanos();
+        scope.ServiceProvider.GetRequiredService<IEscritorPerfil>().LimpiarTemporalesHuerfanos();
     }
     catch (Exception error)
     {
-        app.Logger.LogWarning(error, "No se han podido limpiar los temporales del radar.");
+        app.Logger.LogWarning(error, "No se han podido limpiar los temporales del radar y del perfil.");
     }
 }
 

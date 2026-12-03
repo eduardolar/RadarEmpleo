@@ -33,6 +33,60 @@ public sealed class ConfiguracionAgentesTests : IDisposable
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData("copias")]
+    [InlineData("radar/copias/perfil")]
+    public void CopiasDelPerfil_DentroDeCurriculum_NoArranca(string dentro)
+    {
+        var curriculum = Path.Combine(_raiz, "Curriculum");
+        var opciones = new OpcionesRadar
+        {
+            RutaBaseDatos = Path.Combine(_datos, "radar.db"),
+            CarpetaCurriculum = curriculum,
+            CarpetaCopiasPerfil = Path.Combine(curriculum, dentro)
+        };
+
+        var error = Assert.Throws<InvalidOperationException>(opciones.ExigirCopiasPerfilFueraDeCurriculum);
+
+        Assert.Equal("Las copias del perfil (RadarEmpleo:CarpetaCopiasPerfil, o la carpeta de la base de datos) no pueden ir dentro de la carpeta Curriculum.",
+            error.Message);
+    }
+
+    [Fact]
+    public void CopiasDelPerfil_ConLaBdDentroDeCurriculumYSinCarpetaPropia_NoArranca()
+    {
+        var curriculum = Path.Combine(_raiz, "Curriculum");
+        var opciones = new OpcionesRadar { RutaBaseDatos = Path.Combine(curriculum, "radar", "radar.db"), CarpetaCurriculum = curriculum };
+
+        Assert.Throws<InvalidOperationException>(opciones.ExigirCopiasPerfilFueraDeCurriculum);
+    }
+
+    [Fact]
+    public void CopiasDelPerfil_FueraDeCurriculum_Arranca()
+    {
+        var curriculum = Path.Combine(_raiz, "Curriculum");
+        var bd = Path.Combine(_datos, "radar.db");
+
+        // Junto a la BD, en una carpeta hermana cuyo nombre empieza igual, y sin carpeta Curriculum configurada.
+        new OpcionesRadar { RutaBaseDatos = bd, CarpetaCurriculum = curriculum }.ExigirCopiasPerfilFueraDeCurriculum();
+        new OpcionesRadar { RutaBaseDatos = bd, CarpetaCurriculum = curriculum, CarpetaCopiasPerfil = curriculum + "-copias" }
+            .ExigirCopiasPerfilFueraDeCurriculum();
+        new OpcionesRadar { RutaBaseDatos = bd, CarpetaCopiasPerfil = Path.Combine(curriculum, "copias") }.ExigirCopiasPerfilFueraDeCurriculum();
+    }
+
+    [Fact]
+    public void CopiasDelPerfil_VanJuntoALaBdSalvoQueSeDigaOtraCarpeta()
+    {
+        var bd = Path.Combine(_datos, "radar.db");
+        var otra = Path.Combine(_raiz, "otras-copias");
+
+        Assert.Equal(Path.Combine(_datos, "copias", "perfil"), new OpcionesRadar { RutaBaseDatos = bd }.CarpetaCopiasPerfilEfectiva());
+        Assert.Equal(Path.Combine(_datos, "copias", "perfil"),
+            new OpcionesRadar { RutaBaseDatos = bd, CarpetaCopiasPerfil = "  " }.CarpetaCopiasPerfilEfectiva());
+        Assert.Equal(otra, new OpcionesRadar { RutaBaseDatos = bd, CarpetaCopiasPerfil = otra }.CarpetaCopiasPerfilEfectiva());
+    }
+
+    [Theory]
     [InlineData("x.db;Data Source=C:\\otra\\radar.db")]
     [InlineData("x.db=1")]
     [InlineData("\"x.db\"")]

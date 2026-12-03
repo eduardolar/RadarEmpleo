@@ -162,6 +162,33 @@ public class BloqueoEjecucionTests
         Assert.False(BloqueoEjecucion.EstaCaducado(b, Ahora.AddSeconds(30), Ahora, _ => Ahora.AddHours(-2)));
     }
 
+    /// <summary>
+    /// El bloqueo de guardar el perfil (F14) no es de ninguna ejecución: visto desde la ejecución 12 de la misma API NO
+    /// cuenta como caducado mientras no pase su minuto (la regla del pid propio es para lo que dejó una ejecución ya
+    /// terminada). Con el archivo abierto: <c>EscritorPerfilTests.Guardar_MientrasEscribe_UnaEjecucionDeLaMismaApiNoLeQuitaElBloqueo</c>.
+    /// </summary>
+    [Fact]
+    public void EstaCaducado_ElDeGuardarPerfilVistoDesdeUnaEjecucionDeLaMismaApi_NoHastaQuePaseSuMinuto()
+    {
+        var guardando = BloqueoEjecucion.DeGuardarPerfil(4321, Ahora);
+
+        Assert.Equal(new BloqueoLeido(1, "RadarEmpleo", "GuardarPerfil", null, 4321, Ahora, Ahora.AddMinutes(1), false), guardando);
+        Assert.Equal(guardando, BloqueoEjecucion.Leer(BloqueoEjecucion.Serializar(guardando)));
+        Assert.False(BloqueoEjecucion.EstaCaducado(guardando, Ahora, Ahora, _ => Ahora.AddHours(-1), pidPropio: 4321, ejecucionActual: 12));
+        Assert.False(BloqueoEjecucion.EstaCaducado(guardando, Ahora, Ahora.AddSeconds(59), _ => Ahora.AddHours(-1), pidPropio: 4321, ejecucionActual: 12));
+        Assert.True(BloqueoEjecucion.EstaCaducado(guardando, Ahora, Ahora.AddSeconds(61), _ => Ahora.AddHours(-1), pidPropio: 4321, ejecucionActual: 12));
+        // Si la API que lo puso ya no existe, sí (lo dejó al cerrarse a medias).
+        Assert.True(BloqueoEjecucion.EstaCaducado(guardando, Ahora, Ahora, _ => null, pidPropio: 9999, ejecucionActual: 12));
+        // Uno de una ejecución (no de guardar el perfil) sigue contando como caducado para otra ejecución de la misma API.
+        Assert.True(BloqueoEjecucion.EstaCaducado(guardando with { Tarea = "AnalizarEncaje", EjecucionId = 7 }, Ahora, Ahora,
+            _ => Ahora.AddHours(-1), pidPropio: 4321, ejecucionActual: 12));
+        // Desde otro guardado (sin ejecución) y desde otro proceso, tampoco.
+        Assert.False(BloqueoEjecucion.EstaCaducado(guardando, Ahora, Ahora, _ => Ahora.AddHours(-1), pidPropio: 4321, ejecucionActual: null));
+        Assert.False(BloqueoEjecucion.EstaCaducado(guardando, Ahora, Ahora, _ => Ahora.AddHours(-1), pidPropio: 9999, ejecucionActual: 12));
+        // Y nunca dura más de un minuto.
+        Assert.True(BloqueoEjecucion.EstaCaducado(guardando, Ahora, Ahora.AddSeconds(61), _ => Ahora.AddHours(-1), pidPropio: 4321, ejecucionActual: null));
+    }
+
     [Fact]
     public void EstaCaducado_UnoPropioDeOtraEjecucion_Si()
     {
