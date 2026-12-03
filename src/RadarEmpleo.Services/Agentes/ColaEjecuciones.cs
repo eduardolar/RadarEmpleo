@@ -55,11 +55,13 @@ public sealed class ColaEjecuciones
     /// tarea (y candidatura), la devuelve con <c>Nueva = false</c> en vez de crear otra (doble clic).
     /// </summary>
     /// <exception cref="ReglaNegocioException">Esta API no lleva la cola (no se procesaría ni debe reservar presupuesto), tarea
-    /// sin manejador, sin carpeta Curriculum o sin sitio en el tope de hoy.</exception>
+    /// sin manejador, sin carpeta Curriculum, sin sitio en el tope de hoy, o es un paso de una preparación (Redactar,
+    /// Revisar), que solo se encola con su preparación (<see cref="EncolarAsync(int, int, CancellationToken)"/>).</exception>
     public async Task<(EjecucionAgente Ejecucion, bool Nueva)?> EncolarAsync(TareaAgente tarea, int? candidaturaId = null,
         CancellationToken cancelacion = default)
     {
         ValidacionException.ExigirDefinido(tarea, "tarea");
+        if (tarea is TareaAgente.Redactar or TareaAgente.Revisar) throw new ReglaNegocioException(MensajeSoloConPreparacion);
         if (!_guardia.LlevaLaCola) throw new ReglaNegocioException(_guardia.Motivo ?? MensajesEjecucion.ColaSinArrancar);
         using var ambito = _ambitos.CreateScope();
         var manejador = Manejador(ambito.ServiceProvider, tarea) ?? throw new ReglaNegocioException(MensajesEjecucion.SinManejador);
@@ -113,6 +115,9 @@ public sealed class ColaEjecuciones
             if (p.EjecucionPendiente is not { } pendiente) throw new ReglaNegocioException(MensajePreparacionTerminada);
             if (pendiente.Paso != paso) throw new ReglaNegocioException(MensajeOtroPaso);
         }, cancelacion);
+
+    /// <summary>Redactar o Revisar pedidas sueltas, sin preparación.</summary>
+    public const string MensajeSoloConPreparacion = "Esta tarea solo se lanza al preparar el CV y la carta de una candidatura.";
 
     /// <summary>La preparación está en reposo: no tiene ningún paso que lanzar.</summary>
     public const string MensajePreparacionTerminada = "Esta preparación ya ha terminado.";

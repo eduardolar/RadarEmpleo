@@ -246,6 +246,18 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         Assert.Equal(0, await db.EjecucionesAgente.CountAsync());
     }
 
+    [Theory]
+    [InlineData(TareaAgente.Redactar)]
+    [InlineData(TareaAgente.Revisar)]
+    public async Task RedactarORevisarSueltas_SinPreparacion_Lanzan409_YNoCreanNada(TareaAgente tarea)
+    {
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.EncolarAsync(tarea, _candidatura));
+
+        Assert.Equal("Esta tarea solo se lanza al preparar el CV y la carta de una candidatura.", error.Message);
+        await using var db = _factory.CreateDbContext();
+        Assert.Equal(0, await db.EjecucionesAgente.CountAsync());
+    }
+
     // --- Encadenado ---
 
     [Fact]

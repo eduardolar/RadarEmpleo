@@ -934,7 +934,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
     [Fact]
     public async Task Encolar_UnaTareaSinManejador_Lanza()
     {
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.EncolarAsync(TareaAgente.Redactar));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.EncolarAsync(TareaAgente.RellenarEnvio));
         Assert.Equal(MensajesEjecucion.SinManejador, error.Message);
     }
 
