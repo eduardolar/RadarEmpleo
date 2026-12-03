@@ -147,18 +147,140 @@ public class SalidaRevisarTests
     }
 
     [Theory]
-    [InlineData("CV", "p9.t1")]
-    [InlineData("Carta", "p3.t1")]
-    public void Fallo_ConUnTramoQueNoEstaEnSuDocumento_NoVale(string documento, string tramo)
+    [InlineData("CV", "p9.t1", "Se descarta un fallo del revisor: el tramo p9.t1 no está en el CV.")]
+    [InlineData("Carta", "p3.t1", "Se descarta un fallo del revisor: el tramo p3.t1 no está en la carta.")]
+    public void Fallo_ConUnTramoQueNoEstaEnSuDocumento_SeDescartaConUnAviso(string documento, string tramo, string aviso)
     {
-        NoVale(Salida("Corregir", string.Join(',', Fallo(), Fallo(documento, tramo, "Empresa"))));
+        var revision = Validar(Salida("Corregir", string.Join(',', Fallo(), Fallo(documento, tramo, "Empresa"))));
+
+        Assert.Equal("p3.t1", Assert.Single(revision.Fallos).Tramo);
+        Assert.Equal([aviso], revision.Avisos);
+        // Si era el único, no queda nada que corregir.
+        NoVale(Salida("Corregir", Fallo(documento, tramo, "Empresa")));
+    }
+
+    [Theory]
+    [InlineData("p2.t1")]
+    [InlineData(null)]
+    public void Fallo_DeLaCartaSinCarta_SeDescartaConUnAviso(string? tramo)
+    {
+        var sinCarta = PromptRevisarTests.Datos();
+
+        var revision = Validar(Salida("Corregir", string.Join(',', Fallo(), Fallo("Carta", tramo, "Empresa Ficticia"))), sinCarta);
+
+        Assert.Equal(TipoDocumento.CV, Assert.Single(revision.Fallos).Documento);
+        Assert.Equal(["Se descarta un fallo del revisor: es de la carta y no se pide carta."], revision.Avisos);
+        NoVale(Salida("Corregir", Fallo("Carta", tramo, "Empresa Ficticia")), sinCarta);
+    }
+
+    [Theory]
+    [InlineData("a", null)]
+    [InlineData(".", null)]
+    [InlineData("y ", null)]
+    [InlineData(".N", "p3.t1")]
+    [InlineData("", null)]
+    [InlineData(" ", "p3.t1")]
+    [InlineData("\u200B", null)]
+    [InlineData(" \u200B\u00A0 ", null)]
+    public void Cita_VaciaOMasCortaDeTresCaracteres_SeDescartaConUnAvisoAunqueEsteEnElDocumento(string cita, string? tramo)
+    {
+        var revision = Validar(Salida("Corregir", string.Join(',', Fallo(), Fallo(cita: cita, tramo: tramo))));
+
+        Assert.Equal("p3.t1", Assert.Single(revision.Fallos).Tramo);
+        Assert.Equal(["Se descarta un fallo del revisor: su cita en el CV está vacía o tiene menos de 3 caracteres."], revision.Avisos);
+        NoVale(Salida("Corregir", Fallo(cita: cita, tramo: tramo)));
+        Assert.Equal(3, SalidaRevisar.LargoMinimoCita);
     }
 
     [Fact]
-    public void Fallo_DeLaCartaSinCarta_NoVale()
+    public void Cita_DeTresCaracteres_Vale()
     {
-        NoVale(Salida("Corregir", string.Join(',', Fallo(), Fallo("Carta", "p2.t1", "Empresa Ficticia"))), PromptRevisarTests.Datos());
-        NoVale(Salida("Corregir", string.Join(',', Fallo(), Fallo("Carta", null, "Empresa Ficticia"))), PromptRevisarTests.Datos());
+        var fallo = Assert.Single(Validar(Salida("Corregir", Fallo(cita: "API", tramo: null))).Fallos);
+
+        Assert.Equal(("API", "p3.t1"), (fallo.Cita, fallo.Tramo));
+    }
+
+    [Fact]
+    public void FalloSinTramo_CuyaCitaSoloEstaEnUnTramoFijo_SeQuedaConEseTramoYNoSePuedeArreglar()
+    {
+        var fallo = Assert.Single(Validar(Salida("Corregir", Fallo(tramo: null, cita: "600 000 000"))).Fallos);
+
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, "p2.t1", "600 000 000", "Azure no está en el perfil.", "Quitar Azure.", Corregible: false), fallo);
+    }
+
+    [Fact]
+    public void FalloSinTramo_CuyaCitaEstaEnUnSoloTramoOfrecido_SeQuedaConEseTramo()
+    {
+        var fallo = Assert.Single(Validar(Salida("Corregir", Fallo(tramo: null))).Fallos);
+
+        Assert.Equal(("p3.t1", true), (fallo.Tramo, fallo.Corregible));
+    }
+
+    [Fact]
+    public void FalloSinTramo_CuyaCitaEstaEnVariosTramos_SeQuedaSinTramoYSePuedeArreglarSiAlgunoSeOfrece()
+    {
+        TramoRedactar[] cv = [new("p1.t1", "Correo 600 000 000"), new("p2.t1", "ejemplo@correo.ejemplo.es · 600 000 000", Fijo: true)];
+        TramoRedactar[] cvFijos = [new("p1.t1", "Correo 600 000 000", Fijo: true), cv[1]];
+
+        var unoOfrecido = Assert.Single(Validar(Salida("Corregir", Fallo(tramo: null, cita: "600 000 000")), PromptRevisarTests.Datos(cvPartida: cv, cv: cv)).Fallos);
+        var ningunoOfrecido = Assert.Single(Validar(Salida("Corregir", Fallo(tramo: null, cita: "600 000 000")),
+            PromptRevisarTests.Datos(cvPartida: cvFijos, cv: cvFijos)).Fallos);
+
+        Assert.Equal((null, true), (unoOfrecido.Tramo, unoOfrecido.Corregible));
+        Assert.Equal((null, false), (ningunoOfrecido.Tramo, ningunoOfrecido.Corregible));
+    }
+
+    [Theory]
+    // Los tramos de un mismo párrafo van pegados, como en el .docx.
+    [InlineData(".NETAzu", true)]
+    [InlineData("API con .NETAzure", true)]
+    [InlineData(".NET Azu", false)]
+    // Los párrafos, separados por un espacio.
+    [InlineData("Azure Perfil", true)]
+    [InlineData("AzurePerfil", false)]
+    // Un espacio al final de un tramo y otro al principio del siguiente cuentan como uno.
+    [InlineData("Perfil: con", true)]
+    [InlineData("Perfil:  con", true)]
+    public void FalloSinTramo_SeBuscaConLosTramosDeUnParrafoPegadosYLosParrafosSeparados(string cita, bool esta)
+    {
+        TramoRedactar[] cv = [new("p5.t1", "API con .NET"), new("p5.t2", "Azure"), new("p6.t1", "Perfil: "), new("p6.t2", " con proyecto propio.")];
+        var datos = PromptRevisarTests.Datos(cvPartida: cv, cv: cv);
+
+        var revision = Validar(Salida("Corregir", string.Join(',', Fallo(tramo: null, cita: "API con"), Fallo(tramo: null, cita: cita))), datos);
+
+        Assert.Equal(esta ? 2 : 1, revision.Fallos.Count);
+        Assert.Equal(esta ? [] : ["Se descarta un fallo del revisor: su cita no está en el CV."], revision.Avisos);
+        if (esta) Assert.Null(revision.Fallos[1].Tramo);
+    }
+
+    [Fact]
+    public void Textos_SeMidenEnCaracteresUnicodeComoElEsquema()
+    {
+        var emoji = "\U0001F600";
+
+        var revision = Validar(Salida("Corregir", Fallo(problema: string.Concat(Enumerable.Repeat(emoji, 300)))));
+
+        Assert.Equal(600, Assert.Single(revision.Fallos).Problema.Length);
+        NoVale(Salida("Corregir", Fallo(problema: string.Concat(Enumerable.Repeat(emoji, 301)))));
+    }
+
+    [Fact]
+    public void Textos_QueNfkcAlarga_SeRecortanALosTrescientos()
+    {
+        // «ﬁ» (U+FB01) pasa a «fi» con NFKC: 300 caracteres se quedan en 600, y se recortan.
+        var revision = Validar(Salida("Corregir", Fallo(problema: new string('ﬁ', 300), arreglo: new string('ﬁ', 300)),
+            JsonSerializer.Serialize(new string('ﬁ', 300))));
+
+        var fallo = Assert.Single(revision.Fallos);
+        Assert.Equal(string.Concat(Enumerable.Repeat("fi", 150)), fallo.Problema);
+        Assert.Equal(string.Concat(Enumerable.Repeat("fi", 150)), fallo.Arreglo);
+        Assert.Equal(string.Concat(Enumerable.Repeat("fi", 150)), Assert.Single(revision.Sugerencias));
+    }
+
+    [Fact]
+    public void Textos_ConUnSustitutoSuelto_NoValen()
+    {
+        NoVale(Salida("Corregir", Fallo().Replace("Quitar Azure.", "Quitar \\ud800", StringComparison.Ordinal)));
     }
 
     public static TheoryData<string> SalidasQueNoCumplenElEsquema
@@ -205,8 +327,6 @@ public class SalidaRevisarTests
                 Salida("Corregir", Fallo(tramo: "[p3.t1]")),
                 Salida("Corregir", Fallo(tramo: "")),
                 Salida("Corregir", fallo.Replace("\"p3.t1\"", "3", StringComparison.Ordinal)),
-                Salida("Corregir", Fallo(cita: "")),
-                Salida("Corregir", Fallo(cita: " ")),
                 Salida("Corregir", Fallo(problema: "")),
                 Salida("Corregir", Fallo(arreglo: "\u200B")),
                 Salida("Corregir", Fallo(cita: "API con .NET y Azure" + new string(' ', 281))),
