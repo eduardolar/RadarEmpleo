@@ -1,0 +1,69 @@
+<form [formGroup]="formulario" (ngSubmit)="guardar()" class="flex flex-col gap-3">
+  @if (fueraDeSitio()) {
+    <p role="alert" class="rounded-md bg-error-container p-3 text-sm text-on-error-container">
+      El perfil ha cambiado y en este sitio ya hay otra sección. Si quieres conservar lo que has
+      escrito, cópialo y pulsa «Cancelar».
+    </p>
+  } @else if (cambiadaFuera()) {
+    <p role="status" class="rounded-md bg-fosforito-suave p-3 text-sm text-on-surface">
+      Esta sección ha cambiado fuera de la app mientras la editabas. Si guardas, tu texto sustituye
+      al que hay ahora.
+    </p>
+  }
+
+  <mat-form-field floatLabel="always" appearance="outline" class="w-full">
+    <mat-label>Texto de «{{ seccion().titulo }}»</mat-label>
+    <textarea
+      matInput
+      formControlName="markdown"
+      rows="12"
+      spellcheck="true"
+      class="font-mono text-sm"
+      [readonly]="guardando()"
+      [errorStateMatcher]="errorAlEscribir"
+    ></textarea>
+    <mat-hint>Para un apartado dentro de la sección, usa «###».</mat-hint>
+    <mat-hint align="end">{{ caracteres() }} de {{ maximo }}</mat-hint>
+    <mat-error>{{ mensajeError(formulario.controls.markdown.errors, campo) }}</mat-error>
+  </mat-form-field>
+
+  @if (error(); as mensaje) {
+    <!-- Se lleva el foco aquí al fallar: así se lee y se sigue desde el sitio -->
+    <p
+      data-error-guardar
+      tabindex="-1"
+      role="alert"
+      class="rounded-md bg-error-container p-3 text-sm text-on-error-container focus:outline-none"
+    >
+      {{ mensaje }}
+    </p>
+  }
+
+  <div class="flex flex-wrap justify-end gap-2">
+    <button
+      mat-button
+      type="button"
+      disabledInteractive
+      [disabled]="guardando()"
+      (click)="cancelar()"
+    >
+      Cancelar
+    </button>
+    <button mat-flat-button type="submit" disabledInteractive [disabled]="ocupado()">
+      {{ guardando() ? 'Guardando...' : 'Guardar' }}
+    </button>
+  </div>
+
+  <div class="rounded-md bg-surface-container p-3">
+    <p id="vista-previa-{{ indice() }}" class="mb-2 text-sm font-semibold text-on-surface-variant">
+      Vista previa
+    </p>
+    <div role="region" [attr.aria-labelledby]="'vista-previa-' + indice()">
+      @if (texto().trim()) {
+        <app-texto-markdown [markdown]="texto()" />
+      } @else {
+        <p class="text-sm text-on-surface-variant">La sección quedará vacía.</p>
+      }
+    </div>
+  </div>
+</form>
