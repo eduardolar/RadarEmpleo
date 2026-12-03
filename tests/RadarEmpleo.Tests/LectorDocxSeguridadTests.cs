@@ -67,6 +67,8 @@ public sealed class LectorDocxSeguridadTests
             P(R(Inyeccion, Negro + "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"FFFFFF\" w:themeFill=\"accent6\"/>")), MotivoOculto.FormatoDudoso },
         { "sombreado de trama",
             P(R(Inyeccion, "<w:color w:val=\"808080\"/><w:shd w:val=\"pct50\" w:color=\"000000\" w:fill=\"FFFFFF\"/>")), MotivoOculto.FormatoDudoso },
+        { "gris casi blanco (E6E6E6) sobre el papel",
+            P(R(Inyeccion, "<w:color w:val=\"E6E6E6\"/>")), MotivoOculto.ColorDelFondo },
         { "color que no es un color",
             P(R(Inyeccion, "<w:color w:val=\"blanco\"/>")), MotivoOculto.FormatoDudoso },
         { "relleno de texto transparente (w14:textFill)",
@@ -257,6 +259,8 @@ public sealed class LectorDocxSeguridadTests
         { "letras algo estrechas y juntas", P(R("Se ve", "<w:w w:val=\"80\"/><w:spacing w:val=\"-10\"/>")) },
         { "ligaduras de Word 2010", P(R("Se ve", "<w14:ligatures w14:val=\"standard\"/>")) },
         { "gris sobre blanco", P(R("Se ve", "<w:color w:val=\"808080\"/>")) },
+        { "gris claro de Word (D9D9D9, blanco oscuro 15 %) sobre blanco",
+            P(R("Se ve", "<w:color w:val=\"D9D9D9\" w:themeColor=\"background1\" w:themeShade=\"D9\"/>")) },
         { "fila de alto exacto normal", Tabla("<w:trPr><w:trHeight w:val=\"400\" w:hRule=\"exact\"/></w:trPr>" + Celda(P(R("Se ve")))) }
     };
 

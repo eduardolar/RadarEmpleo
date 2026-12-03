@@ -35,8 +35,11 @@ internal sealed class VisibilidadDocx
     /// <summary>Veinteavos de punto: un renglón o una fila de alto exacto por debajo de 4 pt recorta el texto.</summary>
     private const int AltoMinimo = 80;
 
-    /// <summary>Contraste (el de WCAG, de 1 a 21) por debajo del cual la letra no se distingue del fondo.</summary>
-    private const double ContrasteMinimo = 1.5;
+    /// <summary>
+    /// Contraste (el de WCAG, de 1 a 21) por debajo del cual la letra no se distingue del fondo. El gris D9D9D9 de Word
+    /// («Blanco, fondo 1, oscuro 15 %») da 1,41 sobre blanco y se ve; E6E6E6 da 1,25 y ya casi no.
+    /// </summary>
+    private const double ContrasteMinimo = 1.35;
 
     private const int MaximoEstilosEncadenados = 20;
 
