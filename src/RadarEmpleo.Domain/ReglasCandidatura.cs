@@ -45,6 +45,7 @@ public sealed record DatosReglasCandidatura
 /// (una tecnología, un cargo, «un lustro», «más de dos años», «cinco largos años»), una cifra de un solo dígito sin
 /// unidad detrás («equipo de 8 personas») o con una letra delante («v15»), un número con letra por debajo de diez sin
 /// unidad, un nivel que ya tenía otro idioma («Francés C1» deja pasar «Inglés C1»), un nivel insinuado sin nombrarlo,
+/// un nivel con palabras corrientes lejos del nombre del idioma («Inglés: B2. Nivel avanzado en reuniones»),
 /// una dirección web sin «http», sin «www.» y sin ruta («ejemplo.com», «ejemplo punto com») y la empresa de partida
 /// escrita de otra manera.
 /// </para>
@@ -138,17 +139,31 @@ public static partial class ReglasCandidatura
     [GeneratedRegex(NoPegado + @"((?<mcer>[abc][\s.\p{Pd}]?[12])\+?|(?<bilingue>bilingues?|bilingual))" + NoSigue, Opciones, TopeMs)]
     private static partial Regex Nivel();
 
-    // Palabras corrientes que solo son un nivel si se habla de un idioma («inglés: nivel alto», «inglés fluido»):
-    // «cloud native», «comunicación fluida» y «conocimientos avanzados de SQL» no lo son.
-    [GeneratedRegex(NoPegado + "((?<nativo>nativ[oa]s?|native|materna)|(?<fluido>fluid[oa]s?|fluidez|fluent|fluency)|(?<avanzado>avanzad[oa]s?|advanced)" +
-        "|(?<proficiency>proficiency|proficient)|(?<alto>alt[oa]|high)|(?<upper>upper)|(?<medio>medi[oa])|(?<intermedio>intermedi[oa]|intermediate)" +
-        "|(?<basico>basic[oa]?)|(?<profesional>profesional|professional)|(?<competente>competente)|(?<excelente>excelente|excellent)|(?<experto>expert[oa]?))" + NoSigue,
-        Opciones, TopeMs)]
-    private static partial Regex NivelConIdioma();
+    // «Lengua materna» solo es un nivel si su párrafo habla de un idioma (en el de los idiomas, aunque el tramo no lo
+    // nombre).
+    [GeneratedRegex(NoPegado + "(?<nativo>materna)" + NoSigue, Opciones, TopeMs)]
+    private static partial Regex NivelEnParrafoDeIdioma();
 
-    [GeneratedRegex(NoPegado + "(ingles|english|frances|french|aleman|german|italiano|italian|portugues|portuguese|catalan|valenciano|euskera|gallego" +
-        "|neerlandes|holandes|dutch|chino|chinese|mandarin|japones|japanese|arabe|arabic|ruso|russian|polaco|rumano)" + NoSigue, Opciones, TopeMs)]
+    private const string NombreIdioma =
+        NoPegado + "(ingles|english|frances|french|aleman|german|italiano|italian|portugues|portuguese|catalan|valenciano|euskera|gallego" +
+        "|neerlandes|holandes|dutch|chino|chinese|mandarin|japones|japanese|arabe|arabic|ruso|russian|polaco|rumano)" + NoSigue;
+
+    [GeneratedRegex(NombreIdioma, Opciones, TopeMs)]
     private static partial Regex Idioma();
+
+    // Entre un idioma y su nivel con palabras corrientes solo puede haber, en la misma frase, hasta tres de estas:
+    // «inglés: nivel alto», «nivel nativo de francés», «high level of English».
+    private const string Separacion = @"[^\w.;!?]+";
+    private const string Relleno = "(" + Separacion + "(nivel|level|de|del|of|en|in|con|with|muy|very|un|una|a|an|el|la|the|idioma|language))";
+
+    // Palabras corrientes que solo son un nivel junto al nombre de un idioma («inglés avanzado», «fluent English»):
+    // «cloud native», «comunicación fluida», «inglés B2 y experiencia profesional» o «inglés B2; SQL avanzado» no lo son.
+    [GeneratedRegex(NoPegado + "((?<nativo>nativ[oa]s?|native)|(?<fluido>fluid[oa]s?|fluidez|fluent|fluency)|(?<avanzado>avanzad[oa]s?|advanced)" +
+        "|(?<proficiency>proficiency|proficient)|(?<alto>alt[oa]|high)|(?<upper>upper)|(?<medio>medi[oa])|(?<intermedio>intermedi[oa]|intermediate)" +
+        "|(?<basico>basic[oa]?)|(?<profesional>profesional|professional)|(?<competente>competente)|(?<excelente>excelente|excellent)|(?<experto>expert[oa]?))" + NoSigue +
+        "((?<=" + NombreIdioma + Relleno + "{0,3}" + Separacion + @"\w+)|(?=" + Relleno + "{0,3}" + Separacion + NombreIdioma + "))",
+        Opciones, TopeMs)]
+    private static partial Regex NivelJuntoAIdioma();
 
     // «http://», «https://», «ftp://» (también pegados a una letra) o «www.», aunque lleven espacios en medio
     // («h t t p s : / /», «www . ejemplo»), y lo que les sigue. «HTTP:» sin las barras es el protocolo, no una dirección.
@@ -251,8 +266,8 @@ public static partial class ReglasCandidatura
                     "Escríbelo con los mismos saltos de línea que tenía el tramo, o con menos.", true);
         }
 
-        // Luego, lo que dice el texto. Un nivel con palabras corrientes («avanzado») solo lo es si su párrafo, como va
-        // a quedar, habla de un idioma.
+        // Luego, lo que dice el texto. «Lengua materna» solo es un nivel si su párrafo, como va a quedar, habla de un
+        // idioma.
         var comoQueda = tramos
             .Select(t => nuevos.TryGetValue(t.Id, out var nuevo) ? (Tramo: t, Cambiado: true, Texto: Texto.De(nuevo)) : (Tramo: t, Cambiado: false, Texto: Texto.De(t.Texto)))
             .ToList();
@@ -425,8 +440,9 @@ public static partial class ReglasCandidatura
             if (char.IsWhiteSpace(texto.Plegado[nivel.Indice + 1]) && texto.Limpio[nivel.Indice] is not ('B' or 'C')) continue;
             yield return nivel with { Clave = $"{nivel.Clave[0]}{nivel.Clave[^1]}" };
         }
+        foreach (var nivel in ConClaveDeGrupo(NivelJuntoAIdioma(), texto.Plegado)) yield return nivel;
         if (!conIdioma) yield break;
-        foreach (var nivel in ConClaveDeGrupo(NivelConIdioma(), texto.Plegado)) yield return nivel;
+        foreach (var nivel in ConClaveDeGrupo(NivelEnParrafoDeIdioma(), texto.Plegado)) yield return nivel;
     }
 
     // La clave es el nombre del grupo que ha casado; en el Marco Europeo, lo casado («c-1»), que quien llama arregla.

@@ -375,13 +375,55 @@ public class ReglasCandidaturaTests
     }
 
     [Fact]
-    public void Comprobar_PalabraDeNivelEnElParrafoDeLosIdiomas_FallaAunqueElTramoNoNombreElIdioma()
+    public void Comprobar_LenguaMaternaEnElParrafoDeLosIdiomas_FallaAunqueElTramoNoNombreElIdioma()
     {
-        const string texto = "Nivel avanzado en reuniones con clientes.";
+        const string texto = "Lengua materna en reuniones con clientes.";
 
-        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, JuntoAIdiomas, "avanzado", "El nivel de idioma «avanzado» no está en el CV de partida.",
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, JuntoAIdiomas, "materna", "El nivel de idioma «materna» no está en el CV de partida.",
             "Quítalo o deja el nivel tal como está en el CV de partida."), ElUnico(ConCambioEnCv(texto, JuntoAIdiomas)));
         Assert.Empty(ConCambioEnCv(texto, Libre));
+    }
+
+    private static IReadOnlyList<FalloCandidatura> ConPartidaFullStack(string texto, string partida = "Desarrolladora full stack (.NET 8 y Angular 17) con inglés B2.")
+    {
+        Tramo[] cv = [new(Libre, partida, Fijo: false)];
+        return ReglasCandidatura.Comprobar(new DatosReglasCandidatura { Cv = cv, CambiosCv = [new(Libre, texto)] });
+    }
+
+    [Theory]
+    [InlineData("Desarrolladora full stack (.NET 8 y Angular 17) con inglés B2, experta en APIs de alto rendimiento.")]
+    [InlineData("Desarrolladora full stack (.NET 8 y Angular 17) con inglés B2 y experiencia profesional en alta disponibilidad.")]
+    [InlineData("Desarrolladora full stack (.NET 8 y Angular 17) con inglés B2; SQL avanzado y apps nativas.")]
+    [InlineData("Full stack developer (.NET 8, Angular 17), English B2, high-performance APIs.")]
+    [InlineData("Con inglés B2. Nivel avanzado de SQL.")] // otra frase
+    public void Comprobar_PalabraDeNivelLejosDelIdioma_NoEsUnNivel(string texto)
+    {
+        Assert.Empty(ConPartidaFullStack(texto));
+    }
+
+    [Fact]
+    public void Comprobar_GentilicioYPalabraDeNivelLejos_SoloFallaElGentilicio()
+    {
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, "alemán", "El idioma o nacionalidad «alemán» no está en el CV de partida.",
+            "Quítalo: solo valen los idiomas que ya están en el CV de partida."), ElUnico(ConPartidaFullStack("Para un cliente alemán: APIs de alto rendimiento.")));
+    }
+
+    [Theory]
+    [InlineData("Con inglés avanzado.", "avanzado")]
+    [InlineData("Con un nivel muy alto de inglés.", "alto")]
+    [InlineData("Con inglés, nivel profesional.", "profesional")]
+    [InlineData("Con C1 de inglés.", "C1")]
+    [InlineData("Bilingüe. Full stack con .NET 8.", "Bilingüe")] // las claras valen aunque estén lejos
+    public void Comprobar_NivelInventadoJuntoAlIdioma_SigueFallando(string texto, string cita)
+    {
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, $"El nivel de idioma «{cita}» no está en el CV de partida.",
+            "Quítalo o deja el nivel tal como está en el CV de partida."), ElUnico(ConPartidaFullStack(texto, "Con inglés B1.")));
+    }
+
+    [Fact]
+    public void Comprobar_ElCvDeciaElNivelJuntoAlIdioma_ElMismoNivelVale()
+    {
+        Assert.Empty(ConPartidaFullStack("Inglés: nivel avanzado.", "Avanzado en inglés."));
     }
 
     [Fact]
@@ -726,5 +768,11 @@ public class ReglasCandidaturaTests
     public void Comprobar_LimitesConocidos_NoSeCazan(string texto)
     {
         Assert.Empty(ConCambioEnCv(texto));
+    }
+
+    [Fact]
+    public void Comprobar_LimiteConocido_PalabraDeNivelEnOtroTramoDelParrafoDeLosIdiomas_NoSeCaza()
+    {
+        Assert.Empty(ConCambioEnCv("Nivel avanzado en reuniones con clientes.", JuntoAIdiomas));
     }
 }
