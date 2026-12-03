@@ -169,6 +169,11 @@ public class ReglasCandidaturaTests
     [InlineData("Con ١٥ certificaciones.", "١٥")] // dígitos arábigos
     [InlineData("Equipo de 30 personas.", "30")] // «30.000» no da permiso para «30»
     [InlineData("Con Angular 17 en producción.", "17")] // una versión de dos dígitos también es un dato
+    [InlineData("Rendimiento 10x mejor.", "10")] // con una letra detrás sigue siendo una cifra
+    [InlineData("Guardias de 24h.", "24")]
+    [InlineData("Equipo de 15personas.", "15")]
+    [InlineData("Formación de 15h en seguridad.", "15")]
+    [InlineData("Banda salarial de 45k.", "45")] // la cifra; la cantidad «45k» no se apunta otra vez
     public void Comprobar_CifraQueNoEstabaEnElCv_Falla(string texto, string cita)
     {
         Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, $"La cifra «{cita}» no está en el CV de partida.", ArregloCifra),
@@ -182,7 +187,8 @@ public class ReglasCandidaturaTests
     [InlineData("Migré 30,000 registros.")]
     [InlineData("Entre 2019 y 2024 en Talleres Imaginarios.")]
     [InlineData("De 2019-2024, con .NET 8 y C# 9.")] // un solo dígito sin unidad no es una cifra que vigilar
-    [InlineData("Traducciones con i18n y l10n en x64, sobre k8s.")] // pegadas a letras: son nombres
+    [InlineData("Traducciones con i18n y l10n en x64, sobre k8s.")] // con una letra delante: son nombres
+    [InlineData("Con a11y, OAuth2, ES2022 y HTML5.")]
     [InlineData("Autenticación con OAuth 2.0 y TLS 1.3.")] // versiones
     public void Comprobar_CifraQueYaEstabaEnElCvOQueNoEsUnaCifra_NoFalla(string texto)
     {
@@ -195,6 +201,32 @@ public class ReglasCandidaturaTests
         var fallos = ConCambioEnCv("En 2010 gané 25 premios; en 2010 también.");
 
         Assert.Equal(["2010", "25"], fallos.Select(f => f.Cita));
+    }
+
+    [Fact]
+    public void Comprobar_CifrasConUnaUnidadPegadaDetras_UnFalloPorCadaUna()
+    {
+        Assert.Equal(["La cifra «200» no está en el CV de partida.", "La cifra «50» no está en el CV de partida."],
+            ConCambioEnCv("Latencia de 200ms y 50GB de datos.").Select(f => f.Problema));
+    }
+
+    [Fact]
+    public void Comprobar_VersionesConCifraDelCvDePartida_NoFallan()
+    {
+        Tramo[] cv = [new(Libre, "Desarrolladora full stack (.NET 8 y Angular 17).", Fijo: false)];
+
+        Assert.Empty(ReglasCandidatura.Comprobar(new DatosReglasCandidatura
+        {
+            Cv = cv,
+            CambiosCv = [new(Libre, "Full stack con .NET 8, Angular 17, OAuth2, ES2022, HTML5, i18n, x64, k8s y a11y.")],
+        }));
+    }
+
+    [Fact]
+    public void Comprobar_CifraNuevaConKDetras_SeApuntaUnaSolaVez()
+    {
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, "100", "La cifra «100» no está en el CV de partida.", ArregloCifra),
+            ElUnico(ConCambioEnCv("Gestioné 100k usuarios.")));
     }
 
     [Fact]
@@ -236,7 +268,6 @@ public class ReglasCandidaturaTests
     [InlineData("Reduje un 12 % los errores.", "12 %")] // «12» está en el CV, pero son años, no un porcentaje
     [InlineData("Gestioné 5k usuarios.", "5k")]
     [InlineData("Gestioné 5 mil usuarios.", "5 mil")]
-    [InlineData("Banda salarial de 45k.", "45k")]
     [InlineData("Migré 5 millones de filas.", "5 millones")]
     [InlineData("Presupuesto de 5 M€.", "5 M")]
     public void Comprobar_CantidadQueNoEstabaEnElCv_Falla(string texto, string cita)
@@ -688,7 +719,6 @@ public class ReglasCandidaturaTests
     [InlineData("Cinco largos años de experiencia.")] // una palabra entre el número y «años»
     [InlineData("Al frente de un equipo de 8 personas.")] // una cifra de un solo dígito sin unidad
     [InlineData("Cinco proyectos entregados.")] // un número con letra por debajo de diez, sin unidad
-    [InlineData("Formación de 15h en seguridad.")] // una cifra pegada a una letra que no es una unidad conocida
     [InlineData("Francés B2.")] // el nivel que tenía otro idioma
     [InlineData("Me defiendo bien hablando con clientes de Londres.")] // un nivel de idioma sin nombrar el idioma ni el nivel
     [InlineData("Mi página: inventada punto com.")] // una dirección escrita con palabras

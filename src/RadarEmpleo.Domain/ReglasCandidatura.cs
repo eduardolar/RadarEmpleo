@@ -43,7 +43,7 @@ public sealed record DatosReglasCandidatura
 /// <para>
 /// <b>Lo que no se puede cazar así</b> (queda para el revisor y para Eduardo): un dato inventado escrito con palabras
 /// (una tecnología, un cargo, «un lustro», «más de dos años», «cinco largos años»), una cifra de un solo dígito sin
-/// unidad detrás («equipo de 8 personas») o pegada a letras («15h»), un número con letra por debajo de diez sin
+/// unidad detrás («equipo de 8 personas») o con una letra delante («v15»), un número con letra por debajo de diez sin
 /// unidad, un nivel que ya tenía otro idioma («Francés C1» deja pasar «Inglés C1»), un nivel insinuado sin nombrarlo,
 /// una dirección web sin «http», sin «www.» y sin ruta («ejemplo.com», «ejemplo punto com») y la empresa de partida
 /// escrita de otra manera.
@@ -109,8 +109,9 @@ public static partial class ReglasCandidatura
 
     // Todas trabajan sobre el texto plegado (minúsculas, sin tildes, la «ñ» se queda): véase Plegar.
 
-    // Pegada a una letra no es una cifra del CV, es parte de un nombre: «i18n», «x64», «k8s».
-    [GeneratedRegex(NoPegado + EnCifra + NoSigue, Opciones, TopeMs)]
+    // Con una letra delante no es una cifra del CV, es parte de un nombre: «i18n», «x64», «a11y», «ES2022». Con la
+    // letra detrás sí lo es: «10x», «200ms», «24h», «15personas».
+    [GeneratedRegex(NoPegado + EnCifra, Opciones, TopeMs)]
     private static partial Regex Cifra();
 
     // «2.0», «3.1.4»: una versión («OAuth 2.0»), no una cantidad.
