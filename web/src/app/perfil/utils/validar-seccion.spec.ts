@@ -1,6 +1,7 @@
 import { FormControl } from '@angular/forms';
 import {
   MAXIMO_CARACTERES_SECCION,
+  principioLineaConProblema,
   problemaSeccion,
   validarSeccionPerfil,
 } from './validar-seccion';
@@ -82,6 +83,21 @@ describe('problemaSeccion', () => {
     expect(problemaSeccion(markdown)).toBe(
       `La línea ${linea} lleva un carácter de control o invisible (U+${codigo}). Quítalo y vuelve a guardar.`,
     );
+  });
+});
+
+describe('principioLineaConProblema', () => {
+  it('da la línea con el problema, cortada a 30 caracteres', () => {
+    expect(principioLineaConProblema('- Remoto')).toBeNull();
+    expect(principioLineaConProblema('texto\n## Otra')).toBe('## Otra');
+    expect(principioLineaConProblema('Título\n===')).toBe('===');
+    expect(principioLineaConProblema('## Una sección con un título muy largo de verdad')).toBe(
+      '## Una sección con un título m…',
+    );
+  });
+
+  it('si el problema es de toda la sección, no hay línea', () => {
+    expect(principioLineaConProblema('a'.repeat(MAXIMO_CARACTERES_SECCION + 1))).toBeNull();
   });
 });
 

@@ -28,28 +28,63 @@ const UNIDOR_EMOJIS = 0x200d;
 /** U+FE0F pide dibujar como emoji el carácter de antes: no cuenta como vecino del unidor */
 const SELECTOR_EMOJI = 0xfe0f;
 
+/** Cuántos caracteres de la línea con el problema se enseñan para encontrarla */
+const PRINCIPIO_LINEA = 30;
+
+interface Problema {
+  mensaje: string;
+  /** La línea donde está, o null si es de toda la sección (demasiado larga) */
+  linea: string | null;
+}
+
 /**
  * Qué le pasa al cuerpo de una sección del perfil, con el mismo texto que daría la API, o null si
  * vale. Va línea a línea y para en el primer problema.
  */
 export function problemaSeccion(markdown: string): string | null {
+  return buscarProblema(markdown)?.mensaje ?? null;
+}
+
+/**
+ * El principio de la línea con el problema («## Otra secci…»), para encontrarla sin contar líneas,
+ * o null si el problema no es de una línea
+ */
+export function principioLineaConProblema(markdown: string): string | null {
+  const linea = buscarProblema(markdown)?.linea ?? null;
+  if (linea === null) {
+    return null;
+  }
+  const caracteres = [...linea];
+  return caracteres.length > PRINCIPIO_LINEA
+    ? caracteres.slice(0, PRINCIPIO_LINEA).join('') + '…'
+    : linea;
+}
+
+function buscarProblema(markdown: string): Problema | null {
   if (markdown.length > MAXIMO_CARACTERES_SECCION) {
-    return 'La sección no puede pasar de 20.000 caracteres.';
+    return { mensaje: 'La sección no puede pasar de 20.000 caracteres.', linea: null };
   }
 
   const lineas = markdown.split(SALTO_DE_LINEA);
   for (let n = 0; n < lineas.length; n++) {
     const linea = lineas[n];
+    const conLinea = (mensaje: string): Problema => ({ mensaje, linea });
     if (TITULO.test(linea)) {
-      return `La línea ${n + 1} empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».`;
+      return conLinea(
+        `La línea ${n + 1} empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».`,
+      );
     }
     if (n > 0 && RAYA_DE_TITULO.test(linea) && !esVacia(lineas[n - 1])) {
-      return `La línea ${n + 1} es una raya («===» o «---») justo debajo de un texto, y eso lo convierte en título. Deja una línea en blanco antes o usa «###».`;
+      return conLinea(
+        `La línea ${n + 1} es una raya («===» o «---») justo debajo de un texto, y eso lo convierte en título. Deja una línea en blanco antes o usa «###».`,
+      );
     }
     const invisible = caracterInvisible(linea);
     if (invisible !== null) {
       const codigo = invisible.toString(16).toUpperCase().padStart(4, '0');
-      return `La línea ${n + 1} lleva un carácter de control o invisible (U+${codigo}). Quítalo y vuelve a guardar.`;
+      return conLinea(
+        `La línea ${n + 1} lleva un carácter de control o invisible (U+${codigo}). Quítalo y vuelve a guardar.`,
+      );
     }
   }
   return null;
