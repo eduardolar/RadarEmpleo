@@ -146,6 +146,13 @@ public sealed class OpcionesAgentes
     /// </summary>
     public string? ModeloRedactar { get; set; }
 
+    /// <summary>
+    /// El <c>--model</c> de Revisar. Vacío: el de por defecto de Claude. «sonnet» solo si una prueba real demuestra que caza
+    /// los datos inventados igual (decisión de Eduardo del 30/11). Se comprueba al arrancar
+    /// (<see cref="ConfiguracionAgentes.ExigirModeloValido(OpcionesAgentes)"/>).
+    /// </summary>
+    public string? ModeloRevisar { get; set; }
+
     /// <summary>Ruta final de <c>claude.exe</c>, con las variables de entorno expandidas.</summary>
     public string RutaClaudeEfectiva() => RadarEmpleo.Services.Agentes.RutasClaude.Efectiva(RutaClaude);
 }

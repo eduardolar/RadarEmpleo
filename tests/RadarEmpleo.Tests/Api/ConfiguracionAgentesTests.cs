@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -193,6 +194,51 @@ public sealed class ConfiguracionAgentesTests : IDisposable
         Assert.Null(ConfiguracionAgentes.Opciones(new OpcionesAgentes { ModeloRedactar = " ", CarpetaDatos = _raiz }, radar).ModeloRedactar);
         // Y el manejador lo pondrá con ConModelo: solo cambia el modelo de la definición.
         Assert.Equal(RadarEmpleo.Services.Agentes.DefinicionesTareas.Redactar with { Modelo = "sonnet" }, RadarEmpleo.Services.Agentes.DefinicionesTareas.Redactar.ConModelo(opciones.ModeloRedactar));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("sonnet")]
+    [InlineData("claude-sonnet-4-5[1m]")]
+    public void ModeloDeRevisar_VacioOUnNombre_Arranca(string? modelo) =>
+        ConfiguracionAgentes.ExigirModeloValido(new OpcionesAgentes { ModeloRevisar = modelo });
+
+    [Theory]
+    [MemberData(nameof(ModelosQueNoArrancan))]
+    public void ModeloDeRevisar_QueNoEsUnNombre_NoArranca(string modelo)
+    {
+        var agentes = new OpcionesAgentes { ModeloRevisar = modelo, CarpetaDatos = _raiz };
+
+        Assert.Equal("Agentes:ModeloRevisar no es un nombre de modelo válido («sonnet», «haiku», «claude-haiku-4-5»…); déjalo vacío para usar el de por defecto.",
+            Assert.Throws<InvalidOperationException>(() => ConfiguracionAgentes.ExigirModeloValido(agentes)).Message);
+        Assert.Throws<InvalidOperationException>(() => ConfiguracionAgentes.Opciones(agentes, new OpcionesRadar { RutaBaseDatos = Path.Combine(_raiz, "x.db") }));
+    }
+
+    [Fact]
+    public void ModeloDeRevisar_LlegaAlEjecutorSinEspaciosYVacioEsNull()
+    {
+        var radar = new OpcionesRadar { RutaBaseDatos = Path.Combine(_raiz, "x.db") };
+        var opciones = ConfiguracionAgentes.Opciones(new OpcionesAgentes { ModeloRevisar = " sonnet ", CarpetaDatos = _raiz }, radar);
+
+        Assert.Equal("sonnet", opciones.ModeloRevisar);
+        // Cada tarea, el suyo: el de Revisar no cambia el de Redactar ni los otros.
+        Assert.Null(opciones.ModeloRedactar);
+        Assert.Null(opciones.ModeloRastreo);
+        Assert.Null(opciones.ModeloExtraerRegistro);
+        Assert.Null(ConfiguracionAgentes.Opciones(new OpcionesAgentes { ModeloRevisar = " ", CarpetaDatos = _raiz }, radar).ModeloRevisar);
+        // Y el manejador lo pondrá con ConModelo: solo cambia el modelo de la definición.
+        Assert.Equal(RadarEmpleo.Services.Agentes.DefinicionesTareas.Revisar with { Modelo = "sonnet" }, RadarEmpleo.Services.Agentes.DefinicionesTareas.Revisar.ConModelo(opciones.ModeloRevisar));
+    }
+
+    [Fact]
+    public void ModeloDeRevisar_EnLaConfiguracionDeSerieVaVacio()
+    {
+        // Decisión de Eduardo del 30/11: «sonnet» solo si una prueba real lo demuestra; hasta entonces, el de por defecto.
+        var configuracion = new ConfigurationBuilder()
+            .AddJsonFile(Path.Combine(AppContext.BaseDirectory, "appsettings.json"), optional: false).Build();
+
+        Assert.Equal("", configuracion["Agentes:ModeloRevisar"]);
     }
 
     [Fact]

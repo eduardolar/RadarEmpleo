@@ -13,8 +13,8 @@ public enum CarpetaTrabajo
 
 /// <summary>
 /// Lo fijo de una tarea: presupuesto, tiempo, carpeta y herramientas. Vive en código: el cliente nunca lo cambia, y de la
-/// configuración solo sale el modelo de ExtraerRegistro, el de Rastreo y el de Redactar (<see cref="OpcionesEjecutor.ModeloExtraerRegistro"/>,
-/// <see cref="OpcionesEjecutor.ModeloRastreo"/>, <see cref="OpcionesEjecutor.ModeloRedactar"/>, con <see cref="ConModelo"/>), que no da más presupuesto, tiempo ni herramientas. En las listas, las marcas <see cref="DefinicionesTareas.MarcaNombreInforme"/> y
+/// configuración solo sale el modelo de ExtraerRegistro, el de Rastreo, el de Redactar y el de Revisar (<see cref="OpcionesEjecutor.ModeloExtraerRegistro"/>,
+/// <see cref="OpcionesEjecutor.ModeloRastreo"/>, <see cref="OpcionesEjecutor.ModeloRedactar"/>, <see cref="OpcionesEjecutor.ModeloRevisar"/>, con <see cref="ConModelo"/>), que no da más presupuesto, tiempo ni herramientas. En las listas, las marcas <see cref="DefinicionesTareas.MarcaNombreInforme"/> y
 /// <see cref="DefinicionesTareas.MarcaCarpetaDatos"/> las sustituye <see cref="ConstructorArgumentos"/>.
 /// </summary>
 /// <param name="Herramientas">El valor de <c>--tools</c> ("" para ninguna).</param>

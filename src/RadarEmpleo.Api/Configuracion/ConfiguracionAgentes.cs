@@ -22,14 +22,15 @@ public static class ConfiguracionAgentes
             RutaExclusion = radar.RutaBaseDatosEfectiva(),
             ModeloExtraerRegistro = SinEspaciosONull(agentes.ModeloExtraerRegistro),
             ModeloRastreo = SinEspaciosONull(agentes.ModeloRastreo),
-            ModeloRedactar = SinEspaciosONull(agentes.ModeloRedactar)
+            ModeloRedactar = SinEspaciosONull(agentes.ModeloRedactar),
+            ModeloRevisar = SinEspaciosONull(agentes.ModeloRevisar)
         };
     }
 
     private static string? SinEspaciosONull(string? valor) => string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
 
     /// <summary>
-    /// <c>Agentes:ModeloExtraerRegistro</c>, <c>Agentes:ModeloRastreo</c> y <c>Agentes:ModeloRedactar</c>, cada uno vacío (el de la definición) o un nombre
+    /// <c>Agentes:ModeloExtraerRegistro</c>, <c>Agentes:ModeloRastreo</c>, <c>Agentes:ModeloRedactar</c> y <c>Agentes:ModeloRevisar</c>, cada uno vacío (el de la definición) o un nombre
     /// de modelo (<see cref="ConstructorArgumentos.EsModeloValido"/>, la misma regla con la que se montan los argumentos).
     /// </summary>
     /// <exception cref="InvalidOperationException">Alguno no es un nombre de modelo válido.</exception>
@@ -38,6 +39,7 @@ public static class ConfiguracionAgentes
         ExigirModeloValido(agentes.ModeloExtraerRegistro, nameof(OpcionesAgentes.ModeloExtraerRegistro));
         ExigirModeloValido(agentes.ModeloRastreo, nameof(OpcionesAgentes.ModeloRastreo));
         ExigirModeloValido(agentes.ModeloRedactar, nameof(OpcionesAgentes.ModeloRedactar));
+        ExigirModeloValido(agentes.ModeloRevisar, nameof(OpcionesAgentes.ModeloRevisar));
     }
 
     private static void ExigirModeloValido(string? modelo, string clave)
