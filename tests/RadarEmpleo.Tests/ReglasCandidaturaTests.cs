@@ -424,6 +424,10 @@ public class ReglasCandidaturaTests
     [InlineData("Con inglés avanzado.", "avanzado")]
     [InlineData("Con un nivel muy alto de inglés.", "alto")]
     [InlineData("Con inglés, nivel profesional.", "profesional")]
+    [InlineData("Inglés casi nativo.", "nativo")]
+    [InlineData("Inglés técnico avanzado.", "avanzado")]
+    [InlineData("Inglés hablado y escrito fluido.", "fluido")]
+    [InlineData("Spoken and written English: advanced.", "advanced")]
     [InlineData("Con C1 de inglés.", "C1")]
     [InlineData("Bilingüe. Full stack con .NET 8.", "Bilingüe")] // las claras valen aunque estén lejos
     public void Comprobar_NivelInventadoJuntoAlIdioma_SigueFallando(string texto, string cita)

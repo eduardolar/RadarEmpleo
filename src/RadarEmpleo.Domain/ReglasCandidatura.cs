@@ -157,11 +157,12 @@ public static partial class ReglasCandidatura
     private static partial Regex Idioma();
 
     // Entre un idioma y su nivel con palabras corrientes solo puede haber, en la misma frase, hasta tres de estas:
-    // «inglés: nivel alto», «nivel nativo de francés», «high level of English». Si el nivel va delante, tampoco una
+    // «inglés: nivel alto», «nivel nativo de francés», «high level of English», «inglés hablado y escrito fluido». Si el nivel va delante, tampoco una
     // coma: «SQL avanzado, inglés B2» no es un nivel de inglés; «inglés, nivel profesional», sí.
     private const string Separacion = @"[^\w.;!?]+";
     private const string SeparacionSinComa = @"[^\w.;!?,]+";
-    private const string PalabrasDeRelleno = "(nivel|level|de|del|of|en|in|con|with|muy|very|un|una|a|an|el|la|the|idioma|language)";
+    private const string PalabrasDeRelleno = "(nivel|level|de|del|of|en|in|con|with|muy|very|un|una|a|an|el|la|the|idioma|language" +
+        "|casi|almost|tecnico|technical|hablado|escrito|spoken|written|oral|y|e|and)";
     private const string Relleno = "(" + Separacion + PalabrasDeRelleno + ")";
     private const string RellenoSinComa = "(" + SeparacionSinComa + PalabrasDeRelleno + ")";
 
