@@ -35,7 +35,7 @@ describe('PerfilService', () => {
     expect(service.error()).toBeNull();
   });
 
-  it('un 409 deja el mensaje de la API y quita el perfil anterior', () => {
+  it('un 409 deja el mensaje de la API y conserva el perfil anterior (puede haber algo a medio escribir)', () => {
     service.cargar();
     http.expectOne('/api/perfil').flush(perfil);
 
@@ -48,8 +48,26 @@ describe('PerfilService', () => {
       );
 
     expect(service.error()).toBe('No encuentro tu carpeta Curriculum.');
-    expect(service.perfil()).toBeNull();
+    expect(service.perfil()).toEqual(perfil);
     expect(service.cargando()).toBe(false);
+  });
+
+  it('si la primera lectura falla no hay perfil', () => {
+    service.cargar();
+    http.expectOne('/api/perfil').flush(null, { status: 500, statusText: 'Error' });
+
+    expect(service.perfil()).toBeNull();
+    expect(service.error()).toContain('código 500');
+  });
+
+  it('guarda y descarta el borrador de una sección', () => {
+    const borrador = { indice: 0, titulo: 'Filtros', original: '- Remoto', markdown: '- Híbrido' };
+
+    service.guardarBorrador(borrador);
+    expect(service.borrador()).toEqual(borrador);
+
+    service.descartarBorrador();
+    expect(service.borrador()).toBeNull();
   });
 
   it('al pedirlo otra vez cancela la petición en curso', () => {
@@ -96,6 +114,20 @@ describe('PerfilService', () => {
       expect(resultado.respuesta).toEqual(GUARDADO);
       expect(service.perfil()).toEqual(GUARDADO);
       expect(service.aviso()).toBeNull();
+    });
+
+    it('el aviso anterior solo se quita al suscribirse, cuando se guarda de verdad', () => {
+      guardar();
+      http
+        .expectOne('/api/perfil/secciones/0')
+        .flush({ ...GUARDADO, aviso: 'Otro programa lo ha cambiado justo después.' });
+
+      const peticion = service.guardarSeccion(0, CUERPO);
+      expect(service.aviso()).toBe('Otro programa lo ha cambiado justo después.');
+
+      peticion.subscribe();
+      expect(service.aviso()).toBeNull();
+      http.expectOne('/api/perfil/secciones/0').flush(GUARDADO);
     });
 
     it('el aviso de un 200 se queda a la vista hasta la siguiente lectura', () => {

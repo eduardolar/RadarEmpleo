@@ -36,6 +36,16 @@ export interface GuardarSeccionPerfil {
   markdown: string;
 }
 
+/** Lo que se está escribiendo en una sección del perfil, para no perderlo si el editor desaparece */
+export interface BorradorSeccion {
+  /** Dónde estaba la sección la última vez que se vio */
+  indice: number;
+  titulo: string;
+  /** El cuerpo de la sección cuando se empezó a editar */
+  original: string;
+  markdown: string;
+}
+
 /** La extensión «codigo» de los 409 al guardar una sección */
 export const CODIGOS_PERFIL = {
   /** El archivo ya no es el que se leyó: hay que volver a leerlo */
