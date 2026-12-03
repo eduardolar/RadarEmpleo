@@ -17,9 +17,9 @@ describe('problemaSeccion', () => {
     '- - -',
     '#### Cuatro',
     '- C#\tcon tabulador y emoji 😀, € y ñ',
-    'texto con espacio duro',
-    'programadora \u{1F469}‍\u{1F4BB} y ❤‍\u{1F525}',
-    '❤️‍\u{1F525} y \u{1F3F3}️‍\u{1F308}',
+    'texto con espacio\u00A0duro',
+    'programadora \u{1F469}\u200D\u{1F4BB} y ❤\u200D\u{1F525}',
+    '❤\uFE0F\u200D\u{1F525} y \u{1F3F3}\uFE0F\u200D\u{1F308}',
     '',
   ])('vale %j', (markdown) => {
     expect(problemaSeccion(markdown)).toBeNull();
@@ -60,22 +60,22 @@ describe('problemaSeccion', () => {
   });
 
   it.each([
-    ['uno\n​dos', 2, '200B'],
+    ['uno\n\u200Bdos', 2, '200B'],
     ['pi\u0007tido', 1, '0007'],
-    ['﻿hola', 1, 'FEFF'],
-    ['uno dos', 1, '2028'],
-    ['uno dos', 1, '2029'],
-    ['a‮b', 1, '202E'],
+    ['\uFEFFhola', 1, 'FEFF'],
+    ['uno\u2028dos', 1, '2028'],
+    ['uno\u2029dos', 1, '2029'],
+    ['a\u202Eb', 1, '202E'],
     ['x\n\u0085', 2, '0085'],
     ['a\u{E0041}b', 1, 'E0041'],
-    ['aㅤb', 1, '3164'],
-    ['a⠀b', 1, '2800'],
-    ['aᅟb', 1, '115F'],
-    ['letra‍letra', 1, '200D'],
-    ['‍\u{1F4BB}', 1, '200D'],
-    ['\u{1F469}‍', 1, '200D'],
-    ['\u{1F469}‍ a', 1, '200D'],
-    ['a️‍b', 1, '200D'],
+    ['a\u3164b', 1, '3164'],
+    ['a\u2800b', 1, '2800'],
+    ['a\u115Fb', 1, '115F'],
+    ['letra\u200Dletra', 1, '200D'],
+    ['\u200D\u{1F4BB}', 1, '200D'],
+    ['\u{1F469}\u200D', 1, '200D'],
+    ['\u{1F469}\u200D a', 1, '200D'],
+    ['a\uFE0F\u200Db', 1, '200D'],
     ['a\uD800b', 1, 'D800'],
     ['a\uDC00', 1, 'DC00'],
   ])('en %j la línea %i lleva U+%s', (markdown, linea, codigo) => {
