@@ -393,6 +393,19 @@ public class ReglasCandidaturaTests
         Assert.Empty(ConCambioEnCv(texto, Libre));
     }
 
+    [Fact]
+    public void Comprobar_NivelEnUnTramoCortoJuntoAlIdiomaFijo_Falla()
+    {
+        Tramo[] cv = [new("p4.t1", "Inglés:", Fijo: true), new(JuntoAIdiomas, "B2", Fijo: false), new(Libre, "Backend con APIs.", Fijo: false)];
+        IReadOnlyList<FalloCandidatura> Con(string tramo, string texto) =>
+            ReglasCandidatura.Comprobar(new DatosReglasCandidatura { Cv = cv, CambiosCv = [new(tramo, texto)] });
+
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, JuntoAIdiomas, "avanzado", "El nivel de idioma «avanzado» no está en el CV de partida.",
+            "Quítalo o deja el nivel tal como está en el CV de partida."), ElUnico(Con(JuntoAIdiomas, "Nivel avanzado.")));
+        Assert.Empty(Con(Libre, "Nivel avanzado.")); // en otro párrafo
+        Assert.Empty(Con(JuntoAIdiomas, "B2 en reuniones con clientes de alto nivel.")); // más de tres palabras
+    }
+
     private static IReadOnlyList<FalloCandidatura> ConPartidaFullStack(string texto, string partida = "Desarrolladora full stack (.NET 8 y Angular 17) con inglés B2.")
     {
         Tramo[] cv = [new(Libre, partida, Fijo: false)];

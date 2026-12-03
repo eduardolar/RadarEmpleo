@@ -166,14 +166,26 @@ public static partial class ReglasCandidatura
     private const string Relleno = "(" + Separacion + PalabrasDeRelleno + ")";
     private const string RellenoSinComa = "(" + SeparacionSinComa + PalabrasDeRelleno + ")";
 
-    // Palabras corrientes que solo son un nivel junto al nombre de un idioma («inglés avanzado», «fluent English»):
-    // «cloud native», «comunicación fluida», «inglés B2 y experiencia profesional» o «inglés B2; SQL avanzado» no lo son.
-    [GeneratedRegex(NoPegado + "((?<nativo>nativ[oa]s?|native)|(?<fluido>fluid[oa]s?|fluidez|fluent(ly)?|fluency)|(?<avanzado>avanzad[oa]s?|advanced)" +
+    // Palabras corrientes que pueden ser un nivel de idioma. El nombre del grupo es la clave con la que se comparan.
+    private const string PalabraDeNivel =
+        NoPegado + "((?<nativo>nativ[oa]s?|native)|(?<fluido>fluid[oa]s?|fluidez|fluent(ly)?|fluency)|(?<avanzado>avanzad[oa]s?|advanced)" +
         "|(?<proficiency>proficiency|proficient)|(?<alto>alt[oa]|high)|(?<upper>upper)|(?<medio>medi[oa])|(?<intermedio>intermedi[oa]|intermediate)" +
-        "|(?<basico>basic[oa]?)|(?<profesional>profesional|professional)|(?<competente>competente)|(?<excelente>excelente|excellent)|(?<experto>expert[oa]?))" + NoSigue +
+        "|(?<basico>basic[oa]?)|(?<profesional>profesional|professional)|(?<competente>competente)|(?<excelente>excelente|excellent)|(?<experto>expert[oa]?))" + NoSigue;
+
+    // Solo son un nivel junto al nombre de un idioma («inglés avanzado», «fluent English»): «cloud native»,
+    // «comunicación fluida», «inglés B2 y experiencia profesional» o «inglés B2; SQL avanzado» no lo son.
+    [GeneratedRegex(PalabraDeNivel +
         "((?<=" + NombreIdioma + Relleno + "{0,3}" + Separacion + @"\w+)|(?=" + RellenoSinComa + "{0,3}" + SeparacionSinComa + NombreIdioma + "))",
         Opciones, TopeMs)]
     private static partial Regex NivelJuntoAIdioma();
+
+    // O en un tramo de tres palabras como mucho del párrafo de los idiomas que no nombra ninguno: «Inglés:» fijo y
+    // «avanzado» en el tramo de al lado.
+    [GeneratedRegex(PalabraDeNivel, Opciones, TopeMs)]
+    private static partial Regex NivelSuelto();
+
+    [GeneratedRegex(@"\w+", Opciones, TopeMs)]
+    private static partial Regex Palabra();
 
     // «http://», «https://», «ftp://» (también pegados a una letra) o «www.», aunque lleven espacios en medio
     // («h t t p s : / /», «www . ejemplo»), y lo que les sigue. «HTTP:» sin las barras es el protocolo, no una dirección.
@@ -466,7 +478,8 @@ public static partial class ReglasCandidatura
             if (char.IsWhiteSpace(texto.Plegado[nivel.Indice + 1]) && texto.Plegado[nivel.Indice] is not ('b' or 'c')) continue;
             yield return nivel with { Clave = $"{nivel.Clave[0]}{nivel.Clave[^1]}" };
         }
-        foreach (var nivel in ConClaveDeGrupo(NivelJuntoAIdioma(), texto.Plegado)) yield return nivel;
+        var suelto = conIdioma && !Idioma().IsMatch(texto.Plegado) && Palabra().Count(texto.Plegado) <= 3;
+        foreach (var nivel in ConClaveDeGrupo(suelto ? NivelSuelto() : NivelJuntoAIdioma(), texto.Plegado)) yield return nivel;
         if (!conIdioma) yield break;
         foreach (var nivel in ConClaveDeGrupo(NivelEnParrafoDeIdioma(), texto.Plegado)) yield return nivel;
     }
