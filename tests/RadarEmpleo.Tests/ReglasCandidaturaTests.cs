@@ -405,6 +405,9 @@ public class ReglasCandidaturaTests
     [InlineData("Desarrolladora full stack (.NET 8 y Angular 17) con inglés B2; SQL avanzado y apps nativas.")]
     [InlineData("Full stack developer (.NET 8, Angular 17), English B2, high-performance APIs.")]
     [InlineData("Con inglés B2. Nivel avanzado de SQL.")] // otra frase
+    [InlineData("Full stack: SQL avanzado, inglés B2 y trabajo en equipo.")] // la palabra de nivel delante y una coma en medio
+    [InlineData("Full stack, perfil experto, inglés B2.")]
+    [InlineData("Full stack con React Native, inglés B2.")]
     public void Comprobar_PalabraDeNivelLejosDelIdioma_NoEsUnNivel(string texto)
     {
         Assert.Empty(ConPartidaFullStack(texto));

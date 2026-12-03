@@ -157,16 +157,20 @@ public static partial class ReglasCandidatura
     private static partial Regex Idioma();
 
     // Entre un idioma y su nivel con palabras corrientes solo puede haber, en la misma frase, hasta tres de estas:
-    // «inglés: nivel alto», «nivel nativo de francés», «high level of English».
+    // «inglés: nivel alto», «nivel nativo de francés», «high level of English». Si el nivel va delante, tampoco una
+    // coma: «SQL avanzado, inglés B2» no es un nivel de inglés; «inglés, nivel profesional», sí.
     private const string Separacion = @"[^\w.;!?]+";
-    private const string Relleno = "(" + Separacion + "(nivel|level|de|del|of|en|in|con|with|muy|very|un|una|a|an|el|la|the|idioma|language))";
+    private const string SeparacionSinComa = @"[^\w.;!?,]+";
+    private const string PalabrasDeRelleno = "(nivel|level|de|del|of|en|in|con|with|muy|very|un|una|a|an|el|la|the|idioma|language)";
+    private const string Relleno = "(" + Separacion + PalabrasDeRelleno + ")";
+    private const string RellenoSinComa = "(" + SeparacionSinComa + PalabrasDeRelleno + ")";
 
     // Palabras corrientes que solo son un nivel junto al nombre de un idioma («inglés avanzado», «fluent English»):
     // «cloud native», «comunicación fluida», «inglés B2 y experiencia profesional» o «inglés B2; SQL avanzado» no lo son.
     [GeneratedRegex(NoPegado + "((?<nativo>nativ[oa]s?|native)|(?<fluido>fluid[oa]s?|fluidez|fluent(ly)?|fluency)|(?<avanzado>avanzad[oa]s?|advanced)" +
         "|(?<proficiency>proficiency|proficient)|(?<alto>alt[oa]|high)|(?<upper>upper)|(?<medio>medi[oa])|(?<intermedio>intermedi[oa]|intermediate)" +
         "|(?<basico>basic[oa]?)|(?<profesional>profesional|professional)|(?<competente>competente)|(?<excelente>excelente|excellent)|(?<experto>expert[oa]?))" + NoSigue +
-        "((?<=" + NombreIdioma + Relleno + "{0,3}" + Separacion + @"\w+)|(?=" + Relleno + "{0,3}" + Separacion + NombreIdioma + "))",
+        "((?<=" + NombreIdioma + Relleno + "{0,3}" + Separacion + @"\w+)|(?=" + RellenoSinComa + "{0,3}" + SeparacionSinComa + NombreIdioma + "))",
         Opciones, TopeMs)]
     private static partial Regex NivelJuntoAIdioma();
 
