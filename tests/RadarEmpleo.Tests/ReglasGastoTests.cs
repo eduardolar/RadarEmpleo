@@ -147,4 +147,20 @@ public class ReglasGastoTests
             decimal.Parse(presupuesto, System.Globalization.CultureInfo.InvariantCulture),
             decimal.Parse(tope, System.Globalization.CultureInfo.InvariantCulture)));
     }
+
+    [Fact]
+    public void Comprometido_SumaLoGastadoLasEnCursoYElPresupuestoDeLasEnCola()
+    {
+        var ejecuciones = new[]
+        {
+            Ejecucion(Ahora, EstadoEjecucion.Ok, 0.18m),
+            Ejecucion(Ahora, EstadoEjecucion.Error), // empezada sin coste: su presupuesto
+            Ejecucion(Ahora, EstadoEjecucion.EnCurso, presupuesto: 1m), // en curso: su presupuesto
+            Ejecucion(null, EstadoEjecucion.EnCola, presupuesto: 0.30m), // en cola: reserva su presupuesto
+            Ejecucion(null, EstadoEjecucion.Cancelada), // cancelada en cola: no ha gastado nada
+        };
+
+        Assert.Equal(1.98m, ReglasGasto.Comprometido(ejecuciones));
+        Assert.Equal(0m, ReglasGasto.Comprometido([]));
+    }
 }

@@ -38,6 +38,13 @@ public static class ReglasGasto
         return new GastoDelDia(DateOnly.FromDateTime(dia), gastado, reservado, delDia.Count);
     }
 
+    /// <summary>
+    /// Lo comprometido por un grupo de ejecuciones (las de una preparación): lo que cuenta cada una ya terminada o en curso
+    /// (<see cref="GastoComputable"/>; en curso, su presupuesto entero) más el presupuesto de las que siguen en cola.
+    /// </summary>
+    public static decimal Comprometido(IEnumerable<EjecucionAgente> ejecuciones) =>
+        ejecuciones.Sum(e => e.Estado == EstadoEjecucion.EnCola ? e.PresupuestoUsd : GastoComputable(e));
+
     /// <summary>¿Cabe una ejecución más de <paramref name="presupuesto"/> sin pasar del tope? El borde exacto cabe.</summary>
     public static bool CabeEnElTope(decimal gastado, decimal reservado, decimal presupuesto, decimal tope) =>
         gastado + reservado + presupuesto <= tope;
