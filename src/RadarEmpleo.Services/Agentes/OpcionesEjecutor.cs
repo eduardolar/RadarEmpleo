@@ -22,9 +22,9 @@ public sealed record OpcionesEjecutor(
 
     /// <summary>
     /// Tope de uso de una preparación de CV y carta (F8), sumando todos sus pasos: si el siguiente no cabe, no se lanza y
-    /// la preparación queda en Error (<see cref="MensajesEjecucion.TopePreparacion"/>). Decisión de Eduardo del 30/11: 4,00.
+    /// la preparación queda en Error (<see cref="MensajesEjecucion.TopePreparacion"/>). Decisión de Eduardo: 4,00 el 30/11; 4,50 el 3/12, para que quepa el peor caso (Redactar 1,00 + Revisar 0,50 + 2 vueltas de 1,50). Reintentar no se salta el tope (3/12).
     /// </summary>
-    public decimal TopePreparacionUsd { get; init; } = 4.00m;
+    public decimal TopePreparacionUsd { get; init; } = 4.50m;
 
     /// <summary>Cuánto se espera a que se libere el bloqueo antes de dar la ejecución por fallida.</summary>
     public TimeSpan EsperaMaximaBloqueo { get; init; } = TimeSpan.FromMinutes(60);

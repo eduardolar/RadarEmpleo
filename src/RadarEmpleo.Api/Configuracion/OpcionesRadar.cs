@@ -115,7 +115,7 @@ public sealed class OpcionesAgentes
     public decimal TopeGastoDiarioUsd { get; set; } = 15m;
 
     /// <summary>Tope de uso de una preparación de CV y carta, sumando todos sus pasos (F8).</summary>
-    public decimal TopePreparacionUsd { get; set; } = 4m;
+    public decimal TopePreparacionUsd { get; set; } = 4.50m;
 
     public TipoEjecutor Ejecutor { get; set; } = TipoEjecutor.Cli;
 
