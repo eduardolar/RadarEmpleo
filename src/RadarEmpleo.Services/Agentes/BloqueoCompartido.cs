@@ -14,15 +14,17 @@ public sealed class ResultadoBloqueo : IDisposable
 
     private readonly FileStream? _flujo;
     private readonly string? _ruta;
+    private readonly Action? _alSoltar;
 
-    private ResultadoBloqueo(FileStream? flujo, string? ruta, string? ocupadoPor)
+    private ResultadoBloqueo(FileStream? flujo, string? ruta, string? ocupadoPor, Action? alSoltar = null)
     {
         _flujo = flujo;
         _ruta = ruta;
         OcupadoPor = ocupadoPor;
+        _alSoltar = alSoltar;
     }
 
-    internal static ResultadoBloqueo Tomado(FileStream flujo, string ruta) => new(flujo, ruta, null);
+    internal static ResultadoBloqueo Tomado(FileStream flujo, string ruta, Action? alSoltar = null) => new(flujo, ruta, null, alSoltar);
     internal static ResultadoBloqueo Ocupado(string quien) => new(null, null, quien);
 
     public bool Cogido => _flujo is not null;
@@ -41,6 +43,8 @@ public sealed class ResultadoBloqueo : IDisposable
     {
         if (_flujo is null) return;
         _flujo.Dispose();
+        // Ya no es de nadie aunque el archivo no se deje borrar: así el guardado del perfil lo puede dar por caducado.
+        _alSoltar?.Invoke();
         for (var intento = 1; ; intento++)
         {
             try
@@ -78,6 +82,13 @@ public sealed class BloqueoCompartido
     private readonly Func<int, DateTime?> _inicioDelProceso;
     private readonly int _pidPropio;
 
+    /// <summary>
+    /// Las ejecuciones de esta API que tienen ahora el bloqueo abierto. Solo lo consulta el guardado del perfil, para no
+    /// esperar por el archivo que dejó una ejecución ya terminada que no lo pudo borrar.
+    /// </summary>
+    private readonly HashSet<int> _ejecucionesConBloqueo = [];
+    private readonly Lock _cerrojoEjecuciones = new();
+
     /// <summary>El último bloqueo de «otro programa» apuntado en el log: cada uno se apunta una vez, no en cada sondeo.</summary>
     private volatile AvisoOcupado? _ultimoAvisado;
 
@@ -114,7 +125,7 @@ public sealed class BloqueoCompartido
 
         for (var intento = 0; ; intento++)
         {
-            if (Crear(ruta, contenido) is { } tomado) return tomado;
+            if (Crear(ruta, contenido, Apuntar(contenido.EjecucionId)) is { } tomado) return tomado;
             if (Directory.Exists(ruta))
             {
                 _log.LogWarning("En lugar del bloqueo hay una carpeta: cuenta como ocupado.");
@@ -177,7 +188,23 @@ public sealed class BloqueoCompartido
     }
 
     /// <summary>Lo crea con el contenido; null si no se puede (ya existe, está en uso, sin permiso o hay una carpeta).</summary>
-    private static ResultadoBloqueo? Crear(string ruta, BloqueoLeido contenido)
+    /// <summary>
+    /// Lo que se hace al cogerlo y al soltarlo para una ejecución: apuntarla y quitarla de las que lo tienen. Para el
+    /// guardado del perfil (sin ejecución), nada.
+    /// </summary>
+    private (Action Coger, Action Soltar)? Apuntar(int? ejecucionId)
+    {
+        if (ejecucionId is not { } id) return null;
+        return (() => { lock (_cerrojoEjecuciones) _ejecucionesConBloqueo.Add(id); },
+            () => { lock (_cerrojoEjecuciones) _ejecucionesConBloqueo.Remove(id); });
+    }
+
+    private int[] EjecucionesConBloqueo()
+    {
+        lock (_cerrojoEjecuciones) return [.. _ejecucionesConBloqueo];
+    }
+
+    private static ResultadoBloqueo? Crear(string ruta, BloqueoLeido contenido, (Action Coger, Action Soltar)? apunte)
     {
         FileStream flujo;
         try
@@ -193,7 +220,8 @@ public sealed class BloqueoCompartido
         {
             flujo.Write(Utf8SinBom.GetBytes(BloqueoEjecucion.Serializar(contenido)));
             flujo.Flush(flushToDisk: true);
-            return ResultadoBloqueo.Tomado(flujo, ruta);
+            apunte?.Coger();
+            return ResultadoBloqueo.Tomado(flujo, ruta, apunte?.Soltar);
         }
         catch
         {
@@ -202,6 +230,7 @@ public sealed class BloqueoCompartido
         }
     }
 
+    /// <param name="preguntaGuardarPerfil">Si lo pide el guardado del perfil: entonces cuentan las ejecuciones que lo tienen abierto.</param>
     private (BloqueoLeido? Leido, bool Caducado) Leer(string ruta, DateTime ahoraUtc, int? ejecucionActual, bool preguntaGuardarPerfil = false)
     {
         string texto;
@@ -223,7 +252,7 @@ public sealed class BloqueoCompartido
         var caducado = leido is null
             ? BloqueoEjecucion.IlegibleCaducado(modificado, ahoraUtc)
             : BloqueoEjecucion.EstaCaducado(leido, modificado, ahoraUtc, _inicioDelProceso, _pidPropio, ejecucionActual,
-                preguntaGuardarPerfil);
+                preguntaGuardarPerfil ? EjecucionesConBloqueo() : null);
         return (leido, caducado);
     }
 
