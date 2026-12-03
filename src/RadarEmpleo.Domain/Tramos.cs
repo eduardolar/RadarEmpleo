@@ -178,13 +178,15 @@ public static partial class ReglasTramo
     /// lo de después no empieza por uno, queda un borde (el de delante, si lo hay) para separarlas.
     /// </summary>
     /// <param name="tramo">El tramo tal como está.</param>
-    /// <param name="nuevo">El texto nuevo del núcleo, que es lo que Claude reescribe.</param>
+    /// <param name="nuevo">El texto nuevo del núcleo, que es lo que Claude reescribe. Sus espacios de los bordes no cuentan.</param>
     /// <param name="izquierda">Lo que queda justo antes en el párrafo, o vacío si el tramo lo empieza.</param>
     /// <param name="derecha">Lo que queda justo después, o vacío si el tramo lo acaba.</param>
     public static string ConBordes(Tramo tramo, string nuevo, string izquierda, string derecha)
     {
         ArgumentNullException.ThrowIfNull(tramo);
         ArgumentNullException.ThrowIfNull(nuevo);
+        // Los bordes ya los pone el tramo: los del texto nuevo se sumarían a ellos.
+        nuevo = Bordes(nuevo).Nucleo;
         if (nuevo.Length > 0) return tramo.Antes + nuevo + tramo.Despues;
         var pegaria = izquierda.Length > 0 && !char.IsWhiteSpace(izquierda[^1]) && derecha.Length > 0 && !char.IsWhiteSpace(derecha[0]);
         return !pegaria ? "" : tramo.Antes.Length > 0 ? tramo.Antes : tramo.Despues;

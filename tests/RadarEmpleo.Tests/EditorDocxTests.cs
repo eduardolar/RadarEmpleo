@@ -94,12 +94,12 @@ public sealed class EditorDocxTests : IDisposable
         using var docx = Crear(P(R("Una línea", "<w:i/>")));
         Assert.Empty(FallosDeEsquema(docx));
 
-        EditorDocx.Aplicar(docx, [new CambioTramo("p1.t1", "Madrid\tRemoto\r\nHíbrido ")]);
+        EditorDocx.Aplicar(docx, [new CambioTramo("p1.t1", "Madrid\tRemoto\r\nHíbrido")]);
 
         Assert.Contains(
             "<w:r><w:rPr><w:i /></w:rPr><w:t xml:space=\"preserve\">Madrid</w:t><w:tab /><w:t xml:space=\"preserve\">Remoto</w:t>" +
-            "<w:br /><w:t xml:space=\"preserve\">Híbrido </w:t></w:r>", Cuerpo(docx));
-        Assert.Equal([Tramo.Partir("p1.t1", "Madrid\tRemoto\nHíbrido ", false)], LectorDocx.Tramos(docx).Tramos);
+            "<w:br /><w:t xml:space=\"preserve\">Híbrido</w:t></w:r>", Cuerpo(docx));
+        Assert.Equal([new Tramo("p1.t1", "Madrid\tRemoto\nHíbrido", false)], LectorDocx.Tramos(docx).Tramos);
         Assert.Empty(FallosDeEsquema(docx));
     }
 

@@ -76,7 +76,9 @@ public sealed class ReglasTramoTests
     [InlineData("muy", "", "", "", "Soy", "bueno", "")]
     [InlineData(" fin", " ", "", "", "Soy", "", "")]
     [InlineData(" inicio ", " ", " ", "", "", "Soy", "")]
-    [InlineData("muy\n", "", "\n", "", "Soy", "bueno", "\n")]
+    [InlineData("muy", "", "\n", "", "Soy", "bueno", "\n")]
+    [InlineData("Desarrollador", "", " ", "  Programador \n", "", "Java", "Programador ")]
+    [InlineData(" muy ", " ", " ", "   ", "Soy", "bueno", " ")]
     public void Al_escribir_un_tramo_se_le_vuelven_a_poner_los_bordes_y_al_vaciarlo_no_se_pegan_las_palabras(
         string nucleo, string antes, string despues, string nuevo, string izquierda, string derecha, string esperado)
     {
