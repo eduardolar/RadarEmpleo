@@ -42,6 +42,9 @@ public sealed class FabricaApi : WebApplicationFactory<Program>
     /// </summary>
     public string CarpetaCurriculum { get; }
 
+    /// <summary>Carpeta de las copias del perfil de este test (dentro de la de datos temporal: se borra al terminar).</summary>
+    public string CarpetaCopiasPerfil => Path.Combine(_carpetaDatos, "copias-perfil");
+
     /// <summary>Carpeta con los datos inventados que acompañan a los tests.</summary>
     public static string CarpetaDatosEjemplo => Path.Combine(AppContext.BaseDirectory, "datos-ejemplo");
 
@@ -111,7 +114,9 @@ public sealed class FabricaApi : WebApplicationFactory<Program>
             // El falso solo vale en modo Local; en la demo, un Cli que no puede lanzar nada (la ruta no existe).
             ["Agentes:Ejecutor"] = _modo == "Local" ? "Falso" : "Cli",
             ["Agentes:RutaClaude"] = Path.Combine(_carpetaDatos, "no-existe", "claude.exe"),
-            ["Agentes:CarpetaDatos"] = _carpetaDatos
+            ["Agentes:CarpetaDatos"] = _carpetaDatos,
+            // Sin esto irían junto a la BD temporal, a «%TEMP%\copias\perfil», compartida por todos los tests.
+            ["RadarEmpleo:CarpetaCopiasPerfil"] = CarpetaCopiasPerfil
         };
         foreach (var (clave, valor) in _configuracion) configuracion[clave] = valor;
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(configuracion));
