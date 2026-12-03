@@ -39,6 +39,10 @@ import { AVISO_GASTO } from '../../../agentes/utils/textos-ejecucion';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
 import { SistemaService } from '../../../core/services/sistema.service';
 import { PanelDocumentos } from '../../../documentos/components/panel-documentos/panel-documentos';
+import { abrirDialogoPreparar } from '../../../preparaciones/components/dialogo-preparar/dialogo-preparar';
+import { Preparacion } from '../../../preparaciones/interfaces/preparacion.interface';
+import { PreparacionesService } from '../../../preparaciones/services/preparaciones.service';
+import { textoEstadoPreparacion } from '../../../preparaciones/utils/textos-preparacion';
 import { TarjetaRecordatorio } from '../../../recordatorios/components/tarjeta-recordatorio/tarjeta-recordatorio';
 import { AccionesRecordatorioService } from '../../../recordatorios/services/acciones-recordatorio.service';
 import { tipoInicialSegunEstado } from '../../../recordatorios/utils/tipo-inicial';
@@ -109,6 +113,7 @@ export default class FichaPageComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly agentes = inject(AgentesService);
+  private readonly preparaciones = inject(PreparacionesService);
   private readonly sistema = inject(SistemaService);
   private readonly documento = inject(DOCUMENT);
   private readonly inicio = viewChild.required<ElementRef<HTMLElement>>('inicio');
@@ -123,6 +128,8 @@ export default class FichaPageComponent {
   private readonly botonDescartarCerrada = viewChild('botonDescartarCerrada', {
     read: ElementRef<HTMLElement>,
   });
+  private readonly botonPreparar = viewChild('botonPreparar', { read: ElementRef<HTMLElement> });
+  private readonly bloquePreparacion = viewChild<ElementRef<HTMLElement>>('bloquePreparacion');
 
   /** Viene de la ruta /candidaturas/:id (withComponentInputBinding) */
   readonly id = input.required({ transform: numberAttribute });
@@ -195,8 +202,29 @@ export default class FichaPageComponent {
   private readonly puedeAnalizar = computed(
     () => this.agentes.puedeLanzar() && this.candidatura() !== null && !this.fueraDelProceso(),
   );
+  /** La que está trabajando para esta ficha; el panel con todo su detalle llega en la E3 */
+  protected readonly preparacionActiva = computed(() => {
+    const p = this.preparaciones.ultimaDe(this.id());
+    return p?.activa ? p : null;
+  });
+  protected readonly textoPreparacion = computed(() => {
+    const p = this.preparacionActiva();
+    return p ? textoEstadoPreparacion(p, null) : '';
+  });
+  /** Solo en Detectada: la preparación la pasa a Preparada */
+  protected readonly verBotonPreparar = computed(
+    () =>
+      this.candidatura()?.estado === 'Detectada' &&
+      this.agentes.puedeLanzar() &&
+      this.preparaciones.disponibles() &&
+      this.preparacionActiva() === null,
+  );
   protected readonly bloqueClaude = computed(
-    () => this.puedeAnalizar() || this.analisis() !== null,
+    () =>
+      this.puedeAnalizar() ||
+      this.analisis() !== null ||
+      this.verBotonPreparar() ||
+      this.preparacionActiva() !== null,
   );
   protected readonly resumenAnalisis = computed(() => {
     const e = this.analisisActual();
@@ -314,6 +342,7 @@ export default class FichaPageComponent {
         if (disponibles) {
           this.comprobadoAlEntrar = true;
           this.retomarAnalisis(id);
+          this.retomarPreparacion(id);
         } else if (segunInfo && !this.comprobadoAlEntrar) {
           this.comprobadoAlEntrar = true;
           this.agentes.cargarEstado();
@@ -340,6 +369,13 @@ export default class FichaPageComponent {
         }
       });
     });
+
+    this.preparaciones.terminada$
+      .pipe(
+        filter((p) => p.candidaturaId === this.id()),
+        takeUntilDestroyed(),
+      )
+      .subscribe((p) => this.alTerminarPreparacion(p));
 
     // Lo siguiente que se puede hacer (volver a lanzar, descartar) recibe el foco solo si estaba en la
     // tarjeta (en su marco, que lo coge cuando desaparece su botón): a quien lee otra cosa no se le mueve
@@ -410,6 +446,55 @@ export default class FichaPageComponent {
     this.candidaturasService.cargarDetalle(e.candidaturaId);
   }
 
+  protected prepararCandidatura(): void {
+    const c = this.candidatura();
+    if (!c) {
+      return;
+    }
+    const e = this.analisisActual();
+    abrirDialogoPreparar(this.dialog, {
+      candidaturaId: c.id,
+      empresa: c.empresa,
+      puesto: c.puesto,
+      puedeAnalizar: this.verBotonAnalizar(),
+      analizando: e !== null && !esTerminal(e),
+    })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((resultado) => {
+        if (c.id !== this.id()) {
+          return;
+        }
+        if (resultado === 'analizar') {
+          this.analizarEncaje();
+        } else if (resultado === 'preparando') {
+          // El botón ya no está: el foco, a la preparación que ocupa su sitio
+          this.enfocar(this.bloquePreparacion);
+        }
+      });
+  }
+
+  /** Lista pasa la candidatura a Preparada con sus PDF: se vuelve a leer la ficha */
+  private alTerminarPreparacion(p: Preparacion): void {
+    const bloque = this.bloquePreparacion()?.nativeElement;
+    if (bloque?.contains(this.documento.activeElement)) {
+      // El bloque desaparece: el foco no puede caer en <body>
+      afterNextRender(
+        () =>
+          (this.botonPreparar() ?? this.estadoActual() ?? this.inicio())?.nativeElement.focus({
+            preventScroll: true,
+          }),
+        { injector: this.injector },
+      );
+    }
+    const texto = textoEstadoPreparacion(p, null);
+    if (p.estado === 'Lista') {
+      this.avisos.exito(texto);
+      this.candidaturasService.cargarDetalle(p.candidaturaId);
+    } else if (p.estado !== 'Cancelada') {
+      this.avisos.error(texto);
+    }
+  }
+
   protected alPerderAnalisis(id: number): void {
     this.perdidoId.set(id);
   }
@@ -429,6 +514,15 @@ export default class FichaPageComponent {
         'Cerrada',
       );
     }
+  }
+
+  /** La que siga en marcha se sigue y sale en lugar del botón de preparar */
+  private retomarPreparacion(id: number): void {
+    this.preparaciones
+      .cargarDeCandidatura(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      // Sin la lista se puede pedir igual: un 409 retoma la que esté en marcha
+      .subscribe({ error: () => undefined });
   }
 
   private retomarAnalisis(id: number): void {

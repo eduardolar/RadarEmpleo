@@ -484,20 +484,48 @@
                 @if (resumenAnalisis(); as resumen) {
                   <p class="text-sm text-on-surface-variant">{{ resumen }}</p>
                 }
-                @if (verBotonAnalizar()) {
-                  <button
-                    #botonAnalizar
-                    mat-stroked-button
-                    type="button"
-                    class="min-h-12"
-                    disabledInteractive
-                    [disabled]="lanzandoAnalisis()"
-                    aria-describedby="gasto-analisis"
-                    (click)="analizarEncaje()"
+                <!-- tabindex: recibe el foco al pedirla, porque ocupa el sitio del botón -->
+                @if (preparacionActiva()) {
+                  <div
+                    #bloquePreparacion
+                    tabindex="-1"
+                    class="w-full rounded-md border-2 border-trazo p-3 outline-none focus-visible:ring-3 focus-visible:ring-primary"
                   >
-                    {{ lanzandoAnalisis() ? 'Lanzando…' : textoAnalizar() }}
-                  </button>
-                  <p id="gasto-analisis" class="-mt-1 text-xs text-on-surface-variant">
+                    <p class="etiqueta text-on-surface-variant">Preparación del CV y la carta</p>
+                    <p role="status" class="mt-1 text-sm">{{ textoPreparacion() }}</p>
+                  </div>
+                }
+                <!-- Un solo aviso del gasto para los dos botones de Claude -->
+                @if (verBotonAnalizar() || verBotonPreparar()) {
+                  <div class="flex flex-wrap gap-3">
+                    @if (verBotonAnalizar()) {
+                      <button
+                        #botonAnalizar
+                        mat-stroked-button
+                        type="button"
+                        class="min-h-12"
+                        disabledInteractive
+                        [disabled]="lanzandoAnalisis()"
+                        aria-describedby="gasto-claude"
+                        (click)="analizarEncaje()"
+                      >
+                        {{ lanzandoAnalisis() ? 'Lanzando…' : textoAnalizar() }}
+                      </button>
+                    }
+                    @if (verBotonPreparar()) {
+                      <button
+                        #botonPreparar
+                        mat-stroked-button
+                        type="button"
+                        class="min-h-12"
+                        aria-describedby="gasto-claude"
+                        (click)="prepararCandidatura()"
+                      >
+                        Preparar CV y carta
+                      </button>
+                    }
+                  </div>
+                  <p id="gasto-claude" class="-mt-1 text-xs text-on-surface-variant">
                     {{ avisoGasto }}
                   </p>
                 }
