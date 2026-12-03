@@ -218,6 +218,7 @@ public sealed class LectorDocxSeguridadTests
     [Theory]
     [InlineData("bandas de filas encendidas (lo que pone Word)", OpcionesDeWord, true)]
     [InlineData("bandas apagadas", "<w:tblLook w:val=\"0620\" w:firstRow=\"1\" w:noHBand=\"1\" w:noVBand=\"1\"/>", false)]
+    [InlineData("el atributo dice sin bandas y los bits dicen con bandas", "<w:tblLook w:val=\"04A0\" w:noHBand=\"1\"/>", true)]
     public void La_letra_que_no_se_distingue_de_una_banda_se_esconde_si_la_banda_puede_tocarle(string caso, string opciones, bool oculta)
     {
         // D9D9D9 se ve sobre el papel (1,41) y no sobre el F2F2F2 de las bandas de «Tabla normal 1» (1,26).

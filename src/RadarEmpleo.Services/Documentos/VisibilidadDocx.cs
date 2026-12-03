@@ -406,14 +406,19 @@ internal sealed class VisibilidadDocx
     }
 
     /// <summary>Una opción de <c>w:tblLook</c>: por su nombre o, si no está, por su bit de <c>w:val</c>. Null si no se sabe.</summary>
+    /// <remarks>
+    /// Si el atributo y el bit dicen cosas distintas, no se sabe cuál lee Word: null, y el formato condicional cuenta
+    /// como posible (la cabecera, encendida; «sin bandas», apagado).
+    /// </remarks>
     private static bool? Opcion(TableLook? opciones, string nombre, int bit)
     {
         if (opciones is null) return null;
         var atributos = opciones.GetAttributes();
-        if (atributos.FirstOrDefault(a => a.LocalName == nombre).Value is { } valor) return Activo(valor);
-        return int.TryParse(atributos.FirstOrDefault(a => a.LocalName == "val").Value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var bits)
+        bool? porNombre = atributos.FirstOrDefault(a => a.LocalName == nombre).Value is { } valor ? Activo(valor) : null;
+        bool? porBit = int.TryParse(atributos.FirstOrDefault(a => a.LocalName == "val").Value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var bits)
             ? (bits & bit) != 0
             : null;
+        return porNombre is null ? porBit : porBit is null || porBit == porNombre ? porNombre : null;
     }
 
     /// <summary>
