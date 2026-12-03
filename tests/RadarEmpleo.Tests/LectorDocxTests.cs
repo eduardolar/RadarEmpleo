@@ -31,6 +31,24 @@ public sealed class LectorDocxTests
     }
 
     [Fact]
+    public void Los_espacios_de_los_bordes_de_un_tramo_van_aparte_y_no_lo_hacen_fijo()
+    {
+        using var docx = Crear(P(R("Desarrollador "), R("Java", "<w:b/>"), R(" y "), R("C#", "<w:b/>"), R(" desde 2019 ")) + P(R("   ")));
+
+        var lectura = LectorDocx.Tramos(docx);
+
+        Assert.Equal(
+        [
+            new Tramo("p1.t1", "Desarrollador", false, Despues: " "),
+            new Tramo("p1.t2", "Java", false),
+            new Tramo("p1.t3", "y", false, Antes: " ", Despues: " "),
+            new Tramo("p1.t4", "C#", false),
+            new Tramo("p1.t5", "desde 2019", true, Antes: " ", Despues: " ")
+        ], lectura.Tramos);
+        Assert.Empty(lectura.TramosOcultos);
+    }
+
+    [Fact]
     public void Junta_los_runs_seguidos_con_el_mismo_formato_y_numera_los_tramos_del_parrafo()
     {
         // Word parte «backend senior» en dos runs al revisar la ortografía y les cambia el idioma: sigue siendo un tramo.
@@ -45,9 +63,9 @@ public sealed class LectorDocxTests
 
         Assert.Equal(
         [
-            new Tramo("p1.t1", "Desarrollador ", false),
+            Tramo.Partir("p1.t1", "Desarrollador ", false),
             new Tramo("p1.t2", "backend senior", false),
-            new Tramo("p1.t3", " con ganas de aprender", false)
+            Tramo.Partir("p1.t3", " con ganas de aprender", false)
         ], lectura.Tramos);
         Assert.Empty(lectura.TramosOcultos);
         Assert.Null(lectura.AvisoTextoOculto);
@@ -70,7 +88,7 @@ public sealed class LectorDocxTests
             new Tramo("p2.t1", "Experiencia", false),
             new Tramo("p3.t1", "Empresa Inventada", false),
             new Tramo("p4.t1", "Programador", false),
-            new Tramo("p4.t2", " .NET", false),
+            Tramo.Partir("p4.t2", " .NET", false),
             new Tramo("p6.t1", "Tabla dentro de tabla", false),
             new Tramo("p8.t1", "Después de la tabla", false)
         ], lectura.Tramos);
@@ -267,10 +285,10 @@ public sealed class LectorDocxTests
 
         Assert.Equal(
         [
-            new Tramo("p1.t1", "Mira ", false),
+            Tramo.Partir("p1.t1", "Mira ", false),
             new Tramo("p1.t2", "mi web", true),
-            new Tramo("p1.t3", " entera", false),
-            new Tramo("p2.t1", "Página ", false),
+            Tramo.Partir("p1.t3", " entera", false),
+            Tramo.Partir("p2.t1", "Página ", false),
             new Tramo("p2.t2", "1", true)
         ], lectura.Tramos);
         Assert.Null(lectura.MotivoNoApto);
@@ -285,7 +303,7 @@ public sealed class LectorDocxTests
 
         Assert.Equal($"No vale como CV de partida: tiene un campo de Word («{nombre}») que la app no sabe conservar.", lectura.MotivoNoApto);
         // Ni lo que el campo tiene guardado ni su instrucción se mandan: Word puede enseñar otra cosa.
-        Assert.Equal([new Tramo("p1.t1", "Hoy es ", false)], lectura.Tramos);
+        Assert.Equal([Tramo.Partir("p1.t1", "Hoy es ", false)], lectura.Tramos);
         Assert.Equal(
         [
             new TramoOculto(MotivoOculto.ResultadoCampo, "un día", "p1.t2"),

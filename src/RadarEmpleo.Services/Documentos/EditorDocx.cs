@@ -6,8 +6,9 @@ using RadarEmpleo.Domain;
 namespace RadarEmpleo.Services.Documentos;
 
 /// <summary>
-/// Cambia el texto de los tramos de un .docx sin Word y sin reconstruir el documento: el texto nuevo va en el primer
-/// run del tramo, con su formato, y los demás runs del tramo se quedan vacíos. Todo lo demás (estilos, tablas,
+/// Cambia el texto de los tramos de un .docx sin Word y sin reconstruir el documento: el texto nuevo (el del núcleo del
+/// tramo, <see cref="Tramo.Nucleo"/>, con sus espacios de los bordes alrededor) va en el primer run del tramo, con su
+/// formato, y los demás runs del tramo se quedan vacíos. Todo lo demás (estilos, tablas,
 /// imágenes, márgenes) no se toca. Trabaja siempre sobre una copia: <see cref="CopiarYAplicar"/> la crea y nunca
 /// abre el original para escribir.
 /// </summary>
@@ -61,8 +62,9 @@ public static class EditorDocx
 
         LectorDocx.ConDocumento(copia, editable: true, registro, (documento, recorrido) =>
         {
+            var finales = ConBordes(recorrido.Grupos, textos);
             foreach (var grupo in recorrido.Grupos)
-                if (textos.TryGetValue(grupo.Id, out var texto)) Escribir(grupo, texto);
+                if (finales.TryGetValue(grupo.Id, out var texto)) Escribir(grupo, texto);
             // Solo se guarda el cuerpo: los estilos, el encabezado y las demás partes se quedan como estaban.
             documento.MainDocumentPart!.Document!.Save();
             return true;
@@ -94,6 +96,33 @@ public static class EditorDocx
                 throw new ValidacionException($"El tramo «{id}» está repetido en los cambios.", Campo);
         }
         return textos;
+    }
+
+    /// <summary>
+    /// Lo que se escribe en cada tramo cambiado: el texto nuevo, que es el del núcleo, con los espacios de los bordes
+    /// del tramo (<see cref="ReglasTramo.ConBordes"/>). Para no pegar palabras al vaciar un tramo hace falta saber qué
+    /// queda a cada lado en el párrafo: a la izquierda ya está decidido; a la derecha, lo que se vaya a vaciar no cuenta.
+    /// </summary>
+    private static Dictionary<string, string> ConBordes(List<GrupoRuns> grupos, Dictionary<string, string> nuevos)
+    {
+        var finales = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var i = 0; i < grupos.Count; i++)
+        {
+            var grupo = grupos[i];
+            if (!nuevos.TryGetValue(grupo.Id, out var nuevo)) continue;
+            var parrafo = Parrafo(grupo);
+            var izquierda = Enumerable.Reverse(grupos.Take(i)).TakeWhile(g => Parrafo(g) == parrafo)
+                .Select(g => finales.TryGetValue(g.Id, out var final) ? final : g.Texto)
+                .FirstOrDefault(t => t.Length > 0) ?? "";
+            var derecha = grupos.Skip(i + 1).TakeWhile(g => Parrafo(g) == parrafo)
+                .Select(g => nuevos.TryGetValue(g.Id, out var suyo) ? ReglasTramo.ConBordes(Partir(g), suyo, "", "") : g.Texto)
+                .FirstOrDefault(t => t.Length > 0) ?? "";
+            finales[grupo.Id] = ReglasTramo.ConBordes(Partir(grupo), nuevo, izquierda, derecha);
+        }
+        return finales;
+
+        static Tramo Partir(GrupoRuns grupo) => Tramo.Partir(grupo.Id, grupo.Texto, grupo.Fijo);
+        static Paragraph? Parrafo(GrupoRuns grupo) => grupo.Runs[0].Ancestors<Paragraph>().FirstOrDefault();
     }
 
     /// <summary>El id que llegó, recortado y solo con letras, cifras y puntos, para poder citarlo en el mensaje.</summary>

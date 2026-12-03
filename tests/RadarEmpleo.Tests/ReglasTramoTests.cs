@@ -2,7 +2,7 @@ using RadarEmpleo.Domain;
 
 namespace RadarEmpleo.Tests;
 
-/// <summary><see cref="ReglasTramo.EsFijo"/> y el aviso de <see cref="LecturaDocx"/>.</summary>
+/// <summary><see cref="ReglasTramo.EsFijo"/>, los bordes de un tramo y el aviso de <see cref="LecturaDocx"/>.</summary>
 public sealed class ReglasTramoTests
 {
     [Theory]
@@ -46,6 +46,44 @@ public sealed class ReglasTramoTests
     [InlineData("correo sin dominio: persona@ejemplo")]
     public void No_es_fijo_un_texto_que_se_puede_reescribir(string? texto) =>
         Assert.False(ReglasTramo.EsFijo(texto));
+
+    [Theory]
+    [InlineData("Desarrollador ", "", "Desarrollador", " ")]
+    [InlineData("  con ganas", "  ", "con ganas", "")]
+    [InlineData("\tMadrid\nRemoto \n", "\t", "Madrid\nRemoto", " \n")]
+    [InlineData(" Java ", " ", "Java", " ")]
+    [InlineData("Sin bordes", "", "Sin bordes", "")]
+    [InlineData(" \t ", " \t ", "", "")]
+    [InlineData("", "", "", "")]
+    public void Un_tramo_se_parte_en_sus_espacios_de_los_bordes_y_su_nucleo(string texto, string antes, string nucleo, string despues)
+    {
+        Assert.Equal((antes, nucleo, despues), ReglasTramo.Bordes(texto));
+
+        var tramo = Tramo.Partir("p1.t1", texto, fijo: false);
+        Assert.Equal(new Tramo("p1.t1", nucleo, nucleo.Length == 0, Antes: antes, Despues: despues), tramo);
+        Assert.Equal(texto, tramo.Texto);
+    }
+
+    [Fact]
+    public void Un_tramo_fijo_sigue_fijo_al_partirlo() =>
+        Assert.Equal(new Tramo("p1.t1", "2019", true, Antes: " "), Tramo.Partir("p1.t1", " 2019", fijo: true));
+
+    [Theory]
+    [InlineData("Desarrollador", "", " ", "Programador", "", "Java", "Programador ")]
+    [InlineData(" muy ", " ", " ", "", "Soy", "bueno", " ")]
+    [InlineData("muy ", "", " ", "", "Soy ", "bueno", "")]
+    [InlineData(" muy", " ", "", "", "Soy", " bueno", "")]
+    [InlineData("muy", "", "", "", "Soy", "bueno", "")]
+    [InlineData(" fin", " ", "", "", "Soy", "", "")]
+    [InlineData(" inicio ", " ", " ", "", "", "Soy", "")]
+    [InlineData("muy\n", "", "\n", "", "Soy", "bueno", "\n")]
+    public void Al_escribir_un_tramo_se_le_vuelven_a_poner_los_bordes_y_al_vaciarlo_no_se_pegan_las_palabras(
+        string nucleo, string antes, string despues, string nuevo, string izquierda, string derecha, string esperado)
+    {
+        var tramo = new Tramo("p1.t2", nucleo, false, Antes: antes, Despues: despues);
+
+        Assert.Equal(esperado, ReglasTramo.ConBordes(tramo, nuevo, izquierda, derecha));
+    }
 
     [Fact]
     public void Sin_texto_oculto_no_hay_aviso()

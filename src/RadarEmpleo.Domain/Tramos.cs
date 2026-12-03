@@ -6,11 +6,30 @@ namespace RadarEmpleo.Domain;
 /// Un trozo de texto de un .docx con un mismo formato: runs seguidos de un párrafo. Es la unidad que Claude puede
 /// reescribir al preparar una candidatura (F8): propone un texto nuevo por <see cref="Id"/> y la app lo escribe.
 /// </summary>
+/// <remarks>
+/// Los espacios de los bordes (los que separan el tramo de los de al lado: «Desarrollador » antes de «Java» en
+/// negrita) no se mandan a Claude ni se reescriben: van aparte en <see cref="Antes"/> y <see cref="Despues"/>, y al
+/// escribir el texto nuevo se vuelven a poner (<see cref="ReglasTramo.ConBordes"/>). A Claude solo le llega el
+/// <see cref="Nucleo"/>.
+/// </remarks>
 /// <param name="Id">Identificador estable dentro del documento: «p12.t2» es el segundo tramo del párrafo 12.</param>
-/// <param name="Texto">Texto visible; los saltos de línea dentro del párrafo son «\n» y los tabuladores «\t».</param>
-/// <param name="Fijo">No se puede cambiar: lleva un dato que no se inventa (<see cref="ReglasTramo.EsFijo"/>) o es un campo de Word.</param>
+/// <param name="Nucleo">Texto visible sin los espacios de los bordes; los saltos de línea dentro del párrafo son «\n» y los tabuladores «\t».</param>
+/// <param name="Fijo">No se puede cambiar: lleva un dato que no se inventa (<see cref="ReglasTramo.EsFijo"/>), es un campo de Word o no tiene más que espacios.</param>
 /// <param name="Documento">De qué documento es: <see cref="TipoDocumento.CV"/> o <see cref="TipoDocumento.Carta"/>.</param>
-public sealed record Tramo(string Id, string Texto, bool Fijo, TipoDocumento Documento = TipoDocumento.CV);
+/// <param name="Antes">Espacios (también tabuladores y saltos de línea) del principio.</param>
+/// <param name="Despues">Espacios del final.</param>
+public sealed record Tramo(string Id, string Nucleo, bool Fijo, TipoDocumento Documento = TipoDocumento.CV, string Antes = "", string Despues = "")
+{
+    /// <summary>El texto entero, tal como está en el documento: <see cref="Antes"/>, <see cref="Nucleo"/> y <see cref="Despues"/>.</summary>
+    public string Texto => Antes + Nucleo + Despues;
+
+    /// <summary>Parte <paramref name="texto"/> en bordes y núcleo. Un tramo sin más que espacios es siempre fijo.</summary>
+    public static Tramo Partir(string id, string texto, bool fijo)
+    {
+        var (antes, nucleo, despues) = ReglasTramo.Bordes(texto);
+        return new Tramo(id, nucleo, fijo || nucleo.Length == 0, Antes: antes, Despues: despues);
+    }
+}
 
 /// <summary>
 /// Por qué un texto de un .docx no se manda a Claude: casi siempre porque no se ve al abrirlo o al imprimirlo, aunque
@@ -138,6 +157,38 @@ public static partial class ReglasTramo
 
     /// <summary>Tiempo máximo de cada expresión regular. Con el tope de largo sobra; si se agota, el tramo es fijo.</summary>
     private const int TiempoMaximoMs = 1000;
+
+    /// <summary>
+    /// Los espacios del principio, el texto de en medio y los espacios del final (<see cref="char.IsWhiteSpace(char)"/>:
+    /// también tabuladores, saltos de línea y el espacio de no separación). Si solo hay espacios, van todos delante.
+    /// </summary>
+    public static (string Antes, string Nucleo, string Despues) Bordes(string texto)
+    {
+        ArgumentNullException.ThrowIfNull(texto);
+        var inicio = 0;
+        while (inicio < texto.Length && char.IsWhiteSpace(texto[inicio])) inicio++;
+        var fin = texto.Length;
+        while (fin > inicio && char.IsWhiteSpace(texto[fin - 1])) fin--;
+        return (texto[..inicio], texto[inicio..fin], texto[fin..]);
+    }
+
+    /// <summary>
+    /// El texto que hay que escribir en un tramo: sus bordes alrededor del texto nuevo. Si el texto nuevo está vacío,
+    /// el tramo desaparece con sus bordes, salvo que deje pegadas dos palabras: si lo de antes no acaba en espacio y
+    /// lo de después no empieza por uno, queda un borde (el de delante, si lo hay) para separarlas.
+    /// </summary>
+    /// <param name="tramo">El tramo tal como está.</param>
+    /// <param name="nuevo">El texto nuevo del núcleo, que es lo que Claude reescribe.</param>
+    /// <param name="izquierda">Lo que queda justo antes en el párrafo, o vacío si el tramo lo empieza.</param>
+    /// <param name="derecha">Lo que queda justo después, o vacío si el tramo lo acaba.</param>
+    public static string ConBordes(Tramo tramo, string nuevo, string izquierda, string derecha)
+    {
+        ArgumentNullException.ThrowIfNull(tramo);
+        ArgumentNullException.ThrowIfNull(nuevo);
+        if (nuevo.Length > 0) return tramo.Antes + nuevo + tramo.Despues;
+        var pegaria = izquierda.Length > 0 && !char.IsWhiteSpace(izquierda[^1]) && derecha.Length > 0 && !char.IsWhiteSpace(derecha[0]);
+        return !pegaria ? "" : tramo.Antes.Length > 0 ? tramo.Antes : tramo.Despues;
+    }
 
     /// <summary>
     /// ¿Lleva el texto un dato que no se puede inventar ni retocar? Un año (1900–2099), un nivel de idioma (A1–C2,

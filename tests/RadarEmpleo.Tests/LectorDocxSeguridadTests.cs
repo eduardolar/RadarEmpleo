@@ -374,7 +374,7 @@ public sealed class LectorDocxSeguridadTests
             new TramoOculto(MotivoOculto.FormatoDudoso, "Versión antigua", null),
             new TramoOculto(MotivoOculto.FormatoDudoso, "de un párrafo", null)
         ], lectura.TramosOcultos);
-        Assert.Equal([new Tramo("p1.t1", "Visible", false), new Tramo("p2.t1", "Dentro: ", false)], lectura.Tramos);
+        Assert.Equal([new Tramo("p1.t1", "Visible", false), Tramo.Partir("p2.t1", "Dentro: ", false)], lectura.Tramos);
     }
 
     [Fact]
@@ -389,7 +389,7 @@ public sealed class LectorDocxSeguridadTests
 
         Assert.Equal(
         [
-            new Tramo("p1.t1", "Puesto: ", false),
+            Tramo.Partir("p1.t1", "Puesto: ", false),
             new Tramo("p1.t2", "Programador", false),
             new Tramo("p2.t1", "En un bloque", false)
         ], normal.Tramos);
@@ -436,7 +436,7 @@ public sealed class LectorDocxSeguridadTests
         ], lectura.TramosOcultos);
         Assert.Equal(
         [
-            new Tramo("p1.t1", "Mira ", false),
+            Tramo.Partir("p1.t1", "Mira ", false),
             new Tramo("p1.t2", "mi web", true),
             new Tramo("p2.t1", "otra web", true)
         ], lectura.Tramos);
@@ -453,7 +453,7 @@ public sealed class LectorDocxSeguridadTests
         var lectura = Leer(P(R("Mira "), Campo(Instr(instruccion), R("mi web"))));
 
         Assert.Empty(lectura.TramosOcultos);
-        Assert.Equal([new Tramo("p1.t1", "Mira ", false), new Tramo("p1.t2", "mi web", true)], lectura.Tramos);
+        Assert.Equal([Tramo.Partir("p1.t1", "Mira ", false), new Tramo("p1.t2", "mi web", true)], lectura.Tramos);
         Assert.Null(lectura.MotivoNoApto);
     }
 
@@ -467,9 +467,9 @@ public sealed class LectorDocxSeguridadTests
 
         Assert.Equal(
         [
-            new Tramo("p1.t1", "Página ", false),
+            Tramo.Partir("p1.t1", "Página ", false),
             new Tramo("p1.t2", "2", true),
-            new Tramo("p1.t3", " de ", false),
+            Tramo.Partir("p1.t3", " de ", false),
             new Tramo("p1.t4", "3", true)
         ], lectura.Tramos);
         Assert.Equal(
@@ -489,7 +489,7 @@ public sealed class LectorDocxSeguridadTests
             Campo(Instr(" IF ") + Campo(Instr(" PAGE "), R("1")) + Instr(" = 1 \"uno\" \"otro\" "), R("Resultado del IF")),
             R(" después")));
 
-        Assert.Equal([new Tramo("p1.t1", "Antes ", false), new Tramo("p1.t4", " después", false)], lectura.Tramos);
+        Assert.Equal([Tramo.Partir("p1.t1", "Antes ", false), Tramo.Partir("p1.t4", " después", false)], lectura.Tramos);
         Assert.Equal(
         [
             new TramoOculto(MotivoOculto.ResultadoCampo, "1", "p1.t2"),

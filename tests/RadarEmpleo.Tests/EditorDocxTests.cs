@@ -66,7 +66,7 @@ public sealed class EditorDocxTests : IDisposable
         EditorDocx.Aplicar(docx,
         [
             new CambioTramo("p5.t1", "Diseñé y mantuve la API de pedidos"),
-            new CambioTramo("p2.t1", "Programador "),
+            new CambioTramo("p2.t1", "Programador"),
             new CambioTramo("p2.t3", "")
         ]);
 
@@ -74,13 +74,13 @@ public sealed class EditorDocxTests : IDisposable
         Assert.Equal(
         [
             new Tramo("p1.t1", "Persona Ejemplo", false),
-            new Tramo("p2.t1", "Programador ", false),
+            Tramo.Partir("p2.t1", "Programador ", false),
             new Tramo("p2.t2", "backend senior", false),
             new Tramo("p3.t1", "2019 – 2023", true),
             new Tramo("p4.t1", "Empresa Inventada", false),
             new Tramo("p5.t1", "Diseñé y mantuve la API de pedidos", false),
             new Tramo("p6.t1", "Idiomas", false),
-            new Tramo("p7.t1", "Inglés ", false),
+            Tramo.Partir("p7.t1", "Inglés ", false),
             new Tramo("p7.t2", "C1", true),
             new Tramo("p8.t2", "persona.ejemplo@example.com", true)
         ], despues.Tramos);
@@ -99,7 +99,7 @@ public sealed class EditorDocxTests : IDisposable
         Assert.Contains(
             "<w:r><w:rPr><w:i /></w:rPr><w:t xml:space=\"preserve\">Madrid</w:t><w:tab /><w:t xml:space=\"preserve\">Remoto</w:t>" +
             "<w:br /><w:t xml:space=\"preserve\">Híbrido </w:t></w:r>", Cuerpo(docx));
-        Assert.Equal([new Tramo("p1.t1", "Madrid\tRemoto\nHíbrido ", false)], LectorDocx.Tramos(docx).Tramos);
+        Assert.Equal([Tramo.Partir("p1.t1", "Madrid\tRemoto\nHíbrido ", false)], LectorDocx.Tramos(docx).Tramos);
         Assert.Empty(FallosDeEsquema(docx));
     }
 
@@ -162,6 +162,49 @@ public sealed class EditorDocxTests : IDisposable
         Assert.Equal(antes, docx.ToArray());
     }
 
+    /// <summary>El texto de cada párrafo tal como queda en el archivo, se vea o no.</summary>
+    private static List<string> Parrafos(Stream docx)
+    {
+        docx.Position = 0;
+        using var documento = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(docx, false);
+        return [.. documento.MainDocumentPart!.Document!.Body!.Elements<DocumentFormat.OpenXml.Wordprocessing.Paragraph>().Select(p => p.InnerText)];
+    }
+
+    [Fact]
+    public void El_texto_nuevo_va_entre_los_espacios_de_los_bordes_del_tramo()
+    {
+        using var docx = Crear(P(R("Desarrollador "), R("Java", Negrita), R(" con ganas")));
+
+        EditorDocx.Aplicar(docx, [new CambioTramo("p1.t1", "Programador"), new CambioTramo("p1.t3", "y experiencia")]);
+
+        Assert.Equal(["Programador Java y experiencia"], Parrafos(docx));
+        Assert.Equal(
+        [
+            new Tramo("p1.t1", "Programador", false, Despues: " "),
+            new Tramo("p1.t2", "Java", false),
+            new Tramo("p1.t3", "y experiencia", false, Antes: " ")
+        ], LectorDocx.Tramos(docx).Tramos);
+    }
+
+    public static TheoryData<string, string, string[]> Vaciados => new()
+    {
+        { "espacios a los dos lados", P(R("Soy"), R(" muy ", Negrita), R("bueno")), ["p1.t2"] },
+        { "el espacio ya está en lo de antes", P(R("Soy "), R("muy ", Negrita), R("bueno")), ["p1.t2"] },
+        { "el espacio ya está en lo de después", P(R("Soy"), R(" muy", Negrita), R(" bueno")), ["p1.t2"] },
+        { "dos tramos seguidos vaciados", P(R("Soy"), R(" muy ", Negrita), R(" pero que muy ", "<w:i/>"), R("bueno")), ["p1.t2", "p1.t3"] }
+    };
+
+    [Theory]
+    [MemberData(nameof(Vaciados))]
+    public void Al_vaciar_un_tramo_se_van_sus_bordes_sin_pegar_las_palabras_de_al_lado(string caso, string parrafo, string[] vaciados)
+    {
+        using var docx = Crear(parrafo + P(R("Al final"), R(" fin", Negrita)));
+
+        EditorDocx.Aplicar(docx, [.. vaciados.Select(id => new CambioTramo(id, "")), new CambioTramo("p2.t2", "")]);
+
+        Assert.True(Parrafos(docx).SequenceEqual(["Soy bueno", "Al final"]), caso);
+    }
+
     [Fact]
     public void Sin_cambios_la_copia_queda_byte_a_byte_igual()
     {
@@ -179,7 +222,7 @@ public sealed class EditorDocxTests : IDisposable
         using var docx = Crear(Cv);
         var antes = LectorDocx.Tramos(docx);
 
-        EditorDocx.Aplicar(docx, [.. antes.Tramos.Where(t => !t.Fijo).Select(t => new CambioTramo(t.Id, t.Texto))]);
+        EditorDocx.Aplicar(docx, [.. antes.Tramos.Where(t => !t.Fijo).Select(t => new CambioTramo(t.Id, t.Nucleo))]);
 
         var despues = LectorDocx.Tramos(docx);
         Assert.Equal(antes.Tramos, despues.Tramos);
@@ -236,7 +279,7 @@ public sealed class EditorDocxTests : IDisposable
             new CambioTramo("p2.t1", "Con medio par " + (char)0xD83D + " suelto"));
 
         using var docx = Crear(Cv);
-        EditorDocx.Aplicar(docx, [new CambioTramo("p2.t1", "Con el par entero \U0001F600 ")]);
+        EditorDocx.Aplicar(docx, [new CambioTramo("p2.t1", "Con el par entero \U0001F600")]);
         Assert.Equal("Con el par entero \U0001F600 ", LectorDocx.Tramos(docx).Tramos.Single(t => t.Id == "p2.t1").Texto);
     }
 

@@ -44,7 +44,7 @@ public static class LectorDocx
     {
         ArgumentNullException.ThrowIfNull(docx);
         return ConDocumento(docx, editable: false, registro, (_, recorrido) => new LecturaDocx(
-            [.. recorrido.Grupos.Where(g => g.Oculto is null).Select(g => new Tramo(g.Id, g.Texto, g.Fijo))],
+            [.. recorrido.Grupos.Where(g => g.Oculto is null).Select(g => Tramo.Partir(g.Id, g.Texto, g.Fijo))],
             [
                 .. recorrido.Grupos.Where(g => g.Oculto is not null).Select(g => new TramoOculto(g.Oculto!.Value, g.Texto, g.Id)),
                 .. recorrido.OcultosFuera
