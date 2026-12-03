@@ -121,7 +121,8 @@ public sealed class BloqueoCompartido
                 return ResultadoBloqueo.Ocupado(BloqueoEjecucion.NombreVisible(null));
             }
 
-            var (leido, caducado) = Leer(ruta, ahoraUtc, contenido.EjecucionId);
+            var (leido, caducado) = Leer(ruta, ahoraUtc, contenido.EjecucionId,
+                contenido.Quien == BloqueoEjecucion.QuienRadar && contenido.Tarea == BloqueoEjecucion.TareaGuardarPerfil);
             if (!caducado || intento > 0)
             {
                 // Uno que no es de los conocidos se enseña como «otro programa»; lo que dice el archivo, solo aquí.
@@ -201,7 +202,7 @@ public sealed class BloqueoCompartido
         }
     }
 
-    private (BloqueoLeido? Leido, bool Caducado) Leer(string ruta, DateTime ahoraUtc, int? ejecucionActual)
+    private (BloqueoLeido? Leido, bool Caducado) Leer(string ruta, DateTime ahoraUtc, int? ejecucionActual, bool preguntaGuardarPerfil = false)
     {
         string texto;
         DateTime modificado;
@@ -221,7 +222,8 @@ public sealed class BloqueoCompartido
         var leido = BloqueoEjecucion.Leer(texto);
         var caducado = leido is null
             ? BloqueoEjecucion.IlegibleCaducado(modificado, ahoraUtc)
-            : BloqueoEjecucion.EstaCaducado(leido, modificado, ahoraUtc, _inicioDelProceso, _pidPropio, ejecucionActual);
+            : BloqueoEjecucion.EstaCaducado(leido, modificado, ahoraUtc, _inicioDelProceso, _pidPropio, ejecucionActual,
+                preguntaGuardarPerfil);
         return (leido, caducado);
     }
 

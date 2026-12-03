@@ -200,6 +200,27 @@ public class BloqueoEjecucionTests
         Assert.False(BloqueoEjecucion.EstaCaducado(propio, Modificado, Ahora, _ => Ahora.AddHours(-1), pidPropio: 9999, ejecucionActual: 8));
     }
 
+    /// <summary>
+    /// Al revés que el de arriba: el guardado del perfil (sin ejecución) ve el bloqueo de una ejecución viva de su misma API
+    /// (una preparación de la F8). No lo puede dar por caducado: solo por su fecha o porque su proceso ya no existe.
+    /// </summary>
+    [Fact]
+    public void EstaCaducado_UnaEjecucionDeLaMismaApiVistaDesdeElGuardadoDelPerfil_NoHastaSuFechaOSuProceso()
+    {
+        var preparando = BloqueoEjecucion.DeLaApp(TareaAgente.Redactar, 1, 4321, Ahora, TimeSpan.FromMinutes(30));
+
+        Assert.False(BloqueoEjecucion.EstaCaducado(preparando, Ahora, Ahora, _ => Ahora.AddHours(-1),
+            pidPropio: 4321, ejecucionActual: null, preguntaGuardarPerfil: true));
+        // Sin ser el guardado del perfil (al arrancar, con el mismo pid), la regla del pid propio sigue valiendo.
+        Assert.True(BloqueoEjecucion.EstaCaducado(preparando, Ahora, Ahora, _ => Ahora.AddHours(-1),
+            pidPropio: 4321, ejecucionActual: null));
+        // Su fecha y su proceso, sí.
+        Assert.True(BloqueoEjecucion.EstaCaducado(preparando, Ahora, preparando.CaducaUtc.AddSeconds(1), _ => Ahora.AddHours(-1),
+            pidPropio: 4321, ejecucionActual: null, preguntaGuardarPerfil: true));
+        Assert.True(BloqueoEjecucion.EstaCaducado(preparando, Ahora, Ahora, _ => null,
+            pidPropio: 4321, ejecucionActual: null, preguntaGuardarPerfil: true));
+    }
+
     [Theory]
     [InlineData(59, false)]
     [InlineData(61, true)]
