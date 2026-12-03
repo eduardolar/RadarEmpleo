@@ -34,6 +34,12 @@ public sealed class OpcionesRadar
     /// </summary>
     public string? CarpetaCopiasPerfil { get; set; }
 
+    /// <summary>
+    /// Si Eduardo puede editar <c>perfil-busqueda.md</c> desde la app (solo desde el PC y en modo Local). Con false, el
+    /// perfil solo se lee, como antes de la F14.
+    /// </summary>
+    public bool EditarPerfil { get; set; } = true;
+
     /// <summary>Carpeta final de las copias del perfil, con las variables de entorno expandidas.</summary>
     public string CarpetaCopiasPerfilEfectiva() =>
         string.IsNullOrWhiteSpace(CarpetaCopiasPerfil)
