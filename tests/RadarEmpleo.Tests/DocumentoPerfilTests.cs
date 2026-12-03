@@ -307,12 +307,30 @@ public class DocumentoPerfilTests
     [InlineData("# Título", 1)]
     [InlineData("uno\r\n\r\n#hashtag", 3)]
     [InlineData("uno\r#", 2)]
+    [InlineData(" ## con espacio delante", 1)]
+    [InlineData("texto\n   ## tres espacios", 2)]
+    [InlineData("  # Título con dos", 1)]
     public void ValidarSeccion_LineaDeTitulo_PideUsarTresAlmohadillas(string markdown, int linea)
     {
         var error = Assert.Throws<ValidacionException>(() => DocumentoPerfil.ValidarSeccion(markdown));
 
         Assert.Equal(
             $"La línea {linea} empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».",
+            error.Message);
+        Assert.Equal("markdown", error.Campo);
+    }
+
+    [Theory]
+    [InlineData("T\u00EDtulo\n===", 2)]
+    [InlineData("T\u00EDtulo\n---", 2)]
+    [InlineData("uno\r\nT\u00EDtulo\r\n   -- ", 3)]
+    [InlineData("- elemento\n-", 2)]
+    public void ValidarSeccion_RayaDebajoDeUnTexto_PideUnaLineaEnBlancoOTresAlmohadillas(string markdown, int linea)
+    {
+        var error = Assert.Throws<ValidacionException>(() => DocumentoPerfil.ValidarSeccion(markdown));
+
+        Assert.Equal(
+            $"La l\u00EDnea {linea} es una raya (\u00AB===\u00BB o \u00AB---\u00BB) justo debajo de un texto, y eso lo convierte en t\u00EDtulo. Deja una l\u00EDnea en blanco antes o usa \u00AB###\u00BB.",
             error.Message);
         Assert.Equal("markdown", error.Campo);
     }
@@ -356,7 +374,12 @@ public class DocumentoPerfilTests
 
     [Theory]
     [InlineData("### Front\n- Angular")]
-    [InlineData(" ## con espacio delante")]
+    [InlineData("    ## cuatro espacios: en Markdown es código")]
+    [InlineData("---\n- Separador al principio")]
+    [InlineData("- Uno\n\n---\n\n- Dos")]
+    [InlineData("Texto\n\n===")]
+    [InlineData("| a | b |\n|---|---|\n| 1 | 2 |")]
+    [InlineData("- - -")]
     [InlineData("#### Cuatro")]
     [InlineData("- C#\tcon tabulador y emoji 😀, € y ñ")]
     [InlineData("texto con espacio\u00A0duro")]

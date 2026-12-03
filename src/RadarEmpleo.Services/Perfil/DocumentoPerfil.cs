@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using RadarEmpleo.Domain;
 
 namespace RadarEmpleo.Services.Perfil;
@@ -21,7 +22,7 @@ public sealed record TramoSeccion(string Titulo, int LineaTitulo, int Fin, int? 
 /// <see cref="AnalizadorPerfil"/> (con <see cref="SintaxisPerfil"/>) y guarda la marca BOM y el salto
 /// de cada línea, así <see cref="Recomponer"/> devuelve el texto exacto que se leyó.
 /// </summary>
-public sealed class DocumentoPerfil
+public sealed partial class DocumentoPerfil
 {
     /// <summary>Lo más largo que puede ser el cuerpo de una sección, en caracteres.</summary>
     public const int MaximoCaracteresSeccion = 20_000;
@@ -115,24 +116,28 @@ public sealed class DocumentoPerfil
     }
 
     /// <summary>
-    /// Comprueba el cuerpo de una sección: sin líneas que el perfil lea como «# » o «## », sin caracteres
-    /// de control ni invisibles (el tabulador sí vale) y con <see cref="MaximoCaracteresSeccion"/> como mucho.
+    /// Comprueba el cuerpo de una sección: sin líneas que el perfil lea como «# » o «## » (tampoco con hasta tres espacios
+    /// delante, que en Markdown siguen siendo títulos), sin rayas «===» o «---» justo debajo de una línea con texto (en
+    /// Markdown la convierten en título; con una línea en blanco antes, «---» es un separador y vale), sin caracteres de
+    /// control ni invisibles (el tabulador sí vale) y con <see cref="MaximoCaracteresSeccion"/> como mucho.
     /// </summary>
     /// <exception cref="ValidacionException">Con el campo <c>markdown</c>.</exception>
     public static void ValidarSeccion(string markdown)
     {
-        if (markdown.Length > MaximoCaracteresSeccion)
-            throw new ValidacionException(
-                $"La sección no puede pasar de {MaximoCaracteresSeccion.ToString("N0", CultureInfo.GetCultureInfo("es-ES"))} caracteres.",
-                "markdown");
+        if (markdown.Length > MaximoCaracteresSeccion) throw new ValidacionException(MensajeDemasiadoLarga, "markdown");
 
         var lineas = SintaxisPerfil.SaltoDeLinea().Split(markdown);
         for (var n = 0; n < lineas.Length; n++)
         {
             var linea = lineas[n];
-            if (SintaxisPerfil.TituloSeccion().IsMatch(linea) || SintaxisPerfil.TituloPrincipal().IsMatch(linea))
+            if (SintaxisPerfil.TituloSeccion().IsMatch(linea) || SintaxisPerfil.TituloPrincipal().IsMatch(linea)
+                || TituloConSangria().IsMatch(linea))
                 throw new ValidacionException(
                     $"La línea {n + 1} empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».",
+                    "markdown");
+            if (n > 0 && RayaDeTitulo().IsMatch(linea) && !SintaxisPerfil.EsVacia(lineas[n - 1]))
+                throw new ValidacionException(
+                    $"La línea {n + 1} es una raya («===» o «---») justo debajo de un texto, y eso lo convierte en título. Deja una línea en blanco antes o usa «###».",
                     "markdown");
 
             // Por runas (y no con EnumerateRunes, que cambia un medio par suplente por U+FFFD sin avisar).
@@ -149,6 +154,17 @@ public sealed class DocumentoPerfil
             }
         }
     }
+
+    /// <summary>El mensaje de una sección de más de <see cref="MaximoCaracteresSeccion"/> (también lo usa el DTO).</summary>
+    public const string MensajeDemasiadoLarga = "La sección no puede pasar de 20.000 caracteres.";
+
+    /// <summary>«#» o «##» con uno a tres espacios delante: en Markdown sigue siendo un título (con cuatro, es código).</summary>
+    [GeneratedRegex(@"^ {1,3}##?(?!#)")]
+    private static partial Regex TituloConSangria();
+
+    /// <summary>Una raya de «=» o «-» (hasta tres espacios delante): debajo de una línea con texto la hace título.</summary>
+    [GeneratedRegex(@"^ {0,3}(=+|-+)[ \t]*$")]
+    private static partial Regex RayaDeTitulo();
 
     /// <summary>U+200D, que une dos emojis en uno (mujer + U+200D + ordenador); solo vale entre dos emojis.</summary>
     private const int UnidorEmojis = 0x200D;
