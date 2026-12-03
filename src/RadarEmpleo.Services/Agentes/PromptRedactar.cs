@@ -178,9 +178,8 @@ public static partial class PromptRedactar
     /// <summary>
     /// Los tramos que <see cref="Montar"/> ofrece a Claude para cambiar con estos datos, del CV y de la carta (vacío si no
     /// se pide): quien aplica la respuesta rechaza los cambios a cualquier otro.
-    /// <para>Pendiente para quien la aplique (D2): un tramo ofrecido se puede dejar vacío para quitar una viñeta, pero hay
-    /// que rechazar que se vacíe el único tramo de un párrafo de titular, empresa o fechas, y que se vacíen más de unos
-    /// pocos tramos de un documento.</para>
+    /// <para>Un tramo ofrecido se puede dejar vacío, pero no el único con texto de su párrafo ni más de
+    /// <see cref="SalidaRedactar.MaximoVaciados"/> por documento (<see cref="SalidaRedactar.Comprobar"/>).</para>
     /// </summary>
     /// <exception cref="ArgumentException">Como en <see cref="Tramos"/>.</exception>
     public static (IReadOnlySet<string> Cv, IReadOnlySet<string> Carta) Ofrecidos(DatosRedactar datos)

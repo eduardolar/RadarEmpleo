@@ -34,9 +34,19 @@ public static class SalidaRedactar
     public const int MaximoCambiosCv = 25, MaximoTramosCarta = 10, MaximoCambios = 10, MaximoPuentes = 6, MaximoDudas = 6;
     public const int LargoAsunto = 150, LargoCuerpo = 1500;
 
+    /// <summary>Tramos que se pueden vaciar en un documento, como mucho.</summary>
+    public const int MaximoVaciados = 3;
+
     public const string ProblemaFijo =
-        "El texto lleva saltos de línea, tabuladores, espacios raros o caracteres que no se ven, y así no se puede volver a corregir.";
+        "El texto lleva saltos de línea, tabuladores o caracteres que no se ven, y así no se puede volver a corregir.";
     public const string ArregloFijo = "Escríbelo en una sola línea, solo con letras, cifras, espacios y signos de puntuación corrientes.";
+    public const string ProblemaLineaVacia = "Vacías lo único que tiene texto en su línea: quedaría una línea (o una viñeta) en blanco.";
+    public const string ArregloLineaVacia = "Acorta ese texto en vez de vaciarlo, o déjalo como estaba.";
+    public const string ArregloVaciados = "Acorta los demás en vez de vaciarlos.";
+
+    /// <summary>El problema cuando se vacían demasiados tramos de un documento.</summary>
+    public static string ProblemaVaciados(int cuantos) =>
+        $"Vacías {cuantos} tramos y en un documento se pueden vaciar {MaximoVaciados} como mucho.";
 
     private static readonly string[] CamposSalida = ["cv", "carta", "correo", "cambios", "puentes", "dudas"];
     private static readonly string[] CamposCv = ["cambios"];
@@ -64,10 +74,13 @@ public static class SalidaRedactar
     }
 
     /// <summary>
-    /// Lo que va a quedar escrito en cada documento y lo que falla. Los textos nuevos se escriben sin los espacios de los
-    /// bordes (los pone el documento: <see cref="ReglasTramo.ConBordes"/>). Un texto nuevo que el prompt de la siguiente
-    /// vuelta no enseñaría tal cual (<see cref="PromptRedactar.SeVeTalCual"/>) dejaría el tramo como FIJO y ya no se
-    /// podría corregir: es un fallo (<see cref="ProblemaFijo"/>) y no se aplica. Lo demás pasa por
+    /// Lo que va a quedar escrito en cada documento y lo que falla. Los textos nuevos se escriben en NFKC («…» como «...»,
+    /// el espacio duro como espacio) y sin los espacios de los bordes (los pone el documento: <see cref="ReglasTramo.ConBordes"/>).
+    /// Si aun así el prompt de la siguiente vuelta no lo enseñaría tal cual (<see cref="PromptRedactar.SeVeTalCual"/>:
+    /// tabuladores, saltos de línea, invisibles, demasiado largo), dejaría el tramo como FIJO y ya no se podría corregir: es
+    /// un fallo (<see cref="ProblemaFijo"/>) y no se aplica. También fallan, en el documento como va a quedar, vaciar lo
+    /// único con texto de un párrafo (<see cref="ProblemaLineaVacia"/>) y vaciar más de <see cref="MaximoVaciados"/>
+    /// tramos (<see cref="ProblemaVaciados"/>). Lo demás pasa por
     /// <see cref="ReglasCandidatura"/>, con los tramos no ofrecidos como fijos y con lo de la vuelta anterior incluido
     /// (se comprueba el documento como va a quedar).
     /// </summary>
@@ -96,7 +109,7 @@ public static class SalidaRedactar
         var aplicables = new List<CambioTramo>();
         foreach (var nuevo in nuevos)
         {
-            var texto = nuevo.Texto.Trim();
+            var texto = Normalizado(nuevo.Texto);
             if (PromptRedactar.SeVeTalCual(texto)) aplicables.Add(nuevo with { Texto = texto });
             else fallos.Add(new FalloCandidatura(tipo, nuevo.Tramo,
                 Textos.Recortar(SalidaRevisar.Comparable(texto), ReglasCandidatura.LargoMaximoCampo).Trim(), ProblemaFijo, ArregloFijo));
@@ -106,7 +119,39 @@ public static class SalidaRedactar
         // Lo que queda solo lleva tramos ofrecidos, uno por tramo (el último): lo demás ya es un fallo de las reglas.
         var queda = paraReglas.Where(c => documento.Ofrecidos.Contains(c.Tramo))
             .GroupBy(c => c.Tramo, StringComparer.Ordinal).Select(g => g.Last()).ToList();
+        Vaciados(tipo, documento.Partida, queda, fallos);
         return (paraReglas, queda);
+    }
+
+    /// <summary>Los fallos de los tramos vaciados, mirando el documento como va a quedar.</summary>
+    private static void Vaciados(TipoDocumento tipo, IReadOnlyList<Tramo> partida, List<CambioTramo> queda, List<FalloCandidatura> fallos)
+    {
+        var finales = queda.ToDictionary(c => c.Tramo, c => c.Texto, StringComparer.Ordinal);
+        var vaciados = queda.Where(c => c.Texto.Length == 0).Select(c => c.Tramo).ToList();
+        foreach (var vaciado in vaciados)
+        {
+            var parrafo = Parrafo(vaciado);
+            var conTexto = partida.Any(t => t.Id != vaciado && Parrafo(t.Id) == parrafo
+                && (finales.TryGetValue(t.Id, out var final) ? final : t.Nucleo).Length > 0);
+            if (!conTexto) fallos.Add(new FalloCandidatura(tipo, vaciado, "", ProblemaLineaVacia, ArregloLineaVacia));
+        }
+        if (vaciados.Count > MaximoVaciados) fallos.Add(new FalloCandidatura(tipo, null, "", ProblemaVaciados(vaciados.Count), ArregloVaciados));
+    }
+
+    /// <summary>«p12» de «p12.t2».</summary>
+    private static string Parrafo(string id) => id[..Math.Max(0, id.IndexOf('.', StringComparison.Ordinal))];
+
+    /// <summary>En NFKC y sin los espacios de los bordes; un texto que NFKC no admite (un sustituto suelto) se deja como está.</summary>
+    private static string Normalizado(string texto)
+    {
+        try
+        {
+            return texto.Normalize(System.Text.NormalizationForm.FormKC).Trim();
+        }
+        catch (ArgumentException)
+        {
+            return texto.Trim();
+        }
     }
 
     private static List<Tramo> ComoFijos(DocumentoRedactar documento) =>

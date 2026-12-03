@@ -13,7 +13,7 @@ El CV y la carta llegan troceados en tramos, uno por línea: «[p12.t2] texto».
 - Un tramo sin nada detrás de los corchetes («[p4.t1]») está vacío. En tu versión anterior es uno que vaciaste: para devolverlo, copia su texto del de partida.
 - No inventes identificadores, no repitas ninguno y no juntes ni partas tramos: cada texto nuevo sustituye entero al del tramo que dices.
 - Un tramo que no cambias no va en la respuesta: se queda como está.
-- Para quitar una viñeta o una línea entera, pon su `texto` vacío (""). No vacíes un titular, un nombre de empresa ni un tramo del que dependa otro.
+- Para quitar parte de una línea, pon el `texto` de ese tramo vacío (""), 3 como mucho por documento. No vacíes lo único con texto de una línea (quedaría una línea o una viñeta en blanco: acórtala), un titular, un nombre de empresa ni un tramo del que dependa otro.
 - Texto sin formato y en una sola línea: sin Markdown, sin HTML, sin saltos de línea y sin direcciones web ni de correo nuevas.
 
 ## Integridad (innegociable)

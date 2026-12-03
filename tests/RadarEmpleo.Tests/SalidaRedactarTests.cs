@@ -102,7 +102,6 @@ public class SalidaRedactarTests
     [InlineData("Programador\tsenior", "Programador senior")]
     [InlineData("Programador\nsenior", "Programador senior")]
     [InlineData("Programa\u200Bdor", "Programador")]
-    [InlineData("Ｐrogramador", "Programador")]
     public void Comprobar_UnTextoQueDejariaElTramoFijo_EsUnFalloYNoSeAplica(string texto, string cita)
     {
         var redaccion = SalidaRedactar.Comprobar(Documento, null,
@@ -111,6 +110,45 @@ public class SalidaRedactarTests
         Assert.Equal([new FalloCandidatura(TipoDocumento.CV, "p1.t1", cita, SalidaRedactar.ProblemaFijo, SalidaRedactar.ArregloFijo)],
             redaccion.Fallos);
         Assert.Equal([new CambioTramo("p2.t1", "APIs REST.")], redaccion.Cv);
+    }
+
+    [Theory]
+    [InlineData("Ｐrogramador", "Programador")]
+    [InlineData("1.º de DAM", "1.o de DAM")]
+    [InlineData("Programando…", "Programando...")]
+    [InlineData("Programador senior", "Programador senior")]
+    public void Comprobar_LoQueNfkcArreglaSeEscribeNormalizado_SinFallo(string texto, string escrito)
+    {
+        var redaccion = SalidaRedactar.Comprobar(Documento, null, Propuesta(new CambioTramo("p1.t1", texto)), "Acme", null);
+
+        Assert.Empty(redaccion.Fallos);
+        Assert.Equal([new CambioTramo("p1.t1", escrito)], redaccion.Cv);
+    }
+
+    [Fact]
+    public void Comprobar_VaciarLoUnicoConTextoDeUnParrafo_EsUnFallo()
+    {
+        var viñeta = SalidaRedactar.Comprobar(Documento, null, Propuesta(new CambioTramo("p2.t1", "")), "Acme", null);
+        // En el titular queda «Java»: se puede vaciar «Desarrollador»; vaciando los dos, no queda nada.
+        var media = SalidaRedactar.Comprobar(Documento, null, Propuesta(new CambioTramo("p1.t1", "")), "Acme", null);
+        var entera = SalidaRedactar.Comprobar(Documento, null, Propuesta(new CambioTramo("p1.t1", ""), new CambioTramo("p1.t2", "")), "Acme", null);
+
+        Assert.Equal([new FalloCandidatura(TipoDocumento.CV, "p2.t1", "", SalidaRedactar.ProblemaLineaVacia, SalidaRedactar.ArregloLineaVacia)],
+            viñeta.Fallos);
+        Assert.Empty(media.Fallos);
+        Assert.Equal(["p1.t1", "p1.t2"], entera.Fallos.Select(f => f.Tramo));
+    }
+
+    [Fact]
+    public void Comprobar_VaciarMasDeTresTramos_EsUnFalloDelDocumento()
+    {
+        var partida = Enumerable.Range(1, 5).SelectMany(p => new[] { new Tramo($"p{p}.t1", "Uno", false), new Tramo($"p{p}.t2", "Dos", false) }).ToList();
+        var documento = new DocumentoRedactar(partida, partida.Select(t => t.Id).ToHashSet(StringComparer.Ordinal), []);
+        CambioTramo[] Vaciar(int cuantos) => [.. Enumerable.Range(1, cuantos).Select(p => new CambioTramo($"p{p}.t1", ""))];
+
+        Assert.Empty(SalidaRedactar.Comprobar(documento, null, Propuesta(Vaciar(3)), "Acme", null).Fallos);
+        Assert.Equal([new FalloCandidatura(TipoDocumento.CV, null, "", "Vacías 4 tramos y en un documento se pueden vaciar 3 como mucho.",
+            SalidaRedactar.ArregloVaciados)], SalidaRedactar.Comprobar(documento, null, Propuesta(Vaciar(4)), "Acme", null).Fallos);
     }
 
     [Fact]

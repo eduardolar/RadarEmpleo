@@ -369,7 +369,7 @@ public class PromptsTests
         Assert.Contains("sin direcciones web ni de correo nuevas", plantilla);
         Assert.Contains("y también los tramos que la app no puede enseñarte letra a letra (demasiado largos, vacíos, con saltos de línea, con espacios al principio o al final o con caracteres que no se ven)", plantilla);
         // Quitar una viñeta sí se puede: el texto vacío (el esquema no pide un largo mínimo y las reglas de la app lo admiten).
-        Assert.Contains("- Para quitar una viñeta o una línea entera, pon su `texto` vacío (\"\"). No vacíes un titular, un nombre de empresa ni un tramo del que dependa otro.", plantilla);
+        Assert.Contains("- Para quitar parte de una línea, pon el `texto` de ese tramo vacío (\"\"), 3 como mucho por documento. No vacíes lo único con texto de una línea (quedaría una línea o una viñeta en blanco: acórtala), un titular, un nombre de empresa ni un tramo del que dependa otro.", plantilla);
         Assert.Contains("`texto` (como mucho 600 caracteres). Como mucho 25.", plantilla);
         Assert.Contains("`carta`: null si el bloque CARTA no trae tramos.", plantilla);
         Assert.Contains("`texto` (como mucho 1200 caracteres). Como mucho 10.", plantilla);
