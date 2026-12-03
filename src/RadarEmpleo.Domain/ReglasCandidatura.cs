@@ -116,9 +116,13 @@ public static partial class ReglasCandidatura
     [GeneratedRegex(NoPegado + EnCifra, Opciones, TopeMs)]
     private static partial Regex Cifra();
 
-    // «2.0», «3.1.4»: una versión («OAuth 2.0»), no una cantidad.
+    // «2.0», «3.1.4»: puede ser una versión («OAuth 2.0»); véase EsVersion.
     [GeneratedRegex(@"^[0-9](\.[0-9])+$", Opciones, TopeMs)]
     private static partial Regex Version();
+
+    // Lo que, detrás de «2.5», dice que es una cantidad y no una versión: «2.5 veces», «9.5 sobre 10», «2.5x».
+    [GeneratedRegex(@"\G\s*(veces|times|sobre|out\s+of|x)(?![\p{L}\p{Nd}])", Opciones, TopeMs)]
+    private static partial Regex NoEsVersionDetras();
 
     // El punto o la coma de los millares («30.000»): seguido de tres dígitos justos.
     [GeneratedRegex(@"[.,](?=[0-9]{3}(?![0-9]))", Opciones, TopeMs)]
@@ -390,8 +394,22 @@ public static partial class ReglasCandidatura
     private static IEnumerable<Hallazgo> Cifras(Texto texto) =>
         from Match m in Cifra().Matches(texto.Plegado)
         let cifra = Ascii(m.Value)
-        where cifra.Count(char.IsAsciiDigit) >= 2 && !Version().IsMatch(cifra)
+        where cifra.Count(char.IsAsciiDigit) >= 2 && !EsVersion(texto, m, cifra)
         select new Hallazgo(ClaveCifra(cifra), m.Index, m.Length);
+
+    // «OAuth 2.0», «TLS 1.3», «.NET 6.0»: una versión va detrás del nombre de una tecnología, que se reconoce por llevar
+    // alguna mayúscula. «Nota de 9.5 sobre 9», «Rendimiento 2.5 veces mayor» y «python 3.8» (en minúsculas) cuentan
+    // como cifras.
+    private static bool EsVersion(Texto texto, Match cifra, string enAscii)
+    {
+        if (!Version().IsMatch(enAscii) || NoEsVersionDetras().IsMatch(texto.Plegado, cifra.Index + cifra.Length)) return false;
+        var antes = texto.Limpio.AsSpan(0, cifra.Index).TrimEnd();
+        var inicio = antes.Length;
+        while (inicio > 0 && !char.IsWhiteSpace(antes[inicio - 1]) && antes[inicio - 1] is not ('(' or ',' or ';' or ':')) inicio--;
+        foreach (var c in antes[inicio..])
+            if (char.IsUpper(c)) return true;
+        return false;
+    }
 
     private static string ClaveCifra(string enAscii) => SeparadorMillares().Replace(enAscii, "").Replace('.', ',');
 

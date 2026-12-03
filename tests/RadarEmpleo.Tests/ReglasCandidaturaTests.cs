@@ -174,6 +174,10 @@ public class ReglasCandidaturaTests
     [InlineData("Equipo de 15personas.", "15")]
     [InlineData("Formación de 15h en seguridad.", "15")]
     [InlineData("Banda salarial de 45k.", "45")] // la cifra; la cantidad «45k» no se apunta otra vez
+    [InlineData("Nota media de 9.5 sobre 9.", "9.5")] // no va detrás de una tecnología: no es una versión
+    [InlineData("Rendimiento 2.5 veces mayor.", "2.5")]
+    [InlineData("Despliegues 2.5x más rápidos.", "2.5")]
+    [InlineData("Con python 3.8 en producción.", "3.8")] // en minúsculas no se reconoce la tecnología
     public void Comprobar_CifraQueNoEstabaEnElCv_Falla(string texto, string cita)
     {
         Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, $"La cifra «{cita}» no está en el CV de partida.", ArregloCifra),
@@ -190,6 +194,7 @@ public class ReglasCandidaturaTests
     [InlineData("Traducciones con i18n y l10n en x64, sobre k8s.")] // con una letra delante: son nombres
     [InlineData("Con a11y, OAuth2, ES2022 y HTML5.")]
     [InlineData("Autenticación con OAuth 2.0 y TLS 1.3.")] // versiones
+    [InlineData("Con Python 3.8 y .NET 6.0 (Node 1.2).")]
     public void Comprobar_CifraQueYaEstabaEnElCvOQueNoEsUnaCifra_NoFalla(string texto)
     {
         Assert.Empty(ConCambioEnCv(texto));
