@@ -92,7 +92,7 @@ describe('relojPreparacion', () => {
 
 describe('textoEstadoPreparacion', () => {
   it('en cola', () => {
-    expect(texto({ estado: 'EnCola' }, AHORA)).toBe('En cola: empieza en unos segundos.');
+    expect(texto({ estado: 'EnCola' }, AHORA)).toBe('En cola: empezará cuando le toque.');
   });
 
   it('redactando, con o sin carta y con el reloj si se le da la hora', () => {

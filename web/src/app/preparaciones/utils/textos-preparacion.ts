@@ -91,7 +91,7 @@ export function textoEstadoPreparacion(preparacion: DatosPreparacion, ahora: Dat
 
   switch (preparacion.estado) {
     case 'EnCola':
-      return 'En cola: empieza en unos segundos.';
+      return 'En cola: empezará cuando le toque.';
     case 'Redactando':
       return conReloj(`Redactando ${documentosDe(preparacion)}…`);
     case 'Revisando':
