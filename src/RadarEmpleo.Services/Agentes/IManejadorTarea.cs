@@ -20,8 +20,17 @@ public sealed record ContextoTarea(string CarpetaTrabajo, string RutaLog, string
         new(definicion.Tarea, argumentos, CarpetaTrabajo, entrada, tiempoMaximo, RutaLog, definicion.SalidaConDatosPersonales, parte);
 }
 
+/// <summary>
+/// Un paso de una preparación (F8): el que tiene pendiente (<see cref="Preparacion.EjecucionPendiente"/>) con ese número.
+/// Si la preparación ya va por otro, el paso es viejo y no se lanza.
+/// </summary>
+public sealed record PasoPreparacion(int PreparacionId, int Paso);
+
 /// <summary>Lo que deja una tarea al terminar bien: la frase para enseñar y la salida ya validada.</summary>
-public sealed record ResultadoTarea(string Resumen, string? ResultadoJson);
+/// <param name="Siguiente">Solo en los pasos de una preparación: el que hay que lanzar ahora (el manejador ya ha llevado
+/// la preparación a su estado). El procesador lo encola al cerrar esta ejecución, en el mismo guardado
+/// (<see cref="OrquestadorPreparacion"/>). Null si la preparación ha quedado en reposo (Lista, ConFallos…).</param>
+public sealed record ResultadoTarea(string Resumen, string? ResultadoJson, PasoPreparacion? Siguiente = null);
 
 /// <summary>
 /// Lo que sale de preparar una ejecución: o la petición para Claude, o un resultado sin lanzarlo (por ejemplo, la

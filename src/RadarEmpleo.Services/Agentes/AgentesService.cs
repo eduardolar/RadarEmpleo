@@ -153,6 +153,7 @@ public sealed class AgentesService
             rastreoDe.TryGetValue(e.Id, out var rastreo) ? rastreo : null,
             EstadoOfertaDe(e),
             PuedeCancelar: e.Estado == EstadoEjecucion.EnCola || (e.Estado == EstadoEjecucion.EnCurso && !e.CancelacionPedida),
-            PuedeReintentar: e.Estado is EstadoEjecucion.Error or EstadoEjecucion.Cancelada && conManejador[e.Tarea])).ToList();
+            // Un paso de una preparación se reintenta desde la preparación, no suelto (ColaEjecuciones.ReintentarAsync lo rechaza).
+            PuedeReintentar: e.Estado is EstadoEjecucion.Error or EstadoEjecucion.Cancelada && conManejador[e.Tarea] && e.PreparacionId is null)).ToList();
     }
 }

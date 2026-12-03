@@ -89,6 +89,7 @@ public sealed class ProcesadorEjecuciones : BackgroundService
 
     /// <summary>
     /// Al arrancar la API: lo que estaba en curso queda en Error («Se cortó porque la app se cerró…») y lo que estaba en cola, Cancelada;
+    /// las preparaciones de CV y carta que estaban trabajando quedan en Error (<see cref="OrquestadorPreparacion.RecuperarAsync"/>);
     /// si sigue vivo el claude.exe de una ejecución (mismo pid, hora de inicio y nombre), se mata con su árbol; se borra
     /// el bloqueo propio caducado y los logs y carpetas de ejecución de más de 60 días. Solo si esta API tiene la
     /// exclusión de la base de datos; si no, no toca nada y devuelve false.
@@ -112,8 +113,10 @@ public sealed class ProcesadorEjecuciones : BackgroundService
                 if (ejecucion is { Pid: { } pid, InicioProceso: { } inicio }) MatarHuerfano(ejecucion.Id, pid, inicio);
                 ejecucion.Interrumpir(ahora);
             }
+            var preparaciones = await OrquestadorPreparacion.RecuperarAsync(db, pendientes, ahora, cancelacion);
             await db.SaveChangesAsync(cancelacion);
             if (pendientes.Count > 0) _log.LogInformation("Al arrancar se han cerrado {Numero} ejecuciones a medias.", pendientes.Count);
+            if (preparaciones > 0) _log.LogInformation("Al arrancar se han cortado {Numero} preparaciones a medias.", preparaciones);
         }
 
         try
@@ -221,7 +224,7 @@ public sealed class ProcesadorEjecuciones : BackgroundService
                 {
                     if (sinParada && e.CancelacionPedida) e.ConfirmarCancelacion(_reloj.AhoraUtc, 0m, registroSinClaude, perfilSinClaude);
                     else e.Terminar(_reloj.AhoraUtc, 0m, null, null, sinClaude.Resumen, sinClaude.ResultadoJson, registroSinClaude, perfilSinClaude);
-                });
+                }, sinClaude.Siguiente);
                 return;
             }
             var peticiones = preparacion.Peticiones;
@@ -314,7 +317,7 @@ public sealed class ProcesadorEjecuciones : BackgroundService
             // Como el coste: si alguna parte no los trae, no se sabe el total.
             var turnos = partes.Aggregate((int?)0, (suma, p) => suma + p.Respuesta.Turnos);
             await CambiarAsync(id, e => e.Terminar(_reloj.AhoraUtc, coste, turnos, buenas[^1].Respuesta.SesionId,
-                resultado.Resumen, resultado.ResultadoJson, registroDespues, perfilDespues));
+                resultado.Resumen, resultado.ResultadoJson, registroDespues, perfilDespues), resultado.Siguiente);
         }
         catch (OperationCanceledException) when (corte.IsCancellationRequested && !parada.IsCancellationRequested)
         {
@@ -449,20 +452,41 @@ public sealed class ProcesadorEjecuciones : BackgroundService
         return await db.EjecucionesAgente.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, cancelacion);
     }
 
-    private Task CambiarAsync(int id, Action<EjecucionAgente> cambio) =>
-        CambiarAsync(id, e => { cambio(e); return true; });
+    private Task CambiarAsync(int id, Action<EjecucionAgente> cambio, PasoPreparacion? siguiente = null) =>
+        CambiarAsync(id, e => { cambio(e); return true; }, siguiente);
 
-    /// <summary>Lee la ejecución de nuevo, la cambia y la guarda, dentro del cerrojo de la cola. Sin parada: lo empezado se apunta.</summary>
-    private async Task<bool> CambiarAsync(int id, Func<EjecucionAgente, bool> cambio)
+    /// <summary>
+    /// Lee la ejecución de nuevo, la cambia y la guarda, dentro del cerrojo de la cola. Sin parada: lo empezado se apunta.
+    /// Si con el cambio termina y es el paso de una preparación, en el mismo guardado se apunta en la preparación y se
+    /// encola <paramref name="siguiente"/> (<see cref="OrquestadorPreparacion.AlCerrarAsync"/>). Si otra petición ha
+    /// cambiado la preparación entre medias (su token de concurrencia), se vuelve a leer todo y se repite.
+    /// </summary>
+    private async Task<bool> CambiarAsync(int id, Func<EjecucionAgente, bool> cambio, PasoPreparacion? siguiente = null)
     {
         await _cola.Cerrojo.WaitAsync(CancellationToken.None);
         try
         {
-            await using var db = await _factory.CreateDbContextAsync(CancellationToken.None);
-            var ejecucion = await db.EjecucionesAgente.FirstOrDefaultAsync(e => e.Id == id, CancellationToken.None);
-            if (ejecucion is null || !cambio(ejecucion)) return false;
-            await db.SaveChangesAsync(CancellationToken.None);
-            return true;
+            for (var intento = 1; ; intento++)
+            {
+                await using var db = await _factory.CreateDbContextAsync(CancellationToken.None);
+                var ejecucion = await db.EjecucionesAgente.FirstOrDefaultAsync(e => e.Id == id, CancellationToken.None);
+                if (ejecucion is null) return false;
+                var abierta = !ejecucion.EsTerminal;
+                if (!cambio(ejecucion)) return false;
+                EjecucionAgente? nueva = null;
+                if (abierta && ejecucion.EsTerminal)
+                    nueva = await OrquestadorPreparacion.AlCerrarAsync(db, ejecucion, siguiente, _cola, _reloj.AhoraUtc, CancellationToken.None);
+                try
+                {
+                    await db.SaveChangesAsync(CancellationToken.None);
+                }
+                catch (DbUpdateConcurrencyException) when (intento < IntentosGuardado)
+                {
+                    continue;
+                }
+                if (nueva is not null) _cola.Avisar(nueva.Id);
+                return true;
+            }
         }
         finally
         {
@@ -470,12 +494,15 @@ public sealed class ProcesadorEjecuciones : BackgroundService
         }
     }
 
+    /// <summary>Veces que se repite un cambio si otra petición ha cambiado su preparación entre medias.</summary>
+    private const int IntentosGuardado = 3;
+
     /// <summary>
     /// Pasa la ejecución de EnCola a EnCurso solo si nadie la ha tocado entre medias, también desde otra API sobre
     /// la misma BD (el cerrojo de la cola solo vale dentro de este proceso). La transición se reclama con un
     /// UPDATE condicionado dentro de una transacción: si otra API la ha cancelado justo antes, no toca ninguna fila
     /// y no se lanza nada. El corte se apunta dentro del cerrojo y antes de soltarlo: «Cancelar» de esta API
-    /// siempre lo encuentra.
+    /// siempre lo encuentra. La del paso 1 de una preparación la pasa a Redactando en el mismo guardado.
     /// </summary>
     private async Task<bool> EmpezarAsync(int id, CancellationTokenSource corte, Action<EjecucionAgente> empezar)
     {
@@ -486,6 +513,7 @@ public sealed class ProcesadorEjecuciones : BackgroundService
             var ejecucion = await db.EjecucionesAgente.FirstOrDefaultAsync(e => e.Id == id, CancellationToken.None);
             if (ejecucion is null || ejecucion.Estado != EstadoEjecucion.EnCola || ejecucion.CancelacionPedida) return false;
             empezar(ejecucion);
+            await OrquestadorPreparacion.AlEmpezarAsync(db, ejecucion, _reloj.AhoraUtc, CancellationToken.None);
 
             await using var transaccion = await db.Database.BeginTransactionAsync(CancellationToken.None);
             var reclamadas = await db.EjecucionesAgente

@@ -1,0 +1,165 @@
+using Microsoft.EntityFrameworkCore;
+using RadarEmpleo.Data;
+using RadarEmpleo.Domain;
+
+namespace RadarEmpleo.Services.Agentes;
+
+/// <summary>
+/// Lleva una <see cref="Preparacion"/> (F8) por sus pasos sobre la cola de ejecuciones: cada paso es una
+/// <see cref="EjecucionAgente"/> con su <see cref="EjecucionAgente.PreparacionId"/> y su <see cref="EjecucionAgente.Paso"/>.
+/// <list type="bullet">
+/// <item>Empezar, reintentar y cancelar (lo que pide Eduardo) pasan por aquí, dentro del cerrojo de la cola.</item>
+/// <item>Al empezar la ejecución del paso 1, la preparación pasa de EnCola a Redactando (<see cref="AlEmpezarAsync"/>).</item>
+/// <item>
+/// Al cerrarse una ejecución (<see cref="AlCerrarAsync"/>): su coste se suma a la preparación; si terminó bien y trae
+/// <see cref="ResultadoTarea.Siguiente"/>, se encola ese paso; si no, y la preparación sigue activa sin otra ejecución
+/// viva, queda en Error con el mensaje de la ejecución (o Cancelada, si se canceló la ejecución). El cambio de la
+/// ejecución, el de la preparación y la ejecución nueva van en el mismo <c>SaveChanges</c>: o se guarda todo o nada.
+/// </item>
+/// <item>
+/// La regla que lo sostiene: una preparación activa siempre tiene una ejecución en cola o en curso. Si la API se cae en el
+/// único hueco que queda (el manejador ya ha guardado el nuevo estado de la preparación y la ejecución sigue en curso), al
+/// arrancar <see cref="RecuperarAsync"/> deja en Error toda preparación activa (ninguna ejecución sigue viva tras un
+/// reinicio), con <see cref="Preparacion.MensajeInterrumpida"/> y el estado en el que iba: «Reintentar» repite ese paso.
+/// </item>
+/// </list>
+/// El tope de uso de la preparación (<see cref="OpcionesEjecutor.TopePreparacionUsd"/>) se mira cada vez que se encola un
+/// paso (<see cref="ColaEjecuciones.NuevaDePreparacionAsync"/>): si no cabe, Error con
+/// <see cref="MensajesEjecucion.TopePreparacion"/>.
+/// </summary>
+public sealed class OrquestadorPreparacion(IDbContextFactory<AppDbContext> factory, IClock reloj, ColaEjecuciones cola)
+{
+    /// <summary>Veces que se repite cancelar si otro guardado ha cambiado la preparación entre medias.</summary>
+    private const int Intentos = 3;
+
+    /// <summary>
+    /// Lanza una preparación recién creada (EnCola): encola su paso 1 (Redactar). Pedirlo dos veces no encola otra.
+    /// Devuelve la preparación como queda, o null si no existe.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">Ya ha empezado o terminado, o no se puede encolar (ver <see cref="ColaEjecuciones.EncolarAsync(int, int, CancellationToken)"/>).</exception>
+    public async Task<Preparacion?> EmpezarAsync(int preparacionId, CancellationToken cancelacion = default) =>
+        await cola.EncolarAsync(preparacionId, 1, cancelacion) is null ? null : await LeerAsync(preparacionId, cancelacion);
+
+    /// <summary>
+    /// Desde Error repite el paso en el que falló; desde ConFallos pide una corrección más (<see cref="Preparacion.Reintentar"/>).
+    /// El cambio de estado y la ejecución nueva se guardan juntos: si no se puede encolar (tope…), la preparación no cambia.
+    /// Devuelve la preparación como queda, o null si no existe.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">No está en Error ni en ConFallos, o no se puede encolar.</exception>
+    public async Task<Preparacion?> ReintentarAsync(int preparacionId, CancellationToken cancelacion = default) =>
+        await cola.EncolarPreparacionAsync(preparacionId, p => p.Reintentar(reloj.AhoraUtc), cancelacion) is null
+            ? null
+            : await LeerAsync(preparacionId, cancelacion);
+
+    /// <summary>
+    /// Deja la preparación Cancelada y cancela su ejecución: si estaba en cola, al momento; si estaba en curso, se corta
+    /// (su coste se sumará cuando muera). Devuelve la preparación como queda, o null si no existe.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">Ya ha terminado.</exception>
+    public async Task<Preparacion?> CancelarAsync(int preparacionId, CancellationToken cancelacion = default)
+    {
+        await cola.Cerrojo.WaitAsync(cancelacion);
+        try
+        {
+            for (var intento = 1; ; intento++)
+            {
+                await using var db = await factory.CreateDbContextAsync(cancelacion);
+                var preparacion = await db.Preparaciones.FirstOrDefaultAsync(p => p.Id == preparacionId, cancelacion);
+                if (preparacion is null) return null;
+                preparacion.Cancelar(reloj.AhoraUtc);
+                var vivas = await db.EjecucionesAgente
+                    .Where(e => e.PreparacionId == preparacionId && (e.Estado == EstadoEjecucion.EnCola || e.Estado == EstadoEjecucion.EnCurso))
+                    .ToListAsync(cancelacion);
+                foreach (var ejecucion in vivas.Where(e => !e.CancelacionPedida))
+                    await cola.PedirCancelacionAsync(db, ejecucion, cancelacion);
+                try
+                {
+                    await db.SaveChangesAsync(cancelacion);
+                }
+                catch (DbUpdateConcurrencyException) when (intento < Intentos)
+                {
+                    // El manejador de un paso ha guardado la preparación justo ahora: se vuelve a leer y a cancelar.
+                    continue;
+                }
+                foreach (var ejecucion in vivas) await cola.CortarAsync(ejecucion);
+                return preparacion;
+            }
+        }
+        finally
+        {
+            cola.Cerrojo.Release();
+        }
+    }
+
+    /// <summary>
+    /// La ejecución de un paso empieza (sin guardar, en el contexto del procesador): la del paso 1 lleva la preparación de
+    /// EnCola a Redactando.
+    /// </summary>
+    internal static async Task AlEmpezarAsync(AppDbContext db, EjecucionAgente ejecucion, DateTime ahoraUtc, CancellationToken cancelacion)
+    {
+        if (ejecucion.PreparacionId is not { } id) return;
+        var preparacion = await db.Preparaciones.FirstOrDefaultAsync(p => p.Id == id, cancelacion);
+        if (preparacion?.Estado == EstadoPreparacion.EnCola && preparacion.EjecucionPendiente?.Paso == ejecucion.Paso)
+            preparacion.EmpezarRedaccion(ahoraUtc);
+    }
+
+    /// <summary>
+    /// Una ejecución acaba de quedar terminada en <paramref name="db"/> (sin guardar): suma su coste a su preparación y,
+    /// si la preparación sigue activa y no tiene otra ejecución viva, encola <paramref name="siguiente"/> (si terminó bien y
+    /// es el paso que tiene pendiente) o la deja en Error o Cancelada. Dentro del cerrojo de la cola.
+    /// </summary>
+    /// <returns>La ejecución nueva que hay que avisar después de guardar, o null.</returns>
+    internal static async Task<EjecucionAgente?> AlCerrarAsync(AppDbContext db, EjecucionAgente cerrada, PasoPreparacion? siguiente,
+        ColaEjecuciones cola, DateTime ahoraUtc, CancellationToken cancelacion)
+    {
+        if (cerrada.PreparacionId is not { } id) return null;
+        var preparacion = await db.Preparaciones.FirstOrDefaultAsync(p => p.Id == id, cancelacion);
+        if (preparacion is null) return null;
+        preparacion.SumarCoste(ReglasGasto.GastoComputable(cerrada));
+        if (!preparacion.EsActiva) return null;
+        // Otra ejecución suya está en marcha (en la BD, esta sigue en curso hasta que se guarde): esa la lleva.
+        if (await db.EjecucionesAgente.AnyAsync(e => e.PreparacionId == id && e.Id != cerrada.Id
+                && (e.Estado == EstadoEjecucion.EnCola || e.Estado == EstadoEjecucion.EnCurso), cancelacion))
+            return null;
+
+        if (cerrada.Estado == EstadoEjecucion.Ok && siguiente is { } paso && paso.PreparacionId == id
+            && preparacion.EjecucionPendiente?.Paso == paso.Paso)
+        {
+            try
+            {
+                return await cola.NuevaDePreparacionAsync(db, preparacion, ahoraUtc, comprobarTopeDiario: false, cerrada.Id, cancelacion);
+            }
+            catch (ReglaNegocioException error)
+            {
+                preparacion.Fallar(ahoraUtc, error.Message);
+                return null;
+            }
+        }
+        // Sin siguiente paso y todavía activa: nadie la va a seguir llevando.
+        if (cerrada.Estado == EstadoEjecucion.Cancelada) preparacion.Cancelar(ahoraUtc);
+        else preparacion.Fallar(ahoraUtc, cerrada.Error ?? MensajesEjecucion.Inesperado);
+        return null;
+    }
+
+    /// <summary>
+    /// Al arrancar la API, en el mismo contexto en el que el procesador acaba de cerrar <paramref name="interrumpidas"/> (sin
+    /// guardar): suma su coste a sus preparaciones y deja en Error, con <see cref="Preparacion.MensajeInterrumpida"/>, todas
+    /// las preparaciones activas (tras un reinicio ninguna tiene ya una ejecución viva). Devuelve cuántas.
+    /// </summary>
+    internal static async Task<int> RecuperarAsync(AppDbContext db, IEnumerable<EjecucionAgente> interrumpidas, DateTime ahoraUtc,
+        CancellationToken cancelacion)
+    {
+        foreach (var ejecucion in interrumpidas)
+            if (ejecucion.PreparacionId is { } id && await db.Preparaciones.FindAsync([id], cancelacion) is { } suya)
+                suya.SumarCoste(ReglasGasto.GastoComputable(ejecucion));
+        var activas = await db.Preparaciones.Where(p => Preparacion.EstadosActivos.Contains(p.Estado)).ToListAsync(cancelacion);
+        foreach (var preparacion in activas) preparacion.Fallar(ahoraUtc, Preparacion.MensajeInterrumpida);
+        return activas.Count;
+    }
+
+    private async Task<Preparacion?> LeerAsync(int id, CancellationToken cancelacion)
+    {
+        await using var db = await factory.CreateDbContextAsync(cancelacion);
+        return await db.Preparaciones.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, cancelacion);
+    }
+}
