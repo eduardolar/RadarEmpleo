@@ -76,7 +76,11 @@ public sealed record InformesRastreo(
 
 /// <summary>Texto de un archivo de Curriculum con su fecha de modificación (UTC).</summary>
 /// <param name="Hash">SHA-256 de los mismos bytes de los que sale <paramref name="Texto"/> (como <see cref="ILectorCurriculum.LeerHashAsync"/>).</param>
-public sealed record TextoLeido(string Texto, DateTime FechaModificacion, string Hash);
+/// <param name="CaracteresUtf8">
+/// Los caracteres del archivo como los cuenta <see cref="EscritorPerfil"/> (en UTF-8 y con el BOM), o null si no está en
+/// UTF-8 (UTF-16 o UTF-32 con su BOM, que se leen pero la app no escribe).
+/// </param>
+public sealed record TextoLeido(string Texto, DateTime FechaModificacion, string Hash, int? CaracteresUtf8 = null);
 
 /// <summary>Archivos de Curriculum que la app vigila mientras trabaja un agente (y entonces nunca escribe: <see cref="IEscritorPerfil"/> espera).</summary>
 public enum ArchivoVigilado
