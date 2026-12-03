@@ -20,6 +20,7 @@ public static class ConfiguracionAgentes
             agentes.TopeGastoDiarioUsd, agentes.VersionProbada)
         {
             RutaExclusion = radar.RutaBaseDatosEfectiva(),
+            TopePreparacionUsd = agentes.TopePreparacionUsd,
             ModeloExtraerRegistro = SinEspaciosONull(agentes.ModeloExtraerRegistro),
             ModeloRastreo = SinEspaciosONull(agentes.ModeloRastreo),
             ModeloRedactar = SinEspaciosONull(agentes.ModeloRedactar)

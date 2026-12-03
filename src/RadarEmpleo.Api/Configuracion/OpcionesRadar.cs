@@ -114,6 +114,9 @@ public sealed class OpcionesAgentes
     /// <summary>Tope de gasto de un día de Madrid. Se cambiará desde Ajustes en la F11.</summary>
     public decimal TopeGastoDiarioUsd { get; set; } = 15m;
 
+    /// <summary>Tope de uso de una preparación de CV y carta, sumando todos sus pasos (F8).</summary>
+    public decimal TopePreparacionUsd { get; set; } = 4m;
+
     public TipoEjecutor Ejecutor { get; set; } = TipoEjecutor.Cli;
 
     /// <summary>Van antes de los argumentos de la tarea. Solo para los tests (<c>ClaudeSimulado.dll</c>).</summary>
