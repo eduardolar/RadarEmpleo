@@ -587,6 +587,19 @@ public class ReglasCandidaturaTests
         }));
     }
 
+    [Fact]
+    public void Comprobar_ElSaltoDeLineaDelBordeDelTramoDePartidaNoCuenta()
+    {
+        // El tramo de partida es «\nBackend»: el salto va en el borde, no se manda a Claude y no se reescribe.
+        Tramo[] cv = [Cv[0], Tramo.Partir(Libre, "\nBackend", fijo: false)];
+
+        var fallo = ElUnico(ReglasCandidatura.Comprobar(new DatosReglasCandidatura { Cv = cv, CambiosCv = [new(Libre, "Backend\ncon APIs.")] }));
+        var sinSalto = ReglasCandidatura.Comprobar(new DatosReglasCandidatura { Cv = cv, CambiosCv = [new(Libre, "Backend con APIs.")] });
+
+        Assert.Equal("El texto lleva más saltos de línea (1) que el tramo de partida (0).", fallo.Problema);
+        Assert.Empty(sinSalto);
+    }
+
     [Theory]
     [InlineData("Backend\ncon APIs.")]
     [InlineData("Backend\r\ncon APIs.")]

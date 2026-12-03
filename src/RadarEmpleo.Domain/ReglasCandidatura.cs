@@ -284,15 +284,15 @@ public static partial class ReglasCandidatura
                 Apuntar(tramo.Id, Textos.QuitarInvisibles(texto), $"El texto lleva un carácter que no se ve (U+{(int)invisible:X4}).",
                     "Escribe el texto solo con letras, cifras, espacios y signos de puntuación corrientes.", true);
             var saltos = Saltos(texto);
-            if (saltos > Saltos(tramo.Texto))
-                Apuntar(tramo.Id, texto, $"El texto lleva más saltos de línea ({saltos}) que el tramo de partida ({Saltos(tramo.Texto)}).",
+            if (saltos > Saltos(tramo.Nucleo))
+                Apuntar(tramo.Id, texto, $"El texto lleva más saltos de línea ({saltos}) que el tramo de partida ({Saltos(tramo.Nucleo)}).",
                     "Escríbelo con los mismos saltos de línea que tenía el tramo, o con menos.", true);
         }
 
         // Luego, lo que dice el texto. «Lengua materna» solo es un nivel si su párrafo, como va a quedar, habla de un
         // idioma.
         var comoQueda = tramos
-            .Select(t => nuevos.TryGetValue(t.Id, out var nuevo) ? (Tramo: t, Cambiado: true, Texto: Texto.De(nuevo)) : (Tramo: t, Cambiado: false, Texto: Texto.De(t.Texto)))
+            .Select(t => nuevos.TryGetValue(t.Id, out var nuevo) ? (Tramo: t, Cambiado: true, Texto: Texto.De(nuevo)) : (Tramo: t, Cambiado: false, Texto: Texto.De(t.Nucleo)))
             .ToList();
         try
         {
