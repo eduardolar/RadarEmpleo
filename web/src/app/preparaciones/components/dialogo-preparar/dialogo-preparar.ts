@@ -42,7 +42,8 @@ import {
 } from '../../../shared/utils/validadores';
 import { OpcionesPreparacion } from '../../interfaces/preparacion.interface';
 import { PreparacionesService } from '../../services/preparaciones.service';
-import { nombresElegidos, stackValido } from '../../utils/nombres-preparacion';
+import { limpiarStack, nombresElegidos, stackValido } from '../../utils/nombres-preparacion';
+import { AVISO_GASTO_PREPARAR } from '../../utils/textos-preparacion';
 
 export interface DatosDialogoPreparar {
   candidaturaId: number;
@@ -61,6 +62,12 @@ export interface DatosDialogoPreparar {
 export type ResultadoPreparar = 'preparando' | 'analizar';
 
 type Fase = 'cargando' | 'lista' | 'sinAgentes' | 'error' | 'retomando';
+
+/** `preparar()` acabó sin respuesta con los agentes disponibles: el servicio ya tiene una petición igual en vuelo */
+export const TEXTO_YA_ENVIANDO = 'Ya se está enviando; espera un momento.';
+
+export const TEXTO_RETOMADA =
+  'Ya se estaba preparando el CV de esta candidatura. Puedes ver cómo va en la ficha.';
 
 const CAMPOS: Record<'rutaCvPartida' | 'stack', CampoFormulario> = {
   rutaCvPartida: { nombre: 'El CV de partida', obligatorio: 'Elige el CV del que partir.' },
@@ -100,7 +107,8 @@ export class DialogoPreparar {
     inject<MatDialogRef<DialogoPreparar, ResultadoPreparar>>(MatDialogRef);
 
   protected readonly datos = inject<DatosDialogoPreparar>(MAT_DIALOG_DATA);
-  protected readonly avisoGasto = AVISO_GASTO;
+  protected readonly avisoGasto = AVISO_GASTO_PREPARAR;
+  protected readonly avisoGastoAnalisis = AVISO_GASTO;
   protected readonly campos = CAMPOS;
   protected readonly mensajeError = mensajeError;
 
@@ -110,6 +118,8 @@ export class DialogoPreparar {
   /** Un error al preparar que no es de un campo */
   protected readonly errorEnvio = signal<string | null>(null);
   protected readonly preparando = signal(false);
+  /** Una vez retomada sin encontrar ninguna activa, la siguiente vez ya no se insiste (evita un bucle) */
+  private recargadoTrasRetomar = false;
 
   protected readonly formulario = new FormGroup({
     rutaCvPartida: new FormControl<string | null>(null, [obligatorio]),
@@ -132,12 +142,20 @@ export class DialogoPreparar {
     }
     return o.puedePreparar ? null : 'motivo';
   });
-  /** El motivo (si se ve) y el gasto, para el botón Preparar */
-  protected readonly describePreparar = computed(() => {
-    const falta = this.falta();
-    const conTexto = falta === 'encaje' || (falta === 'motivo' && !!this.opciones()?.motivo);
-    return conTexto ? 'falta-preparar gasto-preparar' : 'gasto-preparar';
+  protected readonly textoPreparar = computed(() => {
+    if (this.preparando()) {
+      return 'Enviando…';
+    }
+    return this.valor().conCarta ? 'Preparar CV y carta' : 'Preparar CV';
   });
+  /** Falta el encaje y la ficha puede lanzarlo: es la acción principal del diálogo */
+  protected readonly ofrecerAnalizar = computed(
+    () =>
+      this.fase() === 'lista' &&
+      this.falta() === 'encaje' &&
+      this.datos.puedeAnalizar &&
+      !this.datos.analizando,
+  );
   protected readonly puedeEnviar = computed(
     () => this.fase() === 'lista' && this.falta() === null && !this.preparando(),
   );
@@ -162,7 +180,28 @@ export class DialogoPreparar {
     this.cargar();
   }
 
-  protected cargar(): void {
+  /** El error del CV de partida está a la vista (`touched` no es una signal: se mira al pintar) */
+  protected errorCv(): boolean {
+    const control = this.formulario.controls.rutaCvPartida;
+    return control.touched && control.invalid;
+  }
+
+  /** «Reintentar» desaparece con el error: el foco, al título */
+  protected reintentarCarga(): void {
+    this.cargar();
+    this.enfocarTitulo();
+  }
+
+  /** Al salir del campo: «.NET» → «NET» */
+  protected limpiarStack(): void {
+    const control = this.formulario.controls.stack;
+    const limpio = limpiarStack(control.value);
+    if (limpio !== control.value) {
+      control.setValue(limpio);
+    }
+  }
+
+  private cargar(): void {
     this.fase.set('cargando');
     let recibidas = false;
     this.preparaciones
@@ -206,6 +245,7 @@ export class DialogoPreparar {
     const valor = this.formulario.getRawValue();
     this.preparando.set(true);
     this.errorEnvio.set(null);
+    this.formulario.disable();
     let creada = false;
     // Sin cancelar al destruirse: el servicio la registra y la sigue aunque el diálogo ya no esté
     this.preparaciones
@@ -221,9 +261,15 @@ export class DialogoPreparar {
         },
         error: (error: ErrorApi) => this.alFallarPreparar(error),
         complete: () => {
-          // Sin respuesta: los agentes han dejado de estar disponibles desde que se abrió
-          if (!creada) {
-            this.preparando.set(false);
+          if (creada) {
+            return;
+          }
+          this.preparando.set(false);
+          this.formulario.enable();
+          // Con los agentes disponibles, sin respuesta es que ya hay una petición igual en vuelo
+          if (this.preparaciones.disponibles()) {
+            this.errorEnvio.set(TEXTO_YA_ENVIANDO);
+          } else {
             this.fase.set('sinAgentes');
             this.enfocarTitulo();
           }
@@ -258,7 +304,12 @@ export class DialogoPreparar {
 
   private alFallarPreparar(error: ErrorApi): void {
     this.preparando.set(false);
-    if (error.estado === 409) {
+    this.formulario.enable();
+    // Solo el 409 de «ya hay una en marcha»: otro (la oferta ha cambiado de estado…) se enseña tal cual
+    if (
+      error.estado === 409 &&
+      (error.preparacionActivaId != null || error.codigo === 'PreparacionActiva')
+    ) {
       this.retomar();
       return;
     }
@@ -282,11 +333,23 @@ export class DialogoPreparar {
     this.preparando.set(true);
     this.enfocarTitulo();
     this.preparaciones.cargarDeCandidatura(this.datos.candidaturaId).subscribe({
-      next: () => {
-        this.avisos.exito(
-          'Ya había una preparación en marcha para esta candidatura: sigue con ella.',
-        );
-        this.dialogRef.close('preparando');
+      next: (lista) => {
+        if (lista.some((p) => p.activa)) {
+          this.avisos.exito(TEXTO_RETOMADA);
+          this.dialogRef.close('preparando');
+          return;
+        }
+        // Ya ha terminado (o no se ha podido pedir la lista): se vuelve a mirar qué se puede hacer
+        this.preparando.set(false);
+        if (this.recargadoTrasRetomar) {
+          this.errorCarga.set(
+            'No se encuentra la preparación en marcha. Vuelve a probar en un momento.',
+          );
+          this.fase.set('error');
+          return;
+        }
+        this.recargadoTrasRetomar = true;
+        this.cargar();
       },
       error: (error: ErrorApi) => {
         this.avisos.error(error.mensaje);

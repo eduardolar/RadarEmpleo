@@ -9,7 +9,12 @@ import { AvisosService } from '../../../shared/services/avisos.service';
 import { OpcionesPreparacion } from '../../interfaces/preparacion.interface';
 import { PreparacionesService } from '../../services/preparaciones.service';
 import { crearOpciones, crearPreparacion } from '../../utils/preparacion-de-prueba';
-import { DatosDialogoPreparar, DialogoPreparar } from './dialogo-preparar';
+import {
+  DatosDialogoPreparar,
+  DialogoPreparar,
+  TEXTO_RETOMADA,
+  TEXTO_YA_ENVIANDO,
+} from './dialogo-preparar';
 
 const URL_OPCIONES = '/api/candidaturas/12/preparaciones/opciones';
 const URL_PREPARACIONES = '/api/candidaturas/12/preparaciones';
@@ -118,7 +123,29 @@ describe('DialogoPreparar', () => {
     await fixture.whenStable();
   }
 
-  /** El botón de enviar, se llame «Preparar» o «Preparando…» */
+  function botonEnviar(): HTMLButtonElement | null {
+    return elemento().querySelector<HTMLButtonElement>('button[type="submit"]');
+  }
+
+  function titulo(): HTMLElement {
+    return elemento().querySelector('h2')!;
+  }
+
+  /** El clic fuera no cuenta hasta medio segundo después de abrir (por el doble clic) */
+  function clicFueraMasTarde(): void {
+    const ahora = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(ahora + 1000);
+    clicFuera.next(new MouseEvent('click'));
+  }
+
+  /** Un 409 de «ya hay una en marcha», como lo da la API */
+  const YA_HAY_UNA = {
+    detail: 'Ya hay una preparación en marcha.',
+    codigo: 'PreparacionActiva',
+    preparacionActivaId: 3,
+  };
+
+  /** El botón de enviar, diga lo que diga */
   async function pulsarPreparar(): Promise<void> {
     elemento().querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     await fixture.whenStable();
@@ -131,7 +158,7 @@ describe('DialogoPreparar', () => {
       expect(elemento().querySelector('[role="status"]')?.textContent).toContain(
         'Mirando qué CV y qué stack encajan con la oferta…',
       );
-      expect(boton('Preparar')).toBeUndefined();
+      expect(botonEnviar()).toBeNull();
       boton('Cerrar')!.click();
       expect(cerrar).toHaveBeenCalledWith();
       http.expectOne(URL_OPCIONES);
@@ -145,7 +172,7 @@ describe('DialogoPreparar', () => {
       expect(elemento().querySelector('[role="status"]')?.textContent).toContain(
         'Los agentes de Claude están apagados en la configuración de la app.',
       );
-      expect(boton('Preparar')).toBeUndefined();
+      expect(botonEnviar()).toBeNull();
     });
 
     it('con un 403 no se queda cargando y dice que ahora no se puede usar Claude desde aquí', async () => {
@@ -160,7 +187,7 @@ describe('DialogoPreparar', () => {
       expect(texto()).not.toContain('Mirando qué CV');
     });
 
-    it('si falla la carga lo dice y «Reintentar» vuelve a pedirlas', async () => {
+    it('si falla la carga lo dice y «Reintentar» vuelve a pedirlas con el foco en el título', async () => {
       await crear();
       http
         .expectOne(URL_OPCIONES)
@@ -170,22 +197,26 @@ describe('DialogoPreparar', () => {
       expect(elemento().querySelector('[role="alert"]')?.textContent).toContain('Algo ha ido mal.');
       boton('Reintentar')!.click();
       await fixture.whenStable();
+      expect(document.activeElement).toBe(titulo());
       await responderOpciones();
 
-      expect(boton('Preparar')).toBeDefined();
+      expect(botonEnviar()).not.toBeNull();
     });
 
     it('lo deja prerrellenado con lo que propone la app', async () => {
       await crear();
       await responderOpciones(conDosCv({ stackSugerido: 'NET', conCartaSugerida: false }));
 
+      expect(elemento().querySelector('legend')?.textContent?.trim()).toBe('¿De qué CV partimos?');
       expect(radios()).toHaveLength(2);
       expect(radios()[0].checked).toBe(true);
       expect(radios()[1].checked).toBe(false);
       const sugerido = elemento().querySelectorAll('mat-radio-button')[0];
       expect(sugerido.textContent).toContain('CV_Ejemplo_Persona_NET_Acme.docx');
       expect(sugerido.textContent).toContain('Sugerido');
-      expect(sugerido.textContent).toContain('24 nov 2026');
+      expect(sugerido.textContent!.replace(/\s+/g, ' ')).toContain(
+        'Candidaturas/Semana 2026-11-23 (23-29 nov) · modificado el 24 nov 2026',
+      );
       expect(elemento().querySelectorAll('mat-radio-button')[1].textContent).not.toContain(
         'Sugerido',
       );
@@ -193,33 +224,77 @@ describe('DialogoPreparar', () => {
       expect(casillaCarta().checked).toBe(false);
     });
 
+    it('un CV en la raíz de la carpeta sale sin separador delante de la fecha', async () => {
+      await crear();
+      const opciones = crearOpciones();
+      await responderOpciones({
+        ...opciones,
+        cvsPartida: [{ ...opciones.cvsPartida[0], carpeta: '' }],
+      });
+
+      const linea = elemento().querySelector('mat-radio-button span.text-xs')!.textContent!;
+      expect(linea.replace(/\s+/g, ' ').trim()).toBe('modificado el 24 nov 2026');
+    });
+
     it('enseña la carpeta de la semana y cómo se llamarán los archivos', async () => {
       await crear();
       await responderOpciones();
 
-      expect(texto()).toContain('Semana 2026-11-30 (30 nov - 6 dic)/');
-      expect(texto()).toContain('CV_Ejemplo_Persona_NET_Acme.docx y .pdf');
-      expect(texto()).toContain('Carta_Presentacion_Ejemplo_Persona_Acme.docx y .pdf');
+      expect(texto()).toContain('Se guardará en tu carpeta de currículums así');
+      expect(texto()).toMatch(/Carpeta:\s*Semana 2026-11-30 \(30 nov - 6 dic\)/);
+      expect(texto()).not.toContain('6 dic)/');
+      expect(texto()).toMatch(/CV:\s*CV_Ejemplo_Persona_NET_Acme \(Word y PDF\)/);
+      expect(texto()).toMatch(/Carta:\s*Carta_Presentacion_Ejemplo_Persona_Acme \(Word y PDF\)/);
     });
 
-    it('los nombres siguen al stack y a la casilla de la carta', async () => {
+    it('los nombres y el botón siguen al stack y a la casilla de la carta', async () => {
       await crear();
       await responderOpciones();
+      expect(botonEnviar()!.textContent!.trim()).toBe('Preparar CV y carta');
 
       await escribirStack('Angular');
       casillaCarta().click();
       await fixture.whenStable();
 
-      expect(texto()).toContain('CV_Ejemplo_Persona_Angular_Acme.docx y .pdf');
+      expect(texto()).toMatch(/CV:\s*CV_Ejemplo_Persona_Angular_Acme \(Word y PDF\)/);
       expect(texto()).not.toContain('Carta_Presentacion');
+      expect(botonEnviar()!.textContent!.trim()).toBe('Preparar CV');
     });
 
-    it('sin cifras en USD', async () => {
+    it('sin stack sugerido no enseña como definitivo el nombre del CV de la API', async () => {
+      await crear();
+      await responderOpciones(crearOpciones({ stackSugerido: null }));
+
+      await escribirStack('Angular');
+
+      expect(texto()).not.toContain('CV_Ejemplo_Persona_NET_Acme (Word y PDF)');
+      expect(texto()).toMatch(/CV:\s*con el stack que pongas \(Word y PDF\)/);
+    });
+
+    it('al salir del stack quita los puntos y los espacios', async () => {
       await crear();
       await responderOpciones();
 
+      await escribirStack('.NET Core');
+      campoStack().dispatchEvent(new Event('blur'));
+      await fixture.whenStable();
+
+      expect(campoStack().value).toBe('NETCore');
+      expect(texto()).toContain('Sin puntos ni signos: NET, Angular, Java…');
+    });
+
+    it('explica que se trabaja sobre una copia y el gasto, sin cifras en USD', async () => {
+      await crear();
+      await responderOpciones();
+
+      expect(texto()).toContain(
+        'Claude trabaja sobre una copia: tu CV original no se toca. Tardará unos minutos; puedes cerrar esta ventana y ver cómo va en la ficha.',
+      );
+      expect(elemento().querySelector('#gasto-preparar')?.textContent?.trim()).toBe(
+        'Usa parte de tu tope diario de Claude: más que analizar el encaje, porque redacta, revisa y corrige.',
+      );
+      expect(botonEnviar()!.getAttribute('aria-describedby')).toBe('gasto-preparar');
       expect(texto()).not.toMatch(/USD|\$/);
-      expect(texto()).toContain('Usa un poco de tu tope diario de Claude.');
     });
 
     it('si ya hay una en marcha, la retoma y se cierra', async () => {
@@ -230,10 +305,24 @@ describe('DialogoPreparar', () => {
       await fixture.whenStable();
 
       expect(cerrar).toHaveBeenCalledWith('preparando');
-      expect(avisos.exito).toHaveBeenCalledWith(
-        'Ya había una preparación en marcha para esta candidatura: sigue con ella.',
+      expect(avisos.exito).toHaveBeenCalledWith(TEXTO_RETOMADA);
+      expect(TEXTO_RETOMADA).toBe(
+        'Ya se estaba preparando el CV de esta candidatura. Puedes ver cómo va en la ficha.',
       );
       expect(TestBed.inject(PreparacionesService).ultimaDe(12)?.id).toBe(4);
+    });
+
+    it('si la que había en marcha ya ha acabado, vuelve a cargar en vez de cerrarse', async () => {
+      await crear();
+      await responderOpciones(crearOpciones({ preparacionActivaId: 4 }));
+
+      http.expectOne(URL_PREPARACIONES).flush([crearPreparacion({ id: 4, estado: 'Lista' })]);
+      await fixture.whenStable();
+      await responderOpciones();
+
+      expect(cerrar).not.toHaveBeenCalled();
+      expect(avisos.exito).not.toHaveBeenCalled();
+      expect(botonEnviar()).not.toBeNull();
     });
   });
 
@@ -244,33 +333,51 @@ describe('DialogoPreparar', () => {
       motivo: 'Falta analizar el encaje.',
     });
 
-    it('avisa, ofrece analizarlo y no deja preparar', async () => {
+    it('avisa sin pintar el formulario y la acción principal es analizarlo', async () => {
       await crear();
       await responderOpciones(SIN_ENCAJE);
 
       expect(texto()).toContain('Analiza primero el encaje');
       expect(texto()).not.toContain('Falta analizar el encaje.');
-      const preparar = boton('Preparar')!;
-      expect(preparar.getAttribute('aria-disabled')).toBe('true');
-      expect(preparar.getAttribute('aria-describedby')).toBe('falta-preparar gasto-preparar');
+      expect(elemento().querySelector('fieldset')).toBeNull();
+      expect(texto()).not.toContain('Se guardará en tu carpeta');
+      expect(botonEnviar()).toBeNull();
+      const analizar = boton('Analizar encaje con Claude')!;
+      expect(analizar.hasAttribute('mat-flat-button')).toBe(true);
+      expect(analizar.closest('mat-dialog-actions')).not.toBeNull();
+      expect(elemento().querySelector('#falta-preparar button')).toBeNull();
+      expect(elemento().querySelector('#gasto-analizar')?.textContent?.trim()).toBe(
+        'Usa un poco de tu tope diario de Claude.',
+      );
+      expect(boton('Cancelar')).toBeDefined();
 
-      await pulsarPreparar();
-      http.expectNone(URL_PREPARACIONES);
-
-      boton('Analizar encaje con Claude')!.click();
+      analizar.click();
       expect(cerrar).toHaveBeenCalledWith('analizar');
     });
 
-    it('con el análisis en marcha pide esperar, sin botón', async () => {
+    it('con el análisis en marcha pide esperar y solo deja cerrar', async () => {
       await crear({ puedeAnalizar: false, analizando: true });
       await responderOpciones(SIN_ENCAJE);
 
       expect(boton('Analizar encaje con Claude')).toBeUndefined();
-      expect(texto()).toContain('El análisis ya está en marcha: cuando acabe, vuelve aquí.');
+      expect(texto()).toContain(
+        'El análisis del encaje ya está en marcha. Cuando acabe, pulsa otra vez «Preparar CV y carta» en la ficha.',
+      );
+      expect(boton('Cerrar')).toBeDefined();
+    });
+
+    it('si no se puede analizar desde aquí, dice cómo seguir', async () => {
+      await crear({ puedeAnalizar: false, analizando: false });
+      await responderOpciones(SIN_ENCAJE);
+
+      expect(texto()).toContain(
+        'Cierra esta ventana, analiza el encaje en la ficha y, cuando acabe, pulsa otra vez «Preparar CV y carta».',
+      );
+      expect(boton('Cerrar')).toBeDefined();
     });
   });
 
-  it('si no se puede preparar, dice el motivo y el botón queda desactivado', async () => {
+  it('si no se puede preparar, dice el motivo, sin formulario y solo con «Cerrar»', async () => {
     await crear();
     await responderOpciones(
       crearOpciones({ puedePreparar: false, motivo: 'La oferta ya no está publicada.' }),
@@ -279,9 +386,9 @@ describe('DialogoPreparar', () => {
     expect(elemento().querySelector('#falta-preparar')?.textContent).toContain(
       'La oferta ya no está publicada.',
     );
-    expect(boton('Preparar')!.getAttribute('aria-disabled')).toBe('true');
-    await pulsarPreparar();
-    http.expectNone(URL_PREPARACIONES);
+    expect(elemento().querySelector('fieldset')).toBeNull();
+    expect(botonEnviar()).toBeNull();
+    expect(boton('Cerrar')).toBeDefined();
   });
 
   describe('al preparar', () => {
@@ -293,7 +400,8 @@ describe('DialogoPreparar', () => {
       await escribirStack(' Angular ');
       await pulsarPreparar();
 
-      expect(boton('Preparando…')).toBeDefined();
+      expect(botonEnviar()!.textContent!.trim()).toBe('Enviando…');
+      expect(campoStack().disabled).toBe(true);
       const peticion = http.expectOne(URL_PREPARACIONES);
       expect(peticion.request.method).toBe('POST');
       expect(peticion.request.body).toEqual({
@@ -341,38 +449,72 @@ describe('DialogoPreparar', () => {
       expect(texto()).toContain('Elige el CV del que partir.');
     });
 
-    it('mientras se pide no se cierra con Esc ni se manda dos veces', async () => {
+    it('mientras se pide no se cierra con Esc ni con el clic fuera, ni se manda dos veces', async () => {
       await crear();
       await responderOpciones();
 
       await pulsarPreparar();
       await pulsarPreparar();
       teclas.next(new KeyboardEvent('keydown', { key: 'Escape' }));
+      clicFueraMasTarde();
 
       expect(http.match(URL_PREPARACIONES)).toHaveLength(1);
       expect(cerrar).not.toHaveBeenCalled();
     });
 
-    it('con un 409 retoma la que ya está en marcha', async () => {
+    it('si ya hay una petición igual en vuelo no dice que falten los agentes', async () => {
+      await crear();
+      await responderOpciones();
+      const otra = { rutaCvPartida: RUTA_ACME, stack: 'NET', conCarta: true };
+      TestBed.inject(PreparacionesService).preparar(12, otra).subscribe();
+
+      await pulsarPreparar();
+
+      expect(elemento().querySelector('[role="alert"]')?.textContent).toContain(TEXTO_YA_ENVIANDO);
+      expect(texto()).not.toContain('desde aquí');
+      expect(campoStack().disabled).toBe(false);
+      http.expectOne(URL_PREPARACIONES).flush(crearPreparacion());
+    });
+
+    it('con el 409 de «ya hay una en marcha» la retoma', async () => {
       await crear();
       await responderOpciones();
       await pulsarPreparar();
 
       http
         .expectOne((r) => r.method === 'POST' && r.url === URL_PREPARACIONES)
-        .flush({ detail: 'Ya hay una en marcha.' }, { status: 409, statusText: 'Conflict' });
+        .flush(YA_HAY_UNA, { status: 409, statusText: 'Conflict' });
       await fixture.whenStable();
-      expect(document.activeElement).toBe(elemento().querySelector('h2'));
+      expect(document.activeElement).toBe(titulo());
       http
         .expectOne((r) => r.method === 'GET' && r.url === URL_PREPARACIONES)
         .flush([crearPreparacion({ id: 3, estado: 'Revisando' })]);
       await fixture.whenStable();
 
       expect(cerrar).toHaveBeenCalledWith('preparando');
-      expect(avisos.exito).toHaveBeenCalled();
+      expect(avisos.exito).toHaveBeenCalledWith(TEXTO_RETOMADA);
     });
 
-    it('los errores de un campo salen en su campo', async () => {
+    it('con un 409 de «ya hay una» cuya lista no la trae activa, vuelve a cargar', async () => {
+      await crear();
+      await responderOpciones();
+      await pulsarPreparar();
+
+      http
+        .expectOne((r) => r.method === 'POST' && r.url === URL_PREPARACIONES)
+        .flush(YA_HAY_UNA, { status: 409, statusText: 'Conflict' });
+      await fixture.whenStable();
+      http
+        .expectOne((r) => r.method === 'GET' && r.url === URL_PREPARACIONES)
+        .flush([crearPreparacion({ id: 3, estado: 'Error' })]);
+      await fixture.whenStable();
+      await responderOpciones();
+
+      expect(cerrar).not.toHaveBeenCalled();
+      expect(botonEnviar()!.textContent!.trim()).toBe('Preparar CV y carta');
+    });
+
+    it('otro 409 (sin el código ni el id) se queda en el diálogo con su detalle', async () => {
       await crear();
       await responderOpciones();
       await pulsarPreparar();
@@ -380,30 +522,56 @@ describe('DialogoPreparar', () => {
       http
         .expectOne(URL_PREPARACIONES)
         .flush(
-          { title: 'Datos no válidos.', errors: { stack: ['El stack no es válido.'] } },
-          { status: 400, statusText: 'Bad Request' },
+          { detail: 'La candidatura ya no está en Detectada.' },
+          { status: 409, statusText: 'Conflict' },
         );
       await fixture.whenStable();
 
-      expect(texto()).toContain('El stack no es válido.');
+      http.expectNone((r) => r.method === 'GET' && r.url === URL_PREPARACIONES);
+      expect(elemento().querySelector('[role="alert"]')?.textContent).toContain(
+        'La candidatura ya no está en Detectada.',
+      );
       expect(cerrar).not.toHaveBeenCalled();
-      expect(boton('Preparar')!.getAttribute('aria-disabled')).not.toBe('true');
+      expect(botonEnviar()!.getAttribute('aria-disabled')).not.toBe('true');
+      expect(campoStack().disabled).toBe(false);
     });
 
-    it('otro error se queda en el diálogo y deja volver a probar', async () => {
+    it('los errores de un campo salen en su campo, también en la lista de CV', async () => {
       await crear();
       await responderOpciones();
       await pulsarPreparar();
 
-      http
-        .expectOne(URL_PREPARACIONES)
-        .flush({ detail: 'La oferta ya no está publicada.' }, { status: 422, statusText: 'X' });
+      http.expectOne(URL_PREPARACIONES).flush(
+        {
+          title: 'Datos no válidos.',
+          errors: { stack: ['El stack no es válido.'], rutaCvPartida: ['Ese CV ya no existe.'] },
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
       await fixture.whenStable();
 
-      expect(elemento().querySelector('[role="alert"]')?.textContent).toContain(
-        'La oferta ya no está publicada.',
-      );
-      expect(boton('Preparar')).toBeDefined();
+      expect(texto()).toContain('El stack no es válido.');
+      const grupo = elemento().querySelector('mat-radio-group')!;
+      expect(grupo.getAttribute('aria-invalid')).toBe('true');
+      expect(
+        elemento().querySelector(`#${grupo.getAttribute('aria-describedby')}`)?.textContent,
+      ).toContain('Ese CV ya no existe.');
+      expect(cerrar).not.toHaveBeenCalled();
+      expect(botonEnviar()!.getAttribute('aria-disabled')).not.toBe('true');
+    });
+
+    it('tras un error se puede cerrar otra vez con Esc', async () => {
+      await crear();
+      await responderOpciones();
+      await pulsarPreparar();
+      http
+        .expectOne(URL_PREPARACIONES)
+        .flush({ detail: 'Algo falla.' }, { status: 500, statusText: 'Error' });
+      await fixture.whenStable();
+
+      teclas.next(new KeyboardEvent('keydown', { key: 'Escape' }));
+
+      expect(cerrar).toHaveBeenCalledWith();
     });
 
     it('con un 403 dice que ahora no se puede y el foco no se pierde', async () => {
@@ -417,15 +585,24 @@ describe('DialogoPreparar', () => {
       await fixture.whenStable();
 
       expect(texto()).toContain('Ahora mismo no se puede usar Claude desde aquí.');
-      expect(document.activeElement).toBe(elemento().querySelector('h2'));
+      expect(document.activeElement).toBe(titulo());
     });
   });
 
-  it('Esc y el clic fuera lo cierran sin más', async () => {
+  it('Esc lo cierra sin más', async () => {
     await crear();
     await responderOpciones();
 
     teclas.next(new KeyboardEvent('keydown', { key: 'Escape' }));
+
+    expect(cerrar).toHaveBeenCalledWith();
+  });
+
+  it('el clic fuera lo cierra sin más', async () => {
+    await crear();
+    await responderOpciones();
+
+    clicFueraMasTarde();
 
     expect(cerrar).toHaveBeenCalledWith();
   });
