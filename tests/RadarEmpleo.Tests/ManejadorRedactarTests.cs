@@ -302,6 +302,20 @@ public sealed class ManejadorRedactarTests : IDisposable
     }
 
     [Fact]
+    public async Task AlRepetirUnPaso_UsaLaCopiaDePartida_AunqueElOriginalHayaCambiadoOSeHayaMovido()
+    {
+        var id = await NuevaAsync();
+        await PrepararAsync(id);
+        Guardar(RutaCv, P(R("Otro CV")));
+        File.Delete(Path.Combine(_curriculum, RutaCarta));
+
+        var (prompt, _, _) = await PrepararAsync(id);
+
+        Assert.Contains("[p1.t1] Desarrollador\n[p1.t2] Java\n", prompt);
+        Assert.Contains("[p2.t1] Me interesa el puesto.", prompt);
+    }
+
+    [Fact]
     public async Task SinCartaJuntoAlCv_FallaConSuMensaje()
     {
         File.Delete(Path.Combine(_curriculum, RutaCarta));

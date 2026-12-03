@@ -66,8 +66,8 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         }
 
         var carpeta = Carpeta(preparacion.Id);
-        var cv = Partida(carpeta, TipoDocumento.CV, preparacion.CvPartidaRuta);
-        var carta = preparacion.ConCarta ? Partida(carpeta, TipoDocumento.Carta, RutaCarta(preparacion.CvPartidaRuta)) : null;
+        var cv = Partida(carpeta, TipoDocumento.CV, () => preparacion.CvPartidaRuta);
+        var carta = preparacion.ConCarta ? Partida(carpeta, TipoDocumento.Carta, () => RutaCarta(preparacion.CvPartidaRuta)) : null;
 
         // En una corrección: lo que dejó la vuelta anterior y los fallos que hay que arreglar.
         PropuestaGuardada? anterior = null;
@@ -201,7 +201,8 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
     /// Los tramos de un documento de partida: de la copia de la preparación si ya está; si no, de Curriculum (solo
     /// lectura), y se guarda la copia. Tiene que ser un .docx apto y con texto.
     /// </summary>
-    private IReadOnlyList<Tramo> Partida(CarpetaPreparacion carpeta, TipoDocumento tipo, string rutaRelativa)
+    /// <param name="rutaRelativa">Dónde está en Curriculum; solo se busca si todavía no hay copia (la carta se ha podido mover).</param>
+    private IReadOnlyList<Tramo> Partida(CarpetaPreparacion carpeta, TipoDocumento tipo, Func<string> rutaRelativa)
     {
         var nombre = tipo == TipoDocumento.CV ? "el CV de partida" : "la carta de partida";
         byte[] contenido;
@@ -213,7 +214,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
             }
             else
             {
-                var leido = lector.LeerDocumento(rutaRelativa)
+                var leido = lector.LeerDocumento(rutaRelativa())
                     ?? throw new ReglaNegocioException($"No encuentro {nombre} en la carpeta Curriculum.");
                 using var original = leido.Contenido;
                 using var copia = new MemoryStream();
