@@ -326,6 +326,23 @@ describe('DialogoPreparar', () => {
     });
   });
 
+  it('si al retomar tampoco aparece la activa una segunda vez, lo dice y no insiste', async () => {
+    await crear();
+    await responderOpciones(crearOpciones({ preparacionActivaId: 4 }));
+    http.expectOne(URL_PREPARACIONES).flush([crearPreparacion({ id: 4, estado: 'Lista' })]);
+    await fixture.whenStable();
+
+    await responderOpciones(crearOpciones({ preparacionActivaId: 4 }));
+    http.expectOne(URL_PREPARACIONES).flush([crearPreparacion({ id: 4, estado: 'Lista' })]);
+    await fixture.whenStable();
+
+    http.expectNone(URL_OPCIONES);
+    expect(elemento().querySelector('[role="alert"]')?.textContent).toContain(
+      'No se encuentra la preparación en marcha.',
+    );
+    expect(cerrar).not.toHaveBeenCalled();
+  });
+
   describe('sin análisis del encaje', () => {
     const SIN_ENCAJE = crearOpciones({
       encajeAnalizado: false,
@@ -414,6 +431,16 @@ describe('DialogoPreparar', () => {
 
       expect(cerrar).toHaveBeenCalledWith('preparando');
       expect(TestBed.inject(PreparacionesService).ultimaDe(12)?.id).toBe(7);
+    });
+
+    it('con Intro desde el stack, «.NET» se limpia y se manda «NET»', async () => {
+      await crear();
+      await responderOpciones();
+
+      await escribirStack('.NET');
+      await pulsarPreparar();
+
+      expect(http.expectOne(URL_PREPARACIONES).request.body.stack).toBe('NET');
     });
 
     it('con un stack que no vale no manda nada y dice por qué', async () => {

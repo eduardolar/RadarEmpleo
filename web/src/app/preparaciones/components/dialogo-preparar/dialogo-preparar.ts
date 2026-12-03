@@ -234,6 +234,8 @@ export class DialogoPreparar {
     if (!this.puedeEnviar()) {
       return;
     }
+    // Con Intro desde el stack no se sale del campo: se limpia aquí también («.NET» → «NET»)
+    this.limpiarStack();
     if (this.formulario.invalid) {
       this.formulario.markAllAsTouched();
       this.elemento.nativeElement
