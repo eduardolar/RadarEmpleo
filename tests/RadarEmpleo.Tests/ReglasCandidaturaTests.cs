@@ -258,6 +258,7 @@ public class ReglasCandidaturaTests
     [InlineData("Dos décadas programando.", "Dos décadas")]
     [InlineData("With 5 years of experience.", "5 years")]
     [InlineData("With five years of experience.", "five years")]
+    [InlineData("Ten years of experience.", "Ten years")]
     [InlineData("A 5-year track record.", "5-year")]
     [InlineData("With 5 yrs of experience.", "5 yrs")]
     [InlineData("Two decades of experience.", "Two decades")]
@@ -314,6 +315,7 @@ public class ReglasCandidaturaTests
     [InlineData("Doce proyectos entregados.")] // «12» está en el CV
     [InlineData("Cuarenta clientes atendidos.")] // «40» está en el CV
     [InlineData("Once in a while we deploy on Fridays.")] // «once» suelto, en inglés, es «una vez»
+    [InlineData("Ten en cuenta mi experiencia.")] // «ten» suelto, en español, es del verbo «tener»
     public void Comprobar_NumeroConLetraQueYaEstabaConCifra_NoFalla(string texto)
     {
         Assert.Empty(ConCambioEnCv(texto));

@@ -101,11 +101,12 @@ public static partial class ReglasCandidatura
     private const string NoPegado = @"(?<![\p{L}\p{Nd}])";
     private const string NoSigue = @"(?![\p{L}\p{Nd}])";
     private const string Del1Al9 = "un[oa]?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve";
-    // «once» no está: suelto, en un texto en inglés es «una vez». Con unidad detrás («once años») sí cuenta.
+    // «once» y «ten» no están: sueltos, «once» en inglés es «una vez» y «ten» en español es «ten en cuenta». Con
+    // unidad detrás («once años», «ten years») sí cuentan.
     private const string Desde10 =
         "diez|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|veinti(" + Del1Al9 + ")" +
         @"|(treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)(\s+y\s+(" + Del1Al9 + "))?|cien" +
-        "|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty";
+        "|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty";
     private const string EnCifra = @"\p{Nd}+([.,]\p{Nd}+)*";
 
     // Todas trabajan sobre el texto plegado (minúsculas, sin tildes, la «ñ» se queda): véase Plegar.
@@ -125,7 +126,7 @@ public static partial class ReglasCandidatura
 
     // Un número, con cifra o con letra, y su unidad: «5 años», «5+ años», «cinco años», «5-year», «treinta y cinco
     // meses», «2 décadas», «5 %», «5k», «5 mil», «5 millones», «5 M».
-    [GeneratedRegex(NoPegado + @"(?<!\p{Nd}[.,])(?<n>" + EnCifra + "|" + Desde10 + "|once|" + Del1Al9 + "|one|two|three|four|five|six|seven|eight|nine)" +
+    [GeneratedRegex(NoPegado + @"(?<!\p{Nd}[.,])(?<n>" + EnCifra + "|" + Desde10 + "|once|ten|" + Del1Al9 + "|one|two|three|four|five|six|seven|eight|nine)" +
         @"[\s\p{Pd}]*(\+\s*)?" +
         @"((?<anios>años?|years?|yrs?)|(?<meses>mes(es)?|months?)|(?<decadas>decadas?|decades?)|(?<porciento>%|por\s+ciento|percent)|(?<miles>k|mil)|(?<millones>millon(es)?)|(?<m>m))" +
         NoSigue, Opciones, TopeMs)]
