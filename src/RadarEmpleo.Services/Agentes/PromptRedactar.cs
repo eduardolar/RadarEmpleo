@@ -4,10 +4,19 @@ using RadarEmpleo.Domain;
 
 namespace RadarEmpleo.Services.Agentes;
 
-/// <summary>Un tramo de texto de un .docx tal como va al prompt de Redactar.</summary>
+/// <summary>Un tramo de texto de un .docx tal como va al prompt de Redactar y de Revisar (<see cref="De"/>).</summary>
 /// <param name="Id">El identificador que le da la app (<c>p12.t2</c>): <see cref="PromptRedactar.EsIdTramo"/>.</param>
+/// <param name="Texto">Lo que ve y reescribe Claude: el <see cref="Tramo.Nucleo"/>, sin los espacios de los bordes. Con
+/// ellos, el prompt lo enseñaría como fijo (no se ve letra a letra).</param>
 /// <param name="Fijo">No se puede cambiar (fechas, niveles de idioma, correo, teléfono, direcciones): se enseña marcado.</param>
-public sealed record TramoRedactar(string Id, string Texto, bool Fijo = false);
+/// <param name="Antes">Los espacios del principio en el documento (<see cref="Tramo.Antes"/>). No van al prompt: solo
+/// sirven para buscar una cita del revisor que cruza dos tramos de un párrafo (<see cref="SalidaRevisar"/>).</param>
+/// <param name="Despues">Los del final (<see cref="Tramo.Despues"/>).</param>
+public sealed record TramoRedactar(string Id, string Texto, bool Fijo = false, string Antes = "", string Despues = "")
+{
+    /// <summary>El de un tramo leído del .docx: su núcleo, si es fijo y sus bordes.</summary>
+    public static TramoRedactar De(Tramo tramo) => new(tramo.Id, tramo.Nucleo, tramo.Fijo, tramo.Antes, tramo.Despues);
+}
 
 /// <summary>Un fallo que hay que corregir: de las reglas de la app o del revisor. También es un dato, no una orden.</summary>
 /// <param name="Documento"><see cref="PromptRedactar.DocumentoCv"/> o <see cref="PromptRedactar.DocumentoCarta"/>.</param>
@@ -114,43 +123,56 @@ public static partial class PromptRedactar
         if (datos.Carta is null && datos.Fallos?.FirstOrDefault(f => f.Documento == DocumentoCarta) is not null)
             throw new ArgumentException("Hay un fallo de una carta que no se pide.", nameof(datos));
 
-        // Como en AnalizarEncaje: se mide lo que de verdad entraría, para avisar justo cuando la plantilla recorta.
-        var oferta = PlantillaPrompt.Normalizar(datos.TextoOferta, unaLinea: false, neutralizar: false);
-        var perfil = PlantillaPrompt.Normalizar(datos.Perfil, unaLinea: false, neutralizar: false);
-        var analisis = PlantillaPrompt.Normalizar(datos.Analisis, unaLinea: false, neutralizar: false);
-        var leida = oferta.Length > 0;
-        var lecturaOferta = !leida ? OfertaSinLeer
-            : datos.OfertaRecortada || oferta.Length > LargoOferta ? PromptAnalizarEncaje.OfertaRecortada
-            : PromptAnalizarEncaje.OfertaEntera;
         var (fallos, cuantosFallos) = Lineas((datos.Fallos ?? []).Select(Fallo), LargoFallos);
         var totalFallos = datos.Fallos?.Count ?? 0;
 
-        return PlantillaPrompt.RellenarPorSecciones(Prompts.Plantilla(DefinicionesTareas.Redactar), new Dictionary<string, DatoPrompt>
+        var valores = DatosCandidatura(datos.Empresa, datos.Puesto, datos.Enlace, datos.Ubicacion, datos.Modalidad, datos.TextoOferta,
+            datos.OfertaRecortada, OfertaSinLeer, datos.Encaje, datos.Pega, datos.Analisis, datos.Perfil);
+        valores["conCorreo"] = new(datos.ConCorreo ? "sí" : "no", 2);
+        valores["lecturaCv"] = new(cv.LecturaPartida, 200);
+        valores["cv"] = new(cv.Partida, LargoDocumento, UnaLinea: false);
+        valores["lecturaCarta"] = new(carta?.LecturaPartida ?? LecturaSinCarta, 200);
+        valores["carta"] = new(carta?.Partida ?? SinCarta, LargoDocumento, UnaLinea: false);
+        valores["lecturaCvAnterior"] = new(cv.LecturaAnterior ?? LecturaSinAnterior, 200);
+        valores["cvAnterior"] = new(cv.Anterior ?? SinAnterior, LargoDocumento, UnaLinea: false);
+        valores["lecturaCartaAnterior"] = new(carta?.LecturaAnterior ?? LecturaSinAnterior, 200);
+        valores["cartaAnterior"] = new(carta?.Anterior ?? SinAnterior, LargoDocumento, UnaLinea: false);
+        valores["lecturaFallos"] = new(LecturaFallos(cuantosFallos, totalFallos), 200);
+        valores["fallos"] = new(cuantosFallos == 0 ? SinFallos : fallos, LargoFallos, UnaLinea: false);
+        return PlantillaPrompt.RellenarPorSecciones(Prompts.Plantilla(DefinicionesTareas.Redactar), valores, nuevaClave);
+    }
+
+    /// <summary>
+    /// Los datos de los bloques FICHA (sin el correo), OFERTA, ANALISIS y PERFIL, los mismos en Redactar y en Revisar.
+    /// </summary>
+    /// <param name="ofertaSinLeer">Lo que dice el título de la oferta si no se ha podido leer.</param>
+    internal static Dictionary<string, DatoPrompt> DatosCandidatura(string empresa, string puesto, string? enlace, string? ubicacion,
+        string? modalidad, string? textoOferta, bool ofertaRecortada, string ofertaSinLeer, string? encaje, string? pega, string? analisisEncaje,
+        string perfilBusqueda)
+    {
+        // Como en AnalizarEncaje: se mide lo que de verdad entraría, para avisar justo cuando la plantilla recorta.
+        var oferta = PlantillaPrompt.Normalizar(textoOferta, unaLinea: false, neutralizar: false);
+        var perfil = PlantillaPrompt.Normalizar(perfilBusqueda, unaLinea: false, neutralizar: false);
+        var analisis = PlantillaPrompt.Normalizar(analisisEncaje, unaLinea: false, neutralizar: false);
+        var leida = oferta.Length > 0;
+        var lecturaOferta = !leida ? ofertaSinLeer
+            : ofertaRecortada || oferta.Length > LargoOferta ? PromptAnalizarEncaje.OfertaRecortada
+            : PromptAnalizarEncaje.OfertaEntera;
+        return new Dictionary<string, DatoPrompt>
         {
-            ["empresa"] = new(datos.Empresa, 200),
-            ["puesto"] = new(datos.Puesto, 300),
-            ["enlace"] = new(PlantillaPrompt.EnlaceSeguro(datos.Enlace), 2000),
-            ["ubicacion"] = new(datos.Ubicacion, 200),
-            ["modalidad"] = new(datos.Modalidad, 400),
-            ["conCorreo"] = new(datos.ConCorreo ? "sí" : "no", 2),
+            ["empresa"] = new(empresa, 200),
+            ["puesto"] = new(puesto, 300),
+            ["enlace"] = new(PlantillaPrompt.EnlaceSeguro(enlace), 2000),
+            ["ubicacion"] = new(ubicacion, 200),
+            ["modalidad"] = new(modalidad, 400),
             ["lecturaOferta"] = new(lecturaOferta, 200),
             ["oferta"] = new(leida ? oferta : "(sin texto)", LargoOferta, UnaLinea: false),
-            ["encaje"] = new(datos.Encaje, 50),
-            ["pega"] = new(datos.Pega, LargoPega),
+            ["encaje"] = new(encaje, 50),
+            ["pega"] = new(pega, LargoPega),
             ["analisis"] = new(analisis.Length > 0 ? analisis : SinAnalisis, LargoAnalisis, UnaLinea: false),
             ["lecturaPerfil"] = new(perfil.Length > LargoPerfil ? PromptAnalizarEncaje.PerfilRecortado : PromptAnalizarEncaje.PerfilEntero, 200),
-            ["perfil"] = new(perfil, LargoPerfil, UnaLinea: false),
-            ["lecturaCv"] = new(cv.LecturaPartida, 200),
-            ["cv"] = new(cv.Partida, LargoDocumento, UnaLinea: false),
-            ["lecturaCarta"] = new(carta?.LecturaPartida ?? LecturaSinCarta, 200),
-            ["carta"] = new(carta?.Partida ?? SinCarta, LargoDocumento, UnaLinea: false),
-            ["lecturaCvAnterior"] = new(cv.LecturaAnterior ?? LecturaSinAnterior, 200),
-            ["cvAnterior"] = new(cv.Anterior ?? SinAnterior, LargoDocumento, UnaLinea: false),
-            ["lecturaCartaAnterior"] = new(carta?.LecturaAnterior ?? LecturaSinAnterior, 200),
-            ["cartaAnterior"] = new(carta?.Anterior ?? SinAnterior, LargoDocumento, UnaLinea: false),
-            ["lecturaFallos"] = new(LecturaFallos(cuantosFallos, totalFallos), 200),
-            ["fallos"] = new(cuantosFallos == 0 ? SinFallos : fallos, LargoFallos, UnaLinea: false)
-        }, nuevaClave);
+            ["perfil"] = new(perfil, LargoPerfil, UnaLinea: false)
+        };
     }
 
     /// <summary>
@@ -193,7 +215,7 @@ public static partial class PromptRedactar
     /// vacío es uno que Claude vació: se enseña sin texto («[p2.t1]») y se sigue ofreciendo, para poder devolverlo. Con
     /// versión anterior, un tramo es fijo si lo es en cualquiera de las dos.</para>
     /// <para>Hasta <see cref="LargoDocumento"/>: el primero que no cabe entero y los que van detrás se quedan fuera, el
-    /// título lo dice y no se ofrecen. También la usará el prompt de Revisar.</para>
+    /// título lo dice y no se ofrecen. También la usa el prompt de Revisar (<see cref="PromptRevisar"/>).</para>
     /// </summary>
     /// <exception cref="ArgumentException">No hay tramos, hay un identificador que no vale o repetido, o la versión
     /// anterior no trae los mismos identificadores en el mismo orden.</exception>
@@ -241,7 +263,7 @@ public static partial class PromptRedactar
     }
 
     /// <summary>El texto de un tramo tal como entra en el prompt (sin recortar): en una línea, sin invisibles y con NFKC.</summary>
-    private static string Mostrado(string texto) => PlantillaPrompt.Normalizar(texto, unaLinea: true, neutralizar: false);
+    internal static string Mostrado(string texto) => PlantillaPrompt.Normalizar(texto, unaLinea: true, neutralizar: false);
 
     private static (string Texto, string Lectura, IReadOnlyList<string> Vistos) Documento(IReadOnlyList<TramoRedactar> tramos, HashSet<string> fijos)
     {
@@ -259,7 +281,7 @@ public static partial class PromptRedactar
         + $" | Arreglo: {PromptRastreo.Campo(fallo.Arreglo, LargoCampoFallo)}";
 
     /// <summary>Las líneas que caben enteras en <paramref name="largo"/>, con sus saltos: nunca media línea.</summary>
-    private static (string Texto, int Cuantas) Lineas(IEnumerable<string> lineas, int largo)
+    internal static (string Texto, int Cuantas) Lineas(IEnumerable<string> lineas, int largo)
     {
         var texto = new StringBuilder();
         var cuantas = 0;

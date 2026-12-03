@@ -50,6 +50,12 @@ public sealed record OpcionesEjecutor(
     /// </summary>
     public string? ModeloRedactar { get; init; }
 
+    /// <summary>
+    /// El <c>--model</c> de Revisar; null o vacío, el de por defecto de Claude. Lo comprueba la API al arrancar
+    /// (<c>ConfiguracionAgentes.ExigirModeloValido</c>).
+    /// </summary>
+    public string? ModeloRevisar { get; init; }
+
     /// <summary>Logs de las ejecuciones (<c>ejecucion-&lt;id&gt;.log</c>).</summary>
     public string CarpetaLogs => Path.Combine(CarpetaDatos, "logs");
 

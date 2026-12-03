@@ -1,0 +1,14 @@
+{
+  "modo": "Ok",
+  "esperaMs": 5000,
+  "costeUsd": 0.18,
+  "turnos": 1,
+  "salida": {
+    "veredicto": "Lista",
+    "fallos": [],
+    "sugerencias": [
+      "Titular: se podría nombrar Angular, que la oferta de ejemplo pide y el perfil inventado respalda.",
+      "Carta: el cierre podría decir la disponibilidad (dato que no está en el perfil de ejemplo)."
+    ]
+  }
+}
