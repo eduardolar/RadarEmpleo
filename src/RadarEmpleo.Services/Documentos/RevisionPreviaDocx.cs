@@ -25,6 +25,8 @@ internal static class RevisionPreviaDocx
     /// <summary>Niveles de XML anidados. Un documento de Word normal no pasa de 30.</summary>
     public const int MaximoProfundidad = 100;
 
+    private const string ArchivoTipos = "[Content_Types].xml";
+
     private static readonly string[] ExtensionesXml = [".xml", ".rels", ".vml"];
 
     /// <summary>Deja el flujo como esté; quien lo use después tiene que volver al principio.</summary>
@@ -41,46 +43,91 @@ internal static class RevisionPreviaDocx
         if (zip.Entries.Count > MaximoPartes || zip.Entries.Sum(e => e.Length) > MaximoBytesDescomprimidos)
             throw new ValidacionException("El documento tiene demasiadas partes o es demasiado grande al descomprimirlo.");
 
-        foreach (var entrada in zip.Entries)
+        // La lista de tipos va primero: dice qué partes son XML, se llamen como se llamen.
+        var listaTipos = zip.GetEntry(ArchivoTipos);
+        var tipos = listaTipos is null ? new TiposDeclarados([], []) : LeerTipos(listaTipos);
+
+        foreach (var entrada in zip.Entries.Where(e => e != listaTipos))
         {
-            // Lo que cuenta es el contenido, no el nombre: OpenXml lee como XML la parte que digan las relaciones.
-            if (!ExtensionesXml.Contains(Path.GetExtension(entrada.Name), StringComparer.OrdinalIgnoreCase) && !PareceXml(entrada)) continue;
-            if (entrada.Length > MaximoCaracteresPorParte)
-                throw new ValidacionException("El documento tiene demasiado texto para ser un CV.");
+            // OpenXml lee como XML la parte que digan las relaciones y la lista de tipos, no la que tenga un nombre
+            // concreto: se revisa la que se llame como un XML, la que la lista declare XML y la que lo parezca.
+            if (!ExtensionesXml.Contains(Path.GetExtension(entrada.Name), StringComparer.OrdinalIgnoreCase) &&
+                !EsTipoXml(tipos.De(entrada.FullName)) && !PareceXml(entrada)) continue;
             ComprobarXml(entrada);
         }
     }
 
-    /// <summary>¿Empieza por «&lt;» (tras la marca de orden de bytes y los espacios) o está en UTF-16?</summary>
+    /// <summary>Los tipos de contenido de <c>[Content_Types].xml</c>: por extensión y, para partes concretas, por nombre.</summary>
+    private sealed record TiposDeclarados(Dictionary<string, string> PorExtension, Dictionary<string, string> PorParte)
+    {
+        public string? De(string nombre) =>
+            PorParte.TryGetValue("/" + nombre, out var tipo) ? tipo
+            : PorExtension.TryGetValue(Path.GetExtension(nombre).TrimStart('.'), out tipo) ? tipo
+            : null;
+    }
+
+    private static TiposDeclarados LeerTipos(ZipArchiveEntry entrada)
+    {
+        ComprobarXml(entrada);
+        var tipos = new TiposDeclarados(new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase));
+        using var flujo = entrada.Open();
+        using var lector = XmlReader.Create(flujo, Opciones());
+        while (lector.Read())
+        {
+            if (lector.NodeType != XmlNodeType.Element || lector.GetAttribute("ContentType") is not { } tipo) continue;
+            if (lector.LocalName == "Default" && lector.GetAttribute("Extension") is { } extension) tipos.PorExtension.TryAdd(extension, tipo);
+            else if (lector.LocalName == "Override" && lector.GetAttribute("PartName") is { } parte) tipos.PorParte.TryAdd(parte, tipo);
+        }
+        return tipos;
+    }
+
+    /// <summary>«application/xml», «text/xml» o cualquiera acabado en «+xml» (el del cuerpo, los estilos, un SVG…).</summary>
+    private static bool EsTipoXml(string? tipo) =>
+        tipo is not null && (tipo.EndsWith("+xml", StringComparison.OrdinalIgnoreCase) || tipo.EndsWith("/xml", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// ¿Empieza por «&lt;» (tras la marca de orden de bytes y todos los espacios que haya) o está en UTF-16? Si los
+    /// espacios no se acaban antes del tope de una parte XML, se da por XML y la revisión la rechaza por tamaño.
+    /// </summary>
     private static bool PareceXml(ZipArchiveEntry entrada)
     {
         using var flujo = entrada.Open();
-        var principio = new byte[64];
-        var leidos = flujo.ReadAtLeast(principio, principio.Length, throwOnEndOfStream: false);
-        var bytes = principio.AsSpan(0, leidos);
+        var bloque = new byte[4096];
+        var leidos = flujo.ReadAtLeast(bloque, 3, throwOnEndOfStream: false);
+        var bytes = bloque.AsSpan(0, leidos);
         if (bytes.StartsWith<byte>([0xFF, 0xFE]) || bytes.StartsWith<byte>([0xFE, 0xFF])) return true;
         if (bytes.StartsWith<byte>([0xEF, 0xBB, 0xBF])) bytes = bytes[3..];
-        foreach (var b in bytes)
+        long vistos = 0;
+        while (true)
         {
-            if (b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n') continue;
-            return b == (byte)'<';
+            foreach (var b in bytes)
+            {
+                if (b is not ((byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')) return b == (byte)'<';
+            }
+            vistos += bytes.Length;
+            if (vistos > MaximoCaracteresPorParte) return true;
+            leidos = flujo.Read(bloque);
+            if (leidos == 0) return false;
+            bytes = bloque.AsSpan(0, leidos);
         }
-        return false;
     }
+
+    private static XmlReaderSettings Opciones() => new()
+    {
+        DtdProcessing = DtdProcessing.Prohibit,
+        XmlResolver = null,
+        // Por si el zip miente sobre lo que ocupa la parte: de aquí no pasa.
+        MaxCharactersInDocument = MaximoCaracteresPorParte,
+        IgnoreComments = true,
+        IgnoreProcessingInstructions = true
+    };
 
     private static void ComprobarXml(ZipArchiveEntry entrada)
     {
-        var opciones = new XmlReaderSettings
-        {
-            DtdProcessing = DtdProcessing.Prohibit,
-            XmlResolver = null,
-            // Por si el zip miente sobre lo que ocupa la parte: de aquí no pasa.
-            MaxCharactersInDocument = MaximoCaracteresPorParte,
-            IgnoreComments = true,
-            IgnoreProcessingInstructions = true
-        };
+        if (entrada.Length > MaximoCaracteresPorParte)
+            throw new ValidacionException("El documento tiene demasiado texto para ser un CV.");
         using var flujo = entrada.Open();
-        using var lector = XmlReader.Create(flujo, opciones);
+        using var lector = XmlReader.Create(flujo, Opciones());
         while (lector.Read())
         {
             if (lector.Depth > MaximoProfundidad)

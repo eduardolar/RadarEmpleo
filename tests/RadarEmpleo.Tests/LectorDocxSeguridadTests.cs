@@ -433,6 +433,43 @@ public sealed class LectorDocxSeguridadTests
         AssertRechazado(docx, "El documento tiene demasiados niveles anidados (tablas dentro de tablas, por ejemplo).");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void La_profundidad_se_mira_en_una_parte_con_otro_nombre_aunque_empiece_por_muchos_espacios(bool esElCuerpo)
+    {
+        // 70 espacios delante: antes solo se miraban los primeros 64 bytes y el cuerpo, llamado «doc.bin», tiraba el proceso.
+        using var hondo = Crear(Anidadas(800));
+        using var limpio = Crear(P(R("Visible")));
+        var archivos = Archivos(hondo);
+        var contenido = Encoding.UTF8.GetBytes(new string(' ', 70) + Encoding.UTF8.GetString(archivos["word/document.xml"]));
+        using var docx = new MemoryStream();
+        using (var zip = new ZipArchive(docx, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (nombre, bytes) in archivos)
+            {
+                var (nuevoNombre, nuevo) = nombre switch
+                {
+                    "word/document.xml" when esElCuerpo => ("word/doc.bin", contenido),
+                    "word/document.xml" => (nombre, Archivos(limpio)["word/document.xml"]),
+                    "_rels/.rels" when esElCuerpo => (nombre, Cambiar(bytes, "document.xml", "doc.bin")),
+                    "[Content_Types].xml" when esElCuerpo => (nombre, Cambiar(bytes, "</Types>",
+                        "<Override PartName=\"/word/doc.bin\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>")),
+                    _ => (nombre, bytes)
+                };
+                using var entrada = zip.CreateEntry(nuevoNombre).Open();
+                entrada.Write(nuevo);
+            }
+            // Sin declarar en ningún sitio: se mira por el contenido.
+            if (!esElCuerpo) using (var suelta = zip.CreateEntry("word/media/doc.bin").Open()) suelta.Write(contenido);
+        }
+
+        AssertRechazado(docx, "El documento tiene demasiados niveles anidados (tablas dentro de tablas, por ejemplo).");
+
+        static byte[] Cambiar(byte[] bytes, string antes, string despues) =>
+            Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(bytes).Replace(antes, despues, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Un_documento_con_dtd_se_rechaza()
     {
