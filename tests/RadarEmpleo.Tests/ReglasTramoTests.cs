@@ -25,6 +25,9 @@ public sealed class ReglasTramoTests
     [InlineData("midominio.net/cv")]
     [InlineData("Mi web es ejemplo.com.")]
     [InlineData("mi-portafolio.dev")]
+    [InlineData("Mi web: ejemplo.com.ar")]
+    [InlineData("ejemplo.org.uk/sobre-mi")]
+    [InlineData("ejemplo.net.ar/cv")]
     public void Es_fijo_si_lleva_un_ano_un_nivel_de_idioma_o_un_dato_de_contacto(string texto) =>
         Assert.True(ReglasTramo.EsFijo(texto));
 

@@ -179,8 +179,9 @@ public static partial class ReglasTramo
 
     // Con «http», con «www.» o un dominio suelto («linkedin.com/in/…», «midominio.es»). «.net» y «.io» solo cuentan con
     // una ruta detrás, y «ASP.NET» nunca: son nombres de tecnologías que un CV repite mucho. El dominio se lee de una
-    // vez y sin vuelta atrás (grupos atómicos, y solo desde el principio de una palabra), y después se mira en qué acaba.
-    [GeneratedRegex(@"https?://|www\.|(?<![\p{L}\p{N}@.\-])(?!asp\.net)(?>[a-z0-9-]+)(?>(?:\.[a-z0-9-]+)+)(?:(?<=\.(?:com|es|org|eu|dev|me|app|cat))(?![\p{L}\p{N}])|(?<=\.(?:net|io))/[\w~])",
+    // vez y sin vuelta atrás (grupos atómicos, y solo desde el principio de una palabra), y después se mira en qué acaba,
+    // con el país detrás si lo lleva («ejemplo.com.ar», «ejemplo.org.uk»).
+    [GeneratedRegex(@"https?://|www\.|(?<![\p{L}\p{N}@.\-])(?!asp\.net)(?>[a-z0-9-]+)(?>(?:\.[a-z0-9-]+)+)(?:(?<=\.(?:com|es|org|eu|dev|me|app|cat)(?:\.[a-z]{2})?)(?![\p{L}\p{N}])|(?<=\.(?:net|io)(?:\.[a-z]{2})?)/[\w~])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TiempoMaximoMs)]
     private static partial Regex Url();
 }
