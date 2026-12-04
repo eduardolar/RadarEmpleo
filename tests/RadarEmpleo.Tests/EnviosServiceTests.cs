@@ -100,7 +100,8 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
     /// Una candidatura Preparada de <paramref name="empresa"/> con su preparación Lista y sus PDF publicados en la carpeta de
     /// la semana, vinculados con su hash.
     /// </summary>
-    private async Task<Preparada> PreparadaAsync(string empresa = "Inditec", bool conCarta = true, string? destinoPreparacion = null)
+    private async Task<Preparada> PreparadaAsync(string empresa = "Inditec", bool conCarta = true, string? destinoPreparacion = null,
+        string? informe = null)
     {
         await using var db = CreateContext();
         var laEmpresa = await db.Empresas.FirstOrDefaultAsync(e => e.Nombre == empresa)
@@ -113,7 +114,7 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
         preparacion.DestinoCorreo = destinoPreparacion;
         preparacion.EmpezarRedaccion(AhoraInicial.AddDays(-1));
         preparacion.PasarARevision(AhoraInicial.AddDays(-1), null, null, null);
-        preparacion.Aprobar(AhoraInicial.AddDays(-1), null);
+        preparacion.Aprobar(AhoraInicial.AddDays(-1), informe);
         db.Preparaciones.Add(preparacion);
         await db.SaveChangesAsync();
 
@@ -179,6 +180,22 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
         Assert.Equal((AhoraInicial, AhoraInicial), (dto.FechaAlta, dto.FechaEstado));
         var guardado = Assert.Single(await EnviosAsync());
         Assert.Equal((dto.Id, Cuenta, dto.HashResumen), (guardado.Id, guardado.CuentaRemitente, guardado.HashResumen));
+    }
+
+    [Fact]
+    public async Task Crear_ConAlgoQueRevisarAManoEnLaPreparacion_LoDiceEnLosAvisosDelBorrador()
+    {
+        _opciones.SoloACuentaConectada = false;
+        var informe = new InformePreparacion([], [])
+        {
+            RevisarAMano = [new AvisoAMano(TipoDocumento.CV, "p3.t1", "Pon «metodologías ágiles» en vez de «Scrum»."), new AvisoAMano(null, null, "Revisa la fecha.")]
+        }.Serializar();
+        var p = await PreparadaAsync(conCarta: false, informe: informe);
+
+        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+
+        Assert.Equal(["Antes de enviar, corrige a mano: en el CV, pon «metodologías ágiles» en vez de «Scrum».",
+            "Antes de enviar, corrige a mano: revisa la fecha."], dto.Avisos);
     }
 
     [Theory]

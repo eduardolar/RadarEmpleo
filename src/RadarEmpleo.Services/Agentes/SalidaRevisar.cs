@@ -27,7 +27,18 @@ public sealed record RevisionValidada(VeredictoRevision Veredicto, IReadOnlyList
 /// siempre usa su campo).</param>
 /// <param name="Tramo">El tramo, o null si no es de uno concreto o no está en su documento.</param>
 /// <param name="Texto">Lo que dice el revisor, limpio como los demás textos (<see cref="SalidaRevisar.Texto"/>).</param>
-public sealed record AvisoAMano(TipoDocumento? Documento, string? Tramo, string Texto);
+public sealed record AvisoAMano(TipoDocumento? Documento, string? Tramo, string Texto)
+{
+    /// <summary>Para leerlo detrás de unos dos puntos: «en el CV, pon…»; sin documento, el texto con la primera letra en minúscula.</summary>
+    public string Frase() => Documento switch
+    {
+        TipoDocumento.CV => $"en el CV, {Minuscula(Texto)}",
+        TipoDocumento.Carta => $"en la carta, {Minuscula(Texto)}",
+        _ => Minuscula(Texto)
+    };
+
+    private static string Minuscula(string texto) => texto.Length == 0 ? texto : char.ToLowerInvariant(texto[0]) + texto[1..];
+}
 
 /// <summary>
 /// Comprueba la salida de Revisar contra su esquema (<c>prompts/revisar.schema.json</c>) y contra los documentos revisados,
