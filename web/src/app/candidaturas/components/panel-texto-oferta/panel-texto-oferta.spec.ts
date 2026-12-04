@@ -254,6 +254,17 @@ describe('PanelTextoOferta', () => {
       );
     });
 
+    it('si mientras tanto se ha quitado el texto guardado, vaciarlo da el mensaje normal', async () => {
+      await crear({ textoOferta: 'Buscamos Angular' });
+      await pulsar('Editar');
+      await escribir('');
+      await recargarCon({ textoOferta: null });
+
+      await pulsar('Guardar el texto');
+
+      expect(errorDelCampo()).toBe('Pega el texto de la oferta antes de guardar.');
+    });
+
     it('Quitar lo borra en la API, lo dice mientras y avisa con «Deshacer»', async () => {
       await crear({ textoOferta: 'Buscamos Angular' });
 
@@ -291,6 +302,20 @@ describe('PanelTextoOferta', () => {
       expect(avisos.exito).toHaveBeenCalledWith('Texto de la oferta recuperado.');
       expect(elemento().querySelector('#texto-oferta-guardado')?.textContent).toContain(
         'Buscamos Angular',
+      );
+    });
+
+    it('si la candidatura ha cambiado después de quitarlo, «Deshacer» lo dice', async () => {
+      await crear({ textoOferta: 'Buscamos Angular' });
+      await pulsar('Quitar');
+      http.expectOne(URL_TEXTO).flush(crearDetalle({ id: 1, fechaUltimoCambio: NUEVA }));
+      await fixture.whenStable();
+
+      (avisos.deshacible.mock.calls[0][1] as () => boolean)();
+      await responder(409, { detail: 'Ha cambiado.' });
+
+      expect(avisos.error).toHaveBeenCalledWith(
+        'No se ha podido deshacer: la candidatura ha cambiado después de quitarlo.',
       );
     });
 
@@ -444,6 +469,20 @@ describe('PanelTextoOferta', () => {
         textoOferta: 'Buscamos Angular',
         fechaUltimoCambioLeida: NUEVA,
       });
+    });
+
+    it('si tras el 409 al guardar se cancela, el aviso que pide volver a guardar se va', async () => {
+      await crear();
+      await pegar('Buscamos Angular');
+      await pulsar('Guardar el texto');
+      await responder(409, { detail: 'Ha cambiado.' });
+      expect(aviso()).not.toBeNull();
+
+      await pulsar('Cancelar');
+
+      expect(aviso()).toBeNull();
+      expect(campo()).toBeNull();
+      expect(document.activeElement).toBe(boton('Pegar el texto de la oferta'));
     });
 
     it('si la ficha ya se ha vuelto a leer cuando llega el 409, no deja un aviso fijo: pide repetir', async () => {
