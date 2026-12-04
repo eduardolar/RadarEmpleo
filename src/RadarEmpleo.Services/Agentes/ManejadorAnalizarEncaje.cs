@@ -25,8 +25,14 @@ public sealed partial class ManejadorAnalizarEncaje(IDbContextFactory<AppDbConte
 {
     public const string MensajeCandidaturaBorrada = "La candidatura ya no existe: no se ha guardado nada.";
     public const string MensajeOfertaCerrada = "La oferta ya no está publicada: no se ha analizado.";
-    /// <summary>El aviso del resumen cuando no se ha podido leer la oferta ni hay texto pegado: cómo arreglarlo.</summary>
+    /// <summary>
+    /// El aviso del resumen cuando no se ha podido leer la oferta ni hay texto pegado: cómo arreglarlo. Va detrás de la pega;
+    /// si no cabe entero, va <see cref="MensajeOfertaSinLeerCorto"/> (la ficha lo dice con su botón, por <c>ofertaLeida</c>).
+    /// </summary>
     public const string MensajeOfertaSinLeer = "No se ha podido leer la oferta: pégala en «Texto de la oferta», en esta ficha, y vuelve a analizar.";
+
+    /// <summary>El aviso de <see cref="MensajeOfertaSinLeer"/> cuando con la pega no cabe entero: siempre queda, recortando la pega.</summary>
+    public const string MensajeOfertaSinLeerCorto = "No se pudo leer la oferta.";
     public const string MensajeCandidaturaFinal = "La candidatura está descartada o cerrada: no hace falta analizar su encaje.";
     public const string MensajeCandidaturaFinalSinGuardar =
         "La candidatura se ha descartado o cerrado mientras se analizaba: no se ha guardado el análisis.";
@@ -158,8 +164,9 @@ public sealed partial class ManejadorAnalizarEncaje(IDbContextFactory<AppDbConte
         new AnalisisEncajeGuardado(_oferta.Estado, _oferta.Motivo, _ofertaLeida, r?.Encaje, r?.Pega, r?.Analisis), Json);
 
     /// <summary>
-    /// «Encaje medio. Pega: …», con el aviso si la oferta no se ha leído o no se sabe si sigue abierta, en 120 caracteres
-    /// como mucho y sin partir un emoji al recortar.
+    /// «Encaje medio. Pega: …», con el aviso si no se sabe si sigue abierta delante de la pega, en 120 caracteres como mucho y
+    /// sin partir un emoji al recortar. Si la oferta no se ha leído, el aviso va detrás de la pega: entero si cabe y si no,
+    /// el corto (<see cref="MensajeOfertaSinLeerCorto"/>), que siempre queda aunque haya que recortar la pega.
     /// </summary>
     private string Resumen(ResultadoAnalisisEncaje r)
     {
@@ -170,12 +177,21 @@ public sealed partial class ManejadorAnalizarEncaje(IDbContextFactory<AppDbConte
             Encaje.TiroLargo => "Tiro largo.",
             _ => "No encaja."
         };
-        var aviso = !_ofertaLeida ? $" {MensajeOfertaSinLeer}"
+        var aviso = !_ofertaLeida ? ""
             : _ofertaPegada && _oferta.Estado == EstadoOferta.NoSeSabe ? $" {ComprobadorOfertaAbierta.MensajeTextoPegado}"
             : _oferta.Estado == EstadoOferta.NoSeSabe ? " No se sabe si sigue abierta." : "";
         var pega = string.Join(' ', r.Pega.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         var texto = $"{encaje}{aviso} " + (pega.Length > 0 ? $"Pega: {pega}" : "Sin pega.");
-        return texto.Length <= LargoResumen ? texto : Textos.Recortar(texto, LargoResumen - 1).TrimEnd() + "…";
+        if (_ofertaLeida) return Encajar(texto, "");
+        var entero = $"{texto} {MensajeOfertaSinLeer}";
+        return entero.Length <= LargoResumen ? entero : Encajar(texto, $" {MensajeOfertaSinLeerCorto}");
+    }
+
+    /// <summary><paramref name="texto"/> y detrás <paramref name="final"/> en <see cref="LargoResumen"/>: si no cabe, se recorta el texto con «…».</summary>
+    private static string Encajar(string texto, string final)
+    {
+        var cabe = LargoResumen - final.Length;
+        return (texto.Length <= cabe ? texto : Textos.Recortar(texto, cabe - 1).TrimEnd() + "…") + final;
     }
 
     /// <summary>La modalidad como va a los prompts: «Híbrido (2 días en Madrid)».</summary>
