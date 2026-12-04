@@ -12,7 +12,7 @@ export interface PropuestaPerfil {
   linea: number;
   /** El título de la sección «## » donde cae */
   seccion: string;
-  /** La línea como está ahora; vacío al añadir */
+  /** La línea como está ahora; al añadir, la línea detrás de la que va la nueva */
   antes: string;
   /** Cómo quedaría; vacío al quitar */
   despues: string;

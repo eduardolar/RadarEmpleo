@@ -19,7 +19,7 @@ describe('PropuestasPerfilService', () => {
   const tanda = crearPropuestas({
     propuestas: [
       crearPropuesta({ id: 1 }),
-      crearPropuesta({ id: 2, tipo: 'Anadir', linea: 6, antes: '', despues: '- Go' }),
+      crearPropuesta({ id: 2, tipo: 'Anadir', linea: 6, despues: '- Go' }),
       crearPropuesta({ id: 3, tipo: 'Quitar', linea: 9, despues: '' }),
     ],
   });

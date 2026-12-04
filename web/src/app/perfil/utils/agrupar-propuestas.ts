@@ -24,7 +24,7 @@ export function describirPropuesta(propuesta: PropuestaPerfil): string {
   const donde = `en «${propuesta.seccion}»`;
   switch (propuesta.tipo) {
     case 'Anadir':
-      return `Añadir ${donde}: «${propuesta.despues}»`;
+      return `Añadir ${donde} detrás de «${propuesta.antes}»: «${propuesta.despues}»`;
     case 'Quitar':
       return `Quitar ${donde}: «${propuesta.antes}»`;
     default:

@@ -22,8 +22,8 @@ describe('agruparPorSeccion', () => {
 
 describe('describirPropuesta', () => {
   it('dice qué hace, en qué sección y con qué texto', () => {
-    expect(describirPropuesta(crearPropuesta({ tipo: 'Anadir', antes: '', despues: '- Go' }))).toBe(
-      'Añadir en «Filtros de búsqueda»: «- Go»',
+    expect(describirPropuesta(crearPropuesta({ tipo: 'Anadir', despues: '- Go' }))).toBe(
+      'Añadir en «Filtros de búsqueda» detrás de «- Remoto»: «- Go»',
     );
     expect(describirPropuesta(crearPropuesta({ tipo: 'Quitar', despues: '' }))).toBe(
       'Quitar en «Filtros de búsqueda»: «- Remoto»',
