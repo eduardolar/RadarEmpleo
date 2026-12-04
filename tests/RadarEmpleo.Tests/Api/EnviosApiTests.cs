@@ -506,7 +506,9 @@ public sealed class EnviosApiTests
         {
             await Esperar.HastaAsync(() => fabrica.EnviadorCorreo.Mensajes.Count == 1, "El primer «Enviar correo» no ha llegado al enviador.");
             Assert.Equal(EstadoEnvio.Enviando, Assert.Single(await EnviosAsync(fabrica)).Estado);
-            // Una está en el enviador y la otra esperando su turno: ninguna puede haber contestado.
+            // Una está en el enviador y la otra esperando de verdad su turno: ninguna puede haber contestado.
+            var guardia = fabrica.Services.GetRequiredService<GuardiaEnvios>();
+            await Esperar.HastaAsync(() => guardia.Esperando == 1, "El segundo «Enviar correo» no está esperando su turno.");
             Assert.False(primera.IsCompleted || segunda.IsCompleted);
         }
         finally
