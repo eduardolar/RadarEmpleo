@@ -6,7 +6,8 @@ import { Documento, TipoDocumento } from '../../documentos/interfaces/documento.
 //
 // Los endpoints son de la D4 y aún no existen. Lo que este front da por hecho, para que la D4 lo respete:
 // - POST /api/candidaturas/{id}/preparaciones con `PrepararCandidatura` → 202 con la `Preparacion` nueva;
-//   409 con ProblemDetails si ya hay una activa (el diálogo la retoma con `preparacionActivaId`). El canal
+//   409 con ProblemDetails si ya hay una activa, con las extensiones `codigo: "PreparacionActiva"` y
+//   `preparacionActivaId` (el diálogo solo retoma con ellas; otro 409 se enseña con su `detail`). El canal
 //   de envío no va en esta petición.
 // - GET /api/preparaciones/{id} → `Preparacion`; 404 si ya no existe.
 // - GET /api/candidaturas/{id}/preparaciones → `Preparacion[]`, de la más nueva a la más vieja.

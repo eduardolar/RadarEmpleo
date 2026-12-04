@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { provideRouter, Router } from '@angular/router';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { EjecucionAgente } from '../../../agentes/interfaces/ejecucion.interface';
 import {
   AgentesService,
@@ -12,6 +12,9 @@ import {
 import { crearEjecucion, crearEstadoAgentes } from '../../../agentes/utils/ejecucion-de-prueba';
 import { SistemaService } from '../../../core/services/sistema.service';
 import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
+import { Preparacion } from '../../../preparaciones/interfaces/preparacion.interface';
+import { PreparacionesService } from '../../../preparaciones/services/preparaciones.service';
+import { crearPreparacion } from '../../../preparaciones/utils/preparacion-de-prueba';
 import { DialogoRecordatorio } from '../../../recordatorios/components/dialogo-recordatorio/dialogo-recordatorio';
 import { crearRecordatorio } from '../../../recordatorios/utils/recordatorio-de-prueba';
 import { AccionAviso, AvisosService } from '../../../shared/services/avisos.service';
@@ -119,6 +122,11 @@ describe('FichaPageComponent', () => {
   /** Con reloj simulado no se puede usar whenStable: el pintado espera también a un temporizador */
   async function pasan(ms: number): Promise<void> {
     await vi.advanceTimersByTimeAsync(ms);
+  }
+
+  /** Al entrar con agentes, la ficha pide las preparaciones de la candidatura para retomar la activa */
+  function preparacionesDe(id = 1, lista: Preparacion[] = []): void {
+    http.expectOne(`/api/candidaturas/${id}/preparaciones`).flush(lista);
   }
 
   /** Un temporizador que se programa dentro de otro corre 1 ms después: así llega el pintado */
@@ -903,7 +911,11 @@ describe('FichaPageComponent', () => {
      * Como al entrar en frío (F5): la ficha pide /api/sistema/info, luego el estado y la última. Con reloj
      * simulado desde aquí: el seguimiento pide cada 5 s
      */
-    async function conAgentes(ultima: EjecucionAgente | null = null, id = 1): Promise<void> {
+    async function conAgentes(
+      ultima: EjecucionAgente | null = null,
+      id = 1,
+      preparaciones: Preparacion[] = [],
+    ): Promise<void> {
       vi.useFakeTimers();
       vi.setSystemTime(AHORA);
       http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ agentesDisponibles: true }));
@@ -914,6 +926,7 @@ describe('FichaPageComponent', () => {
         `tarea=AnalizarEncaje&limite=1&candidaturaId=${id}`,
       );
       ultimas.flush(ultima ? [ultima] : []);
+      preparacionesDe(id, preparaciones);
       await pasan(MARGEN_PINTADO_MS);
     }
 
@@ -1056,6 +1069,7 @@ describe('FichaPageComponent', () => {
         .expectOne('/api/candidaturas/2')
         .flush(crearDetalle({ id: 2, empresa: 'Otra', puesto: 'Otro puesto' }));
       http.expectOne((r) => r.url === URL_EJECUCIONES).flush([]);
+      preparacionesDe(2);
       await pasan(MARGEN_PINTADO_MS);
 
       (avisos.exito.mock.calls[0][1] as AccionAviso).alPulsar();
@@ -1076,6 +1090,7 @@ describe('FichaPageComponent', () => {
         .expectOne('/api/agentes/estado')
         .flush({ detail: 'No.' }, { status: 403, statusText: 'Forbidden' });
       http.expectOne((r) => r.url === URL_EJECUCIONES).flush([]);
+      preparacionesDe();
       await pasan(MARGEN_PINTADO_MS);
       expect(botonAnalizar()).toBeUndefined();
 
@@ -1089,6 +1104,7 @@ describe('FichaPageComponent', () => {
       http.expectOne('/api/agentes/estado').flush(crearEstadoAgentes());
       await pasan(MARGEN_PINTADO_MS);
       http.expectOne((r) => r.url === URL_EJECUCIONES).flush([analisis()]);
+      preparacionesDe();
       await pasan(MARGEN_PINTADO_MS);
 
       expect(cargarEstado).toHaveBeenCalledTimes(1);
@@ -1186,10 +1202,330 @@ describe('FichaPageComponent', () => {
 
       const ultimas = http.expectOne((r) => r.url === URL_EJECUCIONES);
       ultimas.flush([analisis({ id: 9, candidaturaId: 2 })]);
+      preparacionesDe(2);
       await pasan(MARGEN_PINTADO_MS);
 
       expect(tarjeta()).not.toBeNull();
       expect(document.activeElement?.closest('app-estado-ejecucion')).toBeNull();
+    });
+
+    describe('preparar el CV y la carta', () => {
+      const preparacion = (cambios: Partial<Preparacion> = {}) =>
+        crearPreparacion({ id: 7, candidaturaId: 1, ...cambios });
+      const botonPreparar = () => botonTexto('Preparar CV y carta');
+      const bloque = () => elemento().querySelector<HTMLElement>('[tabindex="-1"].border-trazo');
+      const GASTO_PREPARAR =
+        'Usa parte de tu tope diario de Claude: más que analizar el encaje, porque redacta, revisa y corrige.';
+
+      /** El diálogo se cierra cuando lo diga el test */
+      function conDialogo(): Subject<string | undefined> {
+        const cierre = new Subject<string | undefined>();
+        abrirDialogo.mockReturnValue({ afterClosed: () => cierre });
+        return cierre;
+      }
+
+      /** Lo que hace el diálogo al preparar: el servicio la registra y la sigue */
+      async function prepararDesdeElDialogo(
+        cierre: Subject<string | undefined>,
+        conCarta = true,
+      ): Promise<void> {
+        TestBed.inject(PreparacionesService)
+          .preparar(1, { rutaCvPartida: 'CV.docx', stack: 'NET', conCarta })
+          .subscribe();
+        http
+          .expectOne((r) => r.method === 'POST' && r.url === '/api/candidaturas/1/preparaciones')
+          .flush(preparacion({ conCarta }), { status: 202, statusText: 'Accepted' });
+        cierre.next('preparando');
+        cierre.complete();
+        await pasan(MARGEN_PINTADO_MS);
+      }
+
+      /** La siguiente vuelta del seguimiento la deja como se diga */
+      async function queda(cambios: Partial<Preparacion>): Promise<void> {
+        await pasan(INTERVALO_SEGUIMIENTO_MS);
+        http
+          .expectOne('/api/preparaciones/7')
+          .flush(preparacion({ fechaEstado: '2026-12-01T10:05:00Z', ...cambios }));
+        await pasan(MARGEN_PINTADO_MS);
+      }
+
+      async function preparada(): Promise<void> {
+        http.expectOne('/api/candidaturas/1').flush(
+          crearDetalle({
+            id: 1,
+            estado: 'Preparada',
+            estadosPosibles: estadosPosibles('Preparada'),
+          }),
+        );
+        await pasan(MARGEN_PINTADO_MS);
+      }
+
+      it('en una Detectada con agentes sale con borde, al lado de analizar y con su propio aviso del gasto', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        expect(botonPreparar()).toBeUndefined();
+
+        await conAgentes();
+
+        const boton = botonPreparar()!;
+        expect(boton.hasAttribute('mat-stroked-button')).toBe(true);
+        expect(
+          elemento()
+            .querySelector(`#${boton.getAttribute('aria-describedby')}`)
+            ?.textContent?.trim(),
+        ).toBe(GASTO_PREPARAR);
+        expect(
+          elemento().querySelector(`#${botonAnalizar()!.getAttribute('aria-describedby')}`)
+            ?.textContent,
+        ).toContain('Usa un poco de tu tope diario de Claude.');
+        expect(elemento().textContent).not.toMatch(/USD|\$/);
+        expect(elemento().textContent).not.toContain('Primero analiza el encaje');
+      });
+
+      it.each(['Preparada', 'Enviada'] as const)('en una %s no sale', async (estado) => {
+        await crear({ estado }, true);
+        await conAgentes();
+
+        expect(botonPreparar()).toBeUndefined();
+      });
+
+      it('sin el encaje analizado dice que primero hay que analizarlo', async () => {
+        await crear({ estado: 'Detectada', encaje: 'SinValorar' }, true);
+        await conAgentes();
+
+        const motivo = elemento().querySelector('#motivo-preparar');
+        expect(motivo?.textContent?.trim()).toBe(
+          'Primero analiza el encaje; después podrás preparar el CV y la carta.',
+        );
+        expect(botonPreparar()!.getAttribute('aria-describedby')).toBe(
+          'motivo-preparar gasto-preparar',
+        );
+        expect(botonPreparar()!.getAttribute('aria-disabled')).not.toBe('true');
+      });
+
+      it('mientras se analiza queda desactivado, con el motivo, y no abre el diálogo', async () => {
+        await crear({ estado: 'Detectada', encaje: 'SinValorar' }, true);
+        await conAgentes();
+        await lanzar();
+
+        const boton = botonPreparar()!;
+        expect(boton.getAttribute('aria-disabled')).toBe('true');
+        expect(boton.getAttribute('aria-describedby')).toContain('motivo-preparar');
+        boton.click();
+        expect(abrirDialogo).not.toHaveBeenCalled();
+      });
+
+      it('si hay una en marcha, sale ella con su estado en vez del botón', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes(null, 1, [preparacion({ estado: 'Redactando' })]);
+
+        expect(botonPreparar()).toBeUndefined();
+        expect(bloque()?.textContent).toContain('Preparando el CV y la carta');
+        expect(bloque()?.querySelector('[role="status"]')?.textContent).toContain(
+          'Redactando el CV y la carta…',
+        );
+      });
+
+      it('la última que acabó con fallos se queda a la vista con su estado, junto al botón', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes(null, 1, [
+          preparacion({ estado: 'ConFallos', vuelta: 2, fallos: [], conCarta: false }),
+        ]);
+
+        expect(bloque()?.textContent).toContain('Preparación del CV');
+        expect(bloque()?.textContent).toContain('Tras 2 correcciones');
+        expect(botonPreparar()).toBeDefined();
+      });
+
+      it('una ya lista o cancelada no sale', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes(null, 1, [preparacion({ estado: 'Cancelada' })]);
+
+        expect(bloque()).toBeNull();
+      });
+
+      it('abre el diálogo con la candidatura y si se puede analizar', async () => {
+        await crear({ estado: 'Detectada', empresa: 'Acme', puesto: 'Dev .NET' }, true);
+        await conAgentes();
+
+        botonPreparar()!.click();
+
+        expect(abrirDialogo.mock.calls[0][1].data).toEqual({
+          candidaturaId: 1,
+          empresa: 'Acme',
+          puesto: 'Dev .NET',
+          puedeAnalizar: true,
+          analizando: false,
+        });
+      });
+
+      it('«Analizar encaje con Claude» del diálogo lanza el análisis y, al acabar, ofrece preparar', async () => {
+        await crear({ estado: 'Detectada', encaje: 'SinValorar' }, true);
+        await conAgentes();
+        const cierre = conDialogo();
+
+        botonPreparar()!.click();
+        cierre.next('analizar');
+        cierre.complete();
+        http.expectOne('/api/agentes/analizar/1').flush(analisis());
+        await pasan(MARGEN_PINTADO_MS);
+        expect(tarjeta()).not.toBeNull();
+
+        await seguimiento(5, analisis({ estado: 'Ok' }));
+        http
+          .expectOne('/api/candidaturas/1')
+          .flush(crearDetalle({ id: 1, estado: 'Detectada', encaje: 'Medio' }));
+        await pasan(MARGEN_PINTADO_MS);
+
+        expect(avisos.exito).toHaveBeenCalledWith(
+          'Encaje analizado. Ya puedes preparar el CV y la carta.',
+          { texto: 'Preparar', alPulsar: expect.any(Function) },
+        );
+        abrirDialogo.mockClear();
+        (avisos.exito.mock.calls.at(-1)![1] as AccionAviso).alPulsar();
+        expect(abrirDialogo).toHaveBeenCalledTimes(1);
+      });
+
+      it('un análisis lanzado desde la ficha (no desde el diálogo) avisa solo del encaje', async () => {
+        await crear({ estado: 'Detectada', encaje: 'SinValorar' }, true);
+        await conAgentes();
+        await lanzar();
+
+        await seguimiento(5, analisis({ estado: 'Ok' }));
+        http
+          .expectOne('/api/candidaturas/1')
+          .flush(crearDetalle({ id: 1, estado: 'Detectada', encaje: 'Medio' }));
+        await pasan(MARGEN_PINTADO_MS);
+
+        expect(avisos.exito).toHaveBeenCalledWith('Encaje actualizado: Sin valorar → Medio.');
+      });
+
+      it('al preparar, la preparación ocupa el sitio del botón y se lleva el foco', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes();
+        const cierre = conDialogo();
+        botonPreparar()!.click();
+
+        await prepararDesdeElDialogo(cierre);
+
+        expect(botonPreparar()).toBeUndefined();
+        expect(document.activeElement).toBe(bloque());
+        expect(bloque()!.textContent).toContain('En cola: empezará cuando le toque.');
+      });
+
+      it('cuando queda Lista avisa con la empresa, recarga la ficha y el foco pasa al estado sin pasar por el botón', async () => {
+        await crear({ estado: 'Detectada', empresa: 'Acme' }, true);
+        await conAgentes();
+        const cierre = conDialogo();
+        botonPreparar()!.click();
+        await prepararDesdeElDialogo(cierre);
+        const enfocados: Element[] = [];
+        const apuntar = (e: FocusEvent) => enfocados.push(e.target as Element);
+        document.addEventListener('focusin', apuntar);
+
+        await queda({ estado: 'Lista' });
+        expect(botonPreparar()).toBeUndefined();
+        await preparada();
+
+        expect(avisos.exito).toHaveBeenCalledWith(
+          'El CV y la carta para Acme están listos y revisados sin fallos.',
+        );
+        expect(bloque()).toBeNull();
+        expect(document.activeElement).toBe(estadoActual());
+        document.removeEventListener('focusin', apuntar);
+        expect(enfocados.some((e) => e.textContent?.includes('Preparar CV y carta'))).toBe(false);
+      });
+
+      it('si queda Lista mientras se escribe una nota, el foco sigue en la nota', async () => {
+        await crear({ estado: 'Detectada', empresa: 'Acme' }, true);
+        await conAgentes();
+        const cierre = conDialogo();
+        botonPreparar()!.click();
+        await prepararDesdeElDialogo(cierre, false);
+        campoNota().focus();
+
+        await queda({ estado: 'Lista', conCarta: false });
+        await preparada();
+
+        expect(avisos.exito).toHaveBeenCalledWith(
+          'El CV para Acme está listo y revisado sin fallos.',
+        );
+        expect(document.activeElement).toBe(campoNota());
+      });
+
+      it('si se cancela un descarte y luego queda Lista, el foco sigue en la nota', async () => {
+        await crear({ estado: 'Detectada', empresa: 'Acme' }, true);
+        await conAgentes();
+        boton('Descartar').click();
+        await pasan(MARGEN_PINTADO_MS);
+        http.expectNone('/api/candidaturas/1/estado');
+        const cierre = conDialogo();
+        botonPreparar()!.click();
+        await prepararDesdeElDialogo(cierre);
+        campoNota().focus();
+
+        await queda({ estado: 'Lista' });
+        await preparada();
+
+        expect(document.activeElement).toBe(campoNota());
+      });
+
+      it('si la API rechaza «Marcar preparada» y luego queda Lista, el foco sigue en la nota', async () => {
+        await crear({ estado: 'Detectada', empresa: 'Acme' }, true);
+        await conAgentes();
+        boton('Marcar preparada').click();
+        http
+          .expectOne('/api/candidaturas/1/estado')
+          .flush({ detail: 'No.' }, { status: 409, statusText: 'Conflict' });
+        // Con un 409 la ficha se vuelve a leer: sigue en Detectada
+        http.expectOne('/api/candidaturas/1').flush(crearDetalle({ id: 1, empresa: 'Acme' }));
+        await pasan(1000);
+        const cierre = conDialogo();
+        botonPreparar()!.click();
+        await prepararDesdeElDialogo(cierre);
+        campoNota().focus();
+
+        await queda({ estado: 'Lista' });
+        await preparada();
+
+        expect(document.activeElement).toBe(campoNota());
+      });
+
+      it('si el diálogo se cierra sin más y el foco se ha perdido, vuelve al botón', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes();
+        const cierre = conDialogo();
+        botonPreparar()!.click();
+        (document.activeElement as HTMLElement | null)?.blur();
+
+        cierre.next(undefined);
+        cierre.complete();
+        await pasan(MARGEN_PINTADO_MS);
+
+        expect(document.activeElement).toBe(botonPreparar());
+      });
+
+      it('si no sale, lo dice y se queda a la vista con el foco', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes();
+        const cierre = conDialogo();
+        botonPreparar()!.click();
+        await prepararDesdeElDialogo(cierre);
+
+        await queda({
+          estado: 'Error',
+          estadoAlFallar: 'Redactando',
+          error: 'Claude no ha contestado',
+        });
+
+        expect(avisos.error).toHaveBeenCalledWith(
+          'No ha salido al redactar. Claude no ha contestado.',
+        );
+        http.expectNone('/api/candidaturas/1');
+        expect(bloque()?.textContent).toContain('Preparación del CV y la carta');
+        expect(bloque()?.textContent).toContain('No ha salido al redactar.');
+        expect(document.activeElement).toBe(bloque());
+        expect(botonPreparar()).toBeDefined();
+      });
     });
   });
 });

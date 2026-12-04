@@ -73,6 +73,31 @@ describe('convertirErrorApi', () => {
     expect(error.mensaje).toContain('No se puede conectar con RadarEmpleo');
   });
 
+  it('transporta las extensiones codigo y preparacionActivaId del ProblemDetails', () => {
+    const error = convertirErrorApi(
+      respuesta(409, {
+        detail: 'Ya hay una.',
+        codigo: 'PreparacionActiva',
+        preparacionActivaId: 4,
+      }),
+    );
+
+    expect(error).toEqual({
+      estado: 409,
+      mensaje: 'Ya hay una.',
+      errores: {},
+      codigo: 'PreparacionActiva',
+      preparacionActivaId: 4,
+    });
+  });
+
+  it('sin extensiones (o con tipos raros) no añade codigo ni preparacionActivaId', () => {
+    const error = convertirErrorApi(respuesta(409, { codigo: 3, preparacionActivaId: '4' }));
+
+    expect('codigo' in error).toBe(false);
+    expect('preparacionActivaId' in error).toBe(false);
+  });
+
   it('ignora errores por campo que no son listas de textos', () => {
     const error = convertirErrorApi(respuesta(400, { errors: { a: 'x', b: [1, 'Mal.'] } }));
 

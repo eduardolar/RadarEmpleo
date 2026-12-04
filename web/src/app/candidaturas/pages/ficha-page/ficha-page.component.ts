@@ -39,6 +39,15 @@ import { AVISO_GASTO } from '../../../agentes/utils/textos-ejecucion';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
 import { SistemaService } from '../../../core/services/sistema.service';
 import { PanelDocumentos } from '../../../documentos/components/panel-documentos/panel-documentos';
+import { abrirDialogoPreparar } from '../../../preparaciones/components/dialogo-preparar/dialogo-preparar';
+import { Preparacion } from '../../../preparaciones/interfaces/preparacion.interface';
+import { PreparacionesService } from '../../../preparaciones/services/preparaciones.service';
+import {
+  AVISO_GASTO_PREPARAR,
+  documentosDe,
+  textoEstadoPreparacion,
+  textoListaPara,
+} from '../../../preparaciones/utils/textos-preparacion';
 import { TarjetaRecordatorio } from '../../../recordatorios/components/tarjeta-recordatorio/tarjeta-recordatorio';
 import { AccionesRecordatorioService } from '../../../recordatorios/services/acciones-recordatorio.service';
 import { tipoInicialSegunEstado } from '../../../recordatorios/utils/tipo-inicial';
@@ -62,7 +71,7 @@ import {
   Nota,
   Recordatorio,
 } from '../../interfaces/candidatura.interface';
-import { CambioEstadoService } from '../../services/cambio-estado.service';
+import { CambioEstadoService, ResultadoMovimiento } from '../../services/cambio-estado.service';
 import { CandidaturasService } from '../../services/candidaturas.service';
 import { CAMPO_NOTA, MAXIMO_NOTA } from '../../utils/campos-candidatura';
 import { accionesEstado } from '../../utils/acciones-estado';
@@ -109,6 +118,7 @@ export default class FichaPageComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly agentes = inject(AgentesService);
+  private readonly preparaciones = inject(PreparacionesService);
   private readonly sistema = inject(SistemaService);
   private readonly documento = inject(DOCUMENT);
   private readonly inicio = viewChild.required<ElementRef<HTMLElement>>('inicio');
@@ -123,6 +133,8 @@ export default class FichaPageComponent {
   private readonly botonDescartarCerrada = viewChild('botonDescartarCerrada', {
     read: ElementRef<HTMLElement>,
   });
+  private readonly botonPreparar = viewChild('botonPreparar', { read: ElementRef<HTMLElement> });
+  private readonly bloquePreparacion = viewChild<ElementRef<HTMLElement>>('bloquePreparacion');
 
   /** Viene de la ruta /candidaturas/:id (withComponentInputBinding) */
   readonly id = input.required({ transform: numberAttribute });
@@ -185,7 +197,14 @@ export default class FichaPageComponent {
   private readonly perdidoId = signal<number | null>(null);
   protected readonly lanzandoAnalisis = signal(false);
   /** La ficha que se recarga tras un análisis: el aviso compara el encaje de antes con el que traiga */
-  private readonly avisarEncajeDe = signal<{ id: number; antes: Encaje } | null>(null);
+  private readonly avisarEncajeDe = signal<{
+    id: number;
+    antes: Encaje;
+    /** Se pidió desde «Preparar CV y carta»: el aviso ofrece volver a él */
+    paraPreparar: boolean;
+  } | null>(null);
+  /** El análisis lanzado desde el diálogo de preparar (su candidatura): al acabar bien, se ofrece preparar */
+  private prepararTrasAnalisis: number | null = null;
 
   /** Con la versión del seguimiento; null si se ha perdido (la API ya no la encuentra) */
   private readonly analisisActual = computed(() => {
@@ -195,8 +214,63 @@ export default class FichaPageComponent {
   private readonly puedeAnalizar = computed(
     () => this.agentes.puedeLanzar() && this.candidatura() !== null && !this.fueraDelProceso(),
   );
+  private readonly ultimaPreparacion = computed(() => this.preparaciones.ultimaDe(this.id()));
+  /**
+   * La que se enseña: la que trabaja o, hasta que la E3 traiga el panel, la última que acabó en
+   * ConFallos o Error (para que no desaparezca sin más)
+   */
+  protected readonly preparacion = computed(() => {
+    const p = this.ultimaPreparacion();
+    return p && (p.activa || p.estado === 'ConFallos' || p.estado === 'Error') ? p : null;
+  });
+  protected readonly tituloPreparacion = computed(() => {
+    const p = this.preparacion();
+    if (!p) {
+      return '';
+    }
+    if (p.activa) {
+      return `Preparando ${documentosDe(p)}`;
+    }
+    return p.conCarta ? 'Preparación del CV y la carta' : 'Preparación del CV';
+  });
+  protected readonly textoPreparacion = computed(() => {
+    const p = this.preparacion();
+    return p ? textoEstadoPreparacion(p, null) : '';
+  });
+  /**
+   * Solo en Detectada: la preparación la pasa a Preparada. Tampoco con una Lista: la ficha está a punto de
+   * pasar a Preparada y el botón saldría un momento
+   */
+  protected readonly verBotonPreparar = computed(() => {
+    const ultima = this.ultimaPreparacion();
+    return (
+      this.candidatura()?.estado === 'Detectada' &&
+      this.agentes.puedeLanzar() &&
+      this.preparaciones.disponibles() &&
+      !ultima?.activa &&
+      ultima?.estado !== 'Lista'
+    );
+  });
+  private readonly analizando = computed(() => {
+    const e = this.analisisActual();
+    return e !== null && !esTerminal(e);
+  });
+  /** Por qué conviene esperar para preparar; mientras se analiza, el botón queda desactivado */
+  protected readonly motivoNoPreparar = computed(() => {
+    const sinEncaje =
+      this.candidatura()?.encaje === 'SinValorar' && this.analisisActual()?.estado !== 'Ok';
+    if (sinEncaje) {
+      return 'Primero analiza el encaje; después podrás preparar el CV y la carta.';
+    }
+    return this.analizando() ? 'Espera a que acabe el análisis del encaje.' : null;
+  });
+  protected readonly prepararDesactivado = this.analizando;
   protected readonly bloqueClaude = computed(
-    () => this.puedeAnalizar() || this.analisis() !== null,
+    () =>
+      this.puedeAnalizar() ||
+      this.analisis() !== null ||
+      this.verBotonPreparar() ||
+      this.preparacion() !== null,
   );
   protected readonly resumenAnalisis = computed(() => {
     const e = this.analisisActual();
@@ -223,6 +297,7 @@ export default class FichaPageComponent {
       : 'Analizar encaje con Claude',
   );
   protected readonly avisoGasto = AVISO_GASTO;
+  protected readonly avisoGastoPreparar = AVISO_GASTO_PREPARAR;
   // Aparte del effect: volver a guardar la misma info no repite la consulta de la última
   private readonly segunInfo = computed(() => this.sistema.info()?.agentesDisponibles === true);
 
@@ -242,6 +317,8 @@ export default class FichaPageComponent {
   private estadoVisto: { id: number; estado: EstadoCandidatura } | null = null;
   // El próximo cambio de estado es un «Deshacer» del aviso: el foco vuelve a los botones de estado
   private enfocarAcciones = false;
+  // El cambio de estado que ha pedido quien usa la ficha: cuando llegue, el foco puede seguirlo
+  private cambioPedido: { id: number; destino: EstadoCandidatura } | null = null;
   // El botón de lanzar desaparece al salir la tarjeta: el foco pasa a ella y no cae en <body>
   private enfocarTarjeta = false;
   private siguienteVisto: HTMLElement | undefined;
@@ -271,8 +348,18 @@ export default class FichaPageComponent {
       this.estadoVisto = c ? { id: c.id, estado: c.estado } : null;
       if (c && visto?.id === c.id && visto.estado !== c.estado) {
         const acciones = this.enfocarAcciones ? this.bloqueAcciones() : undefined;
+        const pedido =
+          this.enfocarAcciones ||
+          (this.cambioPedido?.id === c.id && this.cambioPedido.destino === c.estado);
         this.enfocarAcciones = false;
-        (acciones ?? this.estadoActual())?.nativeElement.focus();
+        this.cambioPedido = null;
+        // Un cambio que llega solo (una preparación lista) no le quita el foco a quien escribe una nota;
+        // si el foco se había perdido, se recoloca sin desplazar la página
+        if (pedido) {
+          (acciones ?? this.estadoActual())?.nativeElement.focus();
+        } else if (this.focoSinSitio()) {
+          this.estadoActual()?.nativeElement.focus({ preventScroll: true });
+        }
       }
     });
 
@@ -314,6 +401,7 @@ export default class FichaPageComponent {
         if (disponibles) {
           this.comprobadoAlEntrar = true;
           this.retomarAnalisis(id);
+          this.retomarPreparacion(id);
         } else if (segunInfo && !this.comprobadoAlEntrar) {
           this.comprobadoAlEntrar = true;
           this.agentes.cargarEstado();
@@ -331,6 +419,22 @@ export default class FichaPageComponent {
         this.avisarEncajeDe.set(null);
         // Descartada o cerrada mientras Claude trabajaba: el análisis no se ha guardado y la tarjeta ya lo dice
         if (c?.id === pendiente.id && this.error() === null && !esEstadoFinal(c.estado)) {
+          if (pendiente.paraPreparar && c.estado === 'Detectada') {
+            this.avisos.exito('Encaje analizado. Ya puedes preparar el CV y la carta.', {
+              texto: 'Preparar',
+              alPulsar: () => {
+                // Entre el aviso y el clic puede haber cambiado (otra pestaña, una preparación en marcha)
+                if (
+                  !this.destroyRef.destroyed &&
+                  this.candidatura()?.id === c.id &&
+                  this.verBotonPreparar()
+                ) {
+                  this.prepararCandidatura();
+                }
+              },
+            });
+            return;
+          }
           const ahora = ETIQUETAS_ENCAJE[c.encaje];
           this.avisos.exito(
             c.encaje === pendiente.antes
@@ -340,6 +444,13 @@ export default class FichaPageComponent {
         }
       });
     });
+
+    this.preparaciones.terminada$
+      .pipe(
+        filter((p) => p.candidaturaId === this.id()),
+        takeUntilDestroyed(),
+      )
+      .subscribe((p) => this.alTerminarPreparacion(p));
 
     // Lo siguiente que se puede hacer (volver a lanzar, descartar) recibe el foco solo si estaba en la
     // tarjeta (en su marco, que lo coge cuando desaparece su botón): a quien lee otra cosa no se le mueve
@@ -379,7 +490,10 @@ export default class FichaPageComponent {
           this.enfocarTarjeta = e.candidaturaId === this.id();
           this._analisis.set(e);
         },
-        error: (error: ErrorApi) => this.avisos.error(error.mensaje),
+        error: (error: ErrorApi) => {
+          this.prepararTrasAnalisis = null;
+          this.avisos.error(error.mensaje);
+        },
       });
   }
 
@@ -404,10 +518,79 @@ export default class FichaPageComponent {
       );
       return;
     }
+    const paraPreparar = this.prepararTrasAnalisis === e.candidaturaId;
+    this.prepararTrasAnalisis = null;
     if (c?.id === e.candidaturaId) {
-      this.avisarEncajeDe.set({ id: c.id, antes: c.encaje });
+      this.avisarEncajeDe.set({ id: c.id, antes: c.encaje, paraPreparar });
     }
     this.candidaturasService.cargarDetalle(e.candidaturaId);
+  }
+
+  protected prepararCandidatura(): void {
+    const c = this.candidatura();
+    // Desactivado mientras se analiza (disabledInteractive sigue recibiendo el clic)
+    if (!c || this.prepararDesactivado()) {
+      return;
+    }
+    abrirDialogoPreparar(this.dialog, {
+      candidaturaId: c.id,
+      empresa: c.empresa,
+      puesto: c.puesto,
+      puedeAnalizar: this.verBotonAnalizar(),
+      analizando: this.analizando(),
+    })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((resultado) => {
+        if (c.id !== this.id()) {
+          return;
+        }
+        if (resultado === 'analizar') {
+          this.prepararTrasAnalisis = c.id;
+          this.analizarEncaje();
+        } else if (resultado === 'preparando') {
+          // El botón ya no está: el foco, a la preparación que ocupa su sitio
+          this.enfocar(this.bloquePreparacion);
+        } else if (this.focoSinSitio()) {
+          // Abierto desde el aviso: el diálogo devuelve el foco a lo que lo tenía antes, que puede no existir
+          this.enfocar(this.botonPreparar);
+        }
+      });
+  }
+
+  /**
+   * Lista pasa la candidatura a Preparada con sus PDF: se vuelve a leer la ficha. ConFallos y Error se
+   * quedan a la vista en el bloque
+   */
+  private alTerminarPreparacion(p: Preparacion): void {
+    const bloque = this.bloquePreparacion()?.nativeElement;
+    const sigueAlaVista = p.estado === 'ConFallos' || p.estado === 'Error';
+    if (!sigueAlaVista && bloque?.contains(this.documento.activeElement)) {
+      // El bloque desaparece: el foco no puede caer en <body>. Con Lista, al estado, que va a cambiar
+      afterNextRender(
+        () => {
+          const destino = p.estado === 'Lista' ? undefined : this.botonPreparar();
+          (destino ?? this.estadoActual() ?? this.inicio())?.nativeElement.focus({
+            preventScroll: true,
+          });
+        },
+        { injector: this.injector },
+      );
+    }
+    if (p.estado === 'Lista') {
+      this.avisos.exito(textoListaPara(p, this.candidatura()?.empresa ?? ''));
+      this.candidaturasService.cargarDetalle(p.candidaturaId);
+    } else if (p.estado !== 'Cancelada') {
+      this.avisos.error(textoEstadoPreparacion(p, null));
+    }
+  }
+
+  /** El foco no está en nada (cayó en <body>) o en el bloque de la preparación, que se va */
+  private focoSinSitio(): boolean {
+    const activo = this.documento.activeElement;
+    if (!activo || activo === this.documento.body) {
+      return true;
+    }
+    return this.bloquePreparacion()?.nativeElement.contains(activo) ?? false;
   }
 
   protected alPerderAnalisis(id: number): void {
@@ -420,15 +603,27 @@ export default class FichaPageComponent {
     const actual = this.candidatura();
     const c = desdeAviso && actual?.id !== desdeAviso.id ? desdeAviso : actual;
     if (c && !this.bloqueado()) {
+      if (c.id === this.id()) {
+        this.cambioPedido = { id: c.id, destino: 'Descartada' };
+      }
       this.cambioEstado.mover(
         c,
         'Descartada',
-        undefined,
+        (resultado) => this.olvidarCambioSiNoSeHizo(resultado),
         // Deshacer desde el aviso estando en otra ficha no debe mover el foco de esta
         () => (this.enfocarAcciones = c.id === this.id()),
         'Cerrada',
       );
     }
+  }
+
+  /** La que siga en marcha se sigue y sale en lugar del botón de preparar */
+  private retomarPreparacion(id: number): void {
+    this.preparaciones
+      .cargarDeCandidatura(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      // Sin la lista se puede pedir igual: un 409 retoma la que esté en marcha
+      .subscribe({ error: () => undefined });
   }
 
   private retomarAnalisis(id: number): void {
@@ -460,7 +655,20 @@ export default class FichaPageComponent {
     // Los botones siguen recibiendo clics mientras están bloqueados (disabledInteractive, para no
     // perder el foco) y, si la API ya ha respondido, el del paso siguiente sale bajo el mismo cursor
     if (c && !this.bloqueado()) {
-      this.cambioEstado.mover(c, destino, undefined, () => (this.enfocarAcciones = true));
+      this.cambioPedido = { id: c.id, destino };
+      this.cambioEstado.mover(
+        c,
+        destino,
+        (resultado) => this.olvidarCambioSiNoSeHizo(resultado),
+        () => (this.enfocarAcciones = true),
+      );
+    }
+  }
+
+  /** Cancelado en el diálogo o rechazado por la API: el estado no va a cambiar por esto */
+  private olvidarCambioSiNoSeHizo(resultado: ResultadoMovimiento): void {
+    if (resultado !== 'hecho') {
+      this.cambioPedido = null;
     }
   }
 
