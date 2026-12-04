@@ -88,13 +88,17 @@ public sealed class ConexionCorreoTests : IDisposable
     }
 
     [Fact]
-    public void AlArrancar_ConCuentaApuntadaEstaConectado_SinIdCaducadoYSiNoSeEntiendeDesconectado()
+    public async Task AlArrancar_ConCuentaApuntadaEstaConectado_SinIdCaducadoSinPedirTokenYSiNoSeEntiendeDesconectado()
     {
         Directory.CreateDirectory(_carpeta);
         File.WriteAllText(RutaCuenta, """{"direccion":"otra@hotmail.com","nombre":null,"idCuenta":"id-otra"}""");
         Assert.Equal(new EstadoCorreo(EstadoConexionCorreo.Conectado, Cuenta: "otra@hotmail.com"), Conexion().Estado());
         File.WriteAllText(RutaCuenta, """{"direccion":"otra@hotmail.com","nombre":null}""");
-        Assert.Equal(new EstadoCorreo(EstadoConexionCorreo.Caducado, Cuenta: "otra@hotmail.com", Motivo: ConexionCorreo.MotivoCaducado), Conexion().Estado());
+        var sinId = Conexion();
+        _identidad.ConCuentaGuardada();
+        Assert.Equal(new EstadoCorreo(EstadoConexionCorreo.Caducado, Cuenta: "otra@hotmail.com", Motivo: ConexionCorreo.MotivoCaducado), sinId.Estado());
+        Assert.Equal(CodigosCorreo.NoConectado, (await Assert.ThrowsAsync<ReglaNegocioException>(() => sinId.TokenAsync(CancellationToken.None))).Codigo);
+        Assert.Empty(_identidad.PedidosToken);
 
         foreach (var roto in new[] { "{", "null", """{"direccion":"  "}""", "[]" })
         {
@@ -115,19 +119,6 @@ public sealed class ConexionCorreoTests : IDisposable
 
         Assert.Equal(new TokenCorreo(IdentidadCorreoFalsa.TokenFijo, "segunda@hotmail.com"), token);
         Assert.Equal(["id-segunda"], _identidad.PedidosToken);
-    }
-
-    [Fact]
-    public async Task Token_ConCuentaJsonSinId_EsCorreoNoConectadoSinPedirNada()
-    {
-        Directory.CreateDirectory(_carpeta);
-        File.WriteAllText(RutaCuenta, """{"direccion":"otra@hotmail.com"}""");
-        _identidad.ConCuentaGuardada("id-otra");
-
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Conexion().TokenAsync(CancellationToken.None));
-
-        Assert.Equal((ConexionCorreo.MensajeNoConectado, CodigosCorreo.NoConectado), (error.Message, error.Codigo));
-        Assert.Empty(_identidad.PedidosToken);
     }
 
     [Fact]
