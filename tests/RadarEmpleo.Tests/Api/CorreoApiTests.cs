@@ -346,4 +346,19 @@ public sealed class CorreoApiTests
         Assert.False(sockets.PreAuthenticate);
         Assert.Equal(TimeSpan.FromSeconds(segundos), fabrica.Services.GetRequiredService<IHttpClientFactory>().CreateClient(nombre).Timeout);
     }
+
+    [Theory]
+    [InlineData(CanalPeticion.Local, "Local", FabricaApi.ClientIdDePrueba, true)]
+    [InlineData(CanalPeticion.Remoto, "Local", FabricaApi.ClientIdDePrueba, false)]
+    [InlineData(CanalPeticion.Local, "Demo", FabricaApi.ClientIdDePrueba, false)]
+    [InlineData(CanalPeticion.Local, "Local", "", false)]
+    public async Task SistemaInfo_DiceSiElCorreoEstaDisponibleDesdeAqui(CanalPeticion canal, string modo, string clientId, bool disponible)
+    {
+        using var fabrica = Fabrica(canal, modo, clientId);
+        using var http = fabrica.CreateClient();
+
+        var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info");
+
+        Assert.Equal(disponible, info.GetProperty("correoDisponible").GetBoolean());
+    }
 }
