@@ -28,7 +28,7 @@ export function limpiarStack(valor: string): string {
 export interface NombresElegidos {
   /** null si con el stack elegido no se sabe todavía (no se puede poner en el nombre de la API) */
   cv: string | null;
-  /** null sin carta o si no se puede saber */
+  /** null sin carta */
   carta: string | null;
 }
 
@@ -59,14 +59,6 @@ export function nombresElegidos(
     cv = [...partes.slice(0, posicionStack), stack, partes[partes.length - 1]].join('_');
   }
 
-  let carta: string | null = null;
-  if (conCarta) {
-    // Sin carta sugerida la API no la nombra: sale de la persona y la empresa del CV
-    carta =
-      previstos.carta ??
-      (conForma
-        ? `Carta_Presentacion_${partes.slice(1, posicionStack).join('_')}_${partes[partes.length - 1]}`
-        : null);
-  }
+  const carta = conCarta ? previstos.carta : null;
   return { cv, carta };
 }

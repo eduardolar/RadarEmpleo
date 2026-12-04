@@ -66,6 +66,8 @@ type Fase = 'cargando' | 'lista' | 'sinAgentes' | 'error' | 'retomando';
 /** `preparar()` acabó sin respuesta con los agentes disponibles: el servicio ya tiene una petición igual en vuelo */
 export const TEXTO_YA_ENVIANDO = 'Ya se está enviando; espera un momento.';
 
+export const TEXTO_CV_SIN_CARTA = 'Este CV no tiene su carta de presentación al lado.';
+
 export const TEXTO_RETOMADA =
   'Ya se estaba preparando el CV de esta candidatura. Puedes ver cómo va en la ficha.';
 
@@ -120,6 +122,11 @@ export class DialogoPreparar {
   protected readonly preparando = signal(false);
   /** Una vez retomada sin encontrar ninguna activa, la siguiente vez ya no se insiste (evita un bucle) */
   private recargadoTrasRetomar = false;
+  /**
+   * Cómo estaba la casilla de la carta antes de quitarla por elegir un CV sin la suya, para dejarla igual
+   * al volver a uno con carta; null si no está quitada
+   */
+  private cartaQuitada: boolean | null = null;
 
   protected readonly formulario = new FormGroup({
     rutaCvPartida: new FormControl<string | null>(null, [obligatorio]),
@@ -142,6 +149,9 @@ export class DialogoPreparar {
     }
     return o.puedePreparar ? null : 'motivo';
   });
+  /** El CV elegido no tiene su carta al lado: la API no deja pedirla */
+  protected readonly cvSinCarta = computed(() => this.sinCarta(this.valor().rutaCvPartida));
+  protected readonly textoCvSinCarta = TEXTO_CV_SIN_CARTA;
   protected readonly textoPreparar = computed(() => {
     if (this.preparando()) {
       return 'Enviando…';
@@ -184,6 +194,39 @@ export class DialogoPreparar {
   protected errorCv(): boolean {
     const control = this.formulario.controls.rutaCvPartida;
     return control.touched && control.invalid;
+  }
+
+  /** El 400 de `conCarta` (el CV ha perdido su carta desde que se cargaron las opciones) */
+  protected errorCarta(): string | null {
+    const error: unknown = this.formulario.controls.conCarta.errors?.['servidor'];
+    return typeof error === 'string' ? error : null;
+  }
+
+  /** Lo que describe la casilla de la carta: por qué no se puede marcar y el error de la API */
+  protected describeCarta(): string {
+    return [this.cvSinCarta() ? 'nota-carta' : '', this.errorCarta() ? 'error-carta' : '']
+      .filter((id) => id !== '')
+      .join(' ');
+  }
+
+  /**
+   * Con un CV sin su carta al lado la casilla se desmarca y no se deja marcar; al volver a uno con carta
+   * queda como estaba antes de quitarla (marcada solo si lo estaba). Al cargar y al elegir otro CV
+   */
+  protected ajustarCarta(): void {
+    const control = this.formulario.controls.conCarta;
+    if (this.sinCarta(this.formulario.controls.rutaCvPartida.value)) {
+      this.cartaQuitada ??= control.value;
+      control.setValue(false);
+      control.disable();
+    } else if (this.cartaQuitada !== null) {
+      control.enable();
+      control.setValue(this.cartaQuitada);
+      this.cartaQuitada = null;
+    } else if (this.errorCarta()) {
+      // El 400 de `conCarta` era del CV de antes: con otro ya no vale
+      control.updateValueAndValidity();
+    }
   }
 
   /** «Reintentar» desaparece con el error: el foco, al título */
@@ -267,7 +310,7 @@ export class DialogoPreparar {
             return;
           }
           this.preparando.set(false);
-          this.formulario.enable();
+          this.habilitar();
           // Con los agentes disponibles, sin respuesta es que ya hay una petición igual en vuelo
           if (this.preparaciones.disponibles()) {
             this.errorEnvio.set(TEXTO_YA_ENVIANDO);
@@ -295,18 +338,21 @@ export class DialogoPreparar {
       this.retomar();
       return;
     }
+    this.cartaQuitada = null;
+    this.formulario.controls.conCarta.enable();
     this.formulario.reset({
       rutaCvPartida: opciones.rutaCvSugerida ?? opciones.cvsPartida[0]?.rutaRelativa ?? null,
       stack: opciones.stackSugerido ?? '',
       conCarta: opciones.conCartaSugerida,
     });
     this.opciones.set(opciones);
+    this.ajustarCarta();
     this.fase.set('lista');
   }
 
   private alFallarPreparar(error: ErrorApi): void {
     this.preparando.set(false);
-    this.formulario.enable();
+    this.habilitar();
     // Solo el 409 de «ya hay una en marcha»: otro (la oferta ha cambiado de estado…) se enseña tal cual
     if (
       error.estado === 409 &&
@@ -324,6 +370,18 @@ export class DialogoPreparar {
     if (Object.keys(error.errores).length === 0 || sueltos.length > 0) {
       this.errorEnvio.set(sueltos.length > 0 ? sueltos.join(' ') : error.mensaje);
     }
+  }
+
+  /** Tras enviar: todo se puede tocar otra vez menos la carta si el CV elegido no la tiene */
+  private habilitar(): void {
+    this.formulario.enable();
+    if (this.cartaQuitada !== null) {
+      this.formulario.controls.conCarta.disable();
+    }
+  }
+
+  private sinCarta(ruta: string | null): boolean {
+    return this.opciones()?.cvsPartida.find((cv) => cv.rutaRelativa === ruta)?.tieneCarta === false;
   }
 
   /**

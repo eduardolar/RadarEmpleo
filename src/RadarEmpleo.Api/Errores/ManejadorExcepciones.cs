@@ -12,7 +12,8 @@ namespace RadarEmpleo.Api.Errores;
 /// <list type="bullet">
 /// <item><see cref="ValidacionException"/> → 400 (datos inválidos), con el campo en <c>errors</c>.</item>
 /// <item><see cref="ReglaNegocioException"/> → 409 (la operación no se permite en el estado actual), con su
-/// <see cref="ReglaNegocioException.Codigo"/> en la extensión <c>codigo</c> si lo trae.</item>
+/// <see cref="ReglaNegocioException.Codigo"/> en la extensión <c>codigo</c> si lo trae, y sus
+/// <see cref="ReglaNegocioException.Extensiones"/>.</item>
 /// <item>Otra petición ha cambiado la candidatura entre medias (<see cref="DbUpdateConcurrencyException"/>) → 409.</item>
 /// <item>Violación de un índice único en la BD (<see cref="DbUpdateException"/> de SQLite) → 409.</item>
 /// <item>Un cuerpo que pasa del tamaño máximo, o una petición que Kestrel no puede leer
@@ -38,7 +39,7 @@ public sealed class ManejadorExcepciones(IProblemDetailsService problemDetails) 
                     : new Dictionary<string, string[]>(),
                 validacion.Message),
 
-            ReglaNegocioException regla => Conflicto(regla.Message, regla.Codigo),
+            ReglaNegocioException regla => Conflicto(regla.Message, regla.Codigo, regla.Extensiones),
 
             // La importación ya lo traduce a su propio mensaje: este es el de la ficha.
             DbUpdateConcurrencyException => Conflicto(MensajeCambiadaEnOtraPestana),
@@ -73,7 +74,8 @@ public sealed class ManejadorExcepciones(IProblemDetailsService problemDetails) 
         // 400 (petición mal formada) o 408 (el cuerpo no termina de llegar): el título lo pone TraducirTitulo.
         : new() { Status = codigo is >= 400 and < 500 ? codigo : StatusCodes.Status400BadRequest };
 
-    private static ProblemDetails Conflicto(string mensaje, string? codigo = null)
+    private static ProblemDetails Conflicto(string mensaje, string? codigo = null,
+        IReadOnlyDictionary<string, object?>? extensiones = null)
     {
         var problema = new ProblemDetails
         {
@@ -83,6 +85,7 @@ public sealed class ManejadorExcepciones(IProblemDetailsService problemDetails) 
             Type = "https://tools.ietf.org/html/rfc9110#section-15.5.10"
         };
         if (codigo is not null) problema.Extensions["codigo"] = codigo;
+        foreach (var (clave, valor) in extensiones ?? new Dictionary<string, object?>()) problema.Extensions[clave] = valor;
         return problema;
     }
 }

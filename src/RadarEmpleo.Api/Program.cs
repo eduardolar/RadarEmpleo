@@ -80,6 +80,8 @@ builder.Services.AddSingleton<ColaEjecuciones>();
 // Lleva las preparaciones de CV y carta (F8) por sus pasos sobre la cola.
 builder.Services.AddSingleton<OrquestadorPreparacion>();
 builder.Services.AddScoped<AgentesService>();
+builder.Services.AddSingleton(sp => new OpcionesPreparacion(sp.GetRequiredService<IConfiguration>()["Preparacion:NombreArchivos"]));
+builder.Services.AddScoped<PreparacionesService>();
 builder.Services.AddHostedService<ProcesadorEjecuciones>();
 builder.Services.AddSingleton<IClasificadorCanal, ClasificadorCanalKestrel>();
 builder.Services.AddScoped<DisponibilidadAgentes>();

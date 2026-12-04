@@ -72,21 +72,12 @@ describe('nombresElegidos', () => {
     expect(nombresElegidos(PREVISTOS, 'NET', 'NET', false).carta).toBeNull();
   });
 
-  it('con carta sin nombre sugerido la nombra con la persona y la empresa del CV', () => {
-    const previstos = { ...PREVISTOS, carta: null };
+  it('si el nombre del CV no tiene la forma esperada, la carta sigue siendo la de la API', () => {
+    const previstos = { ...PREVISTOS, cv: 'Curriculum' };
 
-    expect(nombresElegidos(previstos, 'NET', 'NET', true).carta).toBe(
-      'Carta_Presentacion_Ejemplo_Persona_Acme',
-    );
-  });
-
-  it('si el nombre del CV no tiene la forma esperada, no se inventa la carta', () => {
-    const previstos = { ...PREVISTOS, cv: 'Curriculum', carta: null };
-
-    expect(nombresElegidos(previstos, 'NET', 'Angular', true)).toEqual({ cv: null, carta: null });
-    expect(nombresElegidos(previstos, 'NET', 'NET', true)).toEqual({
-      cv: 'Curriculum',
-      carta: null,
+    expect(nombresElegidos(previstos, 'NET', 'Angular', true)).toEqual({
+      cv: null,
+      carta: 'Carta_Presentacion_Ejemplo_Persona_Acme',
     });
   });
 });

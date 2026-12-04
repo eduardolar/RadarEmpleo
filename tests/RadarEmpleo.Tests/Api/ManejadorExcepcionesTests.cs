@@ -42,6 +42,24 @@ public class ManejadorExcepcionesTests
         else Assert.Equal(codigo, Assert.Single(escritor.Problema!.Extensions, e => e.Key == "codigo").Value);
     }
 
+    [Fact]
+    public async Task ReglaDeNegocio_ConExtensiones_LasAnadeAlLadoDelCodigo()
+    {
+        var escritor = new EscritorFalso();
+        var http = new DefaultHttpContext();
+
+        await new ManejadorExcepciones(escritor).TryHandleAsync(http,
+            new RadarEmpleo.Domain.ReglaNegocioException("Ya hay una.", "PreparacionActiva")
+            {
+                Extensiones = new Dictionary<string, object?> { ["preparacionActivaId"] = 7 }
+            }, default);
+
+        Assert.Equal(StatusCodes.Status409Conflict, http.Response.StatusCode);
+        Assert.Equal(2, escritor.Problema!.Extensions.Count);
+        Assert.Equal("PreparacionActiva", escritor.Problema.Extensions["codigo"]);
+        Assert.Equal(7, escritor.Problema.Extensions["preparacionActivaId"]);
+    }
+
     [Theory]
     [InlineData(StatusCodes.Status413PayloadTooLarge, StatusCodes.Status413PayloadTooLarge, ManejadorExcepciones.MensajeDemasiadoGrande)]
     [InlineData(StatusCodes.Status400BadRequest, StatusCodes.Status400BadRequest, null)]

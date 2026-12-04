@@ -23,4 +23,10 @@ public sealed class ReglaNegocioException : InvalidOperationException
 
     /// <summary>Código fijo del caso («PerfilCambiado»…), o null si basta con el mensaje.</summary>
     public string? Codigo { get; }
+
+    /// <summary>
+    /// Datos de más que la API añade al 409 como extensiones, junto a <c>codigo</c> (por ejemplo, el
+    /// <c>preparacionActivaId</c> de la preparación que ya está en marcha). Null si no hay ninguno.
+    /// </summary>
+    public IReadOnlyDictionary<string, object?>? Extensiones { get; init; }
 }

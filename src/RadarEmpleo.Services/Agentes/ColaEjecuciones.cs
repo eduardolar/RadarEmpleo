@@ -113,15 +113,15 @@ public sealed class ColaEjecuciones
     public Task<(EjecucionAgente Ejecucion, bool Nueva)?> EncolarAsync(int preparacionId, int paso, CancellationToken cancelacion = default) =>
         EncolarPreparacionAsync(preparacionId, p =>
         {
-            if (p.EjecucionPendiente is not { } pendiente) throw new ReglaNegocioException(MensajePreparacionTerminada);
-            if (pendiente.Paso != paso) throw new ReglaNegocioException(MensajeOtroPaso);
+            if (p.EjecucionPendiente is not { } pendiente) throw new ReglaNegocioException(MensajePreparacionTerminada, CodigosPreparacion.NoActiva);
+            if (pendiente.Paso != paso) throw new ReglaNegocioException(MensajeOtroPaso, CodigosPreparacion.Cambiada);
         }, cancelacion);
 
     /// <summary>Redactar o Revisar pedidas sueltas, sin preparación.</summary>
     public const string MensajeSoloConPreparacion = "Esta tarea solo se lanza al preparar el CV y la carta de una candidatura.";
 
     /// <summary>La preparación está en reposo: no tiene ningún paso que lanzar.</summary>
-    public const string MensajePreparacionTerminada = "Esta preparación ya ha terminado.";
+    public const string MensajePreparacionTerminada = Preparacion.MensajeTerminada;
 
     /// <summary>Se pide lanzar un paso que no es el que tiene pendiente la preparación.</summary>
     public const string MensajeOtroPaso = "Esta preparación ya va por otro paso.";
@@ -129,12 +129,14 @@ public sealed class ColaEjecuciones
     /// <summary>
     /// Aplica <paramref name="cambio"/> a la preparación (comprobar el paso, <see cref="Preparacion.Reintentar"/>…) y encola
     /// la ejecución que le queda pendiente, todo en un solo guardado: si no se puede encolar, la preparación no cambia.
+    /// Lo que no se puede lanza <see cref="ReglaNegocioException"/> con su <see cref="CodigosPreparacion"/>.
     /// </summary>
     internal async Task<(EjecucionAgente Ejecucion, bool Nueva)?> EncolarPreparacionAsync(int preparacionId, Action<Preparacion> cambio,
         CancellationToken cancelacion)
     {
-        if (!_guardia.LlevaLaCola) throw new ReglaNegocioException(_guardia.Motivo ?? MensajesEjecucion.ColaSinArrancar);
-        if (!_rutas.HayCarpeta) throw new ReglaNegocioException(RutasCurriculum.MensajeSinCarpeta);
+        if (!_guardia.LlevaLaCola)
+            throw new ReglaNegocioException(_guardia.Motivo ?? MensajesEjecucion.ColaSinArrancar, CodigosPreparacion.AgentesNoDisponibles);
+        if (!_rutas.HayCarpeta) throw new ReglaNegocioException(RutasCurriculum.MensajeSinCarpeta, CodigosPreparacion.SinCarpetaCurriculum);
         await Cerrojo.WaitAsync(cancelacion);
         try
         {
@@ -172,21 +174,23 @@ public sealed class ColaEjecuciones
     internal async Task<EjecucionAgente> NuevaDePreparacionAsync(AppDbContext db, Preparacion preparacion, DateTime ahoraUtc,
         bool comprobarTopeDiario, int? cerrando, CancellationToken cancelacion)
     {
-        var (tarea, paso) = preparacion.EjecucionPendiente ?? throw new ReglaNegocioException(MensajePreparacionTerminada);
+        var (tarea, paso) = preparacion.EjecucionPendiente
+            ?? throw new ReglaNegocioException(MensajePreparacionTerminada, CodigosPreparacion.NoActiva);
         DefinicionTarea definicion;
         using (var ambito = _ambitos.CreateScope())
-            definicion = (Manejador(ambito.ServiceProvider, tarea) ?? throw new ReglaNegocioException(MensajesEjecucion.SinManejador)).Definicion;
+            definicion = (Manejador(ambito.ServiceProvider, tarea)
+                ?? throw new ReglaNegocioException(MensajesEjecucion.SinManejador, CodigosPreparacion.AgentesNoDisponibles)).Definicion;
 
         if (comprobarTopeDiario)
         {
             var gasto = await LeerGastoAsync(db, ahoraUtc, cancelacion);
             if (!ReglasGasto.CabeEnElTope(gasto.Dia.Gastado, gasto.Reservado, definicion.PresupuestoUsd, _opciones.TopeGastoDiarioUsd))
-                throw new ReglaNegocioException(MensajesEjecucion.TopeDiario);
+                throw new ReglaNegocioException(MensajesEjecucion.TopeDiario, CodigosPreparacion.TopeDiario);
         }
         // Con seguimiento: la que se está cerrando en este contexto cuenta con su coste, no con lo que dice aún la BD.
         var suyas = await db.EjecucionesAgente.Where(e => e.PreparacionId == preparacion.Id).ToListAsync(cancelacion);
         if (!ReglasGasto.CabeEnElTope(ReglasGasto.Comprometido(suyas), 0m, definicion.PresupuestoUsd, _opciones.TopePreparacionUsd))
-            throw new ReglaNegocioException(MensajesEjecucion.TopePreparacion);
+            throw new ReglaNegocioException(MensajesEjecucion.TopePreparacion, CodigosPreparacion.TopePreparacion);
 
         var parametros = JsonSerializer.Serialize(new { candidaturaId = preparacion.CandidaturaId, preparacionId = preparacion.Id, paso });
         var ejecucion = EjecucionAgente.Nueva(tarea, parametros, definicion.PresupuestoUsd, (int)definicion.TiempoMaximo.TotalSeconds,
