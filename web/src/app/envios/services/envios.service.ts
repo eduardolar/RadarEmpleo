@@ -14,8 +14,8 @@ const URL_CANDIDATURAS = `${environment.apiUrl}/api/candidaturas`;
  * correo»), decir que salió o descartarlo. El estado vive aquí; el diálogo y la ficha solo lo enseñan.
  *
  * Una operación por envío (y una creación por candidatura) a la vez: con otra en marcha (un doble
- * clic en «Enviar correo»), la segunda termina sin emitir y sin pedir nada. Con un 409 el error llega a quien se suscribe ya convertido y, además, se
- * vuelve a pedir el envío para enseñar cómo está de verdad (un ResumenCambiado recarga la vista previa).
+ * clic en «Enviar correo»), la segunda termina sin emitir y sin pedir nada. Con un error (salvo 403 y 404) llega a quien se suscribe ya convertido y,
+ * además, se vuelve a pedir el envío para enseñar cómo está de verdad (un ResumenCambiado recarga la vista previa).
  * Sin sondeo: «confirmar» contesta ya con cómo acabó.
  */
 @Injectable({ providedIn: 'root' })
@@ -29,10 +29,12 @@ export class EnviosService {
   private readonly _operaciones = signal<ReadonlyMap<string, OperacionEnvio>>(new Map());
 
   /**
-   * Cuántas operaciones han cambiado cada envío: una consulta pedida antes de la última no puede
-   * deshacer lo que esta ha contestado (editar no cambia `fechaEstado`, así que no sirve para ordenar)
+   * Cada consulta (al pedirla) y cada respuesta de una operación (al llegar) llevan un número que solo
+   * crece, y de cada envío se aplica solo lo más nuevo: una consulta pedida antes no deshace lo que ha
+   * contestado una operación o una consulta posterior (editar no cambia `fechaEstado`: no sirve para ordenar)
    */
-  private readonly versiones = new Map<number, number>();
+  private numero = 0;
+  private readonly aplicado = new Map<number, number>();
   private readonly refrescos = new Subscription();
 
   constructor() {
@@ -58,11 +60,11 @@ export class EnviosService {
   /** Lo pide a la API y lo deja en `envios`; con un 404 lo olvida */
   obtener(id: number): Observable<Envio> {
     return defer(() => {
-      const versiones = this.instantanea();
+      const numero = ++this.numero;
       return this.http.get<Envio>(`${URL_ENVIOS}/${id}`).pipe(
-        tap((envio) => this.registrarConsultado(envio, versiones)),
+        tap((envio) => this.guardar(envio, numero)),
         conErrorApi(),
-        tap({ error: (error: ErrorApi) => this.siNoExiste(id, error) }),
+        tap({ error: (error: ErrorApi) => this.siNoExiste(id, error, numero) }),
       );
     });
   }
@@ -70,9 +72,9 @@ export class EnviosService {
   /** Los de la candidatura, para enseñarlos al entrar en la ficha (también desde el móvil) */
   cargarDeCandidatura(candidaturaId: number): Observable<Envio[]> {
     return defer(() => {
-      const versiones = this.instantanea();
+      const numero = ++this.numero;
       return this.http.get<Envio[]>(`${URL_CANDIDATURAS}/${candidaturaId}/envios`).pipe(
-        tap((lista) => lista.forEach((envio) => this.registrarConsultado(envio, versiones))),
+        tap((lista) => lista.forEach((envio) => this.guardar(envio, numero))),
         conErrorApi(),
       );
     });
@@ -161,10 +163,11 @@ export class EnviosService {
     peticion: () => Observable<Envio>,
   ): Observable<Envio> {
     return this.operar(claveEnvio(envio.id), operacion, peticion, (error) => {
-      if (error.estado === 409) {
+      if (error.estado === 404) {
+        this.siNoExiste(envio.id, error, ++this.numero);
+      } else if (error.estado !== 403) {
+        // Un 409, o sin respuesta (0, 502, 504): puede que sí se hiciera; se enseña cómo está de verdad
         this.refrescar(envio.id);
-      } else {
-        this.siNoExiste(envio.id, error);
       }
     });
   }
@@ -181,10 +184,7 @@ export class EnviosService {
       }
       this._operaciones.update((actuales) => new Map(actuales).set(clave, operacion));
       return peticion().pipe(
-        tap((envio) => {
-          this.versiones.set(envio.id, (this.versiones.get(envio.id) ?? 0) + 1);
-          this.guardar(envio);
-        }),
+        tap((envio) => this.guardar(envio, ++this.numero)),
         conErrorApi(),
         tap({ error: alFallar }),
         finalize(() =>
@@ -202,29 +202,29 @@ export class EnviosService {
     this.refrescos.add(this.obtener(id).subscribe({ error: () => undefined }));
   }
 
-  private instantanea(): ReadonlyMap<number, number> {
-    return new Map(this.versiones);
-  }
-
-  /** Solo si ninguna operación lo ha cambiado desde que se pidió */
-  private registrarConsultado(envio: Envio, versiones: ReadonlyMap<number, number>): void {
-    if ((this.versiones.get(envio.id) ?? 0) === (versiones.get(envio.id) ?? 0)) {
-      this.guardar(envio);
+  private guardar(envio: Envio, numero: number): void {
+    if (this.esNuevo(envio.id, numero)) {
+      this._envios.update((actuales) => new Map(actuales).set(envio.id, envio));
     }
   }
 
-  private guardar(envio: Envio): void {
-    this._envios.update((actuales) => new Map(actuales).set(envio.id, envio));
-  }
-
-  private siNoExiste(id: number, error: ErrorApi): void {
-    if (error.estado === 404) {
+  private siNoExiste(id: number, error: ErrorApi, numero: number): void {
+    if (error.estado === 404 && this.esNuevo(id, numero)) {
       this._envios.update((actuales) => {
         const sin = new Map(actuales);
         sin.delete(id);
         return sin;
       });
     }
+  }
+
+  /** Si es lo más nuevo de ese envío, lo apunta como lo último aplicado */
+  private esNuevo(id: number, numero: number): boolean {
+    if (numero <= (this.aplicado.get(id) ?? 0)) {
+      return false;
+    }
+    this.aplicado.set(id, numero);
+    return true;
   }
 }
 

@@ -195,4 +195,70 @@ describe('EnviosService', () => {
 
     http.expectNone(`${URL_ENVIO}/cancelar`);
   });
+
+  it('una consulta pedida después de editar sí se aplica, con obtener y con la lista', () => {
+    const envio = crearEnvio();
+    conocer(envio);
+    service.editar(envio, CORREO).subscribe();
+    http.expectOne(`${URL_ENVIO}/correo`).flush(crearEnvio({ hashResumen: 'b'.repeat(64) }));
+
+    service.obtener(5).subscribe();
+    http.expectOne(URL_ENVIO).flush(crearEnvio({ hashResumen: 'c'.repeat(64) }));
+    expect(service.ultimoDe(12)?.hashResumen).toBe('c'.repeat(64));
+
+    service.cargarDeCandidatura(12).subscribe();
+    http.expectOne(URL_CANDIDATURA).flush([crearEnvio({ hashResumen: 'd'.repeat(64) })]);
+    expect(service.ultimoDe(12)?.hashResumen).toBe('d'.repeat(64));
+  });
+
+  it('de dos consultas, la más vieja no pisa a la más nueva, tampoco con un 404', () => {
+    conocer();
+    service.obtener(5).subscribe({ error: () => undefined });
+    service.obtener(5).subscribe();
+    const [vieja, nueva] = http.match(URL_ENVIO);
+
+    nueva.flush(crearEnvio({ estado: 'Enviada' }));
+    vieja.flush(null, { status: 404, statusText: 'Not Found' });
+
+    expect(service.ultimoDe(12)?.estado).toBe('Enviada');
+  });
+
+  it('un 409 al editar vuelve a pedir el envío', () => {
+    const envio = crearEnvio();
+    service.editar(envio, CORREO).subscribe({ error: () => undefined });
+
+    http.expectOne(`${URL_ENVIO}/correo`).flush(...conflicto({ codigo: 'EnvioNoEditable' }));
+    http.expectOne(URL_ENVIO).flush(crearEnvio({ estado: 'Enviada' }));
+
+    expect(service.ultimoDe(12)?.estado).toBe('Enviada');
+  });
+
+  it('si confirmar se queda sin respuesta, vuelve a pedir el envío: pudo salir', () => {
+    let error: ErrorApi | null = null;
+    service.confirmar(crearEnvio()).subscribe({ error: (e: ErrorApi) => (error = e) });
+
+    http
+      .expectOne(`${URL_ENVIO}/confirmar`)
+      .error(new ProgressEvent('error'), { status: 0, statusText: '' });
+    http.expectOne(URL_ENVIO).flush(crearEnvio({ estado: 'SinConfirmar' }));
+
+    expect(error).toMatchObject({ estado: 0 });
+    expect(service.ultimoDe(12)?.estado).toBe('SinConfirmar');
+  });
+
+  it('un 404 en una operación borra el envío', () => {
+    conocer();
+
+    service.marcarYaEnviada(crearEnvio()).subscribe({ error: () => undefined });
+    http.expectOne(`${URL_ENVIO}/ya-enviada`).flush(null, { status: 404, statusText: 'Not Found' });
+
+    expect(service.ultimoDe(12)).toBeNull();
+  });
+
+  it('un crear con 409 sin envioActivoId no pide nada más', () => {
+    service.crear(12).subscribe({ error: () => undefined });
+
+    http.expectOne(URL_CANDIDATURA).flush(...conflicto({ codigo: 'EnvioActivo' }));
+    http.expectNone((peticion) => peticion.url.startsWith('/api/envios'));
+  });
 });
