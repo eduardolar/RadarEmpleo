@@ -23,7 +23,9 @@ public sealed class EnviadorGraphTests
     private string? _cuerpoEnviado;
 
     private EnviadorGraph Enviador(TimeSpan? tiempo = null) =>
-        new(new HttpClient(_graph), tiempo ?? TimeSpan.FromSeconds(60), NullLogger<EnviadorGraph>.Instance);
+        new(new HttpClient(_graph), tiempo ?? TimeSpan.FromSeconds(60), Maximo, NullLogger<EnviadorGraph>.Instance);
+
+    private const int Maximo = 2_621_440;
 
     /// <summary>Graph contesta <paramref name="respuesta"/> y se guarda el cuerpo que se le ha mandado.</summary>
     private void Contesta(Func<HttpResponseMessage> respuesta) =>
@@ -95,15 +97,27 @@ public sealed class EnviadorGraphTests
         Assert.Equal("El permiso para usar tu correo ha caducado: vuelve a conectarlo en Ajustes. El correo no ha salido.", EnviadorGraph.MotivoCaducado);
     }
 
-    [Theory]
-    [InlineData(429, 90, "Outlook pide esperar 2 min antes de volver a intentarlo. El correo no ha salido.")]
-    [InlineData(503, 30, "Outlook pide esperar 1 min antes de volver a intentarlo. El correo no ha salido.")]
-    [InlineData(503, 0, "Outlook pide esperar 1 min antes de volver a intentarlo. El correo no ha salido.")]
-    public async Task Enviar_ConRetryAfter_EsRechazadoYDiceCuantoEsperar(int codigo, int segundos, string motivo)
+    [Fact]
+    public async Task Enviar_Con429YRetryAfter_EsRechazadoYDiceCuantoEsperar()
     {
-        Contesta(() => Respuesta(codigo, TimeSpan.FromSeconds(segundos)));
+        Contesta(() => Respuesta(429, TimeSpan.FromSeconds(90)));
 
-        Assert.Equal(ResultadoEnvioCorreo.Rechazado(motivo, false, codigo, "id-de-graph"), await EnviarUnaVez());
+        Assert.Equal(ResultadoEnvioCorreo.Rechazado("Outlook pide esperar 2 min antes de volver a intentarlo. El correo no ha salido.", false, 429, "id-de-graph"),
+            await EnviarUnaVez());
+    }
+
+    [Theory]
+    [InlineData(30, 1)]
+    [InlineData(0, 1)]
+    [InlineData(150, 3)]
+    public async Task Enviar_Con503YRetryAfter_EsDesconocidoPorqueQuizaYaSalio(int segundos, int minutos)
+    {
+        Contesta(() => Respuesta(503, TimeSpan.FromSeconds(segundos)));
+
+        Assert.Equal(ResultadoEnvioCorreo.Desconocido(
+                $"Outlook está ocupado (503) y no se sabe si el correo ha salido: espera {minutos} min y míralo en Enviados de Outlook antes de volver a intentarlo.",
+                503, "id-de-graph"),
+            await EnviarUnaVez());
     }
 
     [Theory]
@@ -130,33 +144,44 @@ public sealed class EnviadorGraphTests
             resultado.Motivo);
     }
 
-    [Theory]
-    [InlineData(HttpRequestError.NameResolutionError, DesenlaceEnvio.Rechazado, EnviadorGraph.MotivoSinConexion)]
-    [InlineData(HttpRequestError.ConnectionError, DesenlaceEnvio.Rechazado, EnviadorGraph.MotivoSinConexion)]
-    [InlineData(HttpRequestError.SecureConnectionError, DesenlaceEnvio.Rechazado, EnviadorGraph.MotivoSinConexion)]
-    [InlineData(HttpRequestError.ResponseEnded, DesenlaceEnvio.Desconocido, EnviadorGraph.MotivoCorte)]
-    [InlineData(HttpRequestError.InvalidResponse, DesenlaceEnvio.Desconocido, EnviadorGraph.MotivoCorte)]
-    [InlineData(HttpRequestError.Unknown, DesenlaceEnvio.Desconocido, EnviadorGraph.MotivoCorte)]
-    public async Task Enviar_ConUnFalloDeRed_SoloEsRechazadoSiNoLlegoAConectar(HttpRequestError error, DesenlaceEnvio desenlace, string motivo)
+    public static TheoryData<Exception> FallosDeRed() => new()
     {
-        _graph.Responder((_, _) => throw new HttpRequestException(error, "fallo simulado"));
+        new HttpRequestException(HttpRequestError.NameResolutionError, "fallo simulado"),
+        new HttpRequestException(HttpRequestError.ConnectionError, "fallo simulado"),
+        new HttpRequestException(HttpRequestError.SecureConnectionError, "fallo simulado"),
+        new HttpRequestException(HttpRequestError.ResponseEnded, "fallo simulado"),
+        new HttpRequestException(HttpRequestError.Unknown, "fallo simulado"),
+        new IOException("conexión cerrada por el otro lado")
+    };
 
-        Assert.Equal(new ResultadoEnvioCorreo(desenlace, motivo), await EnviarUnaVez());
+    [Theory]
+    [MemberData(nameof(FallosDeRed))]
+    public async Task Enviar_ConUnFalloDeRedAntesDeMandarElCuerpo_EsRechazado(Exception fallo)
+    {
+        _graph.Responder((_, _) => throw fallo);
+
+        Assert.Equal(ResultadoEnvioCorreo.Rechazado(EnviadorGraph.MotivoSinConexion), await EnviarUnaVez());
     }
 
-    [Fact]
-    public async Task Enviar_SiSeCortaLeyendo_EsDesconocido()
+    [Theory]
+    [MemberData(nameof(FallosDeRed))]
+    public async Task Enviar_ConUnFalloDeRedTrasEmpezarAMandarElCuerpo_EsDesconocidoAunqueDigaQueNoConecto(Exception fallo)
     {
-        _graph.Responder((_, _) => throw new IOException("conexión cerrada por el otro lado"));
+        _graph.Responder(async (peticion, cancelacion) =>
+        {
+            await peticion.Content!.ReadAsStringAsync(cancelacion);
+            throw fallo;
+        });
 
         Assert.Equal(ResultadoEnvioCorreo.Desconocido(EnviadorGraph.MotivoCorte), await EnviarUnaVez());
     }
 
     [Fact]
-    public async Task Enviar_SiGraphNoContestaATiempo_EsDesconocido()
+    public async Task Enviar_SiGraphNoContestaATiempoTrasMandarElCuerpo_EsDesconocido()
     {
-        _graph.Responder(async (_, cancelacion) =>
+        _graph.Responder(async (peticion, cancelacion) =>
         {
+            await peticion.Content!.ReadAsStringAsync(cancelacion);
             await Task.Delay(Timeout.Infinite, cancelacion);
             throw new InvalidOperationException("No debería llegar aquí.");
         });
@@ -166,6 +191,18 @@ public sealed class EnviadorGraphTests
         Assert.Equal(ResultadoEnvioCorreo.Desconocido(EnviadorGraph.MotivoTiempoAgotado), resultado);
         Assert.Equal("Outlook no ha contestado a tiempo y no se sabe si el correo ha salido: míralo en Enviados de Outlook antes de volver a intentarlo.",
             resultado.Motivo);
+    }
+
+    [Fact]
+    public async Task Enviar_SiNoSeLlegaAConectarATiempo_EsRechazado()
+    {
+        _graph.Responder(async (_, cancelacion) =>
+        {
+            await Task.Delay(Timeout.Infinite, cancelacion);
+            throw new InvalidOperationException("No debería llegar aquí.");
+        });
+
+        Assert.Equal(ResultadoEnvioCorreo.Rechazado(EnviadorGraph.MotivoSinConexion), await EnviarUnaVez(Enviador(TimeSpan.FromMilliseconds(50))));
     }
 
     [Fact]
@@ -186,23 +223,80 @@ public sealed class EnviadorGraphTests
     }
 
     [Theory]
-    [InlineData("", "rrhh@empresa-ejemplo.es")]
-    [InlineData(" ", "rrhh@empresa-ejemplo.es")]
-    [InlineData(Token, "")]
-    public async Task Enviar_SinTokenOSinDestino_NoPideNada(string token, string para)
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task Enviar_SinToken_NoPideNada(string token)
     {
-        await Assert.ThrowsAsync<ArgumentException>(() => Enviador().EnviarAsync(Mensaje with { Para = para }, token, CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => Enviador().EnviarAsync(Mensaje, token, CancellationToken.None));
 
         Assert.Empty(_graph.Peticiones);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("sin-arroba.es")]
+    [InlineData("@empresa.es")]
+    [InlineData("rrhh@")]
+    [InlineData("a@b@empresa.es")]
+    [InlineData("rrhh@empresa.es, otro@empresa.es")]
+    [InlineData("rrhh@empresa.es;otro@empresa.es")]
+    [InlineData("Persona <rrhh@empresa.es>")]
+    [InlineData("rrhh@empresa.es\r\nBcc:otro@empresa.es")]
+    [InlineData("rrhh@empresa\u202E.es")]
+    [InlineData("rrhh\u200B@empresa.es")]
+    [InlineData("\"rrhh\"@empresa.es")]
+    public async Task Enviar_ConUnDestinoNoValido_EsRechazadoSinPedirNada(string para)
+    {
+        var resultado = await Enviador().EnviarAsync(Mensaje with { Para = para }, Token, CancellationToken.None);
+
+        Assert.Equal(ResultadoEnvioCorreo.Rechazado(EnviadorGraph.MotivoDestinoNoValido), resultado);
+        Assert.Empty(_graph.Peticiones);
+    }
+
+    [Theory]
+    [InlineData("", null, EnviadorGraph.MotivoAsuntoNoValido)]
+    [InlineData("Candidatura\nBcc: otro@empresa.es", null, EnviadorGraph.MotivoAsuntoNoValido)]
+    [InlineData("Candidatura\u2066", null, EnviadorGraph.MotivoAsuntoNoValido)]
+    [InlineData("Candidatura", "../CV.pdf", EnviadorGraph.MotivoAdjuntoNoValido)]
+    [InlineData("Candidatura", "C:\\CV.pdf", EnviadorGraph.MotivoAdjuntoNoValido)]
+    [InlineData("Candidatura", "carpeta/CV.pdf", EnviadorGraph.MotivoAdjuntoNoValido)]
+    [InlineData("Candidatura", "CV\u202Efdp.exe", EnviadorGraph.MotivoAdjuntoNoValido)]
+    [InlineData("Candidatura", " ", EnviadorGraph.MotivoAdjuntoNoValido)]
+    public async Task Enviar_ConAsuntoOAdjuntoNoValidos_EsRechazadoSinPedirNada(string asunto, string? adjunto, string motivo)
+    {
+        var mensaje = Mensaje with
+        {
+            Asunto = asunto,
+            Adjuntos = adjunto is null ? Mensaje.Adjuntos : [new AdjuntoCorreo(adjunto, [1])]
+        };
+
+        Assert.Equal(ResultadoEnvioCorreo.Rechazado(motivo), await Enviador().EnviarAsync(mensaje, Token, CancellationToken.None));
+        Assert.Empty(_graph.Peticiones);
+    }
+
     [Fact]
-    public void Manejador_NoSigueRedireccionesNiGuardaCookiesNiCredenciales()
+    public async Task Enviar_ConAdjuntosPorEncimaDelTope_EsRechazadoSinPedirNadaYJustoEnElTopeSale()
+    {
+        Contesta(() => Respuesta(202));
+        var grandes = Mensaje with { Adjuntos = [new AdjuntoCorreo("CV.pdf", new byte[Maximo - 10]), new AdjuntoCorreo("Carta.pdf", new byte[11])] };
+
+        var resultado = await Enviador().EnviarAsync(grandes, Token, CancellationToken.None);
+
+        Assert.Equal(ResultadoEnvioCorreo.Rechazado("Los adjuntos pasan de 2,5 MB. El correo no ha salido."), resultado);
+        Assert.Empty(_graph.Peticiones);
+        var justos = grandes with { Adjuntos = [new AdjuntoCorreo("CV.pdf", new byte[Maximo - 10]), new AdjuntoCorreo("Carta.pdf", new byte[10])] };
+        Assert.Equal(DesenlaceEnvio.Aceptado, (await Enviador().EnviarAsync(justos, Token, CancellationToken.None)).Desenlace);
+    }
+
+    [Fact]
+    public void Manejador_NoSigueRedireccionesNiGuardaCookiesCredencialesNiConexiones()
     {
         using var manejador = EnviadorGraph.CrearManejador();
 
         Assert.Equal((false, false, false), (manejador.AllowAutoRedirect, manejador.UseCookies, manejador.PreAuthenticate));
         Assert.Null(manejador.Credentials);
+        // Cualquiera de los dos a cero hace que SocketsHttpHandler no devuelva la conexión al grupo: nunca se reutiliza.
+        Assert.Equal((TimeSpan.Zero, TimeSpan.Zero), (manejador.PooledConnectionLifetime, manejador.PooledConnectionIdleTimeout));
     }
 
     [Fact]
