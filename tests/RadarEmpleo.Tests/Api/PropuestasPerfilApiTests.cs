@@ -127,13 +127,16 @@ public sealed class PropuestasPerfilApiTests
         Assert.Equal(codigoFijo, problema.TryGetProperty("codigo", out var c) ? c.GetString() : null);
     }
 
-    private static async Task AssertValidacion(HttpResponseMessage respuesta, string mensaje)
+    /// <param name="enConflicto">Los ids de <c>propuestasEnConflicto</c>, o null si el 400 no la trae.</param>
+    private static async Task AssertValidacion(HttpResponseMessage respuesta, string mensaje, int[]? enConflicto = null)
     {
         var problema = await LeerAsync(respuesta, HttpStatusCode.BadRequest);
         Assert.Equal(mensaje, problema.GetProperty("detail").GetString());
         var error = Assert.Single(problema.GetProperty("errors").EnumerateObject());
         Assert.Equal("ids", error.Name);
         Assert.Equal([mensaje], error.Value.EnumerateArray().Select(m => m.GetString()));
+        if (enConflicto is null) Assert.False(problema.TryGetProperty("propuestasEnConflicto", out _));
+        else Assert.Equal(enConflicto, problema.GetProperty("propuestasEnConflicto").EnumerateArray().Select(i => i.GetInt32()));
     }
 
     private static List<int> Ids(JsonElement propuestas) => propuestas.GetProperty("aplicadas").EnumerateArray().Select(i => i.GetInt32()).ToList();
@@ -312,7 +315,7 @@ public sealed class PropuestasPerfilApiTests
     }
 
     [Fact]
-    public async Task Aplicar_UnaCombinacionQueRompeUnaSeccion_Da400ConLaSeccionYLaLinea_YNoEscribe()
+    public async Task Aplicar_UnaCombinacionQueRompeUnaSeccion_Da400ConLaSeccionYLaLineaYLasPropuestasEnConflicto_YNoEscribe()
     {
         using var fabrica = Fabrica();
         File.WriteAllText(RutaPerfil(fabrica), "# Perfil\n\n## Notas\n\nTexto\n\n- b\n");
@@ -331,7 +334,7 @@ public sealed class PropuestasPerfilApiTests
 
         await AssertValidacion(await AplicarAsync(http, id, guardadas.HashPerfil, 1, 2),
             "Esas propuestas juntas no se pueden guardar: en la sección «Notas», la línea 2 («---») es una raya («===» o «---») justo debajo"
-            + " de un texto, y eso lo convierte en título. Deja una línea en blanco antes o usa «###».");
+            + " de un texto, y eso lo convierte en título. Deja una línea en blanco antes o usa «###».", enConflicto: [1, 2]);
 
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
         Assert.Empty(Copias(fabrica));

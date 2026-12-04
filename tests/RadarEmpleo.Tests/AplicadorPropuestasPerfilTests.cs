@@ -88,7 +88,27 @@ public class AplicadorPropuestasPerfilTests
 
         Assert.Equal(mensaje, error.Message);
         Assert.Equal("ids", error.Campo);
+        Assert.Equal([1, 2], EnConflicto(error));
     }
+
+    [Fact]
+    public void Aplicar_SiJuntasRompenUnaSeccion_EnConflictoSoloLasDeEsaSeccion()
+    {
+        const string perfil = "## B\nUno\n\n## A\nTexto\n\n\n---\n";
+        var aceptadas = new[]
+        {
+            P(1, TipoPropuestaPerfil.Cambiar, 2, "Dos"), P(2, TipoPropuestaPerfil.Quitar, 6), P(3, TipoPropuestaPerfil.Quitar, 7)
+        };
+
+        var error = Assert.Throws<ValidacionException>(() => Aplicar(perfil, aceptadas));
+
+        Assert.Equal($"Esas propuestas juntas no se pueden guardar: en la sección «A», la línea 2 («---») {Raya}", error.Message);
+        Assert.Equal([2, 3], EnConflicto(error));
+        Assert.Equal([AplicadorPropuestasPerfil.ClaveEnConflicto], error.Extensiones!.Keys);
+    }
+
+    private static List<int> EnConflicto(ValidacionException error) =>
+        Assert.IsType<List<int>>(error.Extensiones![AplicadorPropuestasPerfil.ClaveEnConflicto]);
 
     /// <summary>
     /// Dos añadidas que solas caben: juntas, una sección de 19.600 caracteres pasa de 20.000, o cuatro secciones de 14.900
@@ -111,5 +131,6 @@ public class AplicadorPropuestasPerfilTests
 
         Assert.Equal(mensaje, error.Message);
         Assert.Equal("ids", error.Campo);
+        Assert.Equal([1, 2], EnConflicto(error));
     }
 }
