@@ -338,13 +338,49 @@ public sealed class ManejadorRedactarTests : IDisposable
     [Fact]
     public async Task SinVinculo_LaEmpresaSaleDelNombreDelCv_YEsUnResto()
     {
-        // «CV_Ejemplo_Persona_NET_Previa.docx»: la empresa es «Previa».
+        // «CV_Ejemplo_Persona_NET_PreviaConsultores.docx»: la empresa es «Previa Consultores», que está en la app.
         _persona = "Ejemplo_Persona";
-        var id = await ConCvDePreviaConsultoresAsync(vinculo: null);
+        var id = await ConCvDePreviaConsultoresAsync(vinculo: null, rutaCv: CarpetaSemana + "/CV_Ejemplo_Persona_NET_previaconsultores.docx");
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => PrepararAsync(id));
 
         Assert.Equal(ManejadorRedactar.MensajeCvSinRemedio, error.Message);
+    }
+
+    [Fact]
+    public async Task SinVinculo_LaEmpresaDelNombreDelCvEsLaDeLaApp_ConSusTildesYSuEñe()
+    {
+        // En el archivo es «SenorioDigital»; el resto que se busca es «Señorío Digital», como en la app y en el CV.
+        _persona = "Ejemplo_Persona";
+        await using (var db = _factory.CreateDbContext())
+        {
+            db.Candidaturas.Add(Candidatura.Nueva(new Empresa { Nombre = "Señorío Digital", NombreNormalizado = "señorio digital" },
+                "Programador", Ahora, Origen.Manual));
+            await db.SaveChangesAsync();
+        }
+        var id = await ConCvDePreviaConsultoresAsync(vinculo: null, cv: P(R("Desarrollador")) + P(R("Señorío Digital, 2019 - 2024")),
+            rutaCv: CarpetaSemana + "/CV_Ejemplo_Persona_NET_SenorioDigital.docx");
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => PrepararAsync(id));
+
+        Assert.Equal(ManejadorRedactar.MensajeCvSinRemedio, error.Message);
+    }
+
+    [Theory]
+    [InlineData("Base")]
+    [InlineData("Master")]
+    [InlineData("NET")]
+    [InlineData("Empresa")]
+    [InlineData("2")]
+    [InlineData("Previa")] // solo una parte del nombre de la empresa
+    public async Task SinVinculo_UnNombreDeCvQueNoEsDeNingunaEmpresaDeLaApp_NoEsDeOtra(string final)
+    {
+        _persona = "Ejemplo_Persona";
+        var id = await ConCvDePreviaConsultoresAsync(vinculo: null, rutaCv: $"{CarpetaSemana}/CV_Ejemplo_Persona_NET_{final}.docx");
+
+        var (prompt, _, _) = await PrepararAsync(id);
+
+        Assert.Contains("[p2.t1 FIJO] Previa Consultores, 2019 - 2024", prompt);
     }
 
     [Theory]

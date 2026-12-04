@@ -109,8 +109,8 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
             preparacion = await db.Preparaciones.AsNoTracking().Include(p => p.Candidatura).ThenInclude(c => c.Empresa)
                 .FirstOrDefaultAsync(p => p.Id == ejecucion.PreparacionId, cancelacion);
             if (preparacion is null || !EnSuPaso(preparacion, ejecucion)) return PreparacionTarea.Terminada(new ResultadoTarea(MensajeNoSigue, null));
-            empresaCvPartida = await EmpresaCvPartidaAsync(db, preparacion, cancelacion);
             otrasEmpresas = await db.Empresas.Where(e => e.Id != preparacion.Candidatura.EmpresaId).Select(e => e.Nombre).ToListAsync(cancelacion);
+            empresaCvPartida = await EmpresaCvPartidaAsync(db, preparacion, otrasEmpresas, cancelacion);
         }
 
         var carpeta = Carpeta(preparacion.Id);
@@ -203,10 +203,13 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
     /// <summary>
     /// La empresa para la que se hizo el CV de partida, cuyo nombre no puede quedar: la de la candidatura a la que está
     /// vinculado el CV o su PDF (la app solo vincula los PDF, con el mismo nombre que el .docx al lado). Si no está vinculado
-    /// a ninguna, la del nombre del archivo (<see cref="NombresCandidatura.EmpresaDeCv"/>), salvo que sea la de destino.
+    /// a ninguna, la del nombre del archivo (<see cref="NombresCandidatura.EmpresaDeCv"/>), pero solo si es la de otra
+    /// empresa de la app (<paramref name="otrasEmpresas"/>, sin la de destino), y entonces con su nombre de verdad: un CV
+    /// llamado «…_NET_Base», «…_NET_Master» o «…_NET_2» no es de ninguna empresa.
     /// Null si está vinculado solo a esta candidatura o no se sabe.
     /// </summary>
-    private async Task<string?> EmpresaCvPartidaAsync(AppDbContext db, Preparacion preparacion, CancellationToken cancelacion)
+    private async Task<string?> EmpresaCvPartidaAsync(AppDbContext db, Preparacion preparacion, IReadOnlyList<string> otrasEmpresas,
+        CancellationToken cancelacion)
     {
         string[] rutas = [preparacion.CvPartidaRuta, Path.ChangeExtension(preparacion.CvPartidaRuta, ".pdf")];
         var vinculos = await db.Documentos.Where(d => rutas.Contains(d.RutaRelativa)).OrderBy(d => d.Id)
@@ -214,9 +217,11 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         if (vinculos.Count > 0) return vinculos.FirstOrDefault(v => v.CandidaturaId != preparacion.CandidaturaId)?.Empresa;
 
         var nombre = preparacion.CvPartidaRuta[(preparacion.CvPartidaRuta.LastIndexOf('/') + 1)..];
-        var deArchivo = NombresCandidatura.EmpresaDeCv(nombre, opcionesPreparacion.NombreArchivos);
-        return deArchivo is null || string.Equals(deArchivo.Replace(" ", "", StringComparison.Ordinal),
-            NombresCandidatura.Empresa(preparacion.Candidatura.Empresa.Nombre), StringComparison.OrdinalIgnoreCase) ? null : deArchivo;
+        if (NombresCandidatura.EmpresaDeCv(nombre, opcionesPreparacion.NombreArchivos)?.Replace(" ", "", StringComparison.Ordinal) is not { } deArchivo
+            || string.Equals(deArchivo, NombresCandidatura.Empresa(preparacion.Candidatura.Empresa.Nombre), StringComparison.OrdinalIgnoreCase))
+            return null;
+        return otrasEmpresas.FirstOrDefault(e => NombresCandidatura.Empresa(e) is var forma && forma != NombresCandidatura.EmpresaSinNombre
+            && string.Equals(deArchivo, forma, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Lleva la preparación a Revisando (sin fallos) o a Corrigiendo / ConFallos, y dice qué paso sigue.</summary>

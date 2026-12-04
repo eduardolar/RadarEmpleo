@@ -85,7 +85,8 @@ public static partial class ReglasCandidatura
         "grupo", "group", "sistemas", "systems", "software", "soluciones", "solutions", "servicios", "services",
         "consulting", "consultoria", "consultores", "tecnologia", "tecnologias", "technology", "technologies", "tech",
         "digital", "data", "labs", "global", "internacional", "international", "españa", "spain", "iberia", "europe",
-        "europa", "banco", "bank", "seguros", "ingenieria", "informatica", "desarrollo", "para", "with",
+        "europa", "banco", "bank", "seguros", "ingenieria", "informatica", "desarrollo", "para", "with", "empresa", "empresas",
+        "company", "companies", "compañia", "compania", "corp", "corporation", "corporacion", "sociedad", "inc", "ltd",
     };
 
     // Palabras corrientes (y de tecnologías) que pueden ser el nombre de una empresa: un nombre hecho solo de estas y de

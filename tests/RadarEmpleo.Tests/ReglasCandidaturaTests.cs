@@ -727,6 +727,19 @@ public class ReglasCandidaturaTests
         Assert.Empty(ConCvDeZarzatec(texto));
     }
 
+    [Theory]
+    [InlineData("Zarzatec Empresa", "Busco una empresa con proyectos de APIs.")]
+    [InlineData("Zarzatec Company", "APIs para una company de pagos.")]
+    [InlineData("Zarzatec Corp", "APIs para la corp de pagos.")]
+    [InlineData("Zarzatec Corporación", "APIs para una corporación de pagos.")]
+    public void Comprobar_PalabrasDeEmpresaQueNoLaDistinguen_NoSonUnResto(string partida, string texto)
+    {
+        Assert.Empty(ReglasCandidatura.Comprobar(new DatosReglasCandidatura
+        {
+            Cv = CvDeZarzatec, CambiosCv = [new(Libre, texto)], EmpresaCvPartida = partida, EmpresaDestino = "Olmedo Digital",
+        }));
+    }
+
     [Fact]
     public void Comprobar_ElNombreEstaTambienEnElCvBase_NoEsUnResto()
     {
