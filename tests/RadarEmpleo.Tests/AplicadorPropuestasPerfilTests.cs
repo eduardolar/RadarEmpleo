@@ -90,32 +90,26 @@ public class AplicadorPropuestasPerfilTests
         Assert.Equal("ids", error.Campo);
     }
 
-    [Fact]
-    public void Aplicar_SiJuntasLaSeccionPasaDe20000_Da400()
+    /// <summary>
+    /// Dos añadidas que solas caben: juntas, una sección de 19.600 caracteres pasa de 20.000, o cuatro secciones de 14.900
+    /// (59.624 en total) pasan de 60.000.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 19_600, 300, 2, "Esas propuestas juntas no se pueden guardar: en la sección «A», la sección no puede pasar de 20.000 caracteres.")]
+    [InlineData(4, 14_900, 350, 4, AplicadorPropuestasPerfil.MensajeDemasiadoLargo)]
+    public void Aplicar_SiJuntasPasanDelTamanoDeLaSeccionODelPerfil_Da400(int secciones, int largo, int anadido, int lineaSegunda,
+        string mensaje)
     {
-        var perfil = "## A\n" + new string('x', 19_600) + "\n";
-        var aceptadas = new[] { P(1, TipoPropuestaPerfil.Anadir, 2, new string('b', 300)), P(2, TipoPropuestaPerfil.Anadir, 2, new string('c', 300)) };
-        foreach (var una in aceptadas) Aplicar(perfil, una);
-
-        var error = Assert.Throws<ValidacionException>(() => Aplicar(perfil, aceptadas));
-
-        Assert.Equal("Esas propuestas juntas no se pueden guardar: en la sección «A», la sección no puede pasar de 20.000 caracteres.",
-            error.Message);
-        Assert.Equal("ids", error.Campo);
-    }
-
-    [Fact]
-    public void Aplicar_SiJuntasElPerfilPasaDe60000_Da400()
-    {
-        // Cuatro secciones de 14.906 caracteres: 59.624 en total.
-        var perfil = string.Concat("ABCD".Select(s => $"## {s}\n{new string('x', 14_900)}\n"));
-        var aceptadas = new[] { P(1, TipoPropuestaPerfil.Anadir, 2, new string('b', 350)), P(2, TipoPropuestaPerfil.Anadir, 4, new string('c', 350)) };
-        Assert.Equal(59_624, perfil.Length);
+        var perfil = string.Concat("ABCD"[..secciones].Select(s => $"## {s}\n{new string('x', largo)}\n"));
+        var aceptadas = new[]
+        {
+            P(1, TipoPropuestaPerfil.Anadir, 2, new string('b', anadido)), P(2, TipoPropuestaPerfil.Anadir, lineaSegunda, new string('c', anadido))
+        };
         foreach (var una in aceptadas) Assert.True(Aplicar(perfil, una).Length <= EscritorPerfil.MaximoCaracteres);
 
         var error = Assert.Throws<ValidacionException>(() => Aplicar(perfil, aceptadas));
 
-        Assert.Equal(AplicadorPropuestasPerfil.MensajeDemasiadoLargo, error.Message);
+        Assert.Equal(mensaje, error.Message);
         Assert.Equal("ids", error.Campo);
     }
 }

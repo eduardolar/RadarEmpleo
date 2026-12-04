@@ -44,3 +44,37 @@ public sealed record GuardarSeccionPerfilDto(
     [Required(ErrorMessage = "Falta el título de la sección."), MaxLength(500, ErrorMessage = "El título de la sección no puede tener más de 500 caracteres.")] string Titulo,
     [Required(AllowEmptyStrings = true, ErrorMessage = "Falta el texto de la sección."),
      MaxLength(Perfil.DocumentoPerfil.MaximoCaracteresSeccion, ErrorMessage = Perfil.DocumentoPerfil.MensajeDemasiadoLarga)] string Markdown);
+
+/// <summary>Las propuestas de una MejorarPerfil (F14b) para enseñarlas y elegir cuáles guardar.</summary>
+/// <param name="EjecucionId">La ejecución de la que salen: la de <c>POST /api/perfil/propuestas/{ejecucionId}/aplicar</c>.</param>
+/// <param name="Fecha">Cuándo terminó Claude (UTC).</param>
+/// <param name="HashPerfil">El hash del perfil del que salieron: hay que devolverlo al aplicarlas.</param>
+/// <param name="Propuestas">Las que se pueden aceptar, en el orden del perfil, con su «antes».</param>
+/// <param name="Descartadas">Las que no cumplían las reglas de la app, con su motivo.</param>
+/// <param name="Aplicadas">Los ids que ya se guardaron en el perfil (vacía si todavía no).</param>
+/// <param name="FechaAplicadas">Cuándo se guardaron (UTC), o null.</param>
+/// <param name="PerfilCambiado">El perfil ya no es del que salieron (o no está): sus números de línea ya no valen.</param>
+/// <param name="Aplicables">Si desde esta petición se pueden guardar: sin guardar todavía, con el mismo perfil y desde el PC.</param>
+/// <param name="MotivoNoAplicables">
+/// Por qué no, para enseñarlo tal cual: ya guardadas, el perfil ha cambiado o lo que diga <see cref="PerfilDto.MotivoNoEditable"/>
+/// de la petición (desde el móvil, la demo, editar desactivado). Null si se pueden.
+/// </param>
+public sealed record PropuestasPerfilDto(
+    int EjecucionId,
+    DateTime Fecha,
+    string HashPerfil,
+    IReadOnlyList<PropuestaPerfil> Propuestas,
+    IReadOnlyList<PropuestaPerfilDescartada> Descartadas,
+    IReadOnlyList<int> Aplicadas,
+    DateTime? FechaAplicadas,
+    bool PerfilCambiado,
+    bool Aplicables,
+    string? MotivoNoAplicables);
+
+/// <summary>Las propuestas de Claude que Eduardo acepta, para guardarlas en el perfil de una vez.</summary>
+/// <param name="Hash">El <see cref="PropuestasPerfilDto.HashPerfil"/>: si el perfil ya es otro, 409.</param>
+/// <param name="Ids">Los <see cref="PropuestaPerfil.Id"/> aceptados (vacía: no se guarda nada).</param>
+public sealed record AplicarPropuestasPerfilDto(
+    [Required(ErrorMessage = "Falta el hash del perfil de las propuestas."), MaxLength(100, ErrorMessage = "El hash del perfil no es válido.")] string Hash,
+    [Required(ErrorMessage = "Falta la lista de propuestas aceptadas."),
+     MaxLength(Agentes.SalidaMejorarPerfil.MaximoPropuestas, ErrorMessage = "Como mucho se pueden aceptar 15 propuestas.")] IReadOnlyList<int> Ids);

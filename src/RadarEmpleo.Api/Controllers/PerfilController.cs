@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using RadarEmpleo.Api.Errores;
 using RadarEmpleo.Api.Seguridad;
 using RadarEmpleo.Services;
 using RadarEmpleo.Services.Contratos;
@@ -7,13 +8,19 @@ namespace RadarEmpleo.Api.Controllers;
 
 /// <summary>
 /// El perfil de búsqueda (<c>perfil-busqueda.md</c>): se lee desde cualquier sitio y, solo desde el PC, se cambia una
-/// sección cada vez.
+/// sección cada vez o se guardan las propuestas de Claude que Eduardo acepta.
 /// </summary>
 [ApiController]
 [Route("api/perfil")]
 [Produces("application/json")]
-public class PerfilController(PerfilService perfil, DisponibilidadAgentes disponibilidad) : ControllerBase
+public class PerfilController(PerfilService perfil, PropuestasPerfilService propuestas, DisponibilidadAgentes disponibilidad) : ControllerBase
 {
+    /// <summary>El <c>detail</c> del 404 de la última mejora cuando todavía no hay ninguna.</summary>
+    public const string MensajeSinMejoras = "Todavía no hay propuestas de Claude para el perfil.";
+
+    /// <summary>El <c>detail</c> del 404 de una mejora que no existe.</summary>
+    public const string MensajeMejoraNoEncontrada = "Ya no se encuentran estas propuestas de Claude.";
+
     /// <summary>
     /// El perfil partido en secciones «## », con su hash y si desde aquí se puede editar (y si no, por qué). Devuelve 409
     /// si falta la carpeta Curriculum o el perfil.
@@ -41,4 +48,50 @@ public class PerfilController(PerfilService perfil, DisponibilidadAgentes dispon
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public Task<PerfilDto> GuardarSeccion(int indice, GuardarSeccionPerfilDto seccion) => perfil.GuardarSeccionAsync(indice, seccion);
+
+    /// <summary>
+    /// Las propuestas de la última «Mejorar el perfil» que terminó bien, con su «antes», las descartadas y si todavía se
+    /// pueden guardar. 404 si no hay ninguna.
+    /// </summary>
+    [HttpGet("propuestas")]
+    [ProducesResponseType<PropuestasPerfilDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PropuestasPerfilDto>> UltimasPropuestas(CancellationToken cancelacion) =>
+        await propuestas.ObtenerAsync(null, disponibilidad.MotivoEditarPerfil(HttpContext), cancelacion) is { } dto
+            ? dto
+            : RespuestasValidacion.NoEncontrado(MensajeSinMejoras);
+
+    /// <summary>
+    /// Las propuestas de la ejecución <paramref name="ejecucionId"/> de «Mejorar el perfil». 404 si no existe o es de otra
+    /// tarea; 409 (<c>codigo</c> «SinPropuestas») si todavía no ha terminado o terminó mal.
+    /// </summary>
+    [HttpGet("propuestas/{ejecucionId:int}")]
+    [ProducesResponseType<PropuestasPerfilDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<PropuestasPerfilDto>> Propuestas(int ejecucionId, CancellationToken cancelacion) =>
+        await propuestas.ObtenerAsync(ejecucionId, disponibilidad.MotivoEditarPerfil(HttpContext), cancelacion) is { } dto
+            ? dto
+            : RespuestasValidacion.NoEncontrado(MensajeMejoraNoEncontrada);
+
+    /// <summary>
+    /// Guarda en el perfil, de una vez, las propuestas aceptadas y devuelve el perfil como ha quedado (con la lista vacía, sin
+    /// tocar nada). 400 si un id no es de esta mejora o está repetido, o si juntas dejan mal una sección; 403 como al
+    /// guardar una sección; 404 si la mejora no existe; 409 si el perfil ha cambiado desde que Claude lo leyó
+    /// («PerfilCambiado»), ya se guardaron («PropuestasYaAplicadas»), no tiene propuestas («SinPropuestas») o lo que dé
+    /// guardar el perfil («PerfilOcupado», «PerfilNoGuardable», «GuardadoSinComprobar»).
+    /// </summary>
+    /// <remarks>Sin cancelación ni <c>[Consumes]</c>, como <see cref="GuardarSeccion"/>.</remarks>
+    [HttpPost("propuestas/{ejecucionId:int}/aplicar")]
+    [SoloPc]
+    [EditarPerfilActivado]
+    [ProducesResponseType<PerfilDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<PerfilDto>> AplicarPropuestas(int ejecucionId, AplicarPropuestasPerfilDto aceptadas) =>
+        await propuestas.AplicarAsync(ejecucionId, aceptadas) is { } dto
+            ? dto
+            : RespuestasValidacion.NoEncontrado(MensajeMejoraNoEncontrada);
 }

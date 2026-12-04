@@ -47,18 +47,29 @@ public sealed class PerfilService
         // Antes de esperar turno ni leer nada: un texto que no vale no necesita el archivo para saberlo.
         DocumentoPerfil.ValidarSeccion(seccion.Markdown);
 
+        return await GuardarAsync(seccion.Hash, texto =>
+        {
+            // Aquí el hash ya coincide: el perfil es el que se editó, así que un índice o un título que no cuadran son
+            // un error de la petición (400), no un cambio del archivo.
+            var documento = DocumentoPerfil.Partir(texto);
+            if (indice < 0 || indice >= documento.Secciones.Count) throw new ValidacionException(MensajeSinSeccion, "indice");
+            if (documento.Secciones[indice].Titulo != seccion.Titulo) throw new ValidacionException(MensajeOtraSeccion, "titulo");
+            return documento.ReemplazarSeccion(indice, seccion.Titulo, seccion.Markdown).Recomponer();
+        });
+    }
+
+    /// <summary>
+    /// Cambia el perfil con <paramref name="transformar"/> si sigue siendo el de <paramref name="hash"/>
+    /// (<see cref="IEscritorPerfil.GuardarAsync"/>) y devuelve cómo ha quedado. Lo usan guardar una sección y aplicar las
+    /// propuestas de Claude.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">Como <see cref="GuardarSeccionAsync"/>, siempre con su <see cref="CodigosPerfil"/>.</exception>
+    public async Task<PerfilDto> GuardarAsync(string hash, Func<string, string> transformar)
+    {
         PerfilGuardado guardado;
         try
         {
-            guardado = await _escritor.GuardarAsync(seccion.Hash, texto =>
-            {
-                // Aquí el hash ya coincide: el perfil es el que se editó, así que un índice o un título que no cuadran son
-                // un error de la petición (400), no un cambio del archivo.
-                var documento = DocumentoPerfil.Partir(texto);
-                if (indice < 0 || indice >= documento.Secciones.Count) throw new ValidacionException(MensajeSinSeccion, "indice");
-                if (documento.Secciones[indice].Titulo != seccion.Titulo) throw new ValidacionException(MensajeOtraSeccion, "titulo");
-                return documento.ReemplazarSeccion(indice, seccion.Titulo, seccion.Markdown).Recomponer();
-            });
+            guardado = await _escritor.GuardarAsync(hash, transformar);
         }
         catch (ReglaNegocioException error) when (error.Codigo is null)
         {
