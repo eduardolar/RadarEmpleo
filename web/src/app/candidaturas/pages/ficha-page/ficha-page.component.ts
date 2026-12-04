@@ -71,7 +71,7 @@ import {
   Nota,
   Recordatorio,
 } from '../../interfaces/candidatura.interface';
-import { CambioEstadoService } from '../../services/cambio-estado.service';
+import { CambioEstadoService, ResultadoMovimiento } from '../../services/cambio-estado.service';
 import { CandidaturasService } from '../../services/candidaturas.service';
 import { CAMPO_NOTA, MAXIMO_NOTA } from '../../utils/campos-candidatura';
 import { accionesEstado } from '../../utils/acciones-estado';
@@ -317,8 +317,8 @@ export default class FichaPageComponent {
   private estadoVisto: { id: number; estado: EstadoCandidatura } | null = null;
   // El próximo cambio de estado es un «Deshacer» del aviso: el foco vuelve a los botones de estado
   private enfocarAcciones = false;
-  // El próximo cambio de estado lo ha pedido quien usa la ficha: el foco puede seguirlo
-  private cambioPedido = false;
+  // El cambio de estado que ha pedido quien usa la ficha: cuando llegue, el foco puede seguirlo
+  private cambioPedido: { id: number; destino: EstadoCandidatura } | null = null;
   // El botón de lanzar desaparece al salir la tarjeta: el foco pasa a ella y no cae en <body>
   private enfocarTarjeta = false;
   private siguienteVisto: HTMLElement | undefined;
@@ -348,12 +348,17 @@ export default class FichaPageComponent {
       this.estadoVisto = c ? { id: c.id, estado: c.estado } : null;
       if (c && visto?.id === c.id && visto.estado !== c.estado) {
         const acciones = this.enfocarAcciones ? this.bloqueAcciones() : undefined;
-        const pedido = this.cambioPedido || this.enfocarAcciones;
+        const pedido =
+          this.enfocarAcciones ||
+          (this.cambioPedido?.id === c.id && this.cambioPedido.destino === c.estado);
         this.enfocarAcciones = false;
-        this.cambioPedido = false;
-        // Un cambio que llega solo (una preparación lista) no le quita el foco a quien escribe una nota
-        if (pedido || this.focoSinSitio()) {
+        this.cambioPedido = null;
+        // Un cambio que llega solo (una preparación lista) no le quita el foco a quien escribe una nota;
+        // si el foco se había perdido, se recoloca sin desplazar la página
+        if (pedido) {
           (acciones ?? this.estadoActual())?.nativeElement.focus();
+        } else if (this.focoSinSitio()) {
+          this.estadoActual()?.nativeElement.focus({ preventScroll: true });
         }
       }
     });
@@ -418,7 +423,12 @@ export default class FichaPageComponent {
             this.avisos.exito('Encaje analizado. Ya puedes preparar el CV y la carta.', {
               texto: 'Preparar',
               alPulsar: () => {
-                if (!this.destroyRef.destroyed && this.candidatura()?.id === c.id) {
+                // Entre el aviso y el clic puede haber cambiado (otra pestaña, una preparación en marcha)
+                if (
+                  !this.destroyRef.destroyed &&
+                  this.candidatura()?.id === c.id &&
+                  this.verBotonPreparar()
+                ) {
                   this.prepararCandidatura();
                 }
               },
@@ -480,7 +490,10 @@ export default class FichaPageComponent {
           this.enfocarTarjeta = e.candidaturaId === this.id();
           this._analisis.set(e);
         },
-        error: (error: ErrorApi) => this.avisos.error(error.mensaje),
+        error: (error: ErrorApi) => {
+          this.prepararTrasAnalisis = null;
+          this.avisos.error(error.mensaje);
+        },
       });
   }
 
@@ -537,6 +550,9 @@ export default class FichaPageComponent {
         } else if (resultado === 'preparando') {
           // El botón ya no está: el foco, a la preparación que ocupa su sitio
           this.enfocar(this.bloquePreparacion);
+        } else if (this.focoSinSitio()) {
+          // Abierto desde el aviso: el diálogo devuelve el foco a lo que lo tenía antes, que puede no existir
+          this.enfocar(this.botonPreparar);
         }
       });
   }
@@ -587,11 +603,13 @@ export default class FichaPageComponent {
     const actual = this.candidatura();
     const c = desdeAviso && actual?.id !== desdeAviso.id ? desdeAviso : actual;
     if (c && !this.bloqueado()) {
-      this.cambioPedido = true;
+      if (c.id === this.id()) {
+        this.cambioPedido = { id: c.id, destino: 'Descartada' };
+      }
       this.cambioEstado.mover(
         c,
         'Descartada',
-        undefined,
+        (resultado) => this.olvidarCambioSiNoSeHizo(resultado),
         // Deshacer desde el aviso estando en otra ficha no debe mover el foco de esta
         () => (this.enfocarAcciones = c.id === this.id()),
         'Cerrada',
@@ -637,8 +655,20 @@ export default class FichaPageComponent {
     // Los botones siguen recibiendo clics mientras están bloqueados (disabledInteractive, para no
     // perder el foco) y, si la API ya ha respondido, el del paso siguiente sale bajo el mismo cursor
     if (c && !this.bloqueado()) {
-      this.cambioPedido = true;
-      this.cambioEstado.mover(c, destino, undefined, () => (this.enfocarAcciones = true));
+      this.cambioPedido = { id: c.id, destino };
+      this.cambioEstado.mover(
+        c,
+        destino,
+        (resultado) => this.olvidarCambioSiNoSeHizo(resultado),
+        () => (this.enfocarAcciones = true),
+      );
+    }
+  }
+
+  /** Cancelado en el diálogo o rechazado por la API: el estado no va a cambiar por esto */
+  private olvidarCambioSiNoSeHizo(resultado: ResultadoMovimiento): void {
+    if (resultado !== 'hecho') {
+      this.cambioPedido = null;
     }
   }
 

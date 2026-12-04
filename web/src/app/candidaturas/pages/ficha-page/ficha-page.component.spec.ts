@@ -1452,6 +1452,58 @@ describe('FichaPageComponent', () => {
         expect(document.activeElement).toBe(campoNota());
       });
 
+      it('si se cancela un descarte y luego queda Lista, el foco sigue en la nota', async () => {
+        await crear({ estado: 'Detectada', empresa: 'Acme' }, true);
+        await conAgentes();
+        boton('Descartar').click();
+        await pasan(MARGEN_PINTADO_MS);
+        http.expectNone('/api/candidaturas/1/estado');
+        const cierre = conDialogo();
+        botonPreparar()!.click();
+        await prepararDesdeElDialogo(cierre);
+        campoNota().focus();
+
+        await queda({ estado: 'Lista' });
+        await preparada();
+
+        expect(document.activeElement).toBe(campoNota());
+      });
+
+      it('si la API rechaza «Marcar preparada» y luego queda Lista, el foco sigue en la nota', async () => {
+        await crear({ estado: 'Detectada', empresa: 'Acme' }, true);
+        await conAgentes();
+        boton('Marcar preparada').click();
+        http
+          .expectOne('/api/candidaturas/1/estado')
+          .flush({ detail: 'No.' }, { status: 409, statusText: 'Conflict' });
+        // Con un 409 la ficha se vuelve a leer: sigue en Detectada
+        http.expectOne('/api/candidaturas/1').flush(crearDetalle({ id: 1, empresa: 'Acme' }));
+        await pasan(1000);
+        const cierre = conDialogo();
+        botonPreparar()!.click();
+        await prepararDesdeElDialogo(cierre);
+        campoNota().focus();
+
+        await queda({ estado: 'Lista' });
+        await preparada();
+
+        expect(document.activeElement).toBe(campoNota());
+      });
+
+      it('si el diálogo se cierra sin más y el foco se ha perdido, vuelve al botón', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes();
+        const cierre = conDialogo();
+        botonPreparar()!.click();
+        (document.activeElement as HTMLElement | null)?.blur();
+
+        cierre.next(undefined);
+        cierre.complete();
+        await pasan(MARGEN_PINTADO_MS);
+
+        expect(document.activeElement).toBe(botonPreparar());
+      });
+
       it('si no sale, lo dice y se queda a la vista con el foco', async () => {
         await crear({ estado: 'Detectada' }, true);
         await conAgentes();
