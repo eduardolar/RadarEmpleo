@@ -135,10 +135,13 @@ public sealed class PublicadorPreparacion(IDbContextFactory<AppDbContext> factor
         var candidatura = preparacion.Candidatura;
         var ahora = reloj.AhoraUtc;
         IReadOnlyList<ArchivoEscrito> escritos;
+        string[] hashes;
         try
         {
             escritos = new EscritorCandidaturas(rutas, reloj, opcionesPreparacion.NombreArchivos)
                 .Escribir(preparacion.Stack, candidatura.Empresa.Nombre, archivos, preparacion.CarpetaSemana, reutilizarIguales: true);
+            // Aquí también: si el original desaparece o se bloquea justo ahora, es lo mismo que no poder copiarlo.
+            hashes = [.. archivos.Select(a => Hash(a.Origen))];
         }
         catch (ReglaNegocioException error)
         {
@@ -161,7 +164,7 @@ public sealed class PublicadorPreparacion(IDbContextFactory<AppDbContext> factor
             if (candidatura.Documentos.Any(d => string.Equals(d.RutaRelativa, escrito.RutaRelativa, StringComparison.OrdinalIgnoreCase)))
                 continue;
             var documento = candidatura.VincularDocumento(escrito.Tipo, Path.GetFileName(escrito.RutaRelativa), escrito.RutaRelativa,
-                OrigenDocumento.Preparacion, ahora, Hash(archivos[i].Origen));
+                OrigenDocumento.Preparacion, ahora, hashes[i]);
             documento.PreparacionId = preparacion.Id;
             documento.Paginas = PaginasPublicadas;
         }
