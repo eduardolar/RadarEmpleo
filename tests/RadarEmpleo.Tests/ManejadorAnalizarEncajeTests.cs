@@ -235,7 +235,7 @@ public sealed class ManejadorAnalizarEncajeTests : IDisposable
 
         var ejecucion = await AnalizarAsync(Sembrar(enlace: EnlaceLever));
 
-        Assert.StartsWith("Encaje medio. No sé si sigue abierta. Pega: xxx", ejecucion.Resumen);
+        Assert.StartsWith("Encaje medio. No se sabe si sigue abierta. Pega: xxx", ejecucion.Resumen);
         Assert.Equal(ManejadorAnalizarEncaje.LargoResumen, ejecucion.Resumen!.Length);
         Assert.EndsWith("…", ejecucion.Resumen);
         Assert.True(Json(ejecucion).GetProperty("ofertaLeida").GetBoolean());
@@ -339,7 +339,7 @@ public sealed class ManejadorAnalizarEncajeTests : IDisposable
         var lineas = LineasDelPrompt();
         var titulo = lineas[Array.IndexOf(lineas, $"<<<OFERTA {Clave(lineas, "OFERTA")}") + 1];
         Assert.Equal($"Texto de la oferta ({PromptAnalizarEncaje.OfertaEntera}; aviso de la app: {motivo})", titulo);
-        Assert.Contains("No sé si sigue abierta.", ejecucion.Resumen);
+        Assert.Contains("No se sabe si sigue abierta.", ejecucion.Resumen);
     }
 
     [Fact]

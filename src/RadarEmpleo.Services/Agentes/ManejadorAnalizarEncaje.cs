@@ -166,7 +166,7 @@ public sealed partial class ManejadorAnalizarEncaje(IDbContextFactory<AppDbConte
             _ => "No encaja."
         };
         var aviso = !_ofertaLeida ? " No se ha podido leer la oferta: el análisis usa solo los datos de la ficha."
-            : _oferta.Estado == EstadoOferta.NoSeSabe ? " No sé si sigue abierta." : "";
+            : _oferta.Estado == EstadoOferta.NoSeSabe ? " No se sabe si sigue abierta." : "";
         var pega = string.Join(' ', r.Pega.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         var texto = $"{encaje}{aviso} " + (pega.Length > 0 ? $"Pega: {pega}" : "Sin pega.");
         return texto.Length <= LargoResumen ? texto : Textos.Recortar(texto, LargoResumen - 1).TrimEnd() + "…";
