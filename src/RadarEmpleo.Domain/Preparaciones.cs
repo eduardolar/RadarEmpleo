@@ -349,7 +349,11 @@ public class Preparacion
     }
 
     /// <summary>Falló al publicar los documentos de una revisión aprobada (<see cref="FallarAlPublicar"/>).</summary>
-    public bool FalloAlPublicar => Estado == EstadoPreparacion.Error && EstadoAlFallar == EstadoPreparacion.Lista;
+    public bool FalloAlPublicar => EsFalloAlPublicar(Estado, EstadoAlFallar);
+
+    /// <summary><see cref="FalloAlPublicar"/> a partir del estado y de <see cref="EstadoAlFallar"/> (para consultas que no cargan la entidad).</summary>
+    public static bool EsFalloAlPublicar(EstadoPreparacion estado, EstadoPreparacion? estadoAlFallar) =>
+        estado == EstadoPreparacion.Error && estadoAlFallar == EstadoPreparacion.Lista;
 
     /// <summary>
     /// Error (al publicar) → Lista: sus documentos ya se han podido publicar. No es un paso: no cambia el paso ni la vuelta.

@@ -299,6 +299,20 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
         Assert.Single(Filas(await File.ReadAllTextAsync(Radar)));
     }
 
+    [Fact]
+    public async Task Exportar_SiNoSePuedeEscribir_AvisaSinLaRuta()
+    {
+        var log = new RegistroEnMemoria<ExportadorRadarMd>();
+        // Una carpeta donde va el radar: no se puede poner el archivo en su sitio.
+        Directory.CreateDirectory(Radar);
+
+        Assert.False(await new ExportadorRadarMd(Factory, _rutas, Reloj, log).ExportarAsync());
+
+        var linea = Assert.Single(log.Mensajes);
+        Assert.Matches(@"^No se ha podido escribir el radar de candidaturas \((UnauthorizedAccessException|IOException), 0x[0-9A-F]{8}\)\.$", linea);
+        Assert.Equal([Radar], Directory.GetFileSystemEntries(CarpetaRadar));
+    }
+
     // ---------------------------------------------------------------- temporales huérfanos
 
     private string CarpetaRadar => Path.GetDirectoryName(Radar)!;

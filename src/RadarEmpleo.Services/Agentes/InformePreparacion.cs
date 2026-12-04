@@ -61,7 +61,17 @@ public sealed class CarpetaPreparacion(string carpetaPreparaciones, int preparac
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    /// <summary>
+    /// Cuando ya no está la carpeta de una preparación que ya había escrito documentos: se borra al arrancar cuando lleva
+    /// mucho tiempo en reposo, y con ella todas sus vueltas.
+    /// </summary>
+    public const string MensajeBorrada =
+        "Los documentos de esta preparación ya no están: se borran cuando lleva mucho tiempo terminada. Hay que empezar otra preparación.";
+
     public string Raiz { get; } = Path.Combine(carpetaPreparaciones, preparacionId.ToString(CultureInfo.InvariantCulture));
+
+    /// <summary>Si la carpeta sigue en el disco.</summary>
+    public bool Existe => Directory.Exists(Raiz);
 
     public string Partida(TipoDocumento tipo) => Path.Combine(Raiz, $"partida-{Nombre(tipo)}.docx");
 

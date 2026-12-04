@@ -193,6 +193,25 @@ public sealed class CanalKestrelTests : IDisposable
         Assert.Equal(0, (await http.GetFromJsonAsync<JsonElement>("/api/agentes/ejecuciones")).GetArrayLength());
     }
 
+    /// <summary>Pedir una preparación no lee más de <see cref="PrepararCandidaturaRequest.TamanoMaximo"/>: lo que pase da 413.</summary>
+    [Fact]
+    public async Task PedirUnaPreparacion_ConUnCuerpoDemasiadoGrande_Da413()
+    {
+        using var http = ClienteQueEspera(_puertoLocal);
+        var relleno = new string('x', PrepararCandidaturaRequest.TamanoMaximo);
+        using var peticion = new HttpRequestMessage(HttpMethod.Post, "/api/candidaturas/1/preparaciones")
+        {
+            Content = new StringContent($$"""{"rutaCvPartida":"{{relleno}}","stack":"NET","conCarta":false}""", Encoding.UTF8, "application/json")
+        };
+        peticion.Headers.ExpectContinue = true;
+
+        var respuesta = await http.SendAsync(peticion);
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, respuesta.StatusCode);
+        Assert.Equal(ManejadorExcepciones.MensajeDemasiadoGrande,
+            (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+    }
+
     [Fact]
     public async Task ElOrigen_SaleDelEndpoint()
     {

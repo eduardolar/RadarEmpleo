@@ -170,7 +170,7 @@ public sealed class ConversorPdfWord(OpcionesConversorPdf opciones, ILogger<Conv
 
         var textoSalida = await LeerConLimiteAsync(salida);
         var textoError = await LeerConLimiteAsync(errores);
-        foreach (var aviso in Avisos(textoSalida)) log.LogWarning("Conversión a PDF: {Aviso}", aviso);
+        foreach (var aviso in Avisos(textoSalida)) log.LogWarning("Conversión a PDF: {Aviso}", DatosEnLog.SinRutas(aviso));
         try
         {
             var resultado = Interpretar(textoSalida, proceso.ExitCode);
@@ -180,7 +180,7 @@ public sealed class ConversorPdfWord(OpcionesConversorPdf opciones, ILogger<Conv
         }
         catch (ConversionPdfException error)
         {
-            log.LogWarning("Conversión a PDF fallida ({Fallo}): {Detalle} {Errores}", error.Fallo, error.Detalle, Recortar(textoError));
+            log.LogWarning("Conversión a PDF fallida ({Fallo}): {Detalle} {Errores}", error.Fallo, error.Detalle, Recortar(DatosEnLog.SinRutas(textoError)!));
             throw;
         }
     }

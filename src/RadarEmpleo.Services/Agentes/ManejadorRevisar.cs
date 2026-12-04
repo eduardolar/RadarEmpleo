@@ -202,7 +202,7 @@ public sealed class ManejadorRevisar(IDbContextFactory<AppDbContext> factory, IC
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ValidacionException)
         {
-            log.LogWarning(error, "No se ha podido leer la copia de partida ({Documento}) de una preparación.", tipo);
+            log.LogWarning("No se ha podido leer la copia de partida ({Documento}) de una preparación ({Fallo}).", tipo, DatosEnLog.Fallo(error));
             throw new ReglaNegocioException(MensajeSinDocumentos);
         }
         if (lectura.MotivoNoApto is not null || lectura.Tramos.Count == 0) throw new ReglaNegocioException(MensajeSinDocumentos);

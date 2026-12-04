@@ -47,7 +47,7 @@ public sealed class PublicadorPreparacion(IDbContextFactory<AppDbContext> factor
     public const string MensajeSinDocumentos =
         "No están los documentos de la última vuelta de esta preparación: pulsa «Corregir otra vez» o empieza otra.";
     public const string MensajeNoSeCopia =
-        "No he podido dejar el CV y la carta en la carpeta de la semana: puede que esté abierta o bloqueada. Vuelve a intentarlo.";
+        "No se han podido dejar el CV y la carta en la carpeta de la semana: puede que esté abierta o bloqueada. Vuelve a intentarlo.";
     public const string ComentarioPreparada = "CV y carta preparados por la app.";
     public const string NotaNoDetectada =
         "La app ha dejado el CV y la carta preparados en la carpeta de la semana y en la ficha, pero no ha cambiado el estado " +
@@ -130,7 +130,7 @@ public sealed class PublicadorPreparacion(IDbContextFactory<AppDbContext> factor
             new ArchivoCandidatura(t, carpeta.Pdf(preparacion.Vuelta, t))
         }).ToList();
         if (!archivos.All(a => File.Exists(a.Origen)))
-            throw new ReglaNegocioException(MensajeSinDocumentos, CodigosPreparacion.NoPublicada);
+            throw new ReglaNegocioException(carpeta.Existe ? MensajeSinDocumentos : CarpetaPreparacion.MensajeBorrada, CodigosPreparacion.NoPublicada);
 
         var candidatura = preparacion.Candidatura;
         var ahora = reloj.AhoraUtc;
@@ -150,7 +150,8 @@ public sealed class PublicadorPreparacion(IDbContextFactory<AppDbContext> factor
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ValidacionException)
         {
-            log.LogError(error, "No se han podido copiar los documentos de la preparación {Id} a la carpeta de la semana.", preparacion.Id);
+            log.LogError("No se han podido copiar los documentos de la preparación {Id} a la carpeta de la semana ({Fallo}).", preparacion.Id,
+                DatosEnLog.Fallo(error));
             throw new ReglaNegocioException(MensajeNoSeCopia, CodigosPreparacion.NoPublicada);
         }
 

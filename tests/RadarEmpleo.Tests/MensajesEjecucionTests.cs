@@ -30,7 +30,7 @@ public class MensajesEjecucionTests
     [Theory]
     [InlineData(FalloClaude.ErrorDeClaude, "Claude ha devuelto un error. Prueba a reintentarla en un rato.")]
     [InlineData(FalloClaude.SalidaNoValida, "Claude ha respondido en un formato que no entiendo. Reintentarla suele bastar.")]
-    [InlineData(FalloClaude.NoInstalado, "No encuentro Claude Code en este PC. Instálalo o abre la app en el PC donde lo tengas.")]
+    [InlineData(FalloClaude.NoInstalado, "No se encuentra Claude Code en este PC. Instálalo o abre la app en el PC donde lo tengas.")]
     public void De_DiceQueHacer(FalloClaude fallo, string esperado)
     {
         Assert.Equal(esperado, MensajesEjecucion.De(fallo, TimeSpan.FromMinutes(5)));

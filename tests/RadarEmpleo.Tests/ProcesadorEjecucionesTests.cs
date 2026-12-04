@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
@@ -177,9 +178,10 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
     private ColaEjecuciones Cola(OpcionesEjecutor opciones, GuardiaCola guardia, RutasCurriculum? rutas = null) =>
         new(_factory, _reloj, rutas ?? _rutas, opciones, _servicios.GetRequiredService<IServiceScopeFactory>(), guardia);
 
-    private ProcesadorEjecuciones Procesador(ColaEjecuciones cola, GuardiaCola? guardia = null, IEjecutorClaude? ejecutor = null) =>
+    private ProcesadorEjecuciones Procesador(ColaEjecuciones cola, GuardiaCola? guardia = null, IEjecutorClaude? ejecutor = null,
+        ILogger<ProcesadorEjecuciones>? log = null) =>
         new(_factory, _reloj, _rutas, _opciones, cola, _bloqueo, ejecutor ?? _falso, new LectorCurriculum(_rutas),
-            _servicios.GetRequiredService<IServiceScopeFactory>(), guardia ?? _guardia, NullLogger<ProcesadorEjecuciones>.Instance);
+            _servicios.GetRequiredService<IServiceScopeFactory>(), guardia ?? _guardia, log ?? NullLogger<ProcesadorEjecuciones>.Instance);
 
     public Task InitializeAsync() => Task.CompletedTask;
 
@@ -575,7 +577,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
 
         Assert.False(guardia.Intentar());
         Assert.False(guardia.LlevaLaCola);
-        Assert.Equal(MensajesEjecucion.SinExclusion("en su lugar hay una carpeta"), guardia.Motivo);
+        Assert.Equal("No se pueden usar los agentes: el archivo de control junto a la base de datos en su lugar hay una carpeta.", guardia.Motivo);
     }
 
     [Fact]
@@ -589,7 +591,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         {
             using var guardia = new GuardiaCola(_opciones with { RutaExclusion = bd });
             Assert.False(guardia.Intentar());
-            Assert.StartsWith("No puedo usar los agentes:", guardia.Motivo);
+            Assert.StartsWith("No se pueden usar los agentes:", guardia.Motivo);
         }
         finally
         {
@@ -1125,6 +1127,172 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         Assert.False(carpetaVieja.Exists && Directory.Exists(carpetaVieja.FullName));
     }
 
+    [FactSoloWindows("un archivo abierto sin compartir el borrado solo impide borrarlo en Windows")]
+    public async Task AlArrancar_UnLogViejoQueNoSePuedeBorrar_AvisaSinLaRuta()
+    {
+        var log = new RegistroEnMemoria<ProcesadorEjecuciones>();
+        using var procesador = Procesador(_cola, log: log);
+        Directory.CreateDirectory(_opciones.CarpetaLogs);
+        var viejo = Path.Combine(_opciones.CarpetaLogs, "ejecucion-1.log");
+        File.WriteAllText(viejo, "x");
+        File.SetLastWriteTimeUtc(viejo, _reloj.AhoraUtc.AddDays(-61));
+
+        using (new FileStream(viejo, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.True(await procesador.RecuperarAsync());
+
+        Assert.True(File.Exists(viejo));
+        Assert.Equal(["No se han podido borrar los logs antiguos de los agentes (IOException, 0x80070020)."], log.Mensajes);
+    }
+
+    [Fact]
+    public async Task AlArrancar_BorraLasCarpetasDeLasPreparacionesEnReposoDeMasDeSesentaDias()
+    {
+        var viejo = _reloj.AhoraUtc.AddDays(-61);
+        var reciente = _reloj.AhoraUtc.AddDays(-59);
+        var cancelada = await PreparacionAsync(p => p.Cancelar(viejo));
+        var lista = await PreparacionAsync(p =>
+        {
+            p.PasarARevision(viejo, null, null, null);
+            p.Aprobar(viejo, null);
+        });
+        var conFallos = await PreparacionAsync(p => p.AnotarFallos(viejo, "{}", corregibles: false));
+        var error = await PreparacionAsync(p => p.Fallar(viejo, "Algo ha fallado."));
+        var falloAlPublicar = await PreparacionAsync(p =>
+        {
+            p.PasarARevision(viejo, null, null, null);
+            p.FallarAlPublicar(viejo, null, "No se ha podido publicar.");
+        });
+        var canceladaReciente = await PreparacionAsync(p => p.Cancelar(reciente));
+        var activa = await PreparacionAsync(_ => { }, _otraCandidatura);
+        string[] conservadas = [falloAlPublicar, canceladaReciente, activa, "otra-cosa", "0012"];
+        string[] borradas = [cancelada, lista, conFallos, error, "900"];
+        foreach (var nombre in conservadas.Concat(borradas).Append("901"))
+        {
+            var carpeta = Directory.CreateDirectory(Path.Combine(_opciones.CarpetaPreparaciones, nombre, "vuelta-0"));
+            File.WriteAllText(Path.Combine(carpeta.FullName, "cv.docx"), "x");
+            // Todas viejas en el disco: lo que cuenta de las que están en la BD es cuándo quedaron en reposo.
+            Directory.SetLastWriteTimeUtc(Path.Combine(_opciones.CarpetaPreparaciones, nombre), viejo);
+        }
+        // Sin preparación en la BD y cambiada hace poco: se queda.
+        Directory.SetLastWriteTimeUtc(Path.Combine(_opciones.CarpetaPreparaciones, "901"), reciente);
+
+        await _procesador.RecuperarAsync();
+
+        var quedan = Directory.GetDirectories(_opciones.CarpetaPreparaciones).Select(Path.GetFileName).Order(StringComparer.Ordinal);
+        Assert.Equal(conservadas.Append("901").Order(StringComparer.Ordinal), quedan);
+        Assert.True(File.Exists(Path.Combine(_opciones.CarpetaPreparaciones, falloAlPublicar, "vuelta-0", "cv.docx")));
+    }
+
+    [Fact]
+    public async Task AlArrancar_SinCarpetaDePreparaciones_NoPasaNada()
+    {
+        await PreparacionAsync(p => p.Cancelar(_reloj.AhoraUtc.AddDays(-61)));
+
+        Assert.True(await _procesador.RecuperarAsync());
+
+        Assert.False(Directory.Exists(_opciones.CarpetaPreparaciones));
+    }
+
+    [Fact]
+    public async Task AlArrancar_UnaPreparacionQueSeReintentaEntreLaFotoYElBorrado_ConservaSuCarpeta()
+    {
+        var viejo = _reloj.AhoraUtc.AddDays(-61);
+        var reintentada = await PreparacionAsync(p => p.Fallar(viejo, "Algo ha fallado."));
+        var idReintentada = int.Parse(reintentada, System.Globalization.CultureInfo.InvariantCulture);
+        var cancelada = await PreparacionAsync(p => p.Cancelar(viejo), _otraCandidatura);
+        foreach (var nombre in new[] { reintentada, cancelada })
+        {
+            var carpeta = Directory.CreateDirectory(Path.Combine(_opciones.CarpetaPreparaciones, nombre, "vuelta-0"));
+            File.WriteAllText(Path.Combine(carpeta.FullName, "cv.docx"), "x");
+        }
+        // «Reintentar» desde la web justo cuando la limpieza vuelve a leer la primera preparación (la foto ya está hecha).
+        var opcionesBd = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite(new SqliteConnectionStringBuilder { DataSource = Path.Combine(_raiz, "radar.db") }.ToString())
+            .AddInterceptors(new AntesDeConsultar(ProcesadorEjecuciones.EtiquetaReleerPreparacion, async () =>
+            {
+                await using var db = _factory.CreateDbContext();
+                var preparacion = await db.Preparaciones.SingleAsync(p => p.Id == idReintentada);
+                preparacion.Reintentar(_reloj.AhoraUtc);
+                await db.SaveChangesAsync();
+            }))
+            .Options;
+        using var procesador = new ProcesadorEjecuciones(new TestDbContextFactory(opcionesBd), _reloj, _rutas, _opciones, _cola, _bloqueo, _falso,
+            new LectorCurriculum(_rutas), _servicios.GetRequiredService<IServiceScopeFactory>(), _guardia, NullLogger<ProcesadorEjecuciones>.Instance);
+
+        Assert.True(await procesador.RecuperarAsync());
+
+        await using (var db = _factory.CreateDbContext())
+            Assert.Equal(EstadoPreparacion.Redactando, (await db.Preparaciones.SingleAsync(p => p.Id == idReintentada)).Estado);
+        Assert.True(File.Exists(Path.Combine(_opciones.CarpetaPreparaciones, reintentada, "vuelta-0", "cv.docx")));
+        Assert.False(Directory.Exists(Path.Combine(_opciones.CarpetaPreparaciones, cancelada)));
+    }
+
+    [FactSoloWindows("la junction se crea con mklink")]
+    public async Task AlArrancar_UnaJunctionDentroDeUnaPreparacionQueSeBorra_NoBorraSuDestino()
+    {
+        var cancelada = await PreparacionAsync(p => p.Cancelar(_reloj.AhoraUtc.AddDays(-61)));
+        var destino = Directory.CreateDirectory(Path.Combine(_raiz, "fuera"));
+        File.WriteAllText(Path.Combine(destino.FullName, "importante.docx"), "x");
+        var vuelta = Directory.CreateDirectory(Path.Combine(_opciones.CarpetaPreparaciones, cancelada, "vuelta-0"));
+        var enlace = Path.Combine(vuelta.FullName, "enlace");
+        RutaSeguraTests.Mklink("/J", enlace, destino.FullName);
+        try
+        {
+            Assert.True(await _procesador.RecuperarAsync());
+
+            // Sin permisos de administrador, .NET quita la junction pero avisa de un acceso denegado y la carpeta de la
+            // preparación se queda hasta el siguiente arranque: lo que importa es que no ha entrado en el destino.
+            Assert.False(Directory.Exists(enlace));
+            Assert.Equal(["importante.docx"], Directory.GetFiles(destino.FullName).Select(Path.GetFileName));
+        }
+        finally
+        {
+            QuitarEnlace(enlace);
+        }
+    }
+
+    [FactSoloWindows("la junction se crea con mklink")]
+    public async Task AlArrancar_SiLaCarpetaDePreparacionesEsUnEnlace_NoBorraNada()
+    {
+        var cancelada = await PreparacionAsync(p => p.Cancelar(_reloj.AhoraUtc.AddDays(-61)));
+        var fuera = Path.Combine(_raiz, "fuera");
+        var destino = Directory.CreateDirectory(Path.Combine(fuera, cancelada));
+        File.WriteAllText(Path.Combine(destino.FullName, "importante.docx"), "x");
+        Directory.CreateDirectory(Path.GetDirectoryName(_opciones.CarpetaPreparaciones)!);
+        RutaSeguraTests.Mklink("/J", _opciones.CarpetaPreparaciones, fuera);
+        try
+        {
+            Assert.True(await _procesador.RecuperarAsync());
+
+            Assert.Equal(["importante.docx"], Directory.GetFiles(destino.FullName).Select(Path.GetFileName));
+        }
+        finally
+        {
+            QuitarEnlace(_opciones.CarpetaPreparaciones);
+        }
+    }
+
+    /// <summary>
+    /// Quita la junction sin entrar en ella: el borrado recursivo de la carpeta del test daría acceso denegado sin
+    /// permisos de administrador.
+    /// </summary>
+    private static void QuitarEnlace(string enlace)
+    {
+        if (Directory.Exists(enlace)) Directory.Delete(enlace, recursive: false);
+    }
+
+    /// <summary>Una preparación que empieza a redactar y luego pasa por <paramref name="llevar"/>; devuelve su id como texto.</summary>
+    private async Task<string> PreparacionAsync(Action<Preparacion> llevar, int? candidaturaId = null)
+    {
+        await using var db = _factory.CreateDbContext();
+        var p = Preparacion.Nueva(candidaturaId ?? _candidatura, "Candidaturas/CV.docx", "NET", false, "Semana", _reloj.AhoraUtc.AddDays(-70));
+        p.EmpezarRedaccion(_reloj.AhoraUtc.AddDays(-70));
+        llevar(p);
+        db.Preparaciones.Add(p);
+        await db.SaveChangesAsync();
+        return p.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     [Fact]
     public async Task UnaExcepcionDelManejador_QuedaErrorYSigueConLaSiguiente()
     {
@@ -1141,6 +1309,44 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         Assert.Equal(MensajesEjecucion.Inesperado, a.Error);
         Assert.Equal(EstadoEjecucion.Ok, (await LeerAsync(segunda.Id)).Estado);
         Assert.False(File.Exists(RutaBloqueo));
+    }
+
+    /// <summary>Un fallo de archivos inventado, con la ruta en el mensaje como los de .NET.</summary>
+    private static IOException FalloConRuta() =>
+        new(@"El proceso no tiene acceso a 'C:\Users\Ana\Desktop\Curriculum\CV_Ana_Ejemplo_NET_Acme.docx'.");
+
+    [Fact]
+    public async Task UnFalloInesperadoAlAplicar_VaAlLogSinRutas()
+    {
+        var log = new RegistroEnMemoria<ProcesadorEjecuciones>();
+        using var procesador = Procesador(_cola, log: log);
+        var ejecucion = await EncolarAsync();
+        ManejadorDePrueba.AlAplicar = _ => throw FalloConRuta();
+
+        Assert.True(await procesador.ProcesarSiguienteAsync(CancellationToken.None));
+
+        Assert.Equal(MensajesEjecucion.Inesperado, (await LeerAsync(ejecucion.Id)).Error);
+        var linea = Assert.Single(log.Mensajes, m => m.StartsWith("Fallo inesperado", StringComparison.Ordinal));
+        Assert.StartsWith($"Fallo inesperado en la ejecución {ejecucion.Id}: System.IO.IOException: El proceso no tiene acceso a '<ruta>'.",
+            linea, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ana", linea, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UnFalloInesperadoAlPreparar_VaAlLogSinRutas()
+    {
+        var log = new RegistroEnMemoria<ProcesadorEjecuciones>();
+        using var procesador = Procesador(_cola, log: log);
+        var ejecucion = await EncolarAsync();
+        ManejadorDePrueba.AlConstruir = _ => throw FalloConRuta();
+
+        Assert.True(await procesador.ProcesarSiguienteAsync(CancellationToken.None));
+
+        Assert.Equal(MensajesEjecucion.Inesperado, (await LeerAsync(ejecucion.Id)).Error);
+        var linea = Assert.Single(log.Mensajes, m => m.StartsWith("Fallo inesperado", StringComparison.Ordinal));
+        Assert.StartsWith($"Fallo inesperado al preparar la ejecución {ejecucion.Id}: System.IO.IOException: El proceso no tiene acceso a '<ruta>'.",
+            linea, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ana", linea, StringComparison.Ordinal);
     }
 
     [Fact]

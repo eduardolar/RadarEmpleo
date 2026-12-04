@@ -46,6 +46,7 @@ public class PreparacionesController(PreparacionesService preparaciones) : Contr
     /// Detectada, la oferta está cerrada, falta el análisis del encaje, el tope de hoy…). El canal no va aquí.
     /// </summary>
     [HttpPost("candidaturas/{candidaturaId:int}/preparaciones")]
+    [RequestSizeLimit(PrepararCandidaturaRequest.TamanoMaximo)]
     [ProducesResponseType<PreparacionDto>(StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

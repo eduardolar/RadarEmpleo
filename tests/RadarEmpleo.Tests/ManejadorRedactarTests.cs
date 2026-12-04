@@ -471,6 +471,36 @@ public sealed class ManejadorRedactarTests : IDisposable
         Assert.Equal((RutaCv, RutaCarta, Ahora.AddDays(1)), (origen.Cv, origen.Carta, origen.FechaAlta));
     }
 
+    /// <summary>En ConFallos tras la primera vuelta y con «Corregir otra vez»: corrige la vuelta 0.</summary>
+    private static void CorregirOtraVez(Preparacion p)
+    {
+        p.AnotarFallos(Ahora, "{}", corregibles: false);
+        p.Reintentar(Ahora);
+    }
+
+    [Fact]
+    public async Task CorregirOtraVez_ConLaCarpetaYaBorrada_FallaDiciendoQueHayQueEmpezarOtra()
+    {
+        var id = await NuevaAsync(conCarta: false, CorregirOtraVez);
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => PrepararAsync(id));
+
+        Assert.Equal("Los documentos de esta preparación ya no están: se borran cuando lleva mucho tiempo terminada. Hay que empezar otra preparación.",
+            error.Message);
+        Assert.False(Directory.Exists(Carpeta(id).Raiz));
+    }
+
+    [Fact]
+    public async Task CorregirOtraVez_SinLaVueltaAnterior_FallaConSuMensaje()
+    {
+        var id = await NuevaAsync(conCarta: false, CorregirOtraVez);
+        Directory.CreateDirectory(Carpeta(id).Raiz);
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => PrepararAsync(id));
+
+        Assert.Equal(ManejadorRedactar.MensajeSinVueltaAnterior, error.Message);
+    }
+
     [Fact]
     public async Task SinCorreccionesQueHacer_QuedaConFallos_YNoSigue()
     {
@@ -555,7 +585,7 @@ public sealed class ManejadorRedactarTests : IDisposable
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => PrepararAsync(id));
 
-        Assert.Equal("No puedo usar el CV de partida. El archivo no es un documento de Word (.docx) válido.", error.Message);
+        Assert.Equal("No se puede usar el CV de partida. El archivo no es un documento de Word (.docx) válido.", error.Message);
     }
 
     [Fact]
@@ -566,7 +596,7 @@ public sealed class ManejadorRedactarTests : IDisposable
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => RedactarAsync(id, Salida([Cambio("p1.t1", "Programador")])));
 
-        Assert.Equal("No he podido pasar el CV a PDF: El conversor falso tiene programado un fallo.", error.Message);
+        Assert.Equal("No se ha podido pasar el CV a PDF: El conversor falso tiene programado un fallo.", error.Message);
         Assert.Equal(EstadoPreparacion.Redactando, (await LeerAsync(id)).Estado);
     }
 

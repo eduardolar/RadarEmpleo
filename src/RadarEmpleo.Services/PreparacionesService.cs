@@ -32,7 +32,7 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
     public const string MensajeSinCvPartida = "No hay ningún CV en Word (.docx) en Curriculum del que partir.";
     public const string MensajeCvNoOfrecido = "Elige como punto de partida uno de los CV que propone la app.";
     public const string MensajeSinCarta = "Este CV no tiene su carta al lado: desmarca la carta o elige otro CV.";
-    public const string MensajeCvsIlegibles = "No he podido leer la carpeta Curriculum para buscar los CV. Vuelve a intentarlo en un momento.";
+    public const string MensajeCvsIlegibles = "No se ha podido leer la carpeta Curriculum para buscar los CV. Vuelve a intentarlo en un momento.";
     public const string MensajeNoActiva = "Esta preparación ya ha terminado: no hay nada que cancelar.";
 
     /// <summary>Lo que va en el sitio de la persona en los nombres previstos si falta en la configuración.</summary>
