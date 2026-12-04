@@ -23,9 +23,10 @@ Además es mi proyecto de portfolio, con el stack que piden las ofertas a las qu
 | F7b | 15/11 – 25/11 | Analizar el encaje y leer el texto libre con Claude | #5–#47 |
 | Auditoría de tests | 23/11 – 25/11 | Que ningún test pase sin probar nada | #16–#20, #45 |
 | F7c | 29/11 – 02/12 | Lanzar el rastreo de ofertas desde la app | #48, #52–#55, #58 |
-| F8 | 29/11 – en marcha | Preparar el CV y la carta para una oferta | #56, #57, #59, #61, #64–#69, #71, #73, #74, #76, #77 |
-| F14 | 30/11 – en marcha | Editar el perfil desde la app (parte A cerrada el 04/12) | #60, #62, #72, #75, #78 |
-| F9 | 04/12 – plan | Enviar la candidatura por correo | — |
+| F8 | 29/11 – 04/12 | Preparar el CV y la carta para una oferta, y la prueba real | #56–#107, #116, #120, #121 (salteados) |
+| F14 | 30/11 – 04/12 | Editar el perfil desde la app y que Claude proponga mejoras | #60, #62, #72, #75, #78, #79, #84, #87, #100–#109 (salteados) |
+| F9 | 04/12 | Enviar la candidatura por correo (falta la prueba real) | #85–#115 (salteados) |
+| F13 | 04/12 – en marcha | Demo cerrada y comprobador de datos personales | #117–#119 |
 
 ### F0–F2: el plan y el esqueleto (27/10 – 01/11)
 
@@ -154,7 +155,17 @@ A mitad de la F7b paré para revisar la batería de tests:
 - **La auditoría de seguridad** (#93, #95). Las carpetas de preparaciones terminadas hace más de 60 días se borran al arrancar, los logs dejan de guardar rutas y nombres de CV, y las reglas se afinan en los dos sentidos: se cazan direcciones web disfrazadas (`evil . com / x`) y dejan de saltar falsos positivos como «.NET/C#» o «inglés» confundido con una empresa.
 - **El cierre** (#107). Una errata que no estaba en ningún literal («La ruta de el CV de partida»: salía al componer el texto), los avisos en impersonal, Revisar distingue entre «la limpieza se ha llevado los documentos, empieza otra» y «falta un archivo», y un `GET /api/preparaciones?activas=true` con las preparaciones en marcha de todas las candidaturas.
 
-**Con el #107, la F8 queda cerrada en el código el 04/12.** Falta la prueba real con Claude y Word, con su tope y mi OK.
+**Con el #107, la F8 queda cerrada en el código el 04/12.** Faltaba la prueba real con Claude y Word, con su tope y mi OK.
+
+**La prueba real (04/12, #116).** Una preparación de principio a fin con `claude` y Word de verdad, sobre copias. Le puse un tope de 5 USD y gastó 2,52. Funcionó, y dejó cuatro arreglos:
+- la carta salía con la fecha de la carta de partida; ahora lleva la del día en que se redacta (hora de Madrid), se fija una sola vez y el revisor y las correcciones usan esa misma ([D39](DECISIONES.md#d39));
+- la carta no se emparejaba con su CV cuando el stack del nombre tenía varias palabras («Java_Angular»); ahora sí, sin partir nunca el nombre de una empresa, y ante la duda no se elige ninguna;
+- si Claude se queda sin uso, lo dice con su propio mensaje, sin confundirlo con el límite de contexto, y una tarea por partes no lanza las que quedan;
+- sin stack sugerido, el nombre previsto del CV ya no lleva la palabra «Stack» de relleno.
+
+**Las sugerencias sobre partes fijas (#121).** La prueba real enseñó otro problema. Un año o un nivel de idioma dejaban fijo el tramo entero, así que un resumen de perfil largo con un año dentro no se podía adaptar, y lo que el revisor veía mal ahí acababa como una sugerencia más que nadie aplicaba. Ahora un año o un nivel solo fijan una línea corta de datos (menos de 20 palabras), y al reescribir un párrafo se comprueba que conserva sus años, niveles y cantidades. Lo que el revisor ve mal en una parte fija sale aparte, en una lista de «revisar a mano» que enseñan la ficha («Lista: revisa N cosas»), el panel y el borrador del correo ([D43](DECISIONES.md#d43)).
+
+**Las ofertas de LinkedIn (#120).** Nunca se leían: piden iniciar sesión, y el análisis y la redacción trabajaban solo con los datos de la ficha. Había dos caminos, leer la ficha pública para invitados o pegar el texto a mano, y elegí los dos ([D42](DECISIONES.md#d42)). La revisión de seguridad de esta pieza miró SSRF, inyección en el prompt y textos enormes. El campo para pegar el texto en la ficha va en un PR aparte.
 
 **Lo que salió en las revisiones de D3 y E3:**
 - **Reintentar no debe volver a pagar.** Si, tras aprobar el revisor, fallaba la copia de los documentos a la carpeta de candidaturas, «Reintentar» repetía la revisión: volvía a gastar, podía perder la aprobación o quedarse parado por el tope. Ahora se guarda el veredicto y Reintentar solo copia, sin gasto ([D31](DECISIONES.md#d31)). Además, cancelar en mitad de la publicación dejaba archivos sueltos, así que publicar pasa a hacerse dentro del cerrojo de la cola.
@@ -167,7 +178,7 @@ A mitad de la F7b paré para revisar la batería de tests:
 
 **Problema: el tope que no cabía.** El tope por preparación era de 4,00 USD y no cabía el peor caso con todos los presupuestos enteros. Lo subí a 4,50, y «Reintentar» no se lo salta (#71). La optimización del gasto espera a que la app esté terminada.
 
-### F14: el perfil desde la app (30/11 – en marcha)
+### F14: el perfil desde la app (30/11 – 04/12)
 
 **Qué se busca.** Editar `perfil-busqueda.md` por secciones desde la app (F14a) y, después, que Claude proponga mejoras que acepto una a una (F14b). Es el primer archivo mío que la app escribe, así que la mayor parte del trabajo es no perderlo nunca:
 - solo guarda si el archivo sigue siendo el que se leyó (comprobado por su hash);
@@ -188,11 +199,13 @@ A mitad de la F7b paré para revisar la batería de tests:
 - **Las propuestas van ligadas al hash del perfil que vio Claude.** Si el perfil cambia mientras Claude trabaja, no se guarda nada; si cambia después, la API (#87) avisa y no deja aplicarlas ([D37](DECISIONES.md#d37)). Antes de guardar se valida el resultado combinado, sección a sección.
 - **El front, en cuatro PR apilados** (#100, #102, #104, #106). El bloque «Mejorar el perfil» con el gasto junto al botón; la tarea se sigue mientras se usa la página. Cada propuesta es una tarjeta con «Ahora» y «Quedaría» (o «Se quita», «Se añade») y su porqué, y se revisa una tanda por sección. Se guardan las marcadas de una vez o se descartan todas, con «Deshacer». Con una sección a medio editar no se guarda nada. Desde el móvil, la página dice que esto se pide desde el PC.
 
-Falta la última pieza: los textos y los conflictos (en curso).
+- **El cierre** (#109). Ningún texto de «Mejorar el perfil» enseña ids internos ni jerga del archivo, y los motivos de las propuestas descartadas van en lenguaje llano (un test los recorre todos). Hay dos avisos distintos de «perfil cambiado», según cambie mientras Claude lo lee o después, y ninguno culpa a quien lo usa. Si al guardar chocan varias propuestas, la API dice cuáles y la página las marca con texto, no solo con color, y lleva el foco a la primera.
+
+**Con el #109, la F14 queda cerrada el 04/12.**
 
 **Problema: el test que en Windows pasaba por casualidad.** El #70 tenía un test que comprobaba que guardar el perfil con una preparación en marcha da 409. En Windows pasaba, pero no por la regla: pasaba porque Windows no deja borrar un archivo abierto. En el CI de Linux el guardado se hacía. El fallo era real: cada instancia del bloqueo solo conocía sus propias ejecuciones. Ahora las ejecuciones con el bloqueo abierto se apuntan para todo el proceso, y el test deja el bloqueo cerrado para probar la regla y no el sistema de archivos. Al arreglarlo salió otro caso: si un antivirus tiene abierto el archivo de bloqueo cuando una tarea termina, el archivo no se borra, y eso habría impedido guardar el perfil hasta una hora. Ahora un bloqueo olvidado no cuenta como ocupado. El #70 se cerró y lo sustituyó el #72.
 
-### F9: enviar por correo (04/12 – en marcha)
+### F9: enviar por correo (04/12)
 
 **Qué se busca.** Mandar la candidatura por correo desde la app, con el CV y la carta que preparó la F8, sin gasto de Claude.
 
@@ -208,7 +221,37 @@ Falta la última pieza: los textos y los conflictos (en curso).
 - **El borrador** (#101). «Enviar por correo» propone la dirección del último correo que salió a esa empresa, la plantilla fija y los dos PDF, cada uno marcado como CV o carta ([D34](DECISIONES.md#d34)). Si solo falla la carta, va el CV con un aviso del motivo.
 - **El servicio del front** (#96) y `radar/envios.md` para que `/empleo` vea los envíos (#98).
 
-**En curso: confirmar el envío.** Un solo correo aunque se pulse dos veces, los PDF releídos justo antes de mandarlos, «Sin confirmar» con «Sí, salió» y «No salió», y al arrancar, lo que se estaba enviando pasa a sin confirmar. Detrás vienen el controlador y el diálogo, donde Intro no envía ([D35](DECISIONES.md#d35), [D36](DECISIONES.md#d36)).
+- **El diálogo «Enviar por correo»** (#108). De, Para, Asunto, el cuerpo y los adjuntos con su insignia CV o Carta. Intro no envía: solo el botón, que dice a quién va y con qué ([D35](DECISIONES.md#d35)). Mientras se envía, el diálogo no se cierra.
+- **Confirmar el envío** (#110). Un solo correo aunque se pulse dos veces o haya dos pestañas: cada «Enviar correo» espera su turno y, al entrar, ve si el anterior ya lo mandó ([D36](DECISIONES.md#d36)). Los PDF se releen justo antes y se mandan exactamente esos bytes. Si sale, la candidatura pasa a Enviada con su seguimiento a 7 días; si Outlook lo rechaza, vuelve a borrador con el motivo; si no se sabe, queda «Sin confirmar» con «Sí, salió» y «No salió». Al arrancar, lo que se quedó a medio enviar pasa a «Sin confirmar».
+- **La API** (#111), con ocho endpoints. Leer se puede desde cualquier sitio; cambiar algo, solo desde el PC. Si Outlook rechaza el permiso, la conexión pasa a «Caducado» y Ajustes pide volver a conectar, y desde el #113 sigue así tras reiniciar.
+- **El panel en la ficha** (#114). «Revisar y enviar por correo» es la acción principal de una candidatura Preparada, y «Marcar enviada» pasa a «Ya la envié por mi cuenta». El panel enseña el último correo según su estado, y desde el móvil solo se lee.
+- **El cierre** (#115). Con el correo de la app a medias, la candidatura no puede pasar a Enviada a mano, arrastrándola en el tablero ni al importar el registro ([D38](DECISIONES.md#d38)). Y «Enviar correo» no manda nada si, con el borrador abierto, la candidatura ya ha salido de Preparada.
+
+**Lo que salió en las revisiones.** Con «Sí, salió», la candidatura pasaba a Enviada con la fecha de la confirmación, no con la del día en que salió el correo, y el seguimiento a 7 días contaba desde ahí. Ahora cuenta desde el envío (#110) y, si la confirmación llega más de una semana tarde, el seguimiento queda para hoy en vez de nacer vencido (#113). También salió un caso raro con dos API sobre la misma BD: una podía dar por cortado al arrancar un correo que la otra estaba enviando. Ahora solo lo hace la API que tiene la BD, y si Outlook acepta uno ya dado por cortado, queda Enviado con su nota (#110).
+
+**Con el #115, la F9 queda cerrada en el código el 04/12.** Falta la prueba real con la app registrada en Entra ID.
+
+### F13: la demo cerrada y el comprobador de datos personales (04/12 – en marcha)
+
+**Qué se busca.** Publicar una demo de la app con datos inventados sin que se pueda colar nada mío: ni un archivo de la carpeta Curriculum, ni la BD de verdad, ni un dato personal en el repositorio, que es público.
+
+**La demo cerrada por construcción (#117).** La revisión encontró una fuga grave: si `appsettings.Local.json` estaba junto a la app, la demo también lo cargaba, y con él las rutas de verdad. Quien la visitara habría visto mi carpeta Curriculum. Se arregló de raíz, no con un parche: en la demo ese archivo se quita de la configuración aunque alguien lo añada, y además la demo no arranca si cualquier cosa podría tocar datos reales ([D40](DECISIONES.md#d40)):
+- Claude, Word, la descarga de ofertas y el correo se registran apagados, y al arrancar se comprueba que siguen así;
+- no arranca con la BD por defecto (tampoco a través de un enlace), con una BD en la raíz de una unidad ni con una carpeta Curriculum que no sea la suya;
+- solo escucha por un canal propio, «Publico», y solo en el entorno Production.
+
+Pasó dos vueltas de revisión de código y tres de auditoría de seguridad, con cada fallo reproducido. Entre otras cosas, salió que la regla «la Curriculum de la demo puede estar en TMP o TEMP» no valía, porque esas variables se pueden apuntar a cualquier carpeta del perfil.
+
+**El comprobador de datos personales (#118, #119).** Una consola que busca teléfonos, DNI y NIE, IBAN, correos, rutas con el nombre de usuario, enlaces de LinkedIn y claves en el árbol de git, en una carpeta o en todo el historial ([D41](DECISIONES.md#d41)). Lo que es solo mío (nombre, teléfono…) va en una lista privada que nunca entra en el repo, y lo que encuentra sale siempre tapado. Pasó cuatro rondas de revisión y una auditoría, y cada una encontró una forma nueva de que se le escapara algo o de tirarlo:
+- un emoji o un archivo bloqueado lo hacían caerse;
+- una ruta con espacios duros no se tapaba entera;
+- las cifras de la lista privada saltaban dentro de un trazado SVG;
+- un zip o un PDF preparados para ocupar gigas al abrirlos («bombas»);
+- en el historial, un texto marcado como binario o renombrado después no se leía.
+
+El README del comprobador dice lo que no ve (homoglifos, base64, imágenes…), para que nadie lo tome como una garantía. Todavía no corre en el CI: eso va en el PR siguiente.
+
+**Problema: un test que fallaba a veces (#122).** El test de principio a fin del rastreo salía en rojo de vez en cuando en el CI. El 202 de la API trae la ejecución tal como está al responder, y el Claude falso, sin ninguna espera, a veces terminaba antes. No era un fallo de la app, porque un rastreo de verdad tarda minutos. Ahora el falso espera a que el test haya mirado el 202, sin pausas ni reintentos, y se ejecutó 30 veces seguidas sin fallar.
 
 ## Estado a 04/12/2026
 
@@ -217,23 +260,23 @@ Falta la última pieza: los textos y los conflictos (en curso).
 - tres tareas con Claude: analizar el encaje, leer el texto libre del registro y buscar ofertas nuevas;
 - `/agentes` con el historial de tareas y el uso del día.
 
-**F8 cerrada en el código** (#107). Falta la prueba real con Claude y Word.
+**F8 cerrada**, con la prueba real hecha y sus arreglos (#116, #121), y las ofertas de LinkedIn (#120). Falta el campo para pegar el texto de la oferta en la ficha.
 
-**F14: parte A terminada.** De la F14b están la tarea, el manejador, la API y el front; queda la pieza de textos y conflictos.
+**F14 cerrada** (#109).
 
-**F9 en marcha.** Están la conexión de la cuenta, el envío por Graph, el dominio, la tabla, los adjuntos y el borrador. En curso, confirmar el envío, el controlador y el diálogo.
+**F9 cerrada en el código** (#115). Falta la prueba real con la app registrada en Entra ID.
 
-**Pruebas reales pendientes**, cada una con su tope y mi OK: el encaje con dos ofertas reales (una abierta y otra cerrada), la evaluación completa de las 20 ofertas, el primer rastreo desde la app y la primera preparación de CV y carta.
+**F13 en marcha.** Están la demo cerrada y el comprobador; falta meter el comprobador en el CI y publicar la demo.
+
+**Pruebas reales pendientes**, cada una con su tope y mi OK: el encaje con dos ofertas reales (una abierta y otra cerrada), la evaluación completa de las 20 ofertas, el primer rastreo desde la app y el primer correo.
 
 ## Lo que queda, en este orden
 
-1. **F8**: preparar el CV y la carta (cerrada en el código; falta la prueba real).
-2. **F14**: el perfil desde la app (falta la última pieza de la F14b).
-3. **F9**: enviar por correo (en marcha).
-4. **F13**: la demo pública con datos inventados.
-5. **F10**: enviar por portal, con el último clic mío.
-6. **F12**: el móvil.
-7. **F15 y F16**: preparar entrevistas y propuestas para LinkedIn (solo propone, nunca publica).
-8. **F11**: el modo automático, al final o recortado.
+1. **F9**: la prueba real del correo.
+2. **F13**: la demo pública con datos inventados (en marcha).
+3. **F10**: enviar por portal, con el último clic mío.
+4. **F12**: el móvil.
+5. **F15 y F16**: preparar entrevistas y propuestas para LinkedIn (solo propone, nunca publica).
+6. **F11**: el modo automático, al final o recortado.
 
 El porqué de este orden está en [DECISIONES.md](DECISIONES.md#d20).
