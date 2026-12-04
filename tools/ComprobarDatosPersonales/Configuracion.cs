@@ -52,7 +52,7 @@ public sealed record Configuracion(IReadOnlyList<PatronCompilado> Patrones, IRea
                 throw new ErrorConfiguracion($"patrones.json: la expresión del patrón «{p.Tipo}» no es válida.");
             }
             if ((p.PermitidoEn ?? []).Any(GlobAmplio))
-                throw new ErrorConfiguracion($"patrones.json: el patrón «{p.Tipo}» tiene un permitidoEn que lo cubre todo.");
+                throw new ErrorConfiguracion($"patrones.json: el patrón «{p.Tipo}» tiene un permitidoEn que no nombra una carpeta o un archivo.");
             return new PatronCompilado(p, expresion, [.. (p.PermitidoEn ?? []).Select(Glob)],
                 new HashSet<string>(p.Ignorar ?? [], StringComparer.OrdinalIgnoreCase));
         }).ToList();
@@ -64,17 +64,19 @@ public sealed record Configuracion(IReadOnlyList<PatronCompilado> Patrones, IRea
                 : string.IsNullOrWhiteSpace(p.Motivo)
                     ? throw new ErrorConfiguracion($"permitidos.json: la excepción {i + 1} («{p.Archivo}») no tiene motivo.")
                     : GlobAmplio(p.Archivo)
-                        ? throw new ErrorConfiguracion($"permitidos.json: la excepción {i + 1} tiene un archivo que lo cubre todo.")
+                        ? throw new ErrorConfiguracion($"permitidos.json: la excepción {i + 1} no nombra una carpeta o un archivo.")
                         : (Glob(p.Archivo), p)).ToList();
         return new Configuracion(compilados, excepciones);
     }
 
     /// <summary>
-    /// Un glob que no nombra ninguna carpeta ni archivo (<c>*</c>, <c>**</c>, <c>**/*</c>, <c>**/*.*</c>, <c>*.cs</c>…):
-    /// una excepción así lo taparía todo.
+    /// Un glob que no nombra una carpeta o un archivo y lo taparía casi todo: quitando una extensión final («*.md»), no le
+    /// queda ningún trozo literal (entre comodines y barras) de dos letras o cifras. Se rechazan «*», «**/*.*», «**/*.cs»,
+    /// «**/*s» o «*a*/**»; valen «README.md», «docs/*.md», «*.Tests.cs» o «**/*.spec.ts».
     /// </summary>
     public static bool GlobAmplio(string glob) =>
-        !Regex.Replace(glob.Replace('\\', '/'), @"\*\.[^/]*$", "").Any(char.IsLetterOrDigit);
+        !Regex.Split(Regex.Replace(glob.Replace('\\', '/'), @"(^|/)\*\.[^/.*?]+$", "$1"), @"[*?/]")
+            .Any(trozo => trozo.Count(char.IsLetterOrDigit) >= 2);
 
     /// <summary>Un glob de rutas con «/» (<c>*</c>, <c>**</c> y <c>?</c>) como expresión anclada.</summary>
     public static Regex Glob(string glob)

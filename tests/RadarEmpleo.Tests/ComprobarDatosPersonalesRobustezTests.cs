@@ -17,11 +17,11 @@ public sealed partial class ComprobarDatosPersonalesTests
 
     [Theory]
     [InlineData("Hola 😀 Persona Inventada 😀")]
-    [InlineData("Persona Inventada")]
-    [InlineData("Persona Inventada")]
+    [InlineData("Persona\u00A0Inventada")]
+    [InlineData("Persona\u202FInventada")]
     [InlineData("Persona\tInventada")]
     [InlineData("Persona    Inventada")]
-    [InlineData("Per​sona Inventada")]
+    [InlineData("Per\u200Bsona Inventada")]
     [InlineData("ＰＥＲＳＯＮＡ Inventada")]
     public void ListaPrivada_ConEmojisYEspaciosRaros_LaEncuentraSinEnseñarNada(string texto) =>
         Assert.Equal(["a.md:1 · lista privada"], Buscar("a.md", texto, Privado));
@@ -54,12 +54,14 @@ public sealed partial class ComprobarDatosPersonalesTests
     [InlineData("*")]
     [InlineData("**/*.*")]
     [InlineData("**/*.cs")]
+    [InlineData("**/*s")]
+    [InlineData("*a*/**")]
     public void Excepcion_ConUnArchivoQueLoCubreTodo_EsUnError(string glob)
     {
         ConfigConPermitido($$"""{ "archivo": "{{glob}}", "texto": "x", "motivo": "Inventado." }""");
 
         var error = Assert.Throws<ErrorConfiguracion>(() => Configuracion.Cargar(_temporal));
-        Assert.Equal("permitidos.json: la excepción 1 tiene un archivo que lo cubre todo.", error.Message);
+        Assert.Equal("permitidos.json: la excepción 1 no nombra una carpeta o un archivo.", error.Message);
     }
 
     [Theory]
@@ -67,7 +69,10 @@ public sealed partial class ComprobarDatosPersonalesTests
     [InlineData(".gitignore", false)]
     [InlineData("docs/*.md", false)]
     [InlineData("**/appsettings*.json", false)]
+    [InlineData("*.Tests.cs", false)]
+    [InlineData("**/*.spec.ts", false)]
     [InlineData("**/*.json", true)]
+    [InlineData("a/*.md", true)]
     [InlineData("?", true)]
     public void GlobAmplio_SoloSiNoNombraCarpetaNiArchivo(string glob, bool amplio) => Assert.Equal(amplio, Configuracion.GlobAmplio(glob));
 

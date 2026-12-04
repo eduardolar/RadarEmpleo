@@ -3,7 +3,7 @@
 Busca datos personales en el árbol de git (`arbol`), en una carpeta (`carpeta <ruta>`, también binarios y la `.db`) o en el historial (`historial`, solo informa). Se lanza con `scripts/comprobar-datos-personales.ps1`.
 
 - **Patrones genéricos:** `scripts/datos-personales/patrones.json` (teléfonos, DNI y NIE con su letra, IBAN, correos de dominios no reservados, rutas con el usuario, LinkedIn, tokens y claves).
-- **Excepciones:** `scripts/datos-personales/permitidos.json`, con el texto exacto, el archivo y el motivo. Nunca valen para la lista privada.
+- **Excepciones:** `scripts/datos-personales/permitidos.json`, con el texto exacto, el archivo y el motivo. Nunca valen para la lista privada. Su `archivo` (y el `permitidoEn` de un patrón) tiene que nombrar una carpeta o un archivo: quitando una extensión final (`*.md`), algún trozo fijo entre comodines y barras tiene que tener al menos dos letras o cifras (`docs/*.md` y `**/*.spec.ts` valen; `**/*.cs`, `**/*s` y `*a*/**`, no).
 - **Lista privada:** en la variable `DATOS_PERSONALES_PRIVADOS` o en un archivo con `--privados`, nunca en el repositorio. Sus hallazgos solo dicen dónde, nunca qué.
 - **Salida:** `archivo:línea · tipo · texto tapado`. Sale con 0 si no hay nada, 1 si encuentra algo y 2 si no ha podido revisarlo todo.
 
