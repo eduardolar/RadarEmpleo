@@ -5,8 +5,8 @@ using comprobador::RadarEmpleo.ComprobarDatosPersonales;
 namespace RadarEmpleo.Tests;
 
 /// <summary>
-/// Las rutas tapadas aunque el dato lleve espacios duros o cruce «/», y las cifras de la lista privada solo en grupos enteros
-/// (nunca las cortas, y también sin el prefijo +34). Solo datos inventados.
+/// Las rutas tapadas aunque el dato lleve espacios duros o cruce «/», las cifras de la lista privada solo en grupos enteros
+/// (y nunca las cortas), el prefijo +34 y los textos que git marca como binarios en el historial. Solo datos inventados.
 /// </summary>
 public sealed partial class ComprobarDatosPersonalesTests
 {
@@ -46,6 +46,17 @@ public sealed partial class ComprobarDatosPersonalesTests
     [InlineData("+34 123456789")]
     public void ListaPrivada_ConPrefijo34_SeBuscaTambienSinEl(string entrada) =>
         Assert.Contains("a.md:1 · lista privada", Buscar("a.md", "referencia 123 456 789", entrada));
+
+    [Fact]
+    public void Historial_UnTextoMarcadoComoBinario_TambienSeLee()
+    {
+        var repo = Repo();
+        Escribir(repo, ".gitattributes", "*.dat -diff\n");
+        Escribir(repo, "a.dat", "nada\n600 000 000\n");
+        var primero = Commit(repo, "Uno");
+
+        Assert.Equal([Aviso, $"{primero}:a.dat:2 · teléfono · 6** *** *00", "1 posibles datos personales.", Consola.FinHistorial], Historial(repo));
+    }
 
     private (int Codigo, string[] Lineas) RevisarCarpetaConTexto(string texto, string privados)
     {

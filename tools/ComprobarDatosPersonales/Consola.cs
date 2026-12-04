@@ -157,7 +157,7 @@ public static partial class Consola
             var parte = Parte.Mensaje;
             var rutas = new HashSet<string>();
             // Los mensajes van sangrados un espacio (%w): así ninguna de sus líneas se confunde con un «diff ».
-            foreach (var l in Git.Lineas(repo, ["log", "-p", "--cc", "--all", "--no-color", "--no-ext-diff", "--no-textconv",
+            foreach (var l in Git.Lineas(repo, ["log", "-p", "--text", "--cc", "--all", "--no-color", "--no-ext-diff", "--no-textconv",
                          "--src-prefix=a/", "--dst-prefix=b/", "--format=%x01commit %h%n%w(0,1,1)%B"], sensible: Sensible))
             {
                 IEnumerable<Hallazgo> encontrados = [];

@@ -18,4 +18,4 @@ No es una garantía: pasar el comprobador no quiere decir que no haya datos pers
 - **Datos escritos de otra forma:** un teléfono con otros separadores o en palabras, un DNI sin su letra, un correo con «(arroba)»…
 - **Imágenes y vídeos:** lo que se ve dentro (una captura con un nombre) no se puede leer; solo sus metadatos y cadenas en bruto. Se revisan a ojo.
 - **PDF:** el texto con fuentes Identity-H o filtros que no sean FlateDecode no se lee.
-- **Historial:** los binarios de commits antiguos no se leen, y lo que solo esté en ramas o PR que no se hayan traído (`refs/pull/*`) tampoco.
+- **Historial:** los binarios de commits antiguos solo se leen en bruto, como texto (lo que vaya comprimido dentro de un `.docx` o un PDF no), y lo que solo esté en ramas o PR que no se hayan traído (`refs/pull/*`) tampoco.
