@@ -43,6 +43,21 @@ public class EjecucionAgenteTests
     }
 
     [Fact]
+    public void CambiarResultado_SoloEnUnaQueTerminoBien()
+    {
+        var ok = Terminada(EstadoEjecucion.Ok);
+        ok.CambiarResultado("""{"aplicadas":[1]}""");
+        Assert.Equal("""{"aplicadas":[1]}""", ok.ResultadoJson);
+
+        foreach (var otra in new[] { Nueva(), EnCurso(), Terminada(EstadoEjecucion.Error), Terminada(EstadoEjecucion.Cancelada) })
+        {
+            var antes = otra.ResultadoJson;
+            Assert.Throws<ReglaNegocioException>(() => otra.CambiarResultado("{}"));
+            Assert.Equal(antes, otra.ResultadoJson);
+        }
+    }
+
+    [Fact]
     public void Nueva_ConPresupuestoCero_Lanza()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => EjecucionAgente.Nueva(TareaAgente.Rastreo, "{}", 0m, 60, null, Ahora));

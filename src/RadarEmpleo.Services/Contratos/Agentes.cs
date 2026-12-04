@@ -145,5 +145,9 @@ public sealed record PropuestaPerfilDescartada(int Linea, string Motivo);
 /// </summary>
 /// <param name="HashPerfil">SHA-256 de los bytes del perfil de los que salieron las líneas numeradas del prompt
 /// (<see cref="Curriculum.TextoLeido.Hash"/>, el mismo que da la API del perfil).</param>
+/// <param name="Aplicadas">Los <see cref="PropuestaPerfil.Id"/> que Eduardo aceptó y se guardaron en el perfil; null mientras
+/// no se ha guardado ninguna. Una vez guardadas, las demás ya no se pueden aplicar.</param>
+/// <param name="FechaAplicadas">Cuándo se guardaron (UTC); null si todavía no.</param>
 public sealed record PropuestasPerfilGuardadas(
-    string HashPerfil, IReadOnlyList<PropuestaPerfil> Propuestas, IReadOnlyList<PropuestaPerfilDescartada> Descartadas);
+    string HashPerfil, IReadOnlyList<PropuestaPerfil> Propuestas, IReadOnlyList<PropuestaPerfilDescartada> Descartadas,
+    IReadOnlyList<int>? Aplicadas = null, DateTime? FechaAplicadas = null);
