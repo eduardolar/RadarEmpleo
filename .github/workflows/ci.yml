@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # «edited»: al cambiar el título o la descripción se vuelven a revisar (los demás trabajos no se repiten).
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 # El CI solo lee el código: el GITHUB_TOKEN no necesita más permisos
@@ -15,6 +17,7 @@ permissions:
 jobs:
   backend:
     name: Backend (.NET)
+    if: github.event.action != 'edited'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,9 +43,11 @@ jobs:
     name: Datos personales
     if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
-    # El secreto puede ir en este Environment: con un revisor obligatorio, cada ejecución con el secreto espera a que
-    # Eduardo la apruebe (así una rama del repo con otro ci.yml no lo saca). GitHub solo deja poner el Environment al
-    # trabajo entero, no a un paso.
+    # El secreto está solo en este Environment (nunca como secreto del repositorio), con Eduardo de revisor obligatorio:
+    # cada ejecución espera a que la apruebe, así una rama del repo con otro ci.yml no lo saca sin que él lo vea (si el PR
+    # toca .github/, antes de aprobar mira el diff del workflow). Sus «Deployment branches» van sin restricción: los PR
+    # corren en refs/pull/N/merge. GitHub solo deja poner el Environment al trabajo entero, no a un paso. Guía completa en
+    # tools/ComprobarDatosPersonales/README.md («Configuración en GitHub»).
     environment: datos-personales
     steps:
       - name: Código que se revisa
@@ -111,28 +116,43 @@ jobs:
           DATOS_PERSONALES_PRIVADOS: ${{ secrets.DATOS_PERSONALES_PRIVADOS }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ANTES_SHA: ${{ github.event.before }}
+          DESPUES_SHA: ${{ github.sha }}
         run: |
           if [ -z "$DATOS_PERSONALES_PRIVADOS" ]; then
-            echo "::warning title=Datos personales sin lista privada::Este PR (de un fork, o sin el secreto DATOS_PERSONALES_PRIVADOS) NO se ha revisado con la lista privada, solo con los patrones genéricos. Antes de fusionarlo, revísalo a mano con la lista (arbol e historial --rango con --privados)."
+            echo "::warning title=Datos personales sin lista privada::Esta revisión (un PR de un fork o de Dependabot, o sin el secreto DATOS_PERSONALES_PRIVADOS) NO se ha hecho con la lista privada, solo con los patrones genéricos. Antes de fusionar, revisa a mano con la lista (arbol e historial --rango con --privados)."
+          fi
+          rango=""
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            rango="$BASE_SHA..$HEAD_SHA"
+          elif [ -n "${ANTES_SHA//0/}" ]; then
+            rango="$ANTES_SHA..$DESPUES_SHA"
+          else
+            echo "::warning title=Datos personales::Push sin commit anterior (rama nueva): no se revisan sus commits, solo los archivos."
           fi
           comprobador="$RUNNER_TEMP/comprobador/ComprobarDatosPersonales.dll"
           config=base/scripts/datos-personales
+          # Lo que escribe el comprobador lleva rutas y mensajes del PR: mientras corre, no se aceptan comandos de workflow
+          # («::error::», «::add-mask::»…) escondidos en ellos. El testigo es aleatorio para que nadie pueda reactivarlos.
+          testigo=$(openssl rand -hex 16)
+          trap 'echo "::$testigo::"' EXIT
+          echo "::stop-commands::$testigo"
           estado=0
-          echo "::group::Archivos"
+          echo "--- Archivos"
           dotnet "$comprobador" arbol --repo revisar --config "$config" || estado=1
-          echo "::endgroup::"
+          if [ -n "$rango" ]; then
+            echo "--- Commits y sus mensajes"
+            dotnet "$comprobador" historial --rango "$rango" --repo revisar --config "$config" || estado=1
+          fi
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            echo "::group::Commits del PR y sus mensajes"
-            dotnet "$comprobador" historial --rango "$BASE_SHA..$HEAD_SHA" --repo revisar --config "$config" || estado=1
-            echo "::endgroup::"
-            echo "::group::Título y descripción del PR"
+            echo "--- Título y descripción del PR"
             dotnet "$comprobador" carpeta "$RUNNER_TEMP/pr" --config "$config" || estado=1
-            echo "::endgroup::"
           fi
           exit "$estado"
 
   web:
     name: Web (Angular)
+    if: github.event.action != 'edited'
     runs-on: ubuntu-latest
     defaults:
       run:
