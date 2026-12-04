@@ -243,12 +243,16 @@ export class DialogoEnviarCorreo {
   protected readonly cuenta = computed(
     () => this.envio()?.cuentaRemitente ?? this.correo.estado()?.cuenta ?? null,
   );
+  /** A quién va, para el resumen junto a los botones; solo si se puede enviar */
+  protected readonly resumenPara = computed(() =>
+    !this.sinCorreo() && this.envio()?.puedeConfirmar ? this.paraEscrito().trim() : '',
+  );
   protected readonly cuentaConectada = computed(() => this.correo.estado()?.cuenta ?? null);
   /** Por qué no se puede pulsar «Enviar correo», y el resumen de a quién va */
   protected readonly describeEnviar = computed(
     () =>
       [
-        this.paraEscrito().trim() ? 'resumen-envio' : '',
+        this.resumenPara() ? 'resumen-envio' : '',
         this.sinCorreo() ? 'sin-correo' : '',
         this.envio()?.puedeConfirmar === false && !this.sinCorreo() ? 'solo-pc' : '',
       ]
@@ -385,7 +389,11 @@ export class DialogoEnviarCorreo {
   }
 
   /** «Conéctalo en Ajustes»: se navega solo si de verdad se cierra el diálogo */
-  protected irAAjustes(evento: Event): void {
+  protected irAAjustes(evento: MouseEvent): void {
+    // Con Ctrl o Cmd se abre en otra pestaña: el diálogo se queda como está
+    if (evento.ctrlKey || evento.metaKey) {
+      return;
+    }
     evento.preventDefault();
     this.salir(() => {
       this.dialogRef.close();

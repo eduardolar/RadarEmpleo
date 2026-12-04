@@ -122,6 +122,10 @@ describe('DialogoEnviarCorreo', () => {
     expect(campo('cuerpo').value).toContain('Os adjunto mi CV');
     expect(texto()).toContain('Ya escribiste a Acme hace 12 días.');
     expect(elemento().querySelector('a[href="/api/documentos/32/archivo"]')).not.toBeNull();
+    const tipos = [...elemento().querySelectorAll('li .insignia')].map((i) =>
+      i.textContent!.trim(),
+    );
+    expect(tipos).toEqual(['CV', 'Carta']);
     expect(texto()).toContain('178 KB');
     expect(elemento().querySelector<HTMLInputElement>('mat-checkbox input')!.checked).toBe(true);
     expect(boton('Enviar correo')!.disabled).toBe(false);
@@ -188,7 +192,23 @@ describe('DialogoEnviarCorreo', () => {
     expect(elemento().querySelector('a[href="/ajustes"]')).not.toBeNull();
     const enviar = boton('Enviar correo')!;
     expect(enviar.getAttribute('aria-disabled')).toBe('true');
-    expect(enviar.getAttribute('aria-describedby')).toBe('resumen-envio sin-correo');
+    // Sin correo no se dice a quién se enviará: no se puede
+    expect(enviar.getAttribute('aria-describedby')).toBe('sin-correo');
+    expect(elemento().querySelector('#resumen-envio')).toBeNull();
+  });
+
+  it('Ctrl+clic en «Conéctalo en Ajustes» deja abrirlo en otra pestaña sin cerrar', async () => {
+    await abrir(crearEnvio({ cuentaRemitente: null }), crearEstadoCorreo());
+    const clic = new MouseEvent('click', { ctrlKey: true, bubbles: true, cancelable: true });
+    // Sin esto, el entorno de pruebas intentaría navegar
+    document.addEventListener('click', (e) => e.preventDefault(), { once: true });
+    const enlace = elemento().querySelector<HTMLAnchorElement>('a[href="/ajustes"]')!;
+    const avisado = vi.fn((e: Event) => expect(e.defaultPrevented).toBe(false));
+    enlace.addEventListener('click', avisado);
+    enlace.dispatchEvent(clic);
+
+    expect(avisado).toHaveBeenCalled();
+    expect(cerrar).not.toHaveBeenCalled();
   });
 
   it('junto a los botones dice a quién va y con qué', async () => {
@@ -233,7 +253,7 @@ describe('DialogoEnviarCorreo', () => {
     TestBed.resetTestingModule();
     await abrir(crearEnvio(), crearConectado({ cuenta: 'otra@hotmail.com' }));
     expect(boton('Enviar correo')).toBeUndefined();
-    expect(boton('Usar la cuenta nueva')).toBeDefined();
+    expect(boton('Usar la cuenta nueva')!.getAttribute('aria-disabled')).not.toBe('true');
   });
 
   it('un borrador hecho sin cuenta, con el correo ya conectado, pide guardarlo antes de enviar', async () => {
@@ -245,7 +265,7 @@ describe('DialogoEnviarCorreo', () => {
       .expectOne({ method: 'PUT', url: '/api/envios/5/correo' })
       .flush(crearEnvio({ hashResumen: HASH_NUEVO }));
     await fixture.whenStable();
-    expect(boton('Enviar correo')).toBeDefined();
+    expect(boton('Enviar correo')!.getAttribute('aria-disabled')).not.toBe('true');
   });
 
   it('sin cambios confirma lo que se ve; mientras, «Enviando…»; al salir se cierra con el envío', async () => {
@@ -319,7 +339,16 @@ describe('DialogoEnviarCorreo', () => {
     expect(elemento().querySelector('[role="alert"]')!.textContent).toContain(
       'Outlook rechazó el correo.',
     );
-    expect(boton('Enviar correo')).toBeDefined();
+
+    // Otro error encima del de Outlook: un solo aviso, con el último
+    await pulsar('Enviar correo');
+    http.expectOne('/api/envios/5/confirmar').flush(...conflicto('DestinoNoPermitido'));
+    http.expectOne('/api/envios/5').flush(crearEnvio({ error: 'Outlook rechazó el correo.' }));
+    await fixture.whenStable();
+    const alertas = elemento().querySelectorAll('[role="alert"]');
+    expect(alertas.length).toBe(1);
+    expect(alertas[0].textContent).toContain('modo prueba');
+    expect(boton('Enviar correo')!.getAttribute('aria-disabled')).not.toBe('true');
   });
 
   it('con ResumenCambiado lo explica y recarga los campos con lo guardado', async () => {
