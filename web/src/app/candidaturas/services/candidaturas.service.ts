@@ -325,6 +325,11 @@ export class CandidaturasService {
     }
   }
 
+  /** Algo la ha cambiado fuera de aquí (una preparación lista la pasa a Preparada): ver `refrescarLista` */
+  refrescar(): void {
+    this.refrescarLista();
+  }
+
   /**
    * Vuelve a pedir la lista con los últimos filtros sin poner «cargando» (sin parpadeos): un cambio
    * puede hacer que una candidatura entre o salga del filtro o cambie de sitio. Si falla, se queda

@@ -1,7 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { filter } from 'rxjs';
 import { CandidaturasService } from '../../candidaturas/services/candidaturas.service';
 import { AccionAviso, AvisosService } from '../../shared/services/avisos.service';
 import { Preparacion } from '../interfaces/preparacion.interface';
@@ -21,12 +20,17 @@ export class AvisosPreparacionService {
 
   constructor() {
     inject(PreparacionesService)
-      .terminada$.pipe(
+      .terminada$.pipe(takeUntilDestroyed())
+      .subscribe((p) => {
+        // Lista pasa la candidatura a Preparada: el tablero, si se ha cargado, tiene que verlo
+        if (p.estado === 'Lista') {
+          this.candidaturas.refrescar();
+        }
         // Cancelada es que alguien la ha cancelado: no hay nada que contar
-        filter((p) => p.estado !== 'Cancelada' && !this.enSuFicha(p.candidaturaId)),
-        takeUntilDestroyed(),
-      )
-      .subscribe((p) => this.avisar(p));
+        if (p.estado !== 'Cancelada' && !this.enSuFicha(p.candidaturaId)) {
+          this.avisar(p);
+        }
+      });
   }
 
   private avisar(p: Preparacion): void {
@@ -35,11 +39,8 @@ export class AvisosPreparacionService {
       texto: 'Ver ficha',
       alPulsar: () => void this.router.navigate(['/candidaturas', p.candidaturaId]),
     };
-    if (p.estado === 'Lista') {
-      this.avisos.exito(texto, verFicha);
-    } else {
-      this.avisos.error(texto, verFicha);
-    }
+    // Con fallos no ha fallado nada: tono neutro, como en la ficha
+    this.avisos.suelto(texto, verFicha, p.estado === 'Error' ? 'error' : 'neutro');
   }
 
   private enSuFicha(candidaturaId: number): boolean {
@@ -48,7 +49,7 @@ export class AvisosPreparacionService {
     return (
       segmentos.length === 2 &&
       segmentos[0].path === 'candidaturas' &&
-      segmentos[1].path === String(candidaturaId)
+      Number(segmentos[1].path) === candidaturaId
     );
   }
 

@@ -52,6 +52,21 @@ describe('CandidaturasService', () => {
     expect(service.error()).toContain('No se puede conectar con RadarEmpleo');
   });
 
+  it('refrescar vuelve a pedir la lista con los mismos filtros, solo si ya se había cargado', () => {
+    service.refrescar();
+    http.expectNone((r) => r.url === '/api/candidaturas');
+
+    service.cargar({ estado: 'Detectada' });
+    esperarLista().flush([crearResumen({ estado: 'Detectada' })]);
+    service.refrescar();
+    const peticion = esperarLista();
+    expect(peticion.request.params.get('estado')).toBe('Detectada');
+    peticion.flush([crearResumen({ estado: 'Preparada' })]);
+
+    expect(service.candidaturas()[0].estado).toBe('Preparada');
+    expect(service.cargando()).toBe(false);
+  });
+
   it('carga la ficha y avisa con 404 si no existe', () => {
     service.cargarDetalle(1);
     http.expectOne('/api/candidaturas/1').flush(crearDetalle());
