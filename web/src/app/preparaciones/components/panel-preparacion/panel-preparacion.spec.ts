@@ -405,6 +405,36 @@ describe('PanelPreparacion', () => {
         .flush(crearPreparacion({ estado: 'Lista', fechaEstado: '2026-12-01T10:02:00Z' }));
     });
 
+    it('si «Volver a copiarlos» falla, el error lo dice así y no habla de reintentar', () => {
+      crear({ estado: 'Error', estadoAlFallar: 'Lista', veredicto: 'Lista', error: 'No se pudo.' });
+
+      boton('Volver a copiarlos').click();
+      http
+        .expectOne('/api/preparaciones/1/reintentar')
+        .flush(null, { status: 500, statusText: 'Server Error' });
+      fixture.detectChanges();
+
+      expect(alerta()).toMatch(/^No se ha podido volver a copiar los documentos\. /);
+    });
+
+    it('el error de red de una acción se borra cuando la preparación acaba de trabajar', () => {
+      crear({ estado: 'Redactando' });
+
+      boton('Cancelar').click();
+      http
+        .expectOne('/api/preparaciones/1/cancelar')
+        .flush(null, { status: 500, statusText: 'Server Error' });
+      fixture.detectChanges();
+      expect(alerta()).toMatch(/^No se ha podido cancelar\. /);
+
+      // Un refresco que sigue trabajando no lo borra
+      cambiar({ estado: 'Revisando', fechaEstado: '2026-12-01T10:01:00Z' });
+      expect(alerta()).toMatch(/^No se ha podido cancelar\. /);
+
+      cambiar({ estado: 'Lista', fechaEstado: '2026-12-01T10:05:00Z' });
+      expect(alerta()).toBeUndefined();
+    });
+
     it.each([
       'TopePreparacion',
       'TopeDiario',
@@ -489,6 +519,9 @@ describe('PanelPreparacion', () => {
 
       expect(alerta()).toBe('No se ha podido cancelar. Esta preparación ya había terminado.');
       http.expectOne('/api/preparaciones/1').flush(crearPreparacion({ estado: 'Lista' }));
+      // El refresco la trae ya terminada: el error es justo lo que lo explica
+      cambiar({ estado: 'Lista', fechaEstado: '2026-12-01T10:05:00Z' });
+      expect(alerta()).toBe('No se ha podido cancelar. Esta preparación ya había terminado.');
     });
   });
 

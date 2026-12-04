@@ -49,10 +49,13 @@ import {
 
 type Accion = 'cancelar' | 'reintentar' | 'usar-igualmente';
 
-const NO_SE_HA_PODIDO: Record<Accion, string> = {
-  cancelar: 'No se ha podido cancelar',
-  reintentar: 'No se ha podido reintentar',
-  'usar-igualmente': 'No se ha podido dejarla así',
+const NO_SE_HA_PODIDO: Record<Accion, (p: Preparacion) => string> = {
+  cancelar: () => 'No se ha podido cancelar',
+  reintentar: (p) =>
+    soloFaltaCopiar(p)
+      ? 'No se ha podido volver a copiar los documentos'
+      : 'No se ha podido reintentar',
+  'usar-igualmente': () => 'No se ha podido dejarla así',
 };
 
 /** El color acompaña siempre al texto de la insignia */
@@ -124,11 +127,25 @@ export class PanelPreparacion {
     computation: () => null,
   });
   protected readonly ocupada = computed(() => this.enVuelo() !== null);
-  /** No se borra al cambiar de estado: con «ha cambiado mientras tanto» el cambio es justo lo que explica */
-  protected readonly errorAccion = linkedSignal<number, string | null>({
-    source: this.idPreparacion,
-    computation: () => null,
+  /** El id y si trabaja: el error de una acción se revisa al empezar o acabar de trabajar */
+  private readonly idYActividad = computed(
+    () => `${this.preparacion().id}:${this.preparacion().activa}`,
+  );
+  /**
+   * Un fallo de red o un tope dejan de valer cuando la preparación empieza o acaba de trabajar. Un 409
+   * no se borra: con «ya había terminado» el cambio que trae el refresco es justo lo que explica
+   */
+  private readonly fallo = linkedSignal<
+    { id: string; preparacion: number },
+    { texto: string; conflicto: boolean } | null
+  >({
+    source: () => ({ id: this.idYActividad(), preparacion: this.idPreparacion() }),
+    computation: (actual, previo) =>
+      previo?.value?.conflicto && previo.source.preparacion === actual.preparacion
+        ? previo.value
+        : null,
   });
+  protected readonly errorAccion = computed(() => this.fallo()?.texto ?? null);
 
   protected readonly titulo = computed(() => {
     const p = this.preparacion();
@@ -392,7 +409,7 @@ export class PanelPreparacion {
     const id = this.preparacion().id;
     const vigente = () => this.preparacion().id === id;
     this.enVuelo.set(accion);
-    this.errorAccion.set(null);
+    this.fallo.set(null);
     // La versión de ahora, no la de antes de la confirmación: el servicio ve si una respuesta es vieja
     pedir(this.preparacion())
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -404,12 +421,19 @@ export class PanelPreparacion {
           this.enVuelo.set(null);
           // Con un 404 el servicio la vuelve a pedir: si se ha perdido, el panel lo dice (y este error no
           // se enseña); si sigue ahí, en «usar-igualmente» es que la API aún no lo tiene
+          const noSeHaPodido = NO_SE_HA_PODIDO[accion](this.preparacion());
           if (error.estado === 404) {
             if (accion !== 'usar-igualmente') {
-              this.errorAccion.set(`${NO_SE_HA_PODIDO[accion]}. Vuelve a probar en un momento.`);
+              this.fallo.set({
+                texto: `${noSeHaPodido}. Vuelve a probar en un momento.`,
+                conflicto: false,
+              });
             }
           } else {
-            this.errorAccion.set(`${NO_SE_HA_PODIDO[accion]}. ${textoErrorPreparacion(error)}`);
+            this.fallo.set({
+              texto: `${noSeHaPodido}. ${textoErrorPreparacion(error)}`,
+              conflicto: error.estado === 409,
+            });
           }
         },
         complete: () => {
