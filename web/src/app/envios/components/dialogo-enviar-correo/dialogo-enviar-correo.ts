@@ -95,6 +95,10 @@ const CAMPOS: Record<'para' | 'asunto' | 'cuerpo', CampoFormulario> = {
   cuerpo: { nombre: 'El texto', obligatorio: 'Escribe el texto del correo.' },
 };
 
+function normalizarCuenta(cuenta: string | null): string {
+  return (cuenta ?? '').trim().toLowerCase();
+}
+
 function esCarta(adjunto: AdjuntoEnvio): boolean {
   return adjunto.tipo === 'Carta';
 }
@@ -170,15 +174,23 @@ export class DialogoEnviarCorreo {
   protected readonly conCarta = linkedSignal(
     () => this.guardado()?.adjuntos.some(esCarta) ?? false,
   );
-  private readonly correoConectado = computed(() => this.correo.estado()?.estado === 'Conectado');
+  /** La cuenta conectada, para comparar; null si no hay ninguna */
+  private readonly conectada = computed(() => {
+    const estado = this.correo.estado();
+    return estado?.estado === 'Conectado' ? normalizarCuenta(estado.cuenta) : null;
+  });
   /**
-   * Hay que volver a guardar el borrador con la cuenta conectada: tras un 409 CuentaCambiada o, desde
-   * el principio, si se hizo sin cuenta y ya hay una (enviarlo daría siempre CuentaCambiada). Con
-   * otro hash se vuelve a mirar
+   * Hay que volver a guardar el borrador con la cuenta conectada: si se hizo con otra (o sin
+   * ninguna), enviarlo daría siempre CuentaCambiada. También tras ese 409, hasta que cambie el hash
+   * o el estado del correo
    */
-  protected readonly cuentaCambiada = linkedSignal(
-    () => this.guardado()?.cuentaRemitente === null && this.correoConectado(),
-  );
+  protected readonly cuentaCambiada = linkedSignal(() => {
+    const guardado = this.guardado();
+    const conectada = this.conectada();
+    return (
+      !!guardado && conectada !== null && normalizarCuenta(guardado.cuentaRemitente) !== conectada
+    );
+  });
 
   protected readonly fase = computed(() => {
     // Primero el envío: si la lectura del diálogo falla pero llega la del servicio, se enseña
@@ -465,6 +477,8 @@ export class DialogoEnviarCorreo {
     );
     if (error.codigo === CODIGOS_ENVIO.cuentaCambiada) {
       this.cuentaCambiada.set(true);
+      // Para que «→ ahora:» enseñe la cuenta conectada de verdad
+      this.correo.cargar();
     }
   }
 

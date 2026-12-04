@@ -223,6 +223,16 @@ describe('DialogoEnviarCorreo', () => {
     http.expectNone('/api/envios/5/correo');
   });
 
+  it('compara la cuenta del borrador con la conectada sin mirar mayúsculas ni espacios', async () => {
+    await abrir(crearEnvio({ cuentaRemitente: ' Persona.Ejemplo@Hotmail.com' }));
+    expect(boton('Enviar correo')!.getAttribute('aria-disabled')).not.toBe('true');
+
+    TestBed.resetTestingModule();
+    await abrir(crearEnvio(), crearConectado({ cuenta: 'otra@hotmail.com' }));
+    expect(boton('Enviar correo')).toBeUndefined();
+    expect(boton('Usar la cuenta nueva')).toBeDefined();
+  });
+
   it('un borrador hecho sin cuenta, con el correo ya conectado, pide guardarlo antes de enviar', async () => {
     await abrir(crearEnvio({ cuentaRemitente: null }));
 
@@ -358,8 +368,10 @@ describe('DialogoEnviarCorreo', () => {
     await pulsar('Enviar correo');
     http.expectOne('/api/envios/5/confirmar').flush(...conflicto('CuentaCambiada'));
     http.expectOne('/api/envios/5').flush(crearEnvio());
+    http.expectOne('/api/correo/estado').flush(crearConectado({ cuenta: 'otra@hotmail.com' }));
     await fixture.whenStable();
     expect(texto()).toContain('revisa el correo con la cuenta nueva');
+    expect(texto()).toContain('ahora: otra@hotmail.com');
     expect(boton('Enviar correo')).toBeUndefined();
     expect(document.activeElement).toBe(boton('Usar la cuenta nueva'));
 
