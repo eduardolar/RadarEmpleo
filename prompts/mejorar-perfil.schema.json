@@ -21,7 +21,8 @@
           },
           "despues": {
             "type": "string",
-            "maxLength": 500
+            "maxLength": 500,
+            "pattern": "^[^\r\n]*$"
           },
           "porque": {
             "type": "string",

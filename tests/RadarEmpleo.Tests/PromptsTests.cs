@@ -598,6 +598,8 @@ public class PromptsTests
         Assert.Contains("las pegas que salen una y otra vez", plantilla);
         Assert.Contains("Si nada de las candidaturas pide un cambio, no propongas ninguno.", plantilla);
         Assert.Contains("6. Escribe en español natural", plantilla);
+        Assert.Contains("7. No toques los títulos (las líneas que empiezan por «#») ni lo que va antes del primer «## »: no los cambies, no los quites "
+            + "y no crees secciones nuevas. `despues` nunca empieza por «#».", plantilla);
         Assert.All(new[] { "Eduardo", "Ciudad Real", "Tomelloso", "B1", "Trinity" }, dato => Assert.DoesNotContain(dato, plantilla));
     }
 
@@ -638,6 +640,8 @@ public class PromptsTests
         Assert.Equal(1, deLaPropuesta.GetProperty("linea").GetProperty("minimum").GetInt32());
         // Vacío vale: es como va en «Quitar».
         Assert.False(deLaPropuesta.GetProperty("despues").TryGetProperty("minLength", out _));
+        // Una sola línea: un salto colaría un título o varias líneas en una propuesta.
+        Assert.Equal("^[^\r\n]*$", deLaPropuesta.GetProperty("despues").GetProperty("pattern").GetString());
         Assert.Equal(500, deLaPropuesta.GetProperty("despues").GetProperty("maxLength").GetInt32());
         Assert.Equal(1, deLaPropuesta.GetProperty("porque").GetProperty("minLength").GetInt32());
         Assert.Equal(500, deLaPropuesta.GetProperty("porque").GetProperty("maxLength").GetInt32());
