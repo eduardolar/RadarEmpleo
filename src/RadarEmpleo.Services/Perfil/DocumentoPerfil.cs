@@ -133,11 +133,11 @@ public sealed partial class DocumentoPerfil
             if (SintaxisPerfil.TituloSeccion().IsMatch(linea) || SintaxisPerfil.TituloPrincipal().IsMatch(linea)
                 || TituloConSangria().IsMatch(linea))
                 throw new ValidacionException(
-                    $"{LaLinea(n, linea)} empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».",
+                    $"{LaLinea(n, linea)} empieza como un título de sección: una línea dentro de la sección no puede empezar así. Quita los signos del principio.",
                     "markdown");
             if (n > 0 && RayaDeTitulo().IsMatch(linea) && !SintaxisPerfil.EsVacia(lineas[n - 1]))
                 throw new ValidacionException(
-                    $"{LaLinea(n, linea)} es una raya («===» o «---») justo debajo de un texto, y eso lo convierte en título. Deja una línea en blanco antes o usa «###».",
+                    $"{LaLinea(n, linea)} es una raya justo debajo de un texto, y eso convierte ese texto en un título. Deja una línea en blanco antes de la raya.",
                     "markdown");
 
             // Por runas (y no con EnumerateRunes, que cambia un medio par suplente por U+FFFD sin avisar).

@@ -300,7 +300,7 @@ public class DocumentoPerfilTests
         Assert.Equal(texto, documento.Recomponer());
     }
 
-    private const string FinTitulo = " empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».";
+    private const string FinTitulo = " empieza como un título de sección: una línea dentro de la sección no puede empezar así. Quita los signos del principio.";
     private const string FinInvisible =
         " tiene un carácter invisible, de los que se cuelan al copiar de una web o un PDF. Borra esa línea y escríbela a mano.";
 

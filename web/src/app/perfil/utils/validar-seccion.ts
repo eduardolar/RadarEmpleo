@@ -44,10 +44,10 @@ export function problemaSeccion(markdown: string): string | null {
   for (let n = 0; n < lineas.length; n++) {
     const linea = lineas[n];
     if (TITULO.test(linea)) {
-      return `${laLinea(n, linea)} empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».`;
+      return `${laLinea(n, linea)} empieza como un título de sección: una línea dentro de la sección no puede empezar así. Quita los signos del principio.`;
     }
     if (n > 0 && RAYA_DE_TITULO.test(linea) && !esVacia(lineas[n - 1])) {
-      return `${laLinea(n, linea)} es una raya («===» o «---») justo debajo de un texto, y eso lo convierte en título. Deja una línea en blanco antes o usa «###».`;
+      return `${laLinea(n, linea)} es una raya justo debajo de un texto, y eso convierte ese texto en un título. Deja una línea en blanco antes de la raya.`;
     }
     if (caracterInvisible(linea) !== null) {
       return `${laLinea(n, linea)} tiene un carácter invisible, de los que se cuelan al copiar de una web o un PDF. Borra esa línea y escríbela a mano.`;

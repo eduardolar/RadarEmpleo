@@ -332,8 +332,8 @@ public sealed class PropuestasPerfilApiTests
         using var http = fabrica.CreateClient();
 
         await AssertValidacion(await AplicarAsync(http, id, guardadas.HashPerfil, 1, 2),
-            "Esas propuestas juntas no se pueden guardar: en la sección «Notas», la línea 2 («---») es una raya («===» o «---») justo debajo"
-            + " de un texto, y eso lo convierte en título. Deja una línea en blanco antes o usa «###».", enConflicto: [1, 2]);
+            "Esas propuestas juntas no se pueden guardar: en la sección «Notas», la línea 2 («---») es una raya justo debajo"
+            + " de un texto, y eso convierte ese texto en un título. Deja una línea en blanco antes de la raya.", enConflicto: [1, 2]);
 
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
         Assert.Empty(Copias(fabrica));
