@@ -300,75 +300,94 @@ public class DocumentoPerfilTests
         Assert.Equal(texto, documento.Recomponer());
     }
 
+    private const string FinTitulo = " empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».";
+    private const string FinInvisible =
+        " tiene un carácter invisible, de los que se cuelan al copiar de una web o un PDF. Borra esa línea y escríbela a mano.";
+
+    /// <summary>La línea se nombra por cómo empieza, sin los espacios de delante (los mismos casos que validar-seccion.spec.ts).</summary>
     [Theory]
-    [InlineData("texto\n## Otra", 2)]
-    [InlineData("##", 1)]
-    [InlineData("##Pegado", 1)]
-    [InlineData("# Título", 1)]
-    [InlineData("uno\r\n\r\n#hashtag", 3)]
-    [InlineData("uno\r#", 2)]
-    [InlineData(" ## con espacio delante", 1)]
-    [InlineData("texto\n   ## tres espacios", 2)]
-    [InlineData("  # Título con dos", 1)]
-    public void ValidarSeccion_LineaDeTitulo_PideUsarTresAlmohadillas(string markdown, int linea)
+    [InlineData("texto\n## Otra", "## Otra")]
+    [InlineData("##", "##")]
+    [InlineData("##Pegado", "##Pegado")]
+    [InlineData("# Título", "# Título")]
+    [InlineData("uno\r\n\r\n#hashtag", "#hashtag")]
+    [InlineData("uno\r#", "#")]
+    [InlineData(" ## con espacio delante", "## con espacio delante")]
+    [InlineData("texto\n   ## tres espacios", "## tres espacios")]
+    [InlineData("  # Título con dos", "# Título con dos")]
+    [InlineData("## Una sección con un título muy largo de verdad", "## Una sección con un título m…")]
+    [InlineData("## \U0001F469 y treinta caracteres justos", "## \U0001F469 y treinta caracteres just…")]
+    [InlineData("## \U0001F469 y treinta caracteres just", "## \U0001F469 y treinta caracteres just")]
+    public void ValidarSeccion_LineaDeTitulo_PideUsarTresAlmohadillas(string markdown, string principio)
     {
         var error = Assert.Throws<ValidacionException>(() => DocumentoPerfil.ValidarSeccion(markdown));
 
-        Assert.Equal(
-            $"La línea {linea} empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».",
-            error.Message);
+        Assert.Equal($"La línea que empieza por «{principio}»{FinTitulo}", error.Message);
         Assert.Equal("markdown", error.Campo);
     }
 
     [Theory]
-    [InlineData("T\u00EDtulo\n===", 2)]
-    [InlineData("T\u00EDtulo\n---", 2)]
-    [InlineData("uno\r\nT\u00EDtulo\r\n   -- ", 3)]
-    [InlineData("- elemento\n-", 2)]
-    public void ValidarSeccion_RayaDebajoDeUnTexto_PideUnaLineaEnBlancoOTresAlmohadillas(string markdown, int linea)
+    [InlineData("T\u00EDtulo\n===", "===")]
+    [InlineData("T\u00EDtulo\n---", "---")]
+    [InlineData("uno\r\nT\u00EDtulo\r\n   -- ", "--")]
+    [InlineData("- elemento\n-", "-")]
+    public void ValidarSeccion_RayaDebajoDeUnTexto_PideUnaLineaEnBlancoOTresAlmohadillas(string markdown, string principio)
     {
         var error = Assert.Throws<ValidacionException>(() => DocumentoPerfil.ValidarSeccion(markdown));
 
         Assert.Equal(
-            $"La l\u00EDnea {linea} es una raya (\u00AB===\u00BB o \u00AB---\u00BB) justo debajo de un texto, y eso lo convierte en t\u00EDtulo. Deja una l\u00EDnea en blanco antes o usa \u00AB###\u00BB.",
+            $"La l\u00EDnea que empieza por \u00AB{principio}\u00BB es una raya (\u00AB===\u00BB o \u00AB---\u00BB) justo debajo de un texto, y eso lo convierte en t\u00EDtulo. Deja una l\u00EDnea en blanco antes o usa \u00AB###\u00BB.",
             error.Message);
         Assert.Equal("markdown", error.Campo);
     }
 
+    /// <summary>Lo invisible no se enseña: la línea se nombra por lo que se ve.</summary>
     [Theory]
-    [InlineData("uno\n\u200Bdos", 2, "200B")]
-    [InlineData("pi\u0007tido", 1, "0007")]
-    [InlineData("\uFEFFhola", 1, "FEFF")]
-    [InlineData("uno\u2028dos", 1, "2028")]
-    [InlineData("uno\u2029dos", 1, "2029")]
-    [InlineData("a\u202Eb", 1, "202E")]
-    [InlineData("x\n\u0085", 2, "0085")]
-    [InlineData("a\U000E0041b", 1, "E0041")]
-    [InlineData("a\u3164b", 1, "3164")]
-    [InlineData("a\u2800b", 1, "2800")]
-    [InlineData("a\u115Fb", 1, "115F")]
-    [InlineData("letra\u200Dletra", 1, "200D")]
-    [InlineData("\u200D\U0001F4BB", 1, "200D")]
-    [InlineData("\U0001F469\u200D", 1, "200D")]
-    [InlineData("\U0001F469\u200D a", 1, "200D")]
-    [InlineData("a\uFE0F\u200Db", 1, "200D")]
-    public void ValidarSeccion_CaracterInvisibleODeControl_SeRechaza(string markdown, int linea, string codigo)
+    [InlineData("uno\n\u200Bdos", "dos")]
+    [InlineData("pi\u0007tido", "pitido")]
+    [InlineData("\uFEFFhola", "hola")]
+    [InlineData("uno\u2028dos", "unodos")]
+    [InlineData("uno\u2029dos", "unodos")]
+    [InlineData("a\u202Eb", "ab")]
+    [InlineData("a\U000E0041b", "ab")]
+    [InlineData("a\u3164b", "ab")]
+    [InlineData("a\u2800b", "ab")]
+    [InlineData("a\u115Fb", "ab")]
+    [InlineData("letra\u200Dletra", "letraletra")]
+    [InlineData("\u200D\U0001F4BB", "\U0001F4BB")]
+    [InlineData("\U0001F469\u200D", "\U0001F469")]
+    [InlineData("\U0001F469\u200D a", "\U0001F469 a")]
+    [InlineData("a\uFE0F\u200Db", "a\uFE0Fb")]
+    [InlineData("\u200B Remoto en toda Espa\u00F1a, con jornada intensiva", "Remoto en toda Espa\u00F1a, con jor…")]
+    public void ValidarSeccion_CaracterInvisibleODeControl_SeRechaza(string markdown, string principio)
     {
         var error = Assert.Throws<ValidacionException>(() => DocumentoPerfil.ValidarSeccion(markdown));
 
-        Assert.Equal($"La línea {linea} lleva un carácter de control o invisible (U+{codigo}). Quítalo y vuelve a guardar.", error.Message);
+        Assert.Equal($"La línea que empieza por «{principio}»{FinInvisible}", error.Message);
         Assert.Equal("markdown", error.Campo);
+    }
+
+    /// <summary>Si en la línea no queda nada que se vea, se dice su número.</summary>
+    [Theory]
+    [InlineData("x\n\u0085", 2)]
+    [InlineData("\u200B", 1)]
+    [InlineData("uno\n \t\u200B ", 2)]
+    public void ValidarSeccion_LineaSoloConInvisibles_DiceSuNumero(string markdown, int linea)
+    {
+        var error = Assert.Throws<ValidacionException>(() => DocumentoPerfil.ValidarSeccion(markdown));
+
+        Assert.Equal($"La línea {linea}{FinInvisible}", error.Message);
     }
 
     /// <summary>Aparte de la teoría porque xUnit cambia los suplentes sueltos de un <c>InlineData</c> por U+FFFD.</summary>
     [Fact]
     public void ValidarSeccion_MedioParSuplente_SeRechaza()
     {
-        foreach (var (markdown, codigo) in new[] { ("medio \uD83D par", "D83D"), ("medio \uDE00 par", "DE00"), ("al final \uD83D", "D83D") })
+        foreach (var (markdown, principio) in new[] { ("medio \uD83D par", "medio  par"), ("medio \uDE00 par", "medio  par"), ("al final \uD83D", "al final") })
         {
             var error = Assert.Throws<ValidacionException>(() => DocumentoPerfil.ValidarSeccion(markdown));
 
-            Assert.Equal($"La línea 1 lleva un carácter de control o invisible (U+{codigo}). Quítalo y vuelve a guardar.", error.Message);
+            Assert.Equal($"La línea que empieza por «{principio}»{FinInvisible}", error.Message);
         }
     }
 

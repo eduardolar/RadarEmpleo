@@ -122,7 +122,7 @@ describe('EditorSeccion', () => {
     await escribir('- Remoto\n  ## Otra');
 
     expect(elemento().querySelector('mat-error')?.textContent).toContain(
-      'La línea 2 empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».',
+      'La línea que empieza por «## Otra» empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».',
     );
     await pulsar('Guardar');
     http.expectNone('/api/perfil/secciones/1');
@@ -542,7 +542,9 @@ describe('EditorSeccion', () => {
 
     expect(botonGuardar().getAttribute('aria-disabled')).toBe('true');
     expect(botonGuardar().getAttribute('aria-describedby')).toBe('error-texto-1');
-    expect(elemento().querySelector('#error-texto-1')?.textContent).toContain('La línea 1');
+    expect(elemento().querySelector('#error-texto-1')?.textContent).toContain(
+      'La línea que empieza por «## Mal»',
+    );
     await pulsar('Guardar');
     http.expectNone('/api/perfil/secciones/1');
     expect(document.activeElement).toBe(cuadro());
@@ -614,11 +616,11 @@ describe('EditorSeccion', () => {
     expect(elemento().textContent).not.toContain('Ir a «Experiencia»');
   });
 
-  it('el error del texto dice también cómo empieza la línea', async () => {
+  it('el error del texto dice cómo empieza la línea, una sola vez', async () => {
     await escribir('- Remoto\n## Una sección con un título muy largo de verdad');
 
-    expect(elemento().querySelector('mat-error')?.textContent).toContain(
-      'Empieza por «## Una sección con un título m…»',
+    expect(elemento().querySelector('mat-error')?.textContent?.trim()).toBe(
+      'La línea que empieza por «## Una sección con un título m…» empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».',
     );
     // El contador sigue a la vista con el error
     expect(elemento().textContent).toContain('de 20.000 caracteres');
