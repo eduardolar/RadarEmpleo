@@ -22,9 +22,14 @@ public static partial class Consola
         Sale con 2 si la configuración o las opciones están mal, o si algún archivo no se ha podido revisar.
         """;
 
-    // «@@ -1,2 +3,4 @@»: la línea nueva donde empieza el trozo.
-    [GeneratedRegex(@"^@@ -[0-9,]+ \+(?<linea>[0-9]+)")]
+    public const string FinHistorial = "Historial: solo es un informe; no se ha cambiado nada. Para que entren los PR, antes: " +
+        "git fetch origin \"+refs/pull/*/head:refs/remotes/origin/pr/*\"";
+
+    // «@@ -1,2 +3,4 @@» (o «@@@ -1,2 -1,2 +3,4 @@@» en una fusión): la línea nueva donde empieza el trozo.
+    [GeneratedRegex(@"^(?<arrobas>@{2,}) (?:-[0-9,]+ )+\+(?<linea>[0-9]+)")]
     private static partial Regex CabeceraTrozo();
+
+    private enum Parte { Mensaje, Cabecera, Trozo }
 
     public static int Ejecutar(IReadOnlyList<string> args, TextWriter salida, string? privadosEntorno)
     {
@@ -67,7 +72,7 @@ public static partial class Consola
             foreach (var h in hallazgos) salida.WriteLine(h);
             foreach (var e in revision.Errores) salida.WriteLine(e);
             salida.WriteLine(hallazgos.Count == 0 ? "Sin datos personales." : $"{hallazgos.Count} posibles datos personales.");
-            if (modo == "historial") salida.WriteLine("Historial: solo es un informe; no se ha cambiado nada.");
+            if (modo == "historial") salida.WriteLine(FinHistorial);
             return revision.Errores.Count > 0 ? 2 : modo != "historial" && hallazgos.Count > 0 ? 1 : 0;
         }
         catch (ErrorConfiguracion e)
@@ -138,25 +143,42 @@ public static partial class Consola
         }
 
         /// <summary>
-        /// Lo añadido en cada commit (las líneas «+» del diff, con su línea en el archivo nuevo) y los mensajes. Lo borrado
-        /// también se añadió alguna vez, así que no hace falta mirarlo. Los binarios del historial no se leen.
+        /// Lo añadido en cada commit (las líneas con «+» del diff, con su línea en el archivo nuevo; en las fusiones, lo que
+        /// difiere de todos los padres, con --cc), los mensajes y las rutas. Lo borrado también se añadió alguna vez, así
+        /// que no hace falta mirarlo. Los binarios del historial no se leen.
         /// </summary>
         public IEnumerable<Hallazgo> Historial(string repo)
         {
-            string commit = "", archivo = "";
-            int linea = 0, lineaMensaje = 0;
-            var enMensaje = false;
-            foreach (var l in Git.Lineas(repo, ["log", "-p", "--all", "--no-color", "--no-ext-diff", "--no-textconv",
-                         "--src-prefix=a/", "--dst-prefix=b/", "--format=%x00commit %h%n%B"], sensible: Sensible))
+            string commit = "", archivo = "", origen = "";
+            int linea = 0, lineaMensaje = 0, padres = 1;
+            var parte = Parte.Mensaje;
+            var rutas = new HashSet<string>();
+            // Los mensajes van sangrados un espacio (%w): así ninguna de sus líneas se confunde con un «diff ».
+            foreach (var l in Git.Lineas(repo, ["log", "-p", "--cc", "--all", "--no-color", "--no-ext-diff", "--no-textconv",
+                         "--src-prefix=a/", "--dst-prefix=b/", "--format=%x01commit %h%n%w(0,1,1)%B"], sensible: Sensible))
             {
                 IEnumerable<Hallazgo> encontrados = [];
-                if (l.StartsWith("\0commit ")) (commit, enMensaje, lineaMensaje) = (l[8..], true, 0);
-                else if (l.StartsWith("diff --git ")) enMensaje = false;
-                else if (enMensaje) encontrados = buscador.BuscarLinea("", $"{commit}:(mensaje)", l, ++lineaMensaje);
-                else if (l.StartsWith("+++ ")) archivo = l.StartsWith("+++ b/") ? l[6..] : "";
-                else if (CabeceraTrozo().Match(l) is { Success: true } trozo) linea = int.Parse(trozo.Groups["linea"].Value);
-                else if (l.StartsWith('+')) encontrados = buscador.BuscarLinea(archivo, $"{commit}:{archivo}", l[1..], linea++);
-                else if (l.StartsWith(' ')) linea++;
+                // El marcador va con \x01 y no con \0: git corta en el \0 lo que formatea con %w.
+                if (l.StartsWith("\u0001commit ")) (commit, lineaMensaje, parte) = (l[8..], 0, Parte.Mensaje);
+                else if (l.StartsWith("diff ")) parte = Parte.Cabecera;
+                else if (parte == Parte.Mensaje) encontrados = buscador.BuscarLinea("", $"{commit}:(mensaje)", l.StartsWith(' ') ? l[1..] : l, ++lineaMensaje);
+                else if (CabeceraTrozo().Match(l) is { Success: true } trozo)
+                {
+                    (padres, linea, parte) = (trozo.Groups["arrobas"].Length - 1, int.Parse(trozo.Groups["linea"].Value), Parte.Trozo);
+                }
+                else if (parte == Parte.Cabecera && l.StartsWith("+++ "))
+                {
+                    // «+++ » solo es la ruta en la cabecera: dentro de un trozo es una línea añadida que empieza por «++ ».
+                    archivo = l.StartsWith("+++ b/") ? l[6..].TrimEnd('\t') : ""; // git añade un tabulador si hay espacios
+                    origen = $"{commit}:{buscador.TaparRuta(archivo)}";
+                    if (archivo.Length > 0 && rutas.Add(archivo)) encontrados = buscador.BuscarLinea(archivo, $"{origen}:(nombre)", archivo, -1);
+                }
+                else if (parte == Parte.Trozo && l.Length >= padres && !l.StartsWith('\\'))
+                {
+                    var prefijo = l[..padres];
+                    if (prefijo.Contains('+')) encontrados = buscador.BuscarLinea(archivo, origen, l[padres..], linea);
+                    if (!prefijo.Contains('-')) linea++;
+                }
                 foreach (var h in encontrados) yield return h;
             }
         }

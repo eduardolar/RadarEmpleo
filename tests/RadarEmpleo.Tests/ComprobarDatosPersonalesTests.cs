@@ -266,7 +266,7 @@ public sealed partial class ComprobarDatosPersonalesTests : IDisposable
 
         Assert.Equal(0, codigo);
         Assert.Equal([Aviso, $"{primero}:(mensaje):3 · correo · p******.*********@******.****nt", $"{primero}:src/datos.txt:2 · teléfono · 6** *** *00",
-            "2 posibles datos personales.", "Historial: solo es un informe; no se ha cambiado nada."], Lineas(salida));
+            "2 posibles datos personales.", Consola.FinHistorial], Lineas(salida));
         Assert.Equal("", Git(repo, "status", "--porcelain"));
         Assert.Equal(cabeza, Git(repo, "rev-parse", "HEAD"));
     }
