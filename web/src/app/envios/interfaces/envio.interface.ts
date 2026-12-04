@@ -1,7 +1,7 @@
 // Tipos del contrato de los envíos (F9: plan §2.6 y RadarEmpleo.Domain/Envios.cs). Los enums
 // viajan como texto y las fechas como cadenas ISO en UTC (terminan en «Z»). Las listas nunca llegan a null.
 //
-// Los endpoints son de la C4 y aún no existen. Lo que este front da por hecho, para que la C4 lo respete:
+// Lo que este front da por hecho de los endpoints (EnviosController):
 // - POST /api/candidaturas/{id}/envios con `{ canal: "Correo" }` → 201 con el `Envio` nuevo; 409 con
 //   ProblemDetails y su `codigo` (EnvioActivo lleva además `envioActivoId`).
 // - GET /api/candidaturas/{id}/envios → `Envio[]`; GET /api/envios/{id} → `Envio` (404 si no existe).
@@ -71,7 +71,8 @@ export type TipoAdjuntoEnvio = 'Cv' | 'Carta';
 /** Un PDF que va adjunto (los elige el servidor entre los de la preparación) */
 export interface AdjuntoEnvio {
   documentoId: number;
-  tipo: TipoAdjuntoEnvio;
+  /** null si el documento ya no está en la ficha */
+  tipo: TipoAdjuntoEnvio | null;
   nombre: string;
   bytes: number;
 }

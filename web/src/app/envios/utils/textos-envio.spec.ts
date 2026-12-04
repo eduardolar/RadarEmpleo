@@ -42,6 +42,17 @@ describe('textos-envio', () => {
     );
   });
 
+  it('con un PDF que falla da el detail de la API (qué PDF y cuánto ocupa), o el genérico sin él', () => {
+    for (const codigo of ['AdjuntoCambiado', 'SinAdjuntos', 'AdjuntosDemasiadoGrandes']) {
+      const conDetalle = { ...error409(codigo), detalle: 'CV_Acme.pdf ocupa 3,1 MB.' };
+      expect(textoErrorEnvio(conDetalle)).toBe('CV_Acme.pdf ocupa 3,1 MB.');
+      expect(textoErrorEnvio(error409(codigo))).toBe(
+        MENSAJE_CODIGO_ENVIO[codigo as keyof typeof MENSAJE_CODIGO_ENVIO],
+      );
+    }
+    expect(textoErrorEnvio({ ...error409('ResumenCambiado'), detalle: 'Otro.' })).not.toBe('Otro.');
+  });
+
   it('sin código, o con uno que no conoce, da el mensaje de la API', () => {
     expect(textoErrorEnvio(error409())).toBe('Mensaje de la API.');
     expect(textoErrorEnvio(error409('OtroCodigo'))).toBe('Mensaje de la API.');

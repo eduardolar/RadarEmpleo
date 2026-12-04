@@ -172,6 +172,7 @@ describe('PerfilService', () => {
         estado: 409,
         mensaje: 'El perfil ha cambiado desde que lo abriste; se está leyendo de nuevo.',
         errores: {},
+        detalle: 'El perfil ha cambiado desde que lo abriste; se está leyendo de nuevo.',
         codigo: 'PerfilCambiado',
       });
       http.expectOne('/api/perfil').flush(GUARDADO);

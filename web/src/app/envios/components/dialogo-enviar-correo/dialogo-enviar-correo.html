@@ -238,9 +238,11 @@
   <ul class="mb-2 mt-1 space-y-1 text-sm">
     @for (adjunto of lista; track adjunto.documentoId) {
       <li class="flex flex-wrap items-baseline gap-x-2">
-        <span class="insignia bg-surface-container-high text-on-surface">{{
-          adjunto.tipo === 'Carta' ? 'Carta' : 'CV'
-        }}</span>
+        @if (adjunto.tipo) {
+          <span class="insignia bg-surface-container-high text-on-surface">{{
+            adjunto.tipo === 'Carta' ? 'Carta' : 'CV'
+          }}</span>
+        }
         <a
           class="min-w-0 break-all font-medium underline"
           [href]="urlArchivo(adjunto.documentoId)"

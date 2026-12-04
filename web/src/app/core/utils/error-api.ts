@@ -42,6 +42,10 @@ export function convertirErrorApi(error: unknown): ErrorApi {
     textoNoVacio(problema['detail']) ?? titulo ?? POR_CODIGO[error.status] ?? inesperado;
 
   const convertido: ErrorApi = { estado: error.status, mensaje, errores };
+  const detalle = textoNoVacio(problema['detail']);
+  if (detalle !== null) {
+    convertido.detalle = detalle;
+  }
   const codigo = textoNoVacio(problema['codigo']);
   if (codigo !== null) {
     convertido.codigo = codigo;

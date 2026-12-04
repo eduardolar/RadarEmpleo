@@ -121,7 +121,12 @@ describe('PreparacionesService', () => {
         .expectOne(`${URL_DE_CANDIDATURA}/opciones`)
         .flush({ detail: 'Solo desde el PC.' }, { status: 403, statusText: 'Forbidden' });
 
-      expect(error).toEqual({ estado: 403, mensaje: 'Solo desde el PC.', errores: {} });
+      expect(error).toEqual({
+        estado: 403,
+        mensaje: 'Solo desde el PC.',
+        errores: {},
+        detalle: 'Solo desde el PC.',
+      });
       expect(service.disponibles()).toBe(false);
     });
   });

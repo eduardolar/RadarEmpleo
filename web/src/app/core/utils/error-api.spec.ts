@@ -19,6 +19,7 @@ describe('convertirErrorApi', () => {
       estado: 400,
       mensaje: 'La empresa es obligatoria. El puesto es obligatorio.',
       errores: { empresa: ['La empresa es obligatoria.'], puesto: ['El puesto es obligatorio.'] },
+      detalle: 'La empresa es obligatoria. El puesto es obligatorio.',
     });
   });
 
@@ -86,6 +87,7 @@ describe('convertirErrorApi', () => {
       estado: 409,
       mensaje: 'Ya hay una.',
       errores: {},
+      detalle: 'Ya hay una.',
       codigo: 'PreparacionActiva',
       preparacionActivaId: 4,
     });
@@ -132,6 +134,16 @@ describe('convertirErrorApi', () => {
 
     expect(error.propuestasEnConflicto).toEqual([2, 5]);
     expect(raros.every((e) => !('propuestasEnConflicto' in e))).toBe(true);
+  });
+
+  it('transporta el detail como detalle, solo si llega', () => {
+    const conDetalle = convertirErrorApi(
+      respuesta(409, { title: 'Conflicto', detail: 'Ocupa 3 MB.' }),
+    );
+    const sinDetalle = convertirErrorApi(respuesta(409, { title: 'Conflicto' }));
+
+    expect(conDetalle.detalle).toBe('Ocupa 3 MB.');
+    expect('detalle' in sinDetalle).toBe(false);
   });
 
   it('ignora errores por campo que no son listas de textos', () => {

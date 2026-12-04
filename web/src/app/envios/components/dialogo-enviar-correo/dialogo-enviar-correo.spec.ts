@@ -9,7 +9,7 @@ import { EstadoCorreo } from '../../../correo/interfaces/estado-correo.interface
 import { AvisosService } from '../../../shared/services/avisos.service';
 import { Envio } from '../../interfaces/envio.interface';
 import { EnviosService } from '../../services/envios.service';
-import { crearEnvio } from '../../utils/envio-de-prueba';
+import { crearAdjunto, crearEnvio } from '../../utils/envio-de-prueba';
 import {
   DialogoEnviarCorreo,
   TEXTO_DESCARTADO,
@@ -130,6 +130,13 @@ describe('DialogoEnviarCorreo', () => {
     expect(texto()).toContain('178 KB');
     expect(elemento().querySelector<HTMLInputElement>('mat-checkbox input')!.checked).toBe(true);
     expect(boton('Enviar correo')!.disabled).toBe(false);
+  });
+
+  it('un adjunto cuyo documento ya no está en la ficha (tipo null) sale sin insignia', async () => {
+    await abrir(crearEnvio({ adjuntos: [crearAdjunto({ tipo: null })], adjuntosDisponibles: [] }));
+
+    expect(elemento().querySelectorAll('li .insignia').length).toBe(0);
+    expect(texto()).toContain('CV_Ejemplo_Persona_NET_Acme.pdf');
   });
 
   it('si la candidatura ya tiene un correo, abre ese', async () => {
