@@ -29,22 +29,24 @@ export const MENSAJE_CODIGO_ENVIO: Record<CodigoEnvio, string> = {
   EnvioActivo:
     'Esta candidatura ya tiene un correo: un borrador, uno enviado o uno sin confirmar. Lo tienes en la ficha.',
   YaEnviada: 'Esta candidatura ya consta como enviada.',
-  CandidaturaNoPreparada: 'Solo se puede enviar por correo una candidatura que esté en Preparada.',
+  CandidaturaNoPreparada:
+    'Solo se puede enviar por correo una candidatura en el estado «Preparada».',
   SinPreparacionLista: 'El CV todavía no está preparado: prepáralo antes de enviarlo.',
   PreparacionActiva: 'Se están preparando el CV o la carta: espera a que terminen para enviarlos.',
   SinAdjuntos:
     'No se encuentra ningún PDF de la preparación en la carpeta. Vuelve a preparar la candidatura.',
   AdjuntoCambiado:
     'Un PDF ha cambiado en la carpeta desde que se revisó, así que no se envía. Vuelve a preparar la candidatura.',
-  AdjuntosDemasiadoGrandes: 'Los PDF ocupan más de 2,5 MB, el máximo para enviarlos en un correo.',
+  AdjuntosDemasiadoGrandes:
+    'Los PDF ocupan más de 2,5 MB, el máximo para un correo. Vuelve a preparar la candidatura o envíalo tú desde Outlook.',
   ResumenCambiado:
     'El correo ha cambiado mientras tanto: revisa cómo está ahora y vuelve a enviarlo.',
   EnvioNoEditable: 'Este correo ya no es un borrador: no se puede cambiar ni descartar.',
   EnvioNoConfirmable:
-    'Este correo ya no espera tu OK: se ha enviado, se está enviando o se ha descartado.',
+    'Este correo ya no está pendiente: se ha enviado, se está enviando o se ha descartado.',
   DestinoNoPermitido: 'Estás en modo prueba: de momento solo se puede enviar a tu propia cuenta.',
   CuentaCambiada:
-    'La cuenta de correo conectada ya no es la de la vista previa: revísala otra vez antes de enviar.',
+    'Has cambiado el correo conectado. Antes de enviarlo, revisa el correo con la cuenta nueva.',
   CorreoNoConectado: 'Tu correo no está conectado. Conéctalo en Ajustes y vuelve a probar.',
   CorreoSinConfigurar: 'Falta registrar la app en Microsoft (Correo:ClientId).',
 };

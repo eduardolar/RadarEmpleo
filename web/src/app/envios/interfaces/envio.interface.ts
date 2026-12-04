@@ -65,9 +65,13 @@ export type CodigoEnvio = (typeof CODIGOS_ENVIO)[keyof typeof CODIGOS_ENVIO];
 export type OperacionEnvio =
   'crear' | 'editar' | 'confirmar' | 'enviar' | 'ya-enviada' | 'cancelar' | 'no-salio';
 
+/** El CV siempre va; la carta se puede quitar */
+export type TipoAdjuntoEnvio = 'Cv' | 'Carta';
+
 /** Un PDF que va adjunto (los elige el servidor entre los de la preparación) */
 export interface AdjuntoEnvio {
   documentoId: number;
+  tipo: TipoAdjuntoEnvio;
   nombre: string;
   bytes: number;
 }

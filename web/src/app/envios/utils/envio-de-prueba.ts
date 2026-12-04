@@ -5,6 +5,7 @@ import { AdjuntoEnvio, Envio } from '../interfaces/envio.interface';
 export function crearAdjunto(cambios: Partial<AdjuntoEnvio> = {}): AdjuntoEnvio {
   return {
     documentoId: 31,
+    tipo: 'Cv',
     nombre: 'CV_Ejemplo_Persona_NET_Acme.pdf',
     bytes: 182_000,
     ...cambios,
@@ -14,6 +15,7 @@ export function crearAdjunto(cambios: Partial<AdjuntoEnvio> = {}): AdjuntoEnvio 
 const CV = crearAdjunto();
 const CARTA = crearAdjunto({
   documentoId: 32,
+  tipo: 'Carta',
   nombre: 'Carta_Presentacion_Ejemplo_Persona_Acme.pdf',
   bytes: 64_000,
 });
