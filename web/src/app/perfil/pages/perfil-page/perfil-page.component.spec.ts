@@ -5,6 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { provideRouter } from '@angular/router';
 import { firstValueFrom, isObservable, of } from 'rxjs';
 import { AvisosService } from '../../../shared/services/avisos.service';
+import { PerfilService } from '../../services/perfil.service';
 import { Perfil } from '../../interfaces/perfil.interface';
 import { crearPerfil } from '../../utils/perfil-de-prueba';
 import PerfilPageComponent from './perfil-page.component';
@@ -164,7 +165,7 @@ describe('PerfilPageComponent', () => {
       expect(botonEditar(0).getAttribute('aria-disabled')).toBe('true');
       expect(botonEditar(0).getAttribute('aria-describedby')).toBe('editar-espera-0');
       expect(elemento.querySelector('#editar-espera-0')?.textContent).toContain(
-        'Termina antes la sección que estás editando.',
+        'Antes guarda o cancela «Filtros de búsqueda (confirmados)».',
       );
 
       await pulsar(botonEditar(0));
@@ -203,9 +204,91 @@ describe('PerfilPageComponent', () => {
       guardado(1).flush({ ...EDITABLE, aviso: 'Otro programa lo ha cambiado justo después.' });
       await fixture.whenStable();
 
-      expect(elemento.querySelector('[role="alert"]')?.textContent).toContain(
-        'Otro programa lo ha cambiado justo después.',
+      const aviso = elemento.querySelector<HTMLElement>('[data-aviso-guardado]')!;
+      expect(aviso.getAttribute('role')).toBe('alert');
+      expect(aviso.textContent).toContain('Otro programa lo ha cambiado justo después.');
+      // Hay que leerlo: el foco va ahí y no al botón «Editar»
+      expect(document.activeElement).toBe(aviso);
+    });
+
+    it('si al cerrar ya no hay «Editar», el foco va al título de la página', async () => {
+      await pulsar(botonEditar(1));
+      await escribir('- Híbrido');
+      await pulsar(botonGuardar());
+      guardado(1).flush({ ...EDITABLE, noGuardable: 'El perfil pasa de 60.000 caracteres.' });
+      await fixture.whenStable();
+
+      expect(botonEditar(1)).toBeNull();
+      expect(document.activeElement).toBe(elemento.querySelector('h1'));
+    });
+
+    it('si al volver a leer falla, el perfil y lo escrito siguen a la vista con el error', async () => {
+      await pulsar(botonEditar(1));
+      await escribir('- Híbrido');
+      await pulsar(botonGuardar());
+      guardado(1).flush(
+        { detail: 'El perfil ha cambiado.', codigo: 'PerfilCambiado' },
+        { status: 409, statusText: 'Conflict' },
       );
+      await fixture.whenStable();
+      http.expectOne('/api/perfil').flush(null, { status: 0, statusText: 'Unknown Error' });
+      await fixture.whenStable();
+
+      expect(elemento.textContent).toContain('No se puede conectar con RadarEmpleo');
+      expect(elemento.querySelector('textarea')?.value).toBe('- Híbrido');
+    });
+
+    it('si la sección se ha movido, el editor se va con ella y conserva lo escrito', async () => {
+      await pulsar(botonEditar(1));
+      await escribir('- Híbrido');
+      fixture.componentInstance['perfilService'].cargar();
+      http.expectOne('/api/perfil').flush(
+        crearPerfil({
+          ...EDITABLE,
+          hash: 'hash-2',
+          secciones: [
+            EDITABLE.secciones[1],
+            { titulo: 'Nueva', markdown: '- Algo' },
+            EDITABLE.secciones[0],
+          ],
+        }),
+      );
+      await fixture.whenStable();
+
+      const editor = elemento.querySelectorAll('app-seccion-plegable')[0];
+      expect(editor.querySelector('textarea')?.value).toBe('- Híbrido');
+      expect(elemento.querySelectorAll('app-editor-seccion')).toHaveLength(1);
+
+      await pulsar(botonGuardar());
+      expect(guardado(0).request.body).toEqual({
+        hash: 'hash-2',
+        titulo: 'Filtros de búsqueda (confirmados)',
+        markdown: '- Híbrido',
+      });
+    });
+
+    it('si la sección ya no está, el editor se queda con lo escrito y su aviso', async () => {
+      await pulsar(botonEditar(1));
+      await escribir('- Híbrido');
+      fixture.componentInstance['perfilService'].cargar();
+      http
+        .expectOne('/api/perfil')
+        .flush(crearPerfil({ ...EDITABLE, hash: 'hash-2', secciones: [EDITABLE.secciones[0]] }));
+      await fixture.whenStable();
+
+      expect(elemento.querySelector('textarea')?.value).toBe('- Híbrido');
+      expect(elemento.querySelector('app-editor-seccion div[role="alert"]')?.textContent).toContain(
+        'esta sección ya no está en el mismo sitio',
+      );
+
+      // Al cancelar (descartando), el foco no se pierde: va al título
+      abrirDialogo.mockReturnValue({ afterClosed: () => of(true) });
+      [...elemento.querySelectorAll<HTMLButtonElement>('app-editor-seccion button')]
+        .find((b) => b.textContent?.trim() === 'Cancelar')!
+        .click();
+      await fixture.whenStable();
+      expect(elemento.querySelector('app-editor-seccion')).toBeNull();
+      expect(document.activeElement).toBe(elemento.querySelector('h1'));
     });
 
     it('si se guardó sin comprobar, lo dice arriba, cierra el editor y vuelve a leer', async () => {
@@ -273,10 +356,58 @@ describe('PerfilPageComponent', () => {
 
       expect(await puedeSalir()).toBe(false);
       expect(abrirDialogo).toHaveBeenCalledTimes(1);
+      expect(abrirDialogo.mock.lastCall![1].data.mensaje).toBe(
+        'Lo que has cambiado en «Filtros de búsqueda (confirmados)» se perderá.',
+      );
 
       const cierre = new Event('beforeunload', { cancelable: true });
       window.dispatchEvent(cierre);
       expect(cierre.defaultPrevented).toBe(true);
+
+      // Si sale aceptando perderlo, no queda borrador que recuperar
+      abrirDialogo.mockReturnValue({ afterClosed: () => of(true) });
+      expect(await puedeSalir()).toBe(true);
+      expect(TestBed.inject(PerfilService).borrador()).toBeNull();
+    });
+
+    it('sin cambios, cerrar la pestaña no pregunta', async () => {
+      await pulsar(botonEditar(1));
+
+      const cierre = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(cierre);
+
+      expect(cierre.defaultPrevented).toBe(false);
+    });
+
+    it('mientras guarda, salir pregunta (si el guardado falla, se perdería)', async () => {
+      await pulsar(botonEditar(1));
+      await escribir('- Híbrido');
+      await pulsar(botonGuardar());
+
+      expect(await puedeSalir()).toBe(false);
+      guardado(1).flush(crearPerfil({ ...EDITABLE, hash: 'hash-2' }));
+    });
+
+    it('si el guardado falla tras salir, al volver y editar esa sección se recupera lo escrito', async () => {
+      await pulsar(botonEditar(1));
+      await escribir('- Híbrido');
+      await pulsar(botonGuardar());
+      fixture.destroy();
+      guardado(1).flush(
+        { detail: 'Claude está trabajando.', codigo: 'PerfilOcupado' },
+        { status: 409, statusText: 'Conflict' },
+      );
+
+      fixture = TestBed.createComponent(PerfilPageComponent);
+      elemento.remove();
+      elemento = fixture.nativeElement as HTMLElement;
+      document.body.appendChild(elemento);
+      await fixture.whenStable();
+      http.expectOne('/api/perfil').flush(EDITABLE);
+      await fixture.whenStable();
+      await pulsar(botonEditar(1));
+
+      expect(elemento.querySelector('textarea')?.value).toBe('- Híbrido');
     });
   });
 

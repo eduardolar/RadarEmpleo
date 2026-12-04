@@ -58,8 +58,10 @@
   @if (aviso(); as mensaje) {
     <!-- Lo que hay que saber tras guardar (se ha guardado pero...): se queda hasta volver a leerlo -->
     <div
+      data-aviso-guardado
+      tabindex="-1"
       role="alert"
-      class="flex items-start gap-3 rounded-2xl bg-fosforito-suave p-4 text-sm text-on-surface"
+      class="flex items-start gap-3 rounded-2xl bg-fosforito-suave p-4 text-sm text-on-surface focus:outline-none"
     >
       <svg
         aria-hidden="true"
@@ -150,9 +152,9 @@
             @if (sePuedeEditar()) {
               <!-- Una sola sección a la vez: las demás esperan, con el porqué a la vista -->
               <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 px-4 pt-1">
-                @if (enEdicion() !== null) {
+                @if (tituloEnEdicion(); as titulo) {
                   <span id="editar-espera-{{ $index }}" class="text-sm text-on-surface-variant">
-                    Termina antes la sección que estás editando.
+                    Antes guarda o cancela «{{ titulo }}».
                   </span>
                 }
                 <button
@@ -178,6 +180,18 @@
         >
           El perfil todavía no tiene secciones.
         </p>
+      }
+      @if (editorSinSitio()) {
+        <!-- Su sección ya no existe: el editor sigue aquí para no perder lo escrito -->
+        <div class="rounded-2xl bg-surface-container-lowest">
+          <app-editor-seccion
+            class="p-4"
+            [indice]="enEdicion()!"
+            [seccion]="null"
+            [hash]="datos.hash"
+            (cerrar)="cerrarEdicion(enEdicion()!)"
+          />
+        </div>
       }
     </div>
   }

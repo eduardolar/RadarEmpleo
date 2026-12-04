@@ -6,12 +6,13 @@ import {
   inject,
   Injector,
   linkedSignal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { Observable } from 'rxjs';
+import { Observable, tap } from 'rxjs';
 import { CabeceraPagina } from '../../../shared/components/cabecera-pagina/cabecera-pagina';
 import { confirmarSalirSinGuardar } from '../../../shared/components/dialogo-confirmacion/dialogo-confirmacion';
 import { EnlaceVolver } from '../../../shared/components/enlace-volver/enlace-volver';
@@ -20,6 +21,7 @@ import { TextoMarkdown } from '../../../shared/components/texto-markdown/texto-m
 import { ConCambiosSinGuardar } from '../../../shared/guards/sin-cambios.guard';
 import { FechaMadridPipe } from '../../../shared/pipes/fecha-madrid.pipe';
 import { EditorSeccion } from '../../components/editor-seccion/editor-seccion';
+import { Perfil } from '../../interfaces/perfil.interface';
 import { PerfilService } from '../../services/perfil.service';
 
 @Component({
@@ -56,15 +58,39 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
   });
 
   /**
-   * La sección que se está editando (solo una a la vez). Se olvida si el perfil desaparece o ya no
-   * tiene esa sección; al volver a leerlo con las mismas secciones, el editor sigue con lo escrito
+   * La posición de la sección que se está editando (solo una a la vez). Al volver a leer el perfil,
+   * si esa sección se ha movido, el editor se va con ella (lo escrito sigue en el borrador del
+   * servicio); si ya no está, se queda donde estaba avisando de que no se puede guardar ahí
    */
-  protected readonly enEdicion = linkedSignal<number | null, number | null>({
-    source: () => this.perfil()?.secciones.length ?? null,
-    computation: (total, previo) => {
+  protected readonly enEdicion = linkedSignal<Perfil | null, number | null>({
+    source: () => this.perfil(),
+    computation: (perfil, previo) => {
       const indice = previo?.value ?? null;
-      return total !== null && indice !== null && indice < total ? indice : null;
+      const titulo = untracked(() => this.perfilService.borrador()?.titulo);
+      if (perfil === null || indice === null || titulo === undefined) {
+        return indice;
+      }
+      if (perfil.secciones[indice]?.titulo === titulo) {
+        return indice;
+      }
+      const movida = perfil.secciones.findIndex((s) => s.titulo === titulo);
+      return movida >= 0 ? movida : indice;
     },
+  });
+
+  /** El editor cuando su sección ya no existe (el perfil tiene ahora menos secciones) */
+  protected readonly editorSinSitio = computed(() => {
+    const indice = this.enEdicion();
+    return indice !== null && indice >= (this.perfil()?.secciones.length ?? 0);
+  });
+
+  /** Para decir a las demás secciones cuál hay que terminar antes */
+  protected readonly tituloEnEdicion = computed(() => {
+    const indice = this.enEdicion();
+    if (indice === null) {
+      return null;
+    }
+    return this.perfilService.borrador()?.titulo ?? this.perfil()?.secciones[indice]?.titulo ?? '';
   });
 
   constructor() {
@@ -88,7 +114,20 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
 
   /** Para el candado de la ruta: si hay una sección con cambios sin guardar, pregunta */
   puedeSalir(): boolean | Observable<boolean> {
-    return !this.editor()?.hayCambiosSinGuardar() || confirmarSalirSinGuardar(this.dialog);
+    const editor = this.editor();
+    if (!editor?.hayCambiosSinGuardar()) {
+      return true;
+    }
+    return confirmarSalirSinGuardar(
+      this.dialog,
+      `Lo que has cambiado en «${editor.titulo()}» se perderá.`,
+    ).pipe(
+      tap((sale) => {
+        if (sale) {
+          this.perfilService.descartarBorrador();
+        }
+      }),
+    );
   }
 
   /** Al cerrar o recargar la pestaña con cambios, el navegador pregunta con su propio aviso */
@@ -104,14 +143,30 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
     }
   }
 
-  /** Al desaparecer el editor, el foco vuelve a su botón «Editar» para seguir desde ahí */
+  /**
+   * Al desaparecer el editor, el foco va al aviso si lo hay (hay que leerlo); si no, al botón «Editar»
+   * de esa sección para seguir desde ahí; y si ya no existe, al título de la página
+   */
   protected cerrarEdicion(indice: number): void {
     this.enEdicion.set(null);
     afterNextRender(
-      () =>
-        this.elemento.nativeElement
-          .querySelector<HTMLButtonElement>(`#editar-seccion-${indice}`)
-          ?.focus(),
+      () => {
+        const pagina = this.elemento.nativeElement;
+        const aviso = pagina.querySelector<HTMLElement>('[data-aviso-guardado]');
+        if (aviso) {
+          // jsdom no implementa scrollIntoView
+          aviso.scrollIntoView?.({ block: 'nearest' });
+          aviso.focus({ preventScroll: true });
+          return;
+        }
+        const destino =
+          pagina.querySelector<HTMLElement>(`#editar-seccion-${indice}`) ??
+          pagina.querySelector<HTMLElement>('h1');
+        if (destino?.tagName === 'H1') {
+          destino.tabIndex = -1;
+        }
+        destino?.focus();
+      },
       { injector: this.injector },
     );
   }
