@@ -10,6 +10,8 @@ export interface SistemaInfo {
   agentesDisponibles: boolean;
   /** Si la petición llega por el endpoint «Local» (el PC): por el móvil, false */
   desdeElPc: boolean;
+  /** Si desde aquí se pueden enviar candidaturas por correo (lo decide la API). Ajustes no lo usa: pregunta el estado */
+  correoDisponible: boolean;
 }
 
 /** Local: el PC de Eduardo. Demo: datos inventados y agentes desactivados */
