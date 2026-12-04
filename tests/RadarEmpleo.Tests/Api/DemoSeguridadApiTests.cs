@@ -231,6 +231,22 @@ public sealed class DemoSeguridadApiTests
     }
 
     [Fact]
+    public void EnDemo_ConUnaCurriculumFueraDeLaDemo_NoArrancaNiCreaNada()
+    {
+        var bd = Path.Combine(Path.GetTempPath(), $"radar-demo-{Guid.NewGuid():N}.db");
+        var curriculum = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), $"radar-demo-no-existe-{Guid.NewGuid():N}");
+        using var fabrica = new FabricaApi("Demo", carpetaCurriculum: curriculum, configuracion: new Dictionary<string, string?>
+        {
+            ["RadarEmpleo:RutaBaseDatos"] = bd
+        });
+
+        var error = Assert.Throws<InvalidOperationException>(() => fabrica.Services);
+
+        Assert.Equal(ConfiguracionDemo.MensajeCurriculum, error.Message);
+        Assert.Equal((false, false), (File.Exists(bd), Directory.Exists(curriculum)));
+    }
+
+    [Fact]
     public void EnDemo_ConLosAgentesHabilitados_NoArrancaNiCreaLaBd()
     {
         var bd = Path.Combine(Path.GetTempPath(), $"radar-demo-{Guid.NewGuid():N}.db");
@@ -338,6 +354,85 @@ public sealed class ArranqueDemoTests
         ConfiguracionDemo.ExigirArranqueSeguro(new OpcionesRadar(), new OpcionesAgentes { Habilitado = true }, conLocal);
     }
 
-    private static OpcionesRadar Demo() =>
-        new() { Modo = ModoEjecucion.Demo, RutaBaseDatos = Path.Combine(Path.GetTempPath(), $"radar-demo-{Guid.NewGuid():N}.db") };
+    private static OpcionesRadar Demo() => new()
+    {
+        Modo = ModoEjecucion.Demo,
+        RutaBaseDatos = Path.Combine(Path.GetTempPath(), $"radar-demo-{Guid.NewGuid():N}.db"),
+        CarpetaCurriculum = Path.Combine(Path.GetTempPath(), $"radar-demo-curriculum-{Guid.NewGuid():N}")
+    };
+
+    private static string Perfil => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    /// <summary>Una carpeta que no está en %TEMP% ni en el perfil (la raíz del disco). No se crea nada.</summary>
+    private static string FueraDelPerfil => Path.Combine(Path.GetPathRoot(Path.GetTempPath())!, $"radar-demo-{Guid.NewGuid():N}");
+
+    /// <summary>Curriculum que no son de la demo: vacía, la de Eduardo, otra del perfil o la propia carpeta de la BD.</summary>
+    public static TheoryData<string?, string?> CurriculumsAjenas()
+    {
+        var enElPerfil = Path.Combine(Perfil, $"radar-demo-{Guid.NewGuid():N}");
+        var fuera = FueraDelPerfil;
+        return new()
+        {
+            { null, null },
+            { "  ", null },
+            { Path.Combine(Perfil, "Desktop", "Curriculum"), null },
+            { Path.Combine(Perfil, "Desktop", "Curriculum", "radar"), null },
+            { Path.Combine(ConfiguracionAgentes.CarpetaDatosPorDefecto(), "Curriculum"), null },
+            { enElPerfil, null },
+            // Junto a la BD de la demo, pero en el perfil.
+            { Path.Combine(enElPerfil, "Curriculum"), Path.Combine(enElPerfil, "radar-demo.db") },
+            // La carpeta de la BD no es una Curriculum: tiene que ir dentro.
+            { fuera, Path.Combine(fuera, "radar-demo.db") }
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(CurriculumsAjenas))]
+    public void EnDemo_ConUnaCurriculumQueNoEsSuya_NoArranca(string? curriculum, string? bd)
+    {
+        var radar = Demo();
+        radar.CarpetaCurriculum = curriculum;
+        if (bd is not null) radar.RutaBaseDatos = bd;
+
+        var error = Assert.Throws<InvalidOperationException>(() => ConfiguracionDemo.ExigirArranqueSeguro(radar, SinAgentes, SinLocal));
+
+        Assert.Equal(ConfiguracionDemo.MensajeCurriculum, error.Message);
+    }
+
+    /// <summary>En %TEMP% o dentro de la carpeta de su BD (fuera del perfil), sí. No hace falta que existan.</summary>
+    [Fact]
+    public void EnDemo_ConUnaCurriculumTemporalOJuntoASuBd_Arranca()
+    {
+        ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, SinLocal);
+        var fuera = FueraDelPerfil;
+        ConfiguracionDemo.ExigirArranqueSeguro(new OpcionesRadar
+        {
+            Modo = ModoEjecucion.Demo,
+            RutaBaseDatos = Path.Combine(fuera, "radar-demo.db"),
+            CarpetaCurriculum = Path.Combine(fuera, "Curriculum")
+        }, SinAgentes, SinLocal);
+    }
+
+    /// <summary>Un enlace en %TEMP% que lleva al perfil (aquí, a una carpeta que no existe) no cuenta como temporal.</summary>
+    [FactConEnlacesSimbolicos]
+    public void EnDemo_ConUnEnlaceEnTempHaciaElPerfil_NoArranca()
+    {
+        var carpeta = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"radar-demo-{Guid.NewGuid():N}")).FullName;
+        try
+        {
+            var enlace = Path.Combine(carpeta, "Curriculum");
+            Directory.CreateSymbolicLink(enlace, Path.Combine(Perfil, $"radar-demo-no-existe-{Guid.NewGuid():N}"));
+            var radar = Demo();
+            radar.RutaBaseDatos = Path.Combine(carpeta, "radar-demo.db");
+            radar.CarpetaCurriculum = enlace;
+
+            var error = Assert.Throws<InvalidOperationException>(() => ConfiguracionDemo.ExigirArranqueSeguro(radar, SinAgentes, SinLocal));
+
+            Assert.Equal(ConfiguracionDemo.MensajeCurriculum, error.Message);
+        }
+        finally
+        {
+            Directory.Delete(carpeta, recursive: true);
+        }
+    }
 }

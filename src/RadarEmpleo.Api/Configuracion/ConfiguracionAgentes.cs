@@ -141,6 +141,17 @@ public static class ConfiguracionAgentes
         return carpetas;
     }
 
+    /// <summary>
+    /// Las carpetas que pueden ser el perfil del usuario: la de <see cref="Environment.SpecialFolder.UserProfile"/> y, en
+    /// Windows, la del registro (<see cref="CarpetasDatosPosibles"/> explica por qué las dos).
+    /// </summary>
+    public static IReadOnlyList<string> PerfilesUsuario()
+    {
+        var perfiles = new List<string> { Environment.GetFolderPath(Environment.SpecialFolder.UserProfile, Environment.SpecialFolderOption.DoNotVerify) };
+        if (OperatingSystem.IsWindows() && PerfilRegistrado() is { Length: > 0 } perfil) perfiles.Add(perfil);
+        return [.. perfiles.Where(perfil => perfil.Length > 0)];
+    }
+
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static string? PerfilRegistrado()
     {

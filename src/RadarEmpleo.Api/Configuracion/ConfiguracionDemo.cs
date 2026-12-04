@@ -16,6 +16,8 @@ public static class ConfiguracionDemo
 {
     public const string MensajeBaseDatos =
         "En la demo, RadarEmpleo:RutaBaseDatos tiene que ser una ruta propia: nunca la de por defecto (%LOCALAPPDATA%\\RadarEmpleo\\radar.db), porque la demo la borra y la vuelve a rellenar.";
+    public const string MensajeCurriculum =
+        "En la demo, RadarEmpleo:CarpetaCurriculum tiene que ser una carpeta propia de la demo, dentro de la carpeta de su base de datos o de %TEMP%: nunca Desktop\\Curriculum ni otra carpeta del perfil del usuario.";
     public const string MensajeEndpointLocal =
         "En la demo no puede haber endpoint «Local» (Kestrel:Endpoints:Local:Url): es el del PC. Déjalo vacío y usa «Publico».";
     public const string MensajeAgentes = "En la demo, Agentes:Habilitado tiene que ser false.";
@@ -62,7 +64,8 @@ public static class ConfiguracionDemo
 
     /// <summary>
     /// Al arrancar en la demo, antes de abrir la BD: una BD propia (nunca la de por defecto ni otra ruta a la misma, por
-    /// <see cref="ConfiguracionAgentes.EsLaDeVerdad"/>), sin endpoint «Local» y con los agentes apagados. En Local no mira nada.
+    /// <see cref="ConfiguracionAgentes.EsLaDeVerdad"/>), una Curriculum propia (<see cref="CurriculumDeLaDemo"/>), sin
+    /// endpoint «Local» y con los agentes apagados. En Local no mira nada.
     /// </summary>
     /// <exception cref="InvalidOperationException">La demo no puede arrancar así.</exception>
     public static void ExigirArranqueSeguro(OpcionesRadar radar, OpcionesAgentes agentes, IConfiguration configuracion)
@@ -71,9 +74,34 @@ public static class ConfiguracionDemo
         if (string.IsNullOrWhiteSpace(radar.RutaBaseDatos)
             || ConfiguracionAgentes.CarpetasDatosPosibles().Any(carpeta => ConfiguracionAgentes.EsLaDeVerdad(radar.RutaBaseDatosEfectiva(), carpeta)))
             throw new InvalidOperationException(MensajeBaseDatos);
+        if (!CurriculumDeLaDemo(radar)) throw new InvalidOperationException(MensajeCurriculum);
         if (!string.IsNullOrWhiteSpace(configuracion["Kestrel:Endpoints:Local:Url"]))
             throw new InvalidOperationException(MensajeEndpointLocal);
         if (agentes.Habilitado) throw new InvalidOperationException(MensajeAgentes);
+    }
+
+    /// <summary>
+    /// ¿Es la carpeta Curriculum una de la demo? No vacía; nunca dentro de una <c>Desktop\Curriculum</c> ni de la carpeta
+    /// de datos de Eduardo; y dentro de %TEMP% (sin enlaces por el camino) o de la carpeta de la BD de la demo, siempre que
+    /// no esté en el perfil del usuario. Se compara como <see cref="ConfiguracionAgentes.EsLaDeVerdad"/>: con los enlaces
+    /// resueltos y por identidad de archivo de ella y sus padres.
+    /// </summary>
+    private static bool CurriculumDeLaDemo(OpcionesRadar radar)
+    {
+        if (string.IsNullOrWhiteSpace(radar.CarpetaCurriculum)) return false;
+        var curriculum = Path.GetFullPath(Environment.ExpandEnvironmentVariables(radar.CarpetaCurriculum.Trim()));
+        var perfiles = ConfiguracionAgentes.PerfilesUsuario();
+        var prohibidas = perfiles.Select(perfil => Path.Combine(perfil, "Desktop"))
+            .Append(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolderOption.DoNotVerify))
+            .Where(escritorio => escritorio.Length > 0)
+            .Select(escritorio => Path.Combine(escritorio, "Curriculum"))
+            .Concat(ConfiguracionAgentes.CarpetasDatosPosibles());
+        if (prohibidas.Any(prohibida => ConfiguracionAgentes.EstaDentro(curriculum, prohibida))) return false;
+        if (ConfiguracionAgentes.EstaBajoTemporal(curriculum, Path.GetTempPath())) return true;
+
+        var carpetaBd = Path.GetDirectoryName(radar.RutaBaseDatosEfectiva())!;
+        return ConfiguracionAgentes.EstaDentro(curriculum, carpetaBd) && !ConfiguracionAgentes.EstaDentro(carpetaBd, curriculum)
+            && !perfiles.Any(perfil => ConfiguracionAgentes.EstaDentro(curriculum, perfil));
     }
 
     /// <summary>
