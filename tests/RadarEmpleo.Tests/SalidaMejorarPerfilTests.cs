@@ -71,6 +71,19 @@ public class SalidaMejorarPerfilTests
         { "Anadir", 7, "- Ver <<<PERFIL", SalidaMejorarPerfil.MotivoDelimitadoresOEnlaces },
         { "Anadir", 7, "- Fin >>>", SalidaMejorarPerfil.MotivoDelimitadoresOEnlaces },
         { "Cambiar", 7, "- Más en HTTPS://ejemplo.es", SalidaMejorarPerfil.MotivoDelimitadoresOEnlaces },
+        { "Anadir", 7, "- Más en ｈｔｔｐｓ：／／malo.ejemplo", SalidaMejorarPerfil.MotivoDelimitadoresOEnlaces },
+        { "Anadir", 7, "- Más en ftp://malo.ejemplo", SalidaMejorarPerfil.MotivoDelimitadoresOEnlaces },
+        { "Anadir", 7, "- Ver www.malo.ejemplo", SalidaMejorarPerfil.MotivoDelimitadoresOEnlaces },
+        { "Anadir", 7, "- Ver [aquí](//malo.ejemplo)", SalidaMejorarPerfil.MotivoDelimitadoresOEnlaces },
+        { "Anadir", 7, "- Ver <a href=x>aquí</a>", SalidaMejorarPerfil.MotivoDelimitadoresOEnlaces },
+        { "Anadir", 7, "- Escribe a mailto:yo@malo.ejemplo", SalidaMejorarPerfil.MotivoDelimitadoresOEnlaces },
+        { "Anadir", 7, "- javascript:alert(1)", SalidaMejorarPerfil.MotivoDelimitadoresOEnlaces },
+        { "Anadir", 5, "＃＃ Nueva sección", SalidaMejorarPerfil.MotivoTitulo },
+        { "Anadir", 7, "- Zona" + (char)0xE000, SalidaMejorarPerfil.MotivoInvisibles },
+        { "Anadir", 7, "```", SalidaMejorarPerfil.MotivoBloque },
+        { "Anadir", 7, "  ~~~ texto", SalidaMejorarPerfil.MotivoBloque },
+        { "Anadir", 7, "<!-- oculto", SalidaMejorarPerfil.MotivoBloque },
+        { "Anadir", 7, "   <div>", SalidaMejorarPerfil.MotivoBloque },
         { "Cambiar", 9, "---", SalidaMejorarPerfil.MotivoHaceTitulo },
         { "Anadir", 8, "===", SalidaMejorarPerfil.MotivoHaceTitulo },
     };
@@ -88,6 +101,16 @@ public class SalidaMejorarPerfilTests
     [Fact]
     public void PorqueSoloConEspaciosOInvisibles_SeDescarta() =>
         Assert.Equal(SalidaMejorarPerfil.MotivoSinPorque, Descarte(P("Cambiar", 7, "- Zona: remoto.", " \u200B ")));
+
+    [Fact]
+    public void DosPuntosYBarrasCorrientes_NoSonEnlaces()
+    {
+        var v = Validar(P("Cambiar", 7, "- Zona: Málaga/remoto, C#: .NET a las 9:30 o 10/12, rrhh@www.ejemplo"),
+            P("Anadir", 7, "- Inglés: B2 (no C1)."), P("Cambiar", 8, "- Salario: 24.000 € <= lo mínimo"));
+
+        Assert.Empty(v.Descartadas);
+        Assert.Equal(3, v.Propuestas.Count);
+    }
 
     [Fact]
     public void QuitarOCambiar_LaLineaQueQuedaEntreUnTextoYUnaRaya_SeDescartaPorqueLaVolveriaTitulo()

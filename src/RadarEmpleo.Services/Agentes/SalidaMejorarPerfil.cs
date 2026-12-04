@@ -11,10 +11,12 @@ namespace RadarEmpleo.Services.Agentes;
 public sealed record PropuestasValidadas(IReadOnlyList<PropuestaPerfil> Propuestas, IReadOnlyList<PropuestaPerfilDescartada> Descartadas);
 
 /// <summary>
-/// Comprueba la salida de MejorarPerfil contra el perfil mandado, sin BD ni reloj. La estructura del esquema vale entera o es
-/// <see cref="MensajesEjecucion.SalidaNoValida"/>; cada propuesta que rompe una regla de la app (ver los <c>Motivo…</c>: solo el
-/// cuerpo de las secciones «## », como en la F14a, «Anadir» también tras su título; lo que no pasaría
-/// <see cref="DocumentoPerfil.ValidarSeccion"/>; una «Cambiar» o «Quitar» por línea, la primera que vale) se descarta suelta.
+/// Comprueba la salida de MejorarPerfil, sin BD ni reloj. La estructura del esquema vale entera o es
+/// <see cref="MensajesEjecucion.SalidaNoValida"/>. Las reglas de la app (los <c>Motivo…</c>) se comprueban propuesta a propuesta
+/// contra el perfil original, y la que rompe alguna se descarta suelta: solo el cuerpo de las secciones «## » (como en la F14a;
+/// «Anadir» también tras su título), lo que pasaría <see cref="DocumentoPerfil.ValidarSeccion"/> también en NFKC, sin enlaces ni
+/// bloques, y una «Cambiar» o «Quitar» por línea (la primera que vale). Cómo quedan varias aceptadas juntas no se mira aquí: lo
+/// valida quien las aplica (b3), sobre las secciones como quedan.
 /// </summary>
 public static partial class SalidaMejorarPerfil
 {
@@ -31,7 +33,10 @@ public static partial class SalidaMejorarPerfil
     public const string MotivoTitulo = "El texto nuevo empieza por «#» o «##», que en el perfil son títulos.";
     public const string MotivoInvisibles = "El texto nuevo lleva caracteres de control o que no se ven.";
     public const string MotivoHaceTitulo = "Con la línea de al lado se leería como un título («===» o «---» debajo de un texto).";
-    public const string MotivoDelimitadoresOEnlaces = "El texto nuevo lleva «<<<», «>>>» o una dirección web, que no se aceptan en una propuesta.";
+    public const string MotivoDelimitadoresOEnlaces =
+        "El texto nuevo lleva «<<<», «>>>», un enlace o una dirección web, que no se aceptan en una propuesta.";
+    public const string MotivoBloque =
+        "El texto nuevo abre un bloque de código, un comentario o HTML, que cambiaría cómo se lee el resto de la sección.";
     public const string MotivoSinPorque = "No dice por qué.";
     public const string MotivoOtraEnLaLinea = "Ya hay otra propuesta que cambia o quita esa línea.";
     public const string MotivoRepetida = "Repite otra que añade lo mismo en el mismo sitio.";
@@ -92,16 +97,22 @@ public static partial class SalidaMejorarPerfil
         if (string.IsNullOrWhiteSpace(p.Despues)) return MotivoSinTexto;
         if (!anadir && p.Despues == perfil.Lineas[i].Texto) return MotivoIgual;
         if (p.Despues.Contains('\r') || p.Despues.Contains('\n')) return MotivoVariasLineas;
-        if (NumeroDeLinea().IsMatch(p.Despues)) return MotivoConNumero;
-        if (DelimitadorOEnlace().IsMatch(p.Despues)) return MotivoDelimitadoresOEnlaces;
+        // Uso privado, formato, selectores de variante…: nada que no se vea, aunque ValidarSeccion lo dejara pasar.
+        if (PlantillaPrompt.QuitarInvisibles(p.Despues) != p.Despues) return MotivoInvisibles;
+        // Lo demás, también en NFKC: «＃＃» o «ｈｔｔｐｓ：／／» en ancho completo cuentan como «##» y «https://».
+        var comun = PlantillaPrompt.Nfkc(p.Despues);
+        if (NumeroDeLinea().IsMatch(comun)) return MotivoConNumero;
+        if (DelimitadorOEnlace().IsMatch(comun)) return MotivoDelimitadoresOEnlaces;
         try
         {
             DocumentoPerfil.ValidarSeccion(p.Despues);
+            DocumentoPerfil.ValidarSeccion(comun);
         }
         catch (ValidacionException)
         {
-            return p.Despues.TrimStart(' ').StartsWith('#') ? MotivoTitulo : MotivoInvisibles;
+            return comun.TrimStart(' ').StartsWith('#') ? MotivoTitulo : MotivoInvisibles;
         }
+        if (Bloque().IsMatch(comun)) return MotivoBloque;
         var anterior = Vecina(perfil, tramo, anadir ? i : i - 1);
         return HaceTitulo(anterior, p.Despues) || HaceTitulo(p.Despues, Vecina(perfil, tramo, i + 1)) ? MotivoHaceTitulo : null;
     }
@@ -156,7 +167,13 @@ public static partial class SalidaMejorarPerfil
     [GeneratedRegex(@"^\s*\d+\s*│", RegexOptions.CultureInvariant)]
     private static partial Regex NumeroDeLinea();
 
-    // Lo que podría cerrar o abrir un bloque del prompt la próxima vez, o llevar a otra web (una inyección lo pediría).
-    [GeneratedRegex(@"<<<|>>>|https?://", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    // Lo que podría cerrar o abrir un bloque del prompt la próxima vez, o llevar a otra web (una inyección lo pediría): cualquier
+    // esquema con «:/», «www.», un enlace de Markdown, una etiqueta <a>, «mailto:» y «javascript:». «C#: .NET» o «9:30» no lo son.
+    [GeneratedRegex(@"<<<|>>>|(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*:/|(?<![\w@])www\.|\]\(|<\s*a(?![a-z0-9])|mailto:|javascript:",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex DelimitadorOEnlace();
+
+    // Una valla de código, un comentario o una etiqueta HTML al principio (hasta tres espacios): cambian cómo se lee lo de debajo.
+    [GeneratedRegex(@"^ {0,3}(```|~~~|<!--|</?[a-z])", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex Bloque();
 }
