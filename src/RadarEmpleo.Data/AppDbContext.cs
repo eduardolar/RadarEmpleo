@@ -24,12 +24,16 @@ public class AppDbContext : DbContext
     public DbSet<OfertaRastreo> OfertasRastreo => Set<OfertaRastreo>();
     public DbSet<EjecucionAgente> EjecucionesAgente => Set<EjecucionAgente>();
     public DbSet<Preparacion> Preparaciones => Set<Preparacion>();
+    public DbSet<Envio> Envios => Set<Envio>();
 
     /// <summary>Índice único parcial de un documento vigente por tipo y candidatura.</summary>
     public const string IndiceVigentePorTipo = "IX_Documentos_CandidaturaId_Tipo_Vigente";
 
     /// <summary>Índice único parcial de una sola preparación activa por candidatura.</summary>
     public const string IndicePreparacionActiva = "IX_Preparaciones_CandidaturaId_Activa";
+
+    /// <summary>Índice único parcial de un solo envío que ocupa (abierto, enviado o sin confirmar) por candidatura.</summary>
+    public const string IndiceEnvioQueOcupa = "IX_Envios_CandidaturaId_Ocupa";
 
     /// <summary>
     /// SQLite guarda las fechas como texto sin zona: al leerlas EF las devuelve con
@@ -202,9 +206,45 @@ public class AppDbContext : DbContext
             // Una sola preparación trabajando por candidatura: si dos peticiones la piden a la vez, la BD rechaza la
             // segunda (índice parcial: solo cuenta las activas, Preparacion.EstadosActivos).
             p.HasIndex(x => x.CandidaturaId, IndicePreparacionActiva).IsUnique()
-                .HasFilter($"\"Estado\" IN ({string.Join(", ", Preparacion.EstadosActivos.Select(e => $"'{e}'"))})");
+                .HasFilter(FiltroEstados(Preparacion.EstadosActivos));
+        });
+
+        // --- Envíos de candidaturas (F9): enums como texto; se borran con su candidatura, pero una preparación con
+        // envíos no se puede borrar (de ella salen los adjuntos que se mandaron). Con NoAction y no Restrict: SQLite
+        // comprueba la clave al final de la sentencia, así que la cascada desde la candidatura (que borra a la vez la
+        // preparación y sus envíos) funciona en cualquier orden, también si una migración reconstruye Preparaciones ---
+        b.Entity<Envio>(e =>
+        {
+            e.ToTable("Envios");
+            // Concurrencia optimista sin columna nueva: todo paso cambia Estado y toda edición del borrador cambia
+            // HashResumen, así que de dos peticiones a la vez (dos «Enviar correo», o editar y enviar) solo guarda la
+            // primera, y nunca se marca como enviándose un contenido distinto del que se comprobó.
+            e.Property(x => x.Estado).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
+            e.Property(x => x.HashResumen).HasMaxLength(Envio.LargoHash).IsConcurrencyToken();
+            e.Property(x => x.Canal).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Modo).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Destino).HasMaxLength(Envio.LargoDestino);
+            e.Property(x => x.Asunto).HasMaxLength(Envio.LargoAsunto);
+            e.Property(x => x.Cuerpo).HasMaxLength(Envio.LargoCuerpo);
+            e.Property(x => x.CuentaRemitente).HasMaxLength(Envio.LargoCuenta);
+            e.Property(x => x.TextoConfirmacion).HasMaxLength(Envio.LargoTextoConfirmacion);
+            e.Property(x => x.Error).HasMaxLength(Envio.LargoError);
+            e.HasOne(x => x.Candidatura).WithMany()
+                .HasForeignKey(x => x.CandidaturaId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Preparacion).WithMany()
+                .HasForeignKey(x => x.PreparacionId).OnDelete(DeleteBehavior.NoAction);
+            e.HasIndex(x => x.CandidaturaId);
+            e.HasIndex(x => x.PreparacionId);
+            // Un solo envío que ocupa por candidatura: si dos peticiones lo crean a la vez, la BD rechaza el segundo
+            // (índice parcial: solo cuentan Envio.EstadosQueOcupan; uno Cancelado o Fallido deja preparar otro).
+            e.HasIndex(x => x.CandidaturaId, IndiceEnvioQueOcupa).IsUnique()
+                .HasFilter(FiltroEstados(Envio.EstadosQueOcupan));
         });
     }
+
+    /// <summary>Filtro de un índice parcial: <c>"Estado" IN ('A', 'B')</c>, con los enums como se guardan (texto).</summary>
+    private static string FiltroEstados<T>(IEnumerable<T> estados) where T : struct, Enum =>
+        $"\"Estado\" IN ({string.Join(", ", estados.Select(e => $"'{e}'"))})";
 }
 
 /// <summary>
