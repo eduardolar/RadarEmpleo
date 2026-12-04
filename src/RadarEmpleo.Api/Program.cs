@@ -21,7 +21,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 // appsettings.Local.json (opcional y fuera de git): rutas personales y, en la F7, el token del móvil.
 // Va después de appsettings.{Entorno}.json para poder pisarlo, pero ANTES de las variables de entorno
-// y de la línea de comandos, para que «--RadarEmpleo:RutaBaseDatos=…» siempre mande.
+// y de la línea de comandos, para que «--RadarEmpleo:RutaBaseDatos=…» siempre mande. En la demo no se carga.
 ConfiguracionLocal.Anadir(builder.Configuration);
 
 // --- Opciones ---
@@ -142,6 +142,9 @@ builder.Services.AddHealthChecks().AddCheck<ComprobacionBaseDatos>("base-datos")
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
+
+// Lo primero, antes de leer ninguna opción: en la demo, fuera appsettings.Local.json aunque se añadiera al principio.
+ConfiguracionLocal.QuitarEnDemo(builder.Configuration);
 
 // Antes de abrir la BD: la demo, con su propia BD, sin endpoint «Local» y sin agentes; una ruta que parezca una cadena de
 // conexión no se admite, y el ejecutor y el correo falsos nunca con la BD por defecto ni en la demo.

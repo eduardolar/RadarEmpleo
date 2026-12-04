@@ -5,8 +5,11 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration.Json;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using RadarEmpleo.Api.Configuracion;
 using RadarEmpleo.Api.Seguridad;
 using RadarEmpleo.Data;
@@ -174,6 +177,40 @@ public sealed class DemoSeguridadApiTests
         Assert.Equal(HttpStatusCode.Forbidden, (await http.GetAsync("/api/agentes/estado")).StatusCode);
         var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info");
         Assert.Equal((false, false), (info.GetProperty("desdeElPc").GetBoolean(), info.GetProperty("agentesDisponibles").GetBoolean()));
+    }
+
+    /// <summary>
+    /// Un <c>appsettings.Local.json</c> al lado con las rutas de verdad (aquí, una carpeta inventada): en Local manda sobre la
+    /// configuración de la fábrica; en la demo se quita y la Curriculum sigue siendo la temporal.
+    /// </summary>
+    [Theory]
+    [InlineData("Local")]
+    [InlineData("Demo")]
+    public void ConUnAppsettingsLocal_LaDemoLoIgnora(string modo)
+    {
+        var carpeta = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"radar-demo-local-{Guid.NewGuid():N}")).FullName;
+        var deVerdad = Path.Combine(carpeta, "Curriculum-de-verdad");
+        try
+        {
+            File.WriteAllText(Path.Combine(carpeta, ConfiguracionLocal.Archivo),
+                JsonSerializer.Serialize(new { RadarEmpleo = new { CarpetaCurriculum = deVerdad }, Preparacion = new { NombreArchivos = "Desde_Local" } }));
+            using var fabrica = new FabricaApi(modo);
+            using var conLocal = fabrica.WithWebHostBuilder(b => b.ConfigureAppConfiguration((_, c) => c.Add(new JsonConfigurationSource
+            {
+                Path = ConfiguracionLocal.Archivo,
+                FileProvider = new PhysicalFileProvider(carpeta),
+                Optional = false
+            })));
+
+            var radar = conLocal.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value;
+
+            var esperado = modo == "Local" ? (deVerdad, "Desde_Local") : (fabrica.CarpetaCurriculum, "");
+            Assert.Equal(esperado, (radar.CarpetaCurriculum, conLocal.Services.GetRequiredService<IConfiguration>()["Preparacion:NombreArchivos"]));
+        }
+        finally
+        {
+            Directory.Delete(carpeta, recursive: true);
+        }
     }
 
     [Fact]
