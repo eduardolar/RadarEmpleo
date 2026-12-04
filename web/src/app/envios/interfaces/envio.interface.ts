@@ -10,6 +10,8 @@
 //   `error`); 409 con `codigo`.
 // - POST /api/envios/{id}/ya-enviada y /cancelar, con cuerpo `{}` → el `Envio` ya cambiado (el plan solo
 //   dice 200: se da por hecho que devuelven el envío, como los demás).
+// - /cancelar sirve también para «No salió» (plan §2.4, CancelarAsync): EsperaTuOk pasa a Cancelada y
+//   SinConfirmar a Fallido. El servicio lo llama `noSalio` y solo lo manda en SinConfirmar.
 // - 403 en los que cambian algo desde el móvil, la Demo o una web ajena: ahí los `puede…` llegan a false.
 
 /** Por dónde se envía. En la F9 solo `Correo` */

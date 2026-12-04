@@ -9,7 +9,8 @@ import { CODIGOS_ENVIO, CorreoEnvio, Envio } from '../interfaces/envio.interface
 const URL_ENVIOS = `${environment.apiUrl}/api/envios`;
 const URL_CANDIDATURAS = `${environment.apiUrl}/api/candidaturas`;
 
-export type OperacionEnvio = 'crear' | 'editar' | 'confirmar' | 'ya-enviada' | 'cancelar';
+export type OperacionEnvio =
+  'crear' | 'editar' | 'confirmar' | 'ya-enviada' | 'cancelar' | 'no-salio';
 
 /**
  * Los envíos de las candidaturas por correo (F9): crear el borrador, editarlo, confirmarlo («Enviar
@@ -123,6 +124,20 @@ export class EnviosService {
   /** «Descartar borrador» */
   cancelar(envio: Envio): Observable<Envio> {
     return this.operarEnvio(envio, 'cancelar', () =>
+      this.http.post<Envio>(`${URL_ENVIOS}/${envio.id}/cancelar`, {}),
+    );
+  }
+
+  /**
+   * «No salió»: de uno sin confirmar, lo deja en Fallido. Es el mismo /cancelar (en la API, cancelar
+   * un SinConfirmar es decir que no salió); en otro estado acaba sin pedir nada, para no descartar un
+   * borrador por error
+   */
+  noSalio(envio: Envio): Observable<Envio> {
+    if (envio.estado !== 'SinConfirmar') {
+      return EMPTY;
+    }
+    return this.operarEnvio(envio, 'no-salio', () =>
       this.http.post<Envio>(`${URL_ENVIOS}/${envio.id}/cancelar`, {}),
     );
   }
