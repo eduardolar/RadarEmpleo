@@ -272,9 +272,10 @@ principal. Cada bloque es una tarjeta de borde fino (`border-borde-fino`, sin so
   monoespaciada dice que solo cuenta lo que está en la app y qué no entra en cada cifra.
 - **Ajustes:** un bloque «Esta app» con el modo y la versión, otro «Agentes de Claude» (ver «Agentes
   y ejecuciones»), el de «Correo» (ver «Correo y envío») y una línea en monoespaciada con lo que
-  llegará («Aquí llegarán el envío automático y el cambio del tope diario.»). Los dos bloques son un `dl` a dos columnas, con las
-  etiquetas del mismo ancho para que los valores empiecen en la misma columna. Sin botones, salvo
-  los de texto para reintentar.
+  llegará («Aquí llegarán el envío automático y el cambio del tope diario.»). «Esta app» y «Agentes
+  de Claude» son un `dl` a dos columnas, con las etiquetas del mismo ancho para que los valores
+  empiecen en la misma columna, y sin botones, salvo los de texto para reintentar. «Correo» no es un
+  `dl`: es un estado en frases con sus botones (con borde; el único relleno es el de copiar el código).
 
 ### Botones
 
