@@ -83,6 +83,23 @@ public class AgentesController(AgentesService agentes, DisponibilidadAgentes dis
     public async Task<ActionResult<EjecucionAgenteDto>> Rastreo(PeticionVacia cuerpo, CancellationToken cancelacion) =>
         Encolada(await agentes.EncolarAsync(TareaAgente.Rastreo, cancelacion: cancelacion));
 
+    /// <summary>
+    /// Pide a Claude propuestas para mejorar el perfil de búsqueda a partir de las candidaturas: 202 con la ejecución y su
+    /// <c>Location</c>. No toca el perfil: las propuestas se ven en <c>GET /api/perfil/propuestas/{id}</c> y se guardan
+    /// desde ahí. 403 también con editar el perfil desactivado; 409 si ya hay una en marcha (con <c>codigo</c>
+    /// «MejoraPerfilEnMarcha» y su <c>ejecucionId</c>), sin carpeta Curriculum o perfil, o con el tope de hoy. Si el
+    /// equipo /empleo está usando el perfil, espera en cola a que termine.
+    /// </summary>
+    [HttpPost("mejorar-perfil")]
+    [EditarPerfilActivado]
+    [RequestSizeLimit(PeticionVacia.TamanoMaximo)]
+    [ProducesResponseType<EjecucionAgenteDto>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
+    public async Task<ActionResult<EjecucionAgenteDto>> MejorarPerfil(PeticionVacia cuerpo, CancellationToken cancelacion) =>
+        Encolada((await agentes.EncolarMejorarPerfilAsync(cancelacion), true));
+
     /// <summary>Las últimas ejecuciones, de la más reciente a la más antigua. <paramref name="limite"/> va de 1 a 200 (si no, 400).</summary>
     [HttpGet("ejecuciones")]
     [ProducesResponseType<List<EjecucionAgenteDto>>(StatusCodes.Status200OK)]
