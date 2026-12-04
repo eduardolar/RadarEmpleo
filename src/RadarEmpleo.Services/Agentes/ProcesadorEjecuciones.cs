@@ -93,7 +93,7 @@ public sealed class ProcesadorEjecuciones : BackgroundService
     /// las preparaciones de CV y carta que estaban trabajando quedan en Error (<see cref="OrquestadorPreparacion.RecuperarAsync"/>);
     /// si sigue vivo el claude.exe de una ejecución (mismo pid, hora de inicio y nombre), se mata con su árbol; se borra
     /// el bloqueo propio caducado, los logs y carpetas de ejecución de más de 60 días y las carpetas de las preparaciones que
-    /// llevan más de 60 días en reposo (<see cref="LimpiarPreparaciones"/>). Solo si esta API tiene la
+    /// llevan más de 60 días en reposo (<see cref="LimpiarPreparacionesAsync"/>). Solo si esta API tiene la
     /// exclusión de la base de datos; si no, no toca nada y devuelve false.
     /// </summary>
     public async Task<bool> RecuperarAsync(CancellationToken cancelacion = default)
