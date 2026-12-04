@@ -38,4 +38,43 @@ public static partial class Textos
     /// <summary>El primer carácter que no se ve (su primera unidad UTF-16), o null si no hay ninguno.</summary>
     public static char? PrimerInvisible(string texto) =>
         Invisibles().Match(texto) is { Success: true } hallado ? hallado.Value[0] : null;
+
+    // Los mismos que Invisibles() salvo los que unen o eligen la forma de un emoji: ZWJ (U+200D), los selectores de
+    // variante U+FE00-FE0F y los suplementarios U+E0100-E01EF. Los «tag» siguen fuera.
+    [GeneratedRegex(@"[\p{Cc}\p{Cf}\p{Co}\u034F\u115F\u1160\u3164\uFFA0-[\t\n\r\u200D]]|\uDB40[\uDC00-\uDC7F]",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex InvisiblesSalvoEmoji();
+
+    /// <summary>
+    /// Como <see cref="QuitarInvisibles"/>, pero deja ZWJ y los selectores de variante (no parte los emojis compuestos), y
+    /// quita también las mitades sueltas de los pares de sustitutos UTF-16.
+    /// </summary>
+    public static string QuitarInvisiblesSalvoEmoji(string texto)
+    {
+        var limpio = InvisiblesSalvoEmoji().Replace(texto, "");
+        var sinSueltos = new System.Text.StringBuilder(limpio.Length);
+        for (var i = 0; i < limpio.Length; i++)
+        {
+            if (EsPar(limpio, i)) sinSueltos.Append(limpio, i++, 2);
+            else if (!char.IsSurrogate(limpio[i])) sinSueltos.Append(limpio[i]);
+        }
+        return sinSueltos.ToString();
+    }
+
+    /// <summary>
+    /// Como <see cref="PrimerInvisible"/>, pero sin contar ZWJ ni los selectores de variante; una mitad suelta de un par
+    /// de sustitutos UTF-16 (texto mal formado) sí cuenta.
+    /// </summary>
+    public static char? PrimerInvisibleSalvoEmoji(string texto)
+    {
+        for (var i = 0; i < texto.Length; i++)
+        {
+            if (EsPar(texto, i)) i++;
+            else if (char.IsSurrogate(texto[i])) return texto[i];
+        }
+        return InvisiblesSalvoEmoji().Match(texto) is { Success: true } hallado ? hallado.Value[0] : null;
+    }
+
+    private static bool EsPar(string texto, int i) =>
+        char.IsHighSurrogate(texto[i]) && i + 1 < texto.Length && char.IsLowSurrogate(texto[i + 1]);
 }

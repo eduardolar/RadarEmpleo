@@ -171,7 +171,42 @@ public class ValidacionCorreoTests
     public void Cuerpo_ConControlesOMarcasDeDireccion_Da400(string cuerpo)
     {
         var error = Assert.Throws<ValidacionException>(() => ValidacionCorreo.Cuerpo(cuerpo));
-        Assert.Equal(("El texto del correo tiene caracteres de control o que cambian el sentido del texto.", "cuerpo"),
-            (error.Message, error.Campo));
+        Assert.Equal(("El texto del correo tiene caracteres de control o invisibles.", "cuerpo"), (error.Message, error.Campo));
+    }
+
+    /// <summary>Invisibles (ancho cero, BOM, guion blando, uso privado) y mitades sueltas de sustitutos UTF-16.</summary>
+    [Theory]
+    [InlineData(0x200B)]
+    [InlineData(0xFEFF)]
+    [InlineData(0x00AD)]
+    [InlineData(0xE000)]
+    [InlineData(0x2060)]
+    [InlineData(0xD800)]
+    [InlineData(0xDC00)]
+    public void Cuerpo_YAsunto_ConInvisiblesOSustitutosSueltos_Da400(int codigo)
+    {
+        var texto = "Hola" + (char)codigo + "mundo";
+
+        var cuerpo = Assert.Throws<ValidacionException>(() => ValidacionCorreo.Cuerpo(texto));
+        Assert.Equal((ValidacionCorreo.MensajeCuerpoNoValido, "cuerpo"), (cuerpo.Message, cuerpo.Campo));
+        var asunto = Assert.Throws<ValidacionException>(() => ValidacionCorreo.Asunto(texto));
+        Assert.Equal((ValidacionCorreo.MensajeAsuntoNoValido, "asunto"), (asunto.Message, asunto.Campo));
+    }
+
+    [Fact]
+    public void Cuerpo_YAsunto_AdmitenEmojisCompuestos_PeroNoSustitutosSueltosNiAlReves()
+    {
+        const char Zwj = (char)0x200D, Variante = (char)0xFE0F;
+        var familia = char.ConvertFromUtf32(0x1F468) + Zwj + char.ConvertFromUtf32(0x1F469) + Zwj + char.ConvertFromUtf32(0x1F467);
+        var texto = "Hola " + familia + " " + (char)0x2764 + Variante;
+
+        Assert.Equal(texto, ValidacionCorreo.Asunto(texto));
+        Assert.Equal(texto, ValidacionCorreo.Cuerpo(texto));
+
+        foreach (var malo in new[] { "Hola" + (char)0xD83D, "Hola" + (char)0xDE00 + (char)0xD83D })
+        {
+            Assert.Equal(ValidacionCorreo.MensajeAsuntoNoValido, Assert.Throws<ValidacionException>(() => ValidacionCorreo.Asunto(malo)).Message);
+            Assert.Equal(ValidacionCorreo.MensajeCuerpoNoValido, Assert.Throws<ValidacionException>(() => ValidacionCorreo.Cuerpo(malo)).Message);
+        }
     }
 }

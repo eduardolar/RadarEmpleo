@@ -24,12 +24,12 @@ public static partial class ValidacionCorreo
     public const string MensajeAsuntoNoValido = "El asunto tiene que ir en una sola línea y sin caracteres invisibles.";
     public const string MensajeSinCuerpo = "Escribe el texto del correo.";
     public const string MensajeCuerpoLargo = "El texto del correo no puede pasar de 5000 caracteres.";
-    public const string MensajeCuerpoNoValido = "El texto del correo tiene caracteres de control o que cambian el sentido del texto.";
+    public const string MensajeCuerpoNoValido = "El texto del correo tiene caracteres de control o invisibles.";
 
     // local@dominio.tld en ASCII: la parte local con los caracteres «atom» del RFC 5322 (sin comillas, paréntesis,
     // corchetes, coma, punto y coma, dos puntos ni <>) y sin puntos al principio, al final ni seguidos; el dominio con
     // etiquetas de letras, cifras y guiones (no en los extremos), y al menos un punto antes del TLD, que es de letras.
-    [GeneratedRegex(@"^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$",
+    [GeneratedRegex(@"^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}\z",
         RegexOptions.CultureInvariant)]
     private static partial Regex Direccion();
 
@@ -53,13 +53,14 @@ public static partial class ValidacionCorreo
 
     /// <summary>El asunto sin espacios alrededor: de 1 a <see cref="LargoAsunto"/> caracteres, en una sola línea.</summary>
     /// <exception cref="ValidacionException">Vacío, largo, con saltos de línea (también U+2028 y U+2029), tabuladores,
-    /// controles, invisibles o marcas de dirección del texto.</exception>
+    /// controles, invisibles, marcas de dirección del texto o mitades sueltas de sustitutos UTF-16. Los emojis
+    /// compuestos (con ZWJ o selector de variante) sí valen.</exception>
     public static string Asunto(string? asunto)
     {
         var limpio = (asunto ?? "").Trim();
         if (limpio.Length == 0) throw new ValidacionException(MensajeSinAsunto, CampoAsunto);
         if (limpio.Length > LargoAsunto) throw new ValidacionException(MensajeAsuntoLargo, CampoAsunto);
-        if (limpio.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029') || Textos.PrimerInvisible(limpio) is not null)
+        if (limpio.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029') || Textos.PrimerInvisibleSalvoEmoji(limpio) is not null)
             throw new ValidacionException(MensajeAsuntoNoValido, CampoAsunto);
         return limpio;
     }
@@ -69,13 +70,14 @@ public static partial class ValidacionCorreo
     /// caracteres. Admite tabuladores, emojis y cualquier letra; los espacios del principio y del final se respetan.
     /// </summary>
     /// <exception cref="ValidacionException">Vacío o solo con espacios, largo, o con controles (salvo <c>\n</c> y
-    /// <c>\t</c>) o marcas de dirección del texto.</exception>
+    /// <c>\t</c>), invisibles, marcas de dirección del texto o mitades sueltas de sustitutos UTF-16. Los emojis
+    /// compuestos (con ZWJ o selector de variante) sí valen.</exception>
     public static string Cuerpo(string? cuerpo)
     {
         var normalizado = NormalizarCuerpo(cuerpo ?? "");
         if (string.IsNullOrWhiteSpace(normalizado)) throw new ValidacionException(MensajeSinCuerpo, CampoCuerpo);
         if (normalizado.Length > LargoCuerpo) throw new ValidacionException(MensajeCuerpoLargo, CampoCuerpo);
-        if (normalizado.Any(c => (char.IsControl(c) && c is not ('\n' or '\t')) || EsMarcaDeDireccion(c)))
+        if (Textos.PrimerInvisibleSalvoEmoji(normalizado) is not null)
             throw new ValidacionException(MensajeCuerpoNoValido, CampoCuerpo);
         return normalizado;
     }
@@ -93,8 +95,4 @@ public static partial class ValidacionCorreo
     private static bool EsDireccionSola(string destino) =>
         MailAddress.TryCreate(destino, out var direccion) && direccion.DisplayName.Length == 0
         && string.Equals(direccion.Address, destino, StringComparison.Ordinal);
-
-    /// <summary>Las marcas y los aislamientos bidireccionales (ALM, LRM, RLM, LRE…RLO, LRI…PDI).</summary>
-    private static bool EsMarcaDeDireccion(char c) => c is '\u061C' or '\u200E' or '\u200F'
-        or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
 }
