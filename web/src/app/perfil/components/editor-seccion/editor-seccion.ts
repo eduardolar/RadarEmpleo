@@ -147,9 +147,10 @@ export class EditorSeccion implements OnInit {
       return '';
     }
     const quedan = MAXIMO_CARACTERES_SECCION - longitud;
-    return quedan >= 0
-      ? `Quedan ${conMillares(quedan)} caracteres.`
-      : `Te sobran ${conMillares(-quedan)} caracteres.`;
+    if (quedan >= 0) {
+      return quedan === 1 ? 'Queda 1 carácter.' : `Quedan ${conMillares(quedan)} caracteres.`;
+    }
+    return quedan === -1 ? 'Te sobra 1 carácter.' : `Te sobran ${conMillares(-quedan)} caracteres.`;
   });
   /** El texto no vale (el botón «Guardar» se ve desactivado y apunta al error) */
   protected readonly textoInvalido = computed(() => problemaSeccion(this.texto()) !== null);

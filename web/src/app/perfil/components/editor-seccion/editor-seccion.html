@@ -1,8 +1,9 @@
 <form [formGroup]="formulario" (ngSubmit)="guardar()" class="flex flex-col gap-3">
   @if (pendiente(); as otro) {
-    <div class="rounded-md bg-fosforito-suave p-3 text-sm text-on-surface">
+    <div role="status" class="rounded-md bg-fosforito-suave p-3 text-sm text-on-surface">
       <p>Tienes un cambio sin guardar en «{{ otro.titulo }}». Si escribes aquí, se perderá.</p>
-      @if (otro.indice !== null) {
+      <!-- Con cambios aquí, cambiar de sección perdería lo escrito: entonces no se ofrece -->
+      @if (otro.indice !== null && otro.indice !== indice() && !hayCambiosSinGuardar()) {
         <button mat-stroked-button type="button" class="mt-2" (click)="irA.emit(otro.indice)">
           Ir a «{{ otro.titulo }}»
         </button>

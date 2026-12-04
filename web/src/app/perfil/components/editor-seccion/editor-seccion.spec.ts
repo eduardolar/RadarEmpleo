@@ -526,6 +526,17 @@ describe('EditorSeccion', () => {
     );
   });
 
+  it('en singular con un carácter de más o de menos', async () => {
+    await escribir('a'.repeat(20_001));
+    expect(elemento().querySelector('p.sr-only[aria-live]')?.textContent?.trim()).toBe(
+      'Te sobra 1 carácter.',
+    );
+    await escribir('a'.repeat(19_999));
+    expect(elemento().querySelector('p.sr-only[aria-live]')?.textContent?.trim()).toBe(
+      'Queda 1 carácter.',
+    );
+  });
+
   it('con el texto mal, «Guardar» se ve desactivado, apunta al error y lleva al cuadro', async () => {
     await escribir('## Mal');
 
@@ -582,6 +593,25 @@ describe('EditorSeccion', () => {
     // En cuanto se escribe aquí, el borrador pasa a ser este y el aviso se va
     await escribir('- Híbrido');
     expect(elemento().textContent).not.toContain('Tienes un cambio sin guardar');
+  });
+
+  it('con cambios aquí no ofrece ir a la otra sección, para no perder lo escrito', async () => {
+    servicio().cargar();
+    http.expectOne('/api/perfil').flush(crearPerfil({ secciones: [SECCION_OTRA, SECCION] }));
+    await fixture.whenStable();
+    await escribir('- Híbrido');
+    // Un guardado de otra sección que falla después apunta su borrador encima del de este editor
+    servicio().guardarBorrador({
+      editor: 999,
+      indice: 0,
+      titulo: 'Experiencia',
+      original: '- Acme',
+      markdown: '- Acme y Globex',
+    });
+    await fixture.whenStable();
+
+    expect(elemento().textContent).toContain('Tienes un cambio sin guardar en «Experiencia».');
+    expect(elemento().textContent).not.toContain('Ir a «Experiencia»');
   });
 
   it('el error del texto dice también cómo empieza la línea', async () => {
