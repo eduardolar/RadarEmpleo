@@ -16,7 +16,14 @@ public sealed record PrepararCandidaturaRequest(
     string RutaCvPartida,
     [Required(ErrorMessage = "Falta el stack.")]
     string Stack,
-    bool ConCarta);
+    bool ConCarta)
+{
+    /// <summary>
+    /// Lo más que puede ocupar la petición: la ruta (500 caracteres, hasta 6 bytes cada uno escapados en JSON), el stack y
+    /// el resto, con holgura. Lo que pase de aquí da 413 sin leerse.
+    /// </summary>
+    public const int TamanoMaximo = 8 * 1024;
+}
 
 /// <summary>Un CV .docx de Curriculum que se puede usar de partida.</summary>
 /// <param name="RutaRelativa">Ruta dentro de Curriculum, con «/»: es lo que se manda en <see cref="PrepararCandidaturaRequest.RutaCvPartida"/>.</param>
