@@ -75,6 +75,7 @@ builder.Services.AddScoped<IManejadorTarea, ManejadorAnalizarEncaje>();
 builder.Services.AddScoped<IManejadorTarea, ManejadorExtraerRegistro>();
 builder.Services.AddScoped<IManejadorTarea, ManejadorRastreo>();
 builder.Services.AddScoped<IManejadorTarea, ManejadorRedactar>();
+builder.Services.AddScoped<IManejadorTarea, ManejadorMejorarPerfil>();
 builder.Services.AddSingleton<BloqueoCompartido>();
 builder.Services.AddSingleton<GuardiaCola>();
 builder.Services.AddSingleton<ColaEjecuciones>();
