@@ -45,7 +45,4 @@ export const CAMPO_NOTA: CampoFormulario = {
   nombre: 'La nota',
   obligatorio: 'El texto de la nota es obligatorio.',
 };
-export const CAMPO_TEXTO_OFERTA: CampoFormulario = {
-  nombre: 'El texto de la oferta',
-  obligatorio: 'Pega el texto de la oferta antes de guardar.',
-};
+export const CAMPO_TEXTO_OFERTA: CampoFormulario = { nombre: 'El texto de la oferta' };
