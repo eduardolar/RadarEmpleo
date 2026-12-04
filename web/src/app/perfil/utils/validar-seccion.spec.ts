@@ -1,7 +1,6 @@
 import { FormControl } from '@angular/forms';
 import {
   MAXIMO_CARACTERES_SECCION,
-  principioLineaConProblema,
   problemaSeccion,
   validarSeccionPerfil,
 } from './validar-seccion';
@@ -33,71 +32,80 @@ describe('problemaSeccion', () => {
     );
   });
 
-  it.each([
-    ['texto\n## Otra', 2],
-    ['##', 1],
-    ['##Pegado', 1],
-    ['# Título', 1],
-    ['uno\r\n\r\n#hashtag', 3],
-    ['uno\r#', 2],
-    [' ## con espacio delante', 1],
-    ['texto\n   ## tres espacios', 2],
-    ['  # Título con dos', 1],
-  ])('en %j la línea %i es un título y sugiere «###»', (markdown, linea) => {
-    expect(problemaSeccion(markdown)).toBe(
-      `La línea ${linea} empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».`,
-    );
-  });
+  const FIN_TITULO =
+    ' empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».';
+  const FIN_INVISIBLE =
+    ' tiene un carácter invisible, de los que se cuelan al copiar de una web o un PDF. Borra esa línea y escríbela a mano.';
 
   it.each([
-    ['Título\n===', 2],
-    ['Título\n---', 2],
-    ['uno\r\nTítulo\r\n   -- ', 3],
-    ['- elemento\n-', 2],
-  ])('en %j la línea %i es una raya bajo un texto', (markdown, linea) => {
-    expect(problemaSeccion(markdown)).toBe(
-      `La línea ${linea} es una raya («===» o «---») justo debajo de un texto, y eso lo convierte en título. Deja una línea en blanco antes o usa «###».`,
-    );
+    ['texto\n## Otra', '## Otra', 2],
+    ['##', '##', 1],
+    ['##Pegado', '##Pegado', 1],
+    ['# Título', '# Título', 1],
+    ['uno\r\n\r\n#hashtag', '#hashtag', 3],
+    ['uno\r#', '#', 2],
+    [' ## con espacio delante', '## con espacio delante', 1],
+    ['texto\n   ## tres espacios', '## tres espacios', 2],
+    ['  # Título con dos', '# Título con dos', 1],
+    ['## Una sección con un título muy largo de verdad', '## Una sección con un título m…', 1],
+    ['## \u{1F469} y treinta caracteres justos', '## \u{1F469} y treinta caracteres just…', 1],
+    ['## \u{1F469} y treinta caracteres just', '## \u{1F469} y treinta caracteres just', 1],
+  ])('en %j la línea %j (la %i) es un título y sugiere «###»', (markdown, principio, linea) => {
+    expect(problemaSeccion(markdown)).toBe(`La línea ${linea} («${principio}»)${FIN_TITULO}`);
   });
 
   it.each([
-    ['uno\n\u200Bdos', 2, '200B'],
-    ['pi\u0007tido', 1, '0007'],
-    ['\uFEFFhola', 1, 'FEFF'],
-    ['uno\u2028dos', 1, '2028'],
-    ['uno\u2029dos', 1, '2029'],
-    ['a\u202Eb', 1, '202E'],
-    ['x\n\u0085', 2, '0085'],
-    ['a\u{E0041}b', 1, 'E0041'],
-    ['a\u3164b', 1, '3164'],
-    ['a\u2800b', 1, '2800'],
-    ['a\u115Fb', 1, '115F'],
-    ['letra\u200Dletra', 1, '200D'],
-    ['\u200D\u{1F4BB}', 1, '200D'],
-    ['\u{1F469}\u200D', 1, '200D'],
-    ['\u{1F469}\u200D a', 1, '200D'],
-    ['a\uFE0F\u200Db', 1, '200D'],
-    ['a\uD800b', 1, 'D800'],
-    ['a\uDC00', 1, 'DC00'],
-  ])('en %j la línea %i lleva U+%s', (markdown, linea, codigo) => {
+    ['Título\n===', '===', 2],
+    ['Título\n---', '---', 2],
+    ['uno\r\nTítulo\r\n   -- ', '--', 3],
+    ['- elemento\n-', '-', 2],
+  ])('en %j la línea %j (la %i) es una raya bajo un texto', (markdown, principio, linea) => {
     expect(problemaSeccion(markdown)).toBe(
-      `La línea ${linea} lleva un carácter de control o invisible (U+${codigo}). Quítalo y vuelve a guardar.`,
-    );
-  });
-});
-
-describe('principioLineaConProblema', () => {
-  it('da la línea con el problema, cortada a 30 caracteres', () => {
-    expect(principioLineaConProblema('- Remoto')).toBeNull();
-    expect(principioLineaConProblema('texto\n## Otra')).toBe('## Otra');
-    expect(principioLineaConProblema('Título\n===')).toBe('===');
-    expect(principioLineaConProblema('## Una sección con un título muy largo de verdad')).toBe(
-      '## Una sección con un título m…',
+      `La línea ${linea} («${principio}») es una raya («===» o «---») justo debajo de un texto, y eso lo convierte en título. Deja una línea en blanco antes o usa «###».`,
     );
   });
 
-  it('si el problema es de toda la sección, no hay línea', () => {
-    expect(principioLineaConProblema('a'.repeat(MAXIMO_CARACTERES_SECCION + 1))).toBeNull();
+  // Lo invisible no se enseña: la línea se nombra por lo que se ve
+  it.each([
+    ['uno\n\u200Bdos', 'dos', 2],
+    ['pi\u0007tido', 'pitido', 1],
+    ['\uFEFFhola', 'hola', 1],
+    ['uno\u2028dos', 'unodos', 1],
+    ['uno\u2029dos', 'unodos', 1],
+    ['a\u202Eb', 'ab', 1],
+    ['a\u{E0041}b', 'ab', 1],
+    ['a\u3164b', 'ab', 1],
+    ['a\u2800b', 'ab', 1],
+    ['a\u115Fb', 'ab', 1],
+    ['letra\u200Dletra', 'letraletra', 1],
+    ['\u200D\u{1F4BB}', '\u{1F4BB}', 1],
+    ['\u{1F469}\u200D', '\u{1F469}', 1],
+    ['\u{1F469}\u200D a', '\u{1F469} a', 1],
+    ['a\uFE0F\u200Db', 'a\uFE0Fb', 1],
+    ['a\uD800b', 'ab', 1],
+    ['a\uDC00', 'a', 1],
+    ['medio \uD83D par', 'medio  par', 1],
+    ['al final \uD83D', 'al final', 1],
+    ['\u200B Remoto en toda España, con jornada intensiva', 'Remoto en toda España, con jor…', 1],
+  ])('en %j la línea %j (la %i) lleva un invisible', (markdown, principio, linea) => {
+    expect(problemaSeccion(markdown)).toBe(`La línea ${linea} («${principio}»)${FIN_INVISIBLE}`);
+  });
+
+  // Un invisible justo en la posición 30 se quita antes de cortar: salen 30 caracteres que se ven
+  // (con el «3» de después) y no 29. Igual en DocumentoPerfilTests.
+  it('quita un invisible en la posición 30 antes de cortar', () => {
+    expect(problemaSeccion('uno\nabcdefghijklmnopqrstuvwxyz012\u200B3456')).toBe(
+      `La línea 2 («abcdefghijklmnopqrstuvwxyz0123…»)${FIN_INVISIBLE}`,
+    );
+  });
+
+  // Si en la línea no queda nada que se vea, se dice su número
+  it.each([
+    ['x\n\u0085', 2],
+    ['\u200B', 1],
+    ['uno\n \t\u200B ', 2],
+  ])('en %j la línea %i solo lleva invisibles', (markdown, linea) => {
+    expect(problemaSeccion(markdown)).toBe(`La línea ${linea}${FIN_INVISIBLE}`);
   });
 });
 
@@ -105,7 +113,7 @@ describe('validarSeccionPerfil', () => {
   it('deja el mensaje en el error, como espera mensajeError', () => {
     expect(validarSeccionPerfil(new FormControl('- Remoto'))).toBeNull();
     expect(validarSeccionPerfil(new FormControl('## Mal'))).toEqual({
-      seccionPerfil: expect.stringContaining('La línea 1 empieza por «#»'),
+      seccionPerfil: expect.stringContaining('La línea 1 («## Mal») empieza por «#»'),
     });
   });
 });

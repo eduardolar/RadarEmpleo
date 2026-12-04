@@ -84,7 +84,7 @@ public sealed partial class DocumentoPerfil
     public DocumentoPerfil ReemplazarSeccion(int indice, string titulo, string markdown)
     {
         if (indice < 0 || indice >= Secciones.Count || Secciones[indice].Titulo != titulo)
-            throw new ReglaNegocioException("Esa sección ya no está en el perfil. Vuelvo a leerlo.");
+            throw new ReglaNegocioException("Esa sección ya no está en el perfil; se está leyendo de nuevo.");
         ValidarSeccion(markdown);
 
         var tramo = Secciones[indice];
@@ -133,11 +133,11 @@ public sealed partial class DocumentoPerfil
             if (SintaxisPerfil.TituloSeccion().IsMatch(linea) || SintaxisPerfil.TituloPrincipal().IsMatch(linea)
                 || TituloConSangria().IsMatch(linea))
                 throw new ValidacionException(
-                    $"La línea {n + 1} empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».",
+                    $"{LaLinea(n, linea)} empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».",
                     "markdown");
             if (n > 0 && RayaDeTitulo().IsMatch(linea) && !SintaxisPerfil.EsVacia(lineas[n - 1]))
                 throw new ValidacionException(
-                    $"La línea {n + 1} es una raya («===» o «---») justo debajo de un texto, y eso lo convierte en título. Deja una línea en blanco antes o usa «###».",
+                    $"{LaLinea(n, linea)} es una raya («===» o «---») justo debajo de un texto, y eso lo convierte en título. Deja una línea en blanco antes o usa «###».",
                     "markdown");
 
             // Por runas (y no con EnumerateRunes, que cambia un medio par suplente por U+FFFD sin avisar).
@@ -146,10 +146,10 @@ public sealed partial class DocumentoPerfil
             while (!resto.IsEmpty)
             {
                 if (Rune.DecodeFromUtf16(resto, out var runa, out var usados) != OperationStatus.Done)
-                    throw CaracterInvisible(n, resto[0]);
+                    throw CaracterInvisible(n, linea);
                 resto = resto[usados..];
                 if (EsInvisible(runa) && !(runa.Value == UnidorEmojis && EsEmoji(anterior) && EsEmoji(Primera(resto))))
-                    throw CaracterInvisible(n, runa.Value);
+                    throw CaracterInvisible(n, linea);
                 if (runa.Value != SelectorEmoji) anterior = runa; // en «❤ + U+FE0F + U+200D + 🔥» cuenta el ❤
             }
         }
@@ -172,9 +172,37 @@ public sealed partial class DocumentoPerfil
     /// <summary>U+FE0F, que pide dibujar como emoji el carácter de antes; no cuenta como vecino del unidor.</summary>
     private const int SelectorEmoji = 0xFE0F;
 
-    private static ValidacionException CaracterInvisible(int linea, int codigo) => new(
-        $"La línea {linea + 1} lleva un carácter de control o invisible (U+{codigo:X4}). Quítalo y vuelve a guardar.",
+    /// <summary>Cuántos caracteres del principio de la línea se enseñan para encontrarla.</summary>
+    private const int CaracteresPrincipioLinea = 30;
+
+    private static ValidacionException CaracterInvisible(int n, string linea) => new(
+        $"{LaLinea(n, linea)} tiene un carácter invisible, de los que se cuelan al copiar de una web o un PDF. Borra esa línea y escríbela a mano.",
         "markdown");
+
+    /// <summary>
+    /// «La línea N («…»)»: el número y, para reconocerla aunque haya otras iguales cerca, sus primeros 30 caracteres sin
+    /// los invisibles (ni medios pares suplentes) ni los espacios y tabuladores de los extremos, con «…» si sigue. Si no
+    /// queda nada que enseñar, solo «La línea N». El front (<c>validar-seccion.ts</c>) lo calcula igual.
+    /// </summary>
+    private static string LaLinea(int n, string linea)
+    {
+        var visibles = new StringBuilder();
+        var resto = linea.AsSpan();
+        while (!resto.IsEmpty)
+        {
+            var valida = Rune.DecodeFromUtf16(resto, out var runa, out var usados) == OperationStatus.Done;
+            if (valida && !EsInvisible(runa)) visibles.Append(runa.ToString());
+            resto = resto[usados..];
+        }
+        var texto = visibles.ToString().Trim(' ', '\t');
+        if (texto.Length == 0) return $"La línea {n + 1}";
+
+        var runas = texto.EnumerateRunes().ToList();
+        var principio = runas.Count > CaracteresPrincipioLinea
+            ? string.Concat(runas.Take(CaracteresPrincipioLinea)) + "…"
+            : texto;
+        return $"La línea {n + 1} («{principio}»)";
+    }
 
     /// <summary>
     /// Control (salvo el tabulador), formato invisible (también las «etiquetas» U+E0000–E007F, texto oculto

@@ -17,7 +17,13 @@ public sealed class DisponibilidadAgentes(IClasificadorCanal clasificador, IOpti
     /// <summary>Lo que no es de Claude pero tampoco se puede hacer desde el móvil (editar el perfil).</summary>
     public const string MensajeSoloElPc = "Esto solo se puede hacer desde el PC donde está instalada la app.";
     public const string MensajeDemo = "Esto no se puede hacer en la demo.";
-    public const string MensajeEditarPerfilApagado = "Editar el perfil desde la app está desactivado en la configuración.";
+    public const string MensajeEditarPerfilApagado =
+        "Editar el perfil desde la app está desactivado en la configuración. Para cambiar el perfil, díselo al equipo /empleo.";
+
+    /// <summary>Por qué no se puede editar el perfil, en la página del perfil (<see cref="MotivoEditarPerfil"/>).</summary>
+    public const string MensajePerfilDesdeElMovil = "Desde el móvil solo se puede leer. Para cambiarlo, abre la app en el ordenador.";
+    public const string MensajePerfilEnLaDemo = "En la demo el perfil solo se puede leer.";
+    public const string MensajePerfilDesdeOtroSitio = "El perfil solo se puede cambiar desde la propia app RadarEmpleo.";
 
     /// <summary>Al aplicar desde el móvil un lote con lo que ha leído Claude: dice qué sí se puede hacer desde ahí.</summary>
     public const string MensajeAplicarSoloPc =
@@ -57,9 +63,27 @@ public sealed class DisponibilidadAgentes(IClasificadorCanal clasificador, IOpti
         return DesdeRadarEmpleo(http.Request, entorno.IsDevelopment()) ? null : MensajeOtroSitio;
     }
 
-    /// <summary>Si se puede editar el perfil desde esta petición: <see cref="MotivoSoloPc"/> y <c>RadarEmpleo:EditarPerfil</c>.</summary>
-    public string? MotivoEditarPerfil(HttpContext http) =>
-        MotivoSoloPc(http) ?? (radar.Value.EditarPerfil ? null : MensajeEditarPerfilApagado);
+    /// <summary>
+    /// Por qué no se puede editar el perfil desde esta petición, o null si se puede: <see cref="MotivoSoloPc"/> (con textos
+    /// que hablan del perfil, para enseñarlos en su página) y <c>RadarEmpleo:EditarPerfil</c>.
+    /// </summary>
+    public string? MotivoEditarPerfil(HttpContext http) => MotivoSoloPc(http) switch
+    {
+        null => radar.Value.EditarPerfil ? null : MensajeEditarPerfilApagado,
+        var motivo => MotivoDePerfil(motivo)
+    };
+
+    /// <summary>
+    /// El texto de <see cref="MotivoSoloPc"/> dicho para la página del perfil. Un motivo que no tenga versión propia se
+    /// devuelve tal cual (mejor su texto que uno que no es).
+    /// </summary>
+    public static string MotivoDePerfil(string motivo) => motivo switch
+    {
+        MensajeSoloElPc => MensajePerfilDesdeElMovil,
+        MensajeDemo => MensajePerfilEnLaDemo,
+        MensajeOtroSitio => MensajePerfilDesdeOtroSitio,
+        _ => motivo
+    };
 
     /// <summary>Lo que <c>/api/sistema/info</c> puede decir de <c>Agentes:Habilitado</c>: por el remoto, siempre false.</summary>
     public bool HabilitadosVisibles(HttpContext http) =>

@@ -61,9 +61,6 @@
       </mat-hint>
       <mat-error id="error-texto-{{ indice() }}">
         {{ mensajeError(formulario.controls.markdown.errors, campo) }}
-        @if (principioLineaMala(); as principio) {
-          <span class="block">Empieza por «{{ principio }}»</span>
-        }
       </mat-error>
     </mat-form-field>
     <!-- Fuera del campo para que se vea también con un error -->

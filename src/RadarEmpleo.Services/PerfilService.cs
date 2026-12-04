@@ -14,7 +14,7 @@ public sealed class PerfilService
     public const string MensajeSinSeccion = "No hay ninguna sección con ese número en el perfil.";
     public const string MensajeOtraSeccion = "El título no es el de esa sección del perfil.";
     public const string MensajeYaDemasiadoLargo =
-        "El perfil pasa de 60.000 caracteres y la app no lo puede guardar. Acórtalo a mano para poder editarlo aquí.";
+        "El perfil es demasiado largo (más de 60.000 caracteres) para editarlo aquí. Pide al equipo /empleo que lo acorte.";
 
     private readonly ILectorCurriculum _lector;
     private readonly IEscritorPerfil _escritor;
@@ -26,10 +26,12 @@ public sealed class PerfilService
     }
 
     /// <summary>El perfil partido en secciones, con la fecha de su última modificación y su hash.</summary>
-    /// <param name="editable">Si quien lo pide puede guardarlo (lo decide la API: canal, modo y configuración).</param>
+    /// <param name="motivoNoEditable">
+    /// Por qué quien lo pide no puede guardarlo (lo decide la API: canal, modo y configuración), o null si puede.
+    /// </param>
     /// <exception cref="ReglaNegocioException">Falta la carpeta Curriculum o el perfil, o no se puede leer (409).</exception>
-    public async Task<PerfilDto> ObtenerAsync(bool editable, CancellationToken cancelacion = default) =>
-        Dto(await _lector.LeerPerfilAsync(cancelacion), editable);
+    public async Task<PerfilDto> ObtenerAsync(string? motivoNoEditable, CancellationToken cancelacion = default) =>
+        Dto(await _lector.LeerPerfilAsync(cancelacion), motivoNoEditable);
 
     /// <summary>
     /// Cambia el cuerpo de la sección <paramref name="indice"/> (en el orden del archivo) solo si el perfil sigue siendo el
@@ -82,18 +84,18 @@ public sealed class PerfilService
         // devuelve lo que hay ahora, con el aviso: lo de Eduardo ya no está en el archivo.
         var cambiadoDespues = guardado.Comprobacion == ComprobacionPerfil.Distinto || leido.Hash != guardado.Hash;
         var aviso = cambiadoDespues && guardado.Copia is { } copiaAntes ? EscritorPerfil.MensajeGuardadoPeroCambiado(copiaAntes) : null;
-        return Dto(leido, editable: true) with { Aviso = aviso };
+        return Dto(leido, motivoNoEditable: null) with { Aviso = aviso };
     }
 
-    private static PerfilDto Dto(TextoLeido leido, bool editable)
+    private static PerfilDto Dto(TextoLeido leido, string? motivoNoEditable)
     {
         var perfil = AnalizadorPerfil.Analizar(leido.Texto);
         // Se cuenta como al guardar (UTF-8 con el BOM); si no es UTF-8, el texto leído es lo que hay.
         var demasiadoLargo = (leido.CaracteresUtf8 ?? leido.Texto.Length) > EscritorPerfil.MaximoCaracteres;
-        var noGuardable = leido.CaracteresUtf8 is null ? TextoCurriculum.MensajeNoUtf8(RutasCurriculum.ArchivoPerfil)
+        var noGuardable = leido.CaracteresUtf8 is null ? TextoCurriculum.MensajePerfilNoUtf8
             : demasiadoLargo ? MensajeYaDemasiadoLargo
             : null;
-        return new PerfilDto(perfil.Titulo, leido.FechaModificacion, perfil.Introduccion, perfil.Secciones, leido.Hash, editable,
-            demasiadoLargo, noGuardable);
+        return new PerfilDto(perfil.Titulo, leido.FechaModificacion, perfil.Introduccion, perfil.Secciones, leido.Hash,
+            motivoNoEditable is null, demasiadoLargo, noGuardable, motivoNoEditable ?? noGuardable);
     }
 }

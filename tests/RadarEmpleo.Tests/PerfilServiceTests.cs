@@ -23,13 +23,16 @@ public sealed class PerfilServiceTests : IDisposable
 
     private PerfilService Servicio() => Servicio(_carpeta);
 
+    /// <summary>Lo que diría la API de una petición que no puede editar (el texto lo pone ella).</summary>
+    private const string MotivoDePrueba = "Desde aquí no se puede editar.";
+
     [Fact]
     public async Task Obtener_SinCarpetaConfiguradaOSiNoExiste_DiceQueNoEncuentraLaCarpetaSinLaRuta()
     {
         var noExiste = Path.Combine(_carpeta, "no-existe");
 
-        var sinConfigurar = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio(null).ObtenerAsync(editable: false));
-        var sinCarpeta = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio(noExiste).ObtenerAsync(editable: false));
+        var sinConfigurar = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio(null).ObtenerAsync(motivoNoEditable: MotivoDePrueba));
+        var sinCarpeta = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio(noExiste).ObtenerAsync(motivoNoEditable: MotivoDePrueba));
 
         Assert.Equal(RutasCurriculum.MensajeSinCarpeta, sinConfigurar.Message);
         Assert.Equal(RutasCurriculum.MensajeSinCarpeta, sinCarpeta.Message);
@@ -43,7 +46,7 @@ public sealed class PerfilServiceTests : IDisposable
     {
         File.WriteAllText(RutaPerfil, contenido);
 
-        var perfil = await Servicio().ObtenerAsync(editable: false);
+        var perfil = await Servicio().ObtenerAsync(motivoNoEditable: MotivoDePrueba);
 
         Assert.Equal(AnalizadorPerfil.TituloPorDefecto, perfil.Titulo);
         Assert.Null(perfil.Introduccion);
@@ -56,7 +59,7 @@ public sealed class PerfilServiceTests : IDisposable
         File.WriteAllText(RutaPerfil, "# Mi perfil\r\n\r\nPara empezar.\r\n\r\n## Filtros\r\n\r\n- Málaga\r\n- Remoto\r\n\r\n### Detalle\r\n\r\nMás.\r\n\r\n## Idiomas\r\n",
             new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
 
-        var perfil = await Servicio().ObtenerAsync(editable: false);
+        var perfil = await Servicio().ObtenerAsync(motivoNoEditable: MotivoDePrueba);
 
         Assert.Equal("Mi perfil", perfil.Titulo);
         Assert.Equal("Para empezar.", perfil.Introduccion);
@@ -73,7 +76,7 @@ public sealed class PerfilServiceTests : IDisposable
         var modificado = new DateTime(2026, 7, 15, 21, 30, 0, DateTimeKind.Utc);
         File.SetLastWriteTimeUtc(RutaPerfil, modificado);
 
-        var perfil = await Servicio().ObtenerAsync(editable: false);
+        var perfil = await Servicio().ObtenerAsync(motivoNoEditable: MotivoDePrueba);
 
         Assert.Equal(modificado, perfil.FechaModificacion);
         Assert.Equal(DateTimeKind.Utc, perfil.FechaModificacion.Kind);
@@ -91,7 +94,7 @@ public sealed class PerfilServiceTests : IDisposable
         // Como lo tiene un editor mientras se escribe en él.
         await using (new FileStream(RutaPerfil, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
         {
-            var perfil = await Servicio().ObtenerAsync(editable: false);
+            var perfil = await Servicio().ObtenerAsync(motivoNoEditable: MotivoDePrueba);
             leido = new(perfil.Titulo, perfil.Secciones.Count);
         }
 
@@ -107,7 +110,7 @@ public sealed class PerfilServiceTests : IDisposable
         using var cancelar = new CancellationTokenSource();
         cancelar.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Servicio().ObtenerAsync(editable: false, cancelar.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Servicio().ObtenerAsync(motivoNoEditable: MotivoDePrueba, cancelar.Token));
     }
 
     [Fact]
@@ -115,14 +118,16 @@ public sealed class PerfilServiceTests : IDisposable
     {
         File.WriteAllText(RutaPerfil, "# Perfil\n\n## Filtros\n\nMálaga\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
 
-        var editable = await Servicio().ObtenerAsync(editable: true);
-        var noEditable = await Servicio().ObtenerAsync(editable: false);
+        var editable = await Servicio().ObtenerAsync(motivoNoEditable: null);
+        var noEditable = await Servicio().ObtenerAsync(motivoNoEditable: MotivoDePrueba);
 
         Assert.Equal(TextoCurriculum.Hash(File.ReadAllBytes(RutaPerfil)), editable.Hash);
         Assert.True(editable.Editable);
         Assert.False(noEditable.Editable);
         Assert.Equal(editable.Hash, noEditable.Hash);
         Assert.Null(editable.Aviso);
+        Assert.Null(editable.MotivoNoEditable);
+        Assert.Equal(MotivoDePrueba, noEditable.MotivoNoEditable);
     }
 
     [Theory]
@@ -133,9 +138,25 @@ public sealed class PerfilServiceTests : IDisposable
         const string cabecera = "# Perfil\n\n## Notas\n\n";
         File.WriteAllText(RutaPerfil, cabecera + new string('a', caracteres - cabecera.Length));
 
-        var perfil = await Servicio().ObtenerAsync(editable: true);
+        var perfil = await Servicio().ObtenerAsync(motivoNoEditable: null);
 
         Assert.Equal(demasiadoLargo, perfil.DemasiadoLargo);
+        Assert.Equal(demasiadoLargo ? PerfilService.MensajeYaDemasiadoLargo : null, perfil.MotivoNoEditable);
+    }
+
+    /// <summary>Lo de quien lo pide (el móvil, la configuración) va antes que lo del archivo: es lo primero que tendría que cambiar.</summary>
+    [Fact]
+    public async Task Obtener_MotivoNoEditable_PrimeroElDeLaPeticionYLuegoElDelArchivo()
+    {
+        File.WriteAllText(RutaPerfil, "# Perfil\n\n## Filtros\n\n- Málaga\n", Encoding.Unicode);
+
+        var desdeAqui = await Servicio().ObtenerAsync(motivoNoEditable: null);
+        var desdeOtroSitio = await Servicio().ObtenerAsync(motivoNoEditable: MotivoDePrueba);
+
+        Assert.Equal((true, TextoCurriculum.MensajePerfilNoUtf8, TextoCurriculum.MensajePerfilNoUtf8),
+            (desdeAqui.Editable, desdeAqui.NoGuardable, desdeAqui.MotivoNoEditable));
+        Assert.Equal((false, TextoCurriculum.MensajePerfilNoUtf8, MotivoDePrueba),
+            (desdeOtroSitio.Editable, desdeOtroSitio.NoGuardable, desdeOtroSitio.MotivoNoEditable));
     }
 
     [Fact]

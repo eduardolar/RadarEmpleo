@@ -23,6 +23,8 @@ export interface Perfil {
   demasiadoLargo: boolean;
   /** Por qué no se podrá guardar aunque sea editable (no es UTF-8, demasiado largo...), o null */
   noGuardable: string | null;
+  /** Por qué no se puede editar desde aquí (el móvil, la configuración, el archivo), para enseñarlo tal cual, o null */
+  motivoNoEditable: string | null;
   /** Solo al guardar: algo que hay que decir aunque se haya guardado */
   aviso?: string | null;
 }

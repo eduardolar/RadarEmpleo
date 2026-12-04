@@ -124,10 +124,10 @@
           <path stroke-linecap="round" d="M10 9.5v4M10 6.5h.01" />
         </svg>
         <span class="min-w-0">
-          @if (!datos.editable) {
+          @if (datos.motivoNoEditable; as motivo) {
+            {{ motivo }}
+          } @else if (!datos.editable) {
             Aquí solo se lee. Para cambiarlo, díselo al equipo /empleo.
-          } @else if (datos.noGuardable) {
-            Ahora no se puede editar desde aquí. {{ datos.noGuardable }}
           } @else {
             Puedes cambiar el texto de cada sección con «Editar». Los títulos y el orden de las
             secciones se cambian en el archivo o con el equipo /empleo.

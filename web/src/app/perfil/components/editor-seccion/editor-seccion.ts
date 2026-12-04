@@ -37,7 +37,6 @@ import {
 } from '../../utils/seccion-del-borrador';
 import {
   MAXIMO_CARACTERES_SECCION,
-  principioLineaConProblema,
   problemaSeccion,
   validarSeccionPerfil,
 } from '../../utils/validar-seccion';
@@ -154,8 +153,6 @@ export class EditorSeccion implements OnInit {
   });
   /** El texto no vale (el botón «Guardar» se ve desactivado y apunta al error) */
   protected readonly textoInvalido = computed(() => problemaSeccion(this.texto()) !== null);
-  /** Para encontrar la línea del error sin contar (el texto del error es el mismo que el de la API) */
-  protected readonly principioLineaMala = computed(() => principioLineaConProblema(this.texto()));
 
   protected readonly guardando = signal(false);
   private readonly error = signal<ErrorGuardar | null>(null);
@@ -195,7 +192,7 @@ export class EditorSeccion implements OnInit {
   /** Lo que ha dicho la API al no poder guardar (salvo los errores del propio texto, que van en el campo) */
   protected readonly mensajeGuardar = computed(() => {
     const error = this.error();
-    // Hasta tener la versión nueva (otro hash) vale el de la API («Vuelvo a leerlo»)
+    // Hasta tener la versión nueva (otro hash) vale el de la API («se está leyendo de nuevo»)
     if (error?.codigo === CODIGOS_PERFIL.cambiado && this.hash() !== error.hash) {
       // Fuera de sitio no se puede volver a guardar: ya lo explica su propio aviso
       if (this.fueraDeSitio()) {

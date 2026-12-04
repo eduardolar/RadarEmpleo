@@ -86,14 +86,26 @@ public sealed class PerfilEditarApiTests
         Assert.True(perfil.GetProperty("editable").GetBoolean());
         Assert.False(perfil.GetProperty("demasiadoLargo").GetBoolean());
         Assert.Equal(JsonValueKind.Null, perfil.GetProperty("noGuardable").ValueKind);
+        Assert.Equal(JsonValueKind.Null, perfil.GetProperty("motivoNoEditable").ValueKind);
         Assert.Equal(JsonValueKind.Null, perfil.GetProperty("aviso").ValueKind);
     }
 
     [Theory]
-    [InlineData(CanalPeticion.Remoto, "Local", true)]
-    [InlineData(CanalPeticion.Local, "Demo", true)]
-    [InlineData(CanalPeticion.Local, "Local", false)]
-    public async Task Obtener_DesdeElMovil_EnLaDemoOConEditarApagado_NoEsEditablePeroSeLee(CanalPeticion canal, string modo, bool editarPerfil)
+    [InlineData(DisponibilidadAgentes.MensajeSoloElPc, DisponibilidadAgentes.MensajePerfilDesdeElMovil)]
+    [InlineData(DisponibilidadAgentes.MensajeDemo, DisponibilidadAgentes.MensajePerfilEnLaDemo)]
+    [InlineData(DisponibilidadAgentes.MensajeOtroSitio, DisponibilidadAgentes.MensajePerfilDesdeOtroSitio)]
+    [InlineData("Un motivo nuevo que aún no tiene texto del perfil.", "Un motivo nuevo que aún no tiene texto del perfil.")]
+    public void MotivoDePerfil_TraduceLosConocidos_YUnoNuevoSaleTalCual(string motivo, string esperado) =>
+        Assert.Equal(esperado, DisponibilidadAgentes.MotivoDePerfil(motivo));
+
+    [Theory]
+    [InlineData(CanalPeticion.Remoto, "Local", true, "Desde el móvil solo se puede leer. Para cambiarlo, abre la app en el ordenador.")]
+    [InlineData(CanalPeticion.Remoto, "Local", false, "Desde el móvil solo se puede leer. Para cambiarlo, abre la app en el ordenador.")]
+    [InlineData(CanalPeticion.Local, "Demo", true, "En la demo el perfil solo se puede leer.")]
+    [InlineData(CanalPeticion.Local, "Local", false,
+        "Editar el perfil desde la app está desactivado en la configuración. Para cambiar el perfil, díselo al equipo /empleo.")]
+    public async Task Obtener_DesdeElMovil_EnLaDemoOConEditarApagado_NoEsEditablePeroSeLee_YDicePorQue(CanalPeticion canal, string modo,
+        bool editarPerfil, string motivo)
     {
         using var fabrica = Fabrica(canal, modo, editarPerfil);
         using var http = fabrica.CreateClient();
@@ -101,6 +113,7 @@ public sealed class PerfilEditarApiTests
         var perfil = await http.GetFromJsonAsync<JsonElement>("/api/perfil");
 
         Assert.False(perfil.GetProperty("editable").GetBoolean());
+        Assert.Equal(motivo, perfil.GetProperty("motivoNoEditable").GetString());
         Assert.Equal(HashDelArchivo(fabrica), perfil.GetProperty("hash").GetString());
         Assert.Equal(3, perfil.GetProperty("secciones").GetArrayLength());
     }
@@ -116,6 +129,7 @@ public sealed class PerfilEditarApiTests
         var perfil = await (await http.SendAsync(peticion)).Content.ReadFromJsonAsync<JsonElement>();
 
         Assert.False(perfil.GetProperty("editable").GetBoolean());
+        Assert.Equal("El perfil solo se puede cambiar desde la propia app RadarEmpleo.", perfil.GetProperty("motivoNoEditable").GetString());
     }
 
     /// <summary>Se cuenta como al guardar: con el BOM, 60.000 caracteres justos ya pasan.</summary>
@@ -134,6 +148,7 @@ public sealed class PerfilEditarApiTests
 
         Assert.Equal(demasiadoLargo, perfil.GetProperty("demasiadoLargo").GetBoolean());
         Assert.Equal(demasiadoLargo ? PerfilService.MensajeYaDemasiadoLargo : null, perfil.GetProperty("noGuardable").GetString());
+        Assert.Equal(demasiadoLargo ? PerfilService.MensajeYaDemasiadoLargo : null, perfil.GetProperty("motivoNoEditable").GetString());
         Assert.True(perfil.GetProperty("editable").GetBoolean());
     }
 
@@ -148,11 +163,12 @@ public sealed class PerfilEditarApiTests
         var perfil = await http.GetFromJsonAsync<JsonElement>("/api/perfil");
         var respuesta = await http.PutAsJsonAsync(Url, new { hash = perfil.GetProperty("hash").GetString(), titulo = Titulo, markdown = Nuevo });
 
-        var mensaje = TextoCurriculum.MensajeNoUtf8(RutasCurriculum.ArchivoPerfil);
+        var mensaje = TextoCurriculum.MensajePerfilNoUtf8;
         Assert.Equal("- Málaga", perfil.GetProperty("secciones")[0].GetProperty("markdown").GetString());
         Assert.True(perfil.GetProperty("editable").GetBoolean());
         Assert.False(perfil.GetProperty("demasiadoLargo").GetBoolean());
         Assert.Equal(mensaje, perfil.GetProperty("noGuardable").GetString());
+        Assert.Equal(mensaje, perfil.GetProperty("motivoNoEditable").GetString());
         await AssertConflicto(respuesta, mensaje, CodigosPerfil.NoGuardable);
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
         Assert.Empty(Copias(fabrica));
@@ -258,9 +274,9 @@ public sealed class PerfilEditarApiTests
     // --- PUT: 400 ---
 
     [Theory]
-    [InlineData("- Uno\n## Otra sección", "La línea 2 empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».")]
-    [InlineData("# Otro título", "La línea 1 empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».")]
-    [InlineData("Málaga​", "La línea 1 lleva un carácter de control o invisible (U+200B). Quítalo y vuelve a guardar.")]
+    [InlineData("- Uno\n## Otra sección", "La línea 2 («## Otra sección») empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».")]
+    [InlineData("# Otro título", "La línea 1 («# Otro título») empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».")]
+    [InlineData("Málaga​", "La línea 1 («Málaga») tiene un carácter invisible, de los que se cuelan al copiar de una web o un PDF. Borra esa línea y escríbela a mano.")]
     public async Task GuardarSeccion_MarkdownQueNoVale_Da400ConElCampo_YNoTocaNada(string markdown, string mensaje)
     {
         using var fabrica = Fabrica();
@@ -448,7 +464,7 @@ public sealed class PerfilEditarApiTests
 
         var respuesta = await http.PutAsJsonAsync(Url, new { hash = hashLeido, titulo = Titulo, markdown = Nuevo });
 
-        await AssertConflicto(respuesta, "El perfil ha cambiado desde que lo abriste. Vuelvo a leerlo.", CodigosPerfil.Cambiado);
+        await AssertConflicto(respuesta, "El perfil ha cambiado desde que lo abriste; se está leyendo de nuevo.", CodigosPerfil.Cambiado);
         Assert.Equal(cambiado, File.ReadAllBytes(RutaPerfil(fabrica)));
         Assert.Empty(Copias(fabrica));
     }

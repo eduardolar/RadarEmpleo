@@ -15,6 +15,10 @@ namespace RadarEmpleo.Services.Contratos;
 /// está en UTF-8), para decirlo antes de que Eduardo escriba; null si se puede. Lo demás (solo lectura, enlace…) solo se
 /// sabe al guardar.
 /// </param>
+/// <param name="MotivoNoEditable">
+/// Por qué no se puede editar el perfil desde aquí, para enseñarlo tal cual: primero lo de la petición (desde el móvil, la
+/// demo, editar desactivado) y si no, <paramref name="NoGuardable"/>. Null si se puede.
+/// </param>
 /// <param name="Aviso">Solo al guardar: algo que hay que decir aunque se haya guardado (otro programa lo cambió justo después). Null si nada.</param>
 public sealed record PerfilDto(
     string Titulo,
@@ -25,6 +29,7 @@ public sealed record PerfilDto(
     bool Editable,
     bool DemasiadoLargo,
     string? NoGuardable,
+    string? MotivoNoEditable,
     string? Aviso = null);
 
 /// <summary>Una sección «## » del perfil con su Markdown (sin el título).</summary>

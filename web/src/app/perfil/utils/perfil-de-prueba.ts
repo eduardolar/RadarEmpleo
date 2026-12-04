@@ -12,6 +12,7 @@ export function crearPerfil(cambios: Partial<Perfil> = {}): Perfil {
     editable: false,
     demasiadoLargo: false,
     noGuardable: null,
+    motivoNoEditable: null,
     ...cambios,
   };
 }

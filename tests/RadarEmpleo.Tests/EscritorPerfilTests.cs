@@ -112,7 +112,7 @@ public sealed class EscritorPerfilTests : IDisposable
         Sembrar();
         var llamado = false;
 
-        await AssertRechazaAsync("El perfil ha cambiado desde que lo abriste. Vuelvo a leerlo.", TextoCurriculum.Hash([1, 2, 3]), _ =>
+        await AssertRechazaAsync("El perfil ha cambiado desde que lo abriste; se está leyendo de nuevo.", TextoCurriculum.Hash([1, 2, 3]), _ =>
         {
             llamado = true;
             return Nuevo;
@@ -371,7 +371,7 @@ public sealed class EscritorPerfilTests : IDisposable
         var llamado = false;
 
         await AssertRechazaAsync(
-            "perfil-busqueda.md no está guardado en UTF-8 y se perderían las tildes y las eñes. Guárdalo con la codificación UTF-8 y vuelve a intentarlo.",
+            "El archivo del perfil está guardado en un formato que estropearía las tildes y las eñes, así que no se puede editar aquí. Pide al equipo /empleo que lo arregle.",
             hash, _ =>
             {
                 llamado = true;
@@ -393,7 +393,7 @@ public sealed class EscritorPerfilTests : IDisposable
         File.SetAttributes(Perfil, File.GetAttributes(Perfil) | FileAttributes.ReadOnly);
 
         await AssertRechazaAsync(
-            "perfil-busqueda.md está marcado como de solo lectura y no lo puedo guardar. Quítale esa marca (en las propiedades del archivo) y vuelve a intentarlo.",
+            "perfil-busqueda.md está marcado como de solo lectura y la app no lo puede guardar. Quítale esa marca (en las propiedades del archivo) y vuelve a intentarlo.",
             hash);
 
         Assert.Equal(Original, File.ReadAllText(Perfil));
@@ -483,7 +483,7 @@ public sealed class EscritorPerfilTests : IDisposable
         File.WriteAllText(_carpetaCopias, "no soy una carpeta");
 
         await AssertRechazaAsync(
-            "No he podido hacer la copia de seguridad del perfil, así que no he guardado nada. Vuelve a intentarlo en un momento.", hash);
+            "No se ha podido hacer la copia de seguridad del perfil, así que no se ha guardado nada. Vuelve a intentarlo en un momento.", hash);
 
         Assert.Equal(Original, File.ReadAllText(Perfil));
         Assert.Equal("no soy una carpeta", File.ReadAllText(_carpetaCopias));
@@ -660,7 +660,7 @@ public sealed class EscritorPerfilTests : IDisposable
             [$"Perfil guardado, pero no se deja leer para comprobarlo: antes {hash}, escrito {guardado.Hash}, copia {copia}."],
             _registro.Mensajes);
         Assert.Equal(
-            $"He guardado el perfil, pero no he podido volver a leerlo para comprobarlo: puede que esté abierto en otro programa. Lo que había antes está en la copia {copia}.",
+            $"Se ha guardado el perfil, pero no se ha podido volver a leer para comprobarlo: puede que esté abierto en otro programa. Lo que había antes de guardar está en la copia {copia} (carpeta de copias del perfil).",
             EscritorPerfil.MensajeGuardadoSinPoderLeerlo(copia));
     }
 
@@ -703,7 +703,7 @@ public sealed class EscritorPerfilTests : IDisposable
             [$"Perfil guardado, pero al leerlo es otro: antes {hash}, escrito {hashEscrito}, leído {guardado.Hash}, copia {copia}."],
             _registro.Mensajes);
         Assert.Equal(
-            $"He guardado el perfil, pero otro programa lo ha cambiado justo después. Vuelvo a leerlo; lo que había antes de guardar está en la copia {copia}.",
+            $"Se ha guardado, pero otro programa ha cambiado el perfil justo después y puede que tu cambio ya no esté. Revisa la sección; si falta, escríbelo otra vez. Lo que había antes de guardar está en la copia {copia} (carpeta de copias del perfil).",
             EscritorPerfil.MensajeGuardadoPeroCambiado(copia));
     }
 
@@ -728,7 +728,7 @@ public sealed class EscritorPerfilTests : IDisposable
         File.SetLastWriteTimeUtc(RutaBloqueo, _reloj.AhoraUtc.AddMinutes(-5));
         var llamado = false;
 
-        await AssertRechazaAsync("Claude está trabajando ahora. Guarda cuando termine; tu texto no se pierde.", hash, _ =>
+        await AssertRechazaAsync("El equipo /empleo está usando tu perfil ahora mismo. Espera a que termine (suele tardar unos minutos) y pulsa «Guardar» otra vez. No cierres esta página o perderás lo escrito.", hash, _ =>
         {
             llamado = true;
             return Nuevo;
