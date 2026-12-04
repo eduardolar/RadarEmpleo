@@ -177,11 +177,11 @@ public class ReglasOfertaAbiertaTests
     }
 
     [Theory]
-    [InlineData(FalloDescarga.CodigoNoValido, 403, "No he podido leer la oferta: la web ha respondido 403.")]
-    [InlineData(FalloDescarga.TiempoAgotado, null, "No he podido leer la oferta: tardaba demasiado.")]
-    [InlineData(FalloDescarga.DireccionNoPermitida, null, "No he podido leer la oferta: la dirección no está permitida.")]
-    [InlineData(FalloDescarga.TipoNoAdmitido, null, "No he podido leer la oferta: no es una página de texto.")]
-    [InlineData(FalloDescarga.ErrorDeRed, null, "No he podido leer la oferta: no se ha podido conectar.")]
+    [InlineData(FalloDescarga.CodigoNoValido, 403, "No se ha podido leer la oferta: la web ha respondido 403.")]
+    [InlineData(FalloDescarga.TiempoAgotado, null, "No se ha podido leer la oferta: tardaba demasiado.")]
+    [InlineData(FalloDescarga.DireccionNoPermitida, null, "No se ha podido leer la oferta: la dirección no está permitida.")]
+    [InlineData(FalloDescarga.TipoNoAdmitido, null, "No se ha podido leer la oferta: no es una página de texto.")]
+    [InlineData(FalloDescarga.ErrorDeRed, null, "No se ha podido leer la oferta: no se ha podido conectar.")]
     public void Decidir_SinPaginaNiListado_NoSeSabeConElMotivo(FalloDescarga fallo, int? codigo, string motivo)
     {
         var resultado = Decidir(null, DescargaOferta.Fallida(fallo, codigo), null);

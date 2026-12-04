@@ -171,7 +171,7 @@ public sealed class BucleEvaluacionTests : IDisposable
 
         Assert.Equal(BucleEvaluacion.CodigoError, codigo);
         var errores = _errores.ToString();
-        Assert.Contains("No he podido escribir el resumen", errores);
+        Assert.Contains("No se ha podido escribir el resumen", errores);
         Assert.Single(_ejecutor.Peticiones); // el parcial de la 1 ya falla y corta
     }
 
@@ -201,9 +201,9 @@ public sealed class BucleEvaluacionTests : IDisposable
             ejecutor, _reloj, _consola, _errores, default);
 
         Assert.Equal(2, codigo);
-        Assert.Contains("Evaluadas: 0 de 3. No encuentro claude.exe (usa --ruta-claude). No he lanzado nada.", Resumen);
+        Assert.Contains("Evaluadas: 0 de 3. No se encuentra claude.exe (usa --ruta-claude). No se ha lanzado nada.", Resumen);
         Assert.Contains($"Coste total: {0m:0.00} USD", Resumen);
-        Assert.Contains("No he lanzado nada.", _errores.ToString());
+        Assert.Contains("No se ha lanzado nada.", _errores.ToString());
     }
 
     [Fact]

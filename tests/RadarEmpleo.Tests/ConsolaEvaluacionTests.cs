@@ -45,7 +45,7 @@ public class ConsolaEvaluacionTests
 
         Assert.Null(leidas.Opciones);
         Assert.Equal(1, leidas.Codigo);
-        Assert.Contains("no he lanzado nada", leidas.Error);
+        Assert.Contains("no se ha lanzado nada", leidas.Error);
     }
 
     [Theory]

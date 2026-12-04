@@ -364,7 +364,9 @@ export class EditorSeccion implements OnInit {
   /** Cuando la sección ya no está en su sitio: lo escrito se lleva a mano a donde toque */
   protected copiar(): void {
     const fallo = (): void =>
-      this.copiado.set('No he podido copiar el texto. Selecciónalo en el cuadro y cópialo a mano.');
+      this.copiado.set(
+        'No se ha podido copiar el texto. Selecciónalo en el cuadro y cópialo a mano.',
+      );
     const portapapeles = navigator.clipboard as Clipboard | undefined;
     if (!portapapeles) {
       fallo();

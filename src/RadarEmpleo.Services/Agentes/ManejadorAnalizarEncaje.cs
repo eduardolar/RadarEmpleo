@@ -24,7 +24,7 @@ public sealed partial class ManejadorAnalizarEncaje(IDbContextFactory<AppDbConte
     ILectorCurriculum lector, CandidaturasService candidaturas) : IManejadorTarea
 {
     public const string MensajeCandidaturaBorrada = "La candidatura ya no existe: no se ha guardado nada.";
-    public const string MensajeOfertaCerrada = "La oferta ya no está publicada: no he analizado nada.";
+    public const string MensajeOfertaCerrada = "La oferta ya no está publicada: no se ha analizado.";
     public const string MensajeCandidaturaFinal = "La candidatura está descartada o cerrada: no hace falta analizar su encaje.";
     public const string MensajeCandidaturaFinalSinGuardar =
         "La candidatura se ha descartado o cerrado mientras se analizaba: no se ha guardado el análisis.";
@@ -165,7 +165,7 @@ public sealed partial class ManejadorAnalizarEncaje(IDbContextFactory<AppDbConte
             Encaje.TiroLargo => "Tiro largo.",
             _ => "No encaja."
         };
-        var aviso = !_ofertaLeida ? " No he podido leer la oferta: analizo con los datos de la ficha."
+        var aviso = !_ofertaLeida ? " No se ha podido leer la oferta: el análisis usa solo los datos de la ficha."
             : _oferta.Estado == EstadoOferta.NoSeSabe ? " No sé si sigue abierta." : "";
         var pega = string.Join(' ', r.Pega.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         var texto = $"{encaje}{aviso} " + (pega.Length > 0 ? $"Pega: {pega}" : "Sin pega.");

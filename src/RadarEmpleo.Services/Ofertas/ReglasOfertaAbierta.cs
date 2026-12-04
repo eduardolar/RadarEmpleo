@@ -62,7 +62,7 @@ public static class ReglasOfertaAbierta
         }
 
         if (!pagina.Ok)
-            return new(EstadoOferta.NoSeSabe, $"No he podido leer la oferta: {PorQue(pagina)}.");
+            return new(EstadoOferta.NoSeSabe, $"No se ha podido leer la oferta: {PorQue(pagina)}.");
         if (pideSesion)
             return new(EstadoOferta.NoSeSabe, "La página pide iniciar sesión: no sé si sigue abierta.");
         if (diceCerrada)

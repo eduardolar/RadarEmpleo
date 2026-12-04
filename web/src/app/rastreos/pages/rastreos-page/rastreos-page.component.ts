@@ -395,7 +395,7 @@ export default class RastreosPageComponent {
           const apartadas = demas.length - fallos;
           if (fallos > 0) {
             this.avisos.error(
-              `No he podido apartar ${fallos === 1 ? '1 oferta' : `${fallos} ofertas`}. Vuelve a probar.`,
+              `${fallos === 1 ? 'No se ha podido apartar 1 oferta' : `No se han podido apartar ${fallos} ofertas`}. Vuelve a probar.`,
             );
           } else {
             this.avisos.exito(

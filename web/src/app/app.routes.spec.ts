@@ -349,16 +349,14 @@ describe('Navegación con el aviso de las preparaciones de verdad', () => {
       );
     http.expectOne('/api/candidaturas/12').flush(crearDetalle({ id: 12, empresa: 'Acme' }));
     vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
-    http
-      .expectOne('/api/preparaciones/4')
-      .flush(
-        crearPreparacion({
-          id: 4,
-          candidaturaId: 12,
-          estado: 'Lista',
-          fechaEstado: '2026-12-01T10:05:00Z',
-        }),
-      );
+    http.expectOne('/api/preparaciones/4').flush(
+      crearPreparacion({
+        id: 4,
+        candidaturaId: 12,
+        estado: 'Lista',
+        fechaEstado: '2026-12-01T10:05:00Z',
+      }),
+    );
     await harness.fixture.whenStable();
 
     expect(suelto).toHaveBeenCalledExactlyOnceWith(

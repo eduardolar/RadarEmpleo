@@ -144,7 +144,9 @@ describe('PanelDocumentos', () => {
     await crear([crearDocumento({ encontrado: false })]);
 
     expect(iframe()).toBeNull();
-    expect(elemento().textContent).toContain('No encuentro el archivo. Puede que se haya movido.');
+    expect(elemento().textContent).toContain(
+      'No se encuentra el archivo. Puede que se haya movido.',
+    );
   });
 
   it('un .docx no tiene visor: se ofrece descargarlo', async () => {
@@ -212,7 +214,7 @@ describe('PanelDocumentos', () => {
     await crear([crearDocumento({ id: 1 }), crearDocumento({ ...ANTERIOR, encontrado: false })]);
 
     expect(otros().querySelector('a')).toBeNull();
-    expect(otros().textContent).toContain('No encuentro el archivo');
+    expect(otros().textContent).toContain('No se encuentra el archivo');
   });
 
   it('al recargar la ficha con el mismo PDF, el iframe no vuelve a pedirlo', async () => {
@@ -260,11 +262,13 @@ describe('PanelDocumentos', () => {
     http
       .expectOne('/api/candidaturas/1/documentos')
       .flush(
-        { detail: 'No encuentro el archivo. Puede que se haya movido.' },
+        { detail: 'No se encuentra el archivo. Puede que se haya movido.' },
         { status: 409, statusText: 'Conflict' },
       );
 
-    expect(avisos.error).toHaveBeenCalledWith('No encuentro el archivo. Puede que se haya movido.');
+    expect(avisos.error).toHaveBeenCalledWith(
+      'No se encuentra el archivo. Puede que se haya movido.',
+    );
   });
 
   it('al quitar un CV anterior no se ofrece deshacer (volvería como vigente)', async () => {
@@ -373,7 +377,7 @@ describe('PanelDocumentos', () => {
     const texto = elemento().textContent!;
     expect(texto.match(/No se encuentra la carpeta Curriculum/g)).toHaveLength(1);
     expect(texto).not.toContain('Puede que se haya movido');
-    expect(texto).not.toContain('No encuentro el archivo');
+    expect(texto).not.toContain('No se encuentra el archivo');
     expect(iframe()).toBeNull();
   });
 
@@ -381,7 +385,9 @@ describe('PanelDocumentos', () => {
     await crear([crearDocumento({ encontrado: false })]);
 
     expect(elemento().textContent).not.toContain('No se encuentra la carpeta Curriculum');
-    expect(elemento().textContent).toContain('No encuentro el archivo. Puede que se haya movido.');
+    expect(elemento().textContent).toContain(
+      'No se encuentra el archivo. Puede que se haya movido.',
+    );
   });
 
   it('las pestañas conservan su contenido: al volver al CV no se vuelve a descargar el PDF', async () => {

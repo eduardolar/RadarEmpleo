@@ -169,7 +169,7 @@ public sealed class LectorAdjuntos(RutasCurriculum rutas, OpcionesCorreo opcione
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             throw new ReglaNegocioException(
-                $"No he podido leer «{nombre}»: puede que esté abierto en otro programa o que se haya movido o borrado. " +
+                $"No se ha podido leer «{nombre}»: puede que esté abierto en otro programa o que se haya movido o borrado. " +
                 "Ciérralo o déjalo en su sitio y vuelve a intentarlo.", CodigosEnvio.SinAdjuntos);
         }
 

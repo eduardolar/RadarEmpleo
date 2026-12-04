@@ -17,7 +17,7 @@ public sealed class DocumentosService
     /// <summary>Máximo de sugerencias que se devuelven.</summary>
     public const int MaximoSugerencias = 10;
 
-    private const string MensajeNoEncontrado = "No encuentro el archivo. Puede que se haya movido.";
+    private const string MensajeNoEncontrado = "No se encuentra el archivo. Puede que se haya movido.";
     private const string MensajeYaEnLaFicha = "Ese documento ya está en la ficha.";
     private const string MensajeALaVez =
         "Otra pestaña acaba de cambiar los documentos de esta ficha. Vuelve a abrirla para ver cómo han quedado.";

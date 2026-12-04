@@ -8,25 +8,23 @@ describe('textoEscaneo', () => {
 
   it('informes nuevos o cambiados sin ofertas nuevas', () => {
     expect(textoEscaneo(crearResultadoEscaneo({ rastreosActualizados: 1 }))).toBe(
-      'He leído los informes: no traen ofertas nuevas.',
+      'Informes leídos: no traen ofertas nuevas.',
     );
   });
 
   it('una o varias ofertas nuevas', () => {
-    expect(textoEscaneo(crearResultadoEscaneo({ ofertasNuevas: 1 }))).toBe(
-      'He encontrado 1 oferta nueva.',
-    );
+    expect(textoEscaneo(crearResultadoEscaneo({ ofertasNuevas: 1 }))).toBe('Hay 1 oferta nueva.');
     expect(textoEscaneo(crearResultadoEscaneo({ ofertasNuevas: 47 }))).toBe(
-      'He encontrado 47 ofertas nuevas.',
+      'Hay 47 ofertas nuevas.',
     );
   });
 
   it('dice cuántas ya estaban en el tablero', () => {
     expect(textoEscaneo(crearResultadoEscaneo({ ofertasNuevas: 3, yaEnElTablero: 1 }))).toBe(
-      'He encontrado 3 ofertas nuevas (1 ya estaba en el tablero).',
+      'Hay 3 ofertas nuevas (1 ya estaba en el tablero).',
     );
     expect(textoEscaneo(crearResultadoEscaneo({ ofertasNuevas: 3, yaEnElTablero: 2 }))).toBe(
-      'He encontrado 3 ofertas nuevas (2 ya estaban en el tablero).',
+      'Hay 3 ofertas nuevas (2 ya estaban en el tablero).',
     );
   });
 });

@@ -129,12 +129,12 @@ describe('DocumentosService', () => {
       http
         .expectOne('/api/candidaturas/1/documentos')
         .flush(
-          { detail: 'No encuentro el archivo. Puede que se haya movido.' },
+          { detail: 'No se encuentra el archivo. Puede que se haya movido.' },
           { status: 409, statusText: 'Conflict' },
         );
 
       expect(error?.estado).toBe(409);
-      expect(error?.mensaje).toBe('No encuentro el archivo. Puede que se haya movido.');
+      expect(error?.mensaje).toBe('No se encuentra el archivo. Puede que se haya movido.');
       expect(service.vinculando()).toBe(false);
     });
   });

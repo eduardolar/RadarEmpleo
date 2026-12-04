@@ -90,7 +90,7 @@ describe('RastreosPageComponent', () => {
     const elemento = await abrir(crearResultadoEscaneo({ ofertasNuevas: 3, lineasSinLeer: 2 }));
 
     expect(elemento.querySelector('[role="status"]')?.textContent).toContain(
-      'He encontrado 3 ofertas nuevas.',
+      'Hay 3 ofertas nuevas.',
     );
     expect(elemento.textContent).toContain('2 líneas de los informes');
     expect(elemento.querySelector('app-informe-rastreo li')?.textContent).toContain(

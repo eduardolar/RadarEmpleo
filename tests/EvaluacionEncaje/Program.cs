@@ -44,12 +44,12 @@ try
     perfil = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "datos-ejemplo", "perfil-ejemplo.md"));
     var leido = JsonSerializer.Deserialize<Conjunto>(File.ReadAllText(Path.Combine(conjunto, "esperado.json")), json);
     if (ConsolaEvaluacion.ErrorDelConjunto(leido, id => File.Exists(Path.Combine(conjunto, id + ".md"))) is { } error)
-        return Salir(error + " No he lanzado nada.", 2);
+        return Salir(error + " No se ha lanzado nada.", 2);
     casos = leido!.Ofertas;
 }
 catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
 {
-    return Salir($"No puedo leer el conjunto de datos-ejemplo ({e.Message}). No he lanzado nada.", 2);
+    return Salir($"No se puede leer el conjunto de datos-ejemplo ({e.Message}). No se ha lanzado nada.", 2);
 }
 
 var salida = ConsolaEvaluacion.CarpetaSalida(opciones.Salida, Path.Combine(Path.GetTempPath(), "RadarEmpleo-evaluacion-encaje"), DateTime.UtcNow);
@@ -74,7 +74,7 @@ else
     }
     catch (InvalidOperationException e)
     {
-        return Salir(e.Message + " No he lanzado nada.", 2);
+        return Salir(e.Message + " No se ha lanzado nada.", 2);
     }
     ejecutor = new EjecutorClaudeCli(new OpcionesEjecutor(rutaClaude, [], salida, tope, ""), reloj, NullLogger<EjecutorClaudeCli>.Instance);
 }

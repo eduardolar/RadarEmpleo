@@ -233,7 +233,7 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
         var resultado = await _rastreos.EscanearAsync();
 
         Assert.Equal(2, resultado.RastreosNuevos);
-        Assert.Equal("Todavía no sé leer «rastreo_2026-11-16.json»: lo he dejado sin leer.", Assert.Single(resultado.Avisos));
+        Assert.Equal("La app todavía no sabe leer «rastreo_2026-11-16.json»: se ha dejado sin leer.", Assert.Single(resultado.Avisos));
     }
 
     // ---------------------------------------------------------------- listar y ver
@@ -927,7 +927,7 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
 
         var resultado = await _rastreos.EscanearAsync();
 
-        Assert.Equal(["No he leído «rastreo_2026-11-08.md» porque ocupa más de 200 KB."], resultado.Avisos);
+        Assert.Equal(["No se ha leído «rastreo_2026-11-08.md» porque ocupa más de 200 KB."], resultado.Avisos);
         Assert.Equal(2, resultado.RastreosNuevos);
         await using var db = CreateContext();
         Assert.False(await db.Rastreos.AnyAsync(r => r.Clave == ClaveApp));
@@ -1027,7 +1027,7 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _rastreos.MarcarDeLaAppAsync(ClaveApp, 999));
 
-        Assert.Equal("La ejecución de este rastreo ya no existe: no lo he marcado como lanzado desde la app.", error.Message);
+        Assert.Equal("La ejecución de este rastreo ya no existe: no se ha marcado como lanzado desde la app.", error.Message);
         var rastreo = await RastreoAsync(ClaveApp);
         Assert.Equal(OrigenRastreo.TareaLunes, rastreo.Origen);
         Assert.Null(rastreo.EjecucionAgenteId);

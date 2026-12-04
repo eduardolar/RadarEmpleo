@@ -386,7 +386,7 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
 
         var ex = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
             _documentos.VincularAsync(id, new VincularDocumentoRequest($"{SemanaMarcoTalento}/{CvMarcoTalento}.pdf")));
-        Assert.Equal("No encuentro el archivo. Puede que se haya movido.", ex.Message);
+        Assert.Equal("No se encuentra el archivo. Puede que se haya movido.", ex.Message);
     }
 
     [Fact]

@@ -136,7 +136,7 @@ public sealed class LectorAdjuntosTests : IDisposable
 
         var error = Assert.Throws<ReglaNegocioException>(() => Lector.Leer(_preparacion, [cv]));
 
-        Es409(error, CodigosEnvio.SinAdjuntos, "No he podido leer «CV_Ana.pdf»: puede que esté abierto en otro programa o que se " +
+        Es409(error, CodigosEnvio.SinAdjuntos, "No se ha podido leer «CV_Ana.pdf»: puede que esté abierto en otro programa o que se " +
                                                "haya movido o borrado. Ciérralo o déjalo en su sitio y vuelve a intentarlo.");
         Assert.Null(Lector.Tamano(cv, Semana));
     }
