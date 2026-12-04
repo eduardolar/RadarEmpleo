@@ -42,7 +42,7 @@ public sealed partial class ComprobarDatosPersonalesTests
     [Fact]
     public void ListaPrivada_CifrasCortas_SeIgnoranConUnAvisoQueNoDiceCuales()
     {
-        var (codigo, lineas) = RevisarCarpetaConTexto("Madrid 28001", "28001\nPersona Inventada");
+        var (codigo, lineas) = RevisarCarpeta(privados: "28001\nPersona Inventada", archivos: ("a.txt", "Madrid 28001"u8.ToArray()));
 
         Assert.Equal(0, codigo);
         Assert.Equal(["Aviso: 1 entradas de la lista privada son solo cifras y tienen menos de 6: no se buscan.", "Sin datos personales."], lineas);
@@ -75,16 +75,6 @@ public sealed partial class ComprobarDatosPersonalesTests
 
         // El diff no lo enseña (-diff): se lee su blob, como el de un binario.
         Assert.Equal([Aviso, $"{blob}:a.dat:2 · teléfono · 6** *** *00", "1 posibles datos personales.", Consola.FinHistorial], Historial(repo));
-    }
-
-    private (int Codigo, string[] Lineas) RevisarCarpetaConTexto(string texto, string privados)
-    {
-        var carpeta = Path.Combine(_temporal, "texto");
-        Directory.CreateDirectory(carpeta);
-        File.WriteAllText(Path.Combine(carpeta, "a.txt"), texto);
-        var salida = new StringWriter();
-        var codigo = Consola.Ejecutar(["carpeta", carpeta, "--config", ConfigReal], salida, privados);
-        return (codigo, Lineas(salida));
     }
 }
 
