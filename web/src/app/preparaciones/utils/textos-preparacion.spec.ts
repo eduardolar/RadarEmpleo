@@ -9,9 +9,14 @@ import {
   documentosDe,
   ETIQUETA_ESTADO_PREPARACION,
   relojPreparacion,
+  textoAvisoTerminada,
+  textoErrorPreparacion,
   textoEstadoPreparacion,
+  textoLista,
   textoListaPara,
+  textoGastoReintentar,
   textoReintentar,
+  textoSiguientePaso,
   textoVuelta,
 } from './textos-preparacion';
 
@@ -79,13 +84,24 @@ describe('documentosDe, textoVuelta y textoReintentar', () => {
   });
 
   it('en ConFallos reintentar es pedir otra corrección', () => {
-    expect(textoReintentar({ estado: 'ConFallos' })).toBe('Pedir que lo corrija otra vez');
-    expect(textoReintentar({ estado: 'Error' })).toBe('Reintentar');
+    expect(textoReintentar({ estado: 'ConFallos', estadoAlFallar: null })).toBe(
+      'Corregir otra vez',
+    );
+    expect(textoReintentar({ estado: 'Error', estadoAlFallar: null })).toBe('Reintentar');
   });
 });
 
 describe('relojPreparacion', () => {
-  it('lo que lleva en el paso de trabajo, con espacio de no separación', () => {
+  it('lo que lleva desde que empezó, con espacio de no separación', () => {
+    expect(
+      relojPreparacion(
+        crearPreparacion({ estado: 'Revisando', inicio: '2026-12-01T09:59:00Z' }),
+        AHORA,
+      ),
+    ).toBe(`2${NBSP}min 20${NBSP}s`);
+  });
+
+  it('sin el inicio, desde que entró en su estado', () => {
     expect(relojPreparacion(crearPreparacion({ estado: 'Revisando' }), AHORA)).toBe(
       `1${NBSP}min 20${NBSP}s`,
     );
@@ -147,10 +163,22 @@ describe('textoEstadoPreparacion', () => {
 
   it('con fallos del revisor: cuántos y qué se puede hacer', () => {
     expect(texto({ estado: 'ConFallos', vuelta: 2, fallos: [FALLO] })).toBe(
-      'Tras 2 correcciones, el revisor sigue viendo un fallo. Puedes pedir que lo corrija otra vez o usarla igualmente.',
+      'Tras 2 correcciones, el revisor sigue viendo un fallo. Puedes pedir que lo corrija otra vez o quedártela así.',
     );
     expect(texto({ estado: 'ConFallos', vuelta: 3, fallos: [FALLO, FALLO] })).toBe(
-      'Tras 3 correcciones, el revisor sigue viendo 2 fallos. Puedes pedir que lo corrija otra vez o usarla igualmente.',
+      'Tras 3 correcciones, el revisor sigue viendo 2 fallos. Puedes pedir que lo corrija otra vez o quedártela así.',
+    );
+  });
+
+  it('con fallos en la primera revisión (sin correcciones) no habla de «0 correcciones»', () => {
+    expect(texto({ estado: 'ConFallos', vuelta: 0, fallos: [FALLO] })).toBe(
+      'El revisor ha visto un fallo. Puedes pedir que lo corrija o quedártela así.',
+    );
+    expect(texto({ estado: 'ConFallos', vuelta: 0, fallosDeReglas: true })).toBe(
+      'El CV y la carta no cumplen las reglas de la app. Pide que lo corrija.',
+    );
+    expect(texto({ estado: 'ConFallos', vuelta: 0, conCarta: false, fallosDeReglas: true })).toBe(
+      'El CV no cumple las reglas de la app. Pide que lo corrija.',
     );
   });
 
@@ -178,5 +206,118 @@ describe('textoEstadoPreparacion', () => {
   it('cancelada, antes de empezar o a medias', () => {
     expect(texto({ estado: 'Cancelada' })).toBe('Cancelada antes de empezar.');
     expect(texto({ estado: 'Cancelada', inicio: '2026-12-01T10:00:05Z' })).toBe('Cancelada.');
+  });
+});
+
+describe('textoErrorPreparacion', () => {
+  const conflicto = (codigo?: string) => ({
+    estado: 409,
+    mensaje: 'Detalle de la API con 4,50 USD.',
+    errores: {},
+    ...(codigo ? { codigo } : {}),
+  });
+
+  it.each([
+    [
+      'TopePreparacion',
+      'Esta preparación ya ha llegado a su tope de uso: no se puede corregir más.',
+    ],
+    ['TopeDiario', 'Hoy ya has llegado al tope de uso de Claude. Podrás seguir mañana.'],
+    ['PreparacionNoReintentable', 'Ahora mismo no hay nada que repetir en esta preparación.'],
+    ['PreparacionNoActiva', 'Esta preparación ya había terminado.'],
+    ['PreparacionCambiada', 'La preparación ha cambiado mientras tanto. Ahora ves cómo está.'],
+    [
+      'CandidaturaNoDetectada',
+      'Esta candidatura ya no está en Detectada, y solo se preparan las que lo están.',
+    ],
+    ['OfertaCerrada', 'La oferta ya está cerrada, así que no se prepara nada para ella.'],
+    ['SinAnalisisEncaje', 'Antes hay que analizar el encaje de esta candidatura.'],
+  ])('un 409 %s tiene su texto, sin cifras en USD', (codigo, texto) => {
+    expect(textoErrorPreparacion(conflicto(codigo))).toBe(texto);
+    expect(texto).not.toMatch(/USD|\$/);
+  });
+
+  it('un código sin texto propio, uno del prototipo o sin código: el detalle de la API', () => {
+    expect(textoErrorPreparacion(conflicto('SinCarpetaCurriculum'))).toBe(
+      'Detalle de la API con 4,50 USD.',
+    );
+    expect(textoErrorPreparacion(conflicto('constructor'))).toBe('Detalle de la API con 4,50 USD.');
+    expect(textoErrorPreparacion(conflicto())).toBe('Detalle de la API con 4,50 USD.');
+  });
+
+  it('el código solo cuenta en un 409', () => {
+    expect(
+      textoErrorPreparacion({
+        estado: 400,
+        mensaje: 'No vale.',
+        errores: {},
+        codigo: 'TopeDiario',
+      }),
+    ).toBe('No vale.');
+  });
+});
+
+describe('textoLista y textoAvisoTerminada', () => {
+  it('lista, con carta y sin ella', () => {
+    expect(textoLista({ conCarta: true })).toBe('El CV y la carta están listos y revisados.');
+    expect(textoLista({ conCarta: false })).toBe('El CV está listo y revisado.');
+  });
+
+  it('si solo falta copiarlos, ni el aviso ni la frase hablan de un fallo', () => {
+    const copia = crearPreparacion({
+      estado: 'Error',
+      estadoAlFallar: 'Lista',
+      error: 'Lo que sea',
+    });
+    expect(textoAvisoTerminada(copia, 'Acme')).toBe(
+      'Los documentos para Acme están aprobados, pero falta dejarlos en la carpeta de la semana.',
+    );
+    expect(textoEstadoPreparacion(copia, null)).toBe(
+      'Los documentos están aprobados, pero falta dejarlos en la carpeta de la semana. «Volver a copiarlos» no los revisa otra vez ni gasta nada.',
+    );
+  });
+
+  it('el aviso nombra la empresa si se sabe', () => {
+    const lista = crearPreparacion({ estado: 'Lista' });
+    expect(textoAvisoTerminada(lista, 'Acme')).toBe(
+      'El CV y la carta para Acme están listos y revisados sin fallos.',
+    );
+    expect(textoAvisoTerminada(lista, null)).toBe('El CV y la carta están listos y revisados.');
+    expect(
+      textoAvisoTerminada(crearPreparacion({ estado: 'ConFallos', conCarta: false }), 'Acme'),
+    ).toBe('La preparación del CV para Acme se ha quedado con fallos.');
+    expect(textoAvisoTerminada(crearPreparacion({ estado: 'Error' }), null)).toBe(
+      'No ha salido la preparación del CV y la carta.',
+    );
+  });
+});
+
+describe('textoGastoReintentar y textoSiguientePaso', () => {
+  it('el gasto compara las salidas sin empujar a ninguna', () => {
+    expect(textoGastoReintentar({ estado: 'ConFallos', estadoAlFallar: null }, true)).toBe(
+      'Corregir otra vez usa parte de tu tope diario de Claude; quedártela así no gasta nada.',
+    );
+    expect(textoGastoReintentar({ estado: 'ConFallos', estadoAlFallar: null }, false)).toBe(
+      'Corregir otra vez usa parte de tu tope diario de Claude.',
+    );
+    expect(textoGastoReintentar({ estado: 'Error', estadoAlFallar: 'Revisando' }, false)).toBe(
+      'Reintentar usa parte de tu tope diario de Claude.',
+    );
+  });
+
+  it('si solo falta volver a copiarlos, el botón lo dice y no hay gasto que contar', () => {
+    const copia = { estado: 'Error' as const, estadoAlFallar: 'Lista' as const };
+    expect(textoReintentar(copia)).toBe('Volver a copiarlos');
+    expect(textoGastoReintentar(copia, false)).toBeNull();
+    expect(textoReintentar({ estado: 'Error', estadoAlFallar: 'Revisando' })).toBe('Reintentar');
+  });
+
+  it('el siguiente paso empieza por las dudas si las hay', () => {
+    expect(textoSiguientePaso({ dudas: ['¿C1?'], conCarta: true })).toBe(
+      'Siguiente paso: resuelve las dudas de abajo, repasa el CV y la carta y envía la candidatura.',
+    );
+    expect(textoSiguientePaso({ dudas: [], conCarta: false })).toBe(
+      'Siguiente paso: repasa el CV y envía la candidatura.',
+    );
   });
 });

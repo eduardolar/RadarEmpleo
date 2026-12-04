@@ -1,0 +1,546 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
+import { of, Subject } from 'rxjs';
+import { PAUSA_CANCELAR_MS } from '../../../agentes/components/estado-ejecucion/estado-ejecucion';
+import { NBSP } from '../../../agentes/utils/textos-ejecucion';
+import { SistemaService } from '../../../core/services/sistema.service';
+import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
+import { crearDocumento } from '../../../documentos/utils/documento-de-prueba';
+import { Preparacion } from '../../interfaces/preparacion.interface';
+import { PreparacionesService } from '../../services/preparaciones.service';
+import { crearPreparacion } from '../../utils/preparacion-de-prueba';
+import {
+  TEXTO_PERDIDA_PREPARACION,
+  TEXTO_FALTA_COPIAR,
+  TEXTO_SIN_USAR_IGUALMENTE,
+  textoErrorPreparacion,
+} from '../../utils/textos-preparacion';
+import { PanelPreparacion } from './panel-preparacion';
+
+const AHORA = new Date('2026-12-01T10:01:20Z');
+
+describe('PanelPreparacion', () => {
+  let fixture: ComponentFixture<PanelPreparacion>;
+  let http: HttpTestingController;
+  let abrirDialogo: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(AHORA);
+    abrirDialogo = vi.fn(() => ({ afterClosed: () => of(true) }));
+    TestBed.configureTestingModule({
+      imports: [PanelPreparacion],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: MatDialog, useValue: { open: abrirDialogo } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    TestBed.inject(SistemaService).cargarInfo();
+    http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ agentesDisponibles: true }));
+  });
+
+  afterEach(() => {
+    fixture?.destroy();
+    document.body.replaceChildren();
+    http.verify();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** Como la ficha: la versión del servicio, que es la que cambia al operar */
+  function crear(
+    cambios: Partial<Preparacion>,
+    perdida = false,
+    protegerDobleToque = false,
+  ): HTMLElement {
+    fixture = TestBed.createComponent(PanelPreparacion);
+    fixture.componentRef.setInput('preparacion', crearPreparacion(cambios));
+    fixture.componentRef.setInput('empresa', 'Acme');
+    fixture.componentRef.setInput('perdida', perdida);
+    fixture.componentRef.setInput('protegerDobleToque', protegerDobleToque);
+    document.body.appendChild(fixture.nativeElement as HTMLElement);
+    fixture.detectChanges();
+    return elemento();
+  }
+
+  function cambiar(cambios: Partial<Preparacion>): void {
+    fixture.componentRef.setInput('preparacion', crearPreparacion(cambios));
+    fixture.detectChanges();
+  }
+
+  const elemento = () => fixture.nativeElement as HTMLElement;
+  const marco = () => elemento().querySelector<HTMLElement>('[tabindex="-1"]')!;
+  const region = () => elemento().querySelector('.panel-preparacion__anuncio')!;
+  const anuncio = () => region().textContent!.trim();
+  const botones = () =>
+    [...elemento().querySelectorAll('button')].map((b) => b.textContent!.trim());
+  const boton = (texto: string) =>
+    [...elemento().querySelectorAll('button')].find((b) => b.textContent!.trim() === texto)!;
+  const alerta = () => elemento().querySelector('[role="alert"]')?.textContent?.trim();
+
+  describe('mientras trabaja', () => {
+    it('marca el paso actual, el hecho y el pendiente, con la vuelta, y ofrece cancelar', () => {
+      crear({ estado: 'Corrigiendo', vuelta: 1, fechaEstado: '2026-12-01T10:00:00Z' });
+
+      const pasos = [...elemento().querySelectorAll('ol li')];
+      expect(pasos.map((li) => li.getAttribute('data-situacion'))).toEqual([
+        'hecho',
+        'hecho',
+        'actual',
+      ]);
+      expect(pasos.map((li) => li.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+        'Redactar (hecho)',
+        'Revisar (hecho)',
+        'Corregir (vuelta 1 de 2)',
+      ]);
+      expect(elemento().textContent).toContain('Suele tardar unos minutos.');
+      expect(elemento().querySelector('.panel-preparacion__insignia')).toBeNull();
+      expect(pasos[2].getAttribute('aria-current')).toBe('step');
+      expect(pasos[0].getAttribute('aria-current')).toBeNull();
+      expect(anuncio()).toBe('Corrigiendo los fallos (vuelta 1 de 2)…');
+      expect(elemento().querySelector('.panel-preparacion__reloj')?.textContent).toContain(
+        `1${NBSP}min 20${NBSP}s`,
+      );
+      expect(botones()).toEqual(['Cancelar']);
+      expect(boton('Cancelar').getAttribute('aria-label')).toBe(
+        'Cancelar: Preparando el CV y la carta · Acme',
+      );
+      expect(elemento().textContent).not.toMatch(/USD|\$/);
+    });
+
+    it('en la primera revisión, revisando es el actual y corrigiendo queda pendiente', () => {
+      crear({ estado: 'Revisando' });
+
+      expect(
+        [...elemento().querySelectorAll('ol li')].map((li) => li.getAttribute('data-situacion')),
+      ).toEqual(['hecho', 'actual', 'pendiente']);
+    });
+
+    it('cancelar pide confirmación y solo cancela si se confirma', () => {
+      abrirDialogo.mockReturnValueOnce({ afterClosed: () => of(false) });
+      crear({ estado: 'Redactando' });
+
+      boton('Cancelar').click();
+      http.expectNone('/api/preparaciones/1/cancelar');
+      expect(abrirDialogo.mock.calls[0][1].data).toEqual({
+        titulo: 'Cancelar la preparación',
+        mensaje:
+          'Claude dejará de preparar el CV y la carta para Acme. Lo que ya ha gastado de tu tope de hoy no se recupera.',
+        confirmar: 'Cancelar la preparación',
+        cancelar: 'Seguir preparando',
+      });
+
+      boton('Cancelar').click();
+      const peticion = http.expectOne('/api/preparaciones/1/cancelar');
+      expect(peticion.request.method).toBe('POST');
+      expect(peticion.request.body).toEqual({});
+      peticion.flush(
+        crearPreparacion({ estado: 'Cancelada', fechaEstado: '2026-12-01T10:02:00Z' }),
+      );
+    });
+
+    it('si el botón con el foco desaparece, el foco vuelve al marco', () => {
+      crear({ estado: 'Redactando' });
+      boton('Cancelar').focus();
+
+      cambiar({ estado: 'Error', puedeCancelar: false, puedeReintentar: false });
+      fixture.detectChanges();
+
+      expect(document.activeElement).toBe(marco());
+    });
+
+    it('si el foco salió del panel (clic fuera) y el botón desaparece, no lo recupera', async () => {
+      crear({ estado: 'Redactando' });
+      boton('Cancelar').focus();
+      // focusout sin destino con el botón aún conectado: un clic en otra parte de la página
+      boton('Cancelar').blur();
+      await Promise.resolve();
+
+      cambiar({ estado: 'Error', puedeCancelar: false, puedeReintentar: false });
+      fixture.detectChanges();
+
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('si termina con la confirmación abierta, no pide cancelar y el foco no cae en <body>', async () => {
+      const confirmacion = new Subject<boolean>();
+      abrirDialogo.mockReturnValueOnce({ afterClosed: () => confirmacion });
+      crear({ estado: 'Redactando' });
+      boton('Cancelar').focus();
+      boton('Cancelar').click();
+      // El diálogo se lleva el foco
+      boton('Cancelar').blur();
+      await Promise.resolve();
+
+      cambiar({ estado: 'Error', puedeCancelar: false, puedeReintentar: false });
+      confirmacion.next(true);
+      confirmacion.complete();
+      fixture.detectChanges();
+
+      http.expectNone('/api/preparaciones/1/cancelar');
+      expect(document.activeElement).toBe(marco());
+    });
+
+    it('protegido del doble toque, «Cancelar» no hace caso durante un momento al salir', () => {
+      crear({ estado: 'Redactando' }, false, true);
+
+      boton('Cancelar').click();
+      expect(abrirDialogo).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(PAUSA_CANCELAR_MS);
+      boton('Cancelar').click();
+      expect(abrirDialogo).toHaveBeenCalledTimes(1);
+      http
+        .expectOne('/api/preparaciones/1/cancelar')
+        .flush(crearPreparacion({ estado: 'Cancelada' }));
+    });
+  });
+
+  describe('lo que se anuncia', () => {
+    it('el título es un encabezado y la frase solo se anuncia mientras trabaja o si se pierde', () => {
+      crear({ estado: 'Redactando' });
+      expect(elemento().querySelector('h3')?.textContent?.trim()).toBe(
+        'Preparando el CV y la carta',
+      );
+      expect(region().getAttribute('role')).toBe('status');
+      expect(region().getAttribute('aria-live')).toBe('polite');
+
+      // Al terminar avisa la ficha: aquí no se repite
+      cambiar({ estado: 'Error', error: 'Falló' });
+      expect(region().getAttribute('aria-live')).toBe('off');
+
+      fixture.componentRef.setInput('perdida', true);
+      fixture.detectChanges();
+      expect(region().getAttribute('aria-live')).toBe('polite');
+    });
+  });
+
+  describe('lista', () => {
+    it('dice que están listos, enlaza los PDF y enseña lo que ha cambiado, los puentes y las dudas', () => {
+      crear({
+        estado: 'Lista',
+        veredicto: 'Lista',
+        documentos: [
+          crearDocumento({ id: 31, tipo: 'CV', extension: 'pdf' }),
+          crearDocumento({ id: 32, tipo: 'Carta', extension: 'pdf' }),
+          crearDocumento({ id: 33, tipo: 'CV', extension: 'docx' }),
+        ],
+        cambios: ['Resumen adaptado a .NET'],
+        puentes: ['Habla del proyecto de pagos'],
+        dudas: ['¿Inglés C1?'],
+      });
+
+      expect(anuncio()).toBe('El CV y la carta están listos y revisados.');
+      const enlaces = [...elemento().querySelectorAll('a')];
+      expect(enlaces.map((a) => [a.textContent!.trim(), a.getAttribute('href')])).toEqual([
+        ['Abrir el CV (PDF)', '/api/documentos/31/archivo'],
+        ['Abrir la carta (PDF)', '/api/documentos/32/archivo'],
+      ]);
+      expect(enlaces[0].getAttribute('target')).toBe('_blank');
+      expect(elemento().textContent).toContain('«Semana 2026-11-30 (30 nov - 6 dic)»');
+      expect(elemento().querySelector('.panel-preparacion__siguiente')?.textContent?.trim()).toBe(
+        'Siguiente paso: resuelve las dudas de abajo, repasa el CV y la carta y envía la candidatura.',
+      );
+      expect(elemento().querySelector('.panel-preparacion__insignia')?.textContent?.trim()).toBe(
+        'Lista',
+      );
+      expect([...elemento().querySelectorAll('h4')].map((h) => h.textContent!.trim())).toEqual([
+        'Dudas para ti',
+        'Lo que ha cambiado',
+        'Qué decir en la entrevista',
+      ]);
+      expect(elemento().textContent).toContain('Habla del proyecto de pagos');
+      expect(botones()).toEqual([]);
+    });
+
+    it('si ninguno de sus PDF sigue en su sitio, lo dice', () => {
+      crear({
+        estado: 'Lista',
+        documentos: [crearDocumento({ id: 31, extension: 'pdf', encontrado: false })],
+      });
+
+      expect(elemento().querySelectorAll('a')).toHaveLength(0);
+      expect(elemento().textContent).toContain(
+        'Los PDF no están en la carpeta «Semana 2026-11-30 (30 nov - 6 dic)» de Curriculum',
+      );
+    });
+
+    it('dada por buena con fallos: lo dice y los enseña', () => {
+      crear({
+        estado: 'Lista',
+        aceptadaPorEduardo: true,
+        fallos: [
+          { documento: 'CV', tramo: null, cita: null, problema: 'Largo', arreglo: 'Acorta' },
+        ],
+      });
+
+      expect(anuncio()).toBe('Lista: la has dado por buena aunque el revisor encontró fallos.');
+      expect(elemento().textContent).toContain('Los fallos que diste por buenos');
+    });
+  });
+
+  describe('con fallos', () => {
+    const FALLO = {
+      documento: 'Carta' as const,
+      tramo: 'p2.t1',
+      cita: 'Soy experto en todo',
+      problema: 'Exagera',
+      arreglo: 'Concreta con un proyecto',
+    };
+
+    it('enseña cada fallo con su cita, el problema y el arreglo, y las dos salidas', () => {
+      crear({ estado: 'ConFallos', vuelta: 2, fallos: [FALLO] });
+
+      const fallo = elemento().querySelector('.panel-preparacion__fallos li')!.textContent!;
+      expect(fallo).toContain('En la carta: Exagera');
+      expect(fallo).toContain('«Soy experto en todo»');
+      expect(fallo).toContain('Cómo arreglarlo: Concreta con un proyecto');
+      expect(botones()).toEqual(['Corregir otra vez', 'Quedármela así']);
+    });
+
+    it('el gasto compara las dos salidas y enseña el borrador si la API lo da', () => {
+      crear({
+        estado: 'ConFallos',
+        vuelta: 2,
+        fallos: [FALLO],
+        documentos: [crearDocumento({ id: 40, tipo: 'CV', extension: 'pdf' })],
+      });
+
+      expect(elemento().querySelector('[id^="gasto-reintentar-"]')?.textContent?.trim()).toBe(
+        'Corregir otra vez usa parte de tu tope diario de Claude; quedártela así no gasta nada.',
+      );
+      expect([...elemento().querySelectorAll('a')].map((a) => a.textContent!.trim())).toEqual([
+        'Abrir el borrador del CV (PDF)',
+      ]);
+      expect(elemento().textContent).not.toContain('Siguiente paso');
+    });
+
+    it('«Corregir otra vez» manda a reintentar', () => {
+      crear({ estado: 'ConFallos', vuelta: 2, fallos: [FALLO] });
+
+      boton('Corregir otra vez').click();
+
+      http
+        .expectOne('/api/preparaciones/1/reintentar')
+        .flush(crearPreparacion({ estado: 'Corrigiendo', vuelta: 3, vueltasMaximas: 3 }));
+    });
+
+    it('con fallos de las reglas no ofrece quedársela así', () => {
+      crear({ estado: 'ConFallos', vuelta: 2, fallosDeReglas: true, fallos: [FALLO] });
+
+      expect(elemento().textContent).toContain('Lo que no cumple las reglas de la app');
+      expect(botones()).toEqual(['Corregir otra vez']);
+    });
+
+    it('«Quedármela así» manda a usar-igualmente', () => {
+      crear({ estado: 'ConFallos', vuelta: 2, fallos: [FALLO] });
+
+      boton('Quedármela así').click();
+
+      http
+        .expectOne('/api/preparaciones/1/usar-igualmente')
+        .flush(crearPreparacion({ estado: 'Lista', aceptadaPorEduardo: true }));
+    });
+
+    it('si usar-igualmente da 404 y la preparación sigue ahí, lo explica y quita el botón', () => {
+      crear({ estado: 'ConFallos', vuelta: 2, fallos: [FALLO] });
+
+      boton('Quedármela así').click();
+      http
+        .expectOne('/api/preparaciones/1/usar-igualmente')
+        .flush(null, { status: 404, statusText: 'Not Found' });
+      http
+        .expectOne('/api/preparaciones/1')
+        .flush(crearPreparacion({ estado: 'ConFallos', vuelta: 2, fallos: [FALLO] }));
+      fixture.detectChanges();
+
+      expect(botones()).toEqual(['Corregir otra vez']);
+      expect(elemento().textContent).toContain(TEXTO_SIN_USAR_IGUALMENTE);
+      expect(alerta()).toBeUndefined();
+    });
+  });
+
+  describe('error', () => {
+    it('dice en qué paso y por qué, y «Reintentar» lo repite', () => {
+      crear({ estado: 'Error', estadoAlFallar: 'Revisando', error: 'Word no ha contestado' });
+
+      expect(anuncio()).toBe('No ha salido al revisar. Word no ha contestado.');
+      boton('Reintentar').click();
+      fixture.detectChanges();
+      expect(boton('Reintentar').getAttribute('aria-disabled')).toBe('true');
+
+      http
+        .expectOne('/api/preparaciones/1/reintentar')
+        .flush(crearPreparacion({ estado: 'Revisando', fechaEstado: '2026-12-01T10:01:00Z' }));
+    });
+
+    it('si falló al dejarlos en la carpeta, «Volver a copiarlos» sin línea de gasto', () => {
+      crear({
+        estado: 'Error',
+        estadoAlFallar: 'Lista',
+        veredicto: 'Lista',
+        error:
+          'El revisor ha dado por buenos los documentos, pero no se han podido dejar en la carpeta de la semana. Siguen aprobados: «Volver a copiarlos» no los revisa otra vez ni gasta nada.',
+      });
+
+      expect(anuncio()).toBe(TEXTO_FALTA_COPIAR);
+      expect(elemento().querySelector('.panel-preparacion__insignia')?.textContent?.trim()).toBe(
+        'Falta copiarlos',
+      );
+      expect(elemento().textContent).not.toContain('No ha salido');
+      const boton = elemento().querySelector('button')!;
+      expect(boton.textContent!.trim()).toBe('Volver a copiarlos');
+      expect(boton.getAttribute('aria-describedby')).toBeNull();
+      expect(boton.getAttribute('aria-disabled')).not.toBe('true');
+      expect(elemento().querySelector('[id^="gasto-reintentar-"]')).toBeNull();
+      expect(elemento().textContent).not.toContain('tope diario');
+
+      boton.click();
+      http
+        .expectOne('/api/preparaciones/1/reintentar')
+        .flush(crearPreparacion({ estado: 'Lista', fechaEstado: '2026-12-01T10:02:00Z' }));
+    });
+
+    it('si «Volver a copiarlos» falla, el error lo dice así y no habla de reintentar', () => {
+      crear({ estado: 'Error', estadoAlFallar: 'Lista', veredicto: 'Lista', error: 'No se pudo.' });
+
+      boton('Volver a copiarlos').click();
+      http
+        .expectOne('/api/preparaciones/1/reintentar')
+        .flush(null, { status: 500, statusText: 'Server Error' });
+      fixture.detectChanges();
+
+      expect(alerta()).toMatch(/^No se ha podido volver a copiar los documentos\. /);
+    });
+
+    it('el error de red de una acción se borra cuando la preparación acaba de trabajar', () => {
+      crear({ estado: 'Redactando' });
+
+      boton('Cancelar').click();
+      http
+        .expectOne('/api/preparaciones/1/cancelar')
+        .flush(null, { status: 500, statusText: 'Server Error' });
+      fixture.detectChanges();
+      expect(alerta()).toMatch(/^No se ha podido cancelar\. /);
+
+      // Un refresco que sigue trabajando no lo borra
+      cambiar({ estado: 'Revisando', fechaEstado: '2026-12-01T10:01:00Z' });
+      expect(alerta()).toMatch(/^No se ha podido cancelar\. /);
+
+      cambiar({ estado: 'Lista', fechaEstado: '2026-12-01T10:05:00Z' });
+      expect(alerta()).toBeUndefined();
+    });
+
+    it.each([
+      'TopePreparacion',
+      'TopeDiario',
+      'PreparacionNoReintentable',
+      'PreparacionCambiada',
+      'CandidaturaNoDetectada',
+      'OfertaCerrada',
+    ])('un 409 %s se explica con su texto y se vuelve a pedir la preparación', (codigo) => {
+      const texto = textoErrorPreparacion({ estado: 409, mensaje: '', errores: {}, codigo });
+      crear({ estado: 'Error', error: 'Falló' });
+
+      boton('Reintentar').click();
+      http
+        .expectOne('/api/preparaciones/1/reintentar')
+        .flush({ detail: 'Supera 4,50 USD.', codigo }, { status: 409, statusText: 'Conflict' });
+      fixture.detectChanges();
+
+      expect(alerta()).toBe(`No se ha podido reintentar. ${texto}`);
+      expect(elemento().textContent).not.toMatch(/USD/);
+      http.expectOne('/api/preparaciones/1').flush(crearPreparacion({ estado: 'Error' }));
+    });
+
+    it('un 404 al reintentar con la preparación aún en su sitio: dice que no se ha podido', () => {
+      crear({ estado: 'Error', error: 'Falló' });
+
+      boton('Reintentar').click();
+      http
+        .expectOne('/api/preparaciones/1/reintentar')
+        .flush(null, { status: 404, statusText: 'Not Found' });
+      http.expectOne('/api/preparaciones/1').flush(crearPreparacion({ estado: 'Error' }));
+      fixture.detectChanges();
+
+      expect(alerta()).toBe('No se ha podido reintentar. Vuelve a probar en un momento.');
+    });
+
+    it('un 404 al reintentar con la preparación perdida: solo se dice que se ha perdido', () => {
+      crear({ estado: 'Error', error: 'Falló' });
+
+      boton('Reintentar').click();
+      http
+        .expectOne('/api/preparaciones/1/reintentar')
+        .flush(null, { status: 404, statusText: 'Not Found' });
+      http.expectOne('/api/preparaciones/1').flush(null, { status: 404, statusText: 'Not Found' });
+      // La ficha pasa la perdida
+      fixture.componentRef.setInput('perdida', true);
+      fixture.detectChanges();
+
+      expect(alerta()).toBeUndefined();
+      expect(anuncio()).toBe(TEXTO_PERDIDA_PREPARACION);
+    });
+
+    it('el error de un 409 sigue a la vista cuando vuelve el refresco con la misma preparación', () => {
+      crear({ estado: 'ConFallos', vuelta: 2, fallos: [] });
+
+      boton('Quedármela así').click();
+      http
+        .expectOne('/api/preparaciones/1/usar-igualmente')
+        .flush(
+          { detail: 'No se han podido dejar.', codigo: 'PreparacionNoPublicada' },
+          { status: 409, statusText: 'Conflict' },
+        );
+      fixture.detectChanges();
+      expect(alerta()).toBe('No se ha podido dejarla así. No se han podido dejar.');
+
+      // El refresco trae otro objeto con el mismo id, como hace la ficha con la versión del servicio
+      http
+        .expectOne('/api/preparaciones/1')
+        .flush(crearPreparacion({ estado: 'ConFallos', vuelta: 2, fallos: [] }));
+      cambiar({ estado: 'ConFallos', vuelta: 2, fallos: [], fechaEstado: '2026-12-01T10:03:00Z' });
+
+      expect(alerta()).toBe('No se ha podido dejarla así. No se han podido dejar.');
+    });
+
+    it('un 409 PreparacionNoActiva al cancelar', () => {
+      crear({ estado: 'Redactando' });
+
+      boton('Cancelar').click();
+      http
+        .expectOne('/api/preparaciones/1/cancelar')
+        .flush({ codigo: 'PreparacionNoActiva' }, { status: 409, statusText: 'Conflict' });
+      fixture.detectChanges();
+
+      expect(alerta()).toBe('No se ha podido cancelar. Esta preparación ya había terminado.');
+      http.expectOne('/api/preparaciones/1').flush(crearPreparacion({ estado: 'Lista' }));
+      // El refresco la trae ya terminada: el error es justo lo que lo explica
+      cambiar({ estado: 'Lista', fechaEstado: '2026-12-01T10:05:00Z' });
+      expect(alerta()).toBe('No se ha podido cancelar. Esta preparación ya había terminado.');
+    });
+  });
+
+  it('perdida: lo dice, sin pasos ni botones', () => {
+    crear({ estado: 'Redactando' }, true);
+
+    expect(anuncio()).toBe(TEXTO_PERDIDA_PREPARACION);
+    expect(marco().getAttribute('data-estado')).toBe('Perdida');
+    expect(elemento().querySelector('ol')).toBeNull();
+    expect(botones()).toEqual([]);
+  });
+
+  it('sin agentes disponibles no ofrece botones', () => {
+    crear({ estado: 'Error' });
+    TestBed.inject(SistemaService).cargarInfo();
+    http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ agentesDisponibles: false }));
+    fixture.detectChanges();
+
+    expect(botones()).toEqual([]);
+    expect(TestBed.inject(PreparacionesService).disponibles()).toBe(false);
+  });
+});

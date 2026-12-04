@@ -1,0 +1,446 @@
+import {
+  afterNextRender,
+  afterRenderEffect,
+  Component,
+  computed,
+  DestroyRef,
+  DOCUMENT,
+  effect,
+  ElementRef,
+  inject,
+  Injector,
+  input,
+  linkedSignal,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { fromEvent, Observable } from 'rxjs';
+import {
+  INTERVALO_RELOJ_MS,
+  PAUSA_CANCELAR_MS,
+} from '../../../agentes/components/estado-ejecucion/estado-ejecucion';
+import { ErrorApi } from '../../../core/interfaces/error-api.interface';
+import { TIPO_DOCUMENTO_CON_ARTICULO } from '../../../documentos/utils/nombre-legible';
+import { urlArchivo } from '../../../documentos/utils/url-archivo';
+import { confirmar } from '../../../shared/components/dialogo-confirmacion/dialogo-confirmacion';
+import { EstadoPreparacion, Preparacion } from '../../interfaces/preparacion.interface';
+import { PreparacionesService } from '../../services/preparaciones.service';
+import {
+  documentosDe,
+  ETIQUETA_ESTADO_PREPARACION,
+  relojPreparacion,
+  soloFaltaCopiar,
+  TEXTO_DURACION_PREPARACION,
+  TEXTO_PERDIDA_PREPARACION,
+  TEXTO_SIN_USAR_IGUALMENTE,
+  textoErrorPreparacion,
+  textoGastoReintentar,
+  textoEstadoPreparacion,
+  textoLista,
+  textoReintentar,
+  textoSiguientePaso,
+  textoVuelta,
+} from '../../utils/textos-preparacion';
+
+type Accion = 'cancelar' | 'reintentar' | 'usar-igualmente';
+
+const NO_SE_HA_PODIDO: Record<Accion, (p: Preparacion) => string> = {
+  cancelar: () => 'No se ha podido cancelar',
+  reintentar: (p) =>
+    soloFaltaCopiar(p)
+      ? 'No se ha podido volver a copiar los documentos'
+      : 'No se ha podido reintentar',
+  'usar-igualmente': () => 'No se ha podido dejarla así',
+};
+
+/** El color acompaña siempre al texto de la insignia */
+const COLOR_INSIGNIA: Record<EstadoPreparacion, string> = {
+  EnCola: 'bg-surface-container-high text-on-surface',
+  Redactando: 'bg-surface-container-high text-on-surface',
+  Revisando: 'bg-surface-container-high text-on-surface',
+  Corrigiendo: 'bg-surface-container-high text-on-surface',
+  Lista: 'bg-ok-suave text-on-ok',
+  ConFallos: 'bg-humo-suave text-on-surface',
+  Error: 'bg-error/8 text-error',
+  Cancelada: 'bg-surface-container-high text-on-surface',
+};
+
+const PASOS = ['Redactando', 'Revisando', 'Corrigiendo'] as const;
+
+/** Lo que hace cada paso, en infinitivo: los estados ya salen en la frase de arriba */
+const TEXTO_PASO: Record<(typeof PASOS)[number], string> = {
+  Redactando: 'Redactar',
+  Revisando: 'Revisar',
+  Corrigiendo: 'Corregir (si hace falta)',
+};
+
+export type SituacionPaso = 'hecho' | 'actual' | 'pendiente';
+
+/**
+ * La preparación de la ficha: mientras trabaja, sus pasos y «Cancelar»; al acabar, los PDF y lo que ha
+ * cambiado (Lista), los fallos con «Corregir otra vez» y «Quedármela así» (ConFallos) o
+ * el motivo y «Reintentar» (Error). Si la API ya no la encuentra (`perdida`), lo dice. Pinta la versión
+ * de la entrada: la ficha le pasa la del servicio, que ya la sigue.
+ *
+ * El foco: si el botón que lo tiene desaparece al cambiar de estado, vuelve al marco del panel; nunca se
+ * lo quita a quien está en otra parte de la ficha
+ */
+@Component({
+  imports: [MatButtonModule, MatProgressBarModule],
+  selector: 'app-panel-preparacion',
+  templateUrl: './panel-preparacion.html',
+  host: { class: 'block', '(focusin)': 'focoDentro = true', '(focusout)': 'alSalirFoco($event)' },
+})
+export class PanelPreparacion {
+  private readonly preparaciones = inject(PreparacionesService);
+  private readonly dialog = inject(MatDialog);
+  private readonly documento = inject(DOCUMENT);
+  private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly marco = viewChild.required<ElementRef<HTMLElement>>('marco');
+
+  readonly preparacion = input.required<Preparacion>();
+  /** La API ya no la encuentra: se dice en vez de quitar el panel sin más */
+  readonly perdida = input(false);
+  /** Para los nombres accesibles y la confirmación */
+  readonly empresa = input.required<string>();
+  /**
+   * Donde «Cancelar» sale justo donde estaba el botón pulsado («Preparar», «Reintentar»): durante un
+   * momento no hace caso, y un doble toque no abre la confirmación (como la tarjeta de los análisis)
+   */
+  readonly protegerDobleToque = input(false);
+
+  /**
+   * Con un computed: linkedSignal se recalcula cada vez que cambia lo que lee su `source` (llega otro
+   * objeto con el mismo id al refrescar), no solo cuando cambia el valor
+   */
+  private readonly idPreparacion = computed(() => this.preparacion().id);
+  /** Al pasar a otra preparación, la respuesta de lo que estaba en vuelo ya no cuenta */
+  private readonly enVuelo = linkedSignal<number, Accion | null>({
+    source: this.idPreparacion,
+    computation: () => null,
+  });
+  protected readonly ocupada = computed(() => this.enVuelo() !== null);
+  /** El id y si trabaja: el error de una acción se revisa al empezar o acabar de trabajar */
+  private readonly idYActividad = computed(
+    () => `${this.preparacion().id}:${this.preparacion().activa}`,
+  );
+  /**
+   * Un fallo de red o un tope dejan de valer cuando la preparación empieza o acaba de trabajar. Un 409
+   * no se borra: con «ya había terminado» el cambio que trae el refresco es justo lo que explica
+   */
+  private readonly fallo = linkedSignal<
+    { id: string; preparacion: number },
+    { texto: string; conflicto: boolean } | null
+  >({
+    source: () => ({ id: this.idYActividad(), preparacion: this.idPreparacion() }),
+    computation: (actual, previo) =>
+      previo?.value?.conflicto && previo.source.preparacion === actual.preparacion
+        ? previo.value
+        : null,
+  });
+  protected readonly errorAccion = computed(() => this.fallo()?.texto ?? null);
+
+  protected readonly titulo = computed(() => {
+    const p = this.preparacion();
+    if (p.activa && !this.perdida()) {
+      return `Preparando ${documentosDe(p)}`;
+    }
+    return p.conCarta ? 'Preparación del CV y la carta' : 'Preparación del CV';
+  });
+  protected readonly nombre = computed(() => `${this.titulo()} · ${this.empresa()}`);
+
+  protected readonly etiqueta = computed(() => {
+    if (this.perdida()) {
+      return 'No se encuentra';
+    }
+    const p = this.preparacion();
+    return soloFaltaCopiar(p) ? 'Falta copiarlos' : ETIQUETA_ESTADO_PREPARACION[p.estado];
+  });
+  protected readonly colorInsignia = computed(() => {
+    const p = this.preparacion();
+    return this.perdida() || soloFaltaCopiar(p)
+      ? COLOR_INSIGNIA.Cancelada
+      : COLOR_INSIGNIA[p.estado];
+  });
+
+  /** Lo que se anuncia: sin el reloj, para que el lector de pantalla no lo repita cada segundo */
+  protected readonly anuncio = computed(() => {
+    const p = this.preparacion();
+    if (this.perdida()) {
+      return TEXTO_PERDIDA_PREPARACION;
+    }
+    return p.estado === 'Lista' && !p.aceptadaPorEduardo
+      ? textoLista(p)
+      : textoEstadoPreparacion(p, null);
+  });
+
+  protected readonly trabajando = computed(() => this.preparacion().activa && !this.perdida());
+  /**
+   * La frase solo se anuncia mientras trabaja o si se pierde: al terminar (Lista, ConFallos, Error) ya lo
+   * anuncia el aviso de la ficha, y se oiría dos veces
+   */
+  protected readonly anunciar = computed(() => this.trabajando() || this.perdida());
+
+  protected readonly pasos = computed(() => {
+    const p = this.preparacion();
+    const actual = PASOS.findIndex((paso) => paso === p.estado);
+    const vuelta = textoVuelta(p);
+    return PASOS.map((paso, i) => {
+      // Corrigiendo se repite: tras la primera corrección ya cuenta como hecho aunque se vuelva a revisar
+      const situacion: SituacionPaso =
+        i === actual
+          ? 'actual'
+          : (actual > i && actual >= 0) || (paso === 'Corrigiendo' && p.vuelta > 0)
+            ? 'hecho'
+            : 'pendiente';
+      const texto = paso === 'Corrigiendo' && vuelta ? `Corregir (${vuelta})` : TEXTO_PASO[paso];
+      return { paso, texto, situacion };
+    });
+  });
+
+  private readonly ahora = signal(new Date());
+  private readonly visible = signal(true);
+  private readonly hayReloj = computed(
+    () => this.trabajando() && relojPreparacion(this.preparacion(), new Date()) !== null,
+  );
+  protected readonly reloj = computed(() =>
+    this.hayReloj() ? relojPreparacion(this.preparacion(), this.ahora()) : null,
+  );
+
+  /** Los fallos: en ConFallos y en una Lista que diste por buena (siguen ahí) */
+  protected readonly tituloFallos = computed(() => {
+    const p = this.preparacion();
+    if (this.perdida() || p.fallos.length === 0) {
+      return null;
+    }
+    if (p.estado === 'Lista' && p.aceptadaPorEduardo) {
+      return 'Los fallos que diste por buenos';
+    }
+    if (p.estado !== 'ConFallos') {
+      return null;
+    }
+    return p.fallosDeReglas
+      ? 'Lo que no cumple las reglas de la app'
+      : 'Lo que ha visto el revisor';
+  });
+  protected readonly tipoDocumento = TIPO_DOCUMENTO_CON_ARTICULO;
+
+  protected readonly lista = computed(
+    () => !this.perdida() && this.preparacion().estado === 'Lista',
+  );
+  protected readonly conFallos = computed(
+    () => !this.perdida() && this.preparacion().estado === 'ConFallos',
+  );
+  /** Los PDF que siguen en su sitio: los de la Lista o, con fallos, el borrador si la API lo da */
+  protected readonly pdfs = computed(() => {
+    if (!this.lista() && !this.conFallos()) {
+      return [];
+    }
+    const borrador = this.conFallos();
+    return this.preparacion()
+      .documentos.filter((d) => d.extension === 'pdf' && d.encontrado)
+      .map((d) => ({
+        id: d.id,
+        url: urlArchivo(d.id),
+        texto: borrador
+          ? `Abrir el borrador ${d.tipo === 'Carta' ? 'de la carta' : 'del CV'}`
+          : `Abrir ${TIPO_DOCUMENTO_CON_ARTICULO[d.tipo]}`,
+      }));
+  });
+  protected readonly siguientePaso = computed(() => textoSiguientePaso(this.preparacion()));
+  /** Hay PDF en la ficha pero ninguno sigue en su sitio */
+  protected readonly pdfsNoEncontrados = computed(
+    () =>
+      this.lista() &&
+      this.pdfs().length === 0 &&
+      this.preparacion().documentos.some((d) => d.extension === 'pdf' && !d.encontrado),
+  );
+  protected readonly secciones = computed(() => {
+    const p = this.preparacion();
+    // Las dudas primero: son lo único que pide algo antes de enviar
+    return [
+      { titulo: 'Dudas para ti', frases: p.dudas },
+      { titulo: 'Lo que ha cambiado', frases: p.cambios },
+      { titulo: 'Qué decir en la entrevista', frases: p.puentes },
+      { titulo: 'Sugerencias del revisor', frases: p.sugerencias },
+    ].filter((seccion) => seccion.frases.length > 0);
+  });
+
+  // Sin agentes disponibles el servicio no manda nada: el botón no haría nada
+  private readonly operable = computed(() => !this.perdida() && this.preparaciones.disponibles());
+  protected readonly puedeCancelar = computed(
+    () => this.operable() && this.preparacion().puedeCancelar,
+  );
+  protected readonly puedeReintentar = computed(
+    () => this.operable() && this.preparacion().puedeReintentar,
+  );
+  protected readonly textoReintentar = computed(() => textoReintentar(this.preparacion()));
+  protected readonly puedeUsarIgualmente = computed(
+    () => this.operable() && this.preparacion().puedeUsarIgualmente,
+  );
+  protected readonly usarIgualmenteDisponible = this.preparaciones.usarIgualmenteDisponible;
+  protected readonly textoSinUsarIgualmente = TEXTO_SIN_USAR_IGUALMENTE;
+  protected readonly gastoReintentar = computed(() =>
+    textoGastoReintentar(
+      this.preparacion(),
+      this.puedeUsarIgualmente() && this.usarIgualmenteDisponible(),
+    ),
+  );
+  protected readonly textoDuracion = TEXTO_DURACION_PREPARACION;
+
+  /** El foco está en el panel: si el botón pulsado desaparece, vuelve al marco y no a <body> */
+  protected focoDentro = false;
+  private enPausaCancelar = false;
+
+  constructor() {
+    this.visible.set(this.documento.visibilityState !== 'hidden');
+    fromEvent(this.documento, 'visibilitychange')
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.visible.set(this.documento.visibilityState !== 'hidden'));
+
+    // Un reloj de 1 s solo mientras trabaja en un paso y la pestaña está a la vista
+    effect((alLimpiar) => {
+      if (!this.hayReloj() || !this.visible()) {
+        return;
+      }
+      untracked(() => this.ahora.set(new Date()));
+      const reloj = setInterval(() => this.ahora.set(new Date()), INTERVALO_RELOJ_MS);
+      alLimpiar(() => clearInterval(reloj));
+    });
+
+    // Cada vez que sale «Cancelar» (al montarse trabajando o al volver a trabajar tras reintentar)
+    effect((alLimpiar) => {
+      if (!this.puedeCancelar() || !this.protegerDobleToque()) {
+        return;
+      }
+      this.enPausaCancelar = true;
+      const pausa = setTimeout(() => (this.enPausaCancelar = false), PAUSA_CANCELAR_MS);
+      alLimpiar(() => clearTimeout(pausa));
+    });
+
+    afterRenderEffect(() => {
+      this.preparacion();
+      this.perdida();
+      this.ocupada();
+      this.operable();
+      this.usarIgualmenteDisponible();
+      const activo = this.documento.activeElement;
+      if (this.focoDentro && (activo === null || activo === this.documento.body)) {
+        this.marco().nativeElement.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  /** Para la ficha, cuando el panel ocupa el sitio del botón pulsado */
+  enfocar(): void {
+    this.marco().nativeElement.focus();
+  }
+
+  tieneElFoco(): boolean {
+    return this.elemento.nativeElement.contains(this.documento.activeElement);
+  }
+
+  protected alSalirFoco(evento: FocusEvent): void {
+    const destino = evento.relatedTarget as Node | null;
+    if (destino !== null) {
+      this.focoDentro = this.elemento.nativeElement.contains(destino);
+      return;
+    }
+    // Sin destino es un clic en otra parte o el botón que se va del DOM: solo en el primer caso sigue
+    // conectado (como en la tarjeta de los agentes)
+    const origen = evento.target as Node;
+    queueMicrotask(() => {
+      if (origen.isConnected) {
+        this.focoDentro = false;
+      }
+    });
+  }
+
+  protected cancelar(): void {
+    if (this.ocupada() || this.enPausaCancelar) {
+      return;
+    }
+    const p = this.preparacion();
+    confirmar(this.dialog, {
+      titulo: 'Cancelar la preparación',
+      mensaje: `Claude dejará de preparar ${documentosDe(p)} para ${this.empresa()}. Lo que ya ha gastado de tu tope de hoy no se recupera.`,
+      confirmar: 'Cancelar la preparación',
+      cancelar: 'Seguir preparando',
+    })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((si) => {
+        // Con la confirmación abierta ha podido terminar (el seguimiento sigue): cancelar daría un 409
+        if (si && this.puedeCancelar()) {
+          this.ejecutar('cancelar', (actual) => this.preparaciones.cancelar(actual));
+          return;
+        }
+        // El diálogo devuelve el foco a «Cancelar», que puede ya no estar
+        afterNextRender(
+          () => {
+            if (this.documento.activeElement === this.documento.body) {
+              this.marco().nativeElement.focus({ preventScroll: true });
+            }
+          },
+          { injector: this.injector },
+        );
+      });
+  }
+
+  protected reintentar(): void {
+    this.ejecutar('reintentar', (p) => this.preparaciones.reintentar(p));
+  }
+
+  protected usarIgualmente(): void {
+    this.ejecutar('usar-igualmente', (p) => this.preparaciones.usarIgualmente(p));
+  }
+
+  private ejecutar(accion: Accion, pedir: (p: Preparacion) => Observable<Preparacion>): void {
+    // disabledInteractive deja pasar el clic mientras responde: aquí se para
+    if (this.enVuelo() !== null) {
+      return;
+    }
+    const id = this.preparacion().id;
+    const vigente = () => this.preparacion().id === id;
+    this.enVuelo.set(accion);
+    this.fallo.set(null);
+    // La versión de ahora, no la de antes de la confirmación: el servicio ve si una respuesta es vieja
+    pedir(this.preparacion())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        error: (error: ErrorApi) => {
+          if (!vigente()) {
+            return;
+          }
+          this.enVuelo.set(null);
+          // Con un 404 el servicio la vuelve a pedir: si se ha perdido, el panel lo dice (y este error no
+          // se enseña); si sigue ahí, en «usar-igualmente» es que la API aún no lo tiene
+          const noSeHaPodido = NO_SE_HA_PODIDO[accion](this.preparacion());
+          if (error.estado === 404) {
+            if (accion !== 'usar-igualmente') {
+              this.fallo.set({
+                texto: `${noSeHaPodido}. Vuelve a probar en un momento.`,
+                conflicto: false,
+              });
+            }
+          } else {
+            this.fallo.set({
+              texto: `${noSeHaPodido}. ${textoErrorPreparacion(error)}`,
+              conflicto: error.estado === 409,
+            });
+          }
+        },
+        complete: () => {
+          if (vigente()) {
+            this.enVuelo.set(null);
+          }
+        },
+      });
+  }
+}

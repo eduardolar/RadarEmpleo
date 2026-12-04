@@ -249,6 +249,40 @@ describe('PreparacionesService', () => {
       expect(terminadas).toEqual([lista]);
     });
 
+    it('un 404 en usar-igualmente con la preparación en su sitio: el endpoint aún no existe', () => {
+      const conFallos = crearPreparacion({ estado: 'ConFallos', vuelta: 2 });
+      let error: ErrorApi | undefined;
+      expect(service.usarIgualmenteDisponible()).toBe(true);
+
+      service.usarIgualmente(conFallos).subscribe({ error: (e: ErrorApi) => (error = e) });
+      http
+        .expectOne(`${URL_PREPARACIONES}/1/usar-igualmente`)
+        .flush(null, { status: 404, statusText: 'Not Found' });
+      expect(error?.estado).toBe(404);
+      seguimiento().flush(conFallos);
+
+      expect(service.usarIgualmenteDisponible()).toBe(false);
+      expect(service.preparaciones().get(1)).toEqual(conFallos);
+    });
+
+    it('un 404 al operar con la preparación ya borrada la da por perdida', () => {
+      const perdidas: number[] = [];
+      service.perdida$.subscribe((id) => perdidas.push(id));
+      service.cargarDeCandidatura(12).subscribe();
+      const conError = crearPreparacion({ estado: 'Error' });
+      http.expectOne(URL_DE_CANDIDATURA).flush([conError]);
+
+      service.reintentar(conError).subscribe({ error: () => undefined });
+      http
+        .expectOne(`${URL_PREPARACIONES}/1/reintentar`)
+        .flush(null, { status: 404, statusText: 'Not Found' });
+      seguimiento().flush(null, { status: 404, statusText: 'Not Found' });
+
+      expect(perdidas).toEqual([1]);
+      expect(service.perdidaDe(12)).toEqual(conError);
+      expect(service.usarIgualmenteDisponible()).toBe(true);
+    });
+
     it('una operación a la vez por preparación', () => {
       const preparacion = crearPreparacion({ id: 5, estado: 'Redactando' });
       let segunda = false;
@@ -466,6 +500,8 @@ describe('PreparacionesService', () => {
       expect(service.preparaciones().has(1)).toBe(false);
       expect(perdidas).toEqual([1]);
       expect(terminadas).toEqual([]);
+      expect(service.perdidaDe(12)).toEqual(crearPreparacion());
+      expect(service.perdidaDe(13)).toBeNull();
       vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS * 2);
       ninguno();
     });
@@ -524,6 +560,40 @@ describe('PreparacionesService', () => {
       vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
       ninguno(2);
       seguimiento(4).flush(despues(20, { id: 4, estado: 'Lista' }));
+    });
+
+    /** Carga la 3 (trabajando) y la 2 (con error) de la candidatura 12 y la 3 se pierde */
+    function perderLaTres(): void {
+      service.cargarDeCandidatura(12).subscribe();
+      http
+        .expectOne(URL_DE_CANDIDATURA)
+        .flush([
+          crearPreparacion({ id: 3, estado: 'Redactando' }),
+          crearPreparacion({ id: 2, estado: 'Error' }),
+        ]);
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      seguimiento(3).flush(null, { status: 404, statusText: 'Not Found' });
+    }
+
+    it('perdidaDe da la perdida si es más nueva que la última, y deja de darla si sale otra', () => {
+      perderLaTres();
+
+      expect(service.ultimaDe(12)?.id).toBe(2);
+      expect(service.perdidaDe(12)?.id).toBe(3);
+
+      preparar(crearPreparacion({ id: 4 }));
+      expect(service.perdidaDe(12)).toBeNull();
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      seguimiento(4).flush(despues(5, { id: 4, estado: 'Cancelada' }));
+    });
+
+    it('al volver a cargar las de la candidatura se olvidan sus perdidas', () => {
+      perderLaTres();
+
+      service.cargarDeCandidatura(12).subscribe();
+      http.expectOne(URL_DE_CANDIDATURA).flush([crearPreparacion({ id: 2, estado: 'Error' })]);
+
+      expect(service.perdidaDe(12)).toBeNull();
     });
 
     it('tras un 403 vuelve a preguntar y, si contesta bien, vuelve a estar disponible', () => {

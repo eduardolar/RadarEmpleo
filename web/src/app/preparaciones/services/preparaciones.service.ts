@@ -37,7 +37,8 @@ const URL_CANDIDATURAS = `${environment.apiUrl}/api/candidaturas`;
  * temporizador, sin solapar peticiones; se pausa con la pestaña oculta y, al volver, pregunta al
  * momento. Cuando una seguida queda en reposo (Lista, ConFallos, Error o Cancelada), sale una vez por
  * `terminada$` para que la ficha refresque lo suyo (Lista la pasa a Preparada); si la API ya no la
- * encuentra (404), se quita de `preparaciones` y sale su id por `perdida$`.
+ * encuentra (404), se quita de `preparaciones`, su última versión pasa a `perdidas` y sale su id por
+ * `perdida$`.
  *
  * A diferencia de una ejecución, una preparación sale del reposo (reintentar la devuelve a trabajar con
  * el mismo id): lo que decide si una respuesta es vieja es `fechaEstado`, no el estado.
@@ -59,6 +60,16 @@ export class PreparacionesService {
 
   private readonly _preparaciones = signal<ReadonlyMap<number, Preparacion>>(new Map());
   readonly preparaciones = this._preparaciones.asReadonly();
+
+  /**
+   * La última versión de las que la API ya no encuentra, para decirlo en vez de quitarlas sin más. Se
+   * olvidan al volver a cargar las de su candidatura
+   */
+  private readonly _perdidas = signal<ReadonlyMap<number, Preparacion>>(new Map());
+
+  /** «usar-igualmente» ha dado 404 con la preparación en su sitio: la API aún no tiene ese endpoint (D3) */
+  private readonly _sinUsarIgualmente = signal(false);
+  readonly usarIgualmenteDisponible = computed(() => !this._sinUsarIgualmente());
 
   private readonly _terminada = new Subject<Preparacion>();
   readonly terminada$ = this._terminada.asObservable();
@@ -129,6 +140,7 @@ export class PreparacionesService {
             if (this.rechazos === rechazosAlPedir) {
               this._rechazados.set(false);
             }
+            this.olvidarPerdidas(candidaturaId);
             lista.forEach((preparacion) => this.registrar(preparacion));
           }),
           conErrorApi(),
@@ -146,6 +158,21 @@ export class PreparacionesService {
       }
     }
     return ultima;
+  }
+
+  /** La perdida más nueva de esa candidatura, si es más nueva que `ultimaDe` (lee signals) */
+  perdidaDe(candidaturaId: number): Preparacion | null {
+    const ultima = this.ultimaDe(candidaturaId);
+    let perdida: Preparacion | null = null;
+    for (const preparacion of this._perdidas().values()) {
+      if (
+        preparacion.candidaturaId === candidaturaId &&
+        preparacion.id > (perdida?.id ?? ultima?.id ?? 0)
+      ) {
+        perdida = preparacion;
+      }
+    }
+    return perdida;
   }
 
   cancelar(preparacion: Preparacion): Observable<Preparacion> {
@@ -177,7 +204,8 @@ export class PreparacionesService {
 
   /**
    * Con un 409 (otra pestaña la ha cambiado, o ya ha terminado) el error llega a quien se suscribe y,
-   * además, se vuelve a pedir la preparación para que la pantalla enseñe cómo está de verdad
+   * además, se vuelve a pedir la preparación para que la pantalla enseñe cómo está de verdad. Con un 404
+   * también: si ya no existe, se da por perdida; si existe, es «usar-igualmente» lo que no está en la API
    */
   private operar(
     preparacion: Preparacion,
@@ -193,6 +221,12 @@ export class PreparacionesService {
         error: (error: ErrorApi) => {
           if (error.estado === 409) {
             this.refrescar(preparacion);
+          } else if (error.estado === 404) {
+            this.refrescar(preparacion, () => {
+              if (accion === 'usar-igualmente') {
+                this._sinUsarIgualmente.set(true);
+              }
+            });
           }
         },
       }),
@@ -220,10 +254,13 @@ export class PreparacionesService {
     });
   }
 
-  private refrescar(preparacion: Preparacion): void {
+  private refrescar(preparacion: Preparacion, alEncontrarla?: () => void): void {
     this.refrescos.add(
       this.http.get<Preparacion>(`${URL_PREPARACIONES}/${preparacion.id}`).subscribe({
-        next: (actual) => this.registrar(actual, preparacion),
+        next: (actual) => {
+          alEncontrarla?.();
+          this.registrar(actual, preparacion);
+        },
         error: (error: unknown) =>
           this.alFallarSeguimiento(preparacion.id, convertirErrorApi(error)),
       }),
@@ -307,6 +344,10 @@ export class PreparacionesService {
   private alFallarSeguimiento(id: number, error: ErrorApi): void {
     if (error.estado === 404) {
       this.seguidas.delete(id);
+      const conocida = this._preparaciones().get(id);
+      if (conocida) {
+        this._perdidas.update((perdidas) => new Map(perdidas).set(id, conocida));
+      }
       this._preparaciones.update((actuales) => {
         const sin = new Map(actuales);
         sin.delete(id);
@@ -315,6 +356,17 @@ export class PreparacionesService {
       this._perdida.next(id);
     } else {
       this.siRechazados(error);
+    }
+  }
+
+  private olvidarPerdidas(candidaturaId: number): void {
+    const perdidas = [...this._perdidas().values()];
+    if (perdidas.some((p) => p.candidaturaId === candidaturaId)) {
+      this._perdidas.set(
+        new Map(
+          perdidas.filter((p) => p.candidaturaId !== candidaturaId).map((p) => [p.id, p] as const),
+        ),
+      );
     }
   }
 

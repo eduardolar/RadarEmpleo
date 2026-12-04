@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { provideRouter, Router } from '@angular/router';
 import { of, Subject } from 'rxjs';
+import { PAUSA_CANCELAR_MS } from '../../../agentes/components/estado-ejecucion/estado-ejecucion';
 import { EjecucionAgente } from '../../../agentes/interfaces/ejecucion.interface';
 import {
   AgentesService,
@@ -15,6 +16,7 @@ import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { Preparacion } from '../../../preparaciones/interfaces/preparacion.interface';
 import { PreparacionesService } from '../../../preparaciones/services/preparaciones.service';
 import { crearPreparacion } from '../../../preparaciones/utils/preparacion-de-prueba';
+import { TEXTO_PERDIDA_PREPARACION } from '../../../preparaciones/utils/textos-preparacion';
 import { DialogoRecordatorio } from '../../../recordatorios/components/dialogo-recordatorio/dialogo-recordatorio';
 import { crearRecordatorio } from '../../../recordatorios/utils/recordatorio-de-prueba';
 import { AccionAviso, AvisosService } from '../../../shared/services/avisos.service';
@@ -33,7 +35,7 @@ describe('FichaPageComponent', () => {
   let fixture: ComponentFixture<FichaPageComponent>;
   let http: HttpTestingController;
   let abrirDialogo: ReturnType<typeof vi.fn>;
-  let avisos: Record<'exito' | 'error' | 'deshacible', ReturnType<typeof vi.fn>>;
+  let avisos: Record<'exito' | 'error' | 'deshacible' | 'neutroLargo', ReturnType<typeof vi.fn>>;
 
   const NOTA: Nota = {
     id: 9,
@@ -46,7 +48,7 @@ describe('FichaPageComponent', () => {
   /** Con `conAgentes`, /api/sistema/info se queda sin responder: lo responde `conAgentes()` */
   async function crear(detalle: Partial<CandidaturaDetalle>, conAgentes = false): Promise<void> {
     abrirDialogo = vi.fn(() => ({ afterClosed: () => of(undefined) }));
-    avisos = { exito: vi.fn(), error: vi.fn(), deshacible: vi.fn() };
+    avisos = { exito: vi.fn(), error: vi.fn(), deshacible: vi.fn(), neutroLargo: vi.fn() };
     TestBed.configureTestingModule({
       imports: [FichaPageComponent],
       providers: [
@@ -1213,7 +1215,8 @@ describe('FichaPageComponent', () => {
       const preparacion = (cambios: Partial<Preparacion> = {}) =>
         crearPreparacion({ id: 7, candidaturaId: 1, ...cambios });
       const botonPreparar = () => botonTexto('Preparar CV y carta');
-      const bloque = () => elemento().querySelector<HTMLElement>('[tabindex="-1"].border-trazo');
+      const bloque = () =>
+        elemento().querySelector<HTMLElement>('app-panel-preparacion [tabindex="-1"]');
       const GASTO_PREPARAR =
         'Usa parte de tu tope diario de Claude: más que analizar el encaje, porque redacta, revisa y corrige.';
 
@@ -1336,11 +1339,19 @@ describe('FichaPageComponent', () => {
         expect(botonPreparar()).toBeDefined();
       });
 
-      it('una ya lista o cancelada no sale', async () => {
+      it('una cancelada no sale', async () => {
         await crear({ estado: 'Detectada' }, true);
         await conAgentes(null, 1, [preparacion({ estado: 'Cancelada' })]);
 
         expect(bloque()).toBeNull();
+      });
+
+      it('una Lista sale y, si la ficha sigue en Detectada, el botón de preparar también', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes(null, 1, [preparacion({ estado: 'Lista', veredicto: 'Lista' })]);
+
+        expect(bloque()?.textContent).toContain('El CV y la carta están listos y revisados.');
+        expect(botonPreparar()).toBeDefined();
       });
 
       it('abre el diálogo con la candidatura y si se puede analizar', async () => {
@@ -1412,7 +1423,7 @@ describe('FichaPageComponent', () => {
         expect(bloque()!.textContent).toContain('En cola: empezará cuando le toque.');
       });
 
-      it('cuando queda Lista avisa con la empresa, recarga la ficha y el foco pasa al estado sin pasar por el botón', async () => {
+      it('cuando queda Lista avisa con la empresa, recarga la ficha y el foco se queda en el panel sin pasar por el botón', async () => {
         await crear({ estado: 'Detectada', empresa: 'Acme' }, true);
         await conAgentes();
         const cierre = conDialogo();
@@ -1429,8 +1440,8 @@ describe('FichaPageComponent', () => {
         expect(avisos.exito).toHaveBeenCalledWith(
           'El CV y la carta para Acme están listos y revisados sin fallos.',
         );
-        expect(bloque()).toBeNull();
-        expect(document.activeElement).toBe(estadoActual());
+        expect(bloque()?.textContent).toContain('El CV y la carta están listos y revisados.');
+        expect(document.activeElement).toBe(bloque());
         document.removeEventListener('focusin', apuntar);
         expect(enfocados.some((e) => e.textContent?.includes('Preparar CV y carta'))).toBe(false);
       });
@@ -1525,6 +1536,104 @@ describe('FichaPageComponent', () => {
         expect(bloque()?.textContent).toContain('No ha salido al redactar.');
         expect(document.activeElement).toBe(bloque());
         expect(botonPreparar()).toBeDefined();
+      });
+
+      it('si solo falta copiar los documentos aprobados, avisa en tono neutro y sin prisa, y no ofrece gastar', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes();
+        const cierre = conDialogo();
+        botonPreparar()!.click();
+        await prepararDesdeElDialogo(cierre);
+
+        await queda({ estado: 'Error', estadoAlFallar: 'Lista', veredicto: 'Lista' });
+
+        expect(avisos.neutroLargo).toHaveBeenCalledWith(
+          expect.stringContaining('Los documentos están aprobados'),
+        );
+        expect(avisos.error).not.toHaveBeenCalled();
+        // El panel ofrece «Volver a copiarlos»: preparar otros o volver a analizar gastaría para nada
+        expect(botonTexto('Volver a copiarlos')).toBeDefined();
+        expect(botonPreparar()).toBeUndefined();
+        expect(botonTexto('Volver a analizar el encaje')).toBeUndefined();
+        expect(botonTexto('Analizar encaje con Claude')).toBeUndefined();
+      });
+
+      it('si se queda con fallos, avisa en tono neutro (no como error)', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes();
+        const cierre = conDialogo();
+        botonPreparar()!.click();
+        await prepararDesdeElDialogo(cierre);
+
+        await queda({ estado: 'ConFallos', vuelta: 2, fallos: [] });
+
+        expect(avisos.neutroLargo).toHaveBeenCalledWith(
+          'Tras 2 correcciones, el revisor sigue viendo fallos. Puedes pedir que lo corrija otra vez o quedártela así.',
+        );
+        expect(avisos.error).not.toHaveBeenCalled();
+      });
+
+      it('si la API ya no la encuentra, el panel lo dice en vez de desaparecer y vuelve el botón', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes();
+        const cierre = conDialogo();
+        botonPreparar()!.click();
+        await prepararDesdeElDialogo(cierre);
+
+        await pasan(INTERVALO_SEGUIMIENTO_MS);
+        http
+          .expectOne('/api/preparaciones/7')
+          .flush({ detail: 'No.' }, { status: 404, statusText: 'Not Found' });
+        await pasan(MARGEN_PINTADO_MS);
+
+        expect(bloque()?.textContent).toContain(TEXTO_PERDIDA_PREPARACION);
+        expect(bloque()?.getAttribute('data-estado')).toBe('Perdida');
+        expect(botonPreparar()).toBeDefined();
+      });
+
+      it('cancelada desde otra pestaña: si el foco se había perdido, pasa al botón de preparar', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes(null, 1, [preparacion({ estado: 'Redactando' })]);
+        (document.activeElement as HTMLElement | null)?.blur();
+
+        await queda({ estado: 'Cancelada' });
+
+        expect(bloque()).toBeNull();
+        expect(document.activeElement).toBe(botonPreparar());
+      });
+
+      it('cancelada desde otra pestaña mientras se escribe una nota: el foco sigue en la nota', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes(null, 1, [preparacion({ estado: 'Redactando' })]);
+        campoNota().focus();
+
+        await queda({ estado: 'Cancelada' });
+
+        expect(document.activeElement).toBe(campoNota());
+      });
+
+      it('al cancelarla desde el panel, el panel se va y el foco pasa al botón de preparar', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes(null, 1, [preparacion({ estado: 'Redactando' })]);
+        const confirmacion = new Subject<boolean>();
+        abrirDialogo.mockReturnValue({ afterClosed: () => confirmacion });
+        // «Cancelar» de la ficha está protegido del doble toque
+        await pasan(PAUSA_CANCELAR_MS);
+        const cancelar = bloque()!.querySelector<HTMLButtonElement>('button')!;
+        cancelar.focus();
+
+        cancelar.click();
+        confirmacion.next(true);
+        confirmacion.complete();
+        http
+          .expectOne('/api/preparaciones/7/cancelar')
+          .flush(preparacion({ estado: 'Cancelada', fechaEstado: '2026-12-01T10:05:00Z' }));
+        await pasan(MARGEN_PINTADO_MS);
+
+        expect(bloque()).toBeNull();
+        expect(document.activeElement).toBe(botonPreparar());
+        expect(avisos.exito).toHaveBeenCalledWith('Preparación cancelada.');
+        expect(avisos.error).not.toHaveBeenCalled();
       });
     });
   });

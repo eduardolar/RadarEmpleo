@@ -484,17 +484,15 @@
                 @if (resumenAnalisis(); as resumen) {
                   <p class="text-sm text-on-surface-variant">{{ resumen }}</p>
                 }
-                <!-- tabindex: recibe el foco al pedirla, porque ocupa el sitio del botón. Hasta la E3
-                     también se queda la última que acabó en ConFallos o Error -->
-                @if (preparacion()) {
-                  <div
-                    #bloquePreparacion
-                    tabindex="-1"
-                    class="w-full rounded-md border-2 border-trazo p-3 outline-none focus-visible:ring-3 focus-visible:ring-primary"
-                  >
-                    <p class="etiqueta text-on-surface-variant">{{ tituloPreparacion() }}</p>
-                    <p role="status" class="mt-1 text-sm">{{ textoPreparacion() }}</p>
-                  </div>
+                <!-- Ocupa el sitio del botón de preparar y recibe el foco al pedirla -->
+                @if (preparacion(); as p) {
+                  <app-panel-preparacion
+                    class="w-full"
+                    [preparacion]="p"
+                    [perdida]="p === preparacionPerdida()"
+                    [empresa]="c.empresa"
+                    [protegerDobleToque]="true"
+                  />
                 }
                 @if (verBotonAnalizar() || verBotonPreparar()) {
                   <div class="flex flex-wrap gap-3">

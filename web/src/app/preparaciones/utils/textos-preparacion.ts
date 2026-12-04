@@ -1,4 +1,5 @@
 import { conPunto, duracion } from '../../agentes/utils/textos-ejecucion';
+import { ErrorApi } from '../../core/interfaces/error-api.interface';
 import { EstadoPreparacion, Preparacion } from '../interfaces/preparacion.interface';
 
 // Como en los agentes, en pantalla no sale ninguna cifra en USD: el coste solo es para la API.
@@ -23,12 +24,44 @@ export const AVISO_GASTO_PREPARAR =
 export const TEXTO_PERDIDA_PREPARACION =
   'Ya no se encuentra esta preparación: no se puede saber cómo acabó. Si la necesitas, tendrás que pedirla de nuevo.';
 
+/** El 404 de «usar-igualmente» con la preparación aún en su sitio: la API todavía no tiene ese endpoint */
+export const TEXTO_SIN_USAR_IGUALMENTE = 'Esta versión de la app todavía no deja quedártela así.';
+
+/** Mientras trabaja, junto al reloj */
+export const TEXTO_DURACION_PREPARACION = 'Suele tardar unos minutos.';
+
+/**
+ * Los 409 de la API por su `codigo` (CodigosPreparacion), sin cifras en USD. Los demás (falta la carpeta
+ * Curriculum, CV ilegibles…) ya traen en `detail` qué hacer; PreparacionActiva la retoma el diálogo
+ */
+const TEXTO_CONFLICTO: Record<string, string> = {
+  TopePreparacion: 'Esta preparación ya ha llegado a su tope de uso: no se puede corregir más.',
+  TopeDiario: 'Hoy ya has llegado al tope de uso de Claude. Podrás seguir mañana.',
+  PreparacionNoReintentable: 'Ahora mismo no hay nada que repetir en esta preparación.',
+  PreparacionNoActiva: 'Esta preparación ya había terminado.',
+  PreparacionCambiada: 'La preparación ha cambiado mientras tanto. Ahora ves cómo está.',
+  CandidaturaNoDetectada:
+    'Esta candidatura ya no está en Detectada, y solo se preparan las que lo están.',
+  OfertaCerrada: 'La oferta ya está cerrada, así que no se prepara nada para ella.',
+  SinAnalisisEncaje: 'Antes hay que analizar el encaje de esta candidatura.',
+};
+
+/** El texto de un error al pedir, cancelar o reintentar: el de su código si es un 409 conocido */
+export function textoErrorPreparacion(error: ErrorApi): string {
+  const codigo = error.codigo;
+  // hasOwn: un código como «constructor» no puede sacar nada del prototipo
+  return error.estado === 409 && codigo !== undefined && Object.hasOwn(TEXTO_CONFLICTO, codigo)
+    ? TEXTO_CONFLICTO[codigo]
+    : error.mensaje;
+}
+
 /** En qué paso falló, para «No ha salido al revisar» */
 const AL_FALLAR: Record<EstadoPreparacion, string> = {
   EnCola: 'antes de empezar',
   Redactando: 'al redactar',
   Revisando: 'al revisar',
   Corrigiendo: 'al corregir',
+  // Sin titular de fallo: ver TEXTO_FALTA_COPIAR
   Lista: '',
   ConFallos: '',
   Error: '',
@@ -66,6 +99,34 @@ export function textoListaPara(
     : `El CV para ${empresa} está listo y revisado sin fallos.`;
 }
 
+/** La frase del panel con una Lista que el revisor ha dado por buena */
+export function textoLista(preparacion: Pick<Preparacion, 'conCarta'>): string {
+  return preparacion.conCarta
+    ? 'El CV y la carta están listos y revisados.'
+    : 'El CV está listo y revisado.';
+}
+
+/** Los documentos están aprobados y solo falta copiarlos: no es un fallo de la preparación */
+export const TEXTO_FALTA_COPIAR =
+  'Los documentos están aprobados, pero falta dejarlos en la carpeta de la semana. «Volver a copiarlos» no los revisa otra vez ni gasta nada.';
+
+/** El aviso al terminar si no se está en su ficha: sin la empresa si no se conoce */
+export function textoAvisoTerminada(preparacion: Preparacion, empresa: string | null): string {
+  const para = empresa ? ` para ${empresa}` : '';
+  const de = preparacion.conCarta ? 'del CV y la carta' : 'del CV';
+  if (soloFaltaCopiar(preparacion)) {
+    return `Los documentos${para} están aprobados, pero falta dejarlos en la carpeta de la semana.`;
+  }
+  switch (preparacion.estado) {
+    case 'Lista':
+      return empresa ? textoListaPara(preparacion, empresa) : textoLista(preparacion);
+    case 'ConFallos':
+      return `La preparación ${de}${para} se ha quedado con fallos.`;
+    default:
+      return `No ha salido la preparación ${de}${para}.`;
+  }
+}
+
 /** «vuelta 1 de 2» desde la primera corrección; null en la primera redacción */
 export function textoVuelta(
   preparacion: Pick<Preparacion, 'vuelta' | 'vueltasMaximas'>,
@@ -75,23 +136,67 @@ export function textoVuelta(
     : null;
 }
 
+/**
+ * Falló al copiar a la carpeta de la semana unos documentos ya aprobados: reintentar solo los vuelve a
+ * copiar, sin revisar ni gastar nada (y sin mirar el tope)
+ */
+export function soloFaltaCopiar(
+  preparacion: Pick<Preparacion, 'estado' | 'estadoAlFallar'>,
+): boolean {
+  return preparacion.estado === 'Error' && preparacion.estadoAlFallar === 'Lista';
+}
+
 /** El texto del botón que manda a /reintentar: en ConFallos pide una corrección más */
-export function textoReintentar(preparacion: Pick<Preparacion, 'estado'>): string {
-  return preparacion.estado === 'ConFallos' ? 'Pedir que lo corrija otra vez' : 'Reintentar';
+export function textoReintentar(
+  preparacion: Pick<Preparacion, 'estado' | 'estadoAlFallar'>,
+): string {
+  if (soloFaltaCopiar(preparacion)) {
+    return 'Volver a copiarlos';
+  }
+  return preparacion.estado === 'ConFallos' ? 'Corregir otra vez' : 'Reintentar';
 }
 
 /**
- * Cuánto lleva en el paso de trabajo actual («1 min 20 s»), para pintarlo aparte de la frase (no se
- * anuncia cada segundo). null en cola, en reposo o con una fecha inválida
+ * Lo que cuesta cada salida, sin empujar a ninguna: corregir gasta, quedártela así (si se puede) no.
+ * `sePuedeQuedar`: «Quedármela así» está a la vista. null si reintentar no gasta (solo vuelve a copiar)
+ */
+export function textoGastoReintentar(
+  preparacion: Pick<Preparacion, 'estado' | 'estadoAlFallar'>,
+  sePuedeQuedar: boolean,
+): string | null {
+  if (soloFaltaCopiar(preparacion)) {
+    return null;
+  }
+  if (preparacion.estado !== 'ConFallos') {
+    return 'Reintentar usa parte de tu tope diario de Claude.';
+  }
+  return sePuedeQuedar
+    ? 'Corregir otra vez usa parte de tu tope diario de Claude; quedártela así no gasta nada.'
+    : 'Corregir otra vez usa parte de tu tope diario de Claude.';
+}
+
+/** La línea de «siguiente paso» de una Lista: las dudas primero, si las hay */
+export function textoSiguientePaso(preparacion: Pick<Preparacion, 'dudas' | 'conCarta'>): string {
+  const repasa = `repasa ${documentosDe(preparacion)} y envía la candidatura`;
+  return preparacion.dudas.length > 0
+    ? `Siguiente paso: resuelve las dudas de abajo, ${repasa}.`
+    : `Siguiente paso: ${repasa}.`;
+}
+
+/**
+ * Cuánto lleva trabajando desde que empezó («1 min 20 s»; si aún no consta el inicio, desde que entró en
+ * su estado), para pintarlo aparte de la frase (no se anuncia cada segundo). null en cola, en reposo o
+ * con una fecha inválida
  */
 export function relojPreparacion(
-  preparacion: Pick<Preparacion, 'estado' | 'activa' | 'fechaEstado'>,
+  preparacion: Pick<Preparacion, 'estado' | 'activa' | 'fechaEstado' | 'inicio'>,
   ahora: Date,
 ): string | null {
   if (!preparacion.activa || preparacion.estado === 'EnCola') {
     return null;
   }
-  return duracion((ahora.getTime() - Date.parse(preparacion.fechaEstado)) / 1000);
+  const desde = preparacion.inicio ?? preparacion.fechaEstado;
+  return duracion((ahora.getTime() - Date.parse(desde)) / 1000);
 }
 
 /**
@@ -132,18 +237,30 @@ export function textoEstadoPreparacion(preparacion: DatosPreparacion, ahora: Dat
 }
 
 function textoConFallos(preparacion: DatosPreparacion): string {
+  const cuantos = preparacion.fallos.length;
+  const fallos = cuantos === 1 ? 'un fallo' : cuantos > 1 ? `${cuantos} fallos` : 'fallos';
+  // Sin correcciones: el revisor ha visto fallos en la primera revisión y aún no se ha corregido nada
+  if (preparacion.vuelta === 0) {
+    if (preparacion.fallosDeReglas) {
+      const cuales = preparacion.conCarta ? 'El CV y la carta no cumplen' : 'El CV no cumple';
+      return `${cuales} las reglas de la app. Pide que lo corrija.`;
+    }
+    return `El revisor ha visto ${fallos}. Puedes pedir que lo corrija o quedártela así.`;
+  }
   const tras =
     preparacion.vuelta === 1 ? 'Tras una corrección' : `Tras ${preparacion.vuelta} correcciones`;
   if (preparacion.fallosDeReglas) {
     const siguen = preparacion.conCarta ? 'siguen' : 'sigue';
     return `${tras}, ${documentosDe(preparacion)} ${siguen} sin cumplir las reglas de la app. Pide que lo corrija otra vez.`;
   }
-  const cuantos = preparacion.fallos.length;
-  const fallos = cuantos === 1 ? 'un fallo' : cuantos > 1 ? `${cuantos} fallos` : 'fallos';
-  return `${tras}, el revisor sigue viendo ${fallos}. Puedes pedir que lo corrija otra vez o usarla igualmente.`;
+  return `${tras}, el revisor sigue viendo ${fallos}. Puedes pedir que lo corrija otra vez o quedártela así.`;
 }
 
 function textoError(preparacion: DatosPreparacion): string {
+  // El `error` de la API repetiría lo mismo
+  if (soloFaltaCopiar(preparacion)) {
+    return TEXTO_FALTA_COPIAR;
+  }
   const paso = preparacion.estadoAlFallar ? AL_FALLAR[preparacion.estadoAlFallar] : '';
   const titular = paso ? `No ha salido ${paso}.` : 'No ha salido.';
   const motivo = preparacion.error?.trim() ? conPunto(preparacion.error) : null;
