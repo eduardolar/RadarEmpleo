@@ -10,16 +10,17 @@ import { AvisosService } from '../../../shared/services/avisos.service';
 import { Envio } from '../../interfaces/envio.interface';
 import { EnviosService } from '../../services/envios.service';
 import { crearAdjunto, crearEnvio } from '../../utils/envio-de-prueba';
+import { TEXTO_SOLO_PC } from '../../utils/textos-envio';
 import {
   DialogoEnviarCorreo,
   TEXTO_DESCARTADO,
   TEXTO_ENVIANDO,
   TEXTO_ESPERA,
   TEXTO_LISTO,
+  TEXTO_CANDIDATURA_NO_EXISTE,
   TEXTO_NO_EXISTE,
   TEXTO_RESUMEN_CAMBIADO,
   TEXTO_RESUMEN_CAMBIADO_SIN_CAMBIOS,
-  TEXTO_SOLO_PC,
   TEXTO_SIN_CONFIRMAR,
   textoCuentaGuardada,
 } from './dialogo-enviar-correo';
@@ -35,7 +36,7 @@ describe('DialogoEnviarCorreo', () => {
   let teclas: Subject<KeyboardEvent>;
   let avisos: Record<'exito' | 'error', ReturnType<typeof vi.fn>>;
 
-  async function crear(correo: EstadoCorreo = crearConectado()): Promise<void> {
+  async function crear(correo: EstadoCorreo = crearConectado(), envioId?: number): Promise<void> {
     cerrar = vi.fn();
     avisos = { exito: vi.fn(), error: vi.fn() };
     abrirConfirmacion = vi.fn(() => ({ afterClosed: () => of(true) }));
@@ -48,7 +49,7 @@ describe('DialogoEnviarCorreo', () => {
         provideRouter([]),
         {
           provide: MAT_DIALOG_DATA,
-          useValue: { candidaturaId: 12, empresa: 'Acme', puesto: 'Desarrollador .NET' },
+          useValue: { candidaturaId: 12, empresa: 'Acme', puesto: 'Desarrollador .NET', envioId },
         },
         {
           provide: MatDialogRef,
@@ -537,9 +538,57 @@ describe('DialogoEnviarCorreo', () => {
     expect(texto()).not.toContain('Preparando');
     expect(elemento().querySelector('[role="alert"]')!.textContent).toContain(TEXTO_NO_EXISTE);
     await pulsar('Reintentar');
+    // Mientras crea el nuevo ya no dice que no existe
+    expect(texto()).toContain('Preparando');
     http.expectOne({ method: 'POST', url: URL_CREAR }).flush(crearEnvio({ id: 6 }));
     await fixture.whenStable();
     expect(campo('para').value).toBe('rrhh@acme.example');
+  });
+
+  it('si al crear la candidatura ya no existe, lo dice sin ofrecer «Reintentar»', async () => {
+    await crear();
+    http
+      .expectOne({ method: 'POST', url: URL_CREAR })
+      .flush({ detail: 'No existe.' }, { status: 404, statusText: 'Not Found' });
+    await fixture.whenStable();
+
+    expect(elemento().querySelector('[role="alert"]')!.textContent).toContain(
+      TEXTO_CANDIDATURA_NO_EXISTE,
+    );
+    expect(boton('Reintentar')).toBeUndefined();
+  });
+
+  it('con el id de un borrador lo abre sin intentar crear otro', async () => {
+    await crear(crearConectado(), 5);
+    expect(texto()).toContain('Abriendo el correo…');
+    http.expectNone({ method: 'POST', url: URL_CREAR });
+    http.expectOne('/api/envios/5').flush(crearEnvio());
+    await fixture.whenStable();
+
+    expect(campo('para').value).toBe('rrhh@acme.example');
+  });
+
+  it('una cuenta del borrador vacía no cuenta como cuenta', async () => {
+    await abrir(crearEnvio({ cuentaRemitente: '' }), crearEstadoCorreo());
+    expect(texto()).toMatch(/De: ?ningún correo conectado/);
+
+    TestBed.resetTestingModule();
+    await abrir(crearEnvio({ cuentaRemitente: '' }));
+    expect(texto()).toContain('De:sin cuenta → ahora:');
+  });
+
+  it('si sale pero la API avisa de algo, da ese aviso como error en vez de «Correo enviado a…»', async () => {
+    await abrir();
+    await pulsar('Enviar correo');
+    const aviso =
+      'El correo salió, pero no se pudo anotar en la ficha. Si la candidatura aún no está como Enviada, márcala a mano.';
+    http
+      .expectOne('/api/envios/5/confirmar')
+      .flush(crearEnvio({ estado: 'Enviada', error: aviso }));
+
+    expect(avisos.error).toHaveBeenCalledWith(aviso);
+    expect(avisos.exito).not.toHaveBeenCalled();
+    expect(cerrar).toHaveBeenCalled();
   });
 
   it('«Cerrar» sin cambios cierra sin preguntar y sin resultado', async () => {

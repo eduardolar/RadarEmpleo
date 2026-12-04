@@ -6,6 +6,10 @@ import {
   OperacionEnvio,
 } from '../interfaces/envio.interface';
 
+/** Desde el móvil, con un correo: se ve pero se hace en el PC */
+export const TEXTO_SOLO_PC =
+  'Desde el móvil solo se puede ver. Para enviar o confirmar el correo, abre esta ficha en el ordenador.';
+
 /** La insignia de cada estado (en masculino, como «el correo») */
 export const ETIQUETA_ESTADO_ENVIO: Record<EstadoEnvio, string> = {
   Comprobando: 'Comprobando la oferta',

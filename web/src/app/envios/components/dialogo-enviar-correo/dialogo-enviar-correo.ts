@@ -56,22 +56,23 @@ import {
   ETIQUETA_ESTADO_ENVIO,
   MENSAJE_CODIGO_ENVIO,
   tamanoAdjunto,
+  TEXTO_SOLO_PC,
   textoErrorEnvio,
 } from '../../utils/textos-envio';
 
 export interface DatosDialogoEnviarCorreo {
   candidaturaId: number;
+  /** El que ya tiene la candidatura (un borrador): se abre con su id, sin intentar crear otro */
+  envioId?: number;
   empresa: string;
   puesto: string;
 }
 
-export const TEXTO_YA_CREANDO = 'Ya se está preparando el correo; espera un momento.';
+export const TEXTO_YA_CREANDO = 'Ya se está abriendo el correo; espera un momento.';
 export const TEXTO_SIN_CONFIRMAR =
   'No sabemos si ha salido. Míralo en la carpeta Enviados de Outlook y después, en la ficha, pulsa «Sí, salió» o «No salió». No lo vuelvas a enviar hasta comprobarlo.';
 export const TEXTO_LISTO = 'Borrador listo. Revisa a quién va y pulsa «Enviar correo».';
 export const TEXTO_ENVIANDO = 'Enviando el correo…';
-export const TEXTO_SOLO_PC =
-  'Desde el móvil solo se puede ver. Para enviarlo, ábrelo en el ordenador.';
 /** Solo en el diálogo: aquí se sabe que lo que se acaba de cambiar no se ha guardado */
 export const TEXTO_RESUMEN_CAMBIADO =
   'Este correo se ha cambiado desde otra ventana. Ahora ves cómo quedó guardado; lo que cambiaste aquí no se ha guardado. Revísalo y vuelve a pulsar «Enviar correo».';
@@ -79,7 +80,8 @@ export const TEXTO_RESUMEN_CAMBIADO_SIN_CAMBIOS =
   'Este correo se ha cambiado desde otra ventana. Ahora ves cómo quedó guardado: revísalo y vuelve a pulsar «Enviar correo».';
 export const TEXTO_ESPERA = 'Espera a que termine.';
 export const TEXTO_DESCARTADO = 'Borrador descartado.';
-export const TEXTO_NO_EXISTE = 'Este correo ya no existe. Pulsa «Reintentar» para preparar otro.';
+export const TEXTO_NO_EXISTE = 'Este correo ya no existe. Pulsa «Reintentar» para escribir otro.';
+export const TEXTO_CANDIDATURA_NO_EXISTE = 'Esta candidatura ya no existe.';
 export function textoCuentaGuardada(cuenta: string | null): string {
   return `Listo: ahora sale desde ${cuenta ?? 'la cuenta conectada'}. Revísalo y pulsa «Enviar correo».`;
 }
@@ -160,6 +162,8 @@ export class DialogoEnviarCorreo {
   /** Se ha llegado por un 409 EnvioActivo: el servicio lo está trayendo */
   protected readonly yaHabia = signal(false);
   protected readonly errorCarga = signal<ErrorApi | null>(null);
+  /** Crear ha dado 404: no hay nada que reintentar */
+  private readonly candidaturaNoExiste = signal(false);
   /** Un error al enviar, guardar o descartar que no es de un campo */
   protected readonly errorEnvio = signal<string | null>(null);
   protected readonly anuncio = signal('');
@@ -219,7 +223,7 @@ export class DialogoEnviarCorreo {
     // Se lee siempre: el linkedSignal solo recuerda lo que había si se calcula también con el envío
     const desaparecido = this.desaparecido();
     if (!envio) {
-      return this.errorCarga() || desaparecido ? 'error' : 'cargando';
+      return this.errorCarga() || desaparecido || this.candidaturaNoExiste() ? 'error' : 'cargando';
     }
     return envio.estado === 'EsperaTuOk' && envio.puedeEditar ? 'borrador' : 'resultado';
   });
@@ -233,6 +237,9 @@ export class DialogoEnviarCorreo {
   /** Por qué no se ha podido abrir; null si es un error con su `codigo` (sin «Reintentar») */
   protected readonly textoErrorCarga = computed(() => {
     const error = this.errorCarga();
+    if (this.candidaturaNoExiste()) {
+      return TEXTO_CANDIDATURA_NO_EXISTE;
+    }
     if (this.desaparecido() || error?.estado === 404) {
       return TEXTO_NO_EXISTE;
     }
@@ -240,7 +247,9 @@ export class DialogoEnviarCorreo {
   });
   /** Sin `codigo` (sin red, 404, ya creando…) se puede volver a probar */
   protected readonly puedeReintentar = computed(
-    () => this.desaparecido() || this.errorCarga()?.codigo === undefined,
+    () =>
+      !this.candidaturaNoExiste() &&
+      (this.desaparecido() || this.errorCarga()?.codigo === undefined),
   );
   protected readonly titulo = computed(() => {
     const envio = this.envio();
@@ -272,7 +281,8 @@ export class DialogoEnviarCorreo {
 
   /** La cuenta que sale en «De»: la de la vista previa o, si no tiene, la conectada */
   protected readonly cuenta = computed(
-    () => this.envio()?.cuentaRemitente ?? this.correo.estado()?.cuenta ?? null,
+    // Con || y no ??: una cuenta vacía es que no hay ninguna
+    () => this.envio()?.cuentaRemitente || this.correo.estado()?.cuenta || null,
   );
   /** A quién va, para el resumen junto a los botones; solo si se puede enviar */
   protected readonly resumenPara = computed(() =>
@@ -309,7 +319,13 @@ export class DialogoEnviarCorreo {
       .pipe(takeUntilDestroyed())
       .subscribe(() => this.cerrar());
     this.correo.cargar();
-    this.crear();
+    if (this.datos.envioId === undefined) {
+      this.crear();
+    } else {
+      this.yaHabia.set(true);
+      this.envioId.set(this.datos.envioId);
+      this.leer(this.datos.envioId);
+    }
 
     // Al pasar de borrador a otra cosa (o al revés), o al cambiar «Enviar correo» por «Guardar la
     // vista previa», desaparece el botón que podía tener el foco
@@ -360,7 +376,12 @@ export class DialogoEnviarCorreo {
     this.envios.enviar(envio, cambios).subscribe({
       next: (final) => {
         if (final.estado === 'Enviada') {
-          this.avisos.exito(`Correo enviado a ${final.para}.`);
+          // Salió, pero la API avisa de algo (no se pudo anotar en la ficha): eso es lo que importa
+          if (final.error) {
+            this.avisos.error(final.error);
+          } else {
+            this.avisos.exito(`Correo enviado a ${final.para}.`);
+          }
           this.dialogRef.close(final);
         } else {
           // El aviso del resultado aparece junto con su contenedor: así se lee seguro
@@ -460,6 +481,8 @@ export class DialogoEnviarCorreo {
 
   private crear(): void {
     this.errorCarga.set(null);
+    this.desaparecido.set(false);
+    this.candidaturaNoExiste.set(false);
     this.yaHabia.set(false);
     let recibido = false;
     this.envios
@@ -476,6 +499,8 @@ export class DialogoEnviarCorreo {
             this.yaHabia.set(true);
             this.envioId.set(error.envioActivoId);
             this.leer(error.envioActivoId);
+          } else if (error.estado === 404) {
+            this.candidaturaNoExiste.set(true);
           } else {
             this.errorCarga.set(error);
           }
@@ -494,6 +519,7 @@ export class DialogoEnviarCorreo {
    */
   private leer(id: number): void {
     this.errorCarga.set(null);
+    this.desaparecido.set(false);
     this.envios
       .obtener(id)
       .pipe(takeUntilDestroyed(this.destroyRef))
