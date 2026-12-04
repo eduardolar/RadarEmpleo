@@ -261,6 +261,23 @@ export class AgentesService {
     });
   }
 
+  /**
+   * Una ejecución por su id (la del 409 de «ya hay una en marcha»): la registra y, si no ha terminado,
+   * la sigue. Sin agentes disponibles acaba sin emitir
+   */
+  obtener(id: number): Observable<EjecucionAgente> {
+    return defer(() => {
+      if (!this.disponibles()) {
+        return EMPTY;
+      }
+      return this.http.get<EjecucionAgente>(`${URL_AGENTES}/ejecuciones/${id}`).pipe(
+        tap((ejecucion) => this.registrar(ejecucion)),
+        conErrorApi(),
+        tap({ error: (error: ErrorApi) => this.siRechazados(error) }),
+      );
+    });
+  }
+
   /** Empieza a seguirla hasta que termine (no hace nada si ya se sigue) */
   seguir(id: number): void {
     if (this.seguidas.has(id)) {
