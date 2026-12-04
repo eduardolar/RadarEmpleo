@@ -11,6 +11,9 @@ namespace RadarEmpleo.Services;
 /// </summary>
 public sealed class PerfilService
 {
+    /// <summary>Con <c>RadarEmpleo:EditarPerfil</c> apagado (la API lo da como 403).</summary>
+    public const string MensajeEditarPerfilApagado =
+        "Editar el perfil desde la app está desactivado en la configuración. Para cambiar el perfil, díselo al equipo /empleo.";
     public const string MensajeSinSeccion = "No hay ninguna sección con ese número en el perfil.";
     public const string MensajeOtraSeccion = "El título no es el de esa sección del perfil.";
     public const string MensajeYaDemasiadoLargo =

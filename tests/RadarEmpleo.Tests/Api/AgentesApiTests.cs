@@ -395,6 +395,32 @@ public sealed class AgentesApiTests
     }
 
     [Fact]
+    public async Task MejorarPerfil_ConEditarPerfilApagado_NoSePuedeReintentar_NiEncolarPorOtroCamino()
+    {
+        using var fabrica = new FabricaApi(agentes: true,
+            configuracion: new Dictionary<string, string?> { ["RadarEmpleo:EditarPerfil"] = "false" });
+        using var http = fabrica.CreateClient();
+        var fallida = EjecucionAgente.Nueva(TareaAgente.MejorarPerfil, "{}", 1.00m, 600, null, DateTime.UtcNow);
+        fallida.Fallar(DateTime.UtcNow, "Claude ha fallado.");
+        await using (var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
+        {
+            db.EjecucionesAgente.Add(fallida);
+            await db.SaveChangesAsync();
+        }
+
+        var ejecucion = await LeerAsync(await http.GetAsync($"/api/agentes/ejecuciones/{fallida.Id}"), HttpStatusCode.OK);
+        var problema = await LeerAsync(await PostJson(http, $"/api/agentes/ejecuciones/{fallida.Id}/reintentar"), HttpStatusCode.Forbidden);
+        var otroCamino = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
+            fabrica.Services.GetRequiredService<ColaEjecuciones>().EncolarAsync(TareaAgente.MejorarPerfil));
+
+        Assert.False(ejecucion.GetProperty("puedeReintentar").GetBoolean());
+        Assert.Equal(DisponibilidadAgentes.MensajeEditarPerfilApagado, problema.GetProperty("detail").GetString());
+        Assert.Equal(PerfilService.MensajeEditarPerfilApagado, otroCamino.Message);
+        await using var leer = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        Assert.Equal(1, await leer.EjecucionesAgente.CountAsync());
+    }
+
+    [Fact]
     public async Task Analizar_UnaOfertaCerrada_TerminaEnOkSinClaudeYConCoste0()
     {
         using var fabrica = Fabrica();

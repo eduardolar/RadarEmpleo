@@ -47,6 +47,8 @@ public sealed class ManejadorMejorarPerfil(IDbContextFactory<AppDbContext> facto
     public Task<bool> ValidarAsync(int? candidaturaId, CancellationToken cancelacion)
     {
         if (candidaturaId is not null) throw new ValidacionException("Esta tarea no va con una candidatura.", "candidaturaId");
+        // La API ya da 403 al lanzar y al reintentar; esto cubre cualquier otro camino de encolar.
+        if (!opciones.EditarPerfil) throw new ReglaNegocioException(PerfilService.MensajeEditarPerfilApagado);
         if (!rutas.HayCarpeta) throw new ReglaNegocioException(RutasCurriculum.MensajeSinCarpeta);
         if (!File.Exists(rutas.Perfil)) throw new ReglaNegocioException(RutasCurriculum.MensajeSinPerfil);
         return Task.FromResult(true);

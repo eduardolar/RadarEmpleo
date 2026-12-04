@@ -174,6 +174,8 @@ public sealed class AgentesService
             EstadoOfertaDe(e),
             PuedeCancelar: e.Estado == EstadoEjecucion.EnCola || (e.Estado == EstadoEjecucion.EnCurso && !e.CancelacionPedida),
             // Un paso de una preparación se reintenta desde la preparación, no suelto (ColaEjecuciones.ReintentarAsync lo rechaza).
-            PuedeReintentar: e.Estado is EstadoEjecucion.Error or EstadoEjecucion.Cancelada && conManejador[e.Tarea] && e.PreparacionId is null)).ToList();
+            // MejorarPerfil, tampoco con editar el perfil apagado (no se podrían guardar sus propuestas).
+            PuedeReintentar: e.Estado is EstadoEjecucion.Error or EstadoEjecucion.Cancelada && conManejador[e.Tarea] && e.PreparacionId is null
+                && (e.Tarea != TareaAgente.MejorarPerfil || _opciones.EditarPerfil))).ToList();
     }
 }

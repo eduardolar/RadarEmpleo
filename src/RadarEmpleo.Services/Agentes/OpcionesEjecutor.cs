@@ -68,6 +68,12 @@ public sealed record OpcionesEjecutor(
     /// </summary>
     public string? ModeloMejorarPerfil { get; init; }
 
+    /// <summary>
+    /// <c>RadarEmpleo:EditarPerfil</c>: apagado, MejorarPerfil no se encola por ningún camino (tampoco al reintentar), que
+    /// sus propuestas no se podrían guardar.
+    /// </summary>
+    public bool EditarPerfil { get; init; } = true;
+
     /// <summary>Logs de las ejecuciones (<c>ejecucion-&lt;id&gt;.log</c>).</summary>
     public string CarpetaLogs => Path.Combine(CarpetaDatos, "logs");
 
