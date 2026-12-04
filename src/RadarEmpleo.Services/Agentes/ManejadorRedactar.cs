@@ -315,7 +315,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         }
         catch (ValidacionException)
         {
-            throw new ReglaNegocioException($"La ruta de {nombre} no es válida.");
+            throw new ReglaNegocioException($"La ruta {(tipo == TipoDocumento.CV ? "del CV" : "de la carta")} de partida no es válida.");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -340,7 +340,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            log.LogError("No se ha podido guardar la copia de {Documento} ({Fallo}).", nombre, DatosEnLog.Fallo(error));
+            log.LogError("No se ha podido guardar la copia ({Documento}) ({Fallo}).", nombre, DatosEnLog.Fallo(error));
             throw new ReglaNegocioException(MensajeNoSeEscribe);
         }
         return [.. lectura.Tramos.Select(t => t with { Documento = tipo })];
