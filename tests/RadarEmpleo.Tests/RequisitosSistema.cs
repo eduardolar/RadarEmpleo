@@ -83,6 +83,12 @@ public sealed class FactSoloWindowsAttribute : FactAttribute
     public FactSoloWindowsAttribute(string motivo) => Skip = RequisitosSistema.SoloWindows(motivo);
 }
 
+/// <summary><c>[Fact]</c> de lo que pasa fuera de Windows (en el CI, ubuntu); en Windows sale omitido con el motivo.</summary>
+public sealed class FactFueraDeWindowsAttribute : FactAttribute
+{
+    public FactFueraDeWindowsAttribute(string motivo) => Skip = OperatingSystem.IsWindows() ? $"Solo se prueba fuera de Windows: {motivo}." : null;
+}
+
 /// <summary>
 /// <c>[Fact]</c> que abre un Word de verdad (oculto): solo en Windows y solo si quien lanza los tests lo pide con la
 /// variable de entorno <c>RADAR_PRUEBA_WORD=1</c>. Nunca en el CI ni en una pasada normal de <c>dotnet test</c>.
