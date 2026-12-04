@@ -237,14 +237,22 @@ export function textoEstadoPreparacion(preparacion: DatosPreparacion, ahora: Dat
 }
 
 function textoConFallos(preparacion: DatosPreparacion): string {
+  const cuantos = preparacion.fallos.length;
+  const fallos = cuantos === 1 ? 'un fallo' : cuantos > 1 ? `${cuantos} fallos` : 'fallos';
+  // Sin correcciones: el revisor ha visto fallos en la primera revisión y aún no se ha corregido nada
+  if (preparacion.vuelta === 0) {
+    if (preparacion.fallosDeReglas) {
+      const cuales = preparacion.conCarta ? 'El CV y la carta no cumplen' : 'El CV no cumple';
+      return `${cuales} las reglas de la app. Pide que lo corrija.`;
+    }
+    return `El revisor ha visto ${fallos}. Puedes pedir que lo corrija o quedártela así.`;
+  }
   const tras =
     preparacion.vuelta === 1 ? 'Tras una corrección' : `Tras ${preparacion.vuelta} correcciones`;
   if (preparacion.fallosDeReglas) {
     const siguen = preparacion.conCarta ? 'siguen' : 'sigue';
     return `${tras}, ${documentosDe(preparacion)} ${siguen} sin cumplir las reglas de la app. Pide que lo corrija otra vez.`;
   }
-  const cuantos = preparacion.fallos.length;
-  const fallos = cuantos === 1 ? 'un fallo' : cuantos > 1 ? `${cuantos} fallos` : 'fallos';
   return `${tras}, el revisor sigue viendo ${fallos}. Puedes pedir que lo corrija otra vez o quedártela así.`;
 }
 

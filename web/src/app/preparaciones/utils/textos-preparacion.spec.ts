@@ -170,6 +170,18 @@ describe('textoEstadoPreparacion', () => {
     );
   });
 
+  it('con fallos en la primera revisión (sin correcciones) no habla de «0 correcciones»', () => {
+    expect(texto({ estado: 'ConFallos', vuelta: 0, fallos: [FALLO] })).toBe(
+      'El revisor ha visto un fallo. Puedes pedir que lo corrija o quedártela así.',
+    );
+    expect(texto({ estado: 'ConFallos', vuelta: 0, fallosDeReglas: true })).toBe(
+      'El CV y la carta no cumplen las reglas de la app. Pide que lo corrija.',
+    );
+    expect(texto({ estado: 'ConFallos', vuelta: 0, conCarta: false, fallosDeReglas: true })).toBe(
+      'El CV no cumple las reglas de la app. Pide que lo corrija.',
+    );
+  });
+
   it('con fallos de las reglas de la app: solo cabe pedir otra corrección', () => {
     expect(texto({ estado: 'ConFallos', vuelta: 2, fallosDeReglas: true, fallos: [FALLO] })).toBe(
       'Tras 2 correcciones, el CV y la carta siguen sin cumplir las reglas de la app. Pide que lo corrija otra vez.',
