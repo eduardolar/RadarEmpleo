@@ -1,0 +1,219 @@
+import { HttpClient } from '@angular/common/http';
+import { DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { defer, EMPTY, finalize, Observable, Subscription, tap } from 'rxjs';
+import { environment } from '../../../environments/environment';
+import { ErrorApi } from '../../core/interfaces/error-api.interface';
+import { conErrorApi } from '../../core/utils/error-api';
+import { CODIGOS_ENVIO, CorreoEnvio, Envio } from '../interfaces/envio.interface';
+
+const URL_ENVIOS = `${environment.apiUrl}/api/envios`;
+const URL_CANDIDATURAS = `${environment.apiUrl}/api/candidaturas`;
+
+export type OperacionEnvio = 'crear' | 'editar' | 'confirmar' | 'ya-enviada' | 'cancelar';
+
+/**
+ * Los envíos de las candidaturas por correo (F9): crear el borrador, editarlo, confirmarlo («Enviar
+ * correo»), decir que salió o descartarlo. El estado vive aquí; el diálogo y la ficha solo lo enseñan.
+ *
+ * Una operación por envío (y una creación por candidatura) a la vez: un doble clic en «Enviar correo»
+ * no manda dos peticiones. Con un 409 el error llega a quien se suscribe ya convertido y, además, se
+ * vuelve a pedir el envío para enseñar cómo está de verdad (un ResumenCambiado recarga la vista previa).
+ * Sin sondeo: «confirmar» contesta ya con cómo acabó.
+ */
+@Injectable({ providedIn: 'root' })
+export class EnviosService {
+  private readonly http = inject(HttpClient);
+
+  private readonly _envios = signal<ReadonlyMap<number, Envio>>(new Map());
+  readonly envios = this._envios.asReadonly();
+
+  /** Clave (`envio:5`, `candidatura:12`) → la operación que espera a la API */
+  private readonly _operaciones = signal<ReadonlyMap<string, OperacionEnvio>>(new Map());
+
+  /**
+   * Cuántas operaciones han cambiado cada envío: una consulta pedida antes de la última no puede
+   * deshacer lo que esta ha contestado (editar no cambia `fechaEstado`, así que no sirve para ordenar)
+   */
+  private readonly versiones = new Map<number, number>();
+  private readonly refrescos = new Subscription();
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.refrescos.unsubscribe());
+  }
+
+  /** Crea el borrador del correo con los PDF de la preparación Lista */
+  crear(candidaturaId: number): Observable<Envio> {
+    return this.operar(
+      claveCandidatura(candidaturaId),
+      'crear',
+      () =>
+        this.http.post<Envio>(`${URL_CANDIDATURAS}/${candidaturaId}/envios`, { canal: 'Correo' }),
+      (error) => {
+        // Ya hay uno: se trae para que la ficha lo enseñe
+        if (error.codigo === CODIGOS_ENVIO.activo && error.envioActivoId !== undefined) {
+          this.refrescar(error.envioActivoId);
+        }
+      },
+    );
+  }
+
+  /** Lo pide a la API y lo deja en `envios`; con un 404 lo olvida */
+  obtener(id: number): Observable<Envio> {
+    return defer(() => {
+      const versiones = this.instantanea();
+      return this.http.get<Envio>(`${URL_ENVIOS}/${id}`).pipe(
+        tap((envio) => this.registrarConsultado(envio, versiones)),
+        conErrorApi(),
+        tap({ error: (error: ErrorApi) => this.siNoExiste(id, error) }),
+      );
+    });
+  }
+
+  /** Los de la candidatura, para enseñarlos al entrar en la ficha (también desde el móvil) */
+  cargarDeCandidatura(candidaturaId: number): Observable<Envio[]> {
+    return defer(() => {
+      const versiones = this.instantanea();
+      return this.http.get<Envio[]>(`${URL_CANDIDATURAS}/${candidaturaId}/envios`).pipe(
+        tap((lista) => lista.forEach((envio) => this.registrarConsultado(envio, versiones))),
+        conErrorApi(),
+      );
+    });
+  }
+
+  /**
+   * El más nuevo que se conoce de la candidatura (lee la signal: vale dentro de un computed). Si hay
+   * uno que ocupa la candidatura, es este: mientras ocupa no se puede crear otro
+   */
+  ultimoDe(candidaturaId: number): Envio | null {
+    let ultimo: Envio | null = null;
+    for (const envio of this._envios().values()) {
+      if (envio.candidaturaId === candidaturaId && (!ultimo || envio.id > ultimo.id)) {
+        ultimo = envio;
+      }
+    }
+    return ultimo;
+  }
+
+  /** Guarda los cambios del borrador sobre el que se estaba viendo (manda su `hashResumen`) */
+  editar(envio: Envio, correo: CorreoEnvio): Observable<Envio> {
+    return this.operarEnvio(envio, 'editar', () =>
+      this.http.put<Envio>(`${URL_ENVIOS}/${envio.id}/correo`, {
+        ...correo,
+        hashResumen: envio.hashResumen,
+      }),
+    );
+  }
+
+  /** «Enviar correo»: sale tal como se vio, con su `hashResumen` */
+  confirmar(envio: Envio): Observable<Envio> {
+    return this.operarEnvio(envio, 'confirmar', () =>
+      this.http.post<Envio>(`${URL_ENVIOS}/${envio.id}/confirmar`, {
+        hashResumen: envio.hashResumen,
+      }),
+    );
+  }
+
+  /** «Sí, salió»: de uno sin confirmar que se ha visto en Enviados de Outlook */
+  marcarYaEnviada(envio: Envio): Observable<Envio> {
+    return this.operarEnvio(envio, 'ya-enviada', () =>
+      this.http.post<Envio>(`${URL_ENVIOS}/${envio.id}/ya-enviada`, {}),
+    );
+  }
+
+  /** «Descartar borrador» */
+  cancelar(envio: Envio): Observable<Envio> {
+    return this.operarEnvio(envio, 'cancelar', () =>
+      this.http.post<Envio>(`${URL_ENVIOS}/${envio.id}/cancelar`, {}),
+    );
+  }
+
+  /** Lo que espera a la API sobre ese envío, o null (lee la signal) */
+  operacionEn(id: number): OperacionEnvio | null {
+    return this._operaciones().get(claveEnvio(id)) ?? null;
+  }
+
+  /** Si se está creando el de esa candidatura (lee la signal) */
+  creando(candidaturaId: number): boolean {
+    return this._operaciones().has(claveCandidatura(candidaturaId));
+  }
+
+  private operarEnvio(
+    envio: Envio,
+    operacion: Exclude<OperacionEnvio, 'crear'>,
+    peticion: () => Observable<Envio>,
+  ): Observable<Envio> {
+    return this.operar(claveEnvio(envio.id), operacion, peticion, (error) => {
+      if (error.estado === 409) {
+        this.refrescar(envio.id);
+      } else {
+        this.siNoExiste(envio.id, error);
+      }
+    });
+  }
+
+  private operar(
+    clave: string,
+    operacion: OperacionEnvio,
+    peticion: () => Observable<Envio>,
+    alFallar: (error: ErrorApi) => void,
+  ): Observable<Envio> {
+    return defer(() => {
+      if (this._operaciones().has(clave)) {
+        return EMPTY;
+      }
+      this._operaciones.update((actuales) => new Map(actuales).set(clave, operacion));
+      return peticion().pipe(
+        tap((envio) => {
+          this.versiones.set(envio.id, (this.versiones.get(envio.id) ?? 0) + 1);
+          this.guardar(envio);
+        }),
+        conErrorApi(),
+        tap({ error: alFallar }),
+        finalize(() =>
+          this._operaciones.update((actuales) => {
+            const sin = new Map(actuales);
+            sin.delete(clave);
+            return sin;
+          }),
+        ),
+      );
+    });
+  }
+
+  private refrescar(id: number): void {
+    this.refrescos.add(this.obtener(id).subscribe({ error: () => undefined }));
+  }
+
+  private instantanea(): ReadonlyMap<number, number> {
+    return new Map(this.versiones);
+  }
+
+  /** Solo si ninguna operación lo ha cambiado desde que se pidió */
+  private registrarConsultado(envio: Envio, versiones: ReadonlyMap<number, number>): void {
+    if ((this.versiones.get(envio.id) ?? 0) === (versiones.get(envio.id) ?? 0)) {
+      this.guardar(envio);
+    }
+  }
+
+  private guardar(envio: Envio): void {
+    this._envios.update((actuales) => new Map(actuales).set(envio.id, envio));
+  }
+
+  private siNoExiste(id: number, error: ErrorApi): void {
+    if (error.estado === 404) {
+      this._envios.update((actuales) => {
+        const sin = new Map(actuales);
+        sin.delete(id);
+        return sin;
+      });
+    }
+  }
+}
+
+function claveEnvio(id: number): string {
+  return `envio:${id}`;
+}
+
+function claveCandidatura(candidaturaId: number): string {
+  return `candidatura:${candidaturaId}`;
+}

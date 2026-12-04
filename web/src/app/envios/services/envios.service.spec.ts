@@ -1,0 +1,177 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { ErrorApi } from '../../core/interfaces/error-api.interface';
+import { CorreoEnvio } from '../interfaces/envio.interface';
+import { crearEnvio } from '../utils/envio-de-prueba';
+import { EnviosService } from './envios.service';
+
+const URL_CANDIDATURA = '/api/candidaturas/12/envios';
+const URL_ENVIO = '/api/envios/5';
+
+const CORREO: CorreoEnvio = {
+  para: 'personas@acme.example',
+  asunto: 'Candidatura: Desarrollador .NET',
+  cuerpo: 'Hola:\n\nOs adjunto mi CV.',
+  adjuntosIds: [31],
+};
+
+describe('EnviosService', () => {
+  let service: EnviosService;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    service = TestBed.inject(EnviosService);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  function conflicto(extensiones: object): [object, { status: number; statusText: string }] {
+    return [
+      { detail: 'No se puede.', ...extensiones },
+      { status: 409, statusText: 'Conflict' },
+    ];
+  }
+
+  /** Deja el envío conocido, como si se hubiera abierto la ficha */
+  function conocer(envio = crearEnvio()): void {
+    service.obtener(envio.id).subscribe();
+    http.expectOne(`/api/envios/${envio.id}`).flush(envio);
+  }
+
+  it('crea el borrador por correo y lo deja como el último de la candidatura', () => {
+    let creado = null;
+    service.crear(12).subscribe((envio) => (creado = envio));
+
+    const peticion = http.expectOne(URL_CANDIDATURA);
+    expect(peticion.request.method).toBe('POST');
+    expect(peticion.request.body).toEqual({ canal: 'Correo' });
+    expect(service.creando(12)).toBe(true);
+    peticion.flush(crearEnvio(), { status: 201, statusText: 'Created' });
+
+    expect(creado).toEqual(crearEnvio());
+    expect(service.creando(12)).toBe(false);
+    expect(service.ultimoDe(12)?.id).toBe(5);
+  });
+
+  it('no pide dos veces el mismo borrador si se pulsa dos veces', () => {
+    service.crear(12).subscribe();
+    service.crear(12).subscribe();
+
+    http.expectOne(URL_CANDIDATURA).flush(crearEnvio());
+  });
+
+  it('con EnvioActivo da el error con su código y trae el que ya ocupa la candidatura', () => {
+    let error: ErrorApi | null = null;
+    service.crear(12).subscribe({ error: (e: ErrorApi) => (error = e) });
+
+    http
+      .expectOne(URL_CANDIDATURA)
+      .flush(...conflicto({ codigo: 'EnvioActivo', envioActivoId: 7 }));
+    http.expectOne('/api/envios/7').flush(crearEnvio({ id: 7, estado: 'SinConfirmar' }));
+
+    expect(error).toMatchObject({ estado: 409, codigo: 'EnvioActivo', envioActivoId: 7 });
+    expect(service.ultimoDe(12)?.estado).toBe('SinConfirmar');
+  });
+
+  it('carga los de la candidatura y el último es el de id más alto', () => {
+    service.cargarDeCandidatura(12).subscribe();
+    http
+      .expectOne(URL_CANDIDATURA)
+      .flush([crearEnvio({ id: 9 }), crearEnvio({ id: 3, estado: 'Cancelada' })]);
+
+    expect(service.envios().size).toBe(2);
+    expect(service.ultimoDe(12)?.id).toBe(9);
+    expect(service.ultimoDe(13)).toBeNull();
+  });
+
+  it('olvida un envío que la API ya no encuentra', () => {
+    conocer();
+
+    service.obtener(5).subscribe({ error: () => undefined });
+    http.expectOne(URL_ENVIO).flush(null, { status: 404, statusText: 'Not Found' });
+
+    expect(service.ultimoDe(12)).toBeNull();
+  });
+
+  it('edita el borrador mandando el hash del que se estaba viendo', () => {
+    const envio = crearEnvio();
+    conocer(envio);
+
+    service.editar(envio, CORREO).subscribe();
+    const peticion = http.expectOne(`${URL_ENVIO}/correo`);
+    expect(peticion.request.method).toBe('PUT');
+    expect(peticion.request.body).toEqual({ ...CORREO, hashResumen: envio.hashResumen });
+    expect(service.operacionEn(5)).toBe('editar');
+    peticion.flush(crearEnvio({ para: CORREO.para, hashResumen: 'b'.repeat(64) }));
+
+    expect(service.operacionEn(5)).toBeNull();
+    expect(service.ultimoDe(12)?.hashResumen).toBe('b'.repeat(64));
+  });
+
+  it('confirma con el hash del envío y un doble clic no manda dos correos', () => {
+    const envio = crearEnvio();
+
+    service.confirmar(envio).subscribe();
+    service.confirmar(envio).subscribe();
+    const peticion = http.expectOne(`${URL_ENVIO}/confirmar`);
+    expect(peticion.request.body).toEqual({ hashResumen: envio.hashResumen });
+    expect(service.operacionEn(5)).toBe('confirmar');
+    peticion.flush(crearEnvio({ estado: 'Enviada', fechaEnvio: '2026-12-04T10:05:00Z' }));
+
+    expect(service.ultimoDe(12)?.estado).toBe('Enviada');
+  });
+
+  it('con ResumenCambiado da el error y recarga el envío para la vista previa', () => {
+    const envio = crearEnvio();
+    conocer(envio);
+    let error: ErrorApi | null = null;
+
+    service.confirmar(envio).subscribe({ error: (e: ErrorApi) => (error = e) });
+    http.expectOne(`${URL_ENVIO}/confirmar`).flush(...conflicto({ codigo: 'ResumenCambiado' }));
+    http.expectOne(URL_ENVIO).flush(crearEnvio({ asunto: 'Otro', hashResumen: 'c'.repeat(64) }));
+
+    expect(error).toMatchObject({ estado: 409, codigo: 'ResumenCambiado' });
+    expect(service.ultimoDe(12)?.hashResumen).toBe('c'.repeat(64));
+    expect(service.operacionEn(5)).toBeNull();
+  });
+
+  it('con un 403 (desde el móvil) no vuelve a pedir el envío', () => {
+    let error: ErrorApi | null = null;
+    service.cancelar(crearEnvio()).subscribe({ error: (e: ErrorApi) => (error = e) });
+
+    http.expectOne(`${URL_ENVIO}/cancelar`).flush(null, { status: 403, statusText: 'Forbidden' });
+
+    expect(error).toMatchObject({ estado: 403 });
+  });
+
+  it('una consulta pedida antes de editar no deshace lo editado', () => {
+    const envio = crearEnvio();
+    conocer(envio);
+
+    service.cargarDeCandidatura(12).subscribe();
+    service.editar(envio, CORREO).subscribe();
+    http.expectOne(`${URL_ENVIO}/correo`).flush(crearEnvio({ hashResumen: 'b'.repeat(64) }));
+    http.expectOne(URL_CANDIDATURA).flush([envio]);
+
+    expect(service.ultimoDe(12)?.hashResumen).toBe('b'.repeat(64));
+  });
+
+  it('dice que salió o descarta el borrador con un POST sin datos', () => {
+    service.marcarYaEnviada(crearEnvio({ estado: 'SinConfirmar' })).subscribe();
+    const salio = http.expectOne(`${URL_ENVIO}/ya-enviada`);
+    expect(salio.request.body).toEqual({});
+    salio.flush(crearEnvio({ estado: 'Enviada' }));
+    expect(service.ultimoDe(12)?.estado).toBe('Enviada');
+
+    service.cancelar(crearEnvio({ id: 6 })).subscribe();
+    const descartar = http.expectOne('/api/envios/6/cancelar');
+    expect(descartar.request.body).toEqual({});
+    descartar.flush(crearEnvio({ id: 6, estado: 'Cancelada' }));
+    expect(service.envios().get(6)?.estado).toBe('Cancelada');
+  });
+});
