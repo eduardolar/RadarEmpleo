@@ -95,6 +95,9 @@ builder.Services.AddScoped<DisponibilidadAgentes>();
 
 // --- Correo (F9): la cuenta de Outlook.com de Eduardo con MSAL y el envío con Graph (o los falsos de las pruebas) ---
 ConfiguracionCorreo.Registrar(builder.Services, builder.Configuration);
+// Los borradores de los correos de las candidaturas, con los PDF de su preparación como adjuntos.
+builder.Services.AddSingleton<LectorAdjuntos>();
+builder.Services.AddScoped<EnviosService>();
 
 // --- Canal por el NOMBRE del endpoint: cada conexión de «Local» o «Remoto» lleva su marca ---
 builder.WebHost.ConfigureKestrel((contexto, kestrel) => kestrel

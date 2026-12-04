@@ -1,0 +1,395 @@
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using RadarEmpleo.Domain;
+using RadarEmpleo.Services;
+using RadarEmpleo.Services.Contratos;
+using RadarEmpleo.Services.Correo;
+using RadarEmpleo.Services.Curriculum;
+
+namespace RadarEmpleo.Tests;
+
+/// <summary>
+/// <see cref="EnviosService"/> (crear, editar y descartar el borrador del correo) y <see cref="LectorAdjuntos"/> sobre
+/// SQLite en memoria, una carpeta Curriculum temporal y una conexión de correo de mentira: nunca se envía nada.
+/// </summary>
+public sealed class EnviosServiceTests : ArnesSqliteTests, IDisposable
+{
+    private const string Cuenta = "ana.ejemplo@outlook.com";
+    private const string NombreCv = "CV_Ana_Ejemplo_NET_Inditec.pdf", NombreCarta = "Carta_Presentacion_Ana_Ejemplo_Inditec.pdf";
+
+    private static readonly string Semana = CarpetasSemana.Nombre(AhoraInicial);
+    private static readonly string CarpetaSemana = $"Candidaturas/{Semana}";
+    private static readonly CrearEnvioRequest PorCorreo = new(CanalEnvio.Correo);
+
+    private readonly string _base = Path.Combine(Path.GetTempPath(), $"radar-envios-{Guid.NewGuid():N}");
+    private readonly string _carpeta;
+    private readonly OpcionesCorreo _opciones = new() { ClientId = "id-de-prueba" };
+    private readonly ConexionFija _conexion = new();
+
+    public EnviosServiceTests()
+    {
+        _carpeta = Path.Combine(_base, "Curriculum");
+        Directory.CreateDirectory(_carpeta);
+        _conexion.Actual = new EstadoCorreo(EstadoConexionCorreo.Conectado, Cuenta: Cuenta, Nombre: "Ana Ejemplo");
+    }
+
+    void IDisposable.Dispose()
+    {
+        Directory.Delete(_base, recursive: true);
+        Dispose();
+    }
+
+    /// <summary>Solo el estado: el borrador nunca pide el token.</summary>
+    private sealed class ConexionFija : IConexionCorreo
+    {
+        public EstadoCorreo Actual { get; set; } = EstadoCorreo.Desconectado;
+        public EstadoCorreo Estado() => Actual;
+        public Task<EstadoCorreo> EmpezarAsync(CancellationToken cancelacion) => throw new NotSupportedException();
+        public EstadoCorreo Cancelar() => throw new NotSupportedException();
+        public Task<EstadoCorreo> DesconectarAsync(CancellationToken cancelacion) => throw new NotSupportedException();
+        public Task<TokenCorreo> TokenAsync(CancellationToken cancelacion) => throw new NotSupportedException();
+    }
+
+    private EnviosService Servicio(TestDbContextFactory? factory = null) =>
+        new(factory ?? Factory, Reloj, _conexion, new LectorAdjuntos(new RutasCurriculum(_carpeta), _opciones), _opciones);
+
+    /// <summary>Lo que se crea en el disco y en la ficha para una candidatura con su preparación Lista.</summary>
+    private sealed record Preparada(int CandidaturaId, int PreparacionId, int CvId, int? CartaId, int EmpresaId);
+
+    private static string Hash(byte[] contenido) => Convert.ToHexStringLower(SHA256.HashData(contenido));
+
+    private string Escribir(string relativa, byte[] contenido)
+    {
+        var ruta = Path.GetFullPath(Path.Combine(_carpeta, relativa));
+        Directory.CreateDirectory(Path.GetDirectoryName(ruta)!);
+        File.WriteAllBytes(ruta, contenido);
+        return ruta;
+    }
+
+    private static byte[] Pdf(string texto) => Encoding.ASCII.GetBytes($"%PDF-1.7\n{texto}\n%%EOF");
+
+    /// <summary>
+    /// Una candidatura Preparada de <paramref name="empresa"/> con su preparación Lista y sus PDF publicados en la carpeta de
+    /// la semana, vinculados con su hash.
+    /// </summary>
+    private async Task<Preparada> PreparadaAsync(string empresa = "Inditec", bool conCarta = true, string? destinoPreparacion = null)
+    {
+        await using var db = CreateContext();
+        var laEmpresa = await db.Empresas.FirstOrDefaultAsync(e => e.Nombre == empresa)
+                        ?? new Empresa { Nombre = empresa, NombreNormalizado = empresa.ToLowerInvariant() };
+        var candidatura = Candidatura.Nueva(laEmpresa, "Backend .NET", AhoraInicial.AddDays(-3), Origen.Manual);
+        candidatura.CambiarEstado(EstadoCandidatura.Preparada, AhoraInicial.AddDays(-1), Origen.Agente);
+        db.Candidaturas.Add(candidatura);
+        await db.SaveChangesAsync();
+        var preparacion = Preparacion.Nueva(candidatura.Id, "CV_Ana.docx", "NET", conCarta, Semana, AhoraInicial.AddDays(-1));
+        preparacion.DestinoCorreo = destinoPreparacion;
+        preparacion.EmpezarRedaccion(AhoraInicial.AddDays(-1));
+        preparacion.PasarARevision(AhoraInicial.AddDays(-1), null, null, null);
+        preparacion.Aprobar(AhoraInicial.AddDays(-1), null);
+        db.Preparaciones.Add(preparacion);
+        await db.SaveChangesAsync();
+
+        Documento Vincular(TipoDocumento tipo, string relativa, byte[] contenido)
+        {
+            Escribir(relativa, contenido);
+            var documento = candidatura.VincularDocumento(tipo, Path.GetFileName(relativa), relativa, OrigenDocumento.Preparacion,
+                AhoraInicial.AddDays(-1), Hash(contenido));
+            documento.PreparacionId = preparacion.Id;
+            return documento;
+        }
+        var sufijo = $"_{candidatura.Id}";
+        var elCv = Vincular(TipoDocumento.CV, $"{CarpetaSemana}/{NombreCv.Replace(".pdf", sufijo + ".pdf")}", Pdf("cv"));
+        var carta = conCarta ? Vincular(TipoDocumento.Carta, $"{CarpetaSemana}/{NombreCarta.Replace(".pdf", sufijo + ".pdf")}", Pdf("carta")) : null;
+        await db.SaveChangesAsync();
+        return new Preparada(candidatura.Id, preparacion.Id, elCv.Id, carta?.Id, laEmpresa.Id);
+    }
+
+    private async Task<List<Envio>> EnviosAsync()
+    {
+        await using var db = CreateContext();
+        return await db.Envios.AsNoTracking().OrderBy(e => e.Id).ToListAsync();
+    }
+
+    private static void Es409(ReglaNegocioException error, string codigo, string mensaje) =>
+        Assert.Equal((codigo, mensaje), (error.Codigo, error.Message));
+
+    // ---------------------------------------------------------------- crear
+
+    [Fact]
+    public async Task Crear_BorradorConElCvYLaCartaLaPlantillaYLaCuentaConectadaEnDe()
+    {
+        var p = await PreparadaAsync();
+
+        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+
+        var cv = new AdjuntoEnvio(p.CvId, $"CV_Ana_Ejemplo_NET_Inditec_{p.CandidaturaId}.pdf", Pdf("cv").Length, Hash(Pdf("cv")));
+        var carta = new AdjuntoEnvio(p.CartaId!.Value, $"Carta_Presentacion_Ana_Ejemplo_Inditec_{p.CandidaturaId}.pdf",
+            Pdf("carta").Length, Hash(Pdf("carta")));
+        const string cuerpo = "Hola:\n\nOs escribo para presentar mi candidatura al puesto de Backend .NET en Inditec. " +
+                              "Adjunto mi CV y mi carta de presentación.\n\nQuedo a vuestra disposición.\n\nUn saludo,\nAna Ejemplo";
+        Assert.Equal((EstadoEnvio.EsperaTuOk, CanalEnvio.Correo, ModoEnvio.Manual, p.PreparacionId, "", "Candidatura: Backend .NET – Ana Ejemplo", cuerpo),
+            (dto.Estado, dto.Canal, dto.Modo, dto.PreparacionId, dto.Para, dto.Asunto, dto.Cuerpo));
+        Assert.Equal([new AdjuntoEnvioDto(cv.DocumentoId, cv.Nombre, cv.Bytes), new AdjuntoEnvioDto(carta.DocumentoId, carta.Nombre, carta.Bytes)],
+            dto.Adjuntos);
+        Assert.Equal(ResumenEnvio.Hash(Cuenta, "", dto.Asunto, cuerpo, [cv, carta]), dto.HashResumen);
+        Assert.Equal((Cuenta, (string?)null), (dto.CuentaRemitente, dto.Error));
+        Assert.Equal([EnviosService.AvisoSoloACuentaConectada], dto.Avisos);
+        Assert.Equal((true, true, true, false), (dto.PuedeEditar, dto.PuedeConfirmar, dto.PuedeCancelar, dto.PuedeMarcarEnviada));
+        Assert.Equal((AhoraInicial, AhoraInicial), (dto.FechaAlta, dto.FechaEstado));
+        var guardado = Assert.Single(await EnviosAsync());
+        Assert.Equal((dto.Id, Cuenta, dto.HashResumen), (guardado.Id, guardado.CuentaRemitente, guardado.HashResumen));
+    }
+
+    [Theory]
+    [InlineData(EstadoConexionCorreo.Desconectado)]
+    [InlineData(EstadoConexionCorreo.Caducado)]
+    [InlineData(EstadoConexionCorreo.Error)]
+    public async Task Crear_SinCuentaConectada_DeVacioYElCorreoSinNombre(EstadoConexionCorreo estado)
+    {
+        _conexion.Actual = new EstadoCorreo(estado, Cuenta: Cuenta, Nombre: "Ana Ejemplo");
+        _opciones.SoloACuentaConectada = false;
+        var p = await PreparadaAsync(conCarta: false);
+
+        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+
+        Assert.Equal(((string?)null, "Candidatura: Backend .NET", ""), (dto.CuentaRemitente, dto.Asunto, Assert.Single(await EnviosAsync()).CuentaRemitente));
+        Assert.Empty(dto.Avisos);
+        Assert.EndsWith("Adjunto mi CV.\n\nQuedo a vuestra disposición.\n\nUn saludo.", dto.Cuerpo);
+        Assert.Equal([p.CvId], dto.Adjuntos.Select(a => a.DocumentoId));
+    }
+
+    [Fact]
+    public async Task Crear_ElDestinoEsElDelUltimoEnvioALaMismaEmpresa_ODeLaPreparacion()
+    {
+        var p = await PreparadaAsync(destinoPreparacion: " Empleo@Inditec.es ");
+        var servicio = Servicio();
+        var primero = (await servicio.CrearAsync(p.CandidaturaId, PorCorreo))!;
+        Assert.Equal("empleo@inditec.es", primero.Para);
+        await servicio.CancelarAsync(primero.Id);
+
+        // Uno de otra candidatura de la misma empresa (descartado) y, después, uno de otra empresa.
+        var otra = await PreparadaAsync();
+        var deOtra = (await servicio.CrearAsync(otra.CandidaturaId, PorCorreo))!;
+        await servicio.EditarAsync(deOtra.Id, new EditarCorreoEnvioRequest("rrhh@inditec.es", deOtra.Asunto, deOtra.Cuerpo, [otra.CvId], deOtra.HashResumen));
+        await servicio.CancelarAsync(deOtra.Id);
+        var ajena = await PreparadaAsync(empresa: "Galandor");
+        var deAjena = (await servicio.CrearAsync(ajena.CandidaturaId, PorCorreo))!;
+        await servicio.EditarAsync(deAjena.Id, new EditarCorreoEnvioRequest("talento@galandor.es", deAjena.Asunto, deAjena.Cuerpo, [ajena.CvId], deAjena.HashResumen));
+
+        Assert.Equal("rrhh@inditec.es", (await servicio.CrearAsync(p.CandidaturaId, PorCorreo))!.Para);
+    }
+
+    [Fact]
+    public async Task Crear_ConUnoQueOcupa_Da409EnvioActivoConSuIdYNoCreaOtro()
+    {
+        var p = await PreparadaAsync();
+        var primero = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().CrearAsync(p.CandidaturaId, PorCorreo));
+
+        Es409(error, CodigosEnvio.Activo, ReglasEnvio.MensajeActivo);
+        Assert.Equal(primero.Id, error.Extensiones!["envioActivoId"]);
+        Assert.Single(await EnviosAsync());
+    }
+
+    [Fact]
+    public async Task Crear_SiOtraPeticionLoCreaEntreMedias_Da409EnvioActivoConElSuyo()
+    {
+        var p = await PreparadaAsync();
+        var otro = 0;
+        var servicio = Servicio(FactoryAntesDeGuardar(async () => otro = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!.Id));
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.CrearAsync(p.CandidaturaId, PorCorreo));
+
+        Es409(error, CodigosEnvio.Activo, ReglasEnvio.MensajeActivo);
+        Assert.Equal(otro, error.Extensiones!["envioActivoId"]);
+        Assert.Equal([otro], (await EnviosAsync()).Select(e => e.Id));
+    }
+
+    [Fact]
+    public async Task Crear_PorOtroCanalOSinCandidatura_400ONull()
+    {
+        var p = await PreparadaAsync();
+
+        var error = await Assert.ThrowsAsync<ValidacionException>(() => Servicio().CrearAsync(p.CandidaturaId, new CrearEnvioRequest(CanalEnvio.LinkedIn)));
+
+        Assert.Equal((EnviosService.MensajeSoloCorreo, "canal"), (error.Message, error.Campo));
+        Assert.Null(await Servicio().CrearAsync(999, PorCorreo));
+        Assert.Empty(await EnviosAsync());
+    }
+
+    // ---------------------------------------------------------------- adjuntos
+
+    [Fact]
+    public async Task Crear_ConElPdfCambiadoTrasLaRevision_Da409AdjuntoCambiado()
+    {
+        var p = await PreparadaAsync();
+        var nombre = $"CV_Ana_Ejemplo_NET_Inditec_{p.CandidaturaId}.pdf";
+        Escribir($"{CarpetaSemana}/{nombre}", Pdf("cv retocado en Word"));
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().CrearAsync(p.CandidaturaId, PorCorreo));
+
+        Es409(error, CodigosEnvio.AdjuntoCambiado, $"«{nombre}» ha cambiado desde que se revisó: no se envía un PDF distinto del " +
+                                                   "revisado. Vuelve a dejarlo como estaba o prepara la candidatura otra vez.");
+        Assert.Empty(await EnviosAsync());
+    }
+
+    // ---------------------------------------------------------------- editar
+
+    [Fact]
+    public async Task Editar_QuitarLaCartaYCambiarElTexto_GuardaConLaCuentaDeAhoraYUnResumenNuevo()
+    {
+        var p = await PreparadaAsync();
+        var servicio = Servicio();
+        var creado = (await servicio.CrearAsync(p.CandidaturaId, PorCorreo))!;
+        _conexion.Actual = new EstadoCorreo(EstadoConexionCorreo.Conectado, Cuenta: "Otra.Cuenta@Outlook.com", Nombre: "Otra");
+
+        var dto = (await servicio.EditarAsync(creado.Id,
+            new EditarCorreoEnvioRequest(" RRHH@Inditec.es ", "Mi candidatura", "Hola:\r\nAdjunto mi CV.", [p.CvId, p.CvId], creado.HashResumen.ToUpperInvariant())))!;
+
+        var cv = new AdjuntoEnvio(p.CvId, $"CV_Ana_Ejemplo_NET_Inditec_{p.CandidaturaId}.pdf", Pdf("cv").Length, Hash(Pdf("cv")));
+        Assert.Equal(("rrhh@inditec.es", "Mi candidatura", "Hola:\nAdjunto mi CV.", "otra.cuenta@outlook.com"),
+            (dto.Para, dto.Asunto, dto.Cuerpo, dto.CuentaRemitente));
+        Assert.Equal([new AdjuntoEnvioDto(cv.DocumentoId, cv.Nombre, cv.Bytes)], dto.Adjuntos);
+        Assert.Equal(ResumenEnvio.Hash("otra.cuenta@outlook.com", "rrhh@inditec.es", "Mi candidatura", "Hola:\nAdjunto mi CV.", [cv]), dto.HashResumen);
+        Assert.Equal((dto.HashResumen, "rrhh@inditec.es"), (Assert.Single(await EnviosAsync()).HashResumen, Assert.Single(await EnviosAsync()).Destino));
+
+        // Y vuelve a ponerla, ya sin cuenta conectada.
+        _conexion.Actual = EstadoCorreo.Desconectado;
+        var otraVez = (await servicio.EditarAsync(dto.Id, new EditarCorreoEnvioRequest("", "Mi candidatura", "Hola", [p.CartaId!.Value, p.CvId], dto.HashResumen)))!;
+        Assert.Equal([p.CvId, p.CartaId.Value], otraVez.Adjuntos.Select(a => a.DocumentoId));
+        Assert.Equal(((string?)null, ""), (otraVez.CuentaRemitente, otraVez.Para));
+    }
+
+    [Theory]
+    [InlineData("carta", LectorAdjuntos.MensajeSinCv)]
+    [InlineData("ajeno", LectorAdjuntos.MensajeAdjuntosNoValidos)]
+    [InlineData("ninguno", LectorAdjuntos.MensajeSinCv)]
+    public async Task Editar_SinElCvOConUnDocumentoQueNoEsDeLaPreparacion_400EnAdjuntosIdsSinCambiarNada(string adjuntos, string mensaje)
+    {
+        var p = await PreparadaAsync();
+        var ajena = await PreparadaAsync(empresa: "Galandor");
+        var servicio = Servicio();
+        var creado = (await servicio.CrearAsync(p.CandidaturaId, PorCorreo))!;
+        int[] ids = adjuntos switch { "carta" => [p.CartaId!.Value], "ajeno" => [p.CvId, ajena.CvId], _ => [] };
+
+        var error = await Assert.ThrowsAsync<ValidacionException>(() =>
+            servicio.EditarAsync(creado.Id, new EditarCorreoEnvioRequest("", "Asunto", "Cuerpo", ids, creado.HashResumen)));
+
+        Assert.Equal((mensaje, "adjuntosIds"), (error.Message, error.Campo));
+        Assert.Equal(creado.HashResumen, Assert.Single(await EnviosAsync()).HashResumen);
+    }
+
+    [Fact]
+    public async Task Editar_ConUnCampoQueNoVale_400EnSuCampoSinCambiarNada()
+    {
+        var p = await PreparadaAsync();
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+
+        var error = await Assert.ThrowsAsync<ValidacionException>(() => Servicio().EditarAsync(creado.Id,
+            new EditarCorreoEnvioRequest("rrhh@inditec.es, otro@inditec.es", "Asunto", "Cuerpo", [p.CvId], creado.HashResumen)));
+
+        Assert.Equal((ValidacionCorreo.MensajeDestinoNoValido, "para"), (error.Message, error.Campo));
+        Assert.Equal((creado.HashResumen, ""), (Assert.Single(await EnviosAsync()).HashResumen, Assert.Single(await EnviosAsync()).Destino));
+    }
+
+    [Fact]
+    public async Task Editar_ConOtroResumen_Da409ResumenCambiadoSinCambiarNada()
+    {
+        var p = await PreparadaAsync();
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().EditarAsync(creado.Id,
+            new EditarCorreoEnvioRequest("rrhh@inditec.es", "Asunto", "Cuerpo", [p.CvId], new string('0', 64))));
+
+        Es409(error, CodigosEnvio.ResumenCambiado, EnviosService.MensajeResumenCambiado);
+        Assert.Equal((creado.HashResumen, ""), (Assert.Single(await EnviosAsync()).HashResumen, Assert.Single(await EnviosAsync()).Destino));
+    }
+
+    [Fact]
+    public async Task Editar_SiOtraPestanaLoEditaEntreMedias_Da409ResumenCambiadoYQuedaLoDeLaOtra()
+    {
+        var p = await PreparadaAsync();
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var deLaOtra = "";
+        var servicio = Servicio(FactoryAntesDeGuardar(async () => deLaOtra = (await Servicio().EditarAsync(creado.Id,
+            new EditarCorreoEnvioRequest("otra@inditec.es", "Asunto", "Cuerpo", [p.CvId], creado.HashResumen)))!.HashResumen));
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.EditarAsync(creado.Id,
+            new EditarCorreoEnvioRequest("rrhh@inditec.es", "Asunto", "Cuerpo", [p.CvId], creado.HashResumen)));
+
+        Es409(error, CodigosEnvio.ResumenCambiado, EnviosService.MensajeResumenCambiado);
+        Assert.Equal((deLaOtra, "otra@inditec.es"), (Assert.Single(await EnviosAsync()).HashResumen, Assert.Single(await EnviosAsync()).Destino));
+    }
+
+    [Fact]
+    public async Task Editar_ConLaPreparacionDeOtraCandidatura_Da409SinPreparacionListaYNoLeeSusAdjuntos()
+    {
+        var suya = await PreparadaAsync();
+        var otra = await PreparadaAsync(empresa: "Galandor");
+        int id;
+        await using (var db = CreateContext())
+        {
+            // La clave foránea lo admite: un envío de la candidatura «suya» que apunta a la preparación de «otra».
+            var envio = Envio.Nuevo(suya.CandidaturaId, otra.PreparacionId, Cuenta, "", "Asunto", "Cuerpo",
+                [new AdjuntoEnvio(otra.CvId, "CV.pdf", 1, new string('a', 64))], AhoraInicial);
+            db.Envios.Add(envio);
+            await db.SaveChangesAsync();
+            id = envio.Id;
+        }
+        var antes = Assert.Single(await EnviosAsync()).HashResumen;
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().EditarAsync(id,
+            new EditarCorreoEnvioRequest("rrhh@inditec.es", "Asunto", "Cuerpo", [otra.CvId], antes)));
+
+        Es409(error, CodigosEnvio.SinPreparacionLista, ReglasEnvio.MensajeSinPreparacionLista);
+        Assert.Equal((antes, ""), (Assert.Single(await EnviosAsync()).HashResumen, Assert.Single(await EnviosAsync()).Destino));
+    }
+
+    // ---------------------------------------------------------------- cancelar
+
+    [Fact]
+    public async Task Cancelar_DescartaElBorradorDejaCrearOtroYUnoDescartadoYaNoSeEditaNiSeDescarta()
+    {
+        var p = await PreparadaAsync();
+        var servicio = Servicio();
+        var creado = (await servicio.CrearAsync(p.CandidaturaId, PorCorreo))!;
+        Reloj.Avanzar(TimeSpan.FromMinutes(5));
+
+        var dto = (await servicio.CancelarAsync(creado.Id))!;
+
+        Assert.Equal((EstadoEnvio.Cancelada, AhoraInicial.AddMinutes(5), false, false, false), (dto.Estado, dto.FechaEstado, dto.PuedeEditar, dto.PuedeConfirmar, dto.PuedeCancelar));
+        Assert.Empty(dto.Avisos);
+        Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.CancelarAsync(creado.Id)), CodigosEnvio.NoEditable, Envio.MensajeNoEditable);
+        Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.EditarAsync(creado.Id,
+            new EditarCorreoEnvioRequest("", "Asunto", "Cuerpo", [p.CvId], creado.HashResumen))), CodigosEnvio.NoEditable, Envio.MensajeNoEditable);
+        var nuevo = (await servicio.CrearAsync(p.CandidaturaId, PorCorreo))!;
+        Assert.Equal([EstadoEnvio.Cancelada, EstadoEnvio.EsperaTuOk], (await EnviosAsync()).Select(e => e.Estado));
+        Assert.Equal([nuevo.Id, creado.Id], (await servicio.ListarAsync(p.CandidaturaId))!.Select(e => e.Id));
+        Assert.Null(await servicio.CancelarAsync(999));
+    }
+
+    [Fact]
+    public async Task Cancelar_UnoSinConfirmar_Da409EnvioNoEditableSinTocarlo()
+    {
+        var p = await PreparadaAsync();
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        await using (var db = CreateContext())
+        {
+            var envio = await db.Envios.SingleAsync();
+            envio.EditarCorreo(Cuenta, Cuenta, envio.Asunto, envio.Cuerpo, envio.LeerAdjuntos());
+            envio.EmpezarEnvio(Cuenta, AhoraInicial);
+            envio.DejarSinConfirmar("Outlook no ha contestado.", AhoraInicial);
+            await db.SaveChangesAsync();
+        }
+
+        Reloj.Avanzar(TimeSpan.FromMinutes(5));
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().CancelarAsync(creado.Id));
+
+        Es409(error, CodigosEnvio.NoEditable, Envio.MensajeNoEditable);
+        var guardado = Assert.Single(await EnviosAsync());
+        Assert.Equal((EstadoEnvio.SinConfirmar, "Outlook no ha contestado.", AhoraInicial), (guardado.Estado, guardado.Error, guardado.FechaEstado));
+    }
+}
