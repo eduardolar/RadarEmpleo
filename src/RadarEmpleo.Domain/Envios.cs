@@ -69,6 +69,8 @@ public static class CodigosEnvio
     public const string NoConfirmable = "EnvioNoConfirmable";
     /// <summary>En modo prueba (<c>Correo:SoloACuentaConectada</c>), un destino que no es la propia cuenta.</summary>
     public const string DestinoNoPermitido = "DestinoNoPermitido";
+    /// <summary>La cuenta conectada al pulsar «Enviar correo» no es la que se vio en la vista previa (se reconectó otra).</summary>
+    public const string CuentaCambiada = "CuentaCambiada";
 }
 
 /// <summary>
@@ -82,7 +84,7 @@ public static class CodigosEnvio
 /// </code>
 /// Cualquier otra transición lanza <see cref="ReglaNegocioException"/> con su <see cref="CodigosEnvio"/> y no cambia nada.
 /// El destino, el asunto y el cuerpo pasan por <see cref="ValidacionCorreo"/>, y <see cref="HashResumen"/> es siempre el
-/// <see cref="ResumenEnvio.Hash"/> de lo guardado. Sin BD ni reloj: la hora llega de fuera, en UTC.
+/// <see cref="ResumenEnvio.Hash"/> de lo guardado, con <see cref="CuentaRemitente"/>: solo sale desde la cuenta que se vio. Sin BD ni reloj: la hora llega de fuera, en UTC.
 /// </summary>
 public class Envio
 {
@@ -97,6 +99,8 @@ public class Envio
     public const string MensajeNoEnviando = "Este correo no se está enviando.";
     public const string MensajeNoSinConfirmar = "Solo se puede decir si salió de un correo que está sin confirmar.";
     public const string MensajeSinAdjuntos = "No hay ningún PDF de la preparación que adjuntar.";
+    public const string MensajeCuentaCambiada =
+        "La cuenta de correo conectada ya no es la de la vista previa: revísala otra vez antes de enviar.";
     /// <summary>El motivo con el que queda sin confirmar el que se estaba enviando cuando se cerró la API.</summary>
     public const string MensajeInterrumpido = "La app se cerró mientras enviaba: mira en Enviados de Outlook si salió.";
     public const string MensajeNoSalio = "No salió (lo has confirmado tú).";
@@ -121,10 +125,13 @@ public class Envio
     public string Cuerpo { get; private set; } = "";
     /// <summary>Los <see cref="AdjuntoEnvio"/>, en JSON (<see cref="LeerAdjuntos"/>).</summary>
     public string AdjuntosJson { get; private set; } = "[]";
-    /// <summary>El <see cref="ResumenEnvio.Hash"/> del destino, el asunto, el cuerpo y los adjuntos guardados.</summary>
+    /// <summary>El <see cref="ResumenEnvio.Hash"/> de la cuenta, el destino, el asunto, el cuerpo y los adjuntos guardados.</summary>
     public string HashResumen { get; private set; } = "";
-    /// <summary>La cuenta desde la que se manda; se apunta al empezar a enviar.</summary>
-    public string? CuentaRemitente { get; private set; }
+    /// <summary>
+    /// La cuenta desde la que sale, en minúsculas: la conectada cuando se hizo o se editó la vista previa (la que vio
+    /// Eduardo en «De»), y entra en el resumen. Vacía si entonces no había ninguna conectada (así no se puede enviar).
+    /// </summary>
+    public string CuentaRemitente { get; private set; } = "";
     public DateTime FechaAlta { get; private set; }
     /// <summary>Cuándo entró en su <see cref="Estado"/> actual.</summary>
     public DateTime FechaEstado { get; private set; }
@@ -152,10 +159,11 @@ public class Envio
     /// <summary>
     /// Un borrador de correo en EsperaTuOk desde <paramref name="ahoraUtc"/>, en modo Manual. El destino puede ir vacío.
     /// </summary>
+    /// <param name="de">La cuenta conectada ahora (la pone el servidor, nunca el cliente), o null si no hay ninguna.</param>
     /// <exception cref="ValidacionException">El destino, el asunto o el cuerpo no son válidos (<see cref="ValidacionCorreo"/>).</exception>
     /// <exception cref="ReglaNegocioException">Sin adjuntos (<see cref="CodigosEnvio.SinAdjuntos"/>).</exception>
     /// <exception cref="ArgumentException">Más de <see cref="MaximoAdjuntos"/> o mal formados (los elige el servidor).</exception>
-    public static Envio Nuevo(int candidaturaId, int preparacionId, string? para, string? asunto, string? cuerpo,
+    public static Envio Nuevo(int candidaturaId, int preparacionId, string? de, string? para, string? asunto, string? cuerpo,
         IReadOnlyCollection<AdjuntoEnvio> adjuntos, DateTime ahoraUtc)
     {
         var envio = new Envio
@@ -168,17 +176,22 @@ public class Envio
             FechaAlta = ahoraUtc,
             FechaEstado = ahoraUtc
         };
-        envio.Guardar(para, asunto, cuerpo, adjuntos);
+        envio.Guardar(de, para, asunto, cuerpo, adjuntos);
         return envio;
     }
 
-    /// <summary>Cambia el destino, el asunto, el cuerpo y los adjuntos del borrador, y con ellos el <see cref="HashResumen"/>.</summary>
+    /// <summary>
+    /// Cambia la cuenta, el destino, el asunto, el cuerpo y los adjuntos del borrador, y con ellos el <see cref="HashResumen"/>.
+    /// Borra el <see cref="Error"/> de un intento anterior: lo que se ve ya es otra cosa.
+    /// </summary>
+    /// <param name="de">La cuenta conectada ahora (la pone el servidor), o null si no hay ninguna.</param>
     /// <exception cref="ReglaNegocioException">No está en EsperaTuOk (<see cref="CodigosEnvio.NoEditable"/>) o sin adjuntos.</exception>
     /// <exception cref="ValidacionException">Algún campo no es válido: no cambia nada.</exception>
-    public void EditarCorreo(string? para, string? asunto, string? cuerpo, IReadOnlyCollection<AdjuntoEnvio> adjuntos)
+    public void EditarCorreo(string? de, string? para, string? asunto, string? cuerpo, IReadOnlyCollection<AdjuntoEnvio> adjuntos)
     {
         if (!PuedeEditar) throw new ReglaNegocioException(MensajeNoEditable, CodigosEnvio.NoEditable);
-        Guardar(para, asunto, cuerpo, adjuntos);
+        Guardar(de, para, asunto, cuerpo, adjuntos);
+        Error = null;
     }
 
     /// <summary>Los adjuntos guardados.</summary>
@@ -189,7 +202,7 @@ public class Envio
     /// El resumen de lo guardado con <paramref name="adjuntos"/> releídos del disco: si no es <see cref="HashResumen"/>, algo
     /// ha cambiado desde la vista previa.
     /// </summary>
-    public string CalcularResumen(IEnumerable<AdjuntoEnvio> adjuntos) => ResumenEnvio.Hash(Destino, Asunto, Cuerpo, adjuntos);
+    public string CalcularResumen(IEnumerable<AdjuntoEnvio> adjuntos) => ResumenEnvio.Hash(CuentaRemitente, Destino, Asunto, Cuerpo, adjuntos);
 
     /// <summary>
     /// Es un «Enviar correo» repetido (doble clic, reintento del navegador): ya se está enviando, ya salió o quedó sin
@@ -199,17 +212,20 @@ public class Envio
         Estado is EstadoEnvio.Enviando or EstadoEnvio.Enviada or EstadoEnvio.SinConfirmar
         && string.Equals(HashResumen, hashResumen, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>EsperaTuOk → Enviando: Eduardo ha pulsado «Enviar correo» y se manda desde <paramref name="cuentaRemitente"/>.</summary>
-    /// <exception cref="ReglaNegocioException">No está en EsperaTuOk (<see cref="CodigosEnvio.NoConfirmable"/>).</exception>
+    /// <summary>
+    /// EsperaTuOk → Enviando: Eduardo ha pulsado «Enviar correo» y <paramref name="cuentaConectada"/> (la del token con el
+    /// que se va a mandar) es la <see cref="CuentaRemitente"/> que vio en la vista previa.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">No está en EsperaTuOk (<see cref="CodigosEnvio.NoConfirmable"/>), o la cuenta
+    /// conectada es otra o la vista previa se hizo sin ninguna (<see cref="CodigosEnvio.CuentaCambiada"/>).</exception>
     /// <exception cref="ValidacionException">Sin destino (campo <c>para</c>).</exception>
-    public void EmpezarEnvio(string cuentaRemitente, DateTime ahoraUtc)
+    public void EmpezarEnvio(string cuentaConectada, DateTime ahoraUtc)
     {
         if (!PuedeConfirmar) throw new ReglaNegocioException(MensajeNoConfirmable, CodigosEnvio.NoConfirmable);
         ValidacionCorreo.Destino(Destino, obligatoria: true);
-        ArgumentException.ThrowIfNullOrWhiteSpace(cuentaRemitente);
-        var cuenta = cuentaRemitente.Trim().ToLowerInvariant();
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(cuenta.Length, LargoCuenta, nameof(cuentaRemitente));
-        CuentaRemitente = cuenta;
+        ArgumentException.ThrowIfNullOrWhiteSpace(cuentaConectada);
+        if (CuentaRemitente.Length == 0 || NormalizarCuenta(cuentaConectada) != CuentaRemitente)
+            throw new ReglaNegocioException(MensajeCuentaCambiada, CodigosEnvio.CuentaCambiada);
         ConfirmadoEn = ahoraUtc;
         Error = null;
         Pasar(EstadoEnvio.Enviando, ahoraUtc);
@@ -231,7 +247,6 @@ public class Envio
         ArgumentException.ThrowIfNullOrWhiteSpace(error);
         Error = Textos.Recortar(error, LargoError);
         ConfirmadoEn = null;
-        CuentaRemitente = null;
         Pasar(EstadoEnvio.EsperaTuOk, ahoraUtc);
     }
 
@@ -273,22 +288,35 @@ public class Envio
     }
 
     /// <summary>Valida todo antes de tocar nada, y guarda con el resumen nuevo.</summary>
-    private void Guardar(string? para, string? asunto, string? cuerpo, IReadOnlyCollection<AdjuntoEnvio> adjuntos)
+    private void Guardar(string? de, string? para, string? asunto, string? cuerpo, IReadOnlyCollection<AdjuntoEnvio> adjuntos)
     {
         ArgumentNullException.ThrowIfNull(adjuntos);
+        var cuenta = NormalizarCuenta(de);
         var destino = ValidacionCorreo.Destino(para, obligatoria: false);
         var asuntoValido = ValidacionCorreo.Asunto(asunto);
         var cuerpoValido = ValidacionCorreo.Cuerpo(cuerpo);
         if (adjuntos.Count == 0) throw new ReglaNegocioException(MensajeSinAdjuntos, CodigosEnvio.SinAdjuntos);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(adjuntos.Count, MaximoAdjuntos, nameof(adjuntos));
-        var hash = ResumenEnvio.Hash(destino, asuntoValido, cuerpoValido, adjuntos);
+        var hash = ResumenEnvio.Hash(cuenta, destino, asuntoValido, cuerpoValido, adjuntos);
 
+        CuentaRemitente = cuenta;
         Destino = destino;
         Asunto = asuntoValido;
         Cuerpo = cuerpoValido;
         AdjuntosJson = JsonSerializer.Serialize(adjuntos.OrderBy(a => a.DocumentoId)
             .Select(a => a with { Sha256 = a.Sha256.ToLowerInvariant() }), OpcionesJson);
         HashResumen = hash;
+    }
+
+    /// <summary>La cuenta sin espacios alrededor y en minúsculas ("" si no hay).</summary>
+    /// <exception cref="ArgumentException">Más larga de <see cref="LargoCuenta"/> o con controles o invisibles (la da el
+    /// servidor: es un fallo de código o de la conexión).</exception>
+    private static string NormalizarCuenta(string? cuenta)
+    {
+        var normalizada = (cuenta ?? "").Trim().ToLowerInvariant();
+        if (normalizada.Length > LargoCuenta || normalizada.Any(char.IsControl) || Textos.PrimerInvisible(normalizada) is not null)
+            throw new ArgumentException("La cuenta de correo no es válida.", nameof(cuenta));
+        return normalizada;
     }
 
     private void Pasar(EstadoEnvio estado, DateTime ahoraUtc)

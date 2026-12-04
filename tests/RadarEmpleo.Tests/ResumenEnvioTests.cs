@@ -11,14 +11,14 @@ public class ResumenEnvioTests
     private static readonly AdjuntoEnvio Cv = new(7, "CV_Ana_NET.pdf", 120_000, HashCv);
     private static readonly AdjuntoEnvio Carta = new(9, "Carta_Inditec.pdf", 50_000, HashCarta);
 
-    private static string Hash(string para = "rrhh@inditec.es", string asunto = "Candidatura: Dev – Ana",
+    private static string Hash(string de = "ana@hotmail.com", string para = "rrhh@inditec.es", string asunto = "Candidatura: Dev – Ana",
         string cuerpo = "Hola:\nAdjunto mi CV.", params AdjuntoEnvio[] adjuntos) =>
-        ResumenEnvio.Hash(para, asunto, cuerpo, adjuntos.Length == 0 ? [Cv, Carta] : adjuntos);
+        ResumenEnvio.Hash(de, para, asunto, cuerpo, adjuntos.Length == 0 ? [Cv, Carta] : adjuntos);
 
     [Fact]
     public void Hash_EsElSha256DelJsonCanonico_ConEsteTextoExacto()
     {
-        const string json = """{"para":"rrhh@inditec.es","asunto":"Candidatura: Dev – Ana","cuerpo":"Hola:\nAdjunto mi CV.","adjuntos":[{"documentoId":7,"nombre":"CV_Ana_NET.pdf","bytes":120000,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"documentoId":9,"nombre":"Carta_Inditec.pdf","bytes":50000,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}""";
+        const string json = """{"de":"ana@hotmail.com","para":"rrhh@inditec.es","asunto":"Candidatura: Dev – Ana","cuerpo":"Hola:\nAdjunto mi CV.","adjuntos":[{"documentoId":7,"nombre":"CV_Ana_NET.pdf","bytes":120000,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"documentoId":9,"nombre":"Carta_Inditec.pdf","bytes":50000,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}""";
 
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json))), Hash());
     }
@@ -27,7 +27,7 @@ public class ResumenEnvioTests
     public void Hash_EsEstable_ConUnValorFijo()
     {
         // Si cambia, los borradores guardados con la versión anterior darán «ResumenCambiado» al confirmar: que sea a propósito.
-        Assert.Equal("8a12fc5706a0f45641a0ff27b97cda8b0757463f92adb03266ec28e55ca10089", Hash());
+        Assert.Equal("ed51e33996e6a09e765e3316d59ede7df50f3538dc82fd26dd760fd8208ee168", Hash());
         Assert.Equal(Hash(), Hash());
     }
 
@@ -36,6 +36,7 @@ public class ResumenEnvioTests
     {
         Assert.Equal(Hash(), Hash(adjuntos: [Carta, Cv]));
         Assert.Equal(Hash(), Hash(para: "  RRHH@Inditec.ES "));
+        Assert.Equal(Hash(), Hash(de: " Ana@Hotmail.COM "));
         Assert.Equal(Hash(), Hash(cuerpo: "Hola:\r\nAdjunto mi CV."));
         Assert.Equal(Hash(), Hash(adjuntos: [Cv with { Sha256 = HashCv.ToUpperInvariant() }, Carta]));
     }
@@ -47,6 +48,8 @@ public class ResumenEnvioTests
         {
             Hash(),
             Hash(para: "otra@inditec.es"),
+            Hash(de: "otra@hotmail.com"),
+            Hash(de: ""),
             Hash(asunto: "Candidatura: Dev – Ana."),
             Hash(asunto: " Candidatura: Dev – Ana"),
             Hash(cuerpo: "Hola:\nAdjunto mi CV. "),
@@ -55,7 +58,7 @@ public class ResumenEnvioTests
             Hash(adjuntos: [Cv with { Nombre = "CV.pdf" }, Carta]),
             Hash(adjuntos: [Cv with { Bytes = 120_001 }, Carta]),
             Hash(adjuntos: [Cv with { Sha256 = new string('c', 64) }, Carta]),
-            ResumenEnvio.Hash("rrhh@inditec.es", "Candidatura: Dev – Ana", "Hola:\nAdjunto mi CV.", [])
+            ResumenEnvio.Hash("ana@hotmail.com", "rrhh@inditec.es", "Candidatura: Dev – Ana", "Hola:\nAdjunto mi CV.", [])
         };
 
         Assert.Equal(hashes.Length, hashes.Distinct().Count());

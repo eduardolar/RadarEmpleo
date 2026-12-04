@@ -9,8 +9,8 @@ namespace RadarEmpleo.Domain;
 public sealed record AdjuntoEnvio(int DocumentoId, string Nombre, long Bytes, string Sha256);
 
 /// <summary>
-/// El resumen de lo que se va a enviar (F9): el SHA-256 de un JSON canónico con el destino, el asunto, el cuerpo y los
-/// adjuntos (con el hash de su contenido). La vista previa lo enseña con el borrador y «Enviar correo» lo devuelve: si no
+/// El resumen de lo que se va a enviar (F9): el SHA-256 de un JSON canónico con la cuenta desde la que sale, el destino,
+/// el asunto, el cuerpo y los adjuntos (con el hash de su contenido). La vista previa lo enseña con el borrador y «Enviar correo» lo devuelve: si no
 /// es el actual (otra pestaña lo ha cambiado, un PDF se ha tocado en disco), no se envía. Puro: sin BD ni reloj.
 /// </summary>
 public static class ResumenEnvio
@@ -21,15 +21,16 @@ public static class ResumenEnvio
 
     /// <summary>
     /// El SHA-256, en hexadecimal en minúsculas, de
-    /// <c>{"para":…,"asunto":…,"cuerpo":…,"adjuntos":[{"documentoId":…,"nombre":…,"bytes":…,"sha256":…}]}</c>, siempre
-    /// con ese orden, sin espacios y con los adjuntos ordenados por <c>documentoId</c>. El destino va sin espacios alrededor
-    /// y en minúsculas, el cuerpo con los saltos como <c>\n</c> y los hash de los adjuntos en minúsculas: dos borradores
+    /// <c>{"de":…,"para":…,"asunto":…,"cuerpo":…,"adjuntos":[{"documentoId":…,"nombre":…,"bytes":…,"sha256":…}]}</c>, siempre
+    /// con ese orden, sin espacios y con los adjuntos ordenados por <c>documentoId</c>. La cuenta y el destino van sin espacios
+    /// alrededor y en minúsculas, el cuerpo con los saltos como <c>\n</c> y los hash de los adjuntos en minúsculas: dos borradores
     /// que se envían igual dan el mismo resumen.
     /// </summary>
     /// <exception cref="ArgumentException">Un adjunto sin nombre, con tamaño negativo, con un hash que no son 64
     /// caracteres hexadecimales o repetido (son fallos de código: los adjuntos los elige el servidor).</exception>
-    public static string Hash(string destino, string asunto, string cuerpo, IEnumerable<AdjuntoEnvio> adjuntos)
+    public static string Hash(string de, string destino, string asunto, string cuerpo, IEnumerable<AdjuntoEnvio> adjuntos)
     {
+        ArgumentNullException.ThrowIfNull(de);
         ArgumentNullException.ThrowIfNull(destino);
         ArgumentNullException.ThrowIfNull(asunto);
         ArgumentNullException.ThrowIfNull(cuerpo);
@@ -42,6 +43,7 @@ public static class ResumenEnvio
         using (var json = new Utf8JsonWriter(memoria, OpcionesJson))
         {
             json.WriteStartObject();
+            json.WriteString("de", de.Trim().ToLowerInvariant());
             json.WriteString("para", destino.Trim().ToLowerInvariant());
             json.WriteString("asunto", asunto);
             json.WriteString("cuerpo", ValidacionCorreo.NormalizarCuerpo(cuerpo));

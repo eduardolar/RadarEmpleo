@@ -10,9 +10,9 @@ public class EnvioTests
     private static readonly DateTime Luego = Ahora.AddMinutes(5);
     private static readonly AdjuntoEnvio Cv = new(7, "CV_Ana_NET.pdf", 120_000, new string('A', 64));
     private static readonly AdjuntoEnvio Carta = new(9, "Carta_Inditec.pdf", 50_000, new string('b', 64));
-    private const string Para = "rrhh@inditec.es", Asunto = "Candidatura: Dev – Ana", Cuerpo = "Hola:\nAdjunto mi CV.";
+    private const string De = "ana@hotmail.com", Para = "rrhh@inditec.es", Asunto = "Candidatura: Dev – Ana", Cuerpo = "Hola:\nAdjunto mi CV.";
 
-    private static Envio Nuevo(string? para = Para) => Envio.Nuevo(12, 34, para, Asunto, Cuerpo, [Carta, Cv], Ahora);
+    private static Envio Nuevo(string? para = Para) => Envio.Nuevo(12, 34, De, para, Asunto, Cuerpo, [Carta, Cv], Ahora);
 
     /// <summary>
     /// Un envío llevado a <paramref name="estado"/>: por su camino los que usa la F9 y, los de la F10 (a los que todavía
@@ -43,7 +43,7 @@ public class EnvioTests
     /// <summary>Cada operación, los estados desde los que vale, a cuál lleva y el error (mensaje y código) desde los demás.</summary>
     private static readonly Dictionary<string, (Action<Envio> Hacer, EstadoEnvio Desde, EstadoEnvio? A, string Mensaje, string Codigo)> Operaciones = new()
     {
-        ["EditarCorreo"] = (e => e.EditarCorreo("otra@inditec.es", "Otro", "Otro texto", [Cv]), EstadoEnvio.EsperaTuOk, null,
+        ["EditarCorreo"] = (e => e.EditarCorreo(De, "otra@inditec.es", "Otro", "Otro texto", [Cv]), EstadoEnvio.EsperaTuOk, null,
             Envio.MensajeNoEditable, CodigosEnvio.NoEditable),
         ["EmpezarEnvio"] = (e => e.EmpezarEnvio("Ana@Hotmail.com", Luego), EstadoEnvio.EsperaTuOk, EstadoEnvio.Enviando,
             Envio.MensajeNoConfirmable, CodigosEnvio.NoConfirmable),
@@ -92,17 +92,18 @@ public class EnvioTests
     [Fact]
     public void Nuevo_EsUnBorradorDeCorreoManualEnEsperaTuOk_ConSuResumen()
     {
-        var e = Envio.Nuevo(12, 34, "  RRHH@Inditec.es ", " " + Asunto + " ", "Hola:\r\nAdjunto mi CV.", [Carta, Cv], Ahora);
+        var e = Envio.Nuevo(12, 34, " Ana@Hotmail.COM ", "  RRHH@Inditec.es ", " " + Asunto + " ", "Hola:\r\nAdjunto mi CV.", [Carta, Cv], Ahora);
 
         Assert.Equal((12, 34, CanalEnvio.Correo, ModoEnvio.Manual, EstadoEnvio.EsperaTuOk), (e.CandidaturaId, e.PreparacionId, e.Canal, e.Modo, e.Estado));
         Assert.Equal((Para, Asunto, Cuerpo), (e.Destino, e.Asunto, e.Cuerpo));
         Assert.Equal("""[{"documentoId":7,"nombre":"CV_Ana_NET.pdf","bytes":120000,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"documentoId":9,"nombre":"Carta_Inditec.pdf","bytes":50000,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]""",
             e.AdjuntosJson);
         Assert.Equal([Cv with { Sha256 = new string('a', 64) }, Carta], e.LeerAdjuntos());
-        Assert.Equal(ResumenEnvio.Hash(Para, Asunto, Cuerpo, [Cv, Carta]), e.HashResumen);
+        Assert.Equal(ResumenEnvio.Hash(De, Para, Asunto, Cuerpo, [Cv, Carta]), e.HashResumen);
         Assert.Equal(e.HashResumen, e.CalcularResumen([Carta, Cv]));
         Assert.Equal((Ahora, Ahora), (e.FechaAlta, e.FechaEstado));
-        Assert.Equal((null, null, null, null, null), (e.CuentaRemitente, e.ConfirmadoEn, e.FechaEnvio, e.TextoConfirmacion, e.Error));
+        Assert.Equal(De, e.CuentaRemitente);
+        Assert.Equal((null, null, null, null), (e.ConfirmadoEn, e.FechaEnvio, e.TextoConfirmacion, e.Error));
         Assert.True(e.Ocupa);
         Assert.Equal((true, true, true, false), (e.PuedeEditar, e.PuedeConfirmar, e.PuedeCancelar, e.PuedeMarcarEnviada));
     }
@@ -123,11 +124,11 @@ public class EnvioTests
     [Fact]
     public void Nuevo_SinAdjuntos_Da409_YConMasDeDosEsUnFalloDeCodigo()
     {
-        var sin = Assert.Throws<ReglaNegocioException>(() => Envio.Nuevo(12, 34, Para, Asunto, Cuerpo, [], Ahora));
+        var sin = Assert.Throws<ReglaNegocioException>(() => Envio.Nuevo(12, 34, De, Para, Asunto, Cuerpo, [], Ahora));
         Assert.Equal(("No hay ningún PDF de la preparación que adjuntar.", CodigosEnvio.SinAdjuntos), (sin.Message, sin.Codigo));
 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            Envio.Nuevo(12, 34, Para, Asunto, Cuerpo, [Cv, Carta, Cv with { DocumentoId = 11 }], Ahora));
+            Envio.Nuevo(12, 34, De, Para, Asunto, Cuerpo, [Cv, Carta, Cv with { DocumentoId = 11 }], Ahora));
     }
 
     [Theory]
@@ -139,7 +140,7 @@ public class EnvioTests
         var e = Nuevo();
         var antes = JsonSerializer.Serialize(e);
 
-        var error = Assert.Throws<ValidacionException>(() => e.EditarCorreo(para, asunto, cuerpo, [Cv]));
+        var error = Assert.Throws<ValidacionException>(() => e.EditarCorreo(De, para, asunto, cuerpo, [Cv]));
 
         Assert.Equal(campo, error.Campo);
         Assert.Equal(antes, JsonSerializer.Serialize(e));
@@ -151,12 +152,12 @@ public class EnvioTests
         var e = Nuevo();
         var hashAntes = e.HashResumen;
 
-        e.EditarCorreo("Otra@Inditec.es", "Otro asunto", "Otro\r\ntexto", [Cv]);
+        e.EditarCorreo("Otra@Hotmail.com", "Otra@Inditec.es", "Otro asunto", "Otro\r\ntexto", [Cv]);
 
         Assert.Equal(("otra@inditec.es", "Otro asunto", "Otro\ntexto"), (e.Destino, e.Asunto, e.Cuerpo));
         Assert.Equal([Cv with { Sha256 = new string('a', 64) }], e.LeerAdjuntos());
         Assert.NotEqual(hashAntes, e.HashResumen);
-        Assert.Equal(ResumenEnvio.Hash("otra@inditec.es", "Otro asunto", "Otro\ntexto", [Cv]), e.HashResumen);
+        Assert.Equal(ResumenEnvio.Hash("otra@hotmail.com", "otra@inditec.es", "Otro asunto", "Otro\ntexto", [Cv]), e.HashResumen);
         Assert.Equal((EstadoEnvio.EsperaTuOk, Ahora), (e.Estado, e.FechaEstado));
     }
 
@@ -184,7 +185,7 @@ public class EnvioTests
         e.Rechazar(new string('x', 1500), Luego);
 
         Assert.Equal((EstadoEnvio.EsperaTuOk, Luego, new string('x', 1000)), (e.Estado, e.FechaEstado, e.Error));
-        Assert.Equal((null, null, null), (e.ConfirmadoEn, e.CuentaRemitente, e.FechaEnvio));
+        Assert.Equal((null, null, De), (e.ConfirmadoEn, e.FechaEnvio, e.CuentaRemitente));
         Assert.True(e.PuedeConfirmar);
 
         e.EmpezarEnvio("ana@hotmail.com", Luego.AddMinutes(1));
@@ -257,12 +258,81 @@ public class EnvioTests
     {
         var borrador = Nuevo();
         Assert.Throws<ArgumentException>(() => borrador.EmpezarEnvio(" ", Luego));
-        Assert.Throws<ArgumentOutOfRangeException>(() => borrador.EmpezarEnvio(new string('a', 245) + "@hotmail.com", Luego));
+        Assert.Throws<ArgumentException>(() => borrador.EmpezarEnvio(new string('a', 245) + "@hotmail.com", Luego));
         Assert.Equal(EstadoEnvio.EsperaTuOk, borrador.Estado);
 
         var enviando = En(EstadoEnvio.Enviando);
         Assert.Throws<ArgumentException>(() => enviando.Rechazar(" ", Luego));
         Assert.Throws<ArgumentException>(() => enviando.DejarSinConfirmar("", Luego));
         Assert.Equal(EstadoEnvio.Enviando, enviando.Estado);
+
+        Assert.Throws<ArgumentException>(() => Envio.Nuevo(12, 34, new string('a', 255), Para, Asunto, Cuerpo, [Cv], Ahora));
+        Assert.Throws<ArgumentException>(() => Envio.Nuevo(12, 34, "ana" + (char)0x202E + "@hotmail.com", Para, Asunto, Cuerpo, [Cv], Ahora));
+    }
+
+    [Theory]
+    [InlineData("otra@hotmail.com")]
+    [InlineData("ana@hotmail.co")]
+    public void EmpezarEnvio_ConOtraCuentaConectadaQueLaDeLaVistaPrevia_Da409CuentaCambiada_YNoCambiaNada(string conectada)
+    {
+        var e = Nuevo();
+        var antes = JsonSerializer.Serialize(e);
+
+        var error = Assert.Throws<ReglaNegocioException>(() => e.EmpezarEnvio(conectada, Luego));
+
+        Assert.Equal(("La cuenta de correo conectada ya no es la de la vista previa: revísala otra vez antes de enviar.", "CuentaCambiada"),
+            (error.Message, error.Codigo));
+        Assert.Equal(antes, JsonSerializer.Serialize(e));
+    }
+
+    [Fact]
+    public void VistaPreviaSinCuentaConectada_NoSePuedeEnviar_HastaEditarlaConLaCuenta()
+    {
+        var e = Envio.Nuevo(12, 34, null, Para, Asunto, Cuerpo, [Cv], Ahora);
+        Assert.Equal("", e.CuentaRemitente);
+        Assert.Equal(ResumenEnvio.Hash("", Para, Asunto, Cuerpo, [Cv]), e.HashResumen);
+
+        Assert.Equal(CodigosEnvio.CuentaCambiada, Assert.Throws<ReglaNegocioException>(() => e.EmpezarEnvio(De, Luego)).Codigo);
+
+        e.EditarCorreo(De, Para, Asunto, Cuerpo, [Cv]);
+        Assert.Equal(ResumenEnvio.Hash(De, Para, Asunto, Cuerpo, [Cv]), e.HashResumen);
+        e.EmpezarEnvio(De, Luego);
+        Assert.Equal(EstadoEnvio.Enviando, e.Estado);
+    }
+
+    [Fact]
+    public void CalcularResumen_LlevaLaCuenta_YCambiaSiSeEditaConOtra()
+    {
+        var e = Nuevo();
+        Assert.Equal(e.HashResumen, e.CalcularResumen([Cv, Carta]));
+        var conAna = e.HashResumen;
+
+        e.EditarCorreo("otra@hotmail.com", Para, Asunto, Cuerpo, [Carta, Cv]);
+
+        Assert.NotEqual(conAna, e.HashResumen);
+        Assert.Equal(e.HashResumen, e.CalcularResumen([Cv, Carta]));
+    }
+
+    [Fact]
+    public void EditarCorreo_TrasUnRechazo_BorraElError()
+    {
+        var e = En(EstadoEnvio.Enviando);
+        e.Rechazar("Outlook no lo admite", Luego);
+        Assert.Equal("Outlook no lo admite", e.Error);
+
+        e.EditarCorreo(De, Para, "Otro asunto", Cuerpo, [Cv]);
+
+        Assert.Null(e.Error);
+    }
+
+    [Fact]
+    public void EditarCorreo_ConUnCampoMal_NoBorraElError()
+    {
+        var e = En(EstadoEnvio.Enviando);
+        e.Rechazar("Outlook no lo admite", Luego);
+
+        Assert.Throws<ValidacionException>(() => e.EditarCorreo(De, Para, "", Cuerpo, [Cv]));
+
+        Assert.Equal("Outlook no lo admite", e.Error);
     }
 }

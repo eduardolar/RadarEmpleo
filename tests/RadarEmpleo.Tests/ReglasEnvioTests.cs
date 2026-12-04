@@ -44,7 +44,7 @@ public class ReglasEnvioTests
     private static Envio Envio(int id, EstadoEnvio estado, int candidaturaId = 12, Candidatura? candidatura = null, DateTime? cuando = null)
     {
         var momento = cuando ?? Ahora.AddDays(-1);
-        var e = RadarEmpleo.Domain.Envio.Nuevo(candidaturaId, 1, "rrhh@inditec.es", "Asunto", "Cuerpo", [Cv], momento);
+        var e = RadarEmpleo.Domain.Envio.Nuevo(candidaturaId, 1, "ana@hotmail.com", "rrhh@inditec.es", "Asunto", "Cuerpo", [Cv], momento);
         e.Id = id;
         if (candidatura is not null) e.Candidatura = candidatura;
         if (estado == EstadoEnvio.EsperaTuOk) return e;
