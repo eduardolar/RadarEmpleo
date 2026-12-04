@@ -59,11 +59,11 @@ export class RevisionPropuestas {
   protected readonly guardando = this.servicio.guardando;
   protected readonly marcadas = this.servicio.marcadas;
   protected readonly enConflicto = this.servicio.enConflicto;
-  /** Si solo hay una, no choca con otra: no cabe ella sola (el perfil quedaría demasiado largo) */
+  /** Si solo hay una, no choca con otra: es ella la que no cabe */
   protected readonly textoConflicto = computed(() =>
     this.enConflicto().size > 1
-      ? 'Esta choca con otra marcada.'
-      : 'Esta no se puede guardar tal cual.',
+      ? 'No se puede guardar junto con las otras que tienen este aviso.'
+      : 'Esta no cabe en el perfil. Desmárcala para guardar las demás.',
   );
   protected readonly grupos = computed(() => agruparPorSeccion(this.tanda()?.propuestas ?? []));
 
@@ -144,7 +144,7 @@ export class RevisionPropuestas {
   }
 
   /**
-   * La primera tarjeta que choca (su casilla lee también el mensaje); si no, el error; si es el mismo
+   * La casilla de la primera tarjeta que choca (lee también el mensaje), con la tarjeta a la vista; si no, el error; si es el mismo
    * que el motivo de la tanda, el motivo; si no hay nada, el principio
    */
   private enfocarMensaje(): void {
@@ -153,8 +153,16 @@ export class RevisionPropuestas {
     if (activo !== null && activo !== this.documento.body && !bloque.contains(activo)) {
       return;
     }
+    const enConflicto = bloque.querySelector<HTMLElement>('[data-en-conflicto]');
+    if (enConflicto) {
+      enConflicto
+        .querySelector<HTMLElement>('input[type="checkbox"]')
+        ?.focus({ preventScroll: true });
+      // jsdom no implementa scrollIntoView
+      enConflicto.scrollIntoView?.({ block: 'nearest' });
+      return;
+    }
     const destino =
-      bloque.querySelector<HTMLElement>('[data-en-conflicto] input[type="checkbox"]') ??
       bloque.querySelector<HTMLElement>('#revision-propuestas-error') ??
       bloque.querySelector<HTMLElement>('#revision-propuestas-motivo') ??
       bloque.querySelector<HTMLElement>('#revision-propuestas-inicio');

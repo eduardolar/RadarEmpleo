@@ -262,8 +262,11 @@ describe('RevisionPropuestas', () => {
     expect(error()).toBeUndefined();
   });
 
-  it('las que chocan se marcan en su tarjeta (no solo con color), con el foco en la primera', async () => {
+  it('las que chocan se marcan en su tarjeta (no solo con color), con el foco en la primera y a la vista', async () => {
     await abrir();
+    // jsdom no implementa scrollIntoView
+    const desplazar = vi.fn();
+    tarjetas().forEach((t) => ((t as HTMLElement).scrollIntoView = desplazar));
     await pulsar(casilla('Cambiar'));
     await pulsar(casilla('Añadir'));
     await pulsar(casilla('Quitar'));
@@ -282,11 +285,16 @@ describe('RevisionPropuestas', () => {
     const [cambio, quitar, nueva] = tarjetas();
     expect(error()).toBe('No caben juntas.');
     expect(document.activeElement).toBe(casilla('Quitar'));
+    expect(desplazar).toHaveBeenCalledOnce();
+    expect(desplazar.mock.contexts[0]).toBe(quitar);
+    expect(desplazar).toHaveBeenCalledWith({ block: 'nearest' });
     for (const tarjeta of [quitar, nueva]) {
-      expect(tarjeta.textContent).toContain('Esta choca con otra marcada.');
+      expect(tarjeta.textContent).toContain(
+        'No se puede guardar junto con las otras que tienen este aviso.',
+      );
       expect(tarjeta.firstElementChild?.className).toContain('border-error');
     }
-    expect(cambio.textContent).not.toContain('choca');
+    expect(cambio.textContent).not.toContain('este aviso');
     expect(cambio.firstElementChild?.className).not.toContain('border-error');
     expect(casilla('Añadir').getAttribute('aria-describedby')).toBe(
       'propuesta-perfil-2-conflicto revision-propuestas-error propuesta-perfil-2-porque',
@@ -294,7 +302,7 @@ describe('RevisionPropuestas', () => {
     expect(casilla('Cambiar').getAttribute('aria-describedby')).toBe('propuesta-perfil-1-porque');
 
     await pulsar(casilla('Cambiar'));
-    expect(texto()).not.toContain('choca');
+    expect(texto()).not.toContain('este aviso');
     expect(elemento().querySelector('.border-error')).toBeNull();
     expect(casilla('Añadir').getAttribute('aria-describedby')).toBe('propuesta-perfil-2-porque');
   });
@@ -311,7 +319,11 @@ describe('RevisionPropuestas', () => {
       );
     await fixture.whenStable();
 
-    expect(tarjetas()[2].textContent).toContain('Esta no se puede guardar tal cual.');
+    expect(tarjetas()[2].textContent).toContain(
+      'Esta no cabe en el perfil. Desmárcala para guardar las demás.',
+    );
+    expect(texto()).not.toContain('choca');
+    expect(texto()).not.toContain('junto con las otras');
     expect(document.activeElement).toBe(casilla('Añadir'));
   });
 
