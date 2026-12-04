@@ -15,6 +15,13 @@ public class DatosEnLogTests
     [InlineData(@"Acceso denegado a 'C:\Users\Ana\Desktop\Curriculum\Semana 1'.", "Acceso denegado a '<ruta>'.")] // sin extensión: hasta las comillas
     [InlineData(@"En d:/datos/Ana/cv.docx y en \\servidor\Ana\carta.pdf", "En <ruta> y en <ruta>")]
     [InlineData("Sin carpeta: falta \"C:\\Users\\Ana\"", "Sin carpeta: falta \"<ruta>\"")]
+    [InlineData(@"Acceso denegado a 'C:\Users\O'Brien\Desktop\Curriculum\CV_O_Brien_NET_Acme.docx'.", "Acceso denegado a '<ruta>'.")]
+    [InlineData(@"Acceso denegado a 'C:\Users\O'Brien\Desktop\Curriculum\Semana 1' al copiar", "Acceso denegado a '<ruta>' al copiar")]
+    [InlineData(@"No existe 'C:\Users\O'Brien\Desktop'", "No existe '<ruta>'")] // el apóstrofo del final cierra la ruta
+    [InlineData("En //servidor/Ana/Curriculum/carta.pdf y en //servidor/Ana", "En <ruta> y en <ruta>")]
+    [InlineData("Bloqueado: CV_Ana_Ejemplo_NET_Acme.docx", "Bloqueado: <ruta>")]
+    [InlineData("No se ha podido abrir Carta_Presentacion_Ana_Ejemplo_Acme.pdf ahora", "No se ha podido abrir <ruta> ahora")]
+    [InlineData("«CV_Ana_Ejemplo_NET.md» y «Carta_Ana.txt»", "«<ruta>» y «<ruta>»")]
     public void SinRutas_CambiaCadaRutaAbsoluta(string texto, string esperado)
     {
         Assert.Equal(esperado, DatosEnLog.SinRutas(texto));
@@ -23,6 +30,9 @@ public class DatosEnLogTests
     [Theory]
     [InlineData("Código 1: Word no ha podido abrir el documento.")]
     [InlineData("Ver https://ejemplo.org/ayuda: no es una ruta del disco.")]
+    [InlineData("Ver file:///ayuda y la ruta 'a//b': tampoco.")]
+    [InlineData("Tiene que estar junto al CV, como «Carta_Presentacion_…» de la misma empresa.")] // sin extensión
+    [InlineData("MI_CV_Ana.docxx y XCV_Ana.docx no son de la app.")]
     [InlineData("Código 0; la última línea no es un objeto JSON: «esto no es JSON <html>».")]
     [InlineData("")]
     [InlineData(null)]

@@ -12,10 +12,18 @@ public static partial class DatosEnLog
     /// <summary>Lo que queda en el sitio de una ruta.</summary>
     public const string Ruta = "<ruta>";
 
-    // Una ruta absoluta de Windows («C:\…», «C:/…») o de red («\\servidor\…»): hasta la extensión de un archivo de los que
-    // usa la app, o, si no lleva ninguna, hasta el final de la línea o unas comillas (puede llevar espacios). Un apóstrofo
-    // la corta: los mensajes de .NET ponen la ruta entre comillas simples.
-    [GeneratedRegex(@"(?<![A-Za-z])(?:[A-Za-z]:[\\/]|\\\\)(?:[^\r\n""'«»<>|]*?\.(?:docx?|pdf|json|log|ps1|txt|md|xml|tmp)(?![A-Za-z0-9])|[^\r\n""'«»<>|]*)",
+    /// <summary>Un carácter de una ruta: un apóstrofo solo si no la cierra (le sigue un espacio, un punto o el final).</summary>
+    private const string Caracter = @"(?:[^\r\n""'«»<>|]|'(?![\s.]|$))";
+
+    private const string Extensiones = "(?:docx?|pdf|json|log|ps1|txt|md|xml|tmp)";
+
+    // Una ruta absoluta de Windows («C:\…», «C:/…») o de red («\\servidor\…», «//servidor/…», pero no lo que sigue a «https:»):
+    // hasta la extensión de un archivo de los que usa la app, o, si no lleva ninguna, hasta el final de la línea o unas
+    // comillas (puede llevar espacios). Los mensajes de .NET ponen la ruta entre comillas simples: un apóstrofo la corta
+    // si le sigue un espacio, un punto o el final; si no, es parte del nombre («O'Brien»). También los nombres sueltos de
+    // los CV y las cartas («CV_…», «Carta_…») con su extensión: llevan el nombre de la persona.
+    [GeneratedRegex(@"(?:(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\|(?<![\w:/])//(?=[^/\s]))(?:" + Caracter + @"*?\." + Extensiones + "(?![A-Za-z0-9])|" + Caracter + "*)"
+        + @"|(?<!\w)(?:CV|Carta)_[^\r\n""'«»<>|\\/]*?\.(?:docx|pdf|md|txt)(?![A-Za-z0-9])",
         RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex RutaAbsoluta();
 
