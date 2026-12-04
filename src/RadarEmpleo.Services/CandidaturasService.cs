@@ -265,11 +265,12 @@ public class CandidaturasService
 
         // Dos «Deshacer» a la vez (doble clic, dos pestañas) no deben deshacer dos pasos: el segundo lee ya
         // el historial sin el apunte y da 409. El token de concurrencia lo cubre igual entre procesos.
+        await using var db = await _factory.CreateDbContextAsync();
+        Candidatura? candidatura;
         await CerrojoDeshacer.WaitAsync();
         try
         {
-            await using var db = await _factory.CreateDbContextAsync();
-            var candidatura = await CargarCompletaAsync(db, id, seguimiento: true);
+            candidatura = await CargarCompletaAsync(db, id, seguimiento: true);
             if (candidatura is null) return null;
 
             var deshecho = candidatura.DeshacerUltimoCambio(cambioId, _reloj.AhoraUtc);
@@ -279,12 +280,13 @@ public class CandidaturasService
 
             await db.SaveChangesAsync();
             await _exportador.ExportarAsync();
-            return await DetalleAsync(db, candidatura);
         }
         finally
         {
             CerrojoDeshacer.Release();
         }
+        // Lo del último análisis no lo toca el deshacer: se lee ya sin el cerrojo.
+        return await DetalleAsync(db, candidatura);
     }
 
     /// <summary>

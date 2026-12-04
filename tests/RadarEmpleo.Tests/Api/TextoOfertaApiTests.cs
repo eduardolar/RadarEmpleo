@@ -63,7 +63,7 @@ public sealed class TextoOfertaApiTests : IDisposable
     private async Task<JsonValueKind> OfertaLeidaAsync(int id) => (await FichaAsync(id)).GetProperty("ofertaLeida").ValueKind;
 
     [Fact]
-    public async Task OfertaLeida_SinAnalisis_Null()
+    public async Task OfertaLeida_ConSoloUnAnalisisFallido_Null()
     {
         var (id, _) = await CrearAsync();
         await AnalisisAsync(id, null, ok: false);
@@ -93,6 +93,19 @@ public sealed class TextoOfertaApiTests : IDisposable
         var (id, _) = await CrearAsync();
         await AnalisisAsync(id, Analisis(leida: true));
         await AnalisisAsync(id, """{"estadoOferta":"Abierta","motivoOferta":"x","resumen":"Encaje alto."}""");
+
+        Assert.Equal(JsonValueKind.Null, await OfertaLeidaAsync(id));
+    }
+
+    [Theory]
+    [InlineData("""{"estadoOferta":"Cerrada","motivoOferta":"404","ofertaLeida":false}""")]
+    [InlineData("""{"estadoOferta":"Cerrada","motivoOferta":"Dice que ya no admite candidaturas.","ofertaLeida":true}""")]
+    [InlineData("""{"estadoOferta":"NoSeSabe","motivoOferta":"x","ofertaLeida":false}""")]
+    public async Task OfertaLeida_SiElUltimoNoLlegoAAnalizar_Null(string resultado)
+    {
+        var (id, _) = await CrearAsync();
+        await AnalisisAsync(id, Analisis(leida: false));
+        await AnalisisAsync(id, resultado);
 
         Assert.Equal(JsonValueKind.Null, await OfertaLeidaAsync(id));
     }
