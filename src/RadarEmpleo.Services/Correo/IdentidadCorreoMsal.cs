@@ -20,7 +20,7 @@ namespace RadarEmpleo.Services.Correo;
 public sealed class IdentidadCorreoMsal(OpcionesCorreo opciones, HttpClient graph, ILogger<IdentidadCorreoMsal> log,
     IMsalHttpClientFactory? httpMsal = null) : IIdentidadCorreo, IDisposable
 {
-    public const string ArchivoCache = "msal.cache";
+    public const string ArchivoCache = ConexionCorreo.ArchivoCacheMsal;
     public const string UrlMe = "https://graph.microsoft.com/v1.0/me?$select=displayName,mail,userPrincipalName";
 
     public const string MotivoCodigoCaducado = "El código ha caducado sin usarse. Vuelve a conectar y escríbelo antes de 15 minutos.";
@@ -44,6 +44,8 @@ public sealed class IdentidadCorreoMsal(OpcionesCorreo opciones, HttpClient grap
     public async Task<CuentaCorreo> ConectarAsync(Func<CodigoDispositivo, Task> alTenerCodigo, CancellationToken cancelacion)
     {
         var app = await AppAsync(cancelacion);
+        // Se empieza de cero: ni una cuenta de antes ni el token de un intento cancelado se quedan en la caché.
+        foreach (var anterior in await app.GetAccountsAsync()) await app.RemoveAsync(anterior);
         AuthenticationResult resultado;
         try
         {

@@ -95,6 +95,25 @@ public sealed class IdentidadCorreoMsalTests : IDisposable
         Assert.Equal(2, _msal.Peticiones.Count(peticion => peticion.Method == HttpMethod.Post));
     }
 
+    [FactSoloWindows("la caché del token se cifra con DPAPI")]
+    public async Task Conectar_EmpiezaQuitandoLasCuentasQueHubieraEnLaCache()
+    {
+        (await IdentidadCorreoMsal.CrearCacheAsync(_carpeta)).SaveUnencryptedTokenCache(Encoding.UTF8.GetBytes(CacheConDosCuentas()));
+        // Microsoft (de mentira) no da el código: el intento falla, pero las cuentas de antes ya se han quitado.
+        _msal.Manejador.Responder(_ => new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent("""{"error":"invalid_request","error_description":"prueba"}""", Encoding.UTF8, "application/json")
+        });
+        using var identidad = Identidad();
+
+        var error = await Assert.ThrowsAsync<ConexionCorreoException>(() => identidad.ConectarAsync(_ => Task.CompletedTask, CancellationToken.None));
+
+        Assert.Equal(IdentidadCorreoMsal.MotivoSinRespuesta, error.Message);
+        Assert.Null(await identidad.TokenSilenciosoAsync(IdPrimera, CancellationToken.None));
+        Assert.Null(await identidad.TokenSilenciosoAsync(IdSegunda, CancellationToken.None));
+        Assert.All(_msal.Peticiones, peticion => Assert.Equal("login.microsoftonline.com", peticion.RequestUri!.Host));
+    }
+
     /// <summary>El servidor de tokens de mentira: renueva con el token de la cuenta cuyo token de refresco llega.</summary>
     private static HttpResponseMessage RenovarDeMentira(string formulario)
     {
