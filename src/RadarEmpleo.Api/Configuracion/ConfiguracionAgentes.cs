@@ -109,10 +109,16 @@ public static class ConfiguracionAgentes
         }
         if (radar.Modo != ModoEjecucion.Local)
             throw new InvalidOperationException("Agentes:Ejecutor=Falso solo se admite en modo Local.");
-        var ruta = radar.RutaBaseDatosEfectiva();
-        if (!EstaBajoTemporal(ruta, Path.GetTempPath()) || CarpetasDatosPosibles().Any(carpeta => EsLaDeVerdad(ruta, carpeta)))
+        if (!EsTemporal(radar.RutaBaseDatosEfectiva()))
             throw new InvalidOperationException("Agentes:Ejecutor=Falso solo se admite con una base de datos temporal (bajo %TEMP%): usa --RadarEmpleo:RutaBaseDatos.");
     }
+
+    /// <summary>
+    /// ¿Está <paramref name="ruta"/> bajo la carpeta temporal del sistema (<see cref="EstaBajoTemporal"/>) y lejos de la
+    /// carpeta de datos de Eduardo (<see cref="EsLaDeVerdad"/>)? Es lo que se exige a todo lo falso (agentes y correo).
+    /// </summary>
+    public static bool EsTemporal(string ruta) =>
+        EstaBajoTemporal(ruta, Path.GetTempPath()) && !CarpetasDatosPosibles().Any(carpeta => EsLaDeVerdad(ruta, carpeta));
 
     /// <summary>
     /// <c>…\AppData\Local\RadarEmpleo</c> resuelta por Windows (<see cref="Environment.GetFolderPath(Environment.SpecialFolder)"/>,
