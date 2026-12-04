@@ -98,6 +98,14 @@ describe('convertirErrorApi', () => {
     expect('preparacionActivaId' in error).toBe(false);
   });
 
+  it('transporta envioActivoId del 409 EnvioActivo, solo si es un entero', () => {
+    const error = convertirErrorApi(respuesta(409, { codigo: 'EnvioActivo', envioActivoId: 7 }));
+    const raro = convertirErrorApi(respuesta(409, { codigo: 'EnvioActivo', envioActivoId: 7.5 }));
+
+    expect(error.envioActivoId).toBe(7);
+    expect('envioActivoId' in raro).toBe(false);
+  });
+
   it('ignora errores por campo que no son listas de textos', () => {
     const error = convertirErrorApi(respuesta(400, { errors: { a: 'x', b: [1, 'Mal.'] } }));
 

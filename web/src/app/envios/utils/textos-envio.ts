@@ -1,0 +1,87 @@
+import { ErrorApi } from '../../core/interfaces/error-api.interface';
+import {
+  CODIGOS_ENVIO,
+  CodigoEnvio,
+  EstadoEnvio,
+  OperacionEnvio,
+} from '../interfaces/envio.interface';
+
+/** La insignia de cada estado (en masculino, como «el correo») */
+export const ETIQUETA_ESTADO_ENVIO: Record<EstadoEnvio, string> = {
+  Comprobando: 'Comprobando la oferta',
+  Rellenando: 'Rellenando el formulario',
+  EsperaTuOk: 'Borrador sin enviar',
+  Enviando: 'Enviando',
+  Enviada: 'Enviado',
+  NecesitaTuAyuda: 'Necesita tu ayuda',
+  LoTerminasTu: 'Lo terminas tú',
+  SinConfirmar: 'Sin confirmar',
+  Cancelada: 'Descartado',
+  Fallido: 'No salió',
+  OfertaCerrada: 'Oferta cerrada',
+};
+
+/**
+ * Qué ha pasado y qué hacer, por cada `codigo` de los 409. Se prefieren a los de la API porque dicen
+ * qué hacer desde la pantalla de la ficha
+ */
+export const MENSAJE_CODIGO_ENVIO: Record<CodigoEnvio, string> = {
+  EnvioActivo:
+    'Esta candidatura ya tiene un correo: un borrador, uno enviado o uno sin confirmar. Lo tienes en la ficha.',
+  YaEnviada: 'Esta candidatura ya consta como enviada.',
+  CandidaturaNoPreparada: 'Solo se puede enviar por correo una candidatura que esté en Preparada.',
+  SinPreparacionLista: 'El CV todavía no está preparado: prepáralo antes de enviarlo.',
+  PreparacionActiva: 'Se están preparando el CV o la carta: espera a que terminen para enviarlos.',
+  SinAdjuntos:
+    'No se encuentra ningún PDF de la preparación en la carpeta. Vuelve a preparar la candidatura.',
+  AdjuntoCambiado:
+    'Un PDF ha cambiado en la carpeta desde que se revisó, así que no se envía. Vuelve a preparar la candidatura.',
+  AdjuntosDemasiadoGrandes: 'Los PDF ocupan más de 2,5 MB, el máximo para enviarlos en un correo.',
+  ResumenCambiado:
+    'El correo ha cambiado mientras tanto: revisa cómo está ahora y vuelve a enviarlo.',
+  EnvioNoEditable: 'Este correo ya no es un borrador: no se puede cambiar ni descartar.',
+  EnvioNoConfirmable:
+    'Este correo ya no espera tu OK: se ha enviado, se está enviando o se ha descartado.',
+  DestinoNoPermitido: 'Estás en modo prueba: de momento solo se puede enviar a tu propia cuenta.',
+  CuentaCambiada:
+    'La cuenta de correo conectada ya no es la de la vista previa: revísala otra vez antes de enviar.',
+  CorreoNoConectado: 'Tu correo no está conectado. Conéctalo en Ajustes y vuelve a probar.',
+  CorreoSinConfigurar: 'Falta registrar la app en Microsoft (Correo:ClientId).',
+};
+
+/** Con «Sí, salió» o «No salió», EnvioNoConfirmable no es que ya no espere el OK */
+const NO_SIN_CONFIRMAR = 'Solo se puede decir si salió de un correo que está sin confirmar.';
+
+/**
+ * El mensaje de un error de los envíos: el de su `codigo` si es conocido; si no, el de la API.
+ * `operacion`, la que ha fallado, afina el de EnvioNoConfirmable
+ */
+export function textoErrorEnvio(error: ErrorApi, operacion?: OperacionEnvio): string {
+  const codigo = error.codigo;
+  if (
+    codigo === CODIGOS_ENVIO.noConfirmable &&
+    (operacion === 'ya-enviada' || operacion === 'no-salio')
+  ) {
+    return NO_SIN_CONFIRMAR;
+  }
+  if (codigo !== undefined && Object.hasOwn(MENSAJE_CODIGO_ENVIO, codigo)) {
+    return MENSAJE_CODIGO_ENVIO[codigo as CodigoEnvio];
+  }
+  return error.mensaje;
+}
+
+const KB = 1024;
+const MB = KB * 1024;
+const NUMERO = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 });
+
+/** El tamaño de un adjunto: «512 bytes», «178 KB», «1,2 MB» */
+export function tamanoAdjunto(bytes: number): string {
+  if (bytes < KB) {
+    return `${bytes} bytes`;
+  }
+  const kb = Math.round(bytes / KB);
+  if (kb < KB) {
+    return `${kb} KB`;
+  }
+  return `${NUMERO.format(bytes / MB)} MB`;
+}

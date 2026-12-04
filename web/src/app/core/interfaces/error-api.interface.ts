@@ -12,4 +12,6 @@ export interface ErrorApi {
   codigo?: string;
   /** La extensión `preparacionActivaId` del 409 de «ya hay una preparación en marcha» */
   preparacionActivaId?: number;
+  /** La extensión `envioActivoId` del 409 `EnvioActivo`: el envío que ya ocupa la candidatura */
+  envioActivoId?: number;
 }

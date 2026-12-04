@@ -46,9 +46,13 @@ export function convertirErrorApi(error: unknown): ErrorApi {
   if (codigo !== null) {
     convertido.codigo = codigo;
   }
-  const activa = problema['preparacionActivaId'];
-  if (typeof activa === 'number' && Number.isInteger(activa)) {
+  const activa = idEntero(problema['preparacionActivaId']);
+  if (activa !== null) {
     convertido.preparacionActivaId = activa;
+  }
+  const envioActivo = idEntero(problema['envioActivoId']);
+  if (envioActivo !== null) {
+    convertido.envioActivoId = envioActivo;
   }
   return convertido;
 }
@@ -79,4 +83,8 @@ function esObjeto(valor: unknown): valor is Record<string, unknown> {
 
 function textoNoVacio(valor: unknown): string | null {
   return typeof valor === 'string' && valor.trim() !== '' ? valor : null;
+}
+
+function idEntero(valor: unknown): number | null {
+  return typeof valor === 'number' && Number.isInteger(valor) ? valor : null;
 }
