@@ -177,12 +177,29 @@ public sealed class ManejadorMejorarPerfilTests : IDisposable
         Assert.Equal("Claude no propone ningún cambio en el perfil.", ejecucion.Resumen);
     }
 
-    [Theory]
-    [InlineData("# Perfil\n\nSin secciones.\n", ManejadorMejorarPerfil.MensajeSinSecciones)]
-    [InlineData(null, PerfilService.MensajeYaDemasiadoLargo)]
-    public async Task PerfilQueNoSePuedeMejorar_AcabaEnErrorSinClaudeNiGasto(string? texto, string mensaje)
+    public static TheoryData<string, string> PerfilesQueNoSePuedenMejorar => new()
     {
-        File.WriteAllText(_rutas.Perfil!, texto ?? "## A\n" + new string('x', EscritorPerfil.MaximoCaracteres));
+        { "sin secciones", ManejadorMejorarPerfil.MensajeSinSecciones },
+        { "más de 60.000", PerfilService.MensajeYaDemasiadoLargo },
+        { "numerado de más de 80.000", ManejadorMejorarPerfil.MensajeDemasiadoLargo },
+        { "UTF-16", TextoCurriculum.MensajeNoUtf8(RutasCurriculum.ArchivoPerfil) },
+        { "Windows-1252", TextoCurriculum.MensajeNoUtf8(RutasCurriculum.ArchivoPerfil) },
+    };
+
+    [Theory]
+    [MemberData(nameof(PerfilesQueNoSePuedenMejorar))]
+    public async Task PerfilQueNoSePuedeMejorar_AcabaEnErrorSinClaudeNiGasto(string caso, string mensaje)
+    {
+        byte[] bytes = caso switch
+        {
+            "sin secciones" => "# Perfil\n\nSin secciones.\n"u8.ToArray(),
+            "más de 60.000" => System.Text.Encoding.UTF8.GetBytes("## A\n" + new string('x', EscritorPerfil.MaximoCaracteres)),
+            // 50.005 caracteres, pero 25.000 líneas: numeradas («12345│ x») pasan de 80.000.
+            "numerado de más de 80.000" => System.Text.Encoding.UTF8.GetBytes("## A\n" + string.Concat(Enumerable.Repeat("x\n", 25_000))),
+            "UTF-16" => [.. System.Text.Encoding.Unicode.GetPreamble(), .. System.Text.Encoding.Unicode.GetBytes("## Zona\n- Málaga\n")],
+            _ => [.. "## Zona\n- M"u8, 0xE1, .. "laga\n"u8]
+        };
+        File.WriteAllBytes(_rutas.Perfil!, bytes);
         Sembrar("Desarrollador .NET");
 
         var ejecucion = await MejorarAsync();
@@ -204,4 +221,21 @@ public sealed class ManejadorMejorarPerfilTests : IDisposable
         await using var db = _factory.CreateDbContext();
         Assert.Equal(0, await db.EjecucionesAgente.CountAsync());
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("no es JSON")]
+    [InlineData("{}")]
+    [InlineData("""{"hashPerfil":"abc","propuestas":[]}""")]
+    [InlineData("""{"hashPerfil":null,"propuestas":[],"descartadas":[]}""")]
+    [InlineData("""{"hashPerfil":"abc","propuestas":null,"descartadas":[]}""")]
+    [InlineData("""{"hashPerfil":"abc","propuestas":[null],"descartadas":[]}""")]
+    [InlineData("""{"hashPerfil":"abc","propuestas":[],"descartadas":[null]}""")]
+    [InlineData("""{"hashPerfil":"abc","propuestas":[{"id":1,"tipo":3,"linea":8,"seccion":"A","antes":"","despues":"","porque":"p"}],"descartadas":[]}""")]
+    public void LeerGuardado_IncompletoOConNull_EsNull(string? json) => Assert.Null(ManejadorMejorarPerfil.LeerGuardado(json));
+
+    [Fact]
+    public void LeerGuardado_LoQueGuarda_SeLeeIgual() => Assert.Equal("abc", ManejadorMejorarPerfil.LeerGuardado(
+        """{"hashPerfil":"abc","propuestas":[{"id":1,"tipo":"Quitar","linea":8,"seccion":"A","antes":"x","despues":"","porque":"p"}],"descartadas":[]}""")
+        !.HashPerfil);
 }
