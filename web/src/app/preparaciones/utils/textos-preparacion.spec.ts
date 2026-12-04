@@ -1,5 +1,6 @@
 import { NBSP } from '../../agentes/utils/textos-ejecucion';
 import {
+  AvisoAMano,
   EstadoPreparacion,
   FalloPreparacion,
   Preparacion,
@@ -23,6 +24,10 @@ import {
 // La de prueba entra en su estado a las 10:00:00 UTC
 const AHORA = new Date('2026-12-01T10:01:20Z');
 
+const A_MANO: AvisoAMano[] = [
+  { documento: 'CV', tramo: 'p4.t1', texto: 'Pon «metodologías ágiles» en vez de «Scrum».' },
+];
+
 const FALLO: FalloPreparacion = {
   documento: 'CV',
   tramo: 'p3.t1',
@@ -41,6 +46,18 @@ describe('textoListaPara', () => {
       'El CV y la carta para Acme están listos y revisados sin fallos.',
     );
     expect(textoListaPara({ conCarta: false }, 'Acme')).toBe(
+      'El CV para Acme está listo y revisado sin fallos.',
+    );
+  });
+
+  it('con algo que revisar a mano no dice «sin fallos»', () => {
+    expect(textoListaPara({ conCarta: true, revisarAMano: A_MANO }, 'Acme')).toBe(
+      'El CV y la carta para Acme están listos, pero tienes que revisar algo a mano antes de enviarlos.',
+    );
+    expect(textoListaPara({ conCarta: false, revisarAMano: A_MANO }, 'Acme')).toBe(
+      'El CV para Acme está listo, pero tienes que revisar algo a mano antes de enviarlo.',
+    );
+    expect(textoListaPara({ conCarta: false, revisarAMano: [] }, 'Acme')).toBe(
       'El CV para Acme está listo y revisado sin fallos.',
     );
   });
@@ -263,6 +280,20 @@ describe('textoLista y textoAvisoTerminada', () => {
     expect(textoLista({ conCarta: false })).toBe('El CV está listo y revisado.');
   });
 
+  it('lista con algo que revisar a mano, también en el aviso al terminar', () => {
+    expect(textoLista({ conCarta: true, revisarAMano: A_MANO })).toBe(
+      'El CV y la carta están listos, pero tienes que revisar algo a mano antes de enviarlos.',
+    );
+    expect(textoLista({ conCarta: false, revisarAMano: A_MANO })).toBe(
+      'El CV está listo, pero tienes que revisar algo a mano antes de enviarlo.',
+    );
+    expect(
+      textoAvisoTerminada(crearPreparacion({ estado: 'Lista', revisarAMano: A_MANO }), 'Acme'),
+    ).toBe(
+      'El CV y la carta para Acme están listos, pero tienes que revisar algo a mano antes de enviarlos.',
+    );
+  });
+
   it('si solo falta copiarlos, ni el aviso ni la frase hablan de un fallo', () => {
     const copia = crearPreparacion({
       estado: 'Error',
@@ -318,6 +349,15 @@ describe('textoGastoReintentar y textoSiguientePaso', () => {
     );
     expect(textoSiguientePaso({ dudas: [], conCarta: false })).toBe(
       'Siguiente paso: repasa el CV y envía la candidatura.',
+    );
+  });
+
+  it('lo que hay que revisar a mano va antes que todo', () => {
+    expect(textoSiguientePaso({ dudas: [], conCarta: true, revisarAMano: A_MANO })).toBe(
+      'Siguiente paso: corrige a mano lo que se indica abajo, repasa el CV y la carta y envía la candidatura.',
+    );
+    expect(textoSiguientePaso({ dudas: ['¿C1?'], conCarta: false, revisarAMano: A_MANO })).toBe(
+      'Siguiente paso: corrige a mano lo que se indica abajo, resuelve las dudas, repasa el CV y envía la candidatura.',
     );
   });
 

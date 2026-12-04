@@ -80,6 +80,20 @@
     <p class="panel-preparacion__siguiente mt-2 text-sm text-on-surface">{{ siguiente }}</p>
   }
 
+  @if (revisarAMano().length > 0) {
+    <div
+      class="panel-preparacion__a-mano mt-3 rounded-sm border-l-4 border-humo-borde bg-humo-suave px-3 py-2 text-sm"
+    >
+      <h4 class="font-medium text-on-surface">{{ tituloRevisarAMano }}</h4>
+      <p class="mt-1 text-on-surface-variant">{{ textoRevisarAMano }}</p>
+      <ul class="mt-1 list-disc space-y-1 pl-5 text-on-surface">
+        @for (aviso of revisarAMano(); track $index) {
+          <li class="[overflow-wrap:anywhere]">{{ aviso }}</li>
+        }
+      </ul>
+    </div>
+  }
+
   @if (pdfs().length > 0) {
     <div class="mt-3 flex flex-wrap gap-2">
       @for (pdf of pdfs(); track pdf.id) {

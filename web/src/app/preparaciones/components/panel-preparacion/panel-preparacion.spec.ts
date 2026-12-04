@@ -267,6 +267,56 @@ describe('PanelPreparacion', () => {
       expect(botones()).toEqual([]);
     });
 
+    it('con algo que revisar a mano: insignia «Lista, con avisos» y los avisos a la vista', () => {
+      crear({
+        estado: 'Lista',
+        veredicto: 'Lista',
+        conCarta: false,
+        revisarAMano: [
+          {
+            documento: 'CV',
+            tramo: 'p4.t1',
+            texto: 'Pon «metodologías ágiles» en vez de «Scrum».',
+          },
+          { documento: null, tramo: null, texto: 'La fecha de la carta es de hace un mes.' },
+        ],
+        sugerencias: ['Nombra Angular en el titular.'],
+      });
+
+      expect(anuncio()).toBe(
+        'El CV está listo, pero tienes que revisar algo a mano antes de enviarlo.',
+      );
+      expect(elemento().querySelector('.panel-preparacion__insignia')?.textContent?.trim()).toBe(
+        'Lista, con avisos',
+      );
+      expect(elemento().querySelector('.panel-preparacion__siguiente')?.textContent?.trim()).toBe(
+        'Siguiente paso: corrige a mano lo que se indica abajo, repasa el CV y envía la candidatura.',
+      );
+      const aMano = elemento().querySelector('.panel-preparacion__a-mano')!;
+      expect(aMano.querySelector('h4')?.textContent?.trim()).toBe('Revisa a mano antes de enviar');
+      expect(aMano.querySelector('p')?.textContent?.trim()).toBe(
+        'El revisor ha visto esto en partes que la app no cambia (fechas, datos de contacto, titulaciones…). Corrígelo tú en el documento antes de enviarlo.',
+      );
+      expect([...aMano.querySelectorAll('li')].map((li) => li.textContent!.trim())).toEqual([
+        'En el CV: Pon «metodologías ágiles» en vez de «Scrum».',
+        'La fecha de la carta es de hace un mes.',
+      ]);
+      // Va antes que lo demás y aparte de las sugerencias, que siguen en su sitio
+      expect([...elemento().querySelectorAll('h4')].map((h) => h.textContent!.trim())).toEqual([
+        'Revisa a mano antes de enviar',
+        'Sugerencias del revisor',
+      ]);
+    });
+
+    it('sin nada que revisar a mano no enseña el bloque', () => {
+      crear({ estado: 'Lista', veredicto: 'Lista' });
+
+      expect(elemento().querySelector('.panel-preparacion__a-mano')).toBeNull();
+      expect(elemento().querySelector('.panel-preparacion__insignia')?.textContent?.trim()).toBe(
+        'Lista',
+      );
+    });
+
     it('si ninguno de sus PDF sigue en su sitio, lo dice', () => {
       crear({
         estado: 'Lista',
@@ -335,6 +385,23 @@ describe('PanelPreparacion', () => {
         'Abrir el borrador del CV (PDF)',
       ]);
       expect(elemento().textContent).not.toContain('Siguiente paso');
+    });
+
+    it('también enseña lo que hay que revisar a mano, por si te la quedas así', () => {
+      crear({
+        estado: 'ConFallos',
+        fallos: [FALLO],
+        revisarAMano: [{ documento: 'Carta', tramo: 'p1.t1', texto: 'La fecha es vieja.' }],
+      });
+
+      expect(
+        [...elemento().querySelectorAll('.panel-preparacion__a-mano li')].map((li) =>
+          li.textContent!.trim(),
+        ),
+      ).toEqual(['En la carta: La fecha es vieja.']);
+      expect(elemento().querySelector('.panel-preparacion__insignia')?.textContent?.trim()).toBe(
+        'Con fallos',
+      );
     });
 
     it('«Corregir otra vez» manda a reintentar', () => {

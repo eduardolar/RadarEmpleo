@@ -89,18 +89,50 @@ export function documentosDe(preparacion: Pick<Preparacion, 'conCarta'>): string
   return preparacion.conCarta ? 'el CV y la carta' : 'el CV';
 }
 
+/** Lo que hace falta para saber si una Lista lleva avisos: sin `revisarAMano`, no los lleva */
+type ConAvisos = Pick<Preparacion, 'conCarta'> & Partial<Pick<Preparacion, 'revisarAMano'>>;
+
+/** Lista, pero con algo que el revisor ha visto en lo que la app no cambia: hay que revisarlo a mano */
+export function hayQueRevisarAMano(
+  preparacion: Partial<Pick<Preparacion, 'revisarAMano'>>,
+): boolean {
+  return (preparacion.revisarAMano?.length ?? 0) > 0;
+}
+
+/** La insignia de una Lista con algo que revisar a mano */
+export const ETIQUETA_LISTA_CON_AVISOS = 'Lista, con avisos';
+
+/** El título de lo que hay que revisar a mano */
+export const TITULO_REVISAR_A_MANO = 'Revisa a mano antes de enviar';
+
+/** Por qué no lo ha arreglado la app, sin jerga */
+export const TEXTO_REVISAR_A_MANO =
+  'El revisor ha visto esto en partes que la app no cambia (fechas, datos de contacto, titulaciones…). Corrígelo tú en el documento antes de enviarlo.';
+
+/** «antes de enviarlos» o «antes de enviarlo» */
+function antesDeEnviar(preparacion: Pick<Preparacion, 'conCarta'>): string {
+  return preparacion.conCarta ? 'antes de enviarlos' : 'antes de enviarlo';
+}
+
 /** El aviso de la ficha cuando queda Lista: «El CV y la carta para Acme están listos y revisados sin fallos.» */
-export function textoListaPara(
-  preparacion: Pick<Preparacion, 'conCarta'>,
-  empresa: string,
-): string {
+export function textoListaPara(preparacion: ConAvisos, empresa: string): string {
+  if (hayQueRevisarAMano(preparacion)) {
+    return preparacion.conCarta
+      ? `El CV y la carta para ${empresa} están listos, pero tienes que revisar algo a mano ${antesDeEnviar(preparacion)}.`
+      : `El CV para ${empresa} está listo, pero tienes que revisar algo a mano ${antesDeEnviar(preparacion)}.`;
+  }
   return preparacion.conCarta
     ? `El CV y la carta para ${empresa} están listos y revisados sin fallos.`
     : `El CV para ${empresa} está listo y revisado sin fallos.`;
 }
 
 /** La frase del panel con una Lista que el revisor ha dado por buena */
-export function textoLista(preparacion: Pick<Preparacion, 'conCarta'>): string {
+export function textoLista(preparacion: ConAvisos): string {
+  if (hayQueRevisarAMano(preparacion)) {
+    return preparacion.conCarta
+      ? `El CV y la carta están listos, pero tienes que revisar algo a mano ${antesDeEnviar(preparacion)}.`
+      : `El CV está listo, pero tienes que revisar algo a mano ${antesDeEnviar(preparacion)}.`;
+  }
   return preparacion.conCarta
     ? 'El CV y la carta están listos y revisados.'
     : 'El CV está listo y revisado.';
@@ -181,9 +213,12 @@ export function textoGastoReintentar(
  */
 export type PasoEnvio = 'correo' | 'otro' | 'hecho';
 
-/** La línea de «siguiente paso» de una Lista: las dudas primero, si las hay. null si ya no toca enviarla */
+/**
+ * La línea de «siguiente paso» de una Lista: lo que hay que revisar a mano y las dudas primero, si los hay. null si
+ * ya no toca enviarla
+ */
 export function textoSiguientePaso(
-  preparacion: Pick<Preparacion, 'dudas' | 'conCarta'>,
+  preparacion: Pick<Preparacion, 'dudas' | 'conCarta'> & Partial<Pick<Preparacion, 'revisarAMano'>>,
   paso: PasoEnvio = 'otro',
 ): string | null {
   if (paso === 'hecho') {
@@ -193,10 +228,13 @@ export function textoSiguientePaso(
     paso === 'correo'
       ? 'envíala con «Revisar y enviar por correo», arriba'
       : 'envía la candidatura';
-  const repasa = `repasa ${documentosDe(preparacion)} y ${envia}`;
-  return preparacion.dudas.length > 0
-    ? `Siguiente paso: resuelve las dudas de abajo, ${repasa}.`
-    : `Siguiente paso: ${repasa}.`;
+  const antes = [
+    ...(hayQueRevisarAMano(preparacion) ? ['corrige a mano lo que se indica abajo'] : []),
+    ...(preparacion.dudas.length > 0
+      ? [hayQueRevisarAMano(preparacion) ? 'resuelve las dudas' : 'resuelve las dudas de abajo']
+      : []),
+  ];
+  return `Siguiente paso: ${[...antes, `repasa ${documentosDe(preparacion)} y ${envia}`].join(', ')}.`;
 }
 
 /**

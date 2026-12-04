@@ -34,10 +34,13 @@ import { PreparacionesService } from '../../services/preparaciones.service';
 import {
   documentosDe,
   ETIQUETA_ESTADO_PREPARACION,
+  ETIQUETA_LISTA_CON_AVISOS,
+  hayQueRevisarAMano,
   relojPreparacion,
   soloFaltaCopiar,
   TEXTO_DURACION_PREPARACION,
   TEXTO_PERDIDA_PREPARACION,
+  TEXTO_REVISAR_A_MANO,
   TEXTO_SIN_USAR_IGUALMENTE,
   textoErrorPreparacion,
   textoGastoReintentar,
@@ -46,6 +49,7 @@ import {
   textoReintentar,
   textoSiguientePaso,
   textoVuelta,
+  TITULO_REVISAR_A_MANO,
   PasoEnvio,
 } from '../../utils/textos-preparacion';
 
@@ -165,12 +169,21 @@ export class PanelPreparacion {
       return 'No se encuentra';
     }
     const p = this.preparacion();
-    return soloFaltaCopiar(p) ? 'Falta copiarlos' : ETIQUETA_ESTADO_PREPARACION[p.estado];
+    if (soloFaltaCopiar(p)) {
+      return 'Falta copiarlos';
+    }
+    return p.estado === 'Lista' && hayQueRevisarAMano(p)
+      ? ETIQUETA_LISTA_CON_AVISOS
+      : ETIQUETA_ESTADO_PREPARACION[p.estado];
   });
   protected readonly colorInsignia = computed(() => {
     const p = this.preparacion();
-    return this.perdida() || soloFaltaCopiar(p)
-      ? COLOR_INSIGNIA.Cancelada
+    if (this.perdida() || soloFaltaCopiar(p)) {
+      return COLOR_INSIGNIA.Cancelada;
+    }
+    // Con algo que revisar a mano no se enseña en verde: no está lista para enviar sin más
+    return p.estado === 'Lista' && hayQueRevisarAMano(p)
+      ? COLOR_INSIGNIA.ConFallos
       : COLOR_INSIGNIA[p.estado];
   });
 
@@ -273,6 +286,21 @@ export class PanelPreparacion {
       this.pdfsEnSuSitio().length === 0 &&
       this.preparacion().documentos.some((d) => d.extension === 'pdf' && !d.encontrado),
   );
+  /**
+   * Lo que el revisor ha visto en lo que la app no cambia: en una Lista y con fallos (por si se la queda así), y
+   * siempre a la vista, porque hay que arreglarlo a mano antes de enviar
+   */
+  protected readonly revisarAMano = computed(() =>
+    this.lista() || this.conFallos()
+      ? this.preparacion().revisarAMano.map((aviso) =>
+          aviso.documento
+            ? `En ${TIPO_DOCUMENTO_CON_ARTICULO[aviso.documento]}: ${aviso.texto}`
+            : aviso.texto,
+        )
+      : [],
+  );
+  protected readonly tituloRevisarAMano = TITULO_REVISAR_A_MANO;
+  protected readonly textoRevisarAMano = TEXTO_REVISAR_A_MANO;
   protected readonly secciones = computed(() => {
     const p = this.preparacion();
     // Las dudas primero: son lo único que pide algo antes de enviar
