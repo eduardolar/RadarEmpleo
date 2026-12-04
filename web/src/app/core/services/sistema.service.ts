@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
-import { finalize } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { EstadoConexionApi, SistemaInfo } from '../interfaces/sistema-info.interface';
 
@@ -13,26 +13,23 @@ export class SistemaService {
 
   private readonly _estado = signal<EstadoConexionApi>('comprobando');
   readonly estado = this._estado.asReadonly();
-  private preguntando = false;
+  private peticion?: Subscription;
 
   /** Pide el modo, los agentes y la versión a la API. Si falla, el estado pasa a «sin-conexion» */
   cargarInfo(): void {
     this._estado.set('comprobando');
-    this.preguntando = true;
-
-    this.http
-      .get<SistemaInfo>(`${environment.apiUrl}/api/sistema/info`)
-      .pipe(finalize(() => (this.preguntando = false)))
-      .subscribe({
-        next: (info) => {
-          this._info.set(info);
-          this._estado.set('conectada');
-        },
-        error: () => {
-          this._info.set(null);
-          this._estado.set('sin-conexion');
-        },
-      });
+    // La respuesta de una pregunta anterior no puede pisar la de esta
+    this.peticion?.unsubscribe();
+    this.peticion = this.http.get<SistemaInfo>(`${environment.apiUrl}/api/sistema/info`).subscribe({
+      next: (info) => {
+        this._info.set(info);
+        this._estado.set('conectada');
+      },
+      error: () => {
+        this._info.set(null);
+        this._estado.set('sin-conexion');
+      },
+    });
   }
 
   /**
@@ -40,7 +37,7 @@ export class SistemaService {
    * la pregunta sigue en el aire (el aviso de las preparaciones también pregunta al arrancar)
    */
   cargarInfoSiFalta(): void {
-    if (this._estado() !== 'conectada' && !this.preguntando) {
+    if (this._estado() !== 'conectada' && this.peticion?.closed !== false) {
       this.cargarInfo();
     }
   }
