@@ -161,4 +161,34 @@ public sealed partial class ComprobarDatosPersonalesTests
         Assert.Equal("git espera tarda demasiado: se ha cortado.", error.Message);
         Assert.True(reloj.Elapsed < TimeSpan.FromSeconds(60), $"Ha tardado {reloj.Elapsed}: no se ha cortado a tiempo.");
     }
+
+    [Fact]
+    public void Telefonos_PegadosConBarra_SalenLosDos() =>
+        Assert.Equal(["a.md:1 · teléfono · 6** *** *00", "a.md:1 · teléfono · 6** *** *01"], Buscar("a.md", "600 000 000/600 000 001"));
+
+    [Fact]
+    public void Arbol_NombresConEspaciosYEñe_SeLeenYElNombreTambienSeRevisaTapado()
+    {
+        var repo = Repo();
+        Escribir(repo, "carpeta con ñ/año 2026.txt", Telefono);
+        Escribir(repo, "datos/600 000 000.txt", "nada");
+        Git(repo, "add", ".");
+        var salida = new StringWriter();
+
+        Assert.Equal(1, Consola.Ejecutar(["arbol", "--repo", repo, "--config", ConfigReal], salida, null));
+        Assert.Equal([Aviso, "carpeta con ñ/año 2026.txt:1 · teléfono · 6** *** *00", "datos/6** *** *00.txt:(nombre) · teléfono · 6** *** *00",
+            "2 posibles datos personales."], Lineas(salida));
+    }
+
+    [Fact]
+    public void Carpeta_TextoEnLatin1_SeMiraTambienAsi()
+    {
+        var carpeta = Path.Combine(_temporal, "salida");
+        Directory.CreateDirectory(carpeta);
+        File.WriteAllBytes(Path.Combine(carpeta, "a.txt"), System.Text.Encoding.Latin1.GetBytes("nada\nFirma: Persona Inventáda"));
+        var salida = new StringWriter();
+
+        Assert.Equal(1, Consola.Ejecutar(["carpeta", carpeta, "--config", ConfigReal], salida, Privado));
+        Assert.Equal(["a.txt:2 · lista privada", "1 posibles datos personales."], Lineas(salida));
+    }
 }

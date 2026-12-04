@@ -116,20 +116,25 @@ public static partial class Consola
 
         // Los enlaces simbólicos no se siguen: podrían sacar la búsqueda del repositorio. Un archivo que no se puede leer
         // no se salta en silencio: es un error (salida 2).
+        // El nombre también se revisa, y nunca se escribe sin tapar.
         private List<Hallazgo> Archivo(string ruta, string relativa)
         {
+            var tapada = buscador.TaparRuta(relativa);
+            List<Hallazgo> hallazgos = [.. buscador.BuscarLinea(relativa, $"{tapada}:(nombre)", relativa, -1)];
             try
             {
-                if (!File.Exists(ruta) || File.GetAttributes(ruta).HasFlag(FileAttributes.ReparsePoint)) return [];
-                return [.. Lector.Leer(ruta, relativa).SelectMany(t => t.Aviso is { } aviso
-                    ? [new Hallazgo(t.Origen, 0, aviso, "", "")]
-                    : buscador.Buscar(relativa, t.Origen, t.Texto, t.Binario))];
+                if (!File.Exists(ruta) || File.GetAttributes(ruta).HasFlag(FileAttributes.ReparsePoint)) return hallazgos;
+                foreach (var t in Lector.Leer(ruta, relativa))
+                {
+                    var origen = string.Join('!', t.Origen.Split('!').Select(buscador.TaparRuta));
+                    hallazgos.AddRange(t.Aviso is { } aviso ? [new Hallazgo(origen, 0, aviso, "", "")] : buscador.Buscar(relativa, origen, t.Texto, t.Binario));
+                }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or RegexMatchTimeoutException)
             {
-                Errores.Add($"No se puede revisar {relativa}.");
-                return [];
+                Errores.Add($"No se puede revisar {tapada}.");
             }
+            return hallazgos;
         }
 
         /// <summary>

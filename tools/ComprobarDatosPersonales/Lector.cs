@@ -22,7 +22,7 @@ public static partial class Lector
     public const string AvisoIncompleto = "no se ha podido revisar entero";
     private const int Bloque = 1 << 20, Solape = 512;
 
-    private static readonly UTF8Encoding Utf8 = new(false);
+    private static readonly UTF8Encoding Utf8 = new(false), Utf8Estricto = new(false, throwOnInvalidBytes: true);
 
     [GeneratedRegex(@"</(?:w:p|a:p|si|row)>|<w:br/>|<w:tab/>")]
     private static partial Regex FinParrafoXml();
@@ -54,8 +54,21 @@ public static partial class Lector
             ".docx" or ".xlsx" or ".pptx" => Office(relativa, bytes),
             ".pdf" => Pdf(relativa, bytes),
             _ when bytes.AsSpan(0, Math.Min(bytes.Length, 8000)).Contains((byte)0) => [.. Cadenas(new MemoryStream(bytes)).Select(t => new TextoArchivo(relativa, t, true))],
-            _ => [new TextoArchivo(relativa, Utf8.GetString(bytes).TrimStart('﻿'), false)]
+            _ => Texto(relativa, bytes)
         };
+    }
+
+    // UTF-8; si no lo es del todo (un archivo en Latin-1 o Windows-1252), se mira también leído como Latin-1.
+    private static List<TextoArchivo> Texto(string relativa, byte[] bytes)
+    {
+        try
+        {
+            return [new(relativa, Utf8Estricto.GetString(bytes).TrimStart('﻿'), false)];
+        }
+        catch (DecoderFallbackException)
+        {
+            return [new(relativa, Utf8.GetString(bytes), false), new(relativa, Encoding.Latin1.GetString(bytes), false)];
+        }
     }
 
     /// <summary>

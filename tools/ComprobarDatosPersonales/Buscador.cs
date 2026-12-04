@@ -63,6 +63,8 @@ public sealed class Buscador
     private IEnumerable<Hallazgo> BuscarPatrones(string archivo, string origen, string linea, int numero)
     {
         archivo = archivo.Replace('\\', '/');
+        // Los espacios duros (NBSP, U+202F) cuentan como espacios: un teléfono escrito con ellos también sale.
+        linea = linea.Replace(' ', ' ').Replace(' ', ' ');
         foreach (var p in _config.Patrones)
         {
             if (p.PermitidoEn.Any(g => g.IsMatch(archivo))) continue;
@@ -163,10 +165,21 @@ public sealed class Buscador
     private static bool EsCifras(string entrada) =>
         entrada.Any(char.IsAsciiDigit) && entrada.All(c => char.IsAsciiDigit(c) || SeparadoresCifras.Contains(c));
 
-    /// <summary>La letra de control de un DNI (8 cifras) o un NIE (X, Y o Z y 7 cifras).</summary>
+    /// <summary>
+    /// Una ruta (con «/») con sus datos tapados: el de un patrón, como en los hallazgos; si un trozo lleva algo de la lista
+    /// privada, el trozo entero con asteriscos.
+    /// </summary>
+    public string TaparRuta(string ruta) => string.Join('/', ruta.Split('/').Select(trozo =>
+    {
+        var hallazgos = BuscarLinea(ruta, "", trozo, 1).ToList();
+        return hallazgos.Any(h => h.Tipo == TipoPrivado) ? new string('*', trozo.Length)
+            : hallazgos.Aggregate(trozo, (t, h) => t.Replace(h.Dato, h.Tapado, StringComparison.Ordinal));
+    }));
+
+    /// <summary>La letra de control de un DNI (8 cifras) o un NIE (X, Y o Z y 7 cifras), con o sin puntos.</summary>
     public static bool DniValido(string texto)
     {
-        var limpio = texto.Replace(" ", "").Replace("-", "").ToUpperInvariant();
+        var limpio = texto.Replace(" ", "").Replace("-", "").Replace(".", "").ToUpperInvariant();
         if (limpio.Length != 9) return false;
         var cifras = "XYZ".IndexOf(limpio[0]) is var nie and >= 0 ? nie + limpio[1..8] : limpio[..8];
         return int.TryParse(cifras, out var numero) && LetrasDni[numero % 23] == limpio[8];

@@ -44,8 +44,22 @@ public sealed partial class ComprobarDatosPersonalesTests : IDisposable
     [InlineData("NIE X0000000T", "DNI o NIE", "X******0T")]
     [InlineData("ES00 0000 0000 0000 0000 0000", "IBAN", "E*** **** **** **** **** **00")]
     [InlineData("escribe a persona.inventada@correo.invent", "correo", "p******.*********@******.****nt")]
-    [InlineData(@"C:\Users\PersonaInventada\Desktop", "ruta con usuario", @"C:\Users\P*************da\")]
-    [InlineData("/home/personainventada/datos", "ruta con usuario", "/home/p*************da/")]
+    [InlineData("DNI 12.345.678-Z", "DNI o NIE", "1*.***.**8-Z")]
+    [InlineData("NIE X-0.000.000-T", "DNI o NIE", "X-*.***.**0-T")]
+    [InlineData("móvil 600\u00A0000\u202F000", "teléfono", "6** *** *00")]
+    [InlineData(@"C:\Users\PersonaInventada\Desktop", "ruta con usuario", @"C:\Users\P*************da")]
+    [InlineData(@"está en C:\Users\PersonaInventada", "ruta con usuario", @"C:\Users\P*************da")]
+    [InlineData("/c/Users/PersonaInventada/x", "ruta con usuario", "/c/Users/P*************da")]
+    [InlineData("/mnt/c/Users/PersonaInventada", "ruta con usuario", "/mnt/c/Users/P*************da")]
+    [InlineData("/home/personainventada/datos", "ruta con usuario", "/home/p*************da")]
+    [InlineData("cd /home/personainventada", "ruta con usuario", "/home/p*************da")]
+    [InlineData("clave sk-ant-api03-inventadoinventado", "token", "s*-***-*****-****************do")]
+    [InlineData("ghp_000000000000000000000000000000000000", "token", "g**_**********************************00")]
+    [InlineData("AIza00000000000000000000000000000000000", "token", "A************************************00")]
+    [InlineData("id AKIA0000000000000000", "token", "A*****************00")]
+    [InlineData("-----BEGIN RSA PRIVATE KEY-----", "clave privada", "-----B**** *** ******* *EY-----")]
+    [InlineData("\"client_secret\": \"secreto-inventado-1\"", "secreto", "client_secret\": \"s******-********o-1\"")]
+    [InlineData("CLIENT_SECRET=abc123inventado000x", "secreto", "CLIENT_SECRET=a****************0x")]
     [InlineData(@"está en Desktop\Curriculum\radar", "carpeta Curriculum", @"D******\********um")]
     [InlineData(@"%LOCALAPPDATA%\RadarEmpleo\radar.db", "BD real", @"%L***********%\***********\*****.db")]
     [InlineData("https://www.linkedin.com/in/persona-inventada", "LinkedIn", "linkedin.com/in/p******-*******da")]
@@ -67,6 +81,10 @@ public sealed partial class ComprobarDatosPersonalesTests : IDisposable
     [InlineData("2026-11-25T10:00:00, versión 9.0.100, ticks 638700000000000000, id 6000000001, 0.600000000")]
     [InlineData("ClientId: 00000000-0000-0000-0000-000000000000")]
     [InlineData("Bearer authentication, \"Bearer \" + token")]
+    [InlineData("\"integrity\": \"sha512-q83vEjBxZ/eyJhbGciOiJub25lIn0eyJzdWIiOiIxIn0abc+eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0==\"")]
+    [InlineData("eyJhbGciOiJub25lIn0 sin punto")]
+    [InlineData("ClientSecret = opciones.Secreto; \"ClientSecret\": \"\", client_secret: <secreto>")]
+    [InlineData("DNI 12.345.678-A")]
     public void NoDetecta_MarcadoresNiFalsosPositivos(string texto) => Assert.Empty(Buscar("src/a.cs", texto));
 
     [Fact]
@@ -151,7 +169,7 @@ public sealed partial class ComprobarDatosPersonalesTests : IDisposable
     {
         var config = Configuracion.Cargar(ConfigReal);
 
-        Assert.Equal(12, config.Patrones.Count);
+        Assert.Equal(19, config.Patrones.Count);
         Assert.All(config.Permitidos, p => Assert.False(string.IsNullOrWhiteSpace(p.Permitido.Motivo)));
     }
 
