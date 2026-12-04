@@ -70,6 +70,39 @@ public class ResumenEnvioTests
         Assert.Throws<ArgumentException>(() => Hash(adjuntos: [Cv with { Sha256 = new string('a', 63) }]));
         Assert.Throws<ArgumentException>(() => Hash(adjuntos: [Cv with { Sha256 = new string('g', 64) }]));
         Assert.Throws<ArgumentException>(() => Hash(adjuntos: [Cv, Cv with { Nombre = "Otro.pdf" }]));
+        // Aquí y no en los datos de la teoría: xUnit cambia un sustituto suelto por U+FFFD al pasarlo.
+        Assert.False(ResumenEnvio.EsNombrePdf("CV" + (char)0xD800 + ".pdf"));
+        Assert.Throws<ArgumentException>(() => Hash(adjuntos: [Cv with { Nombre = "CV" + (char)0xD800 + ".pdf" }]));
+    }
+
+    public static TheoryData<string?, bool> NombresDeAdjunto() => new()
+    {
+        { "CV_Ana_NET.pdf", true },
+        { "Carta Inditec (2).PDF", true },
+        { "CV " + char.ConvertFromUtf32(0x1F468) + (char)0x200D + char.ConvertFromUtf32(0x1F469) + ".pdf", true },
+        { new string('a', 256) + ".pdf", true },
+        { new string('a', 257) + ".pdf", false },
+        { ".pdf", false },
+        { "   .pdf", false },
+        { "CV.docx", false },
+        { "CV.pdf.exe", false },
+        { "Semana/CV.pdf", false },
+        { "..\\CV.pdf", false },
+        { "CV" + (char)10 + ".pdf", false },
+        { "CV" + (char)9 + ".pdf", false },
+        { "CV" + (char)0x202E + "fdp.exe.pdf", false },
+        { "CV" + (char)0x200B + ".pdf", false },
+        { "", false },
+        { null, false }
+    };
+
+    [Theory]
+    [MemberData(nameof(NombresDeAdjunto))]
+    public void EsNombrePdf_SoloUnNombreDePdfSinCarpetasNiControles_YElHashLoExige(string? nombre, bool vale)
+    {
+        Assert.Equal(vale, ResumenEnvio.EsNombrePdf(nombre));
+        if (vale) Assert.True(ResumenEnvio.EsHash(Hash(adjuntos: [Cv with { Nombre = nombre! }])));
+        else Assert.ThrowsAny<ArgumentException>(() => Hash(adjuntos: [Cv with { Nombre = nombre! }]));
     }
 
     [Theory]

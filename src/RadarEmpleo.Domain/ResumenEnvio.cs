@@ -59,10 +59,23 @@ public static class ResumenEnvio
     /// <summary>¿Son 64 caracteres hexadecimales? (Un hash de SHA-256, en mayúsculas o minúsculas.)</summary>
     public static bool EsHash(string? texto) => texto is { Length: 64 } && texto.All(char.IsAsciiHexDigit);
 
+    /// <summary>
+    /// Un nombre de archivo PDF que se puede mandar tal cual: acaba en <c>.pdf</c>, no pasa de
+    /// <see cref="Documento.LargoNombreArchivo"/>, sin <c>/</c> ni <c>\</c> (nada de carpetas), sin controles ni invisibles.
+    /// </summary>
+    public static bool EsNombrePdf(string? nombre) =>
+        nombre is { Length: > 4 and <= Documento.LargoNombreArchivo }
+        && nombre.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(nombre[..^4])
+        && nombre.IndexOfAny(['/', '\\']) < 0
+        && !nombre.Any(char.IsControl)
+        && Textos.PrimerInvisibleSalvoEmoji(nombre) is null;
+
     private static void Comprobar(AdjuntoEnvio adjunto)
     {
         ArgumentNullException.ThrowIfNull(adjunto);
-        ArgumentException.ThrowIfNullOrWhiteSpace(adjunto.Nombre, nameof(adjunto));
+        if (!EsNombrePdf(adjunto.Nombre))
+            throw new ArgumentException("El nombre de un adjunto tiene que ser el de un PDF, sin carpetas ni caracteres de control.",
+                nameof(adjunto));
         ArgumentOutOfRangeException.ThrowIfNegative(adjunto.Bytes, nameof(adjunto));
         if (!EsHash(adjunto.Sha256))
             throw new ArgumentException("El hash de un adjunto tiene que ser un SHA-256 en hexadecimal.", nameof(adjunto));
