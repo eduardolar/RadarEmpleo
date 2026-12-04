@@ -94,14 +94,14 @@ public static partial class SalidaRevisar
     }
 
     /// <summary>
-    /// El texto como se compara una cita: como se enseña en el prompt (en una línea, sin invisibles, NFKC) y con cada tramo
-    /// de espacios como uno solo.
+    /// El texto como se compara una cita: como se enseña en el prompt (en una línea, sin invisibles, en NFKC salvo «º», «ª» y
+    /// «…», como <see cref="PlantillaPrompt.Nfkc"/>) y con cada tramo de espacios como uno solo.
     /// </summary>
     public static string Comparable(string texto) => SinEspaciosDeMas(texto).Trim();
 
     // Como Comparable, pero sin quitar los espacios de los lados: hacen falta para pegar los tramos de un párrafo.
     private static string SinEspaciosDeMas(string texto) =>
-        Espacios().Replace(PlantillaPrompt.QuitarInvisibles(PlantillaPrompt.EnUnaLinea(texto)).Normalize(NormalizationForm.FormKC), " ");
+        Espacios().Replace(PlantillaPrompt.Nfkc(PlantillaPrompt.QuitarInvisibles(PlantillaPrompt.EnUnaLinea(texto))), " ");
 
     /// <summary>
     /// Los tramos en los que está la cita (ya comparable): con tramo, ese o ninguno; sin tramo, todos los que toca alguna de
