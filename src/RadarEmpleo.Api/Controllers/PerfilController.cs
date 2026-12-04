@@ -15,14 +15,14 @@ namespace RadarEmpleo.Api.Controllers;
 public class PerfilController(PerfilService perfil, DisponibilidadAgentes disponibilidad) : ControllerBase
 {
     /// <summary>
-    /// El perfil partido en secciones «## », con su hash y si desde aquí se puede editar. Devuelve 409 si falta la carpeta
-    /// Curriculum o el perfil.
+    /// El perfil partido en secciones «## », con su hash y si desde aquí se puede editar (y si no, por qué). Devuelve 409
+    /// si falta la carpeta Curriculum o el perfil.
     /// </summary>
     [HttpGet]
     [ProducesResponseType<PerfilDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public Task<PerfilDto> Obtener(CancellationToken cancelacion) =>
-        perfil.ObtenerAsync(disponibilidad.MotivoEditarPerfil(HttpContext) is null, cancelacion);
+        perfil.ObtenerAsync(disponibilidad.MotivoEditarPerfil(HttpContext), cancelacion);
 
     /// <summary>
     /// Cambia el cuerpo de la sección <paramref name="indice"/> (desde 0, en el orden del archivo) y devuelve el perfil como

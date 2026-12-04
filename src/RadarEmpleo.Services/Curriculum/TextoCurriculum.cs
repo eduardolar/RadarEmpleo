@@ -53,6 +53,13 @@ public static class TextoCurriculum
         $"{nombre} no está guardado en UTF-8 y se perderían las tildes y las eñes. Guárdalo con la codificación UTF-8 y vuelve a intentarlo.";
 
     /// <summary>
+    /// Por qué no se puede editar en la app un perfil que no está en UTF-8 (aunque se lea, como el UTF-16): dicho para
+    /// quien no sabe de codificaciones.
+    /// </summary>
+    public const string MensajePerfilNoUtf8 =
+        "El archivo del perfil está guardado en un formato que estropearía las tildes y las eñes, así que no se puede editar aquí. Pide al equipo /empleo que lo arregle.";
+
+    /// <summary>
     /// UTF-8, o lo que diga su BOM (UTF-16 del Bloc de notas antiguo, o UTF-32), igual que detectaba StreamReader. Si no es
     /// válido en esa codificación no se adivina otra ni se cambian las letras raras por «�»: se avisa para que lo guarden en UTF-8.
     /// </summary>

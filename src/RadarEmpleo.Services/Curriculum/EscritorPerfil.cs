@@ -18,16 +18,17 @@ public sealed partial class EscritorPerfil : IEscritorPerfil
     /// <summary>Lo máximo que puede ocupar el perfil después de guardarlo, en caracteres.</summary>
     public const int MaximoCaracteres = 60_000;
 
-    public const string MensajeClaudeTrabajando = "Claude está trabajando ahora. Guarda cuando termine; tu texto no se pierde.";
-    public const string MensajeCambiado = "El perfil ha cambiado desde que lo abriste. Vuelvo a leerlo.";
+    public const string MensajeClaudeTrabajando =
+        "El equipo /empleo está usando tu perfil ahora mismo. Espera a que termine (suele tardar unos minutos) y pulsa «Guardar» otra vez. No cierres esta página o perderás lo escrito.";
+    public const string MensajeCambiado = "El perfil ha cambiado desde que lo abriste; se está leyendo de nuevo.";
     public const string MensajeSoloLectura =
-        $"{RutasCurriculum.ArchivoPerfil} está marcado como de solo lectura y no lo puedo guardar. Quítale esa marca (en las propiedades del archivo) y vuelve a intentarlo.";
+        $"{RutasCurriculum.ArchivoPerfil} está marcado como de solo lectura y la app no lo puede guardar. Quítale esa marca (en las propiedades del archivo) y vuelve a intentarlo.";
     public const string MensajeEnlace =
         $"{RutasCurriculum.ArchivoPerfil} es un enlace a otro archivo (o tiene más de un nombre en el disco) y la app no lo toca. Cámbialo a mano.";
     public const string MensajeVacio = "El perfil se quedaría vacío. No se ha guardado nada.";
     public const string MensajeDemasiadoLargo = "El perfil pasaría de 60.000 caracteres. Acórtalo y vuelve a guardar; no se ha guardado nada.";
     public const string MensajeCaracteresNoValidos = "El texto tiene caracteres que no se pueden guardar. Quítalos y vuelve a intentarlo; no se ha guardado nada.";
-    public const string MensajeSinCopia = "No he podido hacer la copia de seguridad del perfil, así que no he guardado nada. Vuelve a intentarlo en un momento.";
+    public const string MensajeSinCopia = "No se ha podido hacer la copia de seguridad del perfil, así que no se ha guardado nada. Vuelve a intentarlo en un momento.";
     public const string MensajeNoGuardado =
         "No se ha podido guardar el perfil: puede que esté abierto en otro programa. No se ha cambiado nada; vuelve a intentarlo en un momento.";
 
@@ -66,11 +67,11 @@ public sealed partial class EscritorPerfil : IEscritorPerfil
 
     /// <summary>Lo que se dice con <see cref="ComprobacionPerfil.NoSeDejaLeer"/>: guardado, pero sin poder volver a leerlo.</summary>
     public static string MensajeGuardadoSinPoderLeerlo(string copia) =>
-        $"He guardado el perfil, pero no he podido volver a leerlo para comprobarlo: puede que esté abierto en otro programa. Lo que había antes está en la copia {copia}.";
+        $"Se ha guardado el perfil, pero no se ha podido volver a leer para comprobarlo: puede que esté abierto en otro programa. Lo que había antes de guardar está en la copia {copia} (carpeta de copias del perfil).";
 
     /// <summary>Lo que se dice con <see cref="ComprobacionPerfil.Distinto"/>: guardado, pero otro lo ha cambiado justo después.</summary>
     public static string MensajeGuardadoPeroCambiado(string copia) =>
-        $"He guardado el perfil, pero otro programa lo ha cambiado justo después. Vuelvo a leerlo; lo que había antes de guardar está en la copia {copia}.";
+        $"Se ha guardado, pero otro programa ha cambiado el perfil justo después y puede que tu cambio ya no esté. Revisa la sección; si falta, escríbelo otra vez. Lo que había antes de guardar está en la copia {copia} (carpeta de copias del perfil).";
 
     public async Task<PerfilGuardado> GuardarAsync(string hashLeido, Func<string, string> transformar)
     {
@@ -139,7 +140,7 @@ public sealed partial class EscritorPerfil : IEscritorPerfil
 
         ExigirSustituible(ruta);
         var texto = TextoCurriculum.DecodificarUtf8(leidos)
-            ?? throw new ReglaNegocioException(TextoCurriculum.MensajeNoUtf8(RutasCurriculum.ArchivoPerfil));
+            ?? throw new ReglaNegocioException(TextoCurriculum.MensajePerfilNoUtf8);
 
         var nuevo = transformar(texto);
         if (string.IsNullOrWhiteSpace(nuevo?.Replace(Bom, ""))) throw new ReglaNegocioException(MensajeVacio);

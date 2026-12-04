@@ -552,21 +552,48 @@ describe('PerfilPageComponent', () => {
   });
 
   it('desde el PC, si el archivo no se puede guardar, lo dice una vez y no ofrece «Editar»', async () => {
+    const motivo =
+      'El perfil es demasiado largo (más de 60.000 caracteres) para editarlo aquí. Pide al equipo /empleo que lo acorte.';
     const elemento = await abrir();
     http.expectOne('/api/perfil').flush(
       crearPerfil({
         ...PERFIL,
         editable: true,
         demasiadoLargo: true,
-        noGuardable:
-          'El perfil pasa de 60.000 caracteres y la app no lo puede guardar. Acórtalo a mano para poder editarlo aquí.',
+        noGuardable: motivo,
+        motivoNoEditable: motivo,
       }),
     );
     await fixture.whenStable();
 
-    expect(elemento.textContent).toContain(
-      'Ahora no se puede editar desde aquí. El perfil pasa de 60.000 caracteres',
-    );
+    expect(textoDeLaTarjeta(elemento)).toBe(motivo);
     expect(elemento.querySelectorAll('button')).toHaveLength(0);
   });
+
+  it('desde el móvil dice por qué solo se puede leer, con el texto de la API', async () => {
+    const motivo =
+      'Desde el móvil solo se puede leer. Para cambiarlo, abre la app en el ordenador.';
+    const elemento = await abrir();
+    http.expectOne('/api/perfil').flush(crearPerfil({ ...PERFIL, motivoNoEditable: motivo }));
+    await fixture.whenStable();
+
+    expect(textoDeLaTarjeta(elemento)).toBe(motivo);
+    expect(elemento.textContent).not.toContain('Aquí solo se lee');
+    expect(elemento.querySelectorAll('button')).toHaveLength(0);
+  });
+
+  it('sin motivo y sin poder editar, se queda el texto de siempre', async () => {
+    const elemento = await abrir();
+    http.expectOne('/api/perfil').flush(crearPerfil({ ...PERFIL, motivoNoEditable: null }));
+    await fixture.whenStable();
+
+    expect(textoDeLaTarjeta(elemento)).toBe(
+      'Aquí solo se lee. Para cambiarlo, díselo al equipo /empleo.',
+    );
+  });
+
+  /** El texto del recuadro de la tarjeta que dice si se puede editar */
+  function textoDeLaTarjeta(elemento: HTMLElement): string | undefined {
+    return elemento.querySelector('p.rounded-md > span')?.textContent?.trim();
+  }
 });
