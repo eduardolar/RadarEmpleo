@@ -17,6 +17,7 @@ import { MatTabsModule } from '@angular/material/tabs';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { CandidaturaDetalle } from '../../../candidaturas/interfaces/candidatura.interface';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
+import { SistemaService } from '../../../core/services/sistema.service';
 import { AvisosService } from '../../../shared/services/avisos.service';
 import { senalEscritorio } from '../../../shared/utils/pantalla';
 import { abrirDialogoSugeridos } from '../dialogo-sugeridos/dialogo-sugeridos';
@@ -65,6 +66,7 @@ interface VistaDocumento {
 })
 export class PanelDocumentos {
   private readonly documentosService = inject(DocumentosService);
+  private readonly sistema = inject(SistemaService);
   private readonly dialog = inject(MatDialog);
   private readonly avisos = inject(AvisosService);
   private readonly sanitizer = inject(DomSanitizer);
@@ -185,7 +187,7 @@ export class PanelDocumentos {
     const conVisor = this.esEscritorio() && documento.encontrado && documento.extension === 'pdf';
     return {
       documento,
-      nombre: nombreLegible(documento.nombreArchivo),
+      nombre: nombreLegible(documento.nombreArchivo, this.sistema.info()?.nombreArchivos),
       carpeta: carpetaLegible(documento.carpeta),
       etiquetaTipo,
       urlArchivo: urlArchivo(documento.id),

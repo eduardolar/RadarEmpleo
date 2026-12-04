@@ -236,7 +236,7 @@ public class PromptAnalizarEncajeTests
 
     [Theory]
     [InlineData("javascript:alert(1)")]
-    [InlineData("mailto:a@b.es")]
+    [InlineData("mailto:a@b.example")]
     [InlineData(null)]
     public void Montar_EnlaceQueNoEsUnaDireccionWeb_NoEntra(string? enlace)
     {

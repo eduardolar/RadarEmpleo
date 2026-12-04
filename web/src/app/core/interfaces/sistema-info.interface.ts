@@ -12,6 +12,8 @@ export interface SistemaInfo {
   desdeElPc: boolean;
   /** Si desde aquí se pueden enviar candidaturas por correo (lo decide la API). Ajustes no lo usa: pregunta el estado */
   correoDisponible: boolean;
+  /** La persona de los nombres de los CV y cartas (Preparacion:NombreArchivos); null si no está configurada */
+  nombreArchivos: string | null;
 }
 
 /** Local: el PC de Eduardo. Demo: datos inventados y agentes desactivados */

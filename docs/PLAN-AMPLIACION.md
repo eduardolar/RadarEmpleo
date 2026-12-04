@@ -46,7 +46,7 @@ Pendientes del apartado 11 de `PLAN.md`: `.tmp` huérfanos y Curriculum vacía e
 
 LISTA → preparación «Lista», Documentos CV/Carta (Vigente, Hash SHA-256), candidatura a Preparada. CORREGIR tras 2 vueltas → «Con fallos» con «Pedir que lo corrija otra vez» o «Usarla igualmente» (solo Manual, marca `AceptadaPorEduardo`).
 
-**Archivos:** en `Curriculum\Candidaturas\Semana …\` con los nombres de siempre (`CV_Eduardo_Lara_Navarro_<Stack>_<Empresa>`, `Carta_Presentacion_…`, `Correo_<Empresa>.txt`); si existe, `_2`, nunca sobrescribir otra candidatura. Regla 6 nueva del híbrido: los agentes lanzados por la app solo escriben en la carpeta de la semana (permisos por ruta + validar rutas devueltas + hash del registro y del perfil antes y después). Lo interno va a `%LOCALAPPDATA%\RadarEmpleo\ejecuciones\<id>\` y a la BD.
+**Archivos:** en `Curriculum\Candidaturas\Semana …\` con los nombres de siempre (`CV_<Persona>_<Stack>_<Empresa>`, con la persona de `Preparacion:NombreArchivos`, `Carta_Presentacion_…`, `Correo_<Empresa>.txt`); si existe, `_2`, nunca sobrescribir otra candidatura. Regla 6 nueva del híbrido: los agentes lanzados por la app solo escriben en la carpeta de la semana (permisos por ruta + validar rutas devueltas + hash del registro y del perfil antes y después). Lo interno va a `%LOCALAPPDATA%\RadarEmpleo\ejecuciones\<id>\` y a la BD.
 
 **En la app:** panel «CV y carta» con pestañas CV | Carta | Correo (PDF en iframe vía `GET /documentos/{id}/archivo`), «Lo que ha cambiado», «Qué decir en la entrevista», «Dudas para ti», veredicto; barra de pasos con tiempo y «Cancelar» (sondeo cada 5 s). Móvil v1: solo el nombre.
 

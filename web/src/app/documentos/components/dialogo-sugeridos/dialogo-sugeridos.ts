@@ -18,6 +18,7 @@ import {
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Observable } from 'rxjs';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
+import { SistemaService } from '../../../core/services/sistema.service';
 import { Documento, DocumentoSugerido } from '../../interfaces/documento.interface';
 import { DocumentosService } from '../../services/documentos.service';
 import { carpetaLegible, nombreLegible } from '../../utils/nombre-legible';
@@ -42,6 +43,7 @@ export class DialogoSugeridos {
   protected readonly datos = inject<DatosSugeridos>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject<MatDialogRef<DialogoSugeridos, Documento>>(MatDialogRef);
   private readonly documentos = inject(DocumentosService);
+  private readonly sistema = inject(SistemaService);
 
   protected readonly cargando = this.documentos.cargandoSugeridos;
   protected readonly error = this.documentos.errorSugeridos;
@@ -51,7 +53,7 @@ export class DialogoSugeridos {
   protected readonly filas = computed(() =>
     this.documentos.sugeridos().map((sugerido) => ({
       sugerido,
-      nombre: nombreLegible(sugerido.nombreArchivo),
+      nombre: nombreLegible(sugerido.nombreArchivo, this.sistema.info()?.nombreArchivos),
       carpeta: carpetaLegible(sugerido.carpeta),
     })),
   );

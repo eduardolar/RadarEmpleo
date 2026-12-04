@@ -1,0 +1,9 @@
+# Lo que decide qué datos personales se buscan y cómo corre el CI: cualquier cambio lo revisa el dueño del repositorio.
+/tools/ComprobarDatosPersonales/** @eduardolar
+/tests/RadarEmpleo.Tests/ComprobarDatosPersonales* @eduardolar
+/scripts/datos-personales/** @eduardolar
+/scripts/comprobar-datos-personales.ps1 @eduardolar
+/.github/** @eduardolar
+# .gitattributes puede cambiar lo que se ve en el disco frente a lo que se sube.
+/.gitattributes @eduardolar
+**/.gitattributes @eduardolar

@@ -15,7 +15,7 @@ public sealed class EnviadorGraphTests
 {
     private const string Token = "eyJ0b2tlbi1kZS1wcnVlYmEi";
 
-    private static readonly MensajeCorreo Mensaje = new(42, "rrhh@empresa-ejemplo.es", "Candidatura: Analista – Persona Ejemplo",
+    private static readonly MensajeCorreo Mensaje = new(42, "rrhh@empresa-ejemplo.example", "Candidatura: Analista – Persona Ejemplo",
         "Hola:\n\nAdjunto mi CV.\n\nUn saludo,\nPersona Ejemplo",
         [new AdjuntoCorreo("CV_Persona_Ejemplo.pdf", Encoding.ASCII.GetBytes("%PDF-1.4 cv")), new AdjuntoCorreo("Carta.pdf", [0x25, 0x50, 0x44, 0x46, 0xFF])]);
 
@@ -64,7 +64,7 @@ public sealed class EnviadorGraphTests
             {"message":{
               "subject":"Candidatura: Analista – Persona Ejemplo",
               "body":{"contentType":"Text","content":"Hola:\n\nAdjunto mi CV.\n\nUn saludo,\nPersona Ejemplo"},
-              "toRecipients":[{"emailAddress":{"address":"rrhh@empresa-ejemplo.es"}}],
+              "toRecipients":[{"emailAddress":{"address":"rrhh@empresa-ejemplo.example"}}],
               "attachments":[
                 {"@odata.type":"#microsoft.graph.fileAttachment","name":"CV_Persona_Ejemplo.pdf","contentType":"application/pdf","contentBytes":"JVBERi0xLjQgY3Y="},
                 {"@odata.type":"#microsoft.graph.fileAttachment","name":"Carta.pdf","contentType":"application/pdf","contentBytes":"JVBERv8="}],
@@ -237,13 +237,13 @@ public sealed class EnviadorGraphTests
     [InlineData("sin-arroba.es")]
     [InlineData("@empresa.es")]
     [InlineData("rrhh@")]
-    [InlineData("a@b@empresa.es")]
-    [InlineData("rrhh@empresa.es, otro@empresa.es")]
-    [InlineData("rrhh@empresa.es;otro@empresa.es")]
-    [InlineData("Persona <rrhh@empresa.es>")]
-    [InlineData("rrhh@empresa.es\r\nBcc:otro@empresa.es")]
+    [InlineData("a@b@empresa.example")]
+    [InlineData("rrhh@empresa.example, otro@empresa.example")]
+    [InlineData("rrhh@empresa.example;otro@empresa.example")]
+    [InlineData("Persona <rrhh@empresa.example>")]
+    [InlineData("rrhh@empresa.example\r\nBcc:otro@empresa.example")]
     [InlineData("rrhh@empresa\u202E.es")]
-    [InlineData("rrhh\u200B@empresa.es")]
+    [InlineData("rrhh\u200B@empresa.example")]
     [InlineData("\"rrhh\"@empresa.es")]
     public async Task Enviar_ConUnDestinoNoValido_EsRechazadoSinPedirNada(string para)
     {
@@ -255,7 +255,7 @@ public sealed class EnviadorGraphTests
 
     [Theory]
     [InlineData("", null, EnviadorGraph.MotivoAsuntoNoValido)]
-    [InlineData("Candidatura\nBcc: otro@empresa.es", null, EnviadorGraph.MotivoAsuntoNoValido)]
+    [InlineData("Candidatura\nBcc: otro@empresa.example", null, EnviadorGraph.MotivoAsuntoNoValido)]
     [InlineData("Candidatura\u2066", null, EnviadorGraph.MotivoAsuntoNoValido)]
     [InlineData("Candidatura", "../CV.pdf", EnviadorGraph.MotivoAdjuntoNoValido)]
     [InlineData("Candidatura", "C:\\CV.pdf", EnviadorGraph.MotivoAdjuntoNoValido)]

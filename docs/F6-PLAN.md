@@ -498,10 +498,10 @@ Siempre con una BD y una carpeta temporales; **nunca** `%LOCALAPPDATA%\RadarEmpl
 $real = "$env:LOCALAPPDATA\RadarEmpleo\radar.db"
 $antes = if (Test-Path $real) { (Get-Item $real).LastWriteTimeUtc }
 $prueba = Join-Path $env:TEMP "radar-f6-$(Get-Date -Format yyyyMMddHHmmss)"
-Copy-Item -Recurse C:\Users\Usuario\Desktop\RadarEmpleo\datos-ejemplo "$prueba\Curriculum"
+Copy-Item -Recurse $env:USERPROFILE\Desktop\RadarEmpleo\datos-ejemplo "$prueba\Curriculum"
 Rename-Item "$prueba\Curriculum\registro-ejemplo.md" ofertas-enviadas.md
 Rename-Item "$prueba\Curriculum\perfil-ejemplo.md" perfil-busqueda.md
-dotnet run --project C:\Users\Usuario\Desktop\RadarEmpleo\src\RadarEmpleo.Api -- `
+dotnet run --project $env:USERPROFILE\Desktop\RadarEmpleo\src\RadarEmpleo.Api -- `
   --RadarEmpleo:RutaBaseDatos="$prueba\radar.db" --RadarEmpleo:CarpetaCurriculum="$prueba\Curriculum"
 # Front: en web\, npm start (proxy a :5180) y abrir http://localhost:4200
 ```

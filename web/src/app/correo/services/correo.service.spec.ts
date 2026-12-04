@@ -65,7 +65,7 @@ describe('CorreoService', () => {
   it('carga el estado y, si no está conectando, no vuelve a preguntar', () => {
     cargar(crearConectado());
 
-    expect(service.estado()?.cuenta).toBe('persona.ejemplo@hotmail.com');
+    expect(service.estado()?.cuenta).toBe('persona.ejemplo@hotmail.example');
     vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS * 3);
     http.expectNone(URL_ESTADO);
   });

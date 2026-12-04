@@ -42,7 +42,7 @@ export function crearEnvio(cambios: Partial<Envio> = {}): Envio {
     hashResumen: 'a'.repeat(64),
     avisos: [],
     error: null,
-    cuentaRemitente: 'persona.ejemplo@hotmail.com',
+    cuentaRemitente: 'persona.ejemplo@hotmail.example',
     fechaAlta: '2026-12-04T10:00:00Z',
     fechaEstado: '2026-12-04T10:00:00Z',
     confirmadoEn: null,

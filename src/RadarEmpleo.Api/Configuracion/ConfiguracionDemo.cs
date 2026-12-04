@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using RadarEmpleo.Services;
 using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Correo;
 using RadarEmpleo.Services.Demo;
@@ -110,6 +111,13 @@ public static class ConfiguracionDemo
         if (todos.Count == 0 || !todos.All(servicio => servicio is TApagado) || servicios.GetRequiredService<T>() is not TApagado)
             throw new InvalidOperationException(MensajeNoApagado<T>());
     }
+
+    /// <summary>La persona de los nombres de archivo de la demo: inventada, nunca la de la configuración.</summary>
+    public const string PersonaDemo = "Ejemplo_Persona";
+
+    /// <summary><c>Preparacion:NombreArchivos</c>; en la demo, siempre <see cref="PersonaDemo"/>.</summary>
+    public static OpcionesPreparacion Preparacion(IServiceProvider servicios) =>
+        new(EsDemo(servicios) ? PersonaDemo : servicios.GetRequiredService<IConfiguration>()["Preparacion:NombreArchivos"]);
 
     /// <summary>La cola de Claude (<see cref="ProcesadorEjecuciones"/>), solo en Local: en la demo no se construye.</summary>
     public static IHostedService ColaDeAgentes(IServiceProvider servicios) =>

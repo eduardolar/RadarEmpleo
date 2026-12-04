@@ -5,20 +5,24 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # «edited»: al cambiar el título o la descripción se vuelven a revisar (los demás trabajos no se repiten).
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 # El CI solo lee el código: el GITHUB_TOKEN no necesita más permisos
 permissions:
   contents: read
 
+# Las acciones van fijadas por SHA (con su versión al lado): una etiqueta se puede mover. Dependabot las actualiza.
 jobs:
   backend:
     name: Backend (.NET)
+    if: github.event.action != 'edited'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
 
@@ -31,16 +35,132 @@ jobs:
       - name: Tests
         run: dotnet test RadarEmpleo.slnx --no-build --configuration Release --logger "console;verbosity=normal"
 
+  # Busca datos personales en el PR (F13): sus archivos, sus commits con sus mensajes, y su título y su descripción. El
+  # comprobador y su configuración salen siempre de la rama base: un PR no puede cambiar las reglas con las que se le
+  # revisa. Nada de pull_request_target: con él, un PR de un fork tendría el secreto. La salida va tapada y nunca se sube
+  # a artefactos ni comentarios. Ver tools/ComprobarDatosPersonales/README.md («En el CI»).
+  datos-personales:
+    name: Datos personales
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    # El secreto está solo en este Environment (nunca como secreto del repositorio), con Eduardo de revisor obligatorio:
+    # cada ejecución espera a que la apruebe, así una rama del repo con otro ci.yml no lo saca sin que él lo vea (si el PR
+    # toca .github/, antes de aprobar mira el diff del workflow). Sus «Deployment branches» van sin restricción: los PR
+    # corren en refs/pull/N/merge. GitHub solo deja poner el Environment al trabajo entero, no a un paso. Guía completa en
+    # tools/ComprobarDatosPersonales/README.md («Configuración en GitHub»).
+    environment: datos-personales
+    steps:
+      - name: Código que se revisa
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: revisar
+          # Todo el historial: hace falta para revisar los commits del PR (base..head).
+          fetch-depth: 0
+          lfs: false
+          persist-credentials: false
+
+      - name: Comprobador de la rama base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: base
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Sin submódulos, Git LFS ni atributos que cambien el contenido
+        working-directory: revisar
+        run: |
+          # awk lee toda la entrada (un grep -q cortaría la tubería y, con pipefail, no saltaría).
+          if git ls-files -s | awk '$1 == "160000" { hay = 1 } END { exit !hay }'; then
+            echo "::error title=Datos personales::Hay submódulos (gitlinks): el comprobador no ve lo que hay dentro."
+            exit 1
+          fi
+          if git grep -I -q -E '^version https://git-lfs\.github\.com/spec/v1$'; then
+            echo "::error title=Datos personales::Hay punteros de Git LFS: el comprobador solo ve el puntero, no el archivo."
+            exit 1
+          fi
+          # working-tree-encoding, filter (también LFS) e ident hacen que el disco y el blob no digan lo mismo.
+          if git ls-files -z | xargs -0 -r git check-attr -a -- \
+            | awk '/: (working-tree-encoding|filter): / || /: ident: set$/ { hay = 1 } END { exit !hay }'; then
+            echo "::error title=Datos personales::.gitattributes pone working-tree-encoding, filter o ident a algún archivo: lo que se ve en el disco no es lo que se sube."
+            exit 1
+          fi
+
+      - name: Avisar si el PR cambia el comprobador o sus reglas
+        run: |
+          if ! diff -rq base/scripts/datos-personales revisar/scripts/datos-personales > /dev/null \
+            || ! diff -rq base/tools/ComprobarDatosPersonales revisar/tools/ComprobarDatosPersonales > /dev/null \
+            || ! cmp -s base/scripts/comprobar-datos-personales.ps1 revisar/scripts/comprobar-datos-personales.ps1; then
+            echo "::warning title=Datos personales::Este cambio toca el comprobador, patrones.json o permitidos.json. Se revisa con los de la rama base: revisa a mano cada excepción nueva."
+          fi
+
+      - name: Compilar el comprobador de la rama base
+        run: dotnet build base/tools/ComprobarDatosPersonales --configuration Release --nologo -v q -o "$RUNNER_TEMP/comprobador"
+
+      # El título y la descripción van por env: (nunca ${{ }} dentro de run:, que los pegaría en el script).
+      - name: Título y descripción del PR
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITULO: ${{ github.event.pull_request.title }}
+          PR_CUERPO: ${{ github.event.pull_request.body }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/pr"
+          printf '%s\n\n%s\n' "$PR_TITULO" "$PR_CUERPO" > "$RUNNER_TEMP/pr/titulo-y-descripcion.txt"
+
+      - name: Buscar datos personales
+        env:
+          DATOS_PERSONALES_PRIVADOS: ${{ secrets.DATOS_PERSONALES_PRIVADOS }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ANTES_SHA: ${{ github.event.before }}
+          DESPUES_SHA: ${{ github.sha }}
+        run: |
+          if [ -z "$DATOS_PERSONALES_PRIVADOS" ]; then
+            echo "::warning title=Datos personales sin lista privada::Esta revisión (un PR de un fork o de Dependabot, o sin el secreto DATOS_PERSONALES_PRIVADOS) NO se ha hecho con la lista privada, solo con los patrones genéricos. Antes de fusionar, revisa a mano con la lista (arbol e historial --rango con --privados)."
+          fi
+          rango=""
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            rango="$BASE_SHA..$HEAD_SHA"
+          elif [ -n "${ANTES_SHA//0/}" ]; then
+            rango="$ANTES_SHA..$DESPUES_SHA"
+          else
+            echo "::warning title=Datos personales::Push sin commit anterior (rama nueva): no se revisan sus commits, solo los archivos."
+          fi
+          comprobador="$RUNNER_TEMP/comprobador/ComprobarDatosPersonales.dll"
+          config=base/scripts/datos-personales
+          # Lo que escribe el comprobador lleva rutas y mensajes del PR: mientras corre, no se aceptan comandos de workflow
+          # («::error::», «::add-mask::»…) escondidos en ellos. El testigo es aleatorio para que nadie pueda reactivarlos.
+          testigo=$(openssl rand -hex 16)
+          trap 'echo "::$testigo::"' EXIT
+          echo "::stop-commands::$testigo"
+          estado=0
+          echo "--- Archivos"
+          dotnet "$comprobador" arbol --repo revisar --config "$config" || estado=1
+          if [ -n "$rango" ]; then
+            echo "--- Commits y sus mensajes"
+            dotnet "$comprobador" historial --rango "$rango" --repo revisar --config "$config" || estado=1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo "--- Título y descripción del PR"
+            dotnet "$comprobador" carpeta "$RUNNER_TEMP/pr" --config "$config" || estado=1
+          fi
+          exit "$estado"
+
   web:
     name: Web (Angular)
+    if: github.event.action != 'edited'
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm

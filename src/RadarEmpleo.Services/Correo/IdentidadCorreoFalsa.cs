@@ -19,7 +19,7 @@ public sealed class IdentidadCorreoFalsa(IClock reloj) : IIdentidadCorreo
     private readonly List<string> _pedidosToken = [];
 
     /// <summary>La cuenta que queda conectada.</summary>
-    public CuentaCorreo Cuenta { get; set; } = new("persona.ejemplo@outlook.com", "Persona Ejemplo", "id-persona-ejemplo");
+    public CuentaCorreo Cuenta { get; set; } = new("persona.ejemplo@outlook.example", "Persona Ejemplo", "id-persona-ejemplo");
 
     /// <summary>Con true, tras dar el código espera a <see cref="Confirmar"/> o <see cref="Fallar"/>.</summary>
     public bool EsperarConfirmacion { get; set; }

@@ -266,6 +266,19 @@ public sealed class DemoSeguridadApiTests
         Assert.False(File.Exists(bd));
     }
 
+    /// <summary>La persona de los nombres de archivo en la demo: la inventada, aunque la configuración diga otra.</summary>
+    [Fact]
+    public async Task NombreArchivos_EnLaDemo_SiempreElInventado()
+    {
+        using var fabrica = new FabricaApi("Demo", configuracion: new Dictionary<string, string?> { ["Preparacion:NombreArchivos"] = "Persona_Configurada" });
+        using var http = fabrica.CreateClient();
+
+        var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info");
+
+        Assert.Equal(ConfiguracionDemo.PersonaDemo, info.GetProperty("nombreArchivos").GetString());
+        Assert.Equal("Ejemplo_Persona", ConfiguracionDemo.PersonaDemo);
+    }
+
     /// <summary>El canal público, también en Local, no es el PC: ni documentación, ni agentes, ni «desde el PC».</summary>
     [Fact]
     public async Task PorElCanalPublico_FallaCerrado()

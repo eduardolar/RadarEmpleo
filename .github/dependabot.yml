@@ -1,0 +1,7 @@
+# Las acciones del CI van fijadas por SHA: Dependabot propone cada semana subirlas (con la versión en el comentario).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

@@ -81,7 +81,7 @@ describe('AjustesPageComponent', () => {
     const bloque = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
       'section[aria-labelledby="titulo-correo"]',
     )!;
-    expect(texto(bloque)).toContain('Las candidaturas saldrán de persona.ejemplo@hotmail.com');
+    expect(texto(bloque)).toContain('Las candidaturas saldrán de persona.ejemplo@hotmail.example');
     expect(texto(fixture.nativeElement)).toContain(
       'Aquí llegarán el envío automático y el cambio del tope diario.',
     );

@@ -17,22 +17,27 @@ export const TIPO_DOCUMENTO_CON_ARTICULO: Record<TipoDocumento, string> = {
   Otro: 'el documento',
 };
 
-// El nombre de la persona va en todos los archivos y no ayuda a distinguirlos
-const NOMBRE_PERSONA = /_?Eduardo_Lara_Navarro/gi;
 const PREFIJOS: readonly [RegExp, string][] = [
   [/^Carta_Presentacion(?=_|$)/i, 'Carta'],
   [/^Carta_Motivacion(?=_|$)/i, 'Carta de motivación'],
 ];
 const SEMANA = /^Semana \d{4}-\d{2}-\d{2} \((.+)\)$/;
-// «CV_Eduardo_Lara_Navarro.pdf» se quedaría en «CV» a secas: es el que no es para ninguna oferta
+// «CV_Ejemplo_Persona.pdf» se quedaría en «CV» a secas: es el que no es para ninguna oferta
 const GENERALES: Record<string, string> = { CV: 'CV general', Carta: 'Carta general' };
 
 /**
  * Nombre de archivo para leerlo de un vistazo: sin extensión, sin el nombre de la persona y con «·»
- * entre las partes. «CV_Eduardo_Lara_Navarro_NET_MarcoTalento.pdf» queda «CV · NET · MarcoTalento».
+ * entre las partes. Con la persona «Ejemplo_Persona», «CV_Ejemplo_Persona_NET_MarcoTalento.pdf» queda
+ * «CV · NET · MarcoTalento». La persona (Preparacion:NombreArchivos, de /api/sistema/info) va en todos
+ * los archivos y no ayuda a distinguirlos; sin ella, no se quita nada. Solo se quita como palabras
+ * enteras entre «_»: la persona «Ana» no se come el principio de «Analytics».
  */
-export function nombreLegible(nombreArchivo: string): string {
-  let nombre = nombreArchivo.replace(/\.[^.]+$/, '').replace(NOMBRE_PERSONA, '');
+export function nombreLegible(nombreArchivo: string, persona?: string | null): string {
+  let nombre = nombreArchivo.replace(/\.[^.]+$/, '');
+  if (persona) {
+    const literal = persona.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    nombre = nombre.replace(new RegExp(`(^|_)${literal}(?=_|$)`, 'gi'), '');
+  }
   for (const [prefijo, texto] of PREFIJOS) {
     nombre = nombre.replace(prefijo, texto);
   }

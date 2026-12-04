@@ -26,7 +26,7 @@ public sealed class EnviosApiTests
     private static readonly DateTime Ahora = new(2026, 12, 2, 10, 0, 0, DateTimeKind.Utc);
 
     private const string Semana = "Semana 2026-11-30 (30 nov - 6 dic)";
-    private const string Cuenta = "persona.ejemplo@outlook.com";
+    private const string Cuenta = "persona.ejemplo@outlook.example";
     private const string NombreCv = "CV_Persona_Ejemplo_NET_Acme.pdf";
     private const string NombreCarta = "Carta_Presentacion_Persona_Ejemplo_Acme.pdf";
 
@@ -375,7 +375,7 @@ public sealed class EnviosApiTests
         var p = await PreparadaAsync(fabrica);
         var borrador = await Leer(await Post(http, $"/api/candidaturas/{p.CandidaturaId}/envios", new { canal = "Correo" }));
 
-        using var respuesta = await Put(http, borrador, para: " Persona.Ejemplo@Outlook.com ", asunto: "Candidatura Backend", adjuntosIds: [p.CvId]);
+        using var respuesta = await Put(http, borrador, para: " Persona.Ejemplo@Outlook.example ", asunto: "Candidatura Backend", adjuntosIds: [p.CvId]);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         var editado = await Leer(respuesta);
@@ -391,9 +391,9 @@ public sealed class EnviosApiTests
 
     public static TheoryData<string?, string?, string?, int[]?, string, string> CamposQueNoValen() => new()
     {
-        { "uno@acme.es, otro@acme.es", null, null, null, ValidacionCorreo.CampoPara, ValidacionCorreo.MensajeDestinoNoValido },
+        { "uno@acme.example, otro@acme.example", null, null, null, ValidacionCorreo.CampoPara, ValidacionCorreo.MensajeDestinoNoValido },
         { null, "", null, null, ValidacionCorreo.CampoAsunto, ValidacionCorreo.MensajeSinAsunto },
-        { null, "Hola\r\nBcc: otro@acme.es", null, null, ValidacionCorreo.CampoAsunto, ValidacionCorreo.MensajeAsuntoNoValido },
+        { null, "Hola\r\nBcc: otro@acme.example", null, null, ValidacionCorreo.CampoAsunto, ValidacionCorreo.MensajeAsuntoNoValido },
         { null, null, "", null, ValidacionCorreo.CampoCuerpo, ValidacionCorreo.MensajeSinCuerpo },
         { null, null, null, [], LectorAdjuntos.CampoAdjuntos, LectorAdjuntos.MensajeSinCv },
         { null, null, null, [12345], LectorAdjuntos.CampoAdjuntos, LectorAdjuntos.MensajeAdjuntosNoValidos }
@@ -611,11 +611,11 @@ public sealed class EnviosApiTests
                 (await Post(http, "/api/correo/desconectar")).Dispose();
                 break;
             case CasoConfirmar.OtroDestino:
-                hash = Hash(await Leer(await Put(http, listo, para: "rrhh@acme.es")));
+                hash = Hash(await Leer(await Put(http, listo, para: "rrhh@acme.example")));
                 break;
             case CasoConfirmar.OtraCuenta:
                 (await Post(http, "/api/correo/desconectar")).Dispose();
-                fabrica.IdentidadCorreo.Cuenta = new CuentaCorreo("otra.persona@outlook.com", "Otra Persona", "id-otra");
+                fabrica.IdentidadCorreo.Cuenta = new CuentaCorreo("otra.persona@outlook.example", "Otra Persona", "id-otra");
                 await ConectarAsync(fabrica);
                 break;
         }
@@ -904,8 +904,8 @@ public sealed class EnviosApiTests
             cuerpo = "Cuerpo",
             adjuntosIds = new[] { p.CvId },
             hashResumen = Hash(listo),
-            cuentaRemitente = "intruso@otro.es",
-            de = "intruso@otro.es",
+            cuentaRemitente = "intruso@otro.example",
+            de = "intruso@otro.example",
             rutaRelativa = "../../Windows/win.ini",
             adjuntos = new[] { new { documentoId = 1, nombre = "..\\..\\secreto.pdf", ruta = "C:\\secreto.pdf" } }
         });

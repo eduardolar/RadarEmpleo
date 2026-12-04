@@ -12,7 +12,15 @@ namespace RadarEmpleo.Services;
 
 /// <summary>Lo de la configuración que necesitan las preparaciones (Services no referencia a Api).</summary>
 /// <param name="NombreArchivos">El valor de <c>Preparacion:NombreArchivos</c>: la persona de los nombres de los CV y cartas.</param>
-public sealed record OpcionesPreparacion(string? NombreArchivos);
+public sealed record OpcionesPreparacion(string? NombreArchivos)
+{
+    /// <summary>El aviso al arrancar en Local sin <c>Preparacion:NombreArchivos</c>: dice qué se pierde.</summary>
+    public const string AvisoSinNombre = "Preparacion:NombreArchivos está vacío: los documentos de la ficha enseñan el nombre " +
+        "de archivo entero (con el de la persona), al buscar los CV de una empresa el nombre de la persona cuenta como si fuera " +
+        "de la empresa, y no se pueden preparar CV ni cartas. Ponlo en appsettings.Local.json (por ejemplo, «Nombre_Apellido»).";
+
+    public bool Configurado => !string.IsNullOrWhiteSpace(NombreArchivos);
+}
 
 /// <summary>
 /// Preparaciones de CV y carta (F8) para la API: lo que propone el diálogo, pedir una, verlas, cancelar y reintentar. Los

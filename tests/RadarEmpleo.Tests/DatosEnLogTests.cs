@@ -50,11 +50,11 @@ public class DatosEnLogTests
     }
 
     [Theory]
-    [InlineData("ana.ejemplo@outlook.com", "a***@outlook.com")]
-    [InlineData("rrhh@inditec.es", "r***@inditec.es")]
+    [InlineData("ana.ejemplo@outlook.example", "a***@outlook.example")]
+    [InlineData("rrhh@inditec.example", "r***@inditec.example")]
     [InlineData("", "***")]
     [InlineData(null, "***")]
-    [InlineData("@inditec.es", "***")]
+    [InlineData("@inditec.example", "***")]
     [InlineData("sin-arroba", "***")]
     public void Correo_EnsenaSoloLaPrimeraLetraYElDominio(string? direccion, string esperado)
     {

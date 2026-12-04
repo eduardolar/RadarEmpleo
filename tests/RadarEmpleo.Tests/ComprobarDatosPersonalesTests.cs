@@ -112,6 +112,20 @@ public sealed partial class ComprobarDatosPersonalesTests : IDisposable
         Assert.Equal(["otra/datos-personales/permitidos.json:1 · teléfono · 6** *** *00"], Hallazgos("otra/datos-personales/permitidos.json", Telefono));
     }
 
+    [Fact]
+    public void Arbol_ConLaConfiguracionDeFuera_ElPermitidosDelRepoSoloCitaLoQueEllaPermite()
+    {
+        // Como en el CI: la configuración de la rama base y el permitidos.json del PR, con una excepción nueva.
+        var config = ConfigConPermitido("""{ "archivo": "a.cs", "texto": "600 000 000", "motivo": "Inventado." }""");
+        var repo = Repo();
+        Escribir(repo, Consola.PermitidosDelRepo, """{ "texto": "600 000 000" }, { "texto": "600 000 001" }""");
+        Git(repo, "add", ".");
+        var salida = new StringWriter();
+
+        Assert.Equal(1, Consola.Ejecutar(["arbol", "--repo", repo, "--config", config], salida, null));
+        Assert.Equal([Aviso, $"{Consola.PermitidosDelRepo}:1 · teléfono · 6** *** *01", "1 posibles datos personales."], Lineas(salida));
+    }
+
     [Theory]
     [InlineData("12345678Z", true)]
     [InlineData("12345678z", true)]
@@ -236,14 +250,14 @@ public sealed partial class ComprobarDatosPersonalesTests : IDisposable
 
         Assert.Equal(1, codigo);
         var lineas = Lineas(salida);
-        Assert.Equal("7 posibles datos personales.", lineas[^1]);
+        Assert.Equal("6 posibles datos personales.", lineas[^1]);
+        // El correo del PNG va en el mismo texto que la persona de la lista privada: sale solo como «lista privada».
         Assert.Equal(new[]
         {
             "carta.pdf:binario · DNI o NIE · 1******8Z",
             "carta.pdf:binario · lista privada",
             "cv.docx!docProps/core.xml:binario · lista privada",
             "cv.docx!word/document.xml:binario · teléfono · 6** *** *00",
-            "foto.png:binario · correo · p******.*********@******.****nt",
             "foto.png:binario · lista privada",
             "radar-demo.db:binario · IBAN · E*** **** **** **** **** **00"
         }.Order(), lineas[..^1].Order());

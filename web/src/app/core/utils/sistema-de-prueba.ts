@@ -10,6 +10,7 @@ export function crearSistemaInfo(cambios: Partial<SistemaInfo> = {}): SistemaInf
     agentesDisponibles: false,
     desdeElPc: true,
     correoDisponible: false,
+    nombreArchivos: null,
     ...cambios,
   };
 }

@@ -9,8 +9,8 @@ export function crearDocumento(cambios: Partial<Documento> = {}): Documento {
     id: 1,
     candidaturaId: 1,
     tipo: 'CV',
-    nombreArchivo: 'CV_Eduardo_Lara_Navarro_NET_MarcoTalento.pdf',
-    rutaRelativa: `${SEMANA}/CV_Eduardo_Lara_Navarro_NET_MarcoTalento.pdf`,
+    nombreArchivo: 'CV_Ejemplo_Persona_NET_MarcoTalento.pdf',
+    rutaRelativa: `${SEMANA}/CV_Ejemplo_Persona_NET_MarcoTalento.pdf`,
     carpeta: SEMANA,
     extension: 'pdf',
     encontrado: true,
@@ -23,8 +23,8 @@ export function crearDocumento(cambios: Partial<Documento> = {}): Documento {
 
 export function crearSugerido(cambios: Partial<DocumentoSugerido> = {}): DocumentoSugerido {
   return {
-    rutaRelativa: `${SEMANA}/CV_Eduardo_Lara_Navarro_NET_MarcoTalento.pdf`,
-    nombreArchivo: 'CV_Eduardo_Lara_Navarro_NET_MarcoTalento.pdf',
+    rutaRelativa: `${SEMANA}/CV_Ejemplo_Persona_NET_MarcoTalento.pdf`,
+    nombreArchivo: 'CV_Ejemplo_Persona_NET_MarcoTalento.pdf',
     carpeta: SEMANA,
     tipo: 'CV',
     extension: 'pdf',

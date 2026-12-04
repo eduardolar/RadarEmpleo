@@ -36,7 +36,7 @@ export function crearConectando(ahora: Date, cambios: Partial<EstadoCorreo> = {}
 export function crearConectado(cambios: Partial<EstadoCorreo> = {}): EstadoCorreo {
   return crearEstadoCorreo({
     estado: 'Conectado',
-    cuenta: 'persona.ejemplo@hotmail.com',
+    cuenta: 'persona.ejemplo@hotmail.example',
     nombre: 'Persona Ejemplo',
     puedeConectar: false,
     puedeDesconectar: true,
@@ -48,7 +48,7 @@ export function crearConectado(cambios: Partial<EstadoCorreo> = {}): EstadoCorre
 export function crearCaducado(cambios: Partial<EstadoCorreo> = {}): EstadoCorreo {
   return crearEstadoCorreo({
     estado: 'Caducado',
-    cuenta: 'persona.ejemplo@hotmail.com',
+    cuenta: 'persona.ejemplo@hotmail.example',
     puedeDesconectar: true,
     ...cambios,
   });

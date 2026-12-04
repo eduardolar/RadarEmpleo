@@ -16,7 +16,7 @@ public sealed class MigracionEnviosTests : IDisposable
 {
     private const string MigracionAnterior = "20261202194340_Preparaciones";
     private static readonly DateTime Ahora = new(2026, 12, 4, 9, 0, 0, DateTimeKind.Utc);
-    private const string Cuenta = "ana@hotmail.com";
+    private const string Cuenta = "ana@hotmail.example";
     /// <summary>SQLITE_CONSTRAINT_FOREIGNKEY.</summary>
     private const int SqliteConstraintForeignKey = 787;
     private static readonly AdjuntoEnvio Cv = new(20, "CV_Acme.pdf", 120_000, new string('a', 64));
@@ -50,7 +50,7 @@ public sealed class MigracionEnviosTests : IDisposable
                 (41, 7, 'CV y carta listos.', '2026-12-03 09:00:00', 'Agente');
 
             INSERT INTO "Preparaciones" ("Id", "CandidaturaId", "Estado", "Paso", "Vuelta", "CorreccionesExtra", "CvPartidaRuta", "Stack", "ConCarta", "CanalPrevisto", "DestinoCorreo", "CarpetaSemana", "Veredicto", "InformeRevisorJson", "FallosDeReglas", "CambiosJson", "PuentesJson", "DudasJson", "AceptadaPorEduardo", "CosteUsd", "FechaAlta", "Inicio", "FechaEstado", "Fin", "Error", "EstadoAlFallar") VALUES
-                (5, 7, 'Lista', 2, 0, 0, 'CVs/CV_Ejemplo_NET.docx', 'NET', 1, 'Correo', 'rrhh@acme.es', 'Semana 2026-11-30 (30 nov - 6 dic)', 'Lista', '{}', 0, '["c"]', NULL, NULL, 0, '0.8123', '2026-12-03 08:00:00', '2026-12-03 08:00:01', '2026-12-03 08:20:00', '2026-12-03 08:20:00', NULL, NULL),
+                (5, 7, 'Lista', 2, 0, 0, 'CVs/CV_Ejemplo_NET.docx', 'NET', 1, 'Correo', 'rrhh@acme.example', 'Semana 2026-11-30 (30 nov - 6 dic)', 'Lista', '{}', 0, '["c"]', NULL, NULL, 0, '0.8123', '2026-12-03 08:00:00', '2026-12-03 08:00:01', '2026-12-03 08:20:00', '2026-12-03 08:20:00', NULL, NULL),
                 (6, 8, 'Error', 1, 0, 0, 'CVs/CV_Ejemplo_NET.docx', 'NET', 0, NULL, NULL, 'Semana 2026-11-30 (30 nov - 6 dic)', NULL, NULL, 0, NULL, NULL, NULL, 0, '0.1', '2026-12-03 10:00:00', NULL, '2026-12-03 10:05:00', '2026-12-03 10:05:00', 'Se acabó el tiempo.', 'Redactando');
 
             INSERT INTO "Documentos" ("Id", "CandidaturaId", "Tipo", "NombreArchivo", "RutaRelativa", "Encontrado", "Origen", "PreparacionId", "Vigente", "HashSha256", "Paginas", "FechaAlta") VALUES
@@ -95,7 +95,7 @@ public sealed class MigracionEnviosTests : IDisposable
     }
 
     private static Envio Nuevo(int candidaturaId = 7, int preparacionId = 5) =>
-        Envio.Nuevo(candidaturaId, preparacionId, Cuenta, "rrhh@acme.es", "Candidatura: Desarrollador .NET – Ana",
+        Envio.Nuevo(candidaturaId, preparacionId, Cuenta, "rrhh@acme.example", "Candidatura: Desarrollador .NET – Ana",
             "Hola:\nAdjunto mi CV y mi carta.", [Cv, Carta], Ahora);
 
     /// <summary>
@@ -142,7 +142,7 @@ public sealed class MigracionEnviosTests : IDisposable
 
         var lista = await db.Preparaciones.AsNoTracking().SingleAsync(p => p.Id == 5);
         Assert.Equal((7, EstadoPreparacion.Lista, VeredictoRevision.Lista), (lista.CandidaturaId, lista.Estado, lista.Veredicto));
-        Assert.Equal((CanalEnvio.Correo, "rrhh@acme.es"), (lista.CanalPrevisto, lista.DestinoCorreo));
+        Assert.Equal((CanalEnvio.Correo, "rrhh@acme.example"), (lista.CanalPrevisto, lista.DestinoCorreo));
         Assert.Equal(0.8123m, lista.CosteUsd);
         var fallida = await db.Preparaciones.AsNoTracking().SingleAsync(p => p.Id == 6);
         Assert.Equal((EstadoPreparacion.Error, EstadoPreparacion.Redactando), (fallida.Estado, fallida.EstadoAlFallar));
@@ -279,14 +279,14 @@ public sealed class MigracionEnviosTests : IDisposable
         var enviado = await paraEnviar.Envios.SingleAsync(e => e.Id == id);
         resumenOriginal = enviado.HashResumen;
 
-        editado.EditarCorreo(Cuenta, "otra@acme.es", "Otro asunto", "Otro texto.", [Cv]);
+        editado.EditarCorreo(Cuenta, "otra@acme.example", "Otro asunto", "Otro texto.", [Cv]);
         await paraEditar.SaveChangesAsync();
         enviado.EmpezarEnvio(Cuenta, Ahora.AddMinutes(1));
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => paraEnviar.SaveChangesAsync());
 
         await using var lectura = new AppDbContext(_options);
         var guardado = await lectura.Envios.AsNoTracking().SingleAsync(e => e.Id == id);
-        Assert.Equal((EstadoEnvio.EsperaTuOk, "otra@acme.es", "Otro asunto"), (guardado.Estado, guardado.Destino, guardado.Asunto));
+        Assert.Equal((EstadoEnvio.EsperaTuOk, "otra@acme.example", "Otro asunto"), (guardado.Estado, guardado.Destino, guardado.Asunto));
         Assert.NotEqual(resumenOriginal, guardado.HashResumen);
         Assert.Equal(editado.HashResumen, guardado.HashResumen);
         Assert.Null(guardado.ConfirmadoEn);
@@ -303,7 +303,7 @@ public sealed class MigracionEnviosTests : IDisposable
 
         Assert.Equal((7, 5), (leido.CandidaturaId, leido.PreparacionId));
         Assert.Equal((CanalEnvio.Correo, ModoEnvio.Manual, EstadoEnvio.SinConfirmar), (leido.Canal, leido.Modo, leido.Estado));
-        Assert.Equal("rrhh@acme.es", leido.Destino);
+        Assert.Equal("rrhh@acme.example", leido.Destino);
         Assert.Equal("Candidatura: Desarrollador .NET – Ana", leido.Asunto);
         Assert.Equal("Hola:\nAdjunto mi CV y mi carta.", leido.Cuerpo);
         Assert.Equal([Cv, Carta], leido.LeerAdjuntos());

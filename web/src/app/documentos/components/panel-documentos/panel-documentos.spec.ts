@@ -8,6 +8,8 @@ import { By } from '@angular/platform-browser';
 import { of } from 'rxjs';
 import { CandidaturaDetalle } from '../../../candidaturas/interfaces/candidatura.interface';
 import { crearDetalle } from '../../../candidaturas/utils/candidatura-de-prueba';
+import { SistemaService } from '../../../core/services/sistema.service';
+import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { AvisosService } from '../../../shared/services/avisos.service';
 import { Documento } from '../../interfaces/documento.interface';
 import { crearDocumento } from '../../utils/documento-de-prueba';
@@ -42,6 +44,11 @@ describe('PanelDocumentos', () => {
       ],
     });
     http = TestBed.inject(HttpTestingController);
+    // La persona de los nombres (Preparacion:NombreArchivos) llega con /api/sistema/info
+    TestBed.inject(SistemaService).cargarInfo();
+    http
+      .expectOne('/api/sistema/info')
+      .flush(crearSistemaInfo({ nombreArchivos: 'Ejemplo_Persona' }));
     fixture = TestBed.createComponent(PanelDocumentos);
     fixture.componentRef.setInput('candidatura', ficha(documentos));
     await fixture.whenStable();
@@ -120,7 +127,7 @@ describe('PanelDocumentos', () => {
       crearDocumento({
         id: 2,
         tipo: 'Carta',
-        nombreArchivo: 'Carta_Presentacion_Eduardo_Lara_Navarro_MarcoTalento.pdf',
+        nombreArchivo: 'Carta_Presentacion_Ejemplo_Persona_MarcoTalento.pdf',
       }),
     ]);
 
@@ -154,7 +161,7 @@ describe('PanelDocumentos', () => {
       crearDocumento({
         id: 3,
         extension: 'docx',
-        nombreArchivo: 'CV_Eduardo_Lara_Navarro_NET_MarcoTalento.docx',
+        nombreArchivo: 'CV_Ejemplo_Persona_NET_MarcoTalento.docx',
       }),
     ]);
 
@@ -171,7 +178,7 @@ describe('PanelDocumentos', () => {
     return elemento().querySelector('h3')!.parentElement!;
   }
 
-  const ANTERIOR = { id: 2, vigente: false, nombreArchivo: 'CV_Eduardo_Lara_Navarro_Viejo.pdf' };
+  const ANTERIOR = { id: 2, vigente: false, nombreArchivo: 'CV_Ejemplo_Persona_Viejo.pdf' };
 
   it('los CV anteriores y otros tipos van en «Otros documentos»', async () => {
     await crear([crearDocumento({ id: 1, vigente: true }), crearDocumento(ANTERIOR)]);
