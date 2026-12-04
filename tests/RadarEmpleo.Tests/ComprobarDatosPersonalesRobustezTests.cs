@@ -113,9 +113,10 @@ public sealed partial class ComprobarDatosPersonalesTests
         using (var escritor = new StreamWriter(archivo.CreateEntry("word/document.xml").Open()))
             escritor.Write(new string('a', 5000));
 
-        var textos = Lector.Office("x.docx", zip.ToArray(), tope: 1000);
+        var textos = Lector.Contenido("x.docx", zip.ToArray(), tope: 1000);
 
-        Assert.Equal([new TextoArchivo("x.docx!word/document.xml", "", true, Lector.AvisoIncompleto)], textos);
+        Assert.Equal([new TextoArchivo("x.docx!word/document.xml", "word/document.xml", true, Nombre: true),
+            new TextoArchivo("x.docx!word/document.xml", "", true, Lector.AvisoIncompleto)], textos);
     }
 
     [Fact]
@@ -125,7 +126,7 @@ public sealed partial class ComprobarDatosPersonalesTests
         using (var zlib = new ZLibStream(flujo, CompressionLevel.Optimal, leaveOpen: true)) zlib.Write(new byte[5000]);
         byte[] pdf = [.. "%PDF-1.4\n1 0 obj << /Filter /FlateDecode >>\nstream\n"u8, .. flujo.ToArray(), .. "\nendstream\nendobj\n"u8];
 
-        var textos = Lector.Pdf("x.pdf", pdf, tope: 1000);
+        var textos = Lector.Contenido("x.pdf", pdf, tope: 1000);
 
         Assert.Contains(new TextoArchivo("x.pdf", "", true, Lector.AvisoIncompleto), textos);
     }

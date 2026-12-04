@@ -14,7 +14,7 @@ public static partial class Consola
         Comprobador de datos personales.
           arbol                 los archivos de git ls-files (sale con 1 si encuentra algo)
           carpeta <ruta>        todos los archivos de una carpeta, también los binarios y la .db (sale con 1 si encuentra algo)
-          historial             lo añadido en git log -p --all y los mensajes: solo informa (sale con 0)
+          historial             lo añadido en git log -p --all, los mensajes, las rutas y los blobs binarios: solo informa (sale con 0)
         Opcionales:
           --repo <ruta>         el repositorio (por defecto, la carpeta actual)
           --config <carpeta>    patrones.json y permitidos.json (por defecto, <repo>/scripts/datos-personales)
@@ -28,6 +28,10 @@ public static partial class Consola
     // «@@ -1,2 +3,4 @@» (o «@@@ -1,2 -1,2 +3,4 @@@» en una fusión): la línea nueva donde empieza el trozo.
     [GeneratedRegex(@"^(?<arrobas>@{2,}) (?:-[0-9,]+ )+\+(?<linea>[0-9]+)")]
     private static partial Regex CabeceraTrozo();
+
+    // «index <viejo>..<nuevo>» (o «index <a>,<b>..<nuevo>» en una fusión, con --cc): el blob nuevo del archivo.
+    [GeneratedRegex(@"^index [0-9a-f]+(?:,[0-9a-f]+)*\.\.(?<nuevo>[0-9a-f]+)")]
+    private static partial Regex IndiceDelDiff();
 
     private enum Parte { Mensaje, Cabecera, Trozo }
 
@@ -106,6 +110,10 @@ public static partial class Consola
     /// <summary>Una revisión: los hallazgos de cada modo y los archivos que no se han podido leer.</summary>
     private sealed class Revision(Buscador buscador)
     {
+        // Los blobs que el diff del historial ha dado como binarios (también un texto marcado con -diff o binary en
+        // .gitattributes): se leen aparte aunque sean texto. Por su hash y no por su ruta: si luego se renombra, sigue igual.
+        private readonly HashSet<string> _binariosDelDiff = [];
+
         public List<string> Errores { get; } = [];
 
         private bool Sensible(string linea) => buscador.BuscarLinea("", "", linea, 1).Any();
@@ -132,11 +140,7 @@ public static partial class Consola
             try
             {
                 if (!File.Exists(ruta) || File.GetAttributes(ruta).HasFlag(FileAttributes.ReparsePoint)) return hallazgos;
-                foreach (var t in Lector.Leer(ruta, relativa))
-                {
-                    var origen = string.Join('!', t.Origen.Split('!').Select(buscador.TaparRuta));
-                    hallazgos.AddRange(t.Aviso is { } aviso ? [new Hallazgo(origen, 0, aviso, "", "")] : buscador.Buscar(relativa, origen, t.Texto, t.Binario));
-                }
+                hallazgos.AddRange(Textos(relativa, Lector.Leer(ruta, relativa)));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or RegexMatchTimeoutException)
             {
@@ -145,26 +149,68 @@ public static partial class Consola
             return hallazgos;
         }
 
+        // Cada trozo con su origen tapado (también los nombres de las entradas de un zip, que se buscan como «(nombre)»). Un
+        // aviso se puede permitir en permitidos.json como cualquier texto (por ejemplo, un PDF de ejemplo ya revisado a mano).
+        private List<Hallazgo> Textos(string relativa, IEnumerable<TextoArchivo> textos) =>
+        [
+            .. textos.SelectMany(t =>
+            {
+                var origen = string.Join('!', t.Origen.Split('!').Select(buscador.TaparRuta));
+                return t.Aviso is { } aviso
+                    ? buscador.EstaPermitido(relativa, aviso) ? [] : [new Hallazgo(origen, 0, aviso, "", aviso)]
+                    : t.Nombre ? buscador.BuscarLinea(relativa, $"{origen}:(nombre)", t.Texto, -1)
+                    : buscador.Buscar(relativa, origen, t.Texto, t.Binario);
+            })
+        ];
+
+        // Todas las rutas que ha tenido el repositorio, una vez cada una.
+        private IEnumerable<Hallazgo> NombresDelHistorial(string repo) =>
+            Git.Lineas(repo, ["log", "--all", "--format=", "--name-only", "-z", "-c"], '\0', Sensible)
+                .Select(r => r.Trim('\n')).Where(r => r.Length > 0).Distinct().ToList()
+                .SelectMany(r => buscador.BuscarLinea(r, $"{buscador.TaparRuta(r)}:(nombre)", r, -1));
+
+        /// <summary>
+        /// Los blobs del historial cuyo texto no da el diff (binarios, zips, PDF, textos que no son UTF-8 y punteros LFS),
+        /// leídos como en el árbol, con la ruta con la que se vieron por primera vez.
+        /// </summary>
+        private IEnumerable<Hallazgo> BlobsDelHistorial(string repo)
+        {
+            var rutas = new Dictionary<string, string>();
+            foreach (var l in Git.Lineas(repo, ["rev-list", "--all", "--objects"], sensible: Sensible))
+                if (l.IndexOf(' ') is var espacio and > 0 && espacio < l.Length - 1) rutas.TryAdd(l[..espacio], l[(espacio + 1)..]);
+            foreach (var (objeto, contenido) in Git.Blobs(repo, [.. rutas.Keys], Lector.TopeTotal, Sensible))
+            {
+                var ruta = rutas[objeto];
+                var origen = $"{objeto[..7]}:{ruta}";
+                if (contenido is null) yield return new Hallazgo($"{objeto[..7]}:{buscador.TaparRuta(ruta)}", 0, Lector.AvisoIncompleto, "", objeto);
+                else if (!Lector.LoDaElDiff(contenido) || _binariosDelDiff.Contains(objeto))
+                    foreach (var h in Textos(ruta, Lector.Contenido(origen, contenido))) yield return h;
+            }
+        }
+
         /// <summary>
         /// Lo añadido en cada commit (las líneas con «+» del diff, con su línea en el archivo nuevo; en las fusiones, lo que
-        /// difiere de todos los padres, con --cc), los mensajes y las rutas. Lo borrado también se añadió alguna vez, así
-        /// que no hace falta mirarlo. Los binarios del historial no se leen.
+        /// difiere de todos los padres, con --cc), los mensajes, todas las rutas y los blobs que el diff no enseña. Lo
+        /// borrado también se añadió alguna vez, así que no hace falta mirarlo.
         /// </summary>
-        public IEnumerable<Hallazgo> Historial(string repo)
+        public IEnumerable<Hallazgo> Historial(string repo) => Diffs(repo).Concat(NombresDelHistorial(repo)).Concat(BlobsDelHistorial(repo));
+
+        private IEnumerable<Hallazgo> Diffs(string repo)
         {
-            string commit = "", archivo = "", origen = "";
+            string commit = "", archivo = "", origen = "", blob = "";
             int linea = 0, lineaMensaje = 0, padres = 1;
             var parte = Parte.Mensaje;
-            var rutas = new HashSet<string>();
             // Los mensajes van sangrados un espacio (%w): así ninguna de sus líneas se confunde con un «diff ».
-            foreach (var l in Git.Lineas(repo, ["log", "-p", "--text", "--cc", "--all", "--no-color", "--no-ext-diff", "--no-textconv",
+            foreach (var l in Git.Lineas(repo, ["log", "-p", "--cc", "--full-index", "--all", "--no-color", "--no-ext-diff", "--no-textconv",
                          "--src-prefix=a/", "--dst-prefix=b/", "--format=%x01commit %h%n%w(0,1,1)%B"], sensible: Sensible))
             {
                 IEnumerable<Hallazgo> encontrados = [];
                 // El marcador va con \x01 y no con \0: git corta en el \0 lo que formatea con %w.
                 if (l.StartsWith("\u0001commit ")) (commit, lineaMensaje, parte) = (l[8..], 0, Parte.Mensaje);
-                else if (l.StartsWith("diff ")) parte = Parte.Cabecera;
+                else if (l.StartsWith("diff ")) (parte, blob) = (Parte.Cabecera, "");
                 else if (parte == Parte.Mensaje) encontrados = buscador.BuscarLinea("", $"{commit}:(mensaje)", l.StartsWith(' ') ? l[1..] : l, ++lineaMensaje);
+                else if (parte == Parte.Cabecera && IndiceDelDiff().Match(l) is { Success: true } indice) blob = indice.Groups["nuevo"].Value;
+                else if (parte == Parte.Cabecera && l.StartsWith("Binary files ") && blob.Length > 0) _binariosDelDiff.Add(blob);
                 else if (CabeceraTrozo().Match(l) is { Success: true } trozo)
                 {
                     (padres, linea, parte) = (trozo.Groups["arrobas"].Length - 1, int.Parse(trozo.Groups["linea"].Value), Parte.Trozo);
@@ -174,7 +220,6 @@ public static partial class Consola
                     // «+++ » solo es la ruta en la cabecera: dentro de un trozo es una línea añadida que empieza por «++ ».
                     archivo = l.StartsWith("+++ b/") ? l[6..].TrimEnd('\t') : ""; // git añade un tabulador si hay espacios
                     origen = $"{commit}:{buscador.TaparRuta(archivo)}";
-                    if (archivo.Length > 0 && rutas.Add(archivo)) encontrados = buscador.BuscarLinea(archivo, $"{origen}:(nombre)", archivo, -1);
                 }
                 else if (parte == Parte.Trozo && l.Length >= padres && !l.StartsWith('\\'))
                 {

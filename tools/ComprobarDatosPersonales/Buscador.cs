@@ -288,6 +288,9 @@ public sealed class Buscador
         _ => true
     };
 
+    /// <summary>Si permitidos.json permite ese texto exacto en ese archivo (por ejemplo, un aviso ya revisado a mano).</summary>
+    public bool EstaPermitido(string archivo, string texto) => Permitido(archivo.Replace('\\', '/'), texto);
+
     // En el permitidos.json en uso, los textos permitidos se citan a sí mismos (escapados como en JSON): ahí no cuentan.
     private bool Permitido(string archivo, string texto) =>
         string.Equals(archivo, _rutaPermitidos, StringComparison.OrdinalIgnoreCase)

@@ -13,9 +13,10 @@ Busca datos personales en el árbol de git (`arbol`), en una carpeta (`carpeta <
 No es una garantía: pasar el comprobador no quiere decir que no haya datos personales. Estas son las formas conocidas de que se le escape un dato:
 
 - **Homoglifos:** letras de otros alfabetos que se parecen a las latinas (una «а» cirílica en un apellido) o cifras de otros sistemas. FormKD solo normaliza las formas de ancho completo y similares.
-- **Codificaciones:** base64, hexadecimal, URL-encoding, ROT13, texto comprimido dentro de otro archivo que no sea un `.docx`, `.xlsx`, `.pptx` o un flujo FlateDecode de un PDF.
+- **Codificaciones:** base64, hexadecimal, URL-encoding, ROT13, texto comprimido que no esté en un zip (de dos niveles como mucho) ni en un flujo FlateDecode de un PDF. Las imágenes de dentro de un zip no se miran.
 - **Datos partidos:** un patrón genérico partido entre dos líneas (la lista privada sí se busca a través de los saltos), o un dato repartido entre varios archivos, celdas o variables.
 - **Datos escritos de otra forma:** un teléfono con otros separadores o en palabras, un DNI sin su letra, un correo con «(arroba)»…
 - **Imágenes y vídeos:** lo que se ve dentro (una captura con un nombre) no se puede leer; solo sus metadatos y cadenas en bruto. Se revisan a ojo.
-- **PDF:** el texto con fuentes Identity-H o filtros que no sean FlateDecode no se lee.
-- **Historial:** los binarios de commits antiguos solo se leen en bruto, como texto (lo que vaya comprimido dentro de un `.docx` o un PDF no), y lo que solo esté en ramas o PR que no se hayan traído (`refs/pull/*`) tampoco.
+- **PDF:** el texto con fuentes Identity-H o filtros que no sean FlateDecode no se lee: sale el aviso «PDF: revisar a mano», que se puede permitir en `permitidos.json` cuando ya se ha revisado.
+- **Historial:** lo que solo esté en ramas o PR que no se hayan traído (`refs/pull/*`) no se ve. Cada blob binario se lee con la primera ruta que tuvo. Los objetos que ya no alcanza ninguna rama tampoco se miran.
+- **Git LFS:** un puntero LFS sale como aviso; el archivo real hay que revisarlo a mano.
