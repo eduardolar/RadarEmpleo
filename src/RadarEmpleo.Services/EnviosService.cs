@@ -391,15 +391,20 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
 
     /// <summary>
     /// Lo que pasa en la ficha cuando un correo sale: la candidatura pasa a Enviada en la fecha en que salió
-    /// (<see cref="Envio.FechaEnvio"/>, con el seguimiento a <see cref="ReglasEstado.DiasSeguimiento"/> días de ella, si no
-    /// hay otro) si todavía puede, y una nota de ahora con el destino, el asunto y los adjuntos. Se guarda con el envío, en
+    /// (<see cref="Envio.FechaEnvio"/>, con el seguimiento a <see cref="ReglasEstado.DiasSeguimiento"/> días de ella, o hoy si
+    /// eso ya ha pasado (<see cref="ReglasEstado.FechaSeguimiento(DateTime, DateTime)"/>), si no hay otro) si todavía puede, y una nota de ahora con el destino, el asunto y los adjuntos. Se guarda con el envío, en
     /// el mismo <c>SaveChanges</c> (una sola transacción).
     /// </summary>
     private async Task AnotarEnviadaAsync(AppDbContext db, Envio envio, DateTime ahora)
     {
         var candidatura = await db.Candidaturas.Include(c => c.Recordatorios).SingleAsync(c => c.Id == envio.CandidaturaId);
         if (candidatura.PuedePasarA(EstadoCandidatura.Enviada))
-            candidatura.CambiarEstado(EstadoCandidatura.Enviada, envio.FechaEnvio ?? ahora, Origen.Agente, comentario: ComentarioEnviada);
+        {
+            var salio = envio.FechaEnvio ?? ahora;
+            var cambio = candidatura.CambiarEstado(EstadoCandidatura.Enviada, salio, Origen.Agente, comentario: ComentarioEnviada);
+            // Confirmado más de una semana después de salir: el seguimiento, hoy y no ya vencido.
+            if (cambio.SeguimientoCreado is { } seguimiento) seguimiento.FechaHora = ReglasEstado.FechaSeguimiento(salio, ahora);
+        }
         else
             log.LogWarning("Envío {EnvioId}: la candidatura {CandidaturaId} ya estaba en {Estado}; se deja como está.",
                 envio.Id, candidatura.Id, candidatura.Estado);

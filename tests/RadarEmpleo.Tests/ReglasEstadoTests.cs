@@ -86,6 +86,28 @@ public class ReglasEstadoTests
         Assert.Equal(new TimeSpan(9, 0, 0), Fechas.UtcAMadrid(seguimiento).TimeOfDay);
     }
 
+    [Theory]
+    // Todavía no ha llegado, o cae hoy (aunque ya hayan pasado las 09:00): el de siempre.
+    [InlineData("2026-11-10T15:00:00Z", "2026-11-12T10:00:00Z", "2026-11-17T08:00:00Z")]
+    [InlineData("2026-11-10T15:00:00Z", "2026-11-17T12:00:00Z", "2026-11-17T08:00:00Z")]
+    // Ya ha pasado: hoy a las 09:00 de Madrid.
+    [InlineData("2026-11-10T15:00:00Z", "2026-11-18T07:00:00Z", "2026-11-18T08:00:00Z")]
+    // 23:30 UTC ya es el día siguiente en Madrid.
+    [InlineData("2026-11-10T15:00:00Z", "2026-11-20T23:30:00Z", "2026-11-21T08:00:00Z")]
+    // Salió en verano y se confirma en invierno (cambio de hora del 25/10/2026), y al revés en marzo (29/03/2026).
+    [InlineData("2026-10-10T10:00:00Z", "2026-10-30T12:00:00Z", "2026-10-30T08:00:00Z")]
+    [InlineData("2026-03-10T10:00:00Z", "2026-03-30T12:00:00Z", "2026-03-30T07:00:00Z")]
+    public void FechaSeguimiento_ConfirmadoTarde_NuncaAntesDeHoyALas9DeMadrid(string envio, string ahora, string esperado)
+    {
+        static DateTime Utc(string texto) => DateTime.Parse(texto, null,
+            System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal);
+
+        var seguimiento = ReglasEstado.FechaSeguimiento(Utc(envio), Utc(ahora));
+
+        Assert.Equal(Utc(esperado), seguimiento);
+        Assert.Equal(DateTimeKind.Utc, seguimiento.Kind);
+    }
+
     [Fact]
     public void ZonaMadrid_SeResuelveEnEsteSistema_ConHorarioDeInviernoYDeVerano()
     {

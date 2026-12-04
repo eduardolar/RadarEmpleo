@@ -481,6 +481,22 @@ public sealed partial class EnviosServiceTests
     }
 
     [Fact]
+    public async Task YaEnviada_ConfirmadoMasDeUnaSemanaDespues_ElSeguimientoEsHoyALas9YNoNaceVencido()
+    {
+        var (p, envio) = await SinConfirmarAsync();
+        // Salió el martes 27/10; Eduardo lo confirma el viernes 6/11: el del 3/11 ya habría pasado.
+        Reloj.Avanzar(TimeSpan.FromDays(10));
+
+        await Servicio().YaEnviadaAsync(envio.Id);
+
+        var candidatura = await CandidaturaAsync(p.CandidaturaId);
+        Assert.Equal((EstadoCandidatura.Enviada, (DateTime?)AhoraInicial), (candidatura.Estado, candidatura.FechaEnvio));
+        var seguimiento = Assert.Single(candidatura.Recordatorios);
+        Assert.Equal((TipoRecordatorio.Seguimiento, new DateTime(2026, 11, 6, 8, 0, 0, DateTimeKind.Utc), false),
+            (seguimiento.Tipo, seguimiento.FechaHora, seguimiento.Hecho));
+    }
+
+    [Fact]
     public async Task NoSalio_PasaAFallidoConElRadarYDejaPrepararOtro()
     {
         var (p, envio) = await SinConfirmarAsync();
