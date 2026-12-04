@@ -609,6 +609,109 @@ public sealed class PreparacionesApiTests
         Assert.Empty(db.Preparaciones);
     }
 
+
+    // ---------------------------------------------------------------- usar igualmente
+
+    private static readonly string InformeRevisor = new InformePreparacion(
+        [new FalloCandidatura(TipoDocumento.CV, "p1.t1", "Programador", "No lo dice el CV de partida.", "Quítalo.")], []).Serializar();
+
+    /// <summary>Hasta ConFallos: con fallos del revisor o, con <paramref name="deReglas"/>, de las reglas de la app.</summary>
+    private static void ConFallos(Preparacion p, bool deReglas = false)
+    {
+        p.EmpezarRedaccion(Ahora);
+        if (!deReglas) p.PasarARevision(Ahora, null, null, null);
+        while (p.AnotarFallos(Ahora, InformeRevisor) == EstadoPreparacion.Corrigiendo)
+            if (!deReglas) p.PasarARevision(Ahora, null, null, null);
+    }
+
+    /// <summary>Los documentos de la última vuelta (la 2), como los deja Redactar.</summary>
+    private static void DocumentosDeLaVuelta(FabricaApi fabrica, int preparacionId)
+    {
+        var carpeta = new CarpetaPreparacion(fabrica.Services.GetRequiredService<OpcionesEjecutor>().CarpetaPreparaciones, preparacionId);
+        Directory.CreateDirectory(carpeta.Vuelta(2));
+        foreach (var tipo in new[] { TipoDocumento.CV, TipoDocumento.Carta })
+        {
+            File.WriteAllText(carpeta.Docx(2, tipo), $"docx {tipo}");
+            File.WriteAllText(carpeta.Pdf(2, tipo), $"pdf {tipo}");
+        }
+    }
+
+    [Fact]
+    public async Task UsarIgualmente_ConFallosDelRevisor_200Lista_PublicaConSufijoDos_YLaCandidaturaPasaAPreparada()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        var prep = await PreparacionAsync(fabrica, candidatura, p => ConFallos(p));
+        DocumentosDeLaVuelta(fabrica, prep);
+
+        var p = await LeerAsync(await PostJson(http, $"/api/preparaciones/{prep}/usar-igualmente"), HttpStatusCode.OK);
+
+        Assert.Equal(("Lista", true, "Corregir", false), (p.GetProperty("estado").GetString(), p.GetProperty("aceptadaPorEduardo").GetBoolean(),
+            p.GetProperty("veredicto").GetString(), p.GetProperty("puedeUsarIgualmente").GetBoolean()));
+        Assert.Equal("Programador", p.GetProperty("fallos")[0].GetProperty("cita").GetString());
+        // En la semana ya había un CV de Acme Software (de otra candidatura): no se pisa y todo el juego lleva «_2».
+        Assert.Equal([$"Candidaturas/{Semana}/CV_Ejemplo_Persona_NET_AcmeSoftware_2.pdf", $"Candidaturas/{Semana}/Carta_Presentacion_Ejemplo_Persona_AcmeSoftware_2.pdf"],
+            p.GetProperty("documentos").EnumerateArray().Select(d => d.GetProperty("rutaRelativa").GetString()));
+        Assert.Equal("x", File.ReadAllText(Path.Combine(fabrica.CarpetaCurriculum, "Candidaturas", Semana, "CV_Ejemplo_Persona_NET_AcmeSoftware.pdf")));
+        Assert.Equal("docx CV", File.ReadAllText(Path.Combine(fabrica.CarpetaCurriculum, "Candidaturas", Semana, "CV_Ejemplo_Persona_NET_AcmeSoftware_2.docx")));
+        await using var db = await BdAsync(fabrica);
+        Assert.Equal(EstadoCandidatura.Preparada, (await db.Candidaturas.SingleAsync(c => c.Id == candidatura)).Estado);
+
+        // Pedirlo otra vez ya no vale (está Lista) y no duplica nada.
+        await Conflicto(await PostJson(http, $"/api/preparaciones/{prep}/usar-igualmente"), CodigosPreparacion.NoUsableIgualmente,
+            Preparacion.MensajeNoUsableIgualmente);
+        Assert.Equal(2, await db.Documentos.CountAsync());
+        Assert.Equal(5, Directory.GetFiles(Path.Combine(fabrica.CarpetaCurriculum, "Candidaturas", Semana)).Length);
+    }
+
+    [Fact]
+    public async Task UsarIgualmente_ConFallosDeLasReglas_409SinPublicarNada()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        var prep = await PreparacionAsync(fabrica, candidatura, p => ConFallos(p, deReglas: true));
+        DocumentosDeLaVuelta(fabrica, prep);
+
+        await Conflicto(await PostJson(http, $"/api/preparaciones/{prep}/usar-igualmente"), CodigosPreparacion.FallosDeReglas,
+            Preparacion.MensajeFallosDeReglas);
+
+        await using var db = await BdAsync(fabrica);
+        Assert.Equal((EstadoPreparacion.ConFallos, EstadoCandidatura.Detectada, 0),
+            ((await db.Preparaciones.SingleAsync()).Estado, (await db.Candidaturas.SingleAsync()).Estado, await db.Documentos.CountAsync()));
+        Assert.Single(Directory.GetFiles(Path.Combine(fabrica.CarpetaCurriculum, "Candidaturas", Semana)));
+    }
+
+    [Fact]
+    public async Task UsarIgualmente_EnUnaQueNoTieneFallos_409_YSiNoExiste_404()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var prep = await PreparacionAsync(fabrica, await CandidaturaAsync(fabrica));
+
+        await Conflicto(await PostJson(http, $"/api/preparaciones/{prep}/usar-igualmente"), CodigosPreparacion.NoUsableIgualmente,
+            Preparacion.MensajeNoUsableIgualmente);
+        Assert.Equal(PreparacionesController.MensajeNoEncontrada,
+            (await LeerAsync(await PostJson(http, "/api/preparaciones/999/usar-igualmente"), HttpStatusCode.NotFound)).GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task UsarIgualmente_SinLosDocumentosDeLaVuelta_409NoPublicada()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        var prep = await PreparacionAsync(fabrica, candidatura, p => ConFallos(p));
+
+        await Conflicto(await PostJson(http, $"/api/preparaciones/{prep}/usar-igualmente"), CodigosPreparacion.NoPublicada,
+            PublicadorPreparacion.MensajeSinDocumentos);
+
+        await using var db = await BdAsync(fabrica);
+        Assert.Equal((EstadoPreparacion.ConFallos, EstadoCandidatura.Detectada),
+            ((await db.Preparaciones.SingleAsync()).Estado, (await db.Candidaturas.SingleAsync()).Estado));
+    }
+
     public static TheoryData<string, string> Endpoints => new()
     {
         { "GET", "/api/candidaturas/1/preparaciones/opciones" },
@@ -617,6 +720,7 @@ public sealed class PreparacionesApiTests
         { "GET", "/api/preparaciones/1" },
         { "POST", "/api/preparaciones/1/cancelar" },
         { "POST", "/api/preparaciones/1/reintentar" },
+        { "POST", "/api/preparaciones/1/usar-igualmente" },
     };
 
     [Theory]

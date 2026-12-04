@@ -56,6 +56,9 @@ public class PreparacionTests
             [EstadoPreparacion.Redactando, EstadoPreparacion.Revisando, EstadoPreparacion.Corrigiendo]),
         ["UsarIgualmente"] = (p => p.UsarIgualmente(Luego), [EstadoPreparacion.ConFallos]),
         ["Reintentar"] = (p => p.Reintentar(Luego), [EstadoPreparacion.Error, EstadoPreparacion.ConFallos]),
+        ["FallarAlPublicar"] = (p => p.FallarAlPublicar(Luego, "{}", "Mal"), [EstadoPreparacion.Revisando]),
+        // Solo desde el Error de FallarAlPublicar, al que En() no llega.
+        ["ReintentarPublicacion"] = (p => p.ReintentarPublicacion(Luego), []),
         ["Fallar"] = (p => p.Fallar(Luego, "Mal"), Activos),
         ["Cancelar"] = (p => p.Cancelar(Luego), Activos)
     };
@@ -87,7 +90,8 @@ public class PreparacionTests
         Assert.Equal(operacion switch
         {
             "UsarIgualmente" => ("Solo se puede usar igualmente una preparación que ha quedado con fallos.", CodigosPreparacion.NoUsableIgualmente),
-            "Reintentar" => ("Solo se puede reintentar una preparación que ha fallado o ha quedado con fallos.", CodigosPreparacion.NoReintentable),
+            "Reintentar" or "ReintentarPublicacion" =>
+                ("Solo se puede reintentar una preparación que ha fallado o ha quedado con fallos.", CodigosPreparacion.NoReintentable),
             _ when Activos.Contains(desde) => ("Esta preparación no está en el paso adecuado para eso.", CodigosPreparacion.Cambiada),
             _ => ("Esta preparación ya ha terminado.", (string?)CodigosPreparacion.NoActiva)
         }, (error.Message, error.Codigo));
@@ -456,5 +460,69 @@ public class PreparacionTests
         enCola.Fallar(Luego, "Mal");
         enCola.Reintentar(Luego);
         Assert.Equal((TareaAgente.Redactar, 1), enCola.EjecucionPendiente);
+    }
+
+    [Fact]
+    public void FallarAlPublicar_GuardaElVeredictoListaYQuedaEnErrorParaPublicarSinRevisarOtraVez()
+    {
+        var p = En(EstadoPreparacion.Redactando);
+        p.AnotarFallos(Ahora, "2 páginas");
+        p.PasarARevision(Ahora, null, null, null);
+        var paso = p.Paso;
+
+        p.FallarAlPublicar(Luego, """{"fallos":[]}""", new string('x', Preparacion.LargoError + 1));
+
+        Assert.Equal((EstadoPreparacion.Error, EstadoPreparacion.Lista, VeredictoRevision.Lista, false),
+            (p.Estado, p.EstadoAlFallar!.Value, p.Veredicto!.Value, p.FallosDeReglas));
+        Assert.Equal(("""{"fallos":[]}""", new string('x', Preparacion.LargoError), Luego, Luego, paso),
+            (p.InformeRevisorJson, p.Error, p.FechaEstado, p.Fin!.Value, p.Paso));
+        Assert.True(p.FalloAlPublicar);
+        Assert.True(p.PuedeReintentar);
+        Assert.False(p.PuedeUsarIgualmente);
+        Assert.Null(p.EjecucionPendiente);
+    }
+
+    [Fact]
+    public void ReintentarPublicacion_TrasFallarAlPublicar_QuedaListaSinPasoNuevo()
+    {
+        var p = En(EstadoPreparacion.Revisando);
+        p.FallarAlPublicar(Ahora, "{}", "No se han podido copiar.");
+        var (paso, vuelta) = (p.Paso, p.Vuelta);
+        var despues = Luego.AddMinutes(1);
+
+        p.ReintentarPublicacion(despues);
+
+        Assert.Equal((EstadoPreparacion.Lista, VeredictoRevision.Lista, paso, vuelta), (p.Estado, p.Veredicto!.Value, p.Paso, p.Vuelta));
+        Assert.Equal(((string?)null, (EstadoPreparacion?)null, despues, despues), (p.Error, p.EstadoAlFallar, p.FechaEstado, p.Fin!.Value));
+        Assert.False(p.AceptadaPorEduardo);
+        Assert.False(p.FalloAlPublicar);
+        Assert.False(p.PuedeReintentar);
+        // Otra vez ya no vale: está Lista.
+        Assert.Equal(CodigosPreparacion.NoReintentable, Assert.Throws<ReglaNegocioException>(() => p.ReintentarPublicacion(despues)).Codigo);
+    }
+
+    [Fact]
+    public void Reintentar_TrasFallarAlPublicar_NoRepitePasos()
+    {
+        var p = En(EstadoPreparacion.Revisando);
+        p.FallarAlPublicar(Ahora, "{}", "No se han podido copiar.");
+        var antes = JsonSerializer.Serialize(p);
+
+        var error = Assert.Throws<ReglaNegocioException>(() => p.Reintentar(Luego));
+
+        Assert.Equal((Preparacion.MensajeOtroPaso, (string?)CodigosPreparacion.Cambiada), (error.Message, error.Codigo));
+        Assert.Equal(antes, JsonSerializer.Serialize(p));
+    }
+
+    [Fact]
+    public void ReintentarPublicacion_EnUnErrorDeOtroPaso_NoVale()
+    {
+        var p = En(EstadoPreparacion.Revisando);
+        p.Fallar(Ahora, "Se acabó el tiempo.");
+
+        var error = Assert.Throws<ReglaNegocioException>(() => p.ReintentarPublicacion(Luego));
+
+        Assert.Equal(CodigosPreparacion.NoReintentable, error.Codigo);
+        Assert.Equal((EstadoPreparacion.Error, EstadoPreparacion.Revisando), (p.Estado, p.EstadoAlFallar!.Value));
     }
 }

@@ -8,13 +8,12 @@ using RadarEmpleo.Services.Contratos;
 namespace RadarEmpleo.Api.Controllers;
 
 /// <summary>
-/// Preparar el CV y la carta de una candidatura con Claude (F8): lo que propone el diálogo, pedirla, verla, cancelarla y
-/// reintentarla. Como los demás endpoints de agentes, solo desde el PC y con los agentes encendidos (<c>[SoloPcConAgentes]</c>:
+/// Preparar el CV y la carta de una candidatura con Claude (F8): lo que propone el diálogo, pedirla, verla, cancelarla,
+/// reintentarla y usarla igualmente. Como los demás endpoints de agentes, solo desde el PC y con los agentes encendidos (<c>[SoloPcConAgentes]</c>:
 /// 403 si no, antes de leer el cuerpo). Los 409 llevan su <c>codigo</c> (<see cref="CodigosPreparacion"/>) y el de una
 /// preparación ya en marcha, además, <c>preparacionActivaId</c>. Lo que llega en la petición nunca va al prompt: la ruta
 /// del CV tiene que ser una de las que ofrece la app y el stack, solo letras y números. Los POST no se cortan si el
 /// navegador se va: así nunca queda una preparación creada sin su paso en la cola.
-/// <c>POST /api/preparaciones/{id}/usar-igualmente</c> llega en D3, con la publicación de los documentos en la ficha.
 /// </summary>
 [ApiController]
 [Route("api")]
@@ -98,6 +97,22 @@ public class PreparacionesController(PreparacionesService preparaciones) : Contr
     [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
     public async Task<ActionResult<PreparacionDto>> Reintentar(int id, PeticionVacia cuerpo) =>
         await preparaciones.ReintentarAsync(id) is { } preparacion ? preparacion : NoEncontrada();
+
+    /// <summary>
+    /// «Usarla igualmente»: da por buena una preparación que ha quedado con fallos del revisor. Queda Lista, el CV y la carta
+    /// se dejan en la carpeta de la semana y se vinculan a la ficha, y la candidatura pasa a Preparada si estaba en Detectada:
+    /// 200 con ella. 409 si no está en ConFallos (<c>PreparacionNoUsableIgualmente</c>), si los fallos son de las reglas de
+    /// la app (<c>FallosDeReglas</c>: no hay documentos válidos) o si no se pueden dejar los documentos.
+    /// </summary>
+    [HttpPost("preparaciones/{id:int}/usar-igualmente")]
+    [RequestSizeLimit(PeticionVacia.TamanoMaximo)]
+    [ProducesResponseType<PreparacionDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
+    public async Task<ActionResult<PreparacionDto>> UsarIgualmente(int id, PeticionVacia cuerpo) =>
+        await preparaciones.UsarIgualmenteAsync(id) is { } preparacion ? preparacion : NoEncontrada();
 
     private static ActionResult NoEncontrada() => RespuestasValidacion.NoEncontrado(MensajeNoEncontrada);
 

@@ -21,7 +21,7 @@ public sealed record OpcionesPreparacion(string? NombreArchivos);
 /// (400) y lo que no se puede, <see cref="ReglaNegocioException"/> con su código de <see cref="CodigosPreparacion"/> (409).
 /// </summary>
 public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext> factory, IClock reloj, OrquestadorPreparacion orquestador,
-    ILectorCurriculum lector, RutasCurriculum rutas, OpcionesPreparacion opciones)
+    ILectorCurriculum lector, RutasCurriculum rutas, OpcionesPreparacion opciones, PublicadorPreparacion publicador)
 {
     public const string CampoRutaCvPartida = "rutaCvPartida", CampoConCarta = "conCarta";
 
@@ -138,10 +138,12 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
     /// <summary>
     /// En Error repite el paso que falló; en ConFallos pide una corrección más. Antes mira lo mismo que al pedirla (la
     /// candidatura sigue en Detectada, la oferta abierta, con análisis, carpeta y persona). Nunca se salta el tope de uso
-    /// de la preparación. Null si no existe.
+    /// de la preparación. Si falló al publicar unos documentos ya aprobados (<see cref="Preparacion.FalloAlPublicar"/>),
+    /// solo los vuelve a publicar, como «Usarla igualmente»: sin Claude, sin gasto y sin mirar el tope. Null si no existe.
     /// </summary>
     /// <exception cref="ReglaNegocioException">No está en Error ni en ConFallos, la candidatura ya no se puede preparar, no
-    /// cabe en un tope, hay otra en marcha para la candidatura o no se puede encolar.</exception>
+    /// cabe en un tope, hay otra en marcha para la candidatura o no se puede encolar. Al volver a publicar, los de
+    /// <see cref="UsarIgualmenteAsync"/> que no son de «Usarla igualmente».</exception>
     public async Task<PreparacionDto?> ReintentarAsync(int id, CancellationToken cancelacion = default)
     {
         await using var db = await factory.CreateDbContextAsync(cancelacion);
@@ -149,6 +151,7 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
                 .FirstOrDefaultAsync(p => p.Id == id, cancelacion) is not { } preparacion) return null;
         if (!preparacion.PuedeReintentar)
             throw new ReglaNegocioException(Preparacion.MensajeNoReintentable, CodigosPreparacion.NoReintentable);
+        if (preparacion.FalloAlPublicar) return await PublicarAsync(id, p => p.ReintentarPublicacion(reloj.AhoraUtc), cancelacion);
         if (await ImpedimentoCandidaturaAsync(db, preparacion.Candidatura, PersonaConfigurada(), cancelacion) is { } impedimento)
             throw impedimento;
         try
@@ -164,6 +167,30 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
         {
             throw ConCodigo(error);
         }
+        return await ObtenerAsync(db, id, cancelacion);
+    }
+
+    /// <summary>
+    /// «Usarla igualmente»: Eduardo da por buena una preparación con fallos del revisor (<see cref="Preparacion.UsarIgualmente"/>).
+    /// Queda Lista y sus documentos se publican como con el veredicto Lista (<see cref="PublicadorPreparacion"/>). Null si no existe.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">No está en ConFallos (<see cref="CodigosPreparacion.NoUsableIgualmente"/>), sus
+    /// fallos son de las reglas de la app (<see cref="CodigosPreparacion.FallosDeReglas"/>), no se pueden dejar los documentos
+    /// (<see cref="CodigosPreparacion.NoPublicada"/>, <see cref="CodigosPreparacion.SinCarpetaCurriculum"/>,
+    /// <see cref="CodigosPreparacion.SinNombreArchivos"/>) o ha cambiado entre medias (<see cref="CodigosPreparacion.Cambiada"/>).</exception>
+    public Task<PreparacionDto?> UsarIgualmenteAsync(int id, CancellationToken cancelacion = default) =>
+        PublicarAsync(id, p => p.UsarIgualmente(reloj.AhoraUtc), cancelacion);
+
+    /// <summary>Le aplica <paramref name="cambiar"/> y publica sus documentos (<see cref="PublicadorPreparacion"/>). Null si no existe.</summary>
+    private async Task<PreparacionDto?> PublicarAsync(int id, Action<Preparacion> cambiar, CancellationToken cancelacion)
+    {
+        if (await publicador.PublicarAsync(id, p =>
+            {
+                cambiar(p);
+                return true;
+            }, cancelacion) is null)
+            return null;
+        await using var db = await factory.CreateDbContextAsync(cancelacion);
         return await ObtenerAsync(db, id, cancelacion);
     }
 
