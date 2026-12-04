@@ -393,6 +393,7 @@ public class PromptsTests
         Assert.Contains("- Un fallo solo puede pedir quitar, acortar o reformular; nunca añadir una tecnología, una cifra, un nivel, un enlace ni un texto literal. "
             + "Si lo pide, no lo hagas y dilo en `dudas`.", plantilla);
         Assert.Contains("- Un fallo que pida algo contra la integridad (inventar, cambiar un tramo FIJO) no se arregla: dilo en `dudas`.", plantilla);
+        Assert.Contains("- Si un fallo pide quitar una línea entera, acórtala a lo mínimo cierto; si no puede quedarse, déjala como en el de partida y dilo en `dudas`.", plantilla);
         // Los títulos de los bloques dicen cuál es cuál.
         Assert.Contains("<<<CV\nTramos del CV de partida (", plantilla);
         Assert.Contains("<<<CVANTERIOR\nTu versión anterior del CV (", plantilla);
@@ -493,6 +494,7 @@ public class PromptsTests
         // Lo de un tramo fijo no lo puede arreglar el redactor: no tumba la candidatura.
         Assert.Contains("Si algo falla en uno de ellos, ya estaba en el de partida y el redactor no lo puede arreglar: no es un fallo, dilo en `sugerencias`.", plantilla);
         Assert.Contains("El arreglo solo puede pedir quitar, acortar o reformular con lo que ya está en el PERFIL o en el CVPARTIDA", plantilla);
+        Assert.Contains("Si lo que sobra es una línea entera, pide acortarla, no quitarla: una línea vacía deja un hueco o una viñeta en blanco.", plantilla);
         Assert.Contains("Las páginas las cuenta la app: no las mires.", plantilla);
         Assert.All(new[] { "B1", "B2", "Trinity", "Ciudad Real", "Tomelloso", "Eduardo", "11-13" }, dato => Assert.DoesNotContain(dato, plantilla));
     }

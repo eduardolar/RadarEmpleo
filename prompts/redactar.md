@@ -49,6 +49,7 @@ Es una corrección cuando CVANTERIOR trae tramos: es lo que hay ahora escrito en
 - Corrige lo que señalan los FALLOS (los ha puesto la app con sus reglas y un revisor) y no toques lo demás.
 - Un fallo solo puede pedir quitar, acortar o reformular; nunca añadir una tecnología, una cifra, un nivel, un enlace ni un texto literal. Si lo pide, no lo hagas y dilo en `dudas`.
 - Un fallo que pida algo contra la integridad (inventar, cambiar un tramo FIJO) no se arregla: dilo en `dudas`.
+- Si un fallo pide quitar una línea entera, acórtala a lo mínimo cierto; si no puede quedarse, déjala como en el de partida y dilo en `dudas`.
 
 ## Respuesta
 

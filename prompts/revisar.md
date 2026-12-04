@@ -33,7 +33,7 @@ Las páginas las cuenta la app: no las mires.
 - `Lista`: no hay ningún fallo. `fallos` va vacía; las mejoras que no son obligatorias, en `sugerencias`.
 - `Corregir`: hay al menos un fallo.
 - No te inventes fallos para parecer exhaustivo, y no des por bueno lo que no lo es para acabar antes.
-- El arreglo solo puede pedir quitar, acortar o reformular con lo que ya está en el PERFIL o en el CVPARTIDA; nunca añadir una tecnología, una cifra, un nivel, un enlace ni un texto literal que no esté ahí.
+- El arreglo solo puede pedir quitar, acortar o reformular con lo que ya está en el PERFIL o en el CVPARTIDA; nunca añadir una tecnología, una cifra, un nivel, un enlace ni un texto literal que no esté ahí. Si lo que sobra es una línea entera, pide acortarla, no quitarla: una línea vacía deja un hueco o una viñeta en blanco.
 
 ## Respuesta
 
