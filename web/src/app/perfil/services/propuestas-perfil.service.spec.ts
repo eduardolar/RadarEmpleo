@@ -1,0 +1,294 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { ErrorApi } from '../../core/interfaces/error-api.interface';
+import { Perfil } from '../interfaces/perfil.interface';
+import { crearPerfil } from '../utils/perfil-de-prueba';
+import { crearPropuesta, crearPropuestas } from '../utils/propuestas-de-prueba';
+import { PerfilService } from './perfil.service';
+import { CLAVE_DESCARTADAS, PropuestasPerfilService } from './propuestas-perfil.service';
+
+const URL = '/api/perfil/propuestas';
+const URL_APLICAR = `${URL}/7/aplicar`;
+
+describe('PropuestasPerfilService', () => {
+  let service: PropuestasPerfilService;
+  let perfilService: PerfilService;
+  let http: HttpTestingController;
+
+  const tanda = crearPropuestas({
+    propuestas: [
+      crearPropuesta({ id: 1 }),
+      crearPropuesta({ id: 2, tipo: 'Anadir', linea: 6, antes: '', despues: '- Go' }),
+      crearPropuesta({ id: 3, tipo: 'Quitar', linea: 9, despues: '' }),
+    ],
+  });
+
+  beforeEach(() => {
+    localStorage.clear();
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    service = TestBed.inject(PropuestasPerfilService);
+    perfilService = TestBed.inject(PerfilService);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    http.verify();
+    localStorage.clear();
+  });
+
+  function conflicto(url: string, codigo: string | null, detail: string): void {
+    http
+      .expectOne(url)
+      .flush(codigo ? { detail, codigo } : { detail }, { status: 409, statusText: 'Conflict' });
+  }
+
+  /** Carga la tanda de la ejecución 7 y marca las dadas */
+  function conTanda(...marcadas: number[]): void {
+    service.cargar(7);
+    http.expectOne(`${URL}/7`).flush(tanda);
+    marcadas.forEach((id) => service.marcar(id, true));
+  }
+
+  function guardar(): { perfil?: Perfil; error?: ErrorApi } {
+    const resultado: { perfil?: Perfil; error?: ErrorApi } = {};
+    service.guardar().subscribe({
+      next: (p) => (resultado.perfil = p),
+      error: (e: ErrorApi) => (resultado.error = e),
+    });
+    return resultado;
+  }
+
+  describe('leer', () => {
+    it('las de una ejecución: GET por id y ninguna marcada', () => {
+      service.cargar(7);
+      expect(service.cargando()).toBe(true);
+      http.expectOne(`${URL}/7`).flush(tanda);
+
+      expect(service.cargando()).toBe(false);
+      expect(service.propuestas()).toEqual(tanda);
+      expect(service.marcadas().size).toBe(0);
+    });
+
+    it('al entrar, la última: sin ninguna (404) no hay error', () => {
+      service.cargarUltimas();
+      conflictoNoEncontrada();
+
+      expect(service.propuestas()).toBeNull();
+      expect(service.error()).toBeNull();
+    });
+
+    it('al entrar no se enseñan las ya guardadas, las de un perfil cambiado ni las descartadas', () => {
+      for (const respuesta of [
+        crearPropuestas({ fechaAplicadas: '2026-12-04T11:00:00Z', aplicadas: [1] }),
+        crearPropuestas({ perfilCambiado: true, aplicables: false }),
+      ]) {
+        service.cargarUltimas();
+        http.expectOne(URL).flush(respuesta);
+        expect(service.propuestas()).toBeNull();
+      }
+
+      localStorage.setItem(CLAVE_DESCARTADAS, '7');
+      service.cargarUltimas();
+      http.expectOne(URL).flush(tanda);
+      expect(service.propuestas()).toBeNull();
+    });
+
+    it('recién terminada se enseña aunque el perfil haya cambiado (con el porqué)', () => {
+      const cambiado = crearPropuestas({
+        perfilCambiado: true,
+        aplicables: false,
+        motivoNoAplicables: 'El perfil ha cambiado.',
+      });
+      service.cargar(7);
+      http.expectOne(`${URL}/7`).flush(cambiado);
+
+      expect(service.propuestas()).toEqual(cambiado);
+    });
+
+    it('el 409 «SinPropuestas» y el 404 de una ejecución dejan su mensaje', () => {
+      service.cargar(7);
+      conflicto(`${URL}/7`, 'SinPropuestas', 'No se han podido leer las propuestas.');
+      expect(service.error()).toBe('No se han podido leer las propuestas.');
+
+      service.cargar(8);
+      http
+        .expectOne(`${URL}/8`)
+        .flush({ detail: 'No hay propuestas.' }, { status: 404, statusText: 'Not Found' });
+      expect(service.error()).toBe('No hay propuestas.');
+    });
+
+    it('olvidar quita la tanda y los errores', () => {
+      conTanda(1);
+      service.olvidar();
+
+      expect(service.propuestas()).toBeNull();
+      expect(service.error()).toBeNull();
+      expect(service.errorGuardar()).toBeNull();
+    });
+  });
+
+  function conflictoNoEncontrada(): void {
+    http.expectOne(URL).flush({ detail: 'No hay.' }, { status: 404, statusText: 'Not Found' });
+  }
+
+  describe('marcar y descartar', () => {
+    it('marca y desmarca una a una; otra tanda empieza sin marcar', () => {
+      conTanda(1, 3);
+      service.marcar(3, false);
+      expect([...service.marcadas()]).toEqual([1]);
+
+      service.cargar(8);
+      http.expectOne(`${URL}/8`).flush({ ...tanda, ejecucionId: 8 });
+      expect(service.marcadas().size).toBe(0);
+    });
+
+    it('descartar todas las quita y no vuelven al entrar otra vez', () => {
+      conTanda(1);
+      service.descartar();
+
+      expect(service.propuestas()).toBeNull();
+      expect(localStorage.getItem(CLAVE_DESCARTADAS)).toBe('7');
+
+      service.cargarUltimas();
+      http.expectOne(URL).flush(tanda);
+      expect(service.propuestas()).toBeNull();
+    });
+  });
+
+  describe('guardar', () => {
+    const guardado = crearPerfil({ editable: true, hash: 'hash-2' });
+
+    it('sin nada marcado no manda nada', () => {
+      conTanda();
+      guardar();
+      http.expectNone(URL_APLICAR);
+    });
+
+    it('una parte: manda el hash y los id marcados; el perfil pasa a PerfilService', () => {
+      conTanda(3, 1);
+      const resultado = guardar();
+      expect(service.guardando()).toBe(true);
+      // Un doble clic no manda otra
+      guardar();
+
+      const peticion = http.expectOne(URL_APLICAR);
+      expect(peticion.request.method).toBe('POST');
+      expect(peticion.request.body).toEqual({ hash: 'hash-1', ids: [1, 3] });
+      peticion.flush({ ...guardado, aviso: 'Otro programa lo ha tocado después.' });
+
+      expect(resultado.perfil?.hash).toBe('hash-2');
+      expect(perfilService.perfil()?.hash).toBe('hash-2');
+      expect(perfilService.aviso()).toBe('Otro programa lo ha tocado después.');
+      expect(service.propuestas()).toBeNull();
+      expect(service.guardando()).toBe(false);
+    });
+
+    it('todas: manda todos los id', () => {
+      conTanda(1, 2, 3);
+      guardar();
+      const peticion = http.expectOne(URL_APLICAR);
+      expect(peticion.request.body.ids).toEqual([1, 2, 3]);
+      peticion.flush(guardado);
+    });
+
+    it('un 400 enseña lo que dice de la sección y la línea, y conserva lo marcado', () => {
+      conTanda(1, 2);
+      const resultado = guardar();
+      http.expectOne(URL_APLICAR).flush(
+        {
+          detail: 'Mal.',
+          errors: { ids: ['En «Filtros de búsqueda», la línea 6 («## Go») sería un título.'] },
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+
+      expect(resultado.error?.estado).toBe(400);
+      expect(service.errorGuardar()).toBe(
+        'En «Filtros de búsqueda», la línea 6 («## Go») sería un título.',
+      );
+      expect([...service.marcadas()]).toEqual([1, 2]);
+      expect(service.propuestas()).toEqual(tanda);
+    });
+
+    it('perfil cambiado: vuelve a leer perfil y propuestas sin borrar el mensaje', () => {
+      conTanda(1);
+      guardar();
+      conflicto(URL_APLICAR, 'PerfilCambiado', 'El perfil ha cambiado desde que se leyó.');
+
+      http.expectOne('/api/perfil').flush(guardado);
+      const ya = crearPropuestas({
+        perfilCambiado: true,
+        aplicables: false,
+        motivoNoAplicables: 'El perfil ya no es el que leyó Claude.',
+      });
+      http.expectOne(`${URL}/7`).flush(ya);
+
+      expect(service.errorGuardar()).toBe('El perfil ha cambiado desde que se leyó.');
+      expect(service.propuestas()?.aplicables).toBe(false);
+      expect(perfilService.perfil()?.hash).toBe('hash-2');
+    });
+
+    it('ya guardadas: vuelve a leerlas, ya no se enseñan y el mensaje sigue', () => {
+      conTanda(1);
+      guardar();
+      conflicto(URL_APLICAR, 'PropuestasYaAplicadas', 'Estas propuestas ya se guardaron.');
+      http.expectOne('/api/perfil').flush(guardado);
+      http
+        .expectOne(`${URL}/7`)
+        .flush(crearPropuestas({ aplicadas: [1], fechaAplicadas: '2026-12-04T11:00:00Z' }));
+
+      expect(service.propuestas()).toBeNull();
+      expect(service.errorGuardar()).toBe('Estas propuestas ya se guardaron.');
+    });
+
+    it('guardado sin comprobar: no es un error, es el aviso del perfil, que se vuelve a leer', () => {
+      conTanda(1);
+      guardar();
+      conflicto(URL_APLICAR, 'GuardadoSinComprobar', 'Se ha guardado, pero no se ha comprobado.');
+      http.expectOne('/api/perfil').flush(guardado);
+
+      expect(service.errorGuardar()).toBeNull();
+      expect(service.propuestas()).toBeNull();
+      expect(perfilService.aviso()).toBe('Se ha guardado, pero no se ha comprobado.');
+    });
+
+    it('sin propuestas: se quitan y queda el mensaje', () => {
+      conTanda(1);
+      guardar();
+      conflicto(URL_APLICAR, 'SinPropuestas', 'Ya no se pueden leer.');
+
+      expect(service.propuestas()).toBeNull();
+      expect(service.errorGuardar()).toBe('Ya no se pueden leer.');
+    });
+
+    it('ocupado, no guardable o 403: se conserva todo para volver a probar', () => {
+      for (const [estado, codigo, detail] of [
+        [409, 'PerfilOcupado', 'Claude está usando el perfil.'],
+        [409, 'PerfilNoGuardable', 'El archivo es de solo lectura.'],
+        [403, null, 'Solo desde el PC.'],
+      ] as const) {
+        conTanda(1);
+        guardar();
+        http
+          .expectOne(URL_APLICAR)
+          .flush(codigo ? { detail, codigo } : { detail }, { status: estado, statusText: 'No' });
+
+        expect(service.errorGuardar()).toBe(detail);
+        expect(service.propuestas()).toEqual(tanda);
+        expect([...service.marcadas()]).toEqual([1]);
+      }
+    });
+
+    it('al volver a guardar se quita el error anterior', () => {
+      conTanda(1);
+      guardar();
+      conflicto(URL_APLICAR, 'PerfilOcupado', 'Ocupado.');
+      guardar();
+      expect(service.errorGuardar()).toBeNull();
+      http.expectOne(URL_APLICAR).flush(guardado);
+    });
+  });
+});
