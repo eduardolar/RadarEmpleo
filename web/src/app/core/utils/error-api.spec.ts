@@ -122,6 +122,18 @@ describe('convertirErrorApi', () => {
     expect('envioActivoId' in raro).toBe(false);
   });
 
+  it('transporta propuestasEnConflicto del 400 solo si es una lista de enteros', () => {
+    const error = convertirErrorApi(
+      respuesta(400, { detail: 'No caben.', propuestasEnConflicto: [2, 5] }),
+    );
+    const raros = [{ propuestasEnConflicto: [2, '5'] }, { propuestasEnConflicto: 2 }, {}].map((p) =>
+      convertirErrorApi(respuesta(400, p)),
+    );
+
+    expect(error.propuestasEnConflicto).toEqual([2, 5]);
+    expect(raros.every((e) => !('propuestasEnConflicto' in e))).toBe(true);
+  });
+
   it('ignora errores por campo que no son listas de textos', () => {
     const error = convertirErrorApi(respuesta(400, { errors: { a: 'x', b: [1, 'Mal.'] } }));
 

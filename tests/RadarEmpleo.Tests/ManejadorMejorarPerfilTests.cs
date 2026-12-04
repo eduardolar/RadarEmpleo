@@ -140,7 +140,7 @@ public sealed class ManejadorMejorarPerfilTests : IDisposable
         var ejecucion = await MejorarAsync();
 
         Assert.Equal(EstadoEjecucion.Error, ejecucion.Estado);
-        Assert.Equal(ManejadorMejorarPerfil.MensajePerfilCambiado, ejecucion.Error);
+        Assert.Equal("El perfil ha cambiado mientras Claude lo leía, así que sus propuestas no se han guardado. Pide otras.", ejecucion.Error);
         Assert.Null(ejecucion.ResultadoJson);
         Assert.Equal(0.12m, ejecucion.CosteUsd);
         Assert.True(ejecucion.PerfilCambiado);

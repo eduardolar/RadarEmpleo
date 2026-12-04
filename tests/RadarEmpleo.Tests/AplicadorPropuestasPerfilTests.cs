@@ -88,7 +88,76 @@ public class AplicadorPropuestasPerfilTests
 
         Assert.Equal(mensaje, error.Message);
         Assert.Equal("ids", error.Campo);
+        Assert.Equal([1, 2], EnConflicto(error));
     }
+
+    [Fact]
+    public void Aplicar_SiJuntasRompenUnaSeccion_EnConflictoSoloLasDeEsaSeccion()
+    {
+        const string perfil = "## B\nUno\n\n## A\nTexto\n\n\n---\n";
+        var aceptadas = new[]
+        {
+            P(1, TipoPropuestaPerfil.Cambiar, 2, "Dos"), P(2, TipoPropuestaPerfil.Quitar, 6), P(3, TipoPropuestaPerfil.Quitar, 7)
+        };
+
+        var error = Assert.Throws<ValidacionException>(() => Aplicar(perfil, aceptadas));
+
+        Assert.Equal($"Esas propuestas juntas no se pueden guardar: en la sección «A», la línea 2 («---») {Raya}", error.Message);
+        Assert.Equal([2, 3], EnConflicto(error));
+        Assert.Equal([AplicadorPropuestasPerfil.ClaveEnConflicto], error.Extensiones!.Keys);
+    }
+
+    /// <summary>
+    /// Los bordes de la sección «A»: la añadida tras su título (línea LineaTitulo + 1) y la de su última línea (Fin) son
+    /// suyas; la de la última línea de «B», justo encima del título, no.
+    /// </summary>
+    [Fact]
+    public void Aplicar_SiJuntasRompenUnaSeccion_LasDeSusBordesCuentanYLaDeLaAnteriorNo()
+    {
+        var perfil = "## B\nUno\n## A\n" + new string('x', 19_600);
+        var tramo = DocumentoPerfil.Partir(perfil).Secciones[1];
+        var aceptadas = new[]
+        {
+            P(1, TipoPropuestaPerfil.Anadir, tramo.LineaTitulo + 1, new string('b', 300)),
+            P(2, TipoPropuestaPerfil.Anadir, tramo.Fin, new string('c', 300)),
+            P(3, TipoPropuestaPerfil.Anadir, tramo.LineaTitulo, "- Dos")
+        };
+
+        var error = Assert.Throws<ValidacionException>(() => Aplicar(perfil, aceptadas));
+
+        Assert.Equal("Esas propuestas juntas no se pueden guardar: en la sección «A», la sección no puede pasar de 20.000 caracteres.",
+            error.Message);
+        Assert.Equal([1, 2], EnConflicto(error));
+    }
+
+    /// <summary>Si en la sección que queda mal solo hay una, el mensaje no habla de juntarlas ni de desmarcar «alguna».</summary>
+    [Fact]
+    public void Aplicar_SiSoloUnaRompeSuSeccion_ElMensajeHablaDeEsaPropuesta()
+    {
+        var perfil = "## B\nUno\n## A\n" + new string('x', 19_600);
+        var aceptadas = new[] { P(1, TipoPropuestaPerfil.Anadir, 2, "- Dos"), P(2, TipoPropuestaPerfil.Anadir, 4, new string('c', 500)) };
+
+        var error = Assert.Throws<ValidacionException>(() => Aplicar(perfil, aceptadas));
+
+        Assert.Equal("Esa propuesta no se puede guardar: en la sección «A», la sección no puede pasar de 20.000 caracteres.", error.Message);
+        Assert.Equal([2], EnConflicto(error));
+    }
+
+    [Fact]
+    public void Aplicar_SiUnaSolaPasaDelTamanoDelPerfil_ElMensajeHablaDeEsaPropuesta()
+    {
+        var perfil = string.Concat("ABCD".Select(s => $"## {s}\n{new string('x', 14_900)}\n"));
+
+        var error = Assert.Throws<ValidacionException>(() => Aplicar(perfil, P(5, TipoPropuestaPerfil.Anadir, 2, new string('b', 1_000))));
+
+        Assert.Equal(AplicadorPropuestasPerfil.MensajeDemasiadoLargoUna, error.Message);
+        Assert.DoesNotContain("juntas", error.Message);
+        Assert.DoesNotContain("Desmarca alguna", error.Message);
+        Assert.Equal([5], EnConflicto(error));
+    }
+
+    private static List<int> EnConflicto(ValidacionException error) =>
+        Assert.IsType<List<int>>(error.Extensiones![AplicadorPropuestasPerfil.ClaveEnConflicto]);
 
     /// <summary>
     /// Dos añadidas que solas caben: juntas, una sección de 19.600 caracteres pasa de 20.000, o cuatro secciones de 14.900
@@ -111,5 +180,6 @@ public class AplicadorPropuestasPerfilTests
 
         Assert.Equal(mensaje, error.Message);
         Assert.Equal("ids", error.Campo);
+        Assert.Equal([1, 2], EnConflicto(error));
     }
 }

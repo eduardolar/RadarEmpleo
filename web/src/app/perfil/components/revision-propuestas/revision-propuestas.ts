@@ -58,6 +58,13 @@ export class RevisionPropuestas {
   protected readonly tanda = this.servicio.propuestas;
   protected readonly guardando = this.servicio.guardando;
   protected readonly marcadas = this.servicio.marcadas;
+  protected readonly enConflicto = this.servicio.enConflicto;
+  /** Si solo hay una, no choca con otra: es ella la que no cabe */
+  protected readonly textoConflicto = computed(() =>
+    this.enConflicto().size > 1
+      ? 'No se puede guardar junto con las otras que tienen este aviso.'
+      : 'Esta no se puede guardar. Desmárcala para guardar el resto.',
+  );
   protected readonly grupos = computed(() => agruparPorSeccion(this.tanda()?.propuestas ?? []));
 
   /** Si ya lo dice el motivo de la tanda, no se repite */
@@ -136,11 +143,23 @@ export class RevisionPropuestas {
     }
   }
 
-  /** El error; si es el mismo que el motivo de la tanda, el motivo; si no hay nada, el principio */
+  /**
+   * La casilla de la primera tarjeta que choca (lee también el mensaje), con la tarjeta a la vista; si no, el error; si es el mismo
+   * que el motivo de la tanda, el motivo; si no hay nada, el principio
+   */
   private enfocarMensaje(): void {
     const bloque = this.elemento.nativeElement;
     const activo = this.documento.activeElement;
     if (activo !== null && activo !== this.documento.body && !bloque.contains(activo)) {
+      return;
+    }
+    const enConflicto = bloque.querySelector<HTMLElement>('[data-en-conflicto]');
+    if (enConflicto) {
+      enConflicto
+        .querySelector<HTMLElement>('input[type="checkbox"]')
+        ?.focus({ preventScroll: true });
+      // jsdom no implementa scrollIntoView
+      enConflicto.scrollIntoView?.({ block: 'nearest' });
       return;
     }
     const destino =

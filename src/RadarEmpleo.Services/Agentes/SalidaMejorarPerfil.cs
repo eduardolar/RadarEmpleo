@@ -23,27 +23,27 @@ public static partial class SalidaMejorarPerfil
     /// <summary>Los topes del esquema.</summary>
     public const int MaximoPropuestas = 15, LargoTexto = 500;
 
-    public const string MotivoQuitarConTexto = "Quita la línea pero trae un texto nuevo: no se sabe si quería quitarla o cambiarla.";
-    public const string MotivoSinTexto = "No trae el texto nuevo de la línea.";
+    // En lenguaje llano: se enseñan tal cual en la lista de descartadas.
+    public const string MotivoQuitarConTexto = "Dice que quita la línea, pero también trae un texto nuevo: no se sabe si quería quitarla o cambiarla.";
+    public const string MotivoSinTexto = "No dice qué texto poner.";
     public const string MotivoIgual = "Deja la línea igual que está.";
     public const string MotivoVariasLineas = "El texto nuevo ocupa más de una línea.";
-    public const string MotivoConNumero = "El texto nuevo lleva delante el número de línea.";
+    public const string MotivoConNumero = "El texto nuevo lleva delante el número de la línea.";
     public const string MotivoFueraDeSecciones =
-        "Toca el título o la introducción del perfil, que la app no cambia: solo el cuerpo de las secciones «## ».";
-    public const string MotivoTitulo = "El texto nuevo empieza por «#» o «##», que en el perfil son títulos.";
-    public const string MotivoInvisibles = "El texto nuevo lleva caracteres de control o que no se ven.";
-    public const string MotivoHaceTitulo = "Con la línea de al lado se leería como un título («===» o «---» debajo de un texto).";
+        "Cambia el título o la introducción del perfil, y la app solo cambia lo que hay dentro de cada sección.";
+    public const string MotivoTitulo = "El texto nuevo se leería como el título de una sección.";
+    public const string MotivoInvisibles = "El texto nuevo lleva letras o signos raros, o que no se ven.";
+    public const string MotivoHaceTitulo = "Con la línea de al lado, el texto se leería como un título.";
     public const string MotivoDelimitadoresOEnlaces =
-        "El texto nuevo lleva «<<<», «>>>», un enlace o una dirección web, que no se aceptan en una propuesta.";
-    public const string MotivoBloque =
-        "El texto nuevo abre un bloque de código, un comentario o HTML, que cambiaría cómo se lee el resto de la sección.";
+        "El texto nuevo lleva un enlace, una dirección web o signos que la app no acepta en una propuesta.";
+    public const string MotivoBloque = "El texto nuevo lleva código o formato especial que cambiaría cómo se ve el resto de la sección.";
     public const string MotivoSinPorque = "No dice por qué.";
     public const string MotivoOtraEnLaLinea = "Ya hay otra propuesta que cambia o quita esa línea.";
-    public const string MotivoRepetida = "Repite otra que añade lo mismo en el mismo sitio.";
+    public const string MotivoRepetida = "Es igual que otra: añade lo mismo en el mismo sitio.";
 
-    /// <summary>«El perfil no tiene la línea 40: tiene 18.»</summary>
+    /// <summary>«Habla de la línea 40, pero el perfil solo tiene 18.»</summary>
     public static string MotivoFuera(int linea, int numeradas) =>
-        $"El perfil no tiene la línea {linea.ToString(CultureInfo.InvariantCulture)}: tiene {numeradas.ToString(CultureInfo.InvariantCulture)}.";
+        $"Habla de la línea {linea.ToString(CultureInfo.InvariantCulture)}, pero el perfil solo tiene {numeradas.ToString(CultureInfo.InvariantCulture)}.";
 
     private static readonly string[] CamposSalida = ["propuestas"];
     private static readonly string[] CamposPropuesta = ["tipo", "linea", "despues", "porque"];

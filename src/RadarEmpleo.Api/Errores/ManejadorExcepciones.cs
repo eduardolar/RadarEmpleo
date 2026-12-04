@@ -10,7 +10,8 @@ namespace RadarEmpleo.Api.Errores;
 /// Traduce las excepciones conocidas a ProblemDetails con el mensaje en español en <c>detail</c>,
 /// listo para enseñarlo tal cual en el front:
 /// <list type="bullet">
-/// <item><see cref="ValidacionException"/> → 400 (datos inválidos), con el campo en <c>errors</c>.</item>
+/// <item><see cref="ValidacionException"/> → 400 (datos inválidos), con el campo en <c>errors</c> y sus
+/// <see cref="ValidacionException.Extensiones"/>.</item>
 /// <item><see cref="ReglaNegocioException"/> → 409 (la operación no se permite en el estado actual), con su
 /// <see cref="ReglaNegocioException.Codigo"/> en la extensión <c>codigo</c> si lo trae, y sus
 /// <see cref="ReglaNegocioException.Extensiones"/>.</item>
@@ -33,11 +34,11 @@ public sealed class ManejadorExcepciones(IProblemDetailsService problemDetails) 
     {
         ProblemDetails? problema = exception switch
         {
-            ValidacionException validacion => RespuestasValidacion.Problema(
+            ValidacionException validacion => ConExtensiones(RespuestasValidacion.Problema(
                 validacion.Campo is { } campo
                     ? new Dictionary<string, string[]> { [campo] = [validacion.Message] }
                     : new Dictionary<string, string[]>(),
-                validacion.Message),
+                validacion.Message), validacion.Extensiones),
 
             ReglaNegocioException regla => Conflicto(regla.Message, regla.Codigo, regla.Extensiones),
 
@@ -86,7 +87,24 @@ public sealed class ManejadorExcepciones(IProblemDetailsService problemDetails) 
             Type = "https://tools.ietf.org/html/rfc9110#section-15.5.10"
         };
         if (codigo is not null) problema.Extensions["codigo"] = codigo;
-        foreach (var (clave, valor) in extensiones ?? new Dictionary<string, object?>()) problema.Extensions[clave] = valor;
+        return ConExtensiones(problema, extensiones);
+    }
+
+    /// <summary>Las claves del ProblemDetails (y las que añade la API) que una extensión no puede pisar.</summary>
+    private static readonly HashSet<string> ClavesReservadas = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "type", "title", "status", "detail", "instance", "errors", "codigo", "traceId"
+    };
+
+    /// <exception cref="InvalidOperationException">Una extensión usa una clave reservada (es un fallo del código, no del usuario).</exception>
+    private static ProblemDetails ConExtensiones(ProblemDetails problema, IReadOnlyDictionary<string, object?>? extensiones)
+    {
+        foreach (var (clave, valor) in extensiones ?? new Dictionary<string, object?>())
+        {
+            if (ClavesReservadas.Contains(clave))
+                throw new InvalidOperationException($"La extensión «{clave}» pisaría una clave reservada del ProblemDetails.");
+            problema.Extensions[clave] = valor;
+        }
         return problema;
     }
 }

@@ -27,6 +27,12 @@ public sealed class ValidacionException : ArgumentException
     public string? Campo { get; }
 
     /// <summary>
+    /// Datos de más que la API añade al 400 como extensiones, junto a <c>errors</c> (por ejemplo, las
+    /// <c>propuestasEnConflicto</c> de «Mejorar el perfil»). Null si no hay ninguno.
+    /// </summary>
+    public IReadOnlyDictionary<string, object?>? Extensiones { get; init; }
+
+    /// <summary>
     /// Lanza una <see cref="ValidacionException"/> si <paramref name="valor"/> no es uno de los valores
     /// declarados del enum (por ejemplo, un <c>99</c> que se haya colado como número).
     /// </summary>

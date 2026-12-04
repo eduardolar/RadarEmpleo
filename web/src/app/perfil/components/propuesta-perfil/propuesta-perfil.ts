@@ -18,7 +18,7 @@ const TIPO: Record<TipoPropuesta, string> = {
   imports: [CasillaDescritaPor, MatCheckboxModule],
   selector: 'app-propuesta-perfil',
   templateUrl: './propuesta-perfil.html',
-  host: { class: 'block' },
+  host: { class: 'block', '[attr.data-en-conflicto]': "conflicto() ? '' : null" },
 })
 export class TarjetaPropuesta {
   readonly propuesta = input.required<PropuestaPerfil>();
@@ -26,11 +26,23 @@ export class TarjetaPropuesta {
   readonly elegible = input(true);
   /** Mientras guarda no se cambia lo marcado */
   readonly bloqueada = input(false);
+  /** Por qué no se puede guardar con las demás marcadas: se ve en la tarjeta y describe su casilla */
+  readonly conflicto = input<string | null>(null);
+  /** El id del mensaje general del fallo, para que la casilla lo lea también */
+  readonly detalleConflicto = input<string | null>(null);
   readonly cambio = output<boolean>();
 
   protected readonly tipo = computed(() => TIPO[this.propuesta().tipo]);
   protected readonly etiqueta = computed(() => `Aceptar: ${describirPropuesta(this.propuesta())}`);
   protected readonly idPorque = computed(() => `propuesta-perfil-${this.propuesta().id}-porque`);
+  protected readonly idConflicto = computed(
+    () => `propuesta-perfil-${this.propuesta().id}-conflicto`,
+  );
+  protected readonly describidaPor = computed(() =>
+    this.conflicto() === null
+      ? this.idPorque()
+      : [this.idConflicto(), this.detalleConflicto(), this.idPorque()].filter(Boolean).join(' '),
+  );
 
   /** Un toque en cualquier parte de la tarjeta (menos en la casilla, que ya avisa sola) la cambia */
   protected alPulsarTarjeta(evento: MouseEvent): void {

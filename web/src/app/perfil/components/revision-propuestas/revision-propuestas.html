@@ -56,6 +56,8 @@
             [marcada]="marcadas().has(propuesta.id)"
             [elegible]="t.aplicables"
             [bloqueada]="guardando()"
+            [conflicto]="t.aplicables && enConflicto().has(propuesta.id) ? textoConflicto() : null"
+            [detalleConflicto]="errorGuardar() !== null ? 'revision-propuestas-error' : null"
             (cambio)="marcar(propuesta.id, $event)"
           />
         }

@@ -16,7 +16,7 @@ const URL_PROPUESTAS = `${environment.apiUrl}/api/perfil/propuestas`;
 
 /** Como lo dice la API cuando el perfil ya no es del que salieron */
 export const MOTIVO_PERFIL_CAMBIADO =
-  'El perfil ha cambiado desde que Claude lo leyó: estas propuestas ya no casan con él. Pide otras.';
+  'El perfil ha cambiado desde que Claude lo leyó, así que estas propuestas ya no sirven. Pide otras.';
 
 /** Dónde se apunta la última tanda descartada: la API no guarda que se han descartado */
 export const CLAVE_DESCARTADAS = 'radar-empleo.propuestas-perfil-descartadas';
@@ -78,6 +78,13 @@ export class PropuestasPerfilService {
   });
   readonly marcadas = this._marcadas.asReadonly();
 
+  /** Las que, según el último 400 al guardar, no se pueden guardar juntas; nada al llegar otra tanda */
+  private readonly _enConflicto = linkedSignal<PropuestasPerfil | null, ReadonlySet<number>>({
+    source: () => this._propuestas(),
+    computation: () => new Set(),
+  });
+  readonly enConflicto = this._enConflicto.asReadonly();
+
   private peticion?: Subscription;
   /** Lo descartado, por si se deshace */
   private descartada: {
@@ -128,6 +135,7 @@ export class PropuestasPerfilService {
   /** Al cambiar lo marcado, el error del último intento de guardar ya no viene a cuento */
   marcar(id: number, marcada: boolean): void {
     this._errorGuardar.set(null);
+    this._enConflicto.set(new Set());
     this._marcadas.update((actuales) => {
       const nuevas = new Set(actuales);
       if (marcada) {
@@ -185,6 +193,7 @@ export class PropuestasPerfilService {
       }
       this._guardando.set(true);
       this._errorGuardar.set(null);
+      this._enConflicto.set(new Set());
       const cuerpo: AplicarPropuestas = { hash: actuales.hashPerfil, ids };
       return this.http
         .post<Perfil>(`${URL_PROPUESTAS}/${actuales.ejecucionId}/aplicar`, cuerpo)
@@ -223,6 +232,7 @@ export class PropuestasPerfilService {
     // Un 400 trae en «ids» qué sección y qué línea romperían el perfil
     const porLinea = error.errores['ids'] ?? [];
     this._errorGuardar.set(porLinea.length > 0 ? porLinea.join(' ') : error.mensaje);
+    this._enConflicto.set(new Set(error.propuestasEnConflicto ?? []));
   }
 
   private pedir(
