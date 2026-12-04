@@ -55,7 +55,11 @@
     </p>
 
     @if (envio(); as e) {
-      @if (v === 'enviando') {
+      @if (v === 'enviando' && sinRespuesta()) {
+        <p class="panel-envio__sin-respuesta mt-2 text-sm text-on-surface">
+          {{ textoSinRespuesta }}
+        </p>
+      } @else if (v === 'enviando') {
         <mat-progress-bar
           class="mt-3 [--mat-progress-bar-active-indicator-height:2px] [--mat-progress-bar-track-height:2px] motion-reduce:hidden!"
           mode="indeterminate"

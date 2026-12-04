@@ -20,6 +20,7 @@ import {
   TEXTO_PANEL_SIN_CONFIRMAR,
   TEXTO_SIN_CONFIRMAR_MOVIL,
   TEXTO_SIN_REINTENTAR,
+  TEXTO_SIN_RESPUESTA,
   TEXTO_SOLO_PC_NUEVO,
   TEXTO_YA_NO_EXISTE,
 } from './panel-envio';
@@ -239,13 +240,19 @@ describe('PanelEnvio', () => {
       http.expectNone('/api/envios/5');
     });
 
-    it('Enviando: deja de releer a los 2 minutos', async () => {
+    it('Enviando: a los 2 minutos deja de releer, quita la barra y dice que Outlook no ha respondido', async () => {
       await crear([crearEnvio({ estado: 'Enviando' })], { reloj: true });
+      expect(elemento().querySelector('mat-progress-bar')).not.toBeNull();
       const veces = MAXIMO_ENVIANDO_MS / INTERVALO_ENVIANDO_MS;
       for (let i = 0; i < veces; i++) {
+        expect(texto()).not.toContain(TEXTO_SIN_RESPUESTA);
         await vi.advanceTimersByTimeAsync(INTERVALO_ENVIANDO_MS);
         http.expectOne('/api/envios/5').flush(crearEnvio({ estado: 'Enviando' }));
       }
+      await estable();
+
+      expect(elemento().querySelector('mat-progress-bar')).toBeNull();
+      expect(texto()).toContain(TEXTO_SIN_RESPUESTA);
       await vi.advanceTimersByTimeAsync(INTERVALO_ENVIANDO_MS * 3);
       http.expectNone('/api/envios/5');
     });

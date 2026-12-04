@@ -43,6 +43,8 @@ export const TEXTO_SIN_CONFIRMAR_MOVIL = 'Puedes mirar ya si está en Enviados d
 export const TEXTO_NO_SALIO =
   'Anotado: el correo no salió. Pulsa «Volver a intentarlo» para enviarlo otra vez.';
 export const TEXTO_YA_NO_EXISTE = 'Este correo ya no existe.';
+export const TEXTO_SIN_RESPUESTA =
+  'Outlook todavía no ha respondido. Vuelve a abrir esta ficha en unos minutos.';
 export const TEXTO_SIN_REINTENTAR =
   'Para volver a enviarlo, la candidatura tiene que estar en «Preparada» y con el CV listo.';
 
@@ -198,6 +200,12 @@ export class PanelEnvio {
     const envio = this.envio();
     return envio?.estado === 'Enviando' ? envio.id : null;
   });
+  /** Han pasado los 2 min de relecturas y sigue Enviando: se deja de releer y se dice */
+  protected readonly sinRespuesta = linkedSignal({
+    source: this.idEnviando,
+    computation: () => false,
+  });
+  protected readonly textoSinRespuesta = TEXTO_SIN_RESPUESTA;
   private visto: Pick<Envio, 'id' | 'estado'> | null = null;
 
   /** El foco está en el panel: si el botón pulsado desaparece, vuelve al marco y no a <body> */
@@ -228,7 +236,14 @@ export class PanelEnvio {
           switchMap(() => this.envios.obtener(id).pipe(catchError(() => EMPTY))),
           takeUntilDestroyed(this.destroyRef),
         )
-        .subscribe();
+        .subscribe({
+          // Si cambia de estado antes, el effect la cancela y no llega aquí
+          complete: () => {
+            if (!this.destroyRef.destroyed) {
+              this.sinRespuesta.set(true);
+            }
+          },
+        });
       alLimpiar(() => relectura.unsubscribe());
     });
 
