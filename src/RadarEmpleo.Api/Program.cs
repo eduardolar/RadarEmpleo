@@ -97,6 +97,8 @@ builder.Services.AddScoped<DisponibilidadAgentes>();
 ConfiguracionCorreo.Registrar(builder.Services, builder.Configuration);
 // Los borradores de los correos de las candidaturas, con los PDF de su preparación como adjuntos.
 builder.Services.AddSingleton<LectorAdjuntos>();
+// Un solo «Enviar correo» a la vez en todo el proceso.
+builder.Services.AddSingleton<GuardiaEnvios>();
 builder.Services.AddScoped<EnviosService>();
 
 // --- Canal por el NOMBRE del endpoint: cada conexión de «Local» o «Remoto» lleva su marca ---
@@ -169,6 +171,16 @@ using (var scope = app.Services.CreateScope())
     catch (Exception error)
     {
         app.Logger.LogWarning("No se han podido limpiar los temporales del radar y del perfil ({Fallo}).", DatosEnLog.Fallo(error));
+    }
+
+    // Los correos que se estaban enviando cuando se cerró la API quedan sin confirmar: Eduardo mira si salieron.
+    try
+    {
+        await scope.ServiceProvider.GetRequiredService<EnviosService>().RecuperarAsync();
+    }
+    catch (Exception error)
+    {
+        app.Logger.LogError("No se han podido revisar los correos que se estaban enviando ({Fallo}).", DatosEnLog.Fallo(error));
     }
 }
 
