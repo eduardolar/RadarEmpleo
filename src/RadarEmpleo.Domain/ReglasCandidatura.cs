@@ -309,7 +309,7 @@ public static partial class ReglasCandidatura
     /// <param name="formasDestino">Si no es null, el documento como va a quedar tiene que llevar alguna (la carta nombra la
     /// empresa <paramref name="destino"/>).</param>
     private static void ComprobarDocumento(TipoDocumento documento, IReadOnlyList<Tramo> tramos, IReadOnlyList<CambioTramo> cambios,
-        int? paginas, int largoMaximo, Func<Hechos> hechosDePartida, IReadOnlyList<string> restos, IReadOnlyList<OtraEmpresa> otras,
+        int? paginas, int largoMaximo, Func<Hechos> hechosDePartida, IReadOnlyList<string> restos, IReadOnlyList<FormaDeNombre> otras,
         string? destino, IReadOnlyList<string>? formasDestino, List<FalloCandidatura> fallos)
     {
         void Apuntar(string? tramo, string cita, string problema, string arreglo, bool corregible)
@@ -679,17 +679,19 @@ public static partial class ReglasCandidatura
     private static partial Regex NoAlfanumerico();
 
     /// <summary>
-    /// El nombre de otra empresa, plegado, y si es de una sola palabra, cómo se escribe: entonces solo cuenta con sus
-    /// mayúsculas («Meta» o «META», no «mi meta es…»).
+    /// Una forma del nombre de una empresa, plegada, y si es de una sola palabra, cómo se escribe: entonces solo cuenta con
+    /// sus mayúsculas («Meta» o «META», no «mi meta es…»); y si solo lleva la inicial en mayúscula, tampoco a principio de
+    /// frase, donde cualquier palabra la lleva («Atento a los detalles», no; «Trabajé en Atento», sí).
     /// </summary>
-    private sealed record OtraEmpresa(string Plegado, string? Escrita)
+    private sealed record FormaDeNombre(string Plegado, string? Escrita)
     {
         // Dónde está en el texto (véase IndiceDePalabra); -1 si no está.
         public int Indice(Texto texto) =>
-            IndicesDePalabra(texto.Plegado, Plegado).FirstOrDefault(i => Escrita is null || ConSusMayusculas(texto.Limpio.AsSpan(i, Plegado.Length)), -1);
+            IndicesDePalabra(texto.Plegado, Plegado).FirstOrDefault(i => Escrita is null || Cuenta(texto.Limpio, i), -1);
 
-        private bool ConSusMayusculas(ReadOnlySpan<char> encontrada)
+        private bool Cuenta(string limpio, int indice)
         {
+            var encontrada = limpio.AsSpan(indice, Plegado.Length);
             var todasMayusculas = true;
             var comoSeEscribe = true;
             for (var i = 0; i < encontrada.Length; i++)
@@ -697,7 +699,20 @@ public static partial class ReglasCandidatura
                 if (char.IsLower(encontrada[i])) todasMayusculas = false;
                 if (char.IsUpper(encontrada[i]) != char.IsUpper(Escrita![i])) comoSeEscribe = false;
             }
-            return todasMayusculas || comoSeEscribe;
+            if (todasMayusculas) return true;
+            return comoSeEscribe && !(SoloLaInicial(Escrita!) && APrincipioDeFrase(limpio, indice));
+        }
+
+        private static bool SoloLaInicial(string escrita) => char.IsUpper(escrita[0]) && !escrita.Skip(1).Any(char.IsUpper);
+
+        // Al principio del texto o de una línea, o detrás de «. », «! » o «? ».
+        private static bool APrincipioDeFrase(string limpio, int indice)
+        {
+            var antes = indice;
+            while (antes > 0 && limpio[antes - 1] is ' ' or '\t' or (char)0xA0) antes--;
+            if (antes == 0) return true;
+            var signo = limpio[antes - 1];
+            return Saltos(signo.ToString()) > 0 || (antes < indice && signo is '.' or '!' or '?');
         }
     }
 
@@ -705,7 +720,7 @@ public static partial class ReglasCandidatura
     // Fuera los de 1 o 2 letras, los que solo llevan palabras corrientes, la de destino y la de partida (de esa ya se
     // ocupan los restos), los que forman parte del nombre de destino y los que ya están en el CV de partida, en la
     // experiencia del perfil (un trabajo de verdad) o en la oferta (una tecnología o un cliente: «Google Cloud», «Oracle»).
-    private static IReadOnlyList<OtraEmpresa> NombresDeOtras(DatosReglasCandidatura datos)
+    private static IReadOnlyList<FormaDeNombre> NombresDeOtras(DatosReglasCandidatura datos)
     {
         if (datos.OtrasEmpresas.Count == 0) return [];
         var destino = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaDestino ?? ""));
@@ -715,7 +730,7 @@ public static partial class ReglasCandidatura
             .Select(n => (Original: Limpiar(n), Normalizado: NombresEmpresa.Normalizar(SinSueltos(n ?? ""))))
             .Where(n => n.Normalizado != destino && n.Normalizado != partida
                 && !n.Normalizado.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(p => PalabrasGenericas.Contains(p) || PalabrasCorrientes.Contains(p)))
-            .SelectMany(n => new[] { n.Normalizado, n.Normalizado.Replace(" ", "", StringComparison.Ordinal) }.Select(forma => new OtraEmpresa(forma,
+            .SelectMany(n => new[] { n.Normalizado, n.Normalizado.Replace(" ", "", StringComparison.Ordinal) }.Select(forma => new FormaDeNombre(forma,
                 n.Normalizado.Contains(' ', StringComparison.Ordinal) ? null : PalabraEscrita(n.Original, n.Normalizado))))
             .Where(n => n.Plegado.Count(char.IsLetterOrDigit) > 2 && IndiceDePalabra(destino, n.Plegado) < 0 && IndiceDePalabra(yaEstan, n.Plegado) < 0)
             .DistinctBy(n => n.Plegado, StringComparer.Ordinal)

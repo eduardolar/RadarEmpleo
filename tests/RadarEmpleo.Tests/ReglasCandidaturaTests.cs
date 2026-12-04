@@ -919,6 +919,36 @@ public class ReglasCandidaturaTests
         Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, ProblemaOtra, ArregloOtra), ElUnico(ConOtraYOferta("Meta", texto, null)));
     }
 
+    [Theory]
+    [InlineData("Atento a los detalles y a la calidad.")] // al principio del texto
+    [InlineData("Backend con APIs. Atento a los detalles.")] // detrás de «. »
+    [InlineData("¡Me encanta! Atento a todo.")] // detrás de «! »
+    [InlineData("¿Por qué yo? Atento a todo.")] // detrás de «? »
+    public void Comprobar_OtraEmpresaConSoloLaInicialAPrincipioDeFrase_NoFalla(string texto)
+    {
+        Assert.Empty(ConOtraYOferta("Atento", texto, null));
+    }
+
+    [Fact]
+    public void Comprobar_OtraEmpresaConSoloLaInicialAPrincipioDeLinea_NoFalla()
+    {
+        Tramo[] cv = [new(Libre, "Backend." + (char)10 + "APIs.", Fijo: false)];
+
+        Assert.Empty(ReglasCandidatura.Comprobar(new DatosReglasCandidatura
+        {
+            Cv = cv, CambiosCv = [new(Libre, "Backend con APIs." + (char)10 + "Atento a los detalles.")], OtrasEmpresas = ["Atento"],
+        }));
+    }
+
+    [Theory]
+    [InlineData("Trabajé en Atento con .NET.", "Atento")]
+    [InlineData("ATENTO a los detalles.", "ATENTO")] // toda en mayúsculas cuenta siempre
+    [InlineData("Backend con APIs.Atento a todo.", "Atento")] // sin espacio detrás del punto no es otra frase
+    public void Comprobar_OtraEmpresaConSoloLaInicialFueraDelPrincipioDeFrase_Falla(string texto, string cita)
+    {
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, ProblemaOtra, ArregloOtra), ElUnico(ConOtraYOferta("Atento", texto, null)));
+    }
+
     // ---- La carta nombra la empresa de destino --------------------------------------------------------------------
 
     private static IReadOnlyList<FalloCandidatura> ConCarta(string? textoCarta, string destino = "Olmedo Digital") =>
