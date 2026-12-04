@@ -23,8 +23,9 @@ Además es mi proyecto de portfolio, con el stack que piden las ofertas a las qu
 | F7b | 15/11 – 25/11 | Analizar el encaje y leer el texto libre con Claude | #5–#47 |
 | Auditoría de tests | 23/11 – 25/11 | Que ningún test pase sin probar nada | #16–#20, #45 |
 | F7c | 29/11 – 02/12 | Lanzar el rastreo de ofertas desde la app | #48, #52–#55, #58 |
-| F8 | 29/11 – en marcha | Preparar el CV y la carta para una oferta | #56, #57, #59, #61, #64–#69, #71, #73 |
-| F14 | 30/11 – en marcha | Editar el perfil desde la app | #60, #62, #72 |
+| F8 | 29/11 – en marcha | Preparar el CV y la carta para una oferta | #56, #57, #59, #61, #64–#69, #71, #73, #74, #76, #77 |
+| F14 | 30/11 – en marcha | Editar el perfil desde la app (parte A cerrada el 04/12) | #60, #62, #72, #75, #78 |
+| F9 | 04/12 – plan | Enviar la candidatura por correo | — |
 
 ### F0–F2: el plan y el esqueleto (27/10 – 01/11)
 
@@ -145,6 +146,13 @@ A mitad de la F7b paré para revisar la batería de tests:
 - **Las reglas que Claude no puede saltarse** (B2, #65). Una página, sin cifras ni niveles de idioma nuevos, sin direcciones web nuevas y sin restos de la empresa del CV de partida. Lo que no cumple vuelve a Claude para que lo corrija.
 - **Las tareas Redactar y Revisar** (#64, #68) y **el orquestador** que las encadena con hasta dos vueltas de corrección (#69).
 - **El servicio del front y el diálogo** (#66, #73).
+- **La API** (D4, #74). Cada 409 lleva su `codigo` desde el dominio, la cola y el orquestador, y ya no se deduce comparando textos. Si no se puede encolar, la preparación recién creada se borra para no bloquear la candidatura.
+- **El manejador de Redactar** (D2, en dos PR: #76 y #77). Primero se comprueba lo que propone Claude: el esquema exacto, que no vacíe más de tres tramos y que no cuele caracteres que se convertirían en otros («10³» no puede acabar como «103»). Después se escribe el .docx sobre una copia en la carpeta de la preparación, se pasa a PDF y se comprueba que tenga una página. El CV original no se toca nunca. Y antes de pagar, se rechaza un CV de partida que lleve el nombre de otra empresa en una parte que no se puede cambiar.
+
+**En revisión (04/12): revisar y publicar (D3) y el panel de progreso (E3).** Las revisiones encontraron fallos que se están arreglando:
+- **Reintentar no debe volver a pagar.** Si, tras aprobar el revisor, fallaba la copia de los documentos a la carpeta de candidaturas, «Reintentar» repetía la revisión: volvía a gastar, podía perder la aprobación o quedarse parado por el tope. Ahora se guarda el veredicto y Reintentar solo copia, sin gasto ([D31](DECISIONES.md#d31)). Además, cancelar en mitad de la publicación dejaba archivos sueltos, así que publicar pasa a hacerse dentro del cerrojo de la cola.
+- **Un aviso que pesaba 170 kB.** El aviso global de «tu preparación ha terminado» se cargaba en el arranque y engordaba la primera pantalla unos 170 kB; se pasó a cargar aparte con `import()`. La revisión siguiente vio que ese `import()` sin `.catch` hacía que los tests acabaran con error aunque todos pasaran (NG0205, por cargar después de destruir el inyector). También salió que el aviso de Material solo muestra uno a la vez: un aviso de preparación podía cerrar un «Deshacer» que estaba en pantalla.
+- **El foco perdido.** Si la preparación terminaba con la confirmación de «Cancelar» abierta, el foco caía en `<body>` y quien usa teclado o lector de pantalla se perdía. Y había un test de foco que seguía pasando aunque se borrara la lógica que debía probar.
 
 **Problema: un .docx de 30 KB que tiraba la API.** El revisor construyó un .docx con 800 tablas anidadas. El SDK de OpenXml las recorre de forma recursiva y el proceso moría con un `Stack overflow`, que no se puede capturar. El arreglo fue revisar el zip antes de abrirlo, con topes de profundidad y de tamaño. En la siguiente ronda volvió a salir el mismo fallo por otro camino: las partes partidas en trozos (`word/document.xml/[0].piece`…). `System.IO.Packaging` las junta, pero la revisión previa miraba cada trozo por separado y no veía la profundidad total. Como Word nunca guarda así, ahora un archivo con trozos se rechaza con «guárdalo de nuevo en Word» (`79a48cb`).
 
@@ -160,20 +168,38 @@ A mitad de la F7b paré para revisar la batería de tests:
 - deja una copia previa fuera de la carpeta Curriculum (las 30 últimas);
 - sustituye el archivo de una vez desde un temporal y lo vuelve a leer para comprobarlo.
 
-**Qué se ha construido.** El documento partido en secciones sin cambiar un byte del resto (#60), el escritor (#62) y la API (#72).
+**Qué se ha construido.** El documento partido en secciones sin cambiar un byte del resto (#60), el escritor (#62), la API (#72), la pantalla para editar cada sección (#75) y el cierre de la parte A (#78). Con el #78, la F14a queda terminada el 04/12.
+
+**La pantalla (#75).** Valida en vivo con las mismas reglas que la API, tiene vista previa, guarda con Ctrl+S y no deja perder lo escrito: pregunta al cancelar o salir, y un guardado que falla con el editor cerrado deja un borrador que se recupera. Cada 409 se trata por su `codigo`: si el perfil cambió fuera, lo vuelve a leer y conserva lo escrito. Y nunca guarda en otra sección: si no está claro cuál es, no deja guardar.
+
+**Problema: ¿qué línea es la que falla?** Una sección no puede tener líneas que empiecen por `#` ni caracteres invisibles, y el error tiene que decir dónde. Al principio decía el número de línea. En el cierre se cambió por cómo empieza la línea, para no obligar a contarlas. La revisión vio el problema: en un perfil hay líneas repetidas (`---`, `-`) y con el principio solo ya no se sabía cuál era. Se quedó con las dos cosas: «La línea 3 («## Otra») empieza por «#»…». El texto sale igual en la API (C#) y en el front (TypeScript), y cada lado tiene tests espejo del otro ([D30](DECISIONES.md#d30)).
+
+**Por qué no se puede editar.** La página dice ahora la razón concreta: desde el móvil, en la demo, con la edición desactivada, desde otro sitio, archivo que no está en UTF-8 o demasiado largo. La API la manda en `motivoNoEditable` sin filtrar nada sensible, y si algún día aparece un motivo nuevo, la pantalla lo enseña tal cual en vez de disfrazarlo de otro. De paso, los avisos dejaron de hablar en primera persona.
+
+**F14b en revisión: que Claude proponga mejoras.** El primer PR (b1) añade la tarea `MejorarPerfil`: sin herramientas, con un tope de 1,00 USD y 10 minutos, y como mucho 15 propuestas. Cada una señala una línea por su número y dice si la cambia, añade o quita y por qué. El «antes» no lo copia Claude: lo pone la app desde el archivo. El prompt le prohíbe inventar experiencia. No hace falta migración porque las tareas se guardan como texto en la BD.
 
 **Problema: el test que en Windows pasaba por casualidad.** El #70 tenía un test que comprobaba que guardar el perfil con una preparación en marcha da 409. En Windows pasaba, pero no por la regla: pasaba porque Windows no deja borrar un archivo abierto. En el CI de Linux el guardado se hacía. El fallo era real: cada instancia del bloqueo solo conocía sus propias ejecuciones. Ahora las ejecuciones con el bloqueo abierto se apuntan para todo el proceso, y el test deja el bloqueo cerrado para probar la regla y no el sistema de archivos. Al arreglarlo salió otro caso: si un antivirus tiene abierto el archivo de bloqueo cuando una tarea termina, el archivo no se borra, y eso habría impedido guardar el perfil hasta una hora. Ahora un bloqueo olvidado no cuenta como ocupado. El #70 se cerró y lo sustituyó el #72.
+
+### F9: enviar por correo (plan del 04/12)
+
+**Qué se busca.** Mandar la candidatura por correo desde la app, con el CV y la carta que preparó la F8, sin gasto de Claude.
+
+**El plan del arquitecto** son 16 PR. El envío va por Microsoft Graph, con el inicio de sesión por código de dispositivo. Antes de mandar nada hay una vista previa con su hash, y solo `confirmar` con ese hash envía: si algo cambió entre lo que vi y lo que se manda, no sale ([D32](DECISIONES.md#d32)). Los adjuntos los elige el servidor, no el navegador, y un envío fallido nunca se reintenta solo. Como el 202 de Graph no garantiza que el correo llegue, el estado tras enviar es «Sin confirmar».
+
+**Lo que salió al planificar.** La F8 dejó a medias el camino del correo: Redactar puede escribir el texto del correo pero se pide sin él (`ConCorreo=false`), y la preparación tiene los campos `CanalPrevisto` y `DestinoCorreo` sin usar todavía. La F9 los aprovecha. El riesgo principal es registrar la app en Entra ID con una cuenta personal. Las decisiones del plan están pendientes de aprobar.
 
 ## Estado a 04/12/2026
 
 **Hecho y en uso:**
-- tablero, fichas, Deshacer, importación con vista previa, documentos, rastreos, perfil (lectura), Inicio con recordatorios, estadísticas y Ajustes;
+- tablero, fichas, Deshacer, importación con vista previa, documentos, rastreos, perfil (lectura y edición por secciones desde el PC), Inicio con recordatorios, estadísticas y Ajustes;
 - tres tareas con Claude: analizar el encaje, leer el texto libre del registro y buscar ofertas nuevas;
 - `/agentes` con el historial de tareas y el uso del día.
 
-**F8 a medias.** Están el .docx, el PDF, las reglas, Redactar, Revisar, el orquestador, el servicio del front y el diálogo. Faltan el manejador que escribe los documentos (D2), revisar y publicar (D3), la API (D4), el panel de progreso (E3), el cierre y la prueba real con Claude.
+**F8 a medias.** Están el .docx, el PDF, las reglas, Redactar con su manejador, Revisar, el orquestador, la API, el servicio del front y el diálogo. En revisión, revisar y publicar (D3) y el panel de progreso (E3). Faltan el cierre y la prueba real con Claude.
 
-**F14 a medias.** Está la API para editar el perfil. Faltan la pantalla (a4), el cierre y toda la F14b.
+**F14: parte A terminada.** La F14b (Claude propone mejoras del perfil) tiene su primer PR en revisión.
+
+**F9 planificada**, con las decisiones pendientes de aprobar.
 
 **Pruebas reales pendientes**, cada una con su tope y mi OK: el encaje con dos ofertas reales (una abierta y otra cerrada), la evaluación completa de las 20 ofertas y el primer rastreo desde la app.
 
