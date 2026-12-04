@@ -129,16 +129,22 @@ public static partial class NombresCandidatura
     /// <summary>
     /// La carta que va con un CV (<c>CV_&lt;Persona&gt;_&lt;Stack&gt;_&lt;Empresa&gt;[_n].docx</c>): de
     /// <paramref name="nombres"/> (los archivos de su misma carpeta), la <c>Carta_Presentacion_&lt;Persona&gt;_&lt;Empresa&gt;[_n].docx</c>,
-    /// es decir, la que tiene las mismas palabras que el CV quitando unas seguidas (el stack, que puede tener varias:
-    /// «Java_Angular») que no sean la primera. Sin saber la persona configurada: sirve para cualquier CV de la carpeta.
-    /// Mayúsculas y minúsculas cuentan igual.
+    /// es decir, la que tiene las mismas palabras que el CV quitando el stack. Mayúsculas y minúsculas cuentan igual. Ante
+    /// la duda, null: no emparejar es mejor que emparejar mal.
     /// </summary>
     /// <remarks>
-    /// El stack no puede ser lo último del nombre salvo que sea una sola palabra (un CV sin empresa, «CV_Ana_NET»): si no,
-    /// «CV_Ana_NET_Otra» se emparejaría con la carta de «Ana» sin empresa. Gana la carta a la que le falten menos palabras
-    /// del CV; null si no hay ninguna, o si hay más de una con las mismas y no se sabe cuál.
+    /// <list type="bullet">
+    /// <item>Sin la persona (o con un CV que no empieza por ella), el stack es una sola palabra que no sea la primera, como
+    /// en los nombres que pone la app.</item>
+    /// <item>Con la persona, el stack empieza justo después de ella y puede tener varias palabras («Java_Angular»), pero no
+    /// llega al final y no puede partir una empresa conocida: en «CV_Ana_NET_Grupo_Acme», si «Grupo Acme» es una de
+    /// <paramref name="empresas"/>, la carta de «Acme» no es la suya.</item>
+    /// <item>Si vale más de una carta, ninguna.</item>
+    /// </list>
     /// </remarks>
-    public static string? CartaDe(string nombreCv, IEnumerable<string> nombres)
+    /// <param name="persona">El valor de <c>Preparacion:NombreArchivos</c>; null (o uno que no vale) si no se sabe.</param>
+    /// <param name="empresas">Los nombres de las empresas de la app.</param>
+    public static string? CartaDe(string nombreCv, IEnumerable<string> nombres, string? persona = null, IEnumerable<string>? empresas = null)
     {
         const string PrefijoCv = "CV_", PrefijoCarta = "Carta_Presentacion_", Docx = ".docx";
         static string[]? PalabrasDe(string nombre, string prefijo) =>
@@ -147,28 +153,35 @@ public static partial class NombresCandidatura
                 : null;
 
         if (PalabrasDe(nombreCv, PrefijoCv) is not { Length: >= 2 } cv) return null;
+        var dePersona = persona?.Trim() is { Length: > 0 and <= LargoPersona } texto && PersonaValida().IsMatch(texto) ? texto.Split('_') : null;
+        int? inicio = dePersona is not null && cv.Length > dePersona.Length + 1
+            && cv.Take(dePersona.Length).SequenceEqual(dePersona, StringComparer.OrdinalIgnoreCase)
+            ? dePersona.Length
+            : null;
+        var conocidas = (empresas ?? []).Select(Empresa).Where(e => e != EmpresaSinNombre).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var candidatas = nombres
-            .Select(n => (Nombre: n, Palabras: PalabrasDe(n, PrefijoCarta)))
-            .Where(c => c.Palabras is { } carta && SinStack(cv, carta))
-            .GroupBy(c => c.Palabras!.Length)
-            .OrderByDescending(g => g.Key)
-            .Select(g => g.Select(c => c.Nombre).Distinct(StringComparer.OrdinalIgnoreCase).ToList())
-            .FirstOrDefault();
+            .Where(n => PalabrasDe(n, PrefijoCarta) is { } carta && SinStack(cv, carta, inicio, conocidas))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
         return candidatas is [var unica] ? unica : null;
     }
 
-    /// <summary>
-    /// ¿<paramref name="carta"/> son las palabras de <paramref name="cv"/> sin unas cuantas seguidas que no incluyen la primera
-    /// (y que solo llegan al final si es una)?
-    /// </summary>
-    private static bool SinStack(string[] cv, string[] carta)
+    /// <summary>¿<paramref name="carta"/> son las palabras de <paramref name="cv"/> sin el stack (<see cref="CartaDe"/>)?</summary>
+    /// <param name="inicio">Dónde empieza el stack (justo después de la persona); null si no se sabe.</param>
+    private static bool SinStack(string[] cv, string[] carta, int? inicio, IReadOnlySet<string> conocidas)
     {
         var quitadas = cv.Length - carta.Length;
-        if (quitadas < 1) return false;
-        for (var desde = 1; desde + quitadas <= cv.Length; desde++)
+        if (quitadas < 1 || (inicio is null && quitadas > 1)) return false;
+        var desdes = inicio is { } fijo ? [fijo] : Enumerable.Range(1, cv.Length - 1);
+        foreach (var desde in desdes)
         {
-            if (desde + quitadas == cv.Length && quitadas > 1) continue;
-            if (cv.Take(desde).Concat(cv.Skip(desde + quitadas)).SequenceEqual(carta, StringComparer.OrdinalIgnoreCase)) return true;
+            var hasta = desde + quitadas;
+            if (hasta > cv.Length || (quitadas > 1 && hasta == cv.Length)) continue;
+            if (!cv.Take(desde).Concat(cv.Skip(hasta)).SequenceEqual(carta, StringComparer.OrdinalIgnoreCase)) continue;
+            // Lo que queda detrás de un corte dentro del stack, ¿es una empresa conocida (con su sufijo «_n» o sin él)?
+            var parteEmpresa = Enumerable.Range(desde + 1, quitadas - 1).Any(corte =>
+                conocidas.Contains(string.Concat(cv[corte..])) || (cv.Length - corte > 1 && conocidas.Contains(string.Concat(cv[corte..^1]))));
+            if (!parteEmpresa) return true;
         }
         return false;
     }

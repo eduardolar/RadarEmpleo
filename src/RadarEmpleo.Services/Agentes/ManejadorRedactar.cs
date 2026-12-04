@@ -119,7 +119,8 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         string? rutaCarta = null;
         EnLaCarpeta(() => carpeta.DescartarSiNoEsDe(preparacion.CvPartidaRuta, preparacion.FechaAlta));
         var cv = Partida(carpeta, TipoDocumento.CV, () => preparacion.CvPartidaRuta);
-        var carta = preparacion.ConCarta ? Partida(carpeta, TipoDocumento.Carta, () => rutaCarta = RutaCarta(preparacion.CvPartidaRuta)) : null;
+        var carta = preparacion.ConCarta ? Partida(carpeta, TipoDocumento.Carta, () => rutaCarta = RutaCarta(preparacion.CvPartidaRuta,
+                [preparacion.Candidatura.Empresa.Nombre, .. otrasEmpresas])) : null;
         EnLaCarpeta(() => carpeta.GuardarOrigen(new OrigenPartida(preparacion.CvPartidaRuta, rutaCarta, preparacion.FechaAlta)));
 
         // En una corrección: lo que dejó la vuelta anterior y los fallos que hay que arreglar.
@@ -352,8 +353,8 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         return [.. lectura.Tramos.Select(t => t with { Documento = tipo })];
     }
 
-    /// <summary>La carta de partida: la que va con el CV de partida en su misma carpeta.</summary>
-    private string RutaCarta(string rutaCv)
+    /// <summary>La carta de partida: la que va con el CV de partida en su misma carpeta (<see cref="NombresCandidatura.CartaDe"/>).</summary>
+    private string RutaCarta(string rutaCv, IReadOnlyList<string> empresas)
     {
         var barra = rutaCv.LastIndexOf('/');
         var (carpeta, nombreCv) = barra < 0 ? ("", rutaCv) : (rutaCv[..barra], rutaCv[(barra + 1)..]);
@@ -367,7 +368,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
             log.LogWarning("No se ha podido listar la carpeta del CV de partida ({Fallo}).", DatosEnLog.Fallo(error));
             throw new ReglaNegocioException(MensajeCarpetaCv);
         }
-        var carta = NombresCandidatura.CartaDe(nombreCv, nombres) ?? throw new ReglaNegocioException(MensajeSinCarta);
+        var carta = NombresCandidatura.CartaDe(nombreCv, nombres, opcionesPreparacion.NombreArchivos, empresas) ?? throw new ReglaNegocioException(MensajeSinCarta);
         return carpeta.Length == 0 ? carta : $"{carpeta}/{carta}";
     }
 

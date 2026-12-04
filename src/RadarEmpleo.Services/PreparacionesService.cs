@@ -235,7 +235,8 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
         {
             ilegibles = true;
         }
-        var cvs = CvsPartida(archivos, persona);
+        var empresas = await db.Empresas.AsNoTracking().Select(e => e.Nombre).ToListAsync(cancelacion);
+        var cvs = CvsPartida(archivos, persona, empresas);
         var stack = StackSugerido(cvs, candidatura.Puesto);
         // El sugerido (el más nuevo con ese stack, o el más nuevo si no hay stack) va primero.
         var sugerido = cvs.FirstOrDefault(c => stack is not null && string.Equals(c.Stack, stack, StringComparison.OrdinalIgnoreCase)) ?? cvs.FirstOrDefault();
@@ -325,7 +326,7 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
     /// Los «CV_*.docx» que se pueden vincular (ya validados por <see cref="RutaSegura"/>), del más nuevo al más viejo, con su
     /// carta si está al lado (<see cref="NombresCandidatura.CartaDe"/>). Con la persona, el stack es la palabra que sigue a «CV_&lt;Persona&gt;_».
     /// </summary>
-    private static List<CvOfrecido> CvsPartida(IReadOnlyList<ArchivoDisponible> archivos, string? persona)
+    private static List<CvOfrecido> CvsPartida(IReadOnlyList<ArchivoDisponible> archivos, string? persona, IReadOnlyList<string> empresas)
     {
         var porCarpeta = archivos.ToLookup(a => a.Carpeta, a => a.NombreArchivo);
         return archivos
@@ -343,7 +344,7 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
                         && resto[0].Length <= NombresCandidatura.LargoStack)
                         stack = resto[0];
                 }
-                var tieneCarta = NombresCandidatura.CartaDe(a.NombreArchivo, porCarpeta[a.Carpeta]) is not null;
+                var tieneCarta = NombresCandidatura.CartaDe(a.NombreArchivo, porCarpeta[a.Carpeta], persona, empresas) is not null;
                 return new CvOfrecido(new CvPartidaDto(a.RutaRelativa, a.NombreArchivo, a.Carpeta, a.FechaModificacion, tieneCarta), stack);
             })
             .ToList();

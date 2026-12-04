@@ -57,34 +57,70 @@ public class NombresCandidaturaTests
         Assert.Equal(esperada, NombresCandidatura.CartaDe(cv, carpeta));
     }
 
+    private const string Inventada = "Persona_Inventada";
+
     [Theory]
     [InlineData("CV_Persona_Inventada_Tecnico_Programador_Acme.docx", "Carta_Presentacion_Persona_Inventada_Acme.docx")]
     [InlineData("CV_Persona_Inventada_Java_Angular_Acme.docx", "Carta_Presentacion_Persona_Inventada_Acme.docx")]
     [InlineData("CV_Persona_Inventada_Java_Angular_Spring_Acme.docx", "Carta_Presentacion_Persona_Inventada_Acme.docx")]
     [InlineData("CV_Persona_Inventada_Java_Angular_Acme_2.docx", "Carta_Presentacion_Persona_Inventada_Acme_2.docx")]
-    [InlineData("CV_Persona_Inventada_Java_Angular_BetaSoft.docx", "Carta_Presentacion_Persona_Inventada_BetaSoft.docx")]
+    [InlineData("cv_persona_inventada_java_angular_betasoft.DOCX", "Carta_Presentacion_Persona_Inventada_BetaSoft.docx")]
     [InlineData("CV_Persona_Inventada_NET_BetaSoft.docx", "Carta_Presentacion_Persona_Inventada_BetaSoft.docx")]
     // Sin empresa, un stack de varias palabras al final no se quita: podría ser «Java» y la empresa «Angular».
     [InlineData("CV_Persona_Inventada_Java_Angular.docx", null)]
     [InlineData("CV_Persona_Inventada_Java_Angular_Otra.docx", null)]
-    public void CartaDe_ConStackDeVariasPalabras(string cv, string? esperada)
+    // De otra persona: solo se quita una palabra.
+    [InlineData("CV_Otra_Persona_Java_Angular_Acme.docx", null)]
+    public void CartaDe_ConLaPersona_ElStackPuedeTenerVariasPalabras(string cv, string? esperada)
     {
         string[] carpeta =
         [
             cv, "Carta_Presentacion_Persona_Inventada_Acme.docx", "Carta_Presentacion_Persona_Inventada_Acme_2.docx",
             "Carta_Presentacion_Persona_Inventada_BetaSoft.docx", "Carta_Presentacion_Persona_Inventada.docx",
-            "Carta_Presentacion_Persona_Acme.docx", "Carta_Presentacion_Persona_BetaSoft.docx"
+            "Carta_Presentacion_Persona_Acme.docx", "Carta_Presentacion_Persona_BetaSoft.docx", "Carta_Presentacion_Otra_Persona_Acme.docx"
         ];
 
-        Assert.Equal(esperada, NombresCandidatura.CartaDe(cv, carpeta));
+        Assert.Equal(esperada, NombresCandidatura.CartaDe(cv, carpeta, Inventada, ["Acme", "Beta Soft"]));
     }
 
     [Fact]
-    public void CartaDe_GanaLaQueQuitaMenosPalabras()
+    public void CartaDe_SinLaPersona_SoloSeQuitaUnaPalabra()
     {
-        // «Persona_Acme» también sale quitando «Inventada_Java», pero «Persona_Inventada_Acme» solo quita el stack.
-        Assert.Equal("Carta_Presentacion_Persona_Inventada_Acme.docx", NombresCandidatura.CartaDe("CV_Persona_Inventada_Java_Acme.docx",
-            ["Carta_Presentacion_Persona_Acme.docx", "Carta_Presentacion_Persona_Inventada_Acme.docx"]));
+        Assert.Null(NombresCandidatura.CartaDe("CV_Persona_Inventada_Java_Angular_Acme.docx", ["Carta_Presentacion_Persona_Inventada_Acme.docx"]));
+        Assert.Null(NombresCandidatura.CartaDe("CV_Persona_Inventada_Java_Angular_Acme.docx",
+            ["Carta_Presentacion_Persona_Inventada_Acme.docx"], persona: "No valida!"));
+    }
+
+    [Fact]
+    public void CartaDe_NoParteLaEmpresa()
+    {
+        const string Cv = "CV_Persona_Inventada_NET_Grupo_Acme.docx";
+        string[] carpeta = [Cv, "Carta_Presentacion_Persona_Inventada_Acme.docx"];
+
+        // Sin la persona no se quita «NET_Grupo».
+        Assert.Null(NombresCandidatura.CartaDe(Cv, carpeta));
+        // Con la persona, «Grupo Acme» es una empresa de la app: quitar «NET_Grupo» la partiría.
+        Assert.Null(NombresCandidatura.CartaDe(Cv, carpeta, Inventada, ["Otra", "Grupo Acme"]));
+        Assert.Null(NombresCandidatura.CartaDe("CV_Persona_Inventada_NET_Grupo_Acme_2.docx",
+            ["Carta_Presentacion_Persona_Inventada_Acme_2.docx"], Inventada, ["Grupo Acme"]));
+        // Su carta sí es la de «Grupo_Acme».
+        Assert.Equal("Carta_Presentacion_Persona_Inventada_Grupo_Acme.docx", NombresCandidatura.CartaDe(Cv,
+            [.. carpeta, "Carta_Presentacion_Persona_Inventada_Grupo_Acme.docx"], Inventada, ["Grupo Acme"]));
+    }
+
+    [Fact]
+    public void CartaDe_ConLaPersona_ElStackEmpiezaJustoDetras()
+    {
+        // «Persona_Acme» saldría quitando «Inventada_Java»: no cuenta, no es la persona.
+        Assert.Null(NombresCandidatura.CartaDe("CV_Persona_Inventada_Java_Acme.docx", ["Carta_Presentacion_Persona_Acme.docx"], Inventada));
+    }
+
+    [Fact]
+    public void CartaDe_ConLaPersona_SiValenDos_NoElige()
+    {
+        // Stack «Java» y empresa «Angular_Acme», o stack «Java_Angular» y empresa «Acme»: no se sabe.
+        Assert.Null(NombresCandidatura.CartaDe("CV_Persona_Inventada_Java_Angular_Acme.docx",
+            ["Carta_Presentacion_Persona_Inventada_Acme.docx", "Carta_Presentacion_Persona_Inventada_Angular_Acme.docx"], Inventada));
     }
 
     [Fact]
