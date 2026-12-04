@@ -495,6 +495,8 @@ public class PromptsTests
         Assert.Contains("compáralo tramo a tramo con el CV para ver qué ha cambiado", plantilla);
         // Lo de un tramo fijo no lo puede arreglar el redactor: no tumba la candidatura.
         Assert.Contains("Si algo falla en uno de ellos, ya estaba en el de partida y el redactor no lo puede arreglar: no es un fallo, ponlo en `revisarAMano`, que la persona ve antes de enviar y arregla a mano.", plantilla);
+        Assert.Contains("escríbelo en segunda persona o impersonal («Cambia…», «Falta…»), nunca en primera («He visto…»)", plantilla);
+        Assert.Contains("Di en qué parte está (la cabecera, la experiencia en tal empresa, la formación, la fecha de la carta…) y cita el trozo exacto entre «»", plantilla);
         Assert.Contains("El arreglo solo puede pedir quitar, acortar o reformular con lo que ya está en el PERFIL o en el CVPARTIDA", plantilla);
         Assert.Contains("Si lo que sobra es una línea entera, pide acortarla, no quitarla: una línea vacía deja un hueco o una viñeta en blanco.", plantilla);
         Assert.Contains("Las páginas las cuenta la app: no las mires.", plantilla);

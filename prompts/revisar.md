@@ -49,7 +49,7 @@ Responde solo con el objeto del esquema, en español:
 - `revisarAMano`: lo que falla en un tramo FIJO (una errata, un dato que no cuadra con el perfil, algo que no encaja con la oferta), para que la persona lo arregle a mano antes de enviar. Como mucho 8; vacía si no hay. Cada uno con:
   - `documento`: «CV» o «Carta».
   - `tramo`: el identificador del tramo FIJO (sin corchetes), o null si no es de uno concreto.
-  - `texto`: qué falla y cómo dejarlo, citando el trozo (como mucho 300 caracteres). Lo lee la persona: escríbelo para ella, sin hablar de tramos ni de FIJO.
+  - `texto`: qué falla y cómo dejarlo (como mucho 300 caracteres). Lo lee la persona y lo arregla ella en Word: escríbelo en segunda persona o impersonal («Cambia…», «Falta…»), nunca en primera («He visto…»), sin hablar de tramos ni de FIJO. Di en qué parte está (la cabecera, la experiencia en tal empresa, la formación, la fecha de la carta…) y cita el trozo exacto entre «», copiado letra a letra, para que lo encuentre buscándolo en Word.
 
 <<<FICHA
 Ficha de la candidatura
