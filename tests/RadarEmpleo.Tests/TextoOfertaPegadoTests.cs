@@ -110,6 +110,8 @@ public class TextoOfertaPegadoTests : ArnesSqliteTests
     [InlineData("https://www.linkedin.com/jobs/view/1000000001")]
     [InlineData("http://www.linkedin.com/jobs/view/1000000001/")]
     [InlineData("www.LinkedIn.com/jobs/view/1000000001")]
+    [InlineData("https://www.linkedin.com/jobs/collections/recommended/?currentJobId=1000000001")]
+    [InlineData("https://es.linkedin.com/jobs/view/desarrollador-net-en-acme-1000000001/?trackingId=abc")]
     public async Task EditarLaFichaConElMismoEnlace_NoBorraElTextoPegado(string enlace)
     {
         var creada = await CrearAsync();
@@ -124,6 +126,8 @@ public class TextoOfertaPegadoTests : ArnesSqliteTests
 
     [Theory]
     [InlineData("https://www.linkedin.com/jobs/view/1000000002")]
+    [InlineData("https://www.linkedin.com/jobs/collections/recommended/?currentJobId=1000000002")]
+    [InlineData("https://www.linkedin.com/jobs/collections/recommended/")]
     [InlineData("https://empleo.ejemplo.es/ofertas/1")]
     [InlineData(null)]
     public async Task EditarLaFichaConOtroEnlace_BorraElTextoPegado(string? enlace)
