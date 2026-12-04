@@ -198,10 +198,10 @@ app.UseCabecerasSeguridad();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
-// Documentación de la API: /openapi/v1.json y la interfaz de Scalar en /scalar. Solo en Development Y solo por el
-// endpoint «Local»: «dotnet run» arranca en Development, así que el entorno solo no basta; por el remoto (el móvil) o
-// con el canal desconocido dan 404, como si no existieran. En Production no se sirven por ningún canal.
-if (app.Environment.IsDevelopment())
+// Documentación de la API: /openapi/v1.json y la interfaz de Scalar en /scalar. Solo en Development, en modo Local Y
+// solo por el endpoint «Local»: «dotnet run» arranca en Development, así que el entorno solo no basta; por el remoto (el
+// móvil), el público o con el canal desconocido dan 404, como si no existieran. En Production y en la demo no se sirven.
+if (app.Environment.IsDevelopment() && app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value.Modo == ModoEjecucion.Local)
 {
     app.Use(async (http, siguiente) =>
     {

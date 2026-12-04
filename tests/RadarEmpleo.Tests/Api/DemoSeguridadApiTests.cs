@@ -150,6 +150,19 @@ public sealed class DemoSeguridadApiTests
         Assert.False(Directory.Exists(fabrica.CarpetaToken));
     }
 
+    /// <summary>En la demo no hay documentación aunque el entorno sea Development y la petición diga ser del PC.</summary>
+    [Fact]
+    public async Task EnDemoYDevelopment_OpenApiYScalar_Dan404()
+    {
+        using var fabrica = new FabricaApi("Demo");
+        using var desarrollo = fabrica.WithWebHostBuilder(b => b.UseEnvironment("Development"));
+        using var http = desarrollo.CreateClient();
+
+        foreach (var url in new[] { "/openapi/v1.json", "/scalar", "/scalar/", "/scalar/v1" })
+            Assert.Equal((url, HttpStatusCode.NotFound), (url, (await http.GetAsync(url)).StatusCode));
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health")).StatusCode);
+    }
+
     /// <summary>El canal público, también en Local, no es el PC: ni documentación, ni agentes, ni «desde el PC».</summary>
     [Fact]
     public async Task PorElCanalPublico_FallaCerrado()
