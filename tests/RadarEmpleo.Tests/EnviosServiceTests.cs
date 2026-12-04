@@ -111,6 +111,17 @@ public sealed class EnviosServiceTests : ArnesSqliteTests, IDisposable
         return await db.Envios.AsNoTracking().OrderBy(e => e.Id).ToListAsync();
     }
 
+    /// <summary>Lleva el borrador <paramref name="id"/> (con destino y cuenta) a Enviando, como al pulsar «Enviar correo», o a Enviada.</summary>
+    private async Task PasarAEnviandoAsync(int id, bool enviada = false)
+    {
+        await using var db = CreateContext();
+        var envio = await db.Envios.SingleAsync(e => e.Id == id);
+        if (envio.Destino.Length == 0) envio.EditarCorreo(Cuenta, Cuenta, envio.Asunto, envio.Cuerpo, envio.LeerAdjuntos());
+        envio.EmpezarEnvio(Cuenta, AhoraInicial);
+        if (enviada) envio.MarcarEnviada(AhoraInicial);
+        await db.SaveChangesAsync();
+    }
+
     private static void Es409(ReglaNegocioException error, string codigo, string mensaje) =>
         Assert.Equal((codigo, mensaje), (error.Codigo, error.Message));
 
@@ -161,7 +172,7 @@ public sealed class EnviosServiceTests : ArnesSqliteTests, IDisposable
     }
 
     [Fact]
-    public async Task Crear_ElDestinoEsElDelUltimoEnvioALaMismaEmpresa_ODeLaPreparacion()
+    public async Task Crear_ElDestinoEsElDelUltimoQueSalioALaMismaEmpresa_SiNoElDeOtroEnvio_SiNoElDeLaPreparacion()
     {
         var p = await PreparadaAsync(destinoPreparacion: " Empleo@Inditec.es ");
         var servicio = Servicio();
@@ -169,16 +180,29 @@ public sealed class EnviosServiceTests : ArnesSqliteTests, IDisposable
         Assert.Equal("empleo@inditec.es", primero.Para);
         await servicio.CancelarAsync(primero.Id);
 
-        // Uno de otra candidatura de la misma empresa (descartado) y, después, uno de otra empresa.
-        var otra = await PreparadaAsync();
-        var deOtra = (await servicio.CrearAsync(otra.CandidaturaId, PorCorreo))!;
-        await servicio.EditarAsync(deOtra.Id, new EditarCorreoEnvioRequest("rrhh@inditec.es", deOtra.Asunto, deOtra.Cuerpo, [otra.CvId], deOtra.HashResumen));
-        await servicio.CancelarAsync(deOtra.Id);
-        var ajena = await PreparadaAsync(empresa: "Galandor");
-        var deAjena = (await servicio.CrearAsync(ajena.CandidaturaId, PorCorreo))!;
-        await servicio.EditarAsync(deAjena.Id, new EditarCorreoEnvioRequest("talento@galandor.es", deAjena.Asunto, deAjena.Cuerpo, [ajena.CvId], deAjena.HashResumen));
-
+        async Task<int> EnvioAsync(string empresa, string para)
+        {
+            var otra = await PreparadaAsync(empresa);
+            var envio = (await servicio.CrearAsync(otra.CandidaturaId, PorCorreo))!;
+            await servicio.EditarAsync(envio.Id, new EditarCorreoEnvioRequest(para, envio.Asunto, envio.Cuerpo, [otra.CvId], envio.HashResumen));
+            return envio.Id;
+        }
+        // Uno descartado a la misma empresa: a falta de otro, es el que se propone.
+        await servicio.CancelarAsync(await EnvioAsync("Inditec", "rrhh@inditec.es"));
         Assert.Equal("rrhh@inditec.es", (await servicio.CrearAsync(p.CandidaturaId, PorCorreo))!.Para);
+        await servicio.CancelarAsync((await servicio.ListarAsync(p.CandidaturaId))![0].Id);
+
+        // Uno que salió, aunque haya otro descartado después; uno que salió más tarde pero con un destino que ya no vale no
+        // cuenta; y los de otra empresa, tampoco.
+        await PasarAEnviandoAsync(await EnvioAsync("Inditec", "seleccion@inditec.es"), enviada: true);
+        await servicio.CancelarAsync(await EnvioAsync("Inditec", "otro@inditec.es"));
+        var roto = await EnvioAsync("Inditec", "talento@inditec.es");
+        await PasarAEnviandoAsync(roto, enviada: true);
+        await using (var db = CreateContext())
+            await db.Envios.Where(e => e.Id == roto).ExecuteUpdateAsync(x => x.SetProperty(e => e.Destino, "a@inditec.es, b@inditec.es"));
+        await EnvioAsync("Galandor", "talento@galandor.es");
+
+        Assert.Equal("seleccion@inditec.es", (await servicio.CrearAsync(p.CandidaturaId, PorCorreo))!.Para);
     }
 
     [Fact]

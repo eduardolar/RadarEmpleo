@@ -162,24 +162,31 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         conexion.Estado() is { Estado: EstadoConexionCorreo.Conectado, Cuenta: { } cuenta } estado ? (cuenta, estado.Nombre) : ("", null);
 
     /// <summary>
-    /// El destino del último envío a la misma empresa en el que se escribió uno (de cualquier candidatura, también uno
-    /// descartado), o el <see cref="Preparacion.DestinoCorreo"/> si es una dirección válida, o vacío.
+    /// El primer destino válido de: los envíos a la misma empresa que salieron o quedaron sin confirmar (el último primero),
+    /// los demás envíos a esa empresa en los que se escribió uno (también descartados, el último primero) y el
+    /// <see cref="Preparacion.DestinoCorreo"/>. Si ninguno vale, vacío.
     /// </summary>
     private static async Task<string> DestinoPropuestoAsync(AppDbContext db, Candidatura candidatura, Preparacion preparacion,
         CancellationToken cancelacion)
     {
-        var ultimo = await db.Envios.AsNoTracking()
+        var anteriores = await db.Envios.AsNoTracking()
             .Where(e => e.Destino != "" && e.Candidatura.EmpresaId == candidatura.EmpresaId)
-            .OrderByDescending(e => e.Id).Select(e => e.Destino).FirstOrDefaultAsync(cancelacion);
-        if (ultimo is not null) return ultimo;
-        try
+            .Select(e => new { e.Id, e.Estado, e.Destino }).ToListAsync(cancelacion);
+        var candidatos = anteriores
+            .OrderByDescending(e => e.Estado is EstadoEnvio.Enviada or EstadoEnvio.SinConfirmar).ThenByDescending(e => e.Id)
+            .Select(e => e.Destino).Append(preparacion.DestinoCorreo);
+        foreach (var candidato in candidatos)
         {
-            return ValidacionCorreo.Destino(preparacion.DestinoCorreo, obligatoria: false);
+            try
+            {
+                if (ValidacionCorreo.Destino(candidato, obligatoria: false) is { Length: > 0 } valido) return valido;
+            }
+            catch (ValidacionException)
+            {
+                // No vale (guardado con otras reglas, o la preparación): el siguiente.
+            }
         }
-        catch (ValidacionException)
-        {
-            return "";
-        }
+        return "";
     }
 
     /// <summary>
