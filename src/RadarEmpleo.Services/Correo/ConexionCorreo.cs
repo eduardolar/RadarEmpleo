@@ -14,12 +14,15 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
 {
     public const string ArchivoCuenta = "cuenta.json";
 
+    /// <summary>La caché del token que deja MSAL en la misma carpeta.</summary>
+    public const string ArchivoCacheMsal = "msal.cache";
+
     public const string MensajeSinConfigurar = "El correo no está configurado: falta registrar la app en Microsoft (Correo:ClientId).";
     public const string MensajeNoConectado = "Conecta tu correo en Ajustes para poder enviar.";
     public const string MotivoCaducado = "Microsoft pide volver a iniciar sesión: conecta otra vez tu correo.";
     public const string MotivoFalloInesperado = "No se ha podido conectar el correo. Vuelve a intentarlo.";
     public const string MotivoCuentaNoGuardada = "No se ha podido guardar la cuenta del correo en el disco. Vuelve a intentarlo.";
-    public const string MensajeCuentaNoBorrada = "No se ha podido borrar la cuenta del correo del disco (puede que otro programa la tenga abierta). Vuelve a intentarlo.";
+    public const string MensajeCuentaNoBorrada = "No se ha podido borrar la cuenta guardada del correo. Vuelve a intentarlo.";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -118,10 +121,11 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
 
         // La cuenta se apunta y el estado se fija bajo el mismo cerrojo que Cancelar: o queda conectada con su
         // cuenta.json, o (cancelado) no queda ni lo uno ni lo otro.
+        bool obsoleto;
         lock (_cerrojo)
         {
-            if (_intento != intento) return;
-            if (cuenta is not null)
+            obsoleto = _intento != intento;
+            if (!obsoleto && cuenta is not null)
             {
                 try
                 {
@@ -135,10 +139,32 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
                     _log.LogError("No se ha podido guardar {Archivo} del correo ({Tipo}).", ArchivoCuenta, error.GetType().Name);
                 }
             }
-            _estado = final;
-            _intento = null;
+            if (!obsoleto)
+            {
+                _estado = final;
+                _intento = null;
+            }
+        }
+        // Cancelado (o sustituido) cuando MSAL quizá ya había guardado el token: se quita, para que no quede en la caché
+        // un token sin cuenta.json que nadie puede borrar. Salvo que otro intento haya conectado mientras tanto.
+        if (obsoleto)
+        {
+            if (Estado().Estado != EstadoConexionCorreo.Conectado) await QuitarSinFallarAsync();
+            return;
         }
         intento.Codigo.TrySetResult(final);
+    }
+
+    private async Task QuitarSinFallarAsync()
+    {
+        try
+        {
+            await _identidad.QuitarAsync(CancellationToken.None);
+        }
+        catch (ConexionCorreoException error)
+        {
+            _log.LogWarning("No se ha podido quitar el token de un intento cancelado: {Motivo}", error.Message);
+        }
     }
 
     public EstadoCorreo Cancelar()
@@ -159,13 +185,19 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
 
     /// <summary>
     /// Quita la cuenta de MSAL y borra <c>cuenta.json</c>. Aunque Microsoft o la caché fallen, <c>cuenta.json</c> se
-    /// borra (sin él, el token no se usa); el fallo se dice después.
+    /// borra (sin él, el token no se usa); el fallo se dice después. Sin <c>ClientId</c> no hay MSAL que abrir: se borran
+    /// los dos archivos que hubiera de cuando estaba configurado.
     /// </summary>
     public async Task<EstadoCorreo> DesconectarAsync(CancellationToken cancelacion)
     {
-        lock (_cerrojo)
+        if (!_opciones.Configurado)
         {
-            if (!_opciones.Configurado) return _estado;
+            lock (_cerrojo)
+            {
+                Borrar(Path.Combine(Path.GetDirectoryName(_rutaCuenta)!, ArchivoCacheMsal));
+                Borrar(_rutaCuenta);
+                return _estado;
+            }
         }
         Cancelar();
         string? fallo = null;
@@ -179,15 +211,7 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
         }
         lock (_cerrojo)
         {
-            try
-            {
-                if (File.Exists(_rutaCuenta)) File.Delete(_rutaCuenta);
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                _log.LogError("No se ha podido borrar {Archivo} del correo ({Tipo}).", ArchivoCuenta, error.GetType().Name);
-                throw new ReglaNegocioException(MensajeCuentaNoBorrada);
-            }
+            Borrar(_rutaCuenta);
             _cuenta = null;
             if (_intento is null) _estado = EstadoCorreo.Desconectado;
             _log.LogInformation("Correo desconectado.");
@@ -241,6 +265,20 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
 
     private static EstadoCorreo Conectado(CuentaCorreo cuenta) =>
         new(EstadoConexionCorreo.Conectado, Cuenta: cuenta.Direccion, Nombre: cuenta.Nombre);
+
+    /// <summary>Borra <paramref name="ruta"/> si existe; si no se puede, un 409 con un mensaje claro.</summary>
+    private void Borrar(string ruta)
+    {
+        try
+        {
+            if (File.Exists(ruta)) File.Delete(ruta);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            _log.LogError("No se ha podido borrar {Archivo} del correo ({Tipo}).", Path.GetFileName(ruta), error.GetType().Name);
+            throw new ReglaNegocioException(MensajeCuentaNoBorrada);
+        }
+    }
 
     /// <summary>La cuenta apuntada, o null si no hay o no se entiende (entonces hay que volver a conectar).</summary>
     private CuentaCorreo? LeerCuenta()

@@ -27,6 +27,9 @@ public sealed class IdentidadCorreoFalsa(IClock reloj) : IIdentidadCorreo
     /// <summary>Si no es null, tras dar el código la conexión falla con este mensaje.</summary>
     public string? FalloAlConectar { get; set; }
 
+    /// <summary>Se llama con el token ya en la caché, justo antes de devolver la cuenta (como el <c>GET /me</c> de verdad).</summary>
+    public Action? AlTenerToken { get; set; }
+
     /// <summary>Con true, el token ha caducado: hay que volver a conectar.</summary>
     public bool Caducada { get; set; }
 
@@ -80,6 +83,7 @@ public sealed class IdentidadCorreoFalsa(IClock reloj) : IIdentidadCorreo
             _cuentas.Clear();
             _cuentas.Add(Cuenta.IdCuenta!);
         }
+        AlTenerToken?.Invoke();
         return Cuenta;
     }
 

@@ -179,6 +179,33 @@ public sealed class ConexionCorreoTests : IDisposable
     }
 
     [Fact]
+    public async Task Cancelar_ConElTokenYaEnLaCache_LoQuitaYNoDejaNadaEnLaCarpeta()
+    {
+        var conexion = Conexion();
+        _identidad.AlTenerToken = () => conexion.Cancelar();
+
+        Assert.Equal(Conectando, await conexion.EmpezarAsync(CancellationToken.None));
+        await Esperar.HastaAsync(() => _identidad.Quitadas == 1, "No se ha quitado el token del intento cancelado.");
+
+        Assert.Equal(EstadoCorreo.Desconectado, conexion.Estado());
+        Assert.Null(await _identidad.TokenSilenciosoAsync(_identidad.Cuenta.IdCuenta!, CancellationToken.None));
+        Assert.Empty(Directory.Exists(_carpeta) ? Directory.GetFileSystemEntries(_carpeta) : []);
+    }
+
+    [Fact]
+    public async Task Desconectar_SinClientId_BorraLoQueQuedaraDeAntes()
+    {
+        Directory.CreateDirectory(_carpeta);
+        File.WriteAllText(RutaCuenta, """{"direccion":"otra@hotmail.com","idCuenta":"id-otra"}""");
+        File.WriteAllText(Path.Combine(_carpeta, ConexionCorreo.ArchivoCacheMsal), "cifrado");
+
+        Assert.Equal(EstadoCorreo.SinConfigurar, await Conexion(clientId: null).DesconectarAsync(CancellationToken.None));
+
+        Assert.Empty(Directory.GetFileSystemEntries(_carpeta));
+        Assert.Equal(0, _identidad.Quitadas);
+    }
+
+    [Fact]
     public async Task ConectadoAlMomento_EmpezarDaElCodigoYLuegoYaNoEmpiezaOtro()
     {
         var conexion = Conexion();
