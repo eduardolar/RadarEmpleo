@@ -84,20 +84,43 @@ describe('PropuestasPerfilService', () => {
       expect(service.error()).toBeNull();
     });
 
-    it('al entrar no se enseñan las ya guardadas, las de un perfil cambiado ni las descartadas', () => {
-      for (const respuesta of [
-        crearPropuestas({ fechaAplicadas: '2026-12-04T11:00:00Z', aplicadas: [1] }),
-        crearPropuestas({ perfilCambiado: true, aplicables: false }),
-      ]) {
-        service.cargarUltimas();
-        http.expectOne(URL).flush(respuesta);
-        expect(service.propuestas()).toBeNull();
-      }
+    it('al entrar no se enseñan las ya guardadas ni las descartadas', () => {
+      service.cargarUltimas();
+      http
+        .expectOne(URL)
+        .flush(crearPropuestas({ fechaAplicadas: '2026-12-04T11:00:00Z', aplicadas: [1] }));
+      expect(service.propuestas()).toBeNull();
 
       localStorage.setItem(CLAVE_DESCARTADAS, '7');
       service.cargarUltimas();
       http.expectOne(URL).flush(tanda);
       expect(service.propuestas()).toBeNull();
+    });
+
+    it('al entrar, la de un perfil cambiado se enseña una vez, con su motivo', () => {
+      const cambiado = crearPropuestas({
+        perfilCambiado: true,
+        aplicables: false,
+        motivoNoAplicables: 'El perfil ha cambiado.',
+      });
+      service.cargarUltimas();
+      http.expectOne(URL).flush(cambiado);
+      expect(service.propuestas()).toEqual(cambiado);
+
+      service.cargarUltimas();
+      http.expectOne(URL).flush(cambiado);
+      expect(service.propuestas()).toBeNull();
+    });
+
+    it('si Claude leyó un perfil más nuevo que el de la página, se relee el perfil y vale la tanda', () => {
+      perfilService.ponerGuardado(crearPerfil({ editable: true, hash: 'hash-0' }));
+      service.cargar(7);
+      http.expectOne(`${URL}/7`).flush(tanda);
+
+      // Hasta releerlo no se da por caducada: manda lo que dice la API
+      expect(service.propuestas()?.aplicables).toBe(true);
+      http.expectOne('/api/perfil').flush(crearPerfil({ editable: true, hash: 'hash-1' }));
+      expect(service.propuestas()).toEqual(tanda);
     });
 
     it('al entrar no se enseña una tanda vacía; recién terminada, sí', () => {

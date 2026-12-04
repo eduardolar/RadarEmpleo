@@ -34,14 +34,21 @@ export class PropuestasPerfilService {
   private readonly perfilService = inject(PerfilService);
 
   private readonly _propuestas = signal<PropuestasPerfil | null>(null);
+  /** El hash del perfil de la página cuando llegó la tanda (puede ser más viejo que el de la tanda) */
+  private readonly hashAlLeer = signal<string | null>(null);
   /**
-   * La tanda a la vista. Si el perfil se ha guardado en esta misma página después de leerla (una
-   * sección), ya no se puede guardar: se dice antes de marcar nada y no al pulsar «Guardar»
+   * La tanda a la vista. Manda lo que dice la API (`aplicables`); solo si el perfil de la página cambia
+   * después de leerla (se guarda una sección) deja de poder guardarse, y se dice antes de marcar nada
    */
   readonly propuestas = computed(() => {
     const tanda = this._propuestas();
-    const perfil = this.perfilService.perfil();
-    if (!tanda?.aplicables || !perfil || perfil.hash === tanda.hashPerfil) {
+    const hash = this.perfilService.perfil()?.hash;
+    if (
+      !tanda?.aplicables ||
+      hash === undefined ||
+      hash === tanda.hashPerfil ||
+      hash === this.hashAlLeer()
+    ) {
       return tanda;
     }
     return {
@@ -73,17 +80,26 @@ export class PropuestasPerfilService {
 
   private peticion?: Subscription;
   /** Lo descartado, por si se deshace */
-  private descartada: { tanda: PropuestasPerfil; marcadas: ReadonlySet<number> } | null = null;
+  private descartada: {
+    tanda: PropuestasPerfil;
+    marcadas: ReadonlySet<number>;
+    hashAlLeer: string | null;
+  } | null = null;
 
   /**
    * Al entrar en la página: la última tanda terminada, si aún hay algo que decidir. Las ya guardadas,
-   * las descartadas aquí, las de un perfil que ha cambiado y las vacías no se enseñan; si no hay
-   * ninguna (404), nada
+   * las descartadas aquí y las vacías no se enseñan; si no hay ninguna (404), nada. La de un perfil que
+   * ha cambiado se enseña una sola vez, con el porqué, para no quitarla sin explicación
    */
   cargarUltimas(): void {
     this.pedir(
       URL_PROPUESTAS,
-      (p) => p.perfilCambiado || p.propuestas.length === 0 || p.ejecucionId === leerDescartada(),
+      (p) => p.propuestas.length === 0 || p.ejecucionId === leerDescartada(),
+      (p) => {
+        if (p.perfilCambiado && this._propuestas() === p) {
+          apuntarDescartada(p.ejecucionId);
+        }
+      },
     );
   }
 
@@ -130,13 +146,10 @@ export class PropuestasPerfilService {
       return;
     }
     const marcadas = this._marcadas();
-    try {
-      localStorage.setItem(CLAVE_DESCARTADAS, String(actuales.ejecucionId));
-    } catch {
-      // Sin almacenamiento (modo privado estricto) solo se olvidan hasta volver a la página
-    }
+    const hashAlLeer = this.hashAlLeer();
+    apuntarDescartada(actuales.ejecucionId);
     this.olvidar();
-    this.descartada = { tanda: actuales, marcadas };
+    this.descartada = { tanda: actuales, marcadas, hashAlLeer };
   }
 
   /** «Deshacer» tras descartar: vuelven, con lo que estaba marcado */
@@ -151,6 +164,7 @@ export class PropuestasPerfilService {
     } catch {
       // Sin almacenamiento no había nada apuntado
     }
+    this.hashAlLeer.set(descartada.hashAlLeer);
     this._propuestas.set(descartada.tanda);
     // Se lee antes de ponerlas: si no, al leerla se recalcularía por la tanda nueva y saldrían vacías
     this._marcadas();
@@ -223,7 +237,14 @@ export class PropuestasPerfilService {
       next: (propuestas) => {
         this._cargando.set(false);
         const ya = propuestas.fechaAplicadas !== null;
+        const hash = this.perfilService.perfil()?.hash ?? null;
+        this.hashAlLeer.set(hash);
         this._propuestas.set(ya || ocultar(propuestas) ? null : propuestas);
+        // Claude leyó un perfil más nuevo que el de la página (cambiado fuera): se pone al día
+        const vista = this._propuestas();
+        if (vista?.aplicables && hash !== null && hash !== vista.hashPerfil) {
+          this.perfilService.cargar();
+        }
         alLeer?.(propuestas);
       },
       error: (respuesta: unknown) => {
@@ -236,6 +257,14 @@ export class PropuestasPerfilService {
         }
       },
     });
+  }
+}
+
+function apuntarDescartada(ejecucionId: number): void {
+  try {
+    localStorage.setItem(CLAVE_DESCARTADAS, String(ejecucionId));
+  } catch {
+    // Sin almacenamiento (modo privado estricto) solo se olvidan hasta volver a la página
   }
 }
 
