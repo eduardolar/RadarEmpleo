@@ -28,6 +28,7 @@ public sealed class IdentidadCorreoMsal(OpcionesCorreo opciones, HttpClient grap
     public const string MotivoSinRespuesta = "Microsoft no ha contestado. Comprueba la conexión a internet y vuelve a intentarlo.";
     public const string MotivoCacheIlegible = "No se ha podido abrir la caché cifrada del correo.";
     public const string MotivoSoloWindows = "El correo solo funciona en Windows: la caché del token se cifra con DPAPI.";
+    public const string MotivoCacheNoBorrada = "No se ha podido borrar la caché del correo (puede que otro programa la tenga abierta). Vuelve a intentarlo.";
 
     private readonly SemaphoreSlim _inicio = new(1, 1);
     private IPublicClientApplication? _app;
@@ -63,13 +64,23 @@ public sealed class IdentidadCorreoMsal(OpcionesCorreo opciones, HttpClient grap
             log.LogWarning("MSAL no ha podido conectar el correo ({Codigo}).", (error as MsalException)?.ErrorCode ?? error.GetType().Name);
             throw new ConexionCorreoException(MotivoSinRespuesta);
         }
-        return await LeerCuentaAsync(graph, resultado.AccessToken, resultado.Account.Username, cancelacion);
+        var id = resultado.Account.HomeAccountId.Identifier;
+        await QuedarseSoloConAsync(id, cancelacion);
+        return await LeerCuentaAsync(graph, resultado.AccessToken, resultado.Account.Username, id, cancelacion);
     }
 
-    public async Task<string?> TokenSilenciosoAsync(CancellationToken cancelacion)
+    /// <summary>Quita de la caché todas las cuentas menos <paramref name="idCuenta"/> (las de conexiones anteriores).</summary>
+    public async Task QuedarseSoloConAsync(string idCuenta, CancellationToken cancelacion)
     {
         var app = await AppAsync(cancelacion);
-        var cuenta = (await app.GetAccountsAsync()).FirstOrDefault();
+        foreach (var cuenta in await app.GetAccountsAsync())
+            if (cuenta.HomeAccountId.Identifier != idCuenta) await app.RemoveAsync(cuenta);
+    }
+
+    public async Task<string?> TokenSilenciosoAsync(string idCuenta, CancellationToken cancelacion)
+    {
+        var app = await AppAsync(cancelacion);
+        var cuenta = await app.GetAccountAsync(idCuenta);
         if (cuenta is null) return null;
         try
         {
@@ -86,19 +97,40 @@ public sealed class IdentidadCorreoMsal(OpcionesCorreo opciones, HttpClient grap
         }
     }
 
+    /// <summary>
+    /// Quita las cuentas de MSAL y borra <c>msal.cache</c>. Si la caché no se puede abrir (fuera de Windows, DPAPI de otro
+    /// usuario), se borra el archivo igual.
+    /// </summary>
+    /// <exception cref="ConexionCorreoException">El archivo no se puede borrar.</exception>
     public async Task QuitarAsync(CancellationToken cancelacion)
     {
-        var app = await AppAsync(cancelacion);
-        foreach (var cuenta in await app.GetAccountsAsync()) await app.RemoveAsync(cuenta);
-        var archivo = Path.Combine(opciones.CarpetaTokenEfectiva(), ArchivoCache);
-        if (File.Exists(archivo)) File.Delete(archivo);
+        try
+        {
+            var app = await AppAsync(cancelacion);
+            foreach (var cuenta in await app.GetAccountsAsync()) await app.RemoveAsync(cuenta);
+        }
+        catch (ConexionCorreoException)
+        {
+            // Sin caché que abrir no hay cuentas que quitar: basta con borrar el archivo.
+        }
+        try
+        {
+            var archivo = Path.Combine(opciones.CarpetaTokenEfectiva(), ArchivoCache);
+            if (File.Exists(archivo)) File.Delete(archivo);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            log.LogError("No se ha podido borrar {Archivo} ({Tipo}).", ArchivoCache, error.GetType().Name);
+            throw new ConexionCorreoException(MotivoCacheNoBorrada);
+        }
     }
 
     /// <summary>
     /// La dirección y el nombre de la cuenta con <c>GET /me</c>. Si Graph no contesta bien, la conexión vale igual: se
     /// queda con <paramref name="direccionMsal"/> y sin nombre. Ambos, sin invisibles ni saltos y recortados.
     /// </summary>
-    public static async Task<CuentaCorreo> LeerCuentaAsync(HttpClient graph, string token, string direccionMsal, CancellationToken cancelacion)
+    public static async Task<CuentaCorreo> LeerCuentaAsync(HttpClient graph, string token, string direccionMsal, string idCuenta,
+        CancellationToken cancelacion)
     {
         string? direccion = null, nombre = null;
         try
@@ -118,7 +150,7 @@ public sealed class IdentidadCorreoMsal(OpcionesCorreo opciones, HttpClient grap
         {
             // Sin nombre: la plantilla del correo lo pedirá a mano.
         }
-        return new CuentaCorreo(direccion ?? Limpiar(direccionMsal, 254) ?? direccionMsal, nombre);
+        return new CuentaCorreo(direccion ?? Limpiar(direccionMsal, 254) ?? direccionMsal, nombre, idCuenta);
     }
 
     private static string? Texto(JsonElement json, string propiedad) =>
