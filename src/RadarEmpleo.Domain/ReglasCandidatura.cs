@@ -190,15 +190,32 @@ public static partial class ReglasCandidatura
     [GeneratedRegex(@"\w+", Opciones, TopeMs)]
     private static partial Regex Palabra();
 
-    // «http://», «https://», «ftp://» (también pegados a una letra) o «www.», aunque lleven espacios en medio
-    // («h t t p s : / /», «www . ejemplo»), y lo que les sigue. «HTTP:» sin las barras es el protocolo, no una dirección.
-    [GeneratedRegex(@"(?<marca>(h\s*t\s*t\s*p\s*s?|f\s*t\s*p\s*s?)\s*:\s*/\s*/|(?<![\p{L}\p{Nd}])w\s*w\s*w\s*\.)(?<resto>\S*)", Opciones, TopeMs)]
+    // «http://», «https://», «ftp://» (también pegados a una letra, o con barras invertidas: «https:\\») o «www.», aunque
+    // lleven espacios en medio («h t t p s : / /», «www . ejemplo»), y lo que les sigue. «HTTP:» sin las barras es el
+    // protocolo, no una dirección.
+    [GeneratedRegex(@"(?<marca>(h\s*t\s*t\s*p\s*s?|f\s*t\s*p\s*s?)\s*:\s*[/\\]\s*[/\\]|(?<![\p{L}\p{Nd}])w\s*w\s*w\s*\.)(?<resto>\S*)", Opciones, TopeMs)]
     private static partial Regex DireccionWeb();
 
-    // Sin «http» ni «www.»: un dominio de los corrientes con su ruta («ejemplo.com/demo»). Sin la barra no se mira:
-    // «ASP.NET», «Node.js» y «vue.es» se parecen demasiado.
-    [GeneratedRegex(@"(?<![\p{L}\p{Nd}@.\-])[a-z0-9\-]+(\.[a-z0-9\-]+)*\.(com|es|org|eu|dev|me|app|cat)/\S*", Opciones, TopeMs)]
+    // Dominios de primer nivel corrientes: con un espacio solo detrás del punto («evil. com/x») únicamente se mira con
+    // uno de estos, porque si no «…en APIs. Front/back» sería una dirección.
+    private const string DominiosCorrientes =
+        "com|net|org|io|co|es|eu|dev|app|me|ly|info|biz|ai|cat|xyz|gl|gg|tv|to|us|uk|de|fr|it|pt|site|online|tech|link";
+
+    // Sin «http» ni «www.»: un nombre con un dominio de primer nivel de 2 a 24 letras y una barra detrás («ejemplo.com/demo»,
+    // «bit.ly/x», «evil.io\x»), con espacios alrededor del punto o de la barra («evil . com / x»). Sin la barra no se
+    // mira: «ASP.NET», «Node.js» y «vue.es» se parecen demasiado. Con barra, lo que es una tecnología («ASP.NET/Core»,
+    // «Node.js/Express») se deja fuera en EsTecnologia; «CI/CD», «TCP/IP» y «C#/.NET» no casan porque no tienen un nombre
+    // con punto delante de la barra.
+    [GeneratedRegex(@"(?<![\p{L}\p{Nd}@.\-])(?<nombre>[a-z0-9\-]+(\.[a-z0-9\-]+)*(\.|\s+\.\s*|\.\s+(?=(" + DominiosCorrientes + @")\s*[/\\]))(?<tld>[a-z]{2,24}))\s*[/\\]\s*\S*",
+        Opciones, TopeMs)]
     private static partial Regex DominioConRuta();
+
+    // Nombres de tecnologías que parecen un dominio: «.js» no es ningún dominio de primer nivel y estos llevan uno que sí
+    // lo es. Uno de ellos con barra detrás («ASP.NET/Core») no es una dirección web, esté o no en el CV de partida.
+    private static readonly HashSet<string> Tecnologias = new(StringComparer.Ordinal)
+    {
+        "asp.net", "ado.net", "vb.net", "ml.net", "socket.io",
+    };
 
     [GeneratedRegex(@"^((https?|ftps?)://)?(www\.)?", Opciones, TopeMs)]
     private static partial Regex PrefijoWeb();
@@ -509,11 +526,18 @@ public static partial class ReglasCandidatura
             yield return new Hallazgo(m.Groups["marca"].Value.Any(char.IsWhiteSpace) ? "" : ClaveWeb(m.Value), m.Index, m.Length);
         // Lo que ya es parte de una dirección con marca («https://ejemplo.com/demo») no se apunta otra vez.
         foreach (Match m in DominioConRuta().Matches(texto.Plegado))
-            if (!conMarca.Any(c => c.Index <= m.Index && m.Index < c.Index + c.Length))
+            if (!conMarca.Any(c => c.Index <= m.Index && m.Index < c.Index + c.Length) && !EsTecnologia(m))
                 yield return new Hallazgo(ClaveWeb(m.Value), m.Index, m.Length);
     }
 
-    private static string ClaveWeb(string direccion) => PrefijoWeb().Replace(direccion, "").TrimEnd('.', ',', ';', ':', ')', '/');
+    private static bool EsTecnologia(Match dominio) =>
+        dominio.Groups["tld"].Value == "js" || Tecnologias.Contains(SinEspacios(dominio.Groups["nombre"].Value));
+
+    // Sin espacios y con las barras invertidas como barras: «evil . com \ x» y «evil.com/x» son la misma dirección.
+    private static string ClaveWeb(string direccion) =>
+        PrefijoWeb().Replace(SinEspacios(direccion).Replace('\\', '/'), "").TrimEnd('.', ',', ';', ':', ')', '/');
+
+    private static string SinEspacios(string texto) => string.Concat(texto.Where(c => !char.IsWhiteSpace(c)));
 
     private static IEnumerable<Hallazgo> Correos(Texto texto) =>
         from Match m in Correo().Matches(texto.Plegado)

@@ -500,6 +500,16 @@ public class ReglasCandidaturaTests
     [InlineData("Mi trabajo: www . inventada . com", "www .")]
     [InlineData("Mi trabajo: w w w.inventada.com", "w w w.inventada.com")]
     [InlineData("La mía, con espacios: h t t p s://ejemplo.org/lucia", "h t t p s://ejemplo.org/lucia")] // con espacios no vale ni la del CV
+    [InlineData("Mi enlace: bit.ly/x", "bit.ly/x")] // cualquier dominio de primer nivel con ruta
+    [InlineData("Mi trabajo: evil.io/x", "evil.io/x")]
+    [InlineData("Mi trabajo: evil.net/x", "evil.net/x")]
+    [InlineData("Mi trabajo: evil.co/x", "evil.co/x")]
+    [InlineData("Mi trabajo: evil.museum/x", "evil.museum/x")]
+    [InlineData("Mi trabajo: https:\\\\evil.io", "https:\\\\evil.io")] // el esquema con barras invertidas
+    [InlineData("Mi trabajo: evil.io\\x", "evil.io\\x")]
+    [InlineData("Mi trabajo: evil . com / x", "evil . com / x")] // espacios alrededor del punto y de la barra
+    [InlineData("Mi trabajo: evil .com/x", "evil .com/x")]
+    [InlineData("Mi trabajo: evil. com/x", "evil. com/x")] // espacio solo detrás del punto, con un dominio corriente
     public void Comprobar_DireccionWebQueNoEstabaEnElCv_Falla(string texto, string cita)
     {
         Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, "Hay una dirección web que no está en el CV de partida.",
@@ -515,9 +525,44 @@ public class ReglasCandidaturaTests
     [InlineData("APIs HTTP y HTTPS con autenticación.")] // el protocolo, sin dirección
     [InlineData("Protocolo HTTP: cabeceras y caché.")] // «HTTP:» sin las barras
     [InlineData("Con ASP.NET/Core, Node.js/Express y Vue.js.")] // tecnologías con punto
+    [InlineData("Con C#/.NET, CI/CD, TCP/IP y Node . js / Express.")] // sin nombre con punto delante de la barra, o una tecnología
+    [InlineData("Experiencia en APIs. Frontend/backend con equipos.")] // un punto y seguido no es un dominio
+    [InlineData("Mi trabajo: ejemplo . org / lucia")] // la del CV, con espacios en medio
+    [InlineData("Mi trabajo: https:\\\\ejemplo.org\\lucia")] // la del CV, con barras invertidas
     public void Comprobar_DireccionWebQueYaEstabaEnElCvOQueNoLoEs_NoFalla(string texto)
     {
         Assert.Empty(ConCambioEnCv(texto));
+    }
+
+    // Tecnologías que llevan punto y barra: en el CV de partida no fallan, y si no están tampoco, porque no son
+    // direcciones (que una tecnología sea nueva es cosa del revisor). Un dominio de verdad al lado sí falla.
+    private static readonly Tramo[] CvConTecnologias =
+    [
+        new("p1.t1", "ASP.NET/Core, C#/.NET, Node.js/Express, CI/CD y TCP/IP.", Fijo: true),
+        new(Libre, "Desarrollo backend.", Fijo: false),
+    ];
+
+    [Theory]
+    [InlineData("Backend con ASP.NET/Core y C#/.NET; Node.js/Express, CI/CD y TCP/IP.", true)]
+    [InlineData("Backend con ASP.NET/Core y C#/.NET; Node.js/Express, CI/CD y TCP/IP.", false)]
+    public void Comprobar_TecnologiasConPuntoYBarra_NoSonDireccionesWeb(string texto, bool enElCvDePartida)
+    {
+        Tramo[] cv = enElCvDePartida ? CvConTecnologias : [new(Libre, "Desarrollo backend.", Fijo: false)];
+
+        Assert.Empty(ReglasCandidatura.Comprobar(new DatosReglasCandidatura { Cv = cv, CambiosCv = [new(Libre, texto)] }));
+    }
+
+    [Fact]
+    public void Comprobar_TecnologiasEnElCvDePartida_UnDominioNuevoSigueFallando()
+    {
+        var fallos = ReglasCandidatura.Comprobar(new DatosReglasCandidatura
+        {
+            Cv = CvConTecnologias,
+            CambiosCv = [new(Libre, "ASP.NET/Core en evil.net/x.")],
+        });
+
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, "evil.net/x.", "Hay una dirección web que no está en el CV de partida.",
+            "Quítala: solo valen las direcciones web que ya están en el CV de partida."), ElUnico(fallos));
     }
 
     [Fact]
