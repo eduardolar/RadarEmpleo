@@ -127,7 +127,8 @@
           @if (datos.motivoNoEditable; as motivo) {
             {{ motivo }}
           } @else if (!datos.editable) {
-            Aquí solo se lee. Para cambiarlo, díselo al equipo /empleo.
+            Aquí solo se lee. Para cambiarlo, díselo al equipo /empleo. Desde el PC puedes pedir a
+            Claude que lo mejore.
           } @else {
             Puedes cambiar el texto de cada sección con «Editar». Los títulos y el orden de las
             secciones se cambian en el archivo o con el equipo /empleo.
@@ -136,10 +137,21 @@
       </p>
     </div>
 
+    @if (sePuedeEditar()) {
+      <app-mejorar-perfil
+        [seccionEnEdicion]="tituloEnEdicion()"
+        (guardadas)="abrirSecciones($event)"
+      />
+    }
+
     <!-- Los filtros, que es lo que se viene a mirar, empiezan abiertos; el resto, plegado -->
     <div class="flex flex-col gap-2">
       @for (seccion of datos.secciones; track $index) {
-        <app-seccion-plegable [titulo]="seccion.titulo" [abierta]="abiertas().has($index)">
+        <app-seccion-plegable
+          [titulo]="seccion.titulo"
+          [abierta]="abiertas().has($index)"
+          [abrir]="recienGuardadas().has(seccion.titulo) ? guardados() : 0"
+        >
           @if (enEdicion() === $index) {
             <app-editor-seccion
               class="px-4 pt-1 pb-4"

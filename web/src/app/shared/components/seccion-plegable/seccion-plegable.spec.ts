@@ -5,13 +5,14 @@ import { SeccionPlegable } from './seccion-plegable';
 @Component({
   imports: [SeccionPlegable],
   template: `
-    <app-seccion-plegable titulo="Filtros de búsqueda" [abierta]="abierta()">
+    <app-seccion-plegable titulo="Filtros de búsqueda" [abierta]="abierta()" [abrir]="abrir()">
       <p>Remoto</p>
     </app-seccion-plegable>
   `,
 })
 class Anfitrion {
   readonly abierta = signal(false);
+  readonly abrir = signal(0);
 }
 
 describe('SeccionPlegable', () => {
@@ -28,6 +29,23 @@ describe('SeccionPlegable', () => {
     const details = elemento.querySelector('details')!;
     expect(details.querySelector('summary')?.textContent?.trim()).toBe('Filtros de búsqueda');
     expect(details.querySelector('p')?.textContent).toBe('Remoto');
+  });
+
+  it('«abrir» la abre aunque se haya plegado a mano, cada vez que cambia', async () => {
+    const fixture = TestBed.createComponent(Anfitrion);
+    fixture.componentInstance.abierta.set(true);
+    await fixture.whenStable();
+    const details = (fixture.nativeElement as HTMLElement).querySelector('details')!;
+    details.open = false;
+
+    fixture.componentInstance.abrir.set(1);
+    await fixture.whenStable();
+    expect(details.open).toBe(true);
+
+    details.open = false;
+    fixture.componentInstance.abrir.set(2);
+    await fixture.whenStable();
+    expect(details.open).toBe(true);
   });
 
   it('sin nivel no añade ningún encabezado', async () => {

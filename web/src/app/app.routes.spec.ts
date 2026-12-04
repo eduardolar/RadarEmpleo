@@ -233,6 +233,11 @@ describe('Navegación', () => {
     const harness = await RouterTestingHarness.create('/perfil');
     http.expectOne('/api/perfil').flush(crearPerfil({ editable: true }));
     await harness.fixture.whenStable();
+    // Editable: «Mejorar el perfil con Claude» pide la última tanda y si hay agentes
+    http
+      .expectOne('/api/perfil/propuestas')
+      .flush({ detail: 'No hay.' }, { status: 404, statusText: 'Not Found' });
+    http.expectOne('/api/sistema/info').flush(crearSistemaInfo());
     const pagina = harness.routeNativeElement!;
     pagina.querySelector<HTMLButtonElement>('#editar-seccion-0')!.click();
     await harness.fixture.whenStable();

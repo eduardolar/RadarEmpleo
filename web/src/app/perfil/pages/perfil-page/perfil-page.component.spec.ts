@@ -7,7 +7,10 @@ import { firstValueFrom, isObservable, of } from 'rxjs';
 import { AvisosService } from '../../../shared/services/avisos.service';
 import { PerfilService } from '../../services/perfil.service';
 import { Perfil } from '../../interfaces/perfil.interface';
+import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
+import { PropuestasPerfil } from '../../interfaces/propuestas-perfil.interface';
 import { crearPerfil } from '../../utils/perfil-de-prueba';
+import { crearPropuesta, crearPropuestas } from '../../utils/propuestas-de-prueba';
 import PerfilPageComponent from './perfil-page.component';
 
 describe('PerfilPageComponent', () => {
@@ -44,6 +47,20 @@ describe('PerfilPageComponent', () => {
   }
 
   afterEach(() => http.verify());
+
+  /**
+   * Con el perfil editable sale «Mejorar el perfil con Claude», que pide la última tanda de
+   * propuestas y si hay agentes (aquí, sin ninguna y sin agentes: lo suyo se prueba en su spec)
+   */
+  function responderMejorar(tanda: PropuestasPerfil | null = null): void {
+    const propuestas = http.expectOne('/api/perfil/propuestas');
+    if (tanda) {
+      propuestas.flush(tanda);
+    } else {
+      propuestas.flush({ detail: 'No hay.' }, { status: 404, statusText: 'Not Found' });
+    }
+    http.expectOne('/api/sistema/info').flush(crearSistemaInfo());
+  }
 
   it('enseña título, fecha, introducción y secciones; solo los filtros van abiertos', async () => {
     const elemento = await abrir();
@@ -112,6 +129,7 @@ describe('PerfilPageComponent', () => {
       document.body.appendChild(elemento);
       http.expectOne('/api/perfil').flush(EDITABLE);
       await fixture.whenStable();
+      responderMejorar();
     });
 
     afterEach(() => elemento.remove());
@@ -549,6 +567,10 @@ describe('PerfilPageComponent', () => {
       await fixture.whenStable();
       http.expectOne('/api/perfil').flush(EDITABLE);
       await fixture.whenStable();
+      // Lo de los agentes ya se sabe de la primera visita: solo vuelve a pedir la última tanda
+      http
+        .expectOne('/api/perfil/propuestas')
+        .flush({ detail: 'No hay.' }, { status: 404, statusText: 'Not Found' });
       await pulsar(botonEditar(1));
 
       expect(elemento.querySelector('textarea')?.value).toBe('- Híbrido');
@@ -584,6 +606,94 @@ describe('PerfilPageComponent', () => {
     expect(textoDeLaTarjeta(elemento)).toBe(motivo);
     expect(elemento.textContent).not.toContain('Aquí solo se lee');
     expect(elemento.querySelectorAll('button')).toHaveLength(0);
+    // Ni «Mejorar el perfil con Claude»: ni siquiera pregunta si hay agentes
+    expect(elemento.querySelector('app-mejorar-perfil')).toBeNull();
+    http.expectNone('/api/sistema/info');
+    http.expectNone('/api/perfil/propuestas');
+  });
+
+  describe('propuestas de Claude', () => {
+    const EDITABLE = crearPerfil({ ...PERFIL, editable: true, hash: 'hash-1' });
+    const TANDA = crearPropuestas({
+      propuestas: [crearPropuesta({ id: 1, seccion: 'Experiencia', antes: '- Acme' })],
+    });
+    let elemento: HTMLElement;
+
+    beforeEach(async () => {
+      elemento = await abrir();
+      document.body.appendChild(elemento);
+      http.expectOne('/api/perfil').flush(EDITABLE);
+      await fixture.whenStable();
+      responderMejorar(TANDA);
+      await fixture.whenStable();
+    });
+
+    afterEach(() => elemento.remove());
+
+    const guardar = () =>
+      [...elemento.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('cambio en el perfil'),
+      )!;
+
+    it('con una sección en el editor no deja guardar las propuestas', async () => {
+      elemento.querySelector<HTMLInputElement>('app-mejorar-perfil input[type=checkbox]')!.click();
+      elemento.querySelector<HTMLButtonElement>('#editar-seccion-1')!.click();
+      await fixture.whenStable();
+
+      expect(guardar().getAttribute('aria-disabled')).toBe('true');
+      expect(elemento.querySelector('#revision-propuestas-pista')?.textContent?.trim()).toBe(
+        'Antes guarda o cancela «Filtros de búsqueda (confirmados)».',
+      );
+    });
+
+    it('tras guardarlas abre la sección cambiada, y el editor ya parte del texto nuevo', async () => {
+      const experiencia = elemento.querySelectorAll('details')[0];
+      expect(experiencia.open).toBe(false);
+      elemento.querySelector<HTMLInputElement>('app-mejorar-perfil input[type=checkbox]')!.click();
+      await fixture.whenStable();
+      guardar().click();
+      http.expectOne('/api/perfil/propuestas/7/aplicar').flush({
+        ...EDITABLE,
+        hash: 'hash-2',
+        secciones: [
+          { titulo: 'Experiencia', markdown: '- Acme, con Angular' },
+          PERFIL.secciones[1],
+        ],
+      });
+      await fixture.whenStable();
+
+      expect(experiencia.open).toBe(true);
+      elemento.querySelector<HTMLButtonElement>('#editar-seccion-0')!.click();
+      await fixture.whenStable();
+      expect(elemento.querySelector('textarea')?.value).toBe('- Acme, con Angular');
+    });
+  });
+
+  it('al guardar propuestas abre su sección aunque estuviera abierta y se plegara a mano', async () => {
+    const elemento = await abrir();
+    const editable = crearPerfil({ ...PERFIL, editable: true, hash: 'hash-1' });
+    http.expectOne('/api/perfil').flush(editable);
+    await fixture.whenStable();
+    responderMejorar(
+      crearPropuestas({
+        propuestas: [crearPropuesta({ seccion: 'Filtros de búsqueda (confirmados)' })],
+      }),
+    );
+    await fixture.whenStable();
+    const filtros = elemento.querySelectorAll('details')[1];
+    // Los filtros empiezan abiertos ([open] ya vale true): plegarla a mano no cambia la entrada
+    expect(filtros.open).toBe(true);
+    filtros.open = false;
+
+    elemento.querySelector<HTMLInputElement>('app-mejorar-perfil input[type=checkbox]')!.click();
+    await fixture.whenStable();
+    [...elemento.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('cambio en el perfil'))!
+      .click();
+    http.expectOne('/api/perfil/propuestas/7/aplicar').flush({ ...editable, hash: 'hash-2' });
+    await fixture.whenStable();
+
+    expect(filtros.open).toBe(true);
   });
 
   it('sin motivo y sin poder editar, se queda el texto de siempre', async () => {
@@ -592,7 +702,7 @@ describe('PerfilPageComponent', () => {
     await fixture.whenStable();
 
     expect(textoDeLaTarjeta(elemento)).toBe(
-      'Aquí solo se lee. Para cambiarlo, díselo al equipo /empleo.',
+      'Aquí solo se lee. Para cambiarlo, díselo al equipo /empleo. Desde el PC puedes pedir a Claude que lo mejore.',
     );
   });
 
