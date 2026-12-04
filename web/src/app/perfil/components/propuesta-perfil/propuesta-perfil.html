@@ -1,0 +1,81 @@
+<!-- El teclado va por la casilla; el clic en el resto de la tarjeta es un atajo para el ratón y el dedo -->
+<div
+  class="flex items-start gap-2 rounded-md border-2 py-3 pr-3 pl-4 transition-colors motion-reduce:transition-none"
+  [class]="
+    marcada() && elegible()
+      ? 'border-primary bg-primary-container/40'
+      : 'border-transparent bg-surface-container'
+  "
+  [class.cursor-pointer]="elegible() && !bloqueada()"
+  (click)="alPulsarTarjeta($event)"
+>
+  <div class="min-w-0 flex-1 space-y-1.5 text-sm">
+    <p class="text-xs font-medium text-on-surface-variant">{{ tipo() }}</p>
+    @switch (propuesta().tipo) {
+      @case ('Anadir') {
+        <p>
+          <span class="text-on-surface-variant">Se añade: </span>
+          <ins class="whitespace-pre-wrap rounded-sm bg-ok-suave px-1 text-on-ok no-underline">{{
+            propuesta().despues
+          }}</ins>
+        </p>
+        <!-- El «antes» de una línea nueva es la de detrás de la que va: solo para situarla -->
+        <p class="text-xs text-on-surface-variant">
+          @if (propuesta().antes.trim()) {
+            Detrás de «{{ propuesta().antes }}»
+          } @else {
+            Detrás de una línea en blanco
+          }
+        </p>
+      }
+      @case ('Quitar') {
+        <p>
+          <span class="text-on-surface-variant">Se quita: </span>
+          @if (propuesta().antes.trim()) {
+            <del class="whitespace-pre-wrap rounded-sm bg-error/8 px-1 text-error">{{
+              propuesta().antes
+            }}</del>
+          } @else {
+            <!-- Un tachado vacío no se ve: se dice qué hay -->
+            <span class="italic">(línea en blanco)</span>
+          }
+        </p>
+      }
+      @default {
+        <p>
+          <span class="text-on-surface-variant">Ahora: </span>
+          @if (propuesta().antes.trim()) {
+            <del class="whitespace-pre-wrap rounded-sm bg-error/8 px-1 text-error">{{
+              propuesta().antes
+            }}</del>
+          } @else {
+            <!-- Un tachado vacío no se ve: se dice qué hay -->
+            <span class="italic">(línea en blanco)</span>
+          }
+        </p>
+        <p>
+          <span class="text-on-surface-variant">Quedaría: </span>
+          <ins class="whitespace-pre-wrap rounded-sm bg-ok-suave px-1 text-on-ok no-underline">{{
+            propuesta().despues
+          }}</ins>
+        </p>
+      }
+    }
+    <p [id]="idPorque()" class="text-on-surface-variant">{{ propuesta().porque }}</p>
+  </div>
+  <!-- A la derecha, como en la importación. Los márgenes negativos compensan el hueco táctil -->
+  @if (elegible()) {
+    <mat-checkbox
+      class="-my-2 -mr-2 shrink-0"
+      labelPosition="before"
+      [checked]="marcada()"
+      [disabled]="bloqueada()"
+      [disabledInteractive]="true"
+      [aria-label]="etiqueta()"
+      [appCasillaDescritaPor]="idPorque()"
+      (change)="cambio.emit($event.checked)"
+    >
+      Aceptar
+    </mat-checkbox>
+  }
+</div>
