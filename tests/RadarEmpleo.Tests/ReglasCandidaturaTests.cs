@@ -529,9 +529,19 @@ public class ReglasCandidaturaTests
     [InlineData("Experiencia en APIs. Frontend/backend con equipos.")] // un punto y seguido no es un dominio
     [InlineData("Mi trabajo: ejemplo . org / lucia")] // la del CV, con espacios en medio
     [InlineData("Mi trabajo: https:\\\\ejemplo.org\\lucia")] // la del CV, con barras invertidas
+    [InlineData("Frontend con Angular y .NET/C#.")] // un espacio solo delante del punto, y «net»
+    [InlineData("Backend con .NET/C#.")]
     public void Comprobar_DireccionWebQueYaEstabaEnElCvOQueNoLoEs_NoFalla(string texto)
     {
         Assert.Empty(ConCambioEnCv(texto));
+    }
+
+    [Fact]
+    public void Comprobar_PuntoNetConBarraEnElCvDePartida_NoEsUnaDireccion()
+    {
+        Tramo[] cv = [new(Libre, "Desarrolladora backend en .NET/C#.", Fijo: false)];
+
+        Assert.Empty(ReglasCandidatura.Comprobar(new DatosReglasCandidatura { Cv = cv, CambiosCv = [new(Libre, "Desarrollo backend con .NET/C#")] }));
     }
 
     // Tecnologías que llevan punto y barra: en el CV de partida no fallan, y si no están tampoco, porque no son

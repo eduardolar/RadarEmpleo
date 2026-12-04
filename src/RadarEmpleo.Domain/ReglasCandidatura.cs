@@ -213,8 +213,9 @@ public static partial class ReglasCandidatura
     [GeneratedRegex(@"(?<marca>(h\s*t\s*t\s*p\s*s?|f\s*t\s*p\s*s?)\s*:\s*[/\\]\s*[/\\]|(?<![\p{L}\p{Nd}])w\s*w\s*w\s*\.)(?<resto>\S*)", Opciones, TopeMs)]
     private static partial Regex DireccionWeb();
 
-    // Dominios de primer nivel corrientes: con un espacio solo detrás del punto («evil. com/x») únicamente se mira con
-    // uno de estos, porque si no «…en APIs. Front/back» sería una dirección.
+    // Dominios de primer nivel corrientes: con un espacio a un solo lado del punto («evil. com/x», «evil .com/x»)
+    // únicamente se mira con uno de estos, porque si no «…en APIs. Front/back» sería una dirección. Con el espacio solo
+    // delante, «net» tampoco: «Angular y .NET/C#» no es la dirección «y.net/c#».
     private const string DominiosCorrientes =
         "com|net|org|io|co|es|eu|dev|app|me|ly|info|biz|ai|cat|xyz|gl|gg|tv|to|us|uk|de|fr|it|pt|site|online|tech|link";
 
@@ -223,7 +224,7 @@ public static partial class ReglasCandidatura
     // mira: «ASP.NET», «Node.js» y «vue.es» se parecen demasiado. Con barra, lo que es una tecnología («ASP.NET/Core»,
     // «Node.js/Express») se deja fuera en EsTecnologia; «CI/CD», «TCP/IP» y «C#/.NET» no casan porque no tienen un nombre
     // con punto delante de la barra.
-    [GeneratedRegex(@"(?<![\p{L}\p{Nd}@.\-])(?<nombre>[a-z0-9\-]+(\.[a-z0-9\-]+)*(\.|\s+\.\s*|\.\s+(?=(" + DominiosCorrientes + @")\s*[/\\]))(?<tld>[a-z]{2,24}))\s*[/\\]\s*\S*",
+    [GeneratedRegex(@"(?<![\p{L}\p{Nd}@.\-])(?<nombre>[a-z0-9\-]+(\.[a-z0-9\-]+)*(\.|\s+\.\s+|\s+\.(?!net)(?=(" + DominiosCorrientes + @")\s*[/\\])|\.\s+(?=(" + DominiosCorrientes + @")\s*[/\\]))(?<tld>[a-z]{2,24}))\s*[/\\]\s*\S*",
         Opciones, TopeMs)]
     private static partial Regex DominioConRuta();
 
