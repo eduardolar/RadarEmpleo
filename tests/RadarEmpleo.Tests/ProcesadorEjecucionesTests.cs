@@ -577,7 +577,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
 
         Assert.False(guardia.Intentar());
         Assert.False(guardia.LlevaLaCola);
-        Assert.Equal(MensajesEjecucion.SinExclusion("en su lugar hay una carpeta"), guardia.Motivo);
+        Assert.Equal("No se pueden usar los agentes: el archivo de control junto a la base de datos en su lugar hay una carpeta.", guardia.Motivo);
     }
 
     [Fact]
@@ -591,7 +591,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         {
             using var guardia = new GuardiaCola(_opciones with { RutaExclusion = bd });
             Assert.False(guardia.Intentar());
-            Assert.StartsWith("No puedo usar los agentes:", guardia.Motivo);
+            Assert.StartsWith("No se pueden usar los agentes:", guardia.Motivo);
         }
         finally
         {

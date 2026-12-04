@@ -13,7 +13,7 @@ public sealed class RutasCurriculum
 
     /// <summary>Lo que se le dice a Eduardo cuando no está la carpeta: sin rutas ni nombres de opciones.</summary>
     public const string MensajeSinCarpeta =
-        "No encuentro tu carpeta Curriculum. Comprueba que sigue en su sitio (normalmente, en el Escritorio) y vuelve a intentarlo.";
+        "No se encuentra la carpeta Curriculum. Comprueba que sigue en su sitio (normalmente, en el Escritorio) y vuelve a intentarlo.";
 
     /// <summary>Nombre del perfil de búsqueda dentro de la carpeta.</summary>
     public const string ArchivoPerfil = "perfil-busqueda.md";

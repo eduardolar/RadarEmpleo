@@ -23,7 +23,8 @@ public sealed class CarpetaCurriculumVaciaTests
         Assert.Equal(HttpStatusCode.Conflict, respuesta.StatusCode);
         var problema = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
         // Sin jerga: nada de «opción CarpetaCurriculum» ni de «configuración».
-        Assert.Equal(RutasCurriculum.MensajeSinCarpeta, problema.GetProperty("detail").GetString());
+        Assert.Equal("No se encuentra la carpeta Curriculum. Comprueba que sigue en su sitio (normalmente, en el Escritorio) y vuelve a intentarlo.",
+            problema.GetProperty("detail").GetString());
         Assert.DoesNotContain("configuración", RutasCurriculum.MensajeSinCarpeta);
         return problema;
     }

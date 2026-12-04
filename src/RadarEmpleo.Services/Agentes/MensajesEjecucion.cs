@@ -7,7 +7,7 @@ namespace RadarEmpleo.Services.Agentes;
 /// </summary>
 public static class MensajesEjecucion
 {
-    public const string NoInstalado = "No encuentro Claude Code en este PC. Instálalo o abre la app en el PC donde lo tengas.";
+    public const string NoInstalado = "No se encuentra Claude Code en este PC. Instálalo o abre la app en el PC donde lo tengas.";
     public const string SalidaNoValida = "Claude ha respondido en un formato que no entiendo. Reintentarla suele bastar.";
     public const string ErrorDeClaude = "Claude ha devuelto un error. Prueba a reintentarla en un rato.";
     public const string Inesperado = "Algo ha fallado al lanzar Claude. Vuelve a intentarlo y, si se repite, reinicia la app.";
@@ -23,7 +23,7 @@ public static class MensajesEjecucion
 
     /// <summary>No se puede abrir el archivo de exclusión junto a la base de datos.</summary>
     public static string SinExclusion(string detalle) =>
-        $"No puedo usar los agentes: el archivo de control junto a la base de datos {detalle}.";
+        $"No se pueden usar los agentes: el archivo de control junto a la base de datos {detalle}.";
 
     /// <summary>Error cuando una ejecución se pasa del tope de uso de su tarea (<c>--max-budget-usd</c>).</summary>
     public const string TopeTarea = "Ha llegado al tope de uso de esta tarea y la he parado. Si la reintentas, puede usar otra vez lo mismo de tu tope.";
