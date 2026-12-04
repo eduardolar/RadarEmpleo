@@ -10,4 +10,7 @@
     <Project Path="tests/EvaluacionEncaje/EvaluacionEncaje.csproj" />
     <Project Path="tests/RadarEmpleo.Tests/RadarEmpleo.Tests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/ComprobarDatosPersonales/ComprobarDatosPersonales.csproj" />
+  </Folder>
 </Solution>

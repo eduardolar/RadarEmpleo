@@ -1,0 +1,296 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace RadarEmpleo.ComprobarDatosPersonales;
+
+/// <summary>
+/// Un dato encontrado. <see cref="Tapado"/> nunca lleva el dato entero, y con la lista privada va vacío. <see cref="Dato"/>
+/// solo sirve para no juntar datos distintos que se tapan igual: nunca se escribe. Línea 0: dentro de un binario; -1: sin
+/// línea (el nombre de un archivo).
+/// </summary>
+public sealed record Hallazgo(string Origen, int Linea, string Tipo, string Tapado, string Dato)
+{
+    public override string ToString() =>
+        $"{Origen}{(Linea > 0 ? $":{Linea}" : Linea == 0 ? ":binario" : "")} · {Tipo}{(Tapado.Length > 0 ? $" · {Tapado}" : "")}";
+}
+
+/// <summary>Busca los patrones genéricos (línea a línea) y la lista privada (en todo el texto), sin tocar el disco.</summary>
+public sealed class Buscador
+{
+    public const string TipoPrivado = "lista privada";
+
+    /// <summary>Las entradas que son solo cifras necesitan al menos estas: con menos, saltarían en cualquier número.</summary>
+    public const int MinimoCifras = 6;
+
+    // Un separador débil une dos grupos de cifras («3.28.001»); cualquier otra cosa que no sea una cifra los separa.
+    private const string SeparadoresDebiles = ".,-/:";
+
+    private const string LetrasDni = "TRWAGMYFPDXBNJZSQVHLCKE";
+    private const string SeparadoresCifras = " \t\r.-()/+\u00A0\u202F";
+    private static readonly string[] DominiosReservados = ["example", "ejemplo"];
+    private static readonly string[] TldReservados = ["test", "invalid", "example", "localhost"];
+    private static readonly ConcurrentDictionary<char, string> Descompuestos = new();
+
+    private readonly Configuracion _config;
+    private readonly string? _rutaPermitidos;
+    private readonly string[] _privados, _privadosCifras;
+
+    /// <param name="privados">Las entradas de la lista privada.</param>
+    /// <param name="rutaPermitidos">El <c>permitidos.json</c> en uso, relativo a lo que se revisa (con «/»), si está dentro.</param>
+    public Buscador(Configuracion config, IEnumerable<string> privados, string? rutaPermitidos = null)
+    {
+        _config = config;
+        _rutaPermitidos = rutaPermitidos?.Replace('\\', '/');
+        var normalizados = privados.Select(p => Normalizar(p).Texto.Trim()).Where(p => p.Length > 0).Distinct().ToList();
+        var cifras = normalizados.Where(EsCifras).Select(p => string.Concat(p.Where(char.IsAsciiDigit))).ToList();
+        PrivadosCortos = cifras.Count(c => c.Length < MinimoCifras);
+        _privadosCifras = [.. cifras.Where(c => c.Length >= MinimoCifras).SelectMany(ConYSinPrefijo).Distinct()];
+        _privados = [.. normalizados.Where(p => !EsCifras(p))];
+        // Una excepción nunca puede tapar un dato de la lista privada: sería publicarlo en el repositorio.
+        for (var i = 0; i < config.Permitidos.Count; i++)
+            if (BuscarPrivados("", config.Permitidos[i].Permitido.Texto, 1).Any())
+                throw new ErrorConfiguracion($"permitidos.json: la excepción {i + 1} coincide con una entrada de la lista privada.");
+    }
+
+    public bool HayListaPrivada => _privados.Length + _privadosCifras.Length > 0;
+
+    /// <summary>Cuántas entradas de solo cifras se han ignorado por cortas (nunca cuáles).</summary>
+    public int PrivadosCortos { get; }
+
+    // Un teléfono con +34 o 0034 delante también se busca sin el prefijo.
+    private static IEnumerable<string> ConYSinPrefijo(string cifras)
+    {
+        yield return cifras;
+        if (cifras.Length == 11 && cifras.StartsWith("34")) yield return cifras[2..];
+        if (cifras.Length == 13 && cifras.StartsWith("0034")) yield return cifras[4..];
+    }
+
+    /// <summary>Busca en un texto. <paramref name="archivo"/> es la ruta (con «/») para las excepciones.</summary>
+    public IEnumerable<Hallazgo> Buscar(string archivo, string origen, string texto, bool binario)
+    {
+        var lineas = texto.Split('\n');
+        for (var i = 0; i < lineas.Length; i++)
+            foreach (var h in BuscarPatrones(archivo, origen, lineas[i], binario ? 0 : i + 1)) yield return h;
+        foreach (var h in BuscarPrivados(origen, texto, binario ? 0 : 1)) yield return h;
+    }
+
+    public IEnumerable<Hallazgo> BuscarLinea(string archivo, string origen, string linea, int numero) =>
+        BuscarPatrones(archivo, origen, linea, numero).Concat(BuscarPrivados(origen, linea, numero));
+
+    private IEnumerable<Hallazgo> BuscarPatrones(string archivo, string origen, string linea, int numero) =>
+        Coincidencias(archivo, linea).Select(c => new Hallazgo(origen, numero, c.Tipo, c.Tapado, c.Coincidencia.Value));
+
+    // Cada dato de los patrones con su posición en la línea. Los espacios duros (NBSP, U+202F) cuentan como espacios: un
+    // teléfono escrito con ellos también sale (la longitud no cambia, así que las posiciones valen para el original).
+    private IEnumerable<(Match Coincidencia, string Tipo, string Tapado)> Coincidencias(string archivo, string linea)
+    {
+        archivo = archivo.Replace('\\', '/');
+        linea = linea.Replace('\u00A0', ' ').Replace('\u202F', ' ');
+        foreach (var p in _config.Patrones)
+        {
+            if (p.PermitidoEn.Any(g => g.IsMatch(archivo))) continue;
+            foreach (Match m in p.Expresion.Matches(linea))
+            {
+                var valor = m.Groups["valor"] is { Success: true } g ? g : (Group)m;
+                if (p.Ignorar.Contains(valor.Value) || !Valido(p.Patron.Validacion, m) || Permitido(archivo, m.Value)) continue;
+                yield return (m, p.Patron.Tipo, m.Value[..(valor.Index - m.Index)] + Tapar(valor.Value) + m.Value[(valor.Index - m.Index + valor.Length)..]);
+            }
+        }
+    }
+
+    /// <summary>
+    /// La lista privada, sin tildes, mayúsculas ni espacios raros, y aunque el dato esté partido en dos líneas. Las
+    /// entradas que son solo cifras se buscan entre las cifras del texto sin separadores. Nunca enseña nada del dato.
+    /// </summary>
+    private IEnumerable<Hallazgo> BuscarPrivados(string origen, string texto, int primeraLinea)
+    {
+        if (!HayListaPrivada) yield break;
+        var (plano, saltos) = Normalizar(texto);
+        foreach (var privado in _privados)
+        {
+            for (var i = plano.IndexOf(privado, StringComparison.Ordinal); i >= 0; i = plano.IndexOf(privado, i + 1, StringComparison.Ordinal))
+            {
+                // Solo palabras enteras: un apellido corto no puede saltar dentro de otra palabra.
+                var fin = i + privado.Length;
+                if (i > 0 && char.IsLetterOrDigit(plano[i - 1]) || fin < plano.Length && char.IsLetterOrDigit(plano[fin])) continue;
+                yield return new Hallazgo(origen, Linea(saltos, i, primeraLinea), TipoPrivado, "", "");
+            }
+        }
+        if (_privadosCifras.Length == 0) yield break;
+        var (cifras, posiciones, saltosCifras) = Cifras(texto);
+        foreach (var privado in _privadosCifras)
+        {
+            for (var i = cifras.IndexOf(privado, StringComparison.Ordinal); i >= 0; i = cifras.IndexOf(privado, i + 1, StringComparison.Ordinal))
+            {
+                // Tiene que empezar y acabar donde empieza y acaba un grupo de cifras: «280012» no está en «12800121» ni en
+                // «3.280.012». Y cada grupo, de dos cifras o más: en un SVG («M2 8 0 0 1 2») no hay ningún dato.
+                if (!Limite(texto, posiciones[i] - 1, -1) && !TrasPrefijo(texto, posiciones[i])
+                    || !Limite(texto, posiciones[i + privado.Length - 1] + 1, 1)
+                    || !GruposDeDosOMas(posiciones, i, privado.Length)) continue;
+                yield return new Hallazgo(origen, Linea(saltosCifras, i, primeraLinea), TipoPrivado, "", "");
+            }
+        }
+    }
+
+    // Si las cifras desde «inicio» (de «cuantas») van en grupos de al menos dos (dos cifras seguidas en el original).
+    private static bool GruposDeDosOMas(List<int> posiciones, int inicio, int cuantas)
+    {
+        var grupo = 1;
+        for (var k = inicio + 1; k < inicio + cuantas; k++)
+        {
+            if (posiciones[k] == posiciones[k - 1] + 1) { grupo++; continue; }
+            if (grupo < 2) return false;
+            grupo = 1;
+        }
+        return grupo >= 2;
+    }
+
+    // Un prefijo de país pegado delante también es un límite: «+34-612…», «0034.612…» o «+34612…» (con un «+», un
+    // separador o nada antes del prefijo).
+    private static bool TrasPrefijo(string texto, int inicio)
+    {
+        var fin = inicio - 1;
+        if (fin >= 0 && (SeparadoresDebiles.Contains(texto[fin]) || char.IsWhiteSpace(texto[fin]))) fin--;
+        foreach (var prefijo in (string[])["0034", "34"])
+        {
+            var desde = fin - prefijo.Length + 1;
+            if (desde < 0 || string.CompareOrdinal(texto, desde, prefijo, 0, prefijo.Length) != 0) continue;
+            var antes = desde - 1;
+            if (antes < 0 || texto[antes] == '+' || !char.IsAsciiDigit(texto[antes]) && !SeparadoresDebiles.Contains(texto[antes])) return true;
+        }
+        return false;
+    }
+
+    // Si lo que hay junto a un grupo de cifras (en «posicion», mirando hacia «paso») lo cierra: nada, o algo que no es una
+    // cifra ni un separador débil seguido de otra cifra.
+    private static bool Limite(string texto, int posicion, int paso)
+    {
+        if (posicion < 0 || posicion >= texto.Length) return true;
+        if (char.IsAsciiDigit(texto[posicion])) return false;
+        var siguiente = posicion + paso;
+        return !SeparadoresDebiles.Contains(texto[posicion]) || siguiente < 0 || siguiente >= texto.Length || !char.IsAsciiDigit(texto[siguiente]);
+    }
+
+    private static int Linea(List<int> saltos, int posicion, int primera) =>
+        primera <= 0 ? primera : primera + saltos.Count(s => s <= posicion);
+
+    /// <summary>
+    /// Tapa un dato: deja la primera y las dos últimas letras o cifras (con más de 4) y los separadores.
+    /// «600 000 045» → «6** *** *45». Los muy largos se cortan.
+    /// </summary>
+    public static string Tapar(string dato)
+    {
+        var total = dato.Count(char.IsLetterOrDigit);
+        var vistas = 0;
+        var sb = new StringBuilder(dato.Length);
+        foreach (var c in dato)
+        {
+            if (!char.IsLetterOrDigit(c)) { sb.Append(c); continue; }
+            vistas++;
+            sb.Append(total > 4 && (vistas == 1 || vistas > total - 2) ? c : '*');
+        }
+        return sb.Length > 40 ? sb.ToString(0, 40) + "…" : sb.ToString();
+    }
+
+    /// <summary>
+    /// Minúsculas, FormKD sin tildes, sin caracteres de formato (los de ancho cero) y cualquier espacio o salto como un
+    /// solo espacio. <c>Saltos</c>: dónde había un salto de línea, para saber la línea de cada posición.
+    /// </summary>
+    public static (string Texto, List<int> Saltos) Normalizar(string texto)
+    {
+        var sb = new StringBuilder(texto.Length);
+        var saltos = new List<int>();
+        foreach (var c in texto)
+        {
+            if (c == '\n') saltos.Add(sb.Length);
+            if (char.IsWhiteSpace(c))
+            {
+                if (sb.Length > 0 && sb[^1] != ' ') sb.Append(' ');
+            }
+            else if (char.IsSurrogate(c)) sb.Append(c); // emojis y demás: tal cual (una mitad suelta no se normaliza)
+            else if (c < 128) sb.Append(char.ToLowerInvariant(c));
+            else if (char.GetUnicodeCategory(c) != UnicodeCategory.Format)
+                sb.Append(Descompuestos.GetOrAdd(c, x => string.Concat(x.ToString().Normalize(NormalizationForm.FormKD)
+                    .Where(d => char.GetUnicodeCategory(d) != UnicodeCategory.NonSpacingMark).Select(char.ToLowerInvariant))));
+        }
+        return (sb.ToString(), saltos);
+    }
+
+    // Las cifras del texto sin separadores (cualquier otra cosa corta), con la posición de cada una en el original.
+    private static (string Texto, List<int> Posiciones, List<int> Saltos) Cifras(string texto)
+    {
+        var sb = new StringBuilder();
+        var posiciones = new List<int>();
+        var saltos = new List<int>();
+        for (var i = 0; i < texto.Length; i++)
+        {
+            var c = texto[i];
+            if (c == '\n') saltos.Add(sb.Length);
+            else if (char.IsAsciiDigit(c) || !SeparadoresCifras.Contains(c) && (sb.Length == 0 || sb[^1] != '|'))
+            {
+                sb.Append(char.IsAsciiDigit(c) ? c : '|');
+                posiciones.Add(i);
+            }
+        }
+        return (sb.ToString(), posiciones, saltos);
+    }
+
+    private static bool EsCifras(string entrada) =>
+        entrada.Any(char.IsAsciiDigit) && entrada.All(c => char.IsAsciiDigit(c) || SeparadoresCifras.Contains(c));
+
+    /// <summary>
+    /// Una ruta con sus datos tapados, buscados en la ruta entera (un dato puede cruzar «/»). Los de un patrón se tapan en su
+    /// sitio, como en los hallazgos; los que se solapan, la unión entera; si lleva algo de la lista privada, se tapa entera.
+    /// </summary>
+    public string TaparRuta(string ruta)
+    {
+        if (BuscarPrivados("", ruta, 1).Any()) return RutaTapada;
+        var trozos = Coincidencias(ruta, ruta)
+            .Select(c => (Inicio: c.Coincidencia.Index, Fin: c.Coincidencia.Index + c.Coincidencia.Length, c.Tapado))
+            .OrderBy(c => c.Inicio).ToList();
+        var sb = new StringBuilder();
+        var hasta = 0;
+        for (var k = 0; k < trozos.Count;)
+        {
+            var (inicio, fin, tapado) = trozos[k];
+            var juntos = 1;
+            for (; k + juntos < trozos.Count && trozos[k + juntos].Inicio < fin; juntos++) fin = Math.Max(fin, trozos[k + juntos].Fin);
+            sb.Append(ruta, hasta, inicio - hasta).Append(juntos == 1 ? tapado : Tapar(ruta[inicio..fin]));
+            (hasta, k) = (fin, k + juntos);
+        }
+        return sb.Append(ruta, hasta, ruta.Length - hasta).ToString();
+    }
+
+    public const string RutaTapada = "(ruta tapada)";
+
+    /// <summary>La letra de control de un DNI (8 cifras) o un NIE (X, Y o Z y 7 cifras), con o sin puntos.</summary>
+    public static bool DniValido(string texto)
+    {
+        var limpio = texto.Replace(" ", "").Replace("-", "").Replace(".", "").ToUpperInvariant();
+        if (limpio.Length != 9) return false;
+        var cifras = "XYZ".IndexOf(limpio[0]) is var nie and >= 0 ? nie + limpio[1..8] : limpio[..8];
+        return int.TryParse(cifras, out var numero) && LetrasDni[numero % 23] == limpio[8];
+    }
+
+    /// <summary>Los dominios reservados para ejemplos: example.*, ejemplo.*, .test, .invalid, .example y localhost.</summary>
+    public static bool DominioReservado(string dominio)
+    {
+        var partes = dominio.ToLowerInvariant().Split('.');
+        return partes[^1] is var tld && TldReservados.Contains(tld) || partes[..^1].Any(DominiosReservados.Contains);
+    }
+
+    private static bool Valido(string? validacion, Match m) => validacion switch
+    {
+        "dni" => DniValido(m.Value),
+        "correo" => !DominioReservado(m.Groups["dominio"].Value),
+        _ => true
+    };
+
+    // En el permitidos.json en uso, los textos permitidos se citan a sí mismos (escapados como en JSON): ahí no cuentan.
+    private bool Permitido(string archivo, string texto) =>
+        string.Equals(archivo, _rutaPermitidos, StringComparison.OrdinalIgnoreCase)
+            ? _config.Permitidos.Any(p => p.Permitido.Texto.Replace("\\", "\\\\").Replace("\"", "\\\"").Contains(texto, StringComparison.Ordinal))
+            : _config.Permitidos.Any(p => p.Permitido.Texto == texto && p.Archivo.IsMatch(archivo));
+}

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Comprobador de datos personales (F13, PR 1): busca teléfonos, DNI, correos, rutas con el usuario, tokens y la
+       lista privada en el árbol, en una carpeta o en el historial. Sin dependencias: solo lee archivos y lanza git. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>RadarEmpleo.ComprobarDatosPersonales</RootNamespace>
+  </PropertyGroup>
+
+</Project>
