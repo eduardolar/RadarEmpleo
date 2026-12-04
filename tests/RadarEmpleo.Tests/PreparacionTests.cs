@@ -86,7 +86,7 @@ public class PreparacionTests
         var error = Assert.Throws<ReglaNegocioException>(() => Operaciones[operacion].Hacer(p));
         Assert.Equal(operacion switch
         {
-            "UsarIgualmente" => ("Solo se puede usar igualmente una preparación que ha quedado con fallos.", null),
+            "UsarIgualmente" => ("Solo se puede usar igualmente una preparación que ha quedado con fallos.", CodigosPreparacion.NoUsableIgualmente),
             "Reintentar" => ("Solo se puede reintentar una preparación que ha fallado o ha quedado con fallos.", CodigosPreparacion.NoReintentable),
             _ when Activos.Contains(desde) => ("Esta preparación no está en el paso adecuado para eso.", CodigosPreparacion.Cambiada),
             _ => ("Esta preparación ya ha terminado.", (string?)CodigosPreparacion.NoActiva)
@@ -248,7 +248,8 @@ public class PreparacionTests
 
         var error = Assert.Throws<ReglaNegocioException>(() => p.UsarIgualmente(Luego));
 
-        Assert.Equal("La última corrección no dejó un CV válido: pide que lo corrija otra vez.", error.Message);
+        Assert.Equal(("La última corrección no dejó un CV válido: pide que lo corrija otra vez.", CodigosPreparacion.FallosDeReglas),
+            (error.Message, error.Codigo));
         Assert.Equal(EstadoPreparacion.ConFallos, p.Estado);
         Assert.False(p.AceptadaPorEduardo);
 

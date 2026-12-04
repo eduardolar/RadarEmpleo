@@ -242,4 +242,89 @@ public sealed class EscritorCandidaturasTests : IDisposable
 
         Assert.Empty(Contenido(_raiz));
     }
+
+    [Fact]
+    public void Escribir_ReutilizandoIguales_ConElJuegoYaCopiadoIgual_LoReutilizaSinCopiarOtraVezNiSufijo()
+    {
+        var primera = Escritor().Escribir("NET", "Acme", JuegoCompleto());
+
+        var segunda = Escritor().Escribir("NET", "Acme", JuegoCompleto(), reutilizarIguales: true);
+
+        Assert.Equal(primera, segunda);
+        Assert.Equal(
+        [
+            "CV_Ejemplo_Persona_NET_Acme.docx", "CV_Ejemplo_Persona_NET_Acme.pdf",
+            "Carta_Presentacion_Ejemplo_Persona_Acme.docx", "Carta_Presentacion_Ejemplo_Persona_Acme.pdf"
+        ], Contenido(CarpetaSemana));
+    }
+
+    [Fact]
+    public void Escribir_ReutilizandoIguales_ConUnoDistinto_NoLoPisaYTodoElJuegoLlevaElSufijoDos()
+    {
+        Escritor().Escribir("NET", "Acme", JuegoCompleto());
+        File.WriteAllText(Path.Combine(_origen, "carta.pdf"), "otra carta");
+
+        var segunda = Escritor().Escribir("NET", "Acme", JuegoCompleto(), reutilizarIguales: true);
+
+        Assert.Equal(
+        [
+            Relativa + "CV_Ejemplo_Persona_NET_Acme_2.docx",
+            Relativa + "CV_Ejemplo_Persona_NET_Acme_2.pdf",
+            Relativa + "Carta_Presentacion_Ejemplo_Persona_Acme_2.docx",
+            Relativa + "Carta_Presentacion_Ejemplo_Persona_Acme_2.pdf",
+        ], segunda.Select(e => e.RutaRelativa));
+        Assert.Equal("contenido de carta.pdf", File.ReadAllText(Path.Combine(CarpetaSemana, "Carta_Presentacion_Ejemplo_Persona_Acme.pdf")));
+        Assert.Equal("otra carta", File.ReadAllText(Path.Combine(CarpetaSemana, "Carta_Presentacion_Ejemplo_Persona_Acme_2.pdf")));
+        Assert.Equal(8, Directory.GetFiles(CarpetaSemana).Length);
+    }
+
+    [Fact]
+    public void Escribir_ReutilizandoIguales_ConElPdfIgualYElDocxDistinto_LosDosVanConElSufijoDos()
+    {
+        ArchivoCandidatura[] cv = [Archivo(TipoDocumento.CV, "cv.docx"), Archivo(TipoDocumento.CV, "cv.pdf")];
+        Escritor().Escribir("NET", "Acme", cv);
+        File.WriteAllText(Path.Combine(_origen, "cv.docx"), "otro docx");
+
+        var segunda = Escritor().Escribir("NET", "Acme", cv, reutilizarIguales: true);
+
+        Assert.Equal([Relativa + "CV_Ejemplo_Persona_NET_Acme_2.docx", Relativa + "CV_Ejemplo_Persona_NET_Acme_2.pdf"],
+            segunda.Select(e => e.RutaRelativa));
+        Assert.Equal(
+        [
+            "CV_Ejemplo_Persona_NET_Acme.docx", "CV_Ejemplo_Persona_NET_Acme.pdf",
+            "CV_Ejemplo_Persona_NET_Acme_2.docx", "CV_Ejemplo_Persona_NET_Acme_2.pdf"
+        ], Contenido(CarpetaSemana));
+        Assert.Equal("contenido de cv.docx", File.ReadAllText(Path.Combine(CarpetaSemana, "CV_Ejemplo_Persona_NET_Acme.docx")));
+        Assert.Equal("otro docx", File.ReadAllText(Path.Combine(CarpetaSemana, "CV_Ejemplo_Persona_NET_Acme_2.docx")));
+        Assert.Equal("contenido de cv.pdf", File.ReadAllText(Path.Combine(CarpetaSemana, "CV_Ejemplo_Persona_NET_Acme_2.pdf")));
+    }
+
+    [Fact]
+    public void Escribir_ConLaSemanaDada_LosDejaEnEsaYNoEnLaDeAhora()
+    {
+        const string Anterior = "Semana 2026-11-23 (23 - 29 nov)";
+
+        var escritos = Escritor().Escribir("NET", "Acme", [Archivo(TipoDocumento.CV, "cv.pdf")], Anterior);
+
+        Assert.Equal([new ArchivoEscrito(TipoDocumento.CV, "Candidaturas/" + Anterior + "/CV_Ejemplo_Persona_NET_Acme.pdf")], escritos);
+        Assert.Equal(["Candidaturas", "Candidaturas/" + Anterior, "Candidaturas/" + Anterior + "/CV_Ejemplo_Persona_NET_Acme.pdf"],
+            Contenido(_raiz));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("..")]
+    [InlineData("Otra carpeta")]
+    [InlineData("Semana 2026-11-30 (30 nov - 6 dic)/../../../Fuera")]
+    [InlineData("Semana 2026-11-30 (30 nov - 6 dic)\\Otra")]
+    [InlineData("Semana 2026-11-30 (..)")]
+    public void Escribir_ConUnaSemanaQueNoEsUnaCarpetaDeSemana_ValidacionSinCrearNada(string semana)
+    {
+        var ex = Assert.Throws<ValidacionException>(() =>
+            Escritor().Escribir("NET", "Acme", [Archivo(TipoDocumento.CV, "cv.pdf")], semana, reutilizarIguales: true));
+
+        Assert.Equal(EscritorCandidaturas.MensajeSemanaNoValida, ex.Message);
+        Assert.Empty(Contenido(_raiz));
+        Assert.Empty(Contenido(_fuera));
+    }
 }

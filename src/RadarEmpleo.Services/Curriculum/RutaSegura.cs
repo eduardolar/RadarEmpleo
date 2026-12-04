@@ -31,7 +31,8 @@ public static class RutaSegura
     private static StringComparison Comparacion =>
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
-    private static StringComparer Comparador =>
+    /// <summary>Compara nombres de archivo como el sistema de archivos: sin mayúsculas en Windows, con ellas en Linux.</summary>
+    internal static StringComparer Comparador =>
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     /// <summary>

@@ -71,6 +71,12 @@ public static class CodigosPreparacion
     public const string TopeDiario = "TopeDiario";
     /// <summary>Los agentes no pueden ponerse con ella ahora (otra ventana lleva la cola, todavía arrancando…).</summary>
     public const string AgentesNoDisponibles = "AgentesNoDisponibles";
+    /// <summary>«Usarla igualmente» en una que no ha quedado con fallos.</summary>
+    public const string NoUsableIgualmente = "PreparacionNoUsableIgualmente";
+    /// <summary>«Usarla igualmente» con fallos de las reglas de la app: la última vuelta no dejó documentos que publicar.</summary>
+    public const string FallosDeReglas = "FallosDeReglas";
+    /// <summary>No se han podido dejar los documentos en la carpeta de la semana (el <c>detail</c> dice por qué).</summary>
+    public const string NoPublicada = "PreparacionNoPublicada";
 }
 
 /// <summary>
@@ -98,6 +104,8 @@ public class Preparacion
     public const string MensajeTerminada = "Esta preparación ya ha terminado.";
     public const string MensajeOtroPaso = "Esta preparación no está en el paso adecuado para eso.";
     public const string MensajeNoReintentable = "Solo se puede reintentar una preparación que ha fallado o ha quedado con fallos.";
+    public const string MensajeNoUsableIgualmente = "Solo se puede usar igualmente una preparación que ha quedado con fallos.";
+    public const string MensajeFallosDeReglas = "La última corrección no dejó un CV válido: pide que lo corrija otra vez.";
 
     public int Id { get; set; }
     public int CandidaturaId { get; set; }
@@ -273,13 +281,14 @@ public class Preparacion
     /// ConFallos → Lista: Eduardo la da por buena con los fallos del revisor. El veredicto no cambia. Si los fallos son de
     /// las reglas de la app (<see cref="FallosDeReglas"/>) no vale: no hay documentos que publicar.
     /// </summary>
-    /// <exception cref="ReglaNegocioException">No está en ConFallos, o la última vuelta no dejó documentos válidos.</exception>
+    /// <exception cref="ReglaNegocioException">No está en ConFallos (<see cref="CodigosPreparacion.NoUsableIgualmente"/>), o
+    /// la última vuelta no dejó documentos válidos (<see cref="CodigosPreparacion.FallosDeReglas"/>).</exception>
     public void UsarIgualmente(DateTime ahoraUtc)
     {
         if (Estado != EstadoPreparacion.ConFallos)
-            throw new ReglaNegocioException("Solo se puede usar igualmente una preparación que ha quedado con fallos.");
+            throw new ReglaNegocioException(MensajeNoUsableIgualmente, CodigosPreparacion.NoUsableIgualmente);
         if (FallosDeReglas)
-            throw new ReglaNegocioException("La última corrección no dejó un CV válido: pide que lo corrija otra vez.");
+            throw new ReglaNegocioException(MensajeFallosDeReglas, CodigosPreparacion.FallosDeReglas);
         AceptadaPorEduardo = true;
         Reposar(EstadoPreparacion.Lista, ahoraUtc);
     }
