@@ -73,26 +73,34 @@ export class PerfilService {
       this._aviso.set(null);
       return this.http.put<Perfil>(`${URL_PERFIL}/secciones/${indice}`, seccion);
     }).pipe(
-      tap((perfil) => {
-        // Una lectura que estuviera en marcha traería el perfil de antes de guardar
-        this.peticion?.unsubscribe();
-        this._cargando.set(false);
-        this._error.set(null);
-        this._perfil.set(perfil);
-        this._aviso.set(perfil.aviso ?? null);
-      }),
+      tap((perfil) => this.ponerGuardado(perfil)),
       catchError((respuesta: unknown) => {
         const error: ErrorApi = convertirErrorApi(respuesta);
         if (error.codigo === CODIGOS_PERFIL.cambiado) {
           this.cargar();
         } else if (error.codigo === CODIGOS_PERFIL.guardadoSinComprobar) {
-          this.cargar();
-          // Va después de cargar(), que borra el aviso anterior
-          this._aviso.set(error.mensaje);
+          this.cargarConAviso(error.mensaje);
         }
         return throwError(() => error);
       }),
     );
+  }
+
+  /** El perfil como ha quedado tras guardar (una sección o las propuestas de Claude), con su aviso */
+  ponerGuardado(perfil: Perfil): void {
+    // Una lectura que estuviera en marcha traería el perfil de antes de guardar
+    this.peticion?.unsubscribe();
+    this._cargando.set(false);
+    this._error.set(null);
+    this._perfil.set(perfil);
+    this._aviso.set(perfil.aviso ?? null);
+  }
+
+  /** Lo vuelve a leer dejando un aviso a la vista (se ha guardado, pero no se ha podido comprobar) */
+  cargarConAviso(aviso: string): void {
+    this.cargar();
+    // Va después de cargar(), que borra el aviso anterior
+    this._aviso.set(aviso);
   }
 
   guardarBorrador(borrador: BorradorSeccion): void {
