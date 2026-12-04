@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
-import { defer, EMPTY, finalize, Observable, Subscription, tap } from 'rxjs';
+import { defer, EMPTY, finalize, Observable, Subscription, switchMap, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ErrorApi } from '../../core/interfaces/error-api.interface';
 import { conErrorApi } from '../../core/utils/error-api';
@@ -104,13 +104,32 @@ export class EnviosService {
     );
   }
 
-  /** «Enviar correo»: sale tal como se vio, con su `hashResumen` */
+  /** Confirma el envío tal como se vio, con su `hashResumen` (sin cambios que guardar: ver `enviar`) */
   confirmar(envio: Envio): Observable<Envio> {
-    return this.operarEnvio(envio, 'confirmar', () =>
-      this.http.post<Envio>(`${URL_ENVIOS}/${envio.id}/confirmar`, {
-        hashResumen: envio.hashResumen,
-      }),
-    );
+    return this.operarEnvio(envio, 'confirmar', () => this.peticionConfirmar(envio));
+  }
+
+  /**
+   * «Enviar correo» del diálogo: con `cambios`, primero los guarda y luego confirma con el
+   * `hashResumen` que devuelve el guardado; sin ellos, confirma lo que se vio. Es una sola operación
+   * (encadenar `editar` y `confirmar` no valdría: la segunda vería aún la primera en marcha), así que
+   * un doble clic entretanto termina sin emitir. Emite solo el envío final
+   */
+  enviar(envio: Envio, cambios: CorreoEnvio | null): Observable<Envio> {
+    return this.operarEnvio(envio, 'enviar', () => {
+      if (cambios === null) {
+        return this.peticionConfirmar(envio);
+      }
+      return this.http
+        .put<Envio>(`${URL_ENVIOS}/${envio.id}/correo`, {
+          ...cambios,
+          hashResumen: envio.hashResumen,
+        })
+        .pipe(
+          tap((guardado) => this.guardar(guardado, ++this.numero)),
+          switchMap((guardado) => this.peticionConfirmar(guardado)),
+        );
+    });
   }
 
   /** «Sí, salió»: de uno sin confirmar que se ha visto en Enviados de Outlook */
@@ -155,6 +174,12 @@ export class EnviosService {
   /** Si se está creando el de esa candidatura (lee la signal) */
   creando(candidaturaId: number): boolean {
     return this._operaciones().has(claveCandidatura(candidaturaId));
+  }
+
+  private peticionConfirmar(envio: Envio): Observable<Envio> {
+    return this.http.post<Envio>(`${URL_ENVIOS}/${envio.id}/confirmar`, {
+      hashResumen: envio.hashResumen,
+    });
   }
 
   private operarEnvio(

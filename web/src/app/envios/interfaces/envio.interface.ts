@@ -63,7 +63,7 @@ export type CodigoEnvio = (typeof CODIGOS_ENVIO)[keyof typeof CODIGOS_ENVIO];
 
 /** Lo que se le pide a la API sobre un envío (o, `crear`, sobre la candidatura) */
 export type OperacionEnvio =
-  'crear' | 'editar' | 'confirmar' | 'ya-enviada' | 'cancelar' | 'no-salio';
+  'crear' | 'editar' | 'confirmar' | 'enviar' | 'ya-enviada' | 'cancelar' | 'no-salio';
 
 /** Un PDF que va adjunto (los elige el servidor entre los de la preparación) */
 export interface AdjuntoEnvio {

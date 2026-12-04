@@ -261,4 +261,37 @@ describe('EnviosService', () => {
     http.expectOne(URL_CANDIDATURA).flush(...conflicto({ codigo: 'EnvioActivo' }));
     http.expectNone((peticion) => peticion.url.startsWith('/api/envios'));
   });
+
+  it('«Enviar correo» con cambios guarda y confirma una sola vez con el hash del guardado', () => {
+    const envio = crearEnvio();
+    const enviados: string[] = [];
+
+    service.enviar(envio, CORREO).subscribe((final) => enviados.push(final.estado));
+    const guardar = http.expectOne(`${URL_ENVIO}/correo`);
+    expect(guardar.request.body).toEqual({ ...CORREO, hashResumen: envio.hashResumen });
+    expect(service.operacionEn(5)).toBe('enviar');
+    service.enviar(envio, CORREO).subscribe();
+    service.confirmar(envio).subscribe();
+    guardar.flush(crearEnvio({ para: CORREO.para, hashResumen: 'b'.repeat(64) }));
+
+    const confirmar = http.expectOne(`${URL_ENVIO}/confirmar`);
+    expect(confirmar.request.body).toEqual({ hashResumen: 'b'.repeat(64) });
+    expect(service.ultimoDe(12)?.hashResumen).toBe('b'.repeat(64));
+    confirmar.flush(crearEnvio({ estado: 'Enviada', hashResumen: 'b'.repeat(64) }));
+
+    http.expectNone(`${URL_ENVIO}/correo`);
+    expect(enviados).toEqual(['Enviada']);
+    expect(service.operacionEn(5)).toBeNull();
+  });
+
+  it('«Enviar correo» sin cambios solo confirma', () => {
+    const envio = crearEnvio();
+
+    service.enviar(envio, null).subscribe();
+    http.expectNone(`${URL_ENVIO}/correo`);
+    const confirmar = http.expectOne(`${URL_ENVIO}/confirmar`);
+
+    expect(confirmar.request.body).toEqual({ hashResumen: envio.hashResumen });
+    confirmar.flush(crearEnvio({ estado: 'Enviada' }));
+  });
 });
