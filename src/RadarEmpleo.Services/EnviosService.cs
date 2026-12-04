@@ -153,7 +153,8 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     /// <exception cref="ValidacionException">Sin destino (campo <c>para</c>).</exception>
     /// <exception cref="ReglaNegocioException"><see cref="CodigosEnvio.NoConfirmable"/>, <see cref="CodigosEnvio.ResumenCambiado"/>,
     /// <see cref="CodigosEnvio.AdjuntoCambiado"/> y los demás de <see cref="LectorAdjuntos.Leer"/>,
-    /// <see cref="CodigosEnvio.SinPreparacionLista"/>, <see cref="CodigosEnvio.DestinoNoPermitido"/>,
+    /// <see cref="CodigosEnvio.SinPreparacionLista"/>, <see cref="CodigosEnvio.CandidaturaNoPreparada"/> (la candidatura ya no
+    /// está en Preparada), <see cref="CodigosEnvio.DestinoNoPermitido"/>,
     /// <see cref="CodigosCorreo.NoConectado"/> o <see cref="CodigosEnvio.CuentaCambiada"/>: en todos sigue como estaba.</exception>
     public async Task<EnvioDto?> ConfirmarAsync(int id, string? hashResumen, CancellationToken cancelacion = default)
     {
@@ -167,6 +168,12 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
             if (!envio.PuedeConfirmar) throw new ReglaNegocioException(Envio.MensajeNoConfirmable, CodigosEnvio.NoConfirmable);
             if (!string.Equals(envio.HashResumen, hashResumen, StringComparison.OrdinalIgnoreCase))
                 throw new ReglaNegocioException(MensajeResumenCambiado, CodigosEnvio.ResumenCambiado);
+
+            // Con el borrador abierto, la candidatura ha podido pasar a otro estado (descartada, a Entrevista…).
+            var estadoCandidatura = await db.Candidaturas.Where(c => c.Id == envio.CandidaturaId).Select(c => c.Estado)
+                .FirstAsync(cancelacion);
+            if (estadoCandidatura != EstadoCandidatura.Preparada)
+                throw new ReglaNegocioException(ReglasEnvio.MensajeYaNoPreparada, CodigosEnvio.CandidaturaNoPreparada);
 
             var adjuntos = await ReleerAdjuntosAsync(db, envio, cancelacion);
             ValidacionCorreo.Destino(envio.Destino, obligatoria: true);

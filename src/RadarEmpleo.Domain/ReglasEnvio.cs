@@ -14,6 +14,9 @@ public static class ReglasEnvio
     public const string MensajeActivo = "Esta candidatura ya tiene un correo preparado, enviándose o enviado.";
     public const string MensajeYaEnviada = "Esta candidatura ya está enviada.";
     public const string MensajeNoPreparada = "Solo se puede enviar una candidatura que está en «Preparada».";
+    /// <summary>Al pulsar «Enviar correo», la candidatura ha salido de Preparada con el borrador abierto.</summary>
+    public const string MensajeYaNoPreparada =
+        "Esta candidatura ya no está como Preparada: el correo no se envía. Descártalo en la ficha.";
     public const string MensajePreparacionActiva = "Hay una preparación en marcha: espera a que termine para enviar.";
     public const string MensajeSinPreparacionLista = "Primero hace falta una preparación lista: el CV revisado es lo que se adjunta.";
     public const string MensajeBorradorSinEnviar = "Hay un correo sin enviar para esta candidatura: envíalo o descártalo antes.";

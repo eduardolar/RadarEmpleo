@@ -116,17 +116,20 @@ public sealed partial class EnviosServiceTests
     }
 
     [Fact]
-    public async Task Confirmar_SiLaCandidaturaYaSeHabiaMovidoAEnviadaAMano_ElEnvioQuedaEnviadoConSuNotaYLaCandidaturaComoEstaba()
+    public async Task Confirmar_SiLaCandidaturaSeMueveAEnviadaAManoMientrasSeEnvia_ElEnvioQuedaEnviadoConSuNotaYLaCandidaturaComoEstaba()
     {
         var (p, borrador) = await BorradorListoAsync();
-        await using (var db = CreateContext())
+        // Ya comprobado que estaba en Preparada, al releer los PDF (la API ya no deja hacerlo con el correo a medias, pero
+        // otra copia de la app o una versión vieja sí).
+        async Task MoverAMano()
         {
+            await using var db = CreateContext();
             var aMano = await db.Candidaturas.Include(c => c.Recordatorios).SingleAsync(c => c.Id == p.CandidaturaId);
             aMano.CambiarEstado(EstadoCandidatura.Enviada, AhoraInicial, Origen.Manual);
             await db.SaveChangesAsync();
         }
 
-        var dto = (await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen))!;
+        var dto = (await Servicio(FactoryAntesDeConsultar("FROM \"Documentos\"", MoverAMano)).ConfirmarAsync(borrador.Id, borrador.HashResumen))!;
 
         Assert.Equal(EstadoEnvio.Enviada, dto.Estado);
         var candidatura = await CandidaturaAsync(p.CandidaturaId);
@@ -458,6 +461,32 @@ public sealed partial class EnviosServiceTests
         Es409(error, CodigosEnvio.SinPreparacionLista, ReglasEnvio.MensajeSinPreparacionLista);
         Assert.Equal(EstadoEnvio.EsperaTuOk, Assert.Single(await EnviosAsync()).Estado);
         Assert.Empty(_enviador.Mensajes);
+    }
+
+    [Theory]
+    [InlineData(EstadoCandidatura.Descartada)]
+    [InlineData(EstadoCandidatura.Entrevista)]
+    [InlineData(EstadoCandidatura.Enviada)]
+    public async Task Confirmar_SiLaCandidaturaHaSalidoDePreparadaConElBorradorAbierto_Da409SinMandarNada(EstadoCandidatura estado)
+    {
+        var (p, borrador) = await BorradorListoAsync();
+        // Sin pasar por la API, que ya no deja marcarla Enviada con el borrador (otra copia de la app o una versión vieja sí).
+        await using (var db = CreateContext())
+        {
+            var candidatura = await db.Candidaturas.Include(c => c.Recordatorios).SingleAsync(c => c.Id == p.CandidaturaId);
+            candidatura.CambiarEstado(estado, AhoraInicial, Origen.Manual, estado == EstadoCandidatura.Descartada ? MotivoDescarte.Otro : null);
+            await db.SaveChangesAsync();
+        }
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen));
+
+        Es409(error, CodigosEnvio.CandidaturaNoPreparada, ReglasEnvio.MensajeYaNoPreparada);
+        Assert.Empty(_enviador.Mensajes);
+        var guardado = Assert.Single(await EnviosAsync());
+        Assert.Equal((EstadoEnvio.EsperaTuOk, (DateTime?)null, borrador.HashResumen), (guardado.Estado, guardado.ConfirmadoEn, guardado.HashResumen));
+        Assert.Equal(estado, (await CandidaturaAsync(p.CandidaturaId)).Estado);
+        // Se puede descartar el borrador.
+        Assert.Equal(EstadoEnvio.Cancelada, (await Servicio().CancelarAsync(borrador.Id))!.Estado);
     }
 
     // ---------------------------------------------------------------- sin confirmar: «Sí, salió» y «No salió»

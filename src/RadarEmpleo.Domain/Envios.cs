@@ -51,7 +51,7 @@ public static class CodigosEnvio
     public const string Activo = "EnvioActivo";
     /// <summary>La candidatura ya está en Enviada o más allá (Entrevista, Oferta).</summary>
     public const string YaEnviada = "YaEnviada";
-    /// <summary>La candidatura no está en Preparada.</summary>
+    /// <summary>La candidatura no está en Preparada: al crear el borrador o, si ha cambiado con él abierto, al enviarlo.</summary>
     public const string CandidaturaNoPreparada = "CandidaturaNoPreparada";
     public const string SinPreparacionLista = "SinPreparacionLista";
     /// <summary>Hay una preparación trabajando (el mismo código de la F8, con <c>preparacionActivaId</c>).</summary>
