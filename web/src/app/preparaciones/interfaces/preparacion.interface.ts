@@ -115,7 +115,10 @@ export interface NombresPrevistos {
   carpetaSemana: string;
   /** «CV_<Persona>_<Stack>_<Empresa>», sin extensión (salen el .docx y el .pdf) */
   cv: string;
-  /** «Carta_Presentacion_<Persona>_<Empresa>», sin extensión; null si no se sugiere carta */
+  /**
+   * «Carta_Presentacion_<Persona>_<Empresa>», sin extensión: la API la da siempre, aunque no se sugiera carta. Con
+   * el CV, lleva el sufijo «_2», «_3»… si ya hay archivos con esos nombres en la carpeta de la semana
+   */
   carta: string | null;
 }
 
