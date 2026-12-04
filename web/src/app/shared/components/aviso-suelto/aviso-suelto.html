@@ -1,0 +1,7 @@
+<div matSnackBarLabel>{{ datos.mensaje }}</div>
+<div matSnackBarActions class="flex-wrap">
+  <button mat-button matSnackBarAction type="button" (click)="pulsar()">
+    {{ datos.accion.texto }}
+  </button>
+  <button mat-button matSnackBarAction type="button" (click)="cerrar()">Cerrar</button>
+</div>

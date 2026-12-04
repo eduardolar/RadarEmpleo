@@ -8,6 +8,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { of } from 'rxjs';
 import { crearEstadoAgentes } from './agentes/utils/ejecucion-de-prueba';
 import { routes } from './app.routes';
+import { CARGAR_AVISOS_PREPARACION } from './layout/utils/cargar-avisos-preparacion';
 import { crearDetalle } from './candidaturas/utils/candidatura-de-prueba';
 import { crearSistemaInfo } from './core/utils/sistema-de-prueba';
 import { crearEstadoCorreo } from './correo/utils/estado-correo-de-prueba';
@@ -28,6 +29,8 @@ describe('Navegación', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: MatDialog, useValue: { open: abrirDialogo } },
+        // El aviso de las preparaciones pregunta por su cuenta al arrancar: tiene sus propios tests
+        { provide: CARGAR_AVISOS_PREPARACION, useValue: () => new Promise(() => {}) },
       ],
     });
     http = TestBed.inject(HttpTestingController);

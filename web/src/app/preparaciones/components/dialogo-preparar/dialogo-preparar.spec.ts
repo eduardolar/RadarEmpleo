@@ -574,6 +574,23 @@ describe('DialogoPreparar', () => {
       expect(campoStack().disabled).toBe(false);
     });
 
+    it.each([
+      ['TopeDiario', 'Hoy ya has llegado al tope de uso de Claude. Podrás seguir mañana.'],
+      ['OfertaCerrada', 'La oferta ya está cerrada, así que no se prepara nada para ella.'],
+    ])('un 409 %s se explica con el texto de su código, sin cifras', async (codigo, texto) => {
+      await crear();
+      await responderOpciones();
+      await pulsarPreparar();
+
+      http
+        .expectOne(URL_PREPARACIONES)
+        .flush({ detail: 'Hoy van 4,50 USD.', codigo }, { status: 409, statusText: 'Conflict' });
+      await fixture.whenStable();
+
+      expect(elemento().querySelector('[role="alert"]')?.textContent?.trim()).toBe(texto);
+      expect(elemento().textContent).not.toContain('USD');
+    });
+
     it('los errores de un campo salen en su campo, también en la lista de CV', async () => {
       await crear();
       await responderOpciones();

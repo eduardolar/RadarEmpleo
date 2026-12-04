@@ -28,6 +28,7 @@ import { ErrorApi } from '../../../core/interfaces/error-api.interface';
 import { TIPO_DOCUMENTO_CON_ARTICULO } from '../../../documentos/utils/nombre-legible';
 import { urlArchivo } from '../../../documentos/utils/url-archivo';
 import { confirmar } from '../../../shared/components/dialogo-confirmacion/dialogo-confirmacion';
+import { senalEscritorio } from '../../../shared/utils/pantalla';
 import { EstadoPreparacion, Preparacion } from '../../interfaces/preparacion.interface';
 import { PreparacionesService } from '../../services/preparaciones.service';
 import {
@@ -238,28 +239,33 @@ export class PanelPreparacion {
   protected readonly conFallos = computed(
     () => !this.perdida() && this.preparacion().estado === 'ConFallos',
   );
-  /** Los PDF que siguen en su sitio: los de la Lista o, con fallos, el borrador si la API lo da */
+  private readonly esEscritorio = senalEscritorio();
+  private readonly pdfsEnSuSitio = computed(() =>
+    this.preparacion().documentos.filter((d) => d.extension === 'pdf' && d.encontrado),
+  );
+  /**
+   * Los PDF que siguen en su sitio: los de la Lista o, con fallos, el borrador si la API lo da. Como en
+   * «CV y carta», solo en escritorio: en el móvil no se ofrece abrirlos
+   */
   protected readonly pdfs = computed(() => {
-    if (!this.lista() && !this.conFallos()) {
+    if ((!this.lista() && !this.conFallos()) || !this.esEscritorio()) {
       return [];
     }
     const borrador = this.conFallos();
-    return this.preparacion()
-      .documentos.filter((d) => d.extension === 'pdf' && d.encontrado)
-      .map((d) => ({
-        id: d.id,
-        url: urlArchivo(d.id),
-        texto: borrador
-          ? `Abrir el borrador ${d.tipo === 'Carta' ? 'de la carta' : 'del CV'}`
-          : `Abrir ${TIPO_DOCUMENTO_CON_ARTICULO[d.tipo]}`,
-      }));
+    return this.pdfsEnSuSitio().map((d) => ({
+      id: d.id,
+      url: urlArchivo(d.id),
+      texto: borrador
+        ? `Abrir el borrador ${d.tipo === 'Carta' ? 'de la carta' : 'del CV'}`
+        : `Abrir ${TIPO_DOCUMENTO_CON_ARTICULO[d.tipo]}`,
+    }));
   });
   protected readonly siguientePaso = computed(() => textoSiguientePaso(this.preparacion()));
   /** Hay PDF en la ficha pero ninguno sigue en su sitio */
   protected readonly pdfsNoEncontrados = computed(
     () =>
       this.lista() &&
-      this.pdfs().length === 0 &&
+      this.pdfsEnSuSitio().length === 0 &&
       this.preparacion().documentos.some((d) => d.extension === 'pdf' && !d.encontrado),
   );
   protected readonly secciones = computed(() => {
