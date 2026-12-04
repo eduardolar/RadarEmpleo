@@ -97,7 +97,8 @@ export function urlMicrosoft(url: string | null): string | null {
       leida.protocol === 'https:' &&
       HOSTS_MICROSOFT.has(leida.hostname) &&
       leida.port === '' &&
-      leida.username === '';
+      leida.username === '' &&
+      leida.password === '';
     return valida ? leida.href : null;
   } catch {
     return null;

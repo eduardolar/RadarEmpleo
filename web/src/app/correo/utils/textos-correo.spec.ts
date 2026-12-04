@@ -55,6 +55,12 @@ describe('textos del correo', () => {
     expect(urlMicrosoft('http://microsoft.com/link')).toBeNull();
     expect(urlMicrosoft('https://microsoft.com.evil.example/link')).toBeNull();
     expect(urlMicrosoft('https://alguien@microsoft.com/link')).toBeNull();
+    expect(urlMicrosoft('https://:clave@microsoft.com/link')).toBeNull();
+    expect(urlMicrosoft('https://alguien:clave@microsoft.com/link')).toBeNull();
+    expect(urlMicrosoft('https://login.live.com.evil.example/link')).toBeNull();
+    // El navegador normaliza mayúsculas y el punto final: no cuela un host distinto
+    expect(urlMicrosoft('HTTPS://MICROSOFT.COM/link')).toBe('https://microsoft.com/link');
+    expect(urlMicrosoft('https://microsoft.com./link')).toBeNull();
     expect(urlMicrosoft('no es una dirección')).toBeNull();
     expect(urlMicrosoft(null)).toBeNull();
   });
