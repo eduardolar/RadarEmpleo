@@ -355,13 +355,13 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         preparacion.Estado is EstadoPreparacion.Redactando or EstadoPreparacion.Corrigiendo && preparacion.Paso == ejecucion.Paso;
 
     /// <summary>Los tramos como los dejó la vuelta anterior: los mismos, con su texto cambiado donde lo hubo.</summary>
-    private static List<TramoRedactar> ConCambios(IReadOnlyList<Tramo> partida, IReadOnlyList<CambioTramo> cambios)
+    internal static List<TramoRedactar> ConCambios(IReadOnlyList<Tramo> partida, IReadOnlyList<CambioTramo> cambios)
     {
         var nuevos = cambios.ToDictionary(c => c.Tramo, c => c.Texto, StringComparer.Ordinal);
         return [.. partida.Select(t => nuevos.TryGetValue(t.Id, out var texto) ? TramoRedactar.De(t) with { Texto = texto } : TramoRedactar.De(t))];
     }
 
-    private static string? TextoEncaje(Encaje encaje) => encaje switch
+    internal static string? TextoEncaje(Encaje encaje) => encaje switch
     {
         Encaje.SinValorar => null,
         Encaje.TiroLargo => "Tiro largo",
