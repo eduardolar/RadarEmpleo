@@ -195,4 +195,46 @@ public class NombresCandidaturaTests
 
         Assert.Throws<ArgumentException>(() => juego.Base(tipo));
     }
+
+    // ---- La empresa del nombre de un CV --------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("CV_Ejemplo_Persona_NET_TelefonicaTech.docx", "Telefonica Tech")]
+    [InlineData("CV_Ejemplo_Persona_NET_TelefonicaTech_2.docx", "Telefonica Tech")]
+    [InlineData("cv_ejemplo_persona_Java_ACMESoft_99.PDF", "ACME Soft")]
+    [InlineData("CV_Ejemplo_Persona_NET_NovaIT.pdf", "Nova IT")]
+    [InlineData("CV_Ejemplo_Persona_NET_Estudio54.docx", "Estudio54")]
+    [InlineData("CV_Ejemplo_Persona_NET_54.docx", "54")] // una empresa solo con cifras, sin sufijo
+    public void EmpresaDeCv_NombreDeLaApp_LaEmpresaEnPalabras(string nombre, string empresa)
+    {
+        Assert.Equal(empresa, NombresCandidatura.EmpresaDeCv(nombre, "Ejemplo_Persona"));
+    }
+
+    [Theory]
+    [InlineData("CV_Ejemplo_Persona_NET.docx")] // el CV base, sin empresa
+    [InlineData("CV_Ejemplo_Persona_NET_Acme_1.docx")] // «_1» no es un sufijo de la app
+    [InlineData("CV_Ejemplo_Persona_NET_Acme_100.docx")]
+    [InlineData("CV_Ejemplo_Persona_NET_Acme_02.docx")]
+    [InlineData("CV_Ejemplo_Persona_NET_Acme_Otra_2.docx")]
+    [InlineData("CV_Ejemplo_Persona_NET_.docx")]
+    [InlineData("CV_Ejemplo_Persona_N.E.T_Acme.docx")]
+    [InlineData("CV_Ejemplo_Persona_NET_Acme Ficticia.docx")]
+    [InlineData("CV_Ejemplo_Persona_NET_Acme.txt")]
+    [InlineData("CV_Otra_Persona_NET_Acme.docx")] // de otra persona
+    [InlineData("Carta_Presentacion_Ejemplo_Persona_Acme.docx")]
+    [InlineData("Mi CV (nuevo).docx")]
+    [InlineData("")]
+    public void EmpresaDeCv_NombreRaro_Null(string nombre)
+    {
+        Assert.Null(NombresCandidatura.EmpresaDeCv(nombre, "Ejemplo_Persona"));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Ejemplo__Persona")]
+    public void EmpresaDeCv_SinPersonaValida_Null(string? persona)
+    {
+        Assert.Null(NombresCandidatura.EmpresaDeCv("CV_Ejemplo_Persona_NET_Acme.docx", persona));
+    }
 }

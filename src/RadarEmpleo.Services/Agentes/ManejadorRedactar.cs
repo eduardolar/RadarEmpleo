@@ -28,7 +28,8 @@ namespace RadarEmpleo.Services.Agentes;
 /// Es scoped: el procesador usa la misma instancia para preparar y aplicar, y entre medias guarda aquí lo que leyó.
 /// </summary>
 public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, IClock reloj, ILectorCurriculum lector,
-    ComprobadorOfertaAbierta comprobador, IConversorPdf conversor, OpcionesEjecutor opciones, ILogger<ManejadorRedactar> log) : IManejadorTarea
+    ComprobadorOfertaAbierta comprobador, IConversorPdf conversor, OpcionesEjecutor opciones, OpcionesPreparacion opcionesPreparacion,
+    ILogger<ManejadorRedactar> log) : IManejadorTarea
 {
     public const string MensajeNoSigue = "La preparación ya no está en este paso: no se ha redactado nada.";
     public const string MensajeCambiada = "La preparación ha cambiado mientras se redactaba (se ha cancelado): no sigue.";
@@ -49,8 +50,10 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
     /// <summary>Lo que se leyó al preparar y hace falta al aplicar.</summary>
     /// <param name="Experiencia">La experiencia del perfil (<see cref="ExperienciaDelPerfil"/>): un trabajo real en la empresa del
     /// CV de partida que esté ahí no es un resto en el CV.</param>
+    /// <param name="OtrasEmpresas">Las demás empresas de la app (<see cref="DatosReglasCandidatura.OtrasEmpresas"/>).</param>
+    /// <param name="Oferta">El puesto y el texto de la oferta (<see cref="DatosReglasCandidatura.TextoOferta"/>).</param>
     private sealed record Estado(int PreparacionId, int Vuelta, DocumentoRedactar Cv, DocumentoRedactar? Carta, string EmpresaDestino,
-        string? EmpresaCvPartida, string? Experiencia);
+        string? EmpresaCvPartida, string? Experiencia, IReadOnlyList<string> OtrasEmpresas, string Oferta);
 
     public DefinicionTarea Definicion { get; } = DefinicionesTareas.Redactar.ConModelo(opciones.ModeloRedactar);
 
@@ -100,14 +103,14 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
     {
         Preparacion? preparacion;
         string? empresaCvPartida;
+        List<string> otrasEmpresas;
         await using (var db = await factory.CreateDbContextAsync(cancelacion))
         {
             preparacion = await db.Preparaciones.AsNoTracking().Include(p => p.Candidatura).ThenInclude(c => c.Empresa)
                 .FirstOrDefaultAsync(p => p.Id == ejecucion.PreparacionId, cancelacion);
             if (preparacion is null || !EnSuPaso(preparacion, ejecucion)) return PreparacionTarea.Terminada(new ResultadoTarea(MensajeNoSigue, null));
-            // La empresa para la que se hizo el CV de partida, si está vinculado a otra candidatura: su nombre no puede quedar.
-            empresaCvPartida = await db.Documentos.Where(d => d.RutaRelativa == preparacion.CvPartidaRuta && d.CandidaturaId != preparacion.CandidaturaId)
-                .Select(d => d.Candidatura.Empresa.Nombre).FirstOrDefaultAsync(cancelacion);
+            otrasEmpresas = await db.Empresas.Where(e => e.Id != preparacion.Candidatura.EmpresaId).Select(e => e.Nombre).ToListAsync(cancelacion);
+            empresaCvPartida = await EmpresaCvPartidaAsync(db, preparacion, otrasEmpresas, cancelacion);
         }
 
         var carpeta = Carpeta(preparacion.Id);
@@ -146,15 +149,16 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         var documentoCv = new DocumentoRedactar(cv, ofrecidosCv, []);
         var documentoCarta = carta is null ? null : new DocumentoRedactar(carta, ofrecidosCarta, []);
         var experiencia = ExperienciaDelPerfil(perfil.Texto);
+        var textoOferta = string.Join((char)10, candidatura.Puesto, oferta ?? "");
         // Antes de pagar nada: lo que no se arregla cambiando tramos (el nombre de otra empresa en uno fijo) no merece Claude.
         var sinRemedio = SalidaRedactar.Comprobar(documentoCv, documentoCarta, new PropuestaRedactar([], [], [], [], []),
-            candidatura.Empresa.Nombre, empresaCvPartida, experiencia).Fallos.FirstOrDefault(f => !f.Corregible);
+            candidatura.Empresa.Nombre, empresaCvPartida, experiencia, otrasEmpresas, textoOferta).Fallos.FirstOrDefault(f => !f.Corregible);
         if (sinRemedio is not null)
             throw new ReglaNegocioException(sinRemedio.Documento == TipoDocumento.CV ? MensajeCvSinRemedio : MensajeCartaSinRemedio);
         _estado = new Estado(preparacion.Id, preparacion.Vuelta,
             documentoCv with { Anteriores = anterior?.Cv ?? [] },
             documentoCarta is null ? null : documentoCarta with { Anteriores = anterior?.Carta ?? [] },
-            candidatura.Empresa.Nombre, empresaCvPartida, experiencia);
+            candidatura.Empresa.Nombre, empresaCvPartida, experiencia, otrasEmpresas, textoOferta);
 
         var argumentos = ConstructorArgumentos.Construir(Definicion, Prompts.Esquema(Definicion), new ValoresArgumentos(contexto.CarpetaDatos));
         return PreparacionTarea.ConClaude(contexto.Peticion(Definicion, argumentos, prompt));
@@ -165,7 +169,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         var estado = _estado ?? throw new InvalidOperationException("Redactar se aplica sin haberse preparado.");
         var propuesta = SalidaRedactar.Leer(respuesta.SalidaEstructurada);
         var redaccion = SalidaRedactar.Comprobar(estado.Cv, estado.Carta, propuesta, estado.EmpresaDestino, estado.EmpresaCvPartida,
-            estado.Experiencia);
+            estado.Experiencia, estado.OtrasEmpresas, estado.Oferta);
 
         // Antes de tocar la carpeta de la vuelta: un paso viejo no puede pisar la de otro.
         await using (var db = await factory.CreateDbContextAsync(cancelacion))
@@ -194,6 +198,30 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
             fallos = ReglasCandidatura.Comprobar(new DatosReglasCandidatura { Cv = [], PaginasCv = paginasCv, PaginasCarta = paginasCarta });
         }
         return await GuardarAsync(ejecucion, estado, propuesta, fallos, cancelacion);
+    }
+
+    /// <summary>
+    /// La empresa para la que se hizo el CV de partida, cuyo nombre no puede quedar: la de la candidatura a la que está
+    /// vinculado el CV o su PDF (la app solo vincula los PDF, con el mismo nombre que el .docx al lado). Si no está vinculado
+    /// a ninguna, la del nombre del archivo (<see cref="NombresCandidatura.EmpresaDeCv"/>), pero solo si es la de otra
+    /// empresa de la app (<paramref name="otrasEmpresas"/>, sin la de destino), y entonces con su nombre de verdad: un CV
+    /// llamado «…_NET_Base», «…_NET_Master» o «…_NET_2» no es de ninguna empresa.
+    /// Null si está vinculado solo a esta candidatura o no se sabe.
+    /// </summary>
+    private async Task<string?> EmpresaCvPartidaAsync(AppDbContext db, Preparacion preparacion, IReadOnlyList<string> otrasEmpresas,
+        CancellationToken cancelacion)
+    {
+        string[] rutas = [preparacion.CvPartidaRuta, Path.ChangeExtension(preparacion.CvPartidaRuta, ".pdf")];
+        var vinculos = await db.Documentos.Where(d => rutas.Contains(d.RutaRelativa)).OrderBy(d => d.Id)
+            .Select(d => new { d.CandidaturaId, Empresa = d.Candidatura.Empresa.Nombre }).ToListAsync(cancelacion);
+        if (vinculos.Count > 0) return vinculos.FirstOrDefault(v => v.CandidaturaId != preparacion.CandidaturaId)?.Empresa;
+
+        var nombre = preparacion.CvPartidaRuta[(preparacion.CvPartidaRuta.LastIndexOf('/') + 1)..];
+        if (NombresCandidatura.EmpresaDeCv(nombre, opcionesPreparacion.NombreArchivos)?.Replace(" ", "", StringComparison.Ordinal) is not { } deArchivo
+            || string.Equals(deArchivo, NombresCandidatura.Empresa(preparacion.Candidatura.Empresa.Nombre), StringComparison.OrdinalIgnoreCase))
+            return null;
+        return otrasEmpresas.FirstOrDefault(e => NombresCandidatura.Empresa(e) is var forma && forma != NombresCandidatura.EmpresaSinNombre
+            && string.Equals(deArchivo, forma, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Lleva la preparación a Revisando (sin fallos) o a Corrigiendo / ConFallos, y dice qué paso sigue.</summary>

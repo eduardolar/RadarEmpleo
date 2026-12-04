@@ -8,7 +8,7 @@ namespace RadarEmpleo.Domain;
 /// Un fallo de una candidatura preparada, con los mismos campos que los del revisor (<c>documento</c>, <c>tramo</c>,
 /// <c>cita</c>, <c>problema</c>, <c>arreglo</c>), porque los dos van a Claude en la corrección.
 /// </summary>
-/// <param name="Tramo">El tramo del fallo; null si es del documento entero (las páginas).</param>
+/// <param name="Tramo">El tramo del fallo; null si es del documento entero (las páginas, la carta que no nombra la empresa).</param>
 /// <param name="Cita">El trozo del texto propuesto que falla; vacío si no hay ninguno que citar.</param>
 /// <param name="Corregible">false si Claude no lo puede arreglar cambiando tramos (está en un tramo fijo): no merece otra vuelta.</param>
 public sealed record FalloCandidatura(TipoDocumento Documento, string? Tramo, string Cita, string Problema, string Arreglo,
@@ -38,6 +38,17 @@ public sealed record DatosReglasCandidatura
     /// trabajo anterior). En la carta no: una carta para otra empresa no nombra la de partida.
     /// </summary>
     public string? TextoCvBase { get; init; }
+    /// <summary>
+    /// Los nombres de las empresas de la app (las de las candidaturas), sin contar la de destino: en un tramo cambiado no
+    /// pueden aparecer si no están ya en el CV de partida ni en <see cref="TextoCvBase"/> (serían un empleador inventado o
+    /// una carta para otra empresa).
+    /// </summary>
+    public IReadOnlyList<string> OtrasEmpresas { get; init; } = [];
+    /// <summary>
+    /// El texto de la oferta (el puesto, la descripción y los requisitos): una de <see cref="OtrasEmpresas"/> que salga ahí
+    /// («Google Cloud», «Oracle») es una tecnología o un cliente de la oferta, y nombrarla no es inventarse un empleador.
+    /// </summary>
+    public string? TextoOferta { get; init; }
 }
 
 /// <summary>
@@ -49,7 +60,8 @@ public sealed record DatosReglasCandidatura
 /// unidad detrás («equipo de 8 personas») o con una letra delante («v15»), un número con letra por debajo de diez sin
 /// unidad, un nivel que ya tenía otro idioma («Francés C1» deja pasar «Inglés C1»), un nivel insinuado sin nombrarlo,
 /// un nivel con palabras corrientes lejos del nombre del idioma («Inglés: B2. Nivel avanzado en reuniones»),
-/// una dirección web sin «http», sin «www.» y sin ruta («ejemplo.com», «ejemplo punto com») y la empresa de partida
+/// una dirección web sin «http», sin «www.» y sin ruta («ejemplo.com», «ejemplo punto com»), una con un espacio a un solo
+/// lado del punto y un dominio que parece una palabra («ejemplo. dev/x», «ejemplo .net/x») y la empresa de partida
 /// escrita de otra manera.
 /// </para>
 /// </summary>
@@ -74,7 +86,19 @@ public static partial class ReglasCandidatura
         "grupo", "group", "sistemas", "systems", "software", "soluciones", "solutions", "servicios", "services",
         "consulting", "consultoria", "consultores", "tecnologia", "tecnologias", "technology", "technologies", "tech",
         "digital", "data", "labs", "global", "internacional", "international", "españa", "spain", "iberia", "europe",
-        "europa", "banco", "bank", "seguros", "ingenieria", "informatica", "desarrollo", "para", "with",
+        "europa", "banco", "bank", "seguros", "ingenieria", "informatica", "desarrollo", "para", "with", "empresa", "empresas",
+        "company", "companies", "compañia", "compania", "corp", "corporation", "corporacion", "sociedad", "inc", "ltd",
+    };
+
+    // Palabras corrientes (y de tecnologías) que pueden ser el nombre de una empresa: un nombre hecho solo de estas y de
+    // las genéricas no se busca como otra empresa, porque saldría en cualquier CV.
+    private static readonly HashSet<string> PalabrasCorrientes = new(StringComparer.Ordinal)
+    {
+        "net", "web", "app", "apps", "cloud", "online", "mobile", "smart", "code", "dev", "team", "equipo", "proyecto",
+        "proyectos", "talento", "talent", "empleo", "trabajo", "futuro", "nuevo", "nueva", "next", "one", "plus", "pro", "hub",
+        "lab", "api", "apis", "sql", "java", "python", "react", "angular", "azure", "aws", "linux", "spring", "agile", "scrum",
+        "devops", "backend", "frontend", "fullstack", "remoto", "remote", "madrid", "barcelona", "valencia", "sevilla", "bilbao",
+        "malaga", "zaragoza", "el", "la", "los", "las", "de", "del", "y", "the", "and", "of",
     };
 
     private static readonly Dictionary<string, int> Numeros = new(StringComparer.Ordinal)
@@ -99,6 +123,15 @@ public static partial class ReglasCandidatura
         ["dutch"] = "neerlandes", ["chino"] = "chino", ["chinese"] = "chino", ["mandarin"] = "chino",
         ["japones"] = "japones", ["japanese"] = "japones", ["arabe"] = "arabe", ["arabic"] = "arabe", ["ruso"] = "ruso",
         ["russian"] = "ruso", ["polaco"] = "polaco", ["rumano"] = "rumano",
+    };
+
+    // El español, que no está en ClavesIdioma: tampoco nombra por sí solo una empresa («Banco Español de Crédito»).
+    private static readonly HashSet<string> OtrosIdiomas = new(StringComparer.Ordinal) { "español", "espanol", "castellano", "spanish" };
+
+    // Palabras de enlace de un nombre, que no cuentan para sus iniciales: «Caja de Ahorros del Mediterráneo» es «CAM».
+    private static readonly HashSet<string> PalabrasDeEnlace = new(StringComparer.Ordinal)
+    {
+        "el", "la", "los", "las", "de", "del", "y", "e", "the", "and", "of", "for",
     };
 
     private const string NoPegado = @"(?<![\p{L}\p{Nd}])";
@@ -190,15 +223,53 @@ public static partial class ReglasCandidatura
     [GeneratedRegex(@"\w+", Opciones, TopeMs)]
     private static partial Regex Palabra();
 
-    // «http://», «https://», «ftp://» (también pegados a una letra) o «www.», aunque lleven espacios en medio
-    // («h t t p s : / /», «www . ejemplo»), y lo que les sigue. «HTTP:» sin las barras es el protocolo, no una dirección.
-    [GeneratedRegex(@"(?<marca>(h\s*t\s*t\s*p\s*s?|f\s*t\s*p\s*s?)\s*:\s*/\s*/|(?<![\p{L}\p{Nd}])w\s*w\s*w\s*\.)(?<resto>\S*)", Opciones, TopeMs)]
+    // «http://», «https://», «ftp://» (también pegados a una letra, o con barras invertidas: «https:\\») o «www.», aunque
+    // lleven espacios en medio («h t t p s : / /», «www . ejemplo»), y lo que les sigue. «HTTP:» sin las barras es el
+    // protocolo, no una dirección.
+    [GeneratedRegex(@"(?<marca>(h\s*t\s*t\s*p\s*s?|f\s*t\s*p\s*s?)\s*:\s*[/\\]\s*[/\\]|(?<![\p{L}\p{Nd}])w\s*w\s*w\s*\.)(?<resto>\S*)", Opciones, TopeMs)]
     private static partial Regex DireccionWeb();
 
-    // Sin «http» ni «www.»: un dominio de los corrientes con su ruta («ejemplo.com/demo»). Sin la barra no se mira:
-    // «ASP.NET», «Node.js» y «vue.es» se parecen demasiado.
-    [GeneratedRegex(@"(?<![\p{L}\p{Nd}@.\-])[a-z0-9\-]+(\.[a-z0-9\-]+)*\.(com|es|org|eu|dev|me|app|cat)/\S*", Opciones, TopeMs)]
+    // Dominios de primer nivel corrientes.
+    private static readonly HashSet<string> DominiosCorrientes = new(StringComparer.Ordinal)
+    {
+        "com", "net", "org", "io", "co", "es", "eu", "dev", "app", "me", "ly", "info", "biz", "ai", "cat", "xyz", "gl", "gg", "tv",
+        "to", "us", "uk", "de", "fr", "it", "pt", "site", "online", "tech", "link",
+    };
+
+    // Con un espacio a un solo lado del punto («evil. com/x», «evil .com/x») solo se mira con uno de estos, porque si no
+    // «…en APIs. Front/back» sería una dirección. Fuera los corrientes que también son palabras de un CV o idiomas
+    // («Docker. Dev/Prod», «Remoto. Online/presencial», «Python. AI/ML», «Idiomas. ES/EN»). Con el espacio solo delante,
+    // «net» tampoco: «Angular y .NET/C#» no es la dirección «y.net/c#».
+    private const string DominiosConEspacio = "com|net|org|io|co|ly|biz|xyz|gg";
+
+    // Sin «http» ni «www.»: un nombre con un dominio de primer nivel de 2 a 24 letras y una barra detrás («ejemplo.com/demo»,
+    // «bit.ly/x», «evil.io\x»), con espacios alrededor del punto o de la barra («evil . com / x»). Sin la barra no se
+    // mira: «ASP.NET», «Node.js» y «vue.es» se parecen demasiado. Con barra, lo que es una tecnología («ASP.NET/Core»,
+    // «Node.js/Express») se deja fuera en EsTecnologia; «CI/CD», «TCP/IP» y «C#/.NET» no casan porque no tienen un nombre
+    // con punto delante de la barra.
+    [GeneratedRegex(@"(?<![\p{L}\p{Nd}@.\-])(?<nombre>[a-z0-9\-]+(\.[a-z0-9\-]+)*(\.|\s+\.\s+|\s+\.(?!net)(?=(" + DominiosConEspacio + @")\s*[/\\])|\.\s+(?=(" + DominiosConEspacio + @")\s*[/\\]))(?<tld>[a-z]{2,24}))\s*[/\\]\s*\S*",
+        Opciones, TopeMs)]
     private static partial Regex DominioConRuta();
+
+    // Nombres de tecnologías que parecen un dominio: «.js» no es ningún dominio de primer nivel y estos llevan uno que sí
+    // lo es. Uno de ellos con barra detrás («ASP.NET/Core») no es una dirección web, esté o no en el CV de partida.
+    private static readonly HashSet<string> Tecnologias = new(StringComparer.Ordinal)
+    {
+        "asp.net", "ado.net", "vb.net", "ml.net", "socket.io",
+    };
+
+    // Los espacios de nombres de .NET («System.Text.Json», «Microsoft.Extensions.Logging», «System.IO») también son
+    // tecnologías: empiezan por «system» o «microsoft», el segundo trozo es uno de estos y, si hay más, no acaban en un
+    // dominio corriente. «microsoft.evil.top/x», «System.Evil.Zip/x», «system.ru/x» y «microsoft.net.com/x» sí son direcciones.
+    private static readonly HashSet<string> RaicesDeEspaciosDeNombres = new(StringComparer.Ordinal) { "system", "microsoft" };
+
+    private static readonly HashSet<string> EspaciosDeNombres = new(StringComparer.Ordinal)
+    {
+        "text", "net", "io", "linq", "collections", "threading", "data", "extensions", "aspnetcore", "entityframeworkcore",
+        "identity", "azure", "runtime", "security", "diagnostics", "componentmodel", "reflection", "xml", "web", "windows",
+        "buffers", "memory", "globalization", "numerics", "configuration", "codeanalysis", "servicemodel", "visualstudio",
+        "maui", "ml", "build", "graph", "resources", "drawing", "transactions",
+    };
 
     [GeneratedRegex(@"^((https?|ftps?)://)?(www\.)?", Opciones, TopeMs)]
     private static partial Regex PrefijoWeb();
@@ -218,19 +289,28 @@ public static partial class ReglasCandidatura
         // Un trabajo anterior puede salir en el CV, pero la carta es para esta empresa: ahí el nombre de la otra siempre sobra.
         var restosCv = RestosEmpresa(datos, datos.TextoCvBase);
         var restosCarta = RestosEmpresa(datos, null);
+        var otras = NombresDeOtras(datos);
+        // La carta tiene que nombrar la empresa a la que se dirige.
+        var destino = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaDestino ?? ""));
+        var formasDestino = destino.Length == 0 ? null : FormasDelDestino(destino);
 
         // En el CV solo vale lo que ya decía el CV de partida; en la carta, además, lo que ya decía la carta de partida.
         // Las cifras del nombre de la empresa a la que se escribe valen en los dos. Se sacan dentro del tope de tiempo de
         // cada documento.
         Hechos delCv() => Hechos.De(datos.EmpresaDestino, datos.Cv);
         Hechos deLosDos() => Hechos.De(datos.EmpresaDestino, datos.Cv, datos.Carta);
-        ComprobarDocumento(TipoDocumento.CV, datos.Cv, datos.CambiosCv, datos.PaginasCv, LargoMaximoCv, delCv, restosCv, fallos);
-        ComprobarDocumento(TipoDocumento.Carta, datos.Carta, datos.CambiosCarta, datos.PaginasCarta, LargoMaximoCarta, deLosDos, restosCarta, fallos);
+        ComprobarDocumento(TipoDocumento.CV, datos.Cv, datos.CambiosCv, datos.PaginasCv, LargoMaximoCv, delCv, restosCv, otras, null, null, fallos);
+        ComprobarDocumento(TipoDocumento.Carta, datos.Carta, datos.CambiosCarta, datos.PaginasCarta, LargoMaximoCarta, deLosDos, restosCarta, otras,
+            datos.EmpresaDestino?.Trim(), datos.Carta.Count > 0 ? formasDestino : null, fallos);
         return fallos;
     }
 
+    /// <param name="otras">Los nombres de otras empresas que no pueden salir en un tramo cambiado (<see cref="NombresDeOtras"/>).</param>
+    /// <param name="formasDestino">Si no es null, el documento como va a quedar tiene que llevar alguna (la carta nombra la
+    /// empresa <paramref name="destino"/>).</param>
     private static void ComprobarDocumento(TipoDocumento documento, IReadOnlyList<Tramo> tramos, IReadOnlyList<CambioTramo> cambios,
-        int? paginas, int largoMaximo, Func<Hechos> hechosDePartida, IReadOnlyList<string> restos, List<FalloCandidatura> fallos)
+        int? paginas, int largoMaximo, Func<Hechos> hechosDePartida, IReadOnlyList<string> restos, IReadOnlyList<FormaDeNombre> otras,
+        string? destino, IReadOnlyList<FormaDeNombre>? formasDestino, List<FalloCandidatura> fallos)
     {
         void Apuntar(string? tramo, string cita, string problema, string arreglo, bool corregible)
         {
@@ -326,6 +406,24 @@ public static partial class ReglasCandidatura
                 break;
             }
         }
+
+        // Otra empresa de las candidaturas en lo que ha escrito Claude: un empleador inventado o una carta para otra.
+        foreach (var (tramo, _, texto) in comoQueda.Where(q => q.Cambiado))
+        {
+            foreach (var otra in otras)
+            {
+                var donde = otra.Indice(texto);
+                if (donde < 0) continue;
+                Apuntar(tramo.Id, texto.Limpio.Substring(donde, otra.Plegado.Length),
+                    "Nombra otra empresa de las candidaturas, que no está en el CV de partida ni en la experiencia del perfil.",
+                    "Quita ese nombre: solo valen las empresas en las que se ha trabajado y la de esta candidatura.", true);
+                break;
+            }
+        }
+
+        if (formasDestino is not null && !comoQueda.Any(q => formasDestino.Any(f => f.Indice(q.Texto) >= 0)))
+            Apuntar(null, "", $"La carta no nombra a la empresa a la que va dirigida ({destino}).",
+                $"Nombra a {destino} en alguno de los tramos que puedes cambiar.", true);
     }
 
     private static void ComprobarHechos(string tramo, Texto texto, bool conIdioma, Hechos partida, Action<string?, string, string, string, bool> apuntar)
@@ -509,11 +607,26 @@ public static partial class ReglasCandidatura
             yield return new Hallazgo(m.Groups["marca"].Value.Any(char.IsWhiteSpace) ? "" : ClaveWeb(m.Value), m.Index, m.Length);
         // Lo que ya es parte de una dirección con marca («https://ejemplo.com/demo») no se apunta otra vez.
         foreach (Match m in DominioConRuta().Matches(texto.Plegado))
-            if (!conMarca.Any(c => c.Index <= m.Index && m.Index < c.Index + c.Length))
+            if (!conMarca.Any(c => c.Index <= m.Index && m.Index < c.Index + c.Length) && !EsTecnologia(m))
                 yield return new Hallazgo(ClaveWeb(m.Value), m.Index, m.Length);
     }
 
-    private static string ClaveWeb(string direccion) => PrefijoWeb().Replace(direccion, "").TrimEnd('.', ',', ';', ':', ')', '/');
+    private static bool EsTecnologia(Match dominio)
+    {
+        var nombre = SinEspacios(dominio.Groups["nombre"].Value);
+        var tld = dominio.Groups["tld"].Value;
+        return tld == "js" || Tecnologias.Contains(nombre) || EsEspacioDeNombres(nombre.Split('.'), tld);
+    }
+
+    private static bool EsEspacioDeNombres(string[] trozos, string tld) =>
+        trozos.Length >= 2 && RaicesDeEspaciosDeNombres.Contains(trozos[0]) && EspaciosDeNombres.Contains(trozos[1])
+        && (trozos.Length == 2 || !DominiosCorrientes.Contains(tld));
+
+    // Sin espacios y con las barras invertidas como barras: «evil . com \ x» y «evil.com/x» son la misma dirección.
+    private static string ClaveWeb(string direccion) =>
+        PrefijoWeb().Replace(SinEspacios(direccion).Replace('\\', '/'), "").TrimEnd('.', ',', ';', ':', ')', '/');
+
+    private static string SinEspacios(string texto) => string.Concat(texto.Where(c => !char.IsWhiteSpace(c)));
 
     private static IEnumerable<Hallazgo> Correos(Texto texto) =>
         from Match m in Correo().Matches(texto.Plegado)
@@ -521,33 +634,127 @@ public static partial class ReglasCandidatura
 
     // Lo que no puede quedar del nombre de la empresa de partida, ya plegado: el nombre entero (con y sin espacios,
     // como en el nombre del archivo) y sus palabras que la distinguen. Fuera lo que también está en «cvBase» o en
-    // el nombre de la empresa de destino.
+    // el nombre de la empresa de destino, y las palabras corrientes sueltas: de «Talent.com», «talent pool» no es un resto.
     private static IReadOnlyList<string> RestosEmpresa(DatosReglasCandidatura datos, string? textoCvBase)
     {
         var partida = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaCvPartida ?? ""));
         var destino = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaDestino ?? ""));
         if (partida.Length == 0 || partida == destino) return [];
 
-        var palabras = partida.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var deDestino = destino.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var deDestino = PalabrasDelNombre(destino);
         var cvBase = Texto.De(textoCvBase).Plegado;
-        return new[] { partida, string.Concat(palabras) }
-            .Concat(palabras.Where(p => p.Length >= 4 && !PalabrasGenericas.Contains(p) && !deDestino.Contains(p)))
-            .Distinct(StringComparer.Ordinal)
-            .Where(resto => IndiceDePalabra(cvBase, resto) < 0)
+        return FormasDelNombre(partida, 4)
+            .Where(resto => !deDestino.Contains(resto) && (resto == partida || !PalabrasCorrientes.Contains(resto)) && IndiceDePalabra(cvBase, resto) < 0)
             .ToList();
     }
 
+    // Las formas que nombran una empresa (su nombre ya normalizado): entero, con sus palabras separadas por un espacio
+    // («mercedes benz io» en «mercedes-benz.io») y sin nada entre ellas (como en el nombre del archivo), y cada palabra que
+    // la distingue (de «minimo» letras o más y que no sea genérica).
+    private static IEnumerable<string> FormasDelNombre(string normalizado, int minimo)
+    {
+        var palabras = PalabrasDelNombre(normalizado);
+        return new[] { normalizado, string.Join(' ', palabras), string.Concat(palabras) }
+            .Concat(palabras.Where(p => p.Length >= minimo && !PalabrasGenericas.Contains(p)))
+            .Where(f => f.Length > 0)
+            .Distinct(StringComparer.Ordinal);
+    }
+
+    // Las formas que, en la carta, nombran la empresa de destino: las de FormasDelNombre sin los idiomas («inglés» no
+    // nombra a «El Corte Inglés») y, si tiene tres palabras o más sin contar las de enlace, sus iniciales («BBVA»), que
+    // solo cuentan en mayúsculas: «Compañía Operadora Nacional» no se nombra con «trabajaré con su equipo».
+    private static List<FormaDeNombre> FormasDelDestino(string normalizado)
+    {
+        var significativas = PalabrasDelNombre(normalizado).Where(p => !PalabrasDeEnlace.Contains(p)).ToList();
+        var iniciales = string.Concat(significativas.Select(p => p[0]));
+        return FormasDelNombre(normalizado, 3)
+            .Where(f => !ClavesIdioma.ContainsKey(f) && !OtrosIdiomas.Contains(f) && (significativas.Count < 3 || f != iniciales))
+            .Select(f => new FormaDeNombre(f, null))
+            .Concat(significativas.Count >= 3 ? [new FormaDeNombre(iniciales, iniciales.ToUpperInvariant())] : [])
+            .ToList();
+    }
+
+    // Las palabras de un nombre: lo que queda entre lo que no es letra ni número («Mercedes-Benz.io», «Hewlett-Packard»).
+    private static string[] PalabrasDelNombre(string normalizado) => NoAlfanumerico().Split(normalizado).Where(p => p.Length > 0).ToArray();
+
+    [GeneratedRegex(@"[^\p{L}\p{Nd}]+", Opciones, TopeMs)]
+    private static partial Regex NoAlfanumerico();
+
+    /// <summary>
+    /// Una forma del nombre de una empresa, plegada, y si es de una sola palabra, cómo se escribe: entonces solo cuenta con
+    /// sus mayúsculas («Meta» o «META», no «mi meta es…»); y si solo lleva la inicial en mayúscula, tampoco a principio de
+    /// frase, donde cualquier palabra la lleva («Atento a los detalles», no; «Trabajé en Atento», sí).
+    /// </summary>
+    private sealed record FormaDeNombre(string Plegado, string? Escrita)
+    {
+        // Dónde está en el texto (véase IndiceDePalabra); -1 si no está.
+        public int Indice(Texto texto) =>
+            IndicesDePalabra(texto.Plegado, Plegado).FirstOrDefault(i => Escrita is null || Cuenta(texto.Limpio, i), -1);
+
+        private bool Cuenta(string limpio, int indice)
+        {
+            var encontrada = limpio.AsSpan(indice, Plegado.Length);
+            var todasMayusculas = true;
+            var comoSeEscribe = true;
+            for (var i = 0; i < encontrada.Length; i++)
+            {
+                if (char.IsLower(encontrada[i])) todasMayusculas = false;
+                if (char.IsUpper(encontrada[i]) != char.IsUpper(Escrita![i])) comoSeEscribe = false;
+            }
+            if (todasMayusculas) return true;
+            return comoSeEscribe && !(SoloLaInicial(Escrita!) && APrincipioDeFrase(limpio, indice));
+        }
+
+        private static bool SoloLaInicial(string escrita) => char.IsUpper(escrita[0]) && !escrita.Skip(1).Any(char.IsUpper);
+
+        // Al principio del texto o de una línea, o detrás de «. », «! » o «? ».
+        private static bool APrincipioDeFrase(string limpio, int indice)
+        {
+            var antes = indice;
+            while (antes > 0 && limpio[antes - 1] is ' ' or '\t' or (char)0xA0) antes--;
+            if (antes == 0) return true;
+            var signo = limpio[antes - 1];
+            return Saltos(signo.ToString()) > 0 || (antes < indice && signo is '.' or '!' or '?');
+        }
+    }
+
+    // Los nombres de las otras empresas (enteros y sin espacios, ya plegados) que no pueden salir en un tramo cambiado.
+    // Fuera los de 1 o 2 letras, los que solo llevan palabras corrientes, la de destino y la de partida (de esa ya se
+    // ocupan los restos), los que forman parte del nombre de destino y los que ya están en el CV de partida, en la
+    // experiencia del perfil (un trabajo de verdad) o en la oferta (una tecnología o un cliente: «Google Cloud», «Oracle»).
+    private static IReadOnlyList<FormaDeNombre> NombresDeOtras(DatosReglasCandidatura datos)
+    {
+        if (datos.OtrasEmpresas.Count == 0) return [];
+        var destino = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaDestino ?? ""));
+        var partida = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaCvPartida ?? ""));
+        var yaEstan = Texto.De(string.Join((char)10, datos.Cv.Select(t => t.Texto).Append(datos.TextoCvBase ?? "").Append(datos.TextoOferta ?? ""))).Plegado;
+        return datos.OtrasEmpresas
+            .Select(n => (Original: Limpiar(n), Normalizado: NombresEmpresa.Normalizar(SinSueltos(n ?? ""))))
+            .Where(n => n.Normalizado != destino && n.Normalizado != partida
+                && !n.Normalizado.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(p => PalabrasGenericas.Contains(p) || PalabrasCorrientes.Contains(p)))
+            .SelectMany(n => new[] { n.Normalizado, n.Normalizado.Replace(" ", "", StringComparison.Ordinal) }.Select(forma => new FormaDeNombre(forma,
+                n.Normalizado.Contains(' ', StringComparison.Ordinal) ? null : PalabraEscrita(n.Original, n.Normalizado))))
+            .Where(n => n.Plegado.Count(char.IsLetterOrDigit) > 2 && IndiceDePalabra(destino, n.Plegado) < 0 && IndiceDePalabra(yaEstan, n.Plegado) < 0)
+            .DistinctBy(n => n.Plegado, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    // La palabra de «original» que, plegada, es «plegada» («Meta» en «Meta Platforms, Inc.» si es «meta»); null si no hay.
+    private static string? PalabraEscrita(string original, string plegada) =>
+        Palabra().Matches(original).Select(m => m.Value).FirstOrDefault(p => Plegar(p) == plegada);
+
     // Dónde está «palabra» en el texto sin ser parte de otra más larga; -1 si no está.
-    private static int IndiceDePalabra(string plegado, string palabra)
+    private static int IndiceDePalabra(string plegado, string palabra) => IndicesDePalabra(plegado, palabra).FirstOrDefault(-1);
+
+    // Todos los sitios donde está «palabra» en el texto sin ser parte de otra más larga.
+    private static IEnumerable<int> IndicesDePalabra(string plegado, string palabra)
     {
         for (var i = plegado.IndexOf(palabra, StringComparison.Ordinal); i >= 0; i = plegado.IndexOf(palabra, i + 1, StringComparison.Ordinal))
         {
             var fin = i + palabra.Length;
             if ((i == 0 || !char.IsLetterOrDigit(plegado[i - 1])) && (fin == plegado.Length || !char.IsLetterOrDigit(plegado[fin])))
-                return i;
+                yield return i;
         }
-        return -1;
     }
 
     // Saltos de línea de cualquier tipo; el par de retorno de carro y salto cuenta como uno.

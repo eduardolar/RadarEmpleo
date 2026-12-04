@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
+using RadarEmpleo.Services;
 using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Curriculum;
 using RadarEmpleo.Services.Documentos;
@@ -102,10 +103,10 @@ public sealed class ManejadorRedactarTests : IDisposable
 
     private CarpetaPreparacion Carpeta(int id) => new(_opciones.CarpetaPreparaciones, id);
 
-    private async Task<int> NuevaAsync(bool conCarta = true, Action<Preparacion>? llevar = null)
+    private async Task<int> NuevaAsync(bool conCarta = true, Action<Preparacion>? llevar = null, string rutaCv = RutaCv)
     {
         await using var db = _factory.CreateDbContext();
-        var p = Preparacion.Nueva(_candidatura, RutaCv, "NET", conCarta, "Semana 2026-11-30", Ahora);
+        var p = Preparacion.Nueva(_candidatura, rutaCv, "NET", conCarta, "Semana 2026-11-30", Ahora);
         p.EmpezarRedaccion(Ahora);
         llevar?.Invoke(p);
         db.Preparaciones.Add(p);
@@ -119,12 +120,15 @@ public sealed class ManejadorRedactarTests : IDisposable
         return await db.Preparaciones.AsNoTracking().SingleAsync(p => p.Id == id);
     }
 
+    /// <summary>La persona de los nombres de archivo (<c>Preparacion:NombreArchivos</c>); sin ella no se mira la empresa del nombre del CV.</summary>
+    private string? _persona;
+
     /// <summary>Si es true, listar la carpeta de Curriculum falla con IOException (como un disco que se desconecta).</summary>
     private bool _listarFalla;
 
     private ManejadorRedactar Manejador() =>
         new(_factory, _reloj, new LectorQueNoLista(new LectorCurriculum(new RutasCurriculum(_curriculum)), this),
-            new ComprobadorOfertaAbierta(new DescargadorOfertasFalso()), new ConversorConCarta(this), _opciones,
+            new ComprobadorOfertaAbierta(new DescargadorOfertasFalso()), new ConversorConCarta(this), _opciones, new OpcionesPreparacion(_persona),
             NullLogger<ManejadorRedactar>.Instance);
 
     /// <summary>El lector de verdad; con <see cref="_listarFalla"/>, listar la carpeta lanza IOException.</summary>
@@ -195,7 +199,7 @@ public sealed class ManejadorRedactarTests : IDisposable
         var id = await NuevaAsync();
 
         var (prompt, resultado) = await RedactarAsync(id,
-            Salida([Cambio("p1.t1", "Programador"), Cambio("p2.t1", "APIs REST con bases de datos.")], [Cambio("p2.t1", "Me interesa mucho el puesto.")]));
+            Salida([Cambio("p1.t1", "Programador"), Cambio("p2.t1", "APIs REST con bases de datos.")], [Cambio("p2.t1", "Me interesa mucho el puesto en Acme.")]));
 
         // A Claude le llega el núcleo de cada tramo, sin el espacio del borde, y las fechas como fijas.
         Assert.Contains("[p1.t1] Desarrollador\n[p1.t2] Java\n", prompt);
@@ -213,7 +217,7 @@ public sealed class ManejadorRedactarTests : IDisposable
             new Tramo("p1.t1", "Programador", false, Despues: " "), new Tramo("p1.t2", "Java", false),
             new Tramo("p2.t1", "APIs REST con bases de datos.", false), new Tramo("p3.t1", "2019 - 2024", true)
         ], Tramos(carpeta.Docx(0, TipoDocumento.CV)));
-        Assert.Equal("Me interesa mucho el puesto.", Tramos(carpeta.Docx(0, TipoDocumento.Carta))[1].Nucleo);
+        Assert.Equal("Me interesa mucho el puesto en Acme.", Tramos(carpeta.Docx(0, TipoDocumento.Carta))[1].Nucleo);
         Assert.Equal([(carpeta.Docx(0, TipoDocumento.CV), carpeta.Pdf(0, TipoDocumento.CV)),
             (carpeta.Docx(0, TipoDocumento.Carta), carpeta.Pdf(0, TipoDocumento.Carta))], _conversor.Llamadas);
         Assert.True(File.Exists(carpeta.Pdf(0, TipoDocumento.Carta)));
@@ -224,7 +228,7 @@ public sealed class ManejadorRedactarTests : IDisposable
         Assert.Equal(hashCarta, SHA256.HashData(File.ReadAllBytes(carpeta.Partida(TipoDocumento.Carta))));
         var propuesta = carpeta.LeerPropuesta(0)!;
         Assert.Equal([new CambioTramo("p1.t1", "Programador"), new CambioTramo("p2.t1", "APIs REST con bases de datos.")], propuesta.Cv);
-        Assert.Equal([new CambioTramo("p2.t1", "Me interesa mucho el puesto.")], propuesta.Carta);
+        Assert.Equal([new CambioTramo("p2.t1", "Me interesa mucho el puesto en Acme.")], propuesta.Carta);
     }
 
     [Fact]
@@ -288,7 +292,7 @@ public sealed class ManejadorRedactarTests : IDisposable
         var id = await NuevaAsync();
         _paginasCarta = 2;
 
-        await RedactarAsync(id, Salida([Cambio("p1.t1", "Programador")], [Cambio("p2.t1", "Me interesa mucho el puesto.")]));
+        await RedactarAsync(id, Salida([Cambio("p1.t1", "Programador")], [Cambio("p2.t1", "Me interesa mucho el puesto en Acme.")]));
 
         var p = await LeerAsync(id);
         Assert.Equal((EstadoPreparacion.Corrigiendo, true), (p.Estado, p.FallosDeReglas));
@@ -300,18 +304,185 @@ public sealed class ManejadorRedactarTests : IDisposable
     /// Un CV de partida hecho para «Previa Consultores» (vinculado a su candidatura) con su nombre junto a unas fechas, en
     /// un tramo fijo. La candidatura de la preparación es a «Acme Ficticia».
     /// </summary>
-    private async Task<int> ConCvDePreviaConsultoresAsync(bool conCarta = false, string? cv = null)
+    /// <param name="vinculo">Lo que está vinculado a la candidatura de Previa Consultores: el .docx de partida, si no se dice
+    /// otra cosa; null, nada.</param>
+    private async Task<int> ConCvDePreviaConsultoresAsync(bool conCarta = false, string? cv = null, string? vinculo = RutaCv,
+        string rutaCv = RutaCv)
     {
-        Guardar(RutaCv, cv ?? P(R("Desarrollador")) + P(R("Previa Consultores, 2019 - 2024")));
+        Guardar(rutaCv, cv ?? P(R("Desarrollador")) + P(R("Previa Consultores, 2019 - 2024")));
         await using (var db = _factory.CreateDbContext())
         {
             var previa = Candidatura.Nueva(new Empresa { Nombre = "Previa Consultores", NombreNormalizado = "previa consultores" },
                 "Programador", Ahora, Origen.Manual);
-            previa.Documentos.Add(new Documento { Tipo = TipoDocumento.CV, NombreArchivo = "CV.docx", RutaRelativa = RutaCv, FechaAlta = Ahora });
+            if (vinculo is not null)
+                previa.Documentos.Add(new Documento { Tipo = TipoDocumento.CV, NombreArchivo = Path.GetFileName(vinculo), RutaRelativa = vinculo, FechaAlta = Ahora });
             db.Candidaturas.Add(previa);
             await db.SaveChangesAsync();
         }
-        return await NuevaAsync(conCarta);
+        return await NuevaAsync(conCarta, rutaCv: rutaCv);
+    }
+
+    // ---- De qué empresa es el CV de partida ---------------------------------------------------------------------------
+
+    [Fact]
+    public async Task ConElPdfDelCvDePartidaVinculadoAOtraCandidatura_SuEmpresaEsUnResto()
+    {
+        // Lo que hace la app al publicar: vincula el PDF, y el .docx de partida queda al lado sin vincular.
+        var id = await ConCvDePreviaConsultoresAsync(vinculo: Path.ChangeExtension(RutaCv, ".pdf"));
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => PrepararAsync(id));
+
+        Assert.Equal(ManejadorRedactar.MensajeCvSinRemedio, error.Message);
+    }
+
+    [Fact]
+    public async Task SinVinculo_LaEmpresaSaleDelNombreDelCv_YEsUnResto()
+    {
+        // «CV_Ejemplo_Persona_NET_PreviaConsultores.docx»: la empresa es «Previa Consultores», que está en la app.
+        _persona = "Ejemplo_Persona";
+        var id = await ConCvDePreviaConsultoresAsync(vinculo: null, rutaCv: CarpetaSemana + "/CV_Ejemplo_Persona_NET_previaconsultores.docx");
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => PrepararAsync(id));
+
+        Assert.Equal(ManejadorRedactar.MensajeCvSinRemedio, error.Message);
+    }
+
+    [Fact]
+    public async Task SinVinculo_LaEmpresaDelNombreDelCvEsLaDeLaApp_ConSusTildesYSuEñe()
+    {
+        // En el archivo es «SenorioDigital»; el resto que se busca es «Señorío Digital», como en la app y en el CV.
+        _persona = "Ejemplo_Persona";
+        await using (var db = _factory.CreateDbContext())
+        {
+            db.Candidaturas.Add(Candidatura.Nueva(new Empresa { Nombre = "Señorío Digital", NombreNormalizado = "señorio digital" },
+                "Programador", Ahora, Origen.Manual));
+            await db.SaveChangesAsync();
+        }
+        var id = await ConCvDePreviaConsultoresAsync(vinculo: null, cv: P(R("Desarrollador")) + P(R("Señorío Digital, 2019 - 2024")),
+            rutaCv: CarpetaSemana + "/CV_Ejemplo_Persona_NET_SenorioDigital.docx");
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => PrepararAsync(id));
+
+        Assert.Equal(ManejadorRedactar.MensajeCvSinRemedio, error.Message);
+    }
+
+    [Theory]
+    [InlineData("Base")]
+    [InlineData("Master")]
+    [InlineData("NET")]
+    [InlineData("Empresa")]
+    [InlineData("2")]
+    [InlineData("Previa")] // solo una parte del nombre de la empresa
+    public async Task SinVinculo_UnNombreDeCvQueNoEsDeNingunaEmpresaDeLaApp_NoEsDeOtra(string final)
+    {
+        _persona = "Ejemplo_Persona";
+        var id = await ConCvDePreviaConsultoresAsync(vinculo: null, rutaCv: $"{CarpetaSemana}/CV_Ejemplo_Persona_NET_{final}.docx");
+
+        var (prompt, _, _) = await PrepararAsync(id);
+
+        Assert.Contains("[p2.t1 FIJO] Previa Consultores, 2019 - 2024", prompt);
+    }
+
+    [Theory]
+    [InlineData("Ejemplo_Persona", CarpetaSemana + "/Mi CV para Previa.docx")] // un nombre que no es de la app
+    [InlineData("Otra_Persona", RutaCv)] // el nombre es de otra persona
+    [InlineData(null, RutaCv)] // sin la persona configurada no se sabe dónde acaba
+    public async Task SinVinculoYSinNombreDeLaApp_NoSeSabeLaEmpresa_YNoFalla(string? persona, string rutaCv)
+    {
+        _persona = persona;
+        var id = await ConCvDePreviaConsultoresAsync(vinculo: null, rutaCv: rutaCv);
+
+        var (prompt, _, _) = await PrepararAsync(id);
+
+        Assert.Contains("[p2.t1 FIJO] Previa Consultores, 2019 - 2024", prompt);
+    }
+
+    [Fact]
+    public async Task ElCvDePartidaVinculadoSoloAEstaCandidatura_NoBuscaLaEmpresaEnElNombre()
+    {
+        // Se prepara otra vez para la misma candidatura: el nombre del archivo («…_Previa») no cuenta.
+        _persona = "Ejemplo_Persona";
+        Guardar(RutaCv, P(R("Desarrollador")) + P(R("Previa Consultores, 2019 - 2024")));
+        await using (var db = _factory.CreateDbContext())
+        {
+            db.Documentos.Add(new Documento
+            {
+                CandidaturaId = _candidatura, Tipo = TipoDocumento.CV, NombreArchivo = "CV.pdf", RutaRelativa = Path.ChangeExtension(RutaCv, ".pdf"),
+                FechaAlta = Ahora
+            });
+            await db.SaveChangesAsync();
+        }
+        var id = await NuevaAsync(conCarta: false);
+
+        var (prompt, _, _) = await PrepararAsync(id);
+
+        Assert.Contains("[p2.t1 FIJO] Previa Consultores, 2019 - 2024", prompt);
+    }
+
+    [Fact]
+    public async Task ElCvConElNombreDeLaEmpresaDeDestino_NoEsDeOtra()
+    {
+        _persona = "Ejemplo_Persona";
+        const string rutaCv = CarpetaSemana + "/CV_Ejemplo_Persona_NET_AcmeFicticia.docx";
+        Guardar(rutaCv, P(R("Desarrollador")) + P(R("Acme Ficticia, 2019 - 2024")));
+        var id = await NuevaAsync(conCarta: false, rutaCv: rutaCv);
+
+        var (prompt, _, _) = await PrepararAsync(id);
+
+        Assert.Contains("[p2.t1 FIJO] Acme Ficticia, 2019 - 2024", prompt);
+    }
+
+    // ---- Otras empresas y la carta sin la de destino ------------------------------------------------------------------
+
+    [Fact]
+    public async Task ClaudeNombraOtraEmpresaDeLasCandidaturas_FallaAlAplicar()
+    {
+        await using (var db = _factory.CreateDbContext())
+        {
+            db.Candidaturas.Add(Candidatura.Nueva(new Empresa { Nombre = "Zarzatec Sistemas, S.L.", NombreNormalizado = "zarzatec sistemas" },
+                "Programador", Ahora, Origen.Manual));
+            await db.SaveChangesAsync();
+        }
+        var id = await NuevaAsync(conCarta: false);
+
+        var (_, resultado) = await RedactarAsync(id, Salida([Cambio("p2.t1", "APIs REST en Zarzatec Sistemas.")]));
+
+        Assert.Equal("Las reglas de la app encuentran 1 fallo: se corrige (vuelta 1 de 2).", resultado.Resumen);
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, "p2.t1", "Zarzatec Sistemas",
+            "Nombra otra empresa de las candidaturas, que no está en el CV de partida ni en la experiencia del perfil.",
+            "Quita ese nombre: solo valen las empresas en las que se ha trabajado y la de esta candidatura."),
+            Assert.Single(InformePreparacion.Leer((await LeerAsync(id)).InformeRevisorJson)!.Fallos));
+    }
+
+    [Fact]
+    public async Task OtraEmpresaDeLasCandidaturasQueSaleEnLaOferta_NoFallaAlAplicar()
+    {
+        // «Oracle» es otra empresa de la app, pero el puesto la nombra como tecnología.
+        await using (var db = _factory.CreateDbContext())
+        {
+            db.Candidaturas.Add(Candidatura.Nueva(new Empresa { Nombre = "Oracle", NombreNormalizado = "oracle" }, "Programador", Ahora, Origen.Manual));
+            (await db.Candidaturas.SingleAsync(c => c.Id == _candidatura)).Puesto = "Desarrollador .NET con Oracle";
+            await db.SaveChangesAsync();
+        }
+        var id = await NuevaAsync(conCarta: false);
+
+        var (_, resultado) = await RedactarAsync(id, Salida([Cambio("p2.t1", "APIs REST y consultas en Oracle.")]));
+
+        Assert.Equal("CV escrito: pasa a revisión.", resultado.Resumen);
+        Assert.Equal(EstadoPreparacion.Revisando, (await LeerAsync(id)).Estado);
+    }
+
+    [Fact]
+    public async Task UnaCartaQueNoNombraLaEmpresaDeDestino_FallaAlAplicar()
+    {
+        var id = await NuevaAsync();
+
+        var (_, resultado) = await RedactarAsync(id, Salida([Cambio("p1.t1", "Programador")], [Cambio("p2.t1", "Me interesa mucho el puesto.")]));
+
+        Assert.Equal("Las reglas de la app encuentran 1 fallo: se corrige (vuelta 1 de 2).", resultado.Resumen);
+        Assert.Equal(new FalloCandidatura(TipoDocumento.Carta, null, "", "La carta no nombra a la empresa a la que va dirigida (Acme Ficticia).",
+            "Nombra a Acme Ficticia en alguno de los tramos que puedes cambiar."),
+            Assert.Single(InformePreparacion.Leer((await LeerAsync(id)).InformeRevisorJson)!.Fallos));
     }
 
     /// <summary>Añade al perfil una sección «## {titulo}» que nombra a «Previa Consultores».</summary>
@@ -385,7 +556,7 @@ public sealed class ManejadorRedactarTests : IDisposable
         PerfilConPrevia("Experiencia");
         var libre = await ConCvDePreviaConsultoresAsync(conCarta: true);
 
-        var (_, resultado) = await RedactarAsync(libre, Salida(carta: [Cambio("p2.t1", "Lo que aprendí en Previa Consultores me sirve.")]));
+        var (_, resultado) = await RedactarAsync(libre, Salida(carta: [Cambio("p2.t1", "Lo que aprendí en Previa Consultores me sirve para Acme.")]));
 
         Assert.Equal("Las reglas de la app encuentran 1 fallo: se corrige (vuelta 1 de 2).", resultado.Resumen);
         var fallo = Assert.Single(InformePreparacion.Leer((await LeerAsync(libre)).InformeRevisorJson)!.Fallos);

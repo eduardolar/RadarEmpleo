@@ -164,14 +164,14 @@ public sealed class ManejadorRevisarTests : IDisposable
             await db.SaveChangesAsync();
             id = p.Id;
         }
-        await RedactarAsync(id, [Cambio("p1.t1", "Programador")], conCarta ? [Cambio("p2.t1", "Me interesa mucho el puesto.")] : null);
+        await RedactarAsync(id, [Cambio("p1.t1", "Programador")], conCarta ? [Cambio("p2.t1", "Me interesa mucho el puesto en Acme.")] : null);
         Assert.Equal(EstadoPreparacion.Revisando, (await LeerAsync(id)).Estado);
         return id;
     }
 
     private async Task<ResultadoTarea> RedactarAsync(int id, object[] cv, object[]? carta)
     {
-        var manejador = new ManejadorRedactar(_factory, _reloj, Lector(), Comprobador(), new ConversorPdfFalso(), _opciones,
+        var manejador = new ManejadorRedactar(_factory, _reloj, Lector(), Comprobador(), new ConversorPdfFalso(), _opciones, new OpcionesPreparacion(null),
             NullLogger<ManejadorRedactar>.Instance);
         var ejecucion = Ejecucion(TareaAgente.Redactar, id, (await LeerAsync(id)).Paso);
         await manejador.ConstruirAsync(ejecucion, Contexto, CancellationToken.None);
@@ -256,7 +256,7 @@ public sealed class ManejadorRevisarTests : IDisposable
         {
             var (_, resultado) = await RevisarAsync(id, Revision("Corregir", [Fallo("Programador", "p1.t1")]));
             if (resultado.Siguiente is null) break;
-            await RedactarAsync(id, [Cambio("p1.t1", "Programador")], [Cambio("p2.t1", "Me interesa mucho el puesto.")]);
+            await RedactarAsync(id, [Cambio("p1.t1", "Programador")], [Cambio("p2.t1", "Me interesa mucho el puesto en Acme.")]);
         }
         Assert.Equal(EstadoPreparacion.ConFallos, (await LeerAsync(id)).Estado);
     }
@@ -271,7 +271,7 @@ public sealed class ManejadorRevisarTests : IDisposable
         // El revisor ve el CV de partida como referencia y el de la vuelta con sus cambios.
         Assert.Contains("[p1.t1] Desarrollador\n[p1.t2] Java\n", prompt);
         Assert.Contains("[p1.t1] Programador\n[p1.t2] Java\n", prompt);
-        Assert.Contains("[p2.t1] Me interesa mucho el puesto.", prompt);
+        Assert.Contains("[p2.t1] Me interesa mucho el puesto en Acme.", prompt);
         Assert.Equal(new ResultadoTarea("Revisión sin fallos: el CV y la carta en la carpeta de la semana y la candidatura pasa a Preparada.", null),
             resultado);
         var p = await LeerAsync(id);
