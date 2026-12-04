@@ -10,6 +10,7 @@ import { crearEstadoAgentes } from './agentes/utils/ejecucion-de-prueba';
 import { routes } from './app.routes';
 import { crearDetalle } from './candidaturas/utils/candidatura-de-prueba';
 import { crearSistemaInfo } from './core/utils/sistema-de-prueba';
+import { crearEstadoCorreo } from './correo/utils/estado-correo-de-prueba';
 import { crearVista } from './importacion/utils/importacion-de-prueba';
 import { crearPerfil } from './perfil/utils/perfil-de-prueba';
 import { crearPanel } from './recordatorios/utils/recordatorio-de-prueba';
@@ -185,6 +186,8 @@ describe('Navegación', () => {
     const pagina = harness.routeNativeElement!;
 
     pagina.querySelector<HTMLAnchorElement>('main a[href="/ajustes"]')!.click();
+    // El bloque del correo pregunta su estado al entrar: hasta que conteste, la página no está estable
+    await vi.waitFor(() => http.expectOne('/api/correo/estado').flush(crearEstadoCorreo()));
     await harness.fixture.whenStable();
 
     expect(TestBed.inject(Router).url).toBe('/ajustes');

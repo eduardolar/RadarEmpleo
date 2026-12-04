@@ -7,6 +7,7 @@ import { crearEstadoAgentes, crearGasto } from '../../../agentes/utils/ejecucion
 import { TEXTO_RECHAZADOS } from '../../../agentes/utils/textos-ejecucion';
 import { SistemaService } from '../../../core/services/sistema.service';
 import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
+import { crearConectado } from '../../../correo/utils/estado-correo-de-prueba';
 import AjustesPageComponent from './ajustes-page.component';
 
 describe('AjustesPageComponent', () => {
@@ -20,6 +21,8 @@ describe('AjustesPageComponent', () => {
   });
 
   afterEach(() => {
+    // El bloque del correo pregunta su estado en cuanto hay info: se prueba en su propio spec
+    http.match('/api/correo/estado');
     http.verify();
     document.body.replaceChildren();
   });
@@ -58,6 +61,22 @@ describe('AjustesPageComponent', () => {
     expect(texto(elemento)).toContain('0.6.0');
     expect(texto(elemento)).toContain('Apagados');
     expect(elemento.querySelector('button')).toBeNull();
+  });
+
+  it('enseña el bloque del correo con su estado', () => {
+    const fixture = pintar();
+    http.expectOne('/api/sistema/info').flush(crearSistemaInfo());
+    fixture.detectChanges();
+    http.expectOne('/api/correo/estado').flush(crearConectado());
+    fixture.detectChanges();
+
+    const bloque = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+      'section[aria-labelledby="titulo-correo"]',
+    )!;
+    expect(texto(bloque)).toContain('Como Persona Ejemplo (persona.ejemplo@hotmail.com).');
+    expect(texto(fixture.nativeElement)).toContain(
+      'Aquí llegarán el envío automático y el cambio del tope diario.',
+    );
   });
 
   it('si la API no responde, lo dice', () => {
