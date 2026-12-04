@@ -300,9 +300,9 @@ public sealed class ManejadorRedactarTests : IDisposable
     /// Un CV de partida hecho para «Previa Consultores» (vinculado a su candidatura) con su nombre junto a unas fechas, en
     /// un tramo fijo. La candidatura de la preparación es a «Acme Ficticia».
     /// </summary>
-    private async Task<int> ConCvDePreviaConsultoresAsync()
+    private async Task<int> ConCvDePreviaConsultoresAsync(bool conCarta = false, string? cv = null)
     {
-        Guardar(RutaCv, P(R("Desarrollador")) + P(R("Previa Consultores, 2019 - 2024")));
+        Guardar(RutaCv, cv ?? P(R("Desarrollador")) + P(R("Previa Consultores, 2019 - 2024")));
         await using (var db = _factory.CreateDbContext())
         {
             var previa = Candidatura.Nueva(new Empresa { Nombre = "Previa Consultores", NombreNormalizado = "previa consultores" },
@@ -311,8 +311,13 @@ public sealed class ManejadorRedactarTests : IDisposable
             db.Candidaturas.Add(previa);
             await db.SaveChangesAsync();
         }
-        return await NuevaAsync(conCarta: false);
+        return await NuevaAsync(conCarta);
     }
+
+    /// <summary>Añade al perfil una sección «## {titulo}» que nombra a «Previa Consultores».</summary>
+    private void PerfilConPrevia(string titulo) =>
+        File.AppendAllText(Path.Combine(_curriculum, RutasCurriculum.ArchivoPerfil),
+            string.Join((char)10, "", $"## {titulo}", "", "- Previa Consultores, desarrollador .NET.", ""));
 
     [Fact]
     public async Task ConElNombreDeLaEmpresaAnteriorEnUnTramoFijo_FallaAntesDeLlamarAClaude()
@@ -328,19 +333,80 @@ public sealed class ManejadorRedactarTests : IDisposable
     [Fact]
     public async Task SiElPerfilDiceQueTrabajoEnLaEmpresaAnterior_SuNombreNoEsUnResto()
     {
-        // Es experiencia de verdad (está en el perfil): puede quedarse en un CV para otra empresa.
-        File.AppendAllText(Path.Combine(_curriculum, RutasCurriculum.ArchivoPerfil), """
-
-            ## Experiencia
-
-            - Previa Consultores, desarrollador .NET.
-
-            """);
+        // Es experiencia de verdad (está en la experiencia del perfil): puede quedarse en un CV para otra empresa.
+        PerfilConPrevia("Experiencia");
         var id = await ConCvDePreviaConsultoresAsync();
 
         var (prompt, _, _) = await PrepararAsync(id);
 
         Assert.Contains("[p2.t1 FIJO] Previa Consultores, 2019 - 2024", prompt);
+    }
+
+    [Fact]
+    public async Task SiElPerfilNombraLaEmpresaAnteriorFueraDeLaExperiencia_SuNombreSigueSiendoUnResto()
+    {
+        // «Lo que no encaja» o unas empresas descartadas no dicen que haya trabajado ahí.
+        PerfilConPrevia("Empresas descartadas");
+        var fija = await ConCvDePreviaConsultoresAsync();
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => PrepararAsync(fija));
+
+        Assert.Equal(ManejadorRedactar.MensajeCvSinRemedio, error.Message);
+    }
+
+    [Fact]
+    public async Task SiElPerfilNombraLaEmpresaAnteriorFueraDeLaExperiencia_EnUnTramoQueSeCambia_FallaAlAplicar()
+    {
+        PerfilConPrevia("Lo que no encaja");
+        var libre = await ConCvDePreviaConsultoresAsync(cv: P(R("Desarrollador")) + P(R("Proyectos para Previa Consultores.")));
+
+        var (_, resultado) = await RedactarAsync(libre, Salida([Cambio("p1.t1", "Programador")]));
+
+        Assert.Equal("Las reglas de la app encuentran 1 fallo: se corrige (vuelta 1 de 2).", resultado.Resumen);
+        var fallo = Assert.Single(InformePreparacion.Leer((await LeerAsync(libre)).InformeRevisorJson)!.Fallos);
+        Assert.Equal((TipoDocumento.CV, "p2.t1", "Previa Consultores"), (fallo.Documento, fallo.Tramo, fallo.Cita));
+    }
+
+    [Fact]
+    public async Task EnLaCarta_ElNombreDeLaEmpresaAnteriorEsUnRestoAunqueEsteEnLaExperiencia()
+    {
+        PerfilConPrevia("Experiencia");
+        Guardar(RutaCarta, P(R("Estimado equipo:")) + P(R("Previa Consultores, 2019 - 2024")));
+        var fija = await ConCvDePreviaConsultoresAsync(conCarta: true);
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => PrepararAsync(fija));
+
+        Assert.Equal(ManejadorRedactar.MensajeCartaSinRemedio, error.Message);
+    }
+
+    [Fact]
+    public async Task EnLaCarta_ElNombreDeLaEmpresaAnteriorQueEscribeClaude_FallaAlAplicarAunqueEsteEnLaExperiencia()
+    {
+        PerfilConPrevia("Experiencia");
+        var libre = await ConCvDePreviaConsultoresAsync(conCarta: true);
+
+        var (_, resultado) = await RedactarAsync(libre, Salida(carta: [Cambio("p2.t1", "Lo que aprendí en Previa Consultores me sirve.")]));
+
+        Assert.Equal("Las reglas de la app encuentran 1 fallo: se corrige (vuelta 1 de 2).", resultado.Resumen);
+        var fallo = Assert.Single(InformePreparacion.Leer((await LeerAsync(libre)).InformeRevisorJson)!.Fallos);
+        Assert.Equal((TipoDocumento.Carta, "p2.t1", "Previa Consultores"), (fallo.Documento, fallo.Tramo, fallo.Cita));
+    }
+
+    [Fact]
+    public void ExperienciaDelPerfil_SoloLasSeccionesDeExperienciaOTrayectoria()
+    {
+        static string Lineas(params string[] lineas) => string.Join((char)10, lineas);
+
+        Assert.Equal(Lineas("- Previa Consultores.", "### Proyectos", "- Uno."), ManejadorRedactar.ExperienciaDelPerfil(Lineas(
+            "# Perfil", "## Filtros", "- Remoto.", "## Experiencia profesional", "- Previa Consultores.", "### Proyectos", "- Uno.",
+            "## Lo que no encaja", "- Otra Empresa.")));
+        // Hasta un encabezado de nivel mayor; con saltos de Windows; y las dos secciones si hay dos.
+        Assert.Equal(Lineas("- Uno.", "- Dos."), ManejadorRedactar.ExperienciaDelPerfil(string.Join("" + (char)13 + (char)10,
+            "### TRAYECTORIA", "- Uno.", "# Otra cosa", "- Tres.", "## Experiencia ##", "- Dos.")));
+        Assert.Null(ManejadorRedactar.ExperienciaDelPerfil(Lineas("## Lo que no encaja", "- Previa Consultores.")));
+        Assert.Null(ManejadorRedactar.ExperienciaDelPerfil(Lineas("## Experiencia", "", "## Notas", "- Previa Consultores.")));
+        // Sin espacio tras «#», o con cuatro de sangría, no es un encabezado.
+        Assert.Null(ManejadorRedactar.ExperienciaDelPerfil(Lineas("#Experiencia", "- Uno.", "    ## Experiencia", "- Dos.")));
     }
 
     [Fact]

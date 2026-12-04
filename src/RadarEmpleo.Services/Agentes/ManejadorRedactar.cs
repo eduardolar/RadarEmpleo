@@ -47,11 +47,50 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
     private Estado? _estado;
 
     /// <summary>Lo que se leyó al preparar y hace falta al aplicar.</summary>
-    /// <param name="Perfil">El texto del perfil: lo que esté ahí (un trabajo real en la empresa del CV de partida) no es un resto.</param>
+    /// <param name="Experiencia">La experiencia del perfil (<see cref="ExperienciaDelPerfil"/>): un trabajo real en la empresa del
+    /// CV de partida que esté ahí no es un resto en el CV.</param>
     private sealed record Estado(int PreparacionId, int Vuelta, DocumentoRedactar Cv, DocumentoRedactar? Carta, string EmpresaDestino,
-        string? EmpresaCvPartida, string Perfil);
+        string? EmpresaCvPartida, string? Experiencia);
 
     public DefinicionTarea Definicion { get; } = DefinicionesTareas.Redactar.ConModelo(opciones.ModeloRedactar);
+
+    /// <summary>
+    /// Las secciones del perfil cuyo encabezado («#» a «######») empieza por «Experiencia» o «Trayectoria», cada una hasta el
+    /// siguiente encabezado de su nivel o mayor; null si no hay ninguna o están vacías. Solo eso dice dónde ha trabajado la
+    /// persona: el resto del perfil (empresas descartadas, lo que no encaja…) puede nombrar empresas en las que no ha estado.
+    /// </summary>
+    public static string? ExperienciaDelPerfil(string perfil)
+    {
+        var secciones = new List<string>();
+        int? nivel = null;
+        foreach (var linea in perfil.ReplaceLineEndings(((char)10).ToString()).Split((char)10))
+        {
+            if (Encabezado(linea) is { } encabezado)
+            {
+                if (encabezado.Nivel <= nivel) nivel = null;
+                if (nivel is null && (encabezado.Titulo.StartsWith("Experiencia", StringComparison.OrdinalIgnoreCase)
+                    || encabezado.Titulo.StartsWith("Trayectoria", StringComparison.OrdinalIgnoreCase)))
+                {
+                    nivel = encabezado.Nivel;
+                    secciones.Add("");
+                    continue;
+                }
+            }
+            if (nivel is not null) secciones[^1] += linea + (char)10;
+        }
+        var texto = string.Concat(secciones).Trim();
+        return texto.Length == 0 ? null : texto;
+    }
+
+    // «## Experiencia ##» → (2, «Experiencia»): hasta tres espacios delante y de una a seis «#» seguidas de un espacio.
+    private static (int Nivel, string Titulo)? Encabezado(string linea)
+    {
+        var sinSangria = linea.TrimStart(' ');
+        if (linea.Length - sinSangria.Length > 3) return null;
+        var nivel = sinSangria.TakeWhile(c => c == '#').Count();
+        if (nivel is 0 or > 6 || (nivel < sinSangria.Length && !char.IsWhiteSpace(sinSangria[nivel]))) return null;
+        return (nivel, sinSangria[nivel..].Trim().TrimEnd('#').Trim());
+    }
 
     /// <summary>Redactar solo se lanza como paso de una preparación (<see cref="ColaEjecuciones.EncolarAsync(int, int, CancellationToken)"/>).</summary>
     public Task<bool> ValidarAsync(int? candidaturaId, CancellationToken cancelacion) =>
@@ -104,15 +143,16 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         var (ofrecidosCv, ofrecidosCarta) = PromptRedactar.Ofrecidos(datos);
         var documentoCv = new DocumentoRedactar(cv, ofrecidosCv, []);
         var documentoCarta = carta is null ? null : new DocumentoRedactar(carta, ofrecidosCarta, []);
+        var experiencia = ExperienciaDelPerfil(perfil.Texto);
         // Antes de pagar nada: lo que no se arregla cambiando tramos (el nombre de otra empresa en uno fijo) no merece Claude.
         var sinRemedio = SalidaRedactar.Comprobar(documentoCv, documentoCarta, new PropuestaRedactar([], [], [], [], []),
-            candidatura.Empresa.Nombre, empresaCvPartida, perfil.Texto).Fallos.FirstOrDefault(f => !f.Corregible);
+            candidatura.Empresa.Nombre, empresaCvPartida, experiencia).Fallos.FirstOrDefault(f => !f.Corregible);
         if (sinRemedio is not null)
             throw new ReglaNegocioException(sinRemedio.Documento == TipoDocumento.CV ? MensajeCvSinRemedio : MensajeCartaSinRemedio);
         _estado = new Estado(preparacion.Id, preparacion.Vuelta,
             documentoCv with { Anteriores = anterior?.Cv ?? [] },
             documentoCarta is null ? null : documentoCarta with { Anteriores = anterior?.Carta ?? [] },
-            candidatura.Empresa.Nombre, empresaCvPartida, perfil.Texto);
+            candidatura.Empresa.Nombre, empresaCvPartida, experiencia);
 
         var argumentos = ConstructorArgumentos.Construir(Definicion, Prompts.Esquema(Definicion), new ValoresArgumentos(contexto.CarpetaDatos));
         return PreparacionTarea.ConClaude(contexto.Peticion(Definicion, argumentos, prompt));
@@ -123,7 +163,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         var estado = _estado ?? throw new InvalidOperationException("Redactar se aplica sin haberse preparado.");
         var propuesta = SalidaRedactar.Leer(respuesta.SalidaEstructurada);
         var redaccion = SalidaRedactar.Comprobar(estado.Cv, estado.Carta, propuesta, estado.EmpresaDestino, estado.EmpresaCvPartida,
-            estado.Perfil);
+            estado.Experiencia);
 
         // Antes de tocar la carpeta de la vuelta: un paso viejo no puede pisar la de otro.
         await using (var db = await factory.CreateDbContextAsync(cancelacion))
