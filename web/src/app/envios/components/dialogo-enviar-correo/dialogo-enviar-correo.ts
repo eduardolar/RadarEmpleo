@@ -46,7 +46,12 @@ import {
 } from '../../../shared/utils/validadores';
 import { AdjuntoEnvio, CODIGOS_ENVIO, CorreoEnvio, Envio } from '../../interfaces/envio.interface';
 import { EnviosService } from '../../services/envios.service';
-import { ETIQUETA_ESTADO_ENVIO, tamanoAdjunto, textoErrorEnvio } from '../../utils/textos-envio';
+import {
+  ETIQUETA_ESTADO_ENVIO,
+  MENSAJE_CODIGO_ENVIO,
+  tamanoAdjunto,
+  textoErrorEnvio,
+} from '../../utils/textos-envio';
 
 export interface DatosDialogoEnviarCorreo {
   candidaturaId: number;
@@ -139,19 +144,21 @@ export class DialogoEnviarCorreo {
   protected readonly conCarta = linkedSignal(
     () => this.guardado()?.adjuntos.some(esCarta) ?? false,
   );
-  /** Tras un 409 CuentaCambiada hay que volver a guardar la vista previa; con otro hash ya no */
-  protected readonly cuentaCambiada = linkedSignal({
-    source: this.guardado,
-    computation: () => false,
-  });
+  private readonly correoConectado = computed(() => this.correo.estado()?.estado === 'Conectado');
+  /**
+   * Hay que volver a guardar el borrador con la cuenta conectada: tras un 409 CuentaCambiada o, desde
+   * el principio, si se hizo sin cuenta y ya hay una (enviarlo daría siempre CuentaCambiada). Con
+   * otro hash se vuelve a mirar
+   */
+  protected readonly cuentaCambiada = linkedSignal(
+    () => this.guardado()?.cuentaRemitente === null && this.correoConectado(),
+  );
 
   protected readonly fase = computed(() => {
-    if (this.errorCarga()) {
-      return 'error';
-    }
+    // Primero el envío: si la lectura del diálogo falla pero llega la del servicio, se enseña
     const envio = this.envio();
     if (!envio) {
-      return 'cargando';
+      return this.errorCarga() ? 'error' : 'cargando';
     }
     return envio.estado === 'EsperaTuOk' && envio.puedeEditar ? 'borrador' : 'resultado';
   });
@@ -213,7 +220,12 @@ export class DialogoEnviarCorreo {
 
   /** «Reintentar» desaparece con el error: el foco, al título */
   protected reintentar(): void {
-    this.crear();
+    const id = this.envioId();
+    if (this.yaHabia() && id !== null) {
+      this.leer(id);
+    } else {
+      this.crear();
+    }
     this.recuperarFoco();
   }
 
@@ -268,6 +280,10 @@ export class DialogoEnviarCorreo {
         // El de ahora, no el de antes de preguntar: puede haber cambiado entretanto
         const envio = this.envio();
         if (!envio) {
+          return;
+        }
+        if (envio.estado !== 'EsperaTuOk') {
+          this.errorEnvio.set(MENSAJE_CODIGO_ENVIO[CODIGOS_ENVIO.noEditable]);
           return;
         }
         this.errorEnvio.set(null);
@@ -330,10 +346,10 @@ export class DialogoEnviarCorreo {
           this.envioId.set(envio.id);
         },
         error: (error: ErrorApi) => {
-          // El servicio ya trae el que ocupa la candidatura: se enseña en cuanto llegue
           if (error.codigo === CODIGOS_ENVIO.activo && error.envioActivoId !== undefined) {
             this.yaHabia.set(true);
             this.envioId.set(error.envioActivoId);
+            this.leer(error.envioActivoId);
           } else {
             this.errorCarga.set(error);
           }
@@ -344,6 +360,18 @@ export class DialogoEnviarCorreo {
           }
         },
       });
+  }
+
+  /**
+   * El que ya ocupa la candidatura. El servicio también lo relee, pero si esa lectura falla el
+   * diálogo se quedaría cargando: esta trae el error y deja reintentar
+   */
+  private leer(id: number): void {
+    this.errorCarga.set(null);
+    this.envios
+      .obtener(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ error: (error: ErrorApi) => this.errorCarga.set(error) });
   }
 
   private alFallar(error: ErrorApi, operacion: 'enviar' | 'editar' | 'cancelar'): void {

@@ -8,6 +8,7 @@ import { crearConectado, crearEstadoCorreo } from '../../../correo/utils/estado-
 import { EstadoCorreo } from '../../../correo/interfaces/estado-correo.interface';
 import { AvisosService } from '../../../shared/services/avisos.service';
 import { Envio } from '../../interfaces/envio.interface';
+import { EnviosService } from '../../services/envios.service';
 import { crearEnvio } from '../../utils/envio-de-prueba';
 import {
   DialogoEnviarCorreo,
@@ -127,15 +128,32 @@ describe('DialogoEnviarCorreo', () => {
     await fixture.whenStable();
     expect(texto()).toContain('Esta candidatura ya tiene un correo: abriéndolo…');
 
-    http
-      .expectOne('/api/envios/9')
-      .flush(crearEnvio({ id: 9, estado: 'SinConfirmar', error: 'Outlook no contestó.' }));
+    // La del servicio y la del diálogo
+    const lecturas = http.match('/api/envios/9');
+    expect(lecturas.length).toBe(2);
+    lecturas.forEach((lectura) =>
+      lectura.flush(crearEnvio({ id: 9, estado: 'SinConfirmar', error: 'Outlook no contestó.' })),
+    );
     await fixture.whenStable();
 
     expect(texto()).toContain(TEXTO_SIN_CONFIRMAR);
     expect(texto()).toContain('Outlook no contestó.');
     expect(campo('para')).toBeNull();
     expect(boton('Enviar correo')).toBeUndefined();
+  });
+
+  it('si no se puede leer el correo que ya tenía, lo dice y deja reintentar', async () => {
+    await crear();
+    http.expectOne(URL_CREAR).flush(...conflicto('EnvioActivo', { envioActivoId: 9 }));
+    // Falla la del diálogo y la del servicio (que volverá a probar dentro de unos segundos)
+    http.match('/api/envios/9').forEach((l) => l.error(new ProgressEvent('error')));
+    await fixture.whenStable();
+    expect(elemento().querySelector('[role="alert"]')).not.toBeNull();
+
+    await pulsar('Reintentar');
+    http.expectOne('/api/envios/9').flush(crearEnvio({ id: 9 }));
+    await fixture.whenStable();
+    expect(campo('para').value).toBe('rrhh@acme.example');
   });
 
   it('si no se puede crear lo dice; solo ofrece reintentar si no es una regla', async () => {
@@ -179,6 +197,18 @@ describe('DialogoEnviarCorreo', () => {
     }
     http.expectNone('/api/envios/5/confirmar');
     http.expectNone('/api/envios/5/correo');
+  });
+
+  it('un borrador hecho sin cuenta, con el correo ya conectado, pide guardarlo antes de enviar', async () => {
+    await abrir(crearEnvio({ cuentaRemitente: null }));
+
+    expect(boton('Enviar correo')).toBeUndefined();
+    await pulsar('Guardar la vista previa');
+    http
+      .expectOne({ method: 'PUT', url: '/api/envios/5/correo' })
+      .flush(crearEnvio({ hashResumen: HASH_NUEVO }));
+    await fixture.whenStable();
+    expect(boton('Enviar correo')).toBeDefined();
   });
 
   it('sin cambios confirma lo que se ve; mientras, «Enviando…»; al salir se cierra con el envío', async () => {
@@ -309,6 +339,20 @@ describe('DialogoEnviarCorreo', () => {
       .flush(crearEnvio({ estado: 'Cancelada' }));
     expect(avisos.exito).toHaveBeenCalledWith(TEXTO_DESCARTADO);
     expect(cerrar).toHaveBeenCalledWith();
+  });
+
+  it('si al confirmar el descarte ya no es un borrador, lo dice y no pide nada', async () => {
+    await abrir();
+    const respuesta = new Subject<boolean>();
+    abrirConfirmacion.mockReturnValueOnce({ afterClosed: () => respuesta });
+    await pulsar('Descartar borrador');
+    TestBed.inject(EnviosService).obtener(5).subscribe();
+    http.expectOne('/api/envios/5').flush(crearEnvio({ estado: 'Enviada' }));
+    respuesta.next(true);
+    await fixture.whenStable();
+
+    expect(texto()).toContain('Este correo ya no es un borrador');
+    expect(cerrar).not.toHaveBeenCalled();
   });
 
   it('«Cerrar» sin cambios cierra sin preguntar y sin resultado', async () => {
