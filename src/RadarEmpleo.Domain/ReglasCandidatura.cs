@@ -512,18 +512,28 @@ public static partial class ReglasCandidatura
     }
 
     /// <summary>
-    /// Los niveles de idioma con la clave «idioma:nivel»: el último idioma que se nombra antes del nivel («inglés B2 y
-    /// francés fluido») o, si no hay ninguno, el primero de después («nivel nativo de francés»); vacío si no nombra ninguno.
+    /// Los niveles de idioma con la clave «idioma:nivel». El idioma es el más cercano sin cruzar « y », « e », «,» ni «;»
+    /// («francés C1 e inglés B2», «nivel B2 de inglés y C1 de francés»); si en su trozo no hay ninguno, el último que se
+    /// nombra antes o, si no, el primero de después («Inglés:» y el nivel en otra frase); vacío si no nombra ninguno.
     /// </summary>
     private static IEnumerable<Hallazgo> NivelesConIdioma(Texto texto, bool conIdioma)
     {
         var idiomas = Idiomas(texto).ToList();
+        var cortes = SeparadorDeIdiomas().Matches(texto.Plegado).Select(m => (Inicio: m.Index, Fin: m.Index + m.Length)).ToList();
         foreach (var nivel in Niveles(texto, conIdioma))
         {
-            var idioma = idiomas.LastOrDefault(i => i.Indice < nivel.Indice).Clave ?? idiomas.FirstOrDefault().Clave ?? "";
+            var desde = cortes.LastOrDefault(c => c.Fin <= nivel.Indice).Fin;
+            var hasta = cortes.FirstOrDefault(c => c.Inicio >= nivel.Indice + nivel.Largo) is { Fin: > 0 } corte ? corte.Inicio : int.MaxValue;
+            var idioma = idiomas.Where(i => i.Indice >= desde && i.Indice < hasta)
+                             .OrderBy(i => Math.Abs(i.Indice - nivel.Indice)).Select(i => i.Clave).FirstOrDefault()
+                         ?? idiomas.LastOrDefault(i => i.Indice < nivel.Indice).Clave ?? idiomas.FirstOrDefault().Clave ?? "";
             yield return nivel with { Clave = $"{idioma}:{nivel.Clave}" };
         }
     }
+
+    // Lo que separa un idioma con su nivel de otro: « y », « e », «,» o «;».
+    [GeneratedRegex(@"\s+[ye]\s+|[,;]", Opciones, TopeMs)]
+    private static partial Regex SeparadorDeIdiomas();
 
     /// <summary>Un texto sin invisibles y en NFKC, y el mismo plegado para buscar en él (miden lo mismo).</summary>
     private readonly record struct Texto(string Limpio, string Plegado)

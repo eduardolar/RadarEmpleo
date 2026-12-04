@@ -222,6 +222,25 @@ public class ReglasCandidaturaTests
             ConCambioEnResumen(texto, partida: ConInglesB2));
     }
 
+    [Theory]
+    [InlineData("Desarrolladora backend con francés C1 e inglés B2, en equipos de producto pequeños y muy autónomos, con Azure y metodologías ágiles.",
+        "Backend .NET con nivel B2 de inglés y C1 de francés.")]
+    [InlineData("Desarrolladora backend con inglés B2 y francés C1, en equipos de producto pequeños y muy autónomos, con Azure y metodologías ágiles.",
+        "Backend .NET con francés C1 y un B2 de inglés.")]
+    public void Comprobar_LosMismosNivelesConSuIdiomaEnOtroOrden_NoFalla(string partida, string texto) =>
+        Assert.Empty(ConCambioEnResumen(texto, partida: partida));
+
+    [Fact]
+    public void Comprobar_DosNivelesIntercambiadosEntreSusIdiomas_Falla()
+    {
+        Assert.Equal(
+        [
+            DelTramo("C1", "El nivel de idioma «C1» no estaba así en este tramo del documento de partida."),
+            DelTramo("B2", "El nivel de idioma «B2» no estaba así en este tramo del documento de partida.")
+        ], ConCambioEnResumen("Backend .NET con inglés C1 y francés B2.",
+            partida: "Desarrolladora backend con inglés B2 y francés C1, en equipos de producto pequeños y muy autónomos, con Azure y metodologías ágiles."));
+    }
+
     [Fact]
     public void Comprobar_AñadirFrancesFluidoAUnTextoCorrido_Falla()
     {
