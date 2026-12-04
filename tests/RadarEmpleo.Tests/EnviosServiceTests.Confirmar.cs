@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services;
 using RadarEmpleo.Services.Contratos;
@@ -40,6 +42,27 @@ public sealed partial class EnviosServiceTests
         _enviador.Resultado = ResultadoEnvioCorreo.Aceptado(202);
         return (p, envio);
     }
+
+    /// <summary>Hace <paramref name="accion"/> con el contexto justo antes de cada guardado (puede cambiar la fila o fallar).</summary>
+    private sealed class AlGuardar(Func<DbContext, Task> accion) : SaveChangesInterceptor
+    {
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            await accion(eventData.Context!);
+            return result;
+        }
+    }
+
+    private TestDbContextFactory FactoryAlGuardar(Func<DbContext, Task> accion) =>
+        new(new DbContextOptionsBuilder<AppDbContext>(Options).AddInterceptors(new AlGuardar(accion)).Options);
+
+    /// <summary>¿Este guardado anota el envío en la ficha (lleva una nota nueva)?</summary>
+    private static bool AnotaEnLaFicha(DbContext db) => db.ChangeTracker.Entries<Nota>().Any(n => n.State == EntityState.Added);
+
+    /// <summary>¿Este guardado deja el envío en <paramref name="estado"/>?</summary>
+    private static bool DejaEnvioEn(DbContext db, EstadoEnvio estado) =>
+        db.ChangeTracker.Entries<Envio>().Any(e => e.State == EntityState.Modified && e.Entity.Estado == estado);
 
     private async Task<ReglaNegocioException> NoSeEnviaAsync(EnvioDto borrador, string? hash = null)
     {
@@ -87,8 +110,8 @@ public sealed partial class EnviosServiceTests
         Assert.Equal(1, Exportador.Llamadas);
 
         // El log dice el envío y su desenlace con el destino enmascarado; nunca el token, el cuerpo ni la dirección entera.
-        Assert.Equal([$"Envío {borrador.Id}: enviando a a***@outlook.com con 2 adjuntos.", $"Envío {borrador.Id}: Enviada (HTTP 202, request-id (null))."],
-            _log.Mensajes);
+        Assert.Equal([$"Envío {borrador.Id}: enviando a a***@outlook.com con 2 adjuntos.",
+            $"Envío {borrador.Id}: Outlook ha contestado Aceptado (HTTP 202, request-id (null)).", $"Envío {borrador.Id}: queda Enviada."], _log.Mensajes);
     }
 
     [Fact]
@@ -109,6 +132,42 @@ public sealed partial class EnviosServiceTests
         Assert.Equal([Origen.Manual], candidatura.Historial.Where(h => h.A == EstadoCandidatura.Enviada).Select(h => h.Origen));
         Assert.Single(candidatura.Recordatorios);
         Assert.Single(candidatura.Notas);
+    }
+
+    [Fact]
+    public async Task Confirmar_AceptadoSinPoderAnotarloEnLaFicha_ElEnvioQuedaEnviadoIgualYElLogLoDice()
+    {
+        var (p, borrador) = await BorradorListoAsync();
+        var fallo = new DbUpdateException("fallo de prueba");
+        var servicio = Servicio(FactoryAlGuardar(db => AnotaEnLaFicha(db) ? throw fallo : Task.CompletedTask));
+
+        var dto = (await servicio.ConfirmarAsync(borrador.Id, borrador.HashResumen))!;
+
+        Assert.Equal((EstadoEnvio.Enviada, Envio.TextoAceptado), (dto.Estado, dto.TextoConfirmacion));
+        var candidatura = await CandidaturaAsync(p.CandidaturaId);
+        Assert.Equal(EstadoCandidatura.Preparada, candidatura.Estado);
+        Assert.Empty(candidatura.Notas);
+        Assert.Equal(1, Exportador.Llamadas);
+        Assert.Equal([$"Envío {borrador.Id}: enviando a a***@outlook.com con 2 adjuntos.",
+            $"Envío {borrador.Id}: Outlook ha contestado Aceptado (HTTP 202, request-id (null)).",
+            $"Envío {borrador.Id}: Outlook lo aceptó, pero no se ha podido anotar en la ficha ({DatosEnLog.Fallo(fallo)}): se guarda solo el envío.",
+            $"Envío {borrador.Id}: queda Enviada."], _log.Mensajes);
+    }
+
+    [Fact]
+    public async Task Confirmar_AceptadoSinPoderGuardarloComoEnviado_QuedaSinConfirmarDiciendoQueOutlookLoAcepto()
+    {
+        var (p, borrador) = await BorradorListoAsync();
+        var servicio = Servicio(FactoryAlGuardar(db =>
+            AnotaEnLaFicha(db) || DejaEnvioEn(db, EstadoEnvio.Enviada) ? throw new DbUpdateException("fallo de prueba") : Task.CompletedTask));
+
+        var dto = (await servicio.ConfirmarAsync(borrador.Id, borrador.HashResumen))!;
+
+        Assert.Equal((EstadoEnvio.SinConfirmar, EnviosService.MotivoAceptadoSinAnotar, true), (dto.Estado, dto.Error, dto.PuedeMarcarEnviada));
+        Assert.Equal(EstadoCandidatura.Preparada, (await CandidaturaAsync(p.CandidaturaId)).Estado);
+        Assert.Single(_enviador.Mensajes);
+        Assert.Equal(1, Exportador.Llamadas);
+        Assert.Contains($"Envío {borrador.Id}: queda SinConfirmar.", _log.Mensajes);
     }
 
     // ---------------------------------------------------------------- doble clic

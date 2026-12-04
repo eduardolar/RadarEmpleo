@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using RadarEmpleo.Data;
@@ -36,6 +37,8 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         "Modo prueba: de momento solo se puede enviar a tu propia cuenta de correo, y este correo va a otra dirección.";
     public const string MotivoRechazado = "Outlook no ha aceptado el correo: no ha salido.";
     public const string MotivoDesconocido = "No se sabe si el correo ha salido: míralo en Enviados de Outlook antes de volver a enviarlo.";
+    public const string MotivoAceptadoSinAnotar =
+        "Outlook aceptó el correo, pero no se ha podido anotar en la ficha: compruébalo en Enviados de Outlook y pulsa «Sí, salió».";
     /// <summary>El comentario del paso a Enviada en el historial de la candidatura.</summary>
     public const string ComentarioEnviada = "Enviada por correo desde RadarEmpleo";
 
@@ -205,7 +208,27 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
             resultado = ResultadoEnvioCorreo.Desconocido(MotivoDesconocido);
         }
 
-        var dto = await GuardarCambioAsync(id, async (db, envio, ahora) =>
+        // Antes de guardar: si el guardado falla, el log dice igualmente cómo acabó.
+        log.LogInformation("Envío {EnvioId}: Outlook ha contestado {Desenlace} (HTTP {Codigo}, request-id {IdPeticion}).", id,
+            resultado.Desenlace, resultado.CodigoHttp, resultado.IdPeticion);
+        EnvioDto? dto;
+        try
+        {
+            dto = await GuardarDesenlaceAsync(id, resultado);
+        }
+        catch (Exception error) when (resultado.Desenlace == DesenlaceEnvio.Aceptado && error is DbUpdateException or DbException)
+        {
+            log.LogError("Envío {EnvioId}: Outlook lo aceptó, pero no se ha podido anotar en la ficha ({Fallo}): se guarda solo el envío.",
+                id, DatosEnLog.Fallo(error));
+            dto = await GuardarAceptadoSinFichaAsync(id);
+        }
+        log.LogInformation("Envío {EnvioId}: queda {Estado}.", id, dto?.Estado);
+        return dto;
+    }
+
+    /// <summary>Lo que ha contestado Outlook, en el envío y, si salió, en la ficha.</summary>
+    private Task<EnvioDto?> GuardarDesenlaceAsync(int id, ResultadoEnvioCorreo resultado) =>
+        GuardarCambioAsync(id, async (db, envio, ahora) =>
         {
             if (envio.Estado != EstadoEnvio.Enviando) return false; // otra API lo ha dado por cortado al arrancar
             switch (resultado.Desenlace)
@@ -223,10 +246,33 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
             }
             return true;
         }, exportar: resultado.Desenlace != DesenlaceEnvio.Rechazado, CancellationToken.None);
-        log.LogInformation("Envío {EnvioId}: {Estado} (HTTP {Codigo}, request-id {IdPeticion}).", id, dto?.Estado,
-            resultado.CodigoHttp, resultado.IdPeticion);
-        return dto;
+
+    /// <summary>
+    /// Outlook lo aceptó pero no se ha podido guardar con la ficha: se guarda solo el envío como Enviada y, si tampoco se
+    /// puede, sin confirmar con <see cref="MotivoAceptadoSinAnotar"/>. Nunca se queda en Enviando: al arrancar diría «la app
+    /// se cerró» y un «No salió» dejaría mandarlo otra vez.
+    /// </summary>
+    private async Task<EnvioDto?> GuardarAceptadoSinFichaAsync(int id)
+    {
+        try
+        {
+            return await GuardarSoloElEnvioAsync(id, (envio, ahora) => envio.MarcarEnviada(ahora));
+        }
+        catch (Exception error) when (error is DbUpdateException or DbException)
+        {
+            log.LogError("Envío {EnvioId}: tampoco se ha podido marcar como enviado ({Fallo}): queda sin confirmar.", id,
+                DatosEnLog.Fallo(error));
+            return await GuardarSoloElEnvioAsync(id, (envio, ahora) => envio.DejarSinConfirmar(MotivoAceptadoSinAnotar, ahora));
+        }
     }
+
+    private Task<EnvioDto?> GuardarSoloElEnvioAsync(int id, Action<Envio, DateTime> cambio) =>
+        GuardarCambioAsync(id, (_, envio, ahora) =>
+        {
+            if (envio.Estado != EstadoEnvio.Enviando) return Task.FromResult(false);
+            cambio(envio, ahora);
+            return Task.FromResult(true);
+        }, exportar: true, CancellationToken.None);
 
     /// <summary>
     /// «Sí, salió» de uno sin confirmar: pasa a Enviada, con la candidatura en Enviada, su seguimiento y la nota, como si
