@@ -18,7 +18,7 @@ public sealed class DisponibilidadAgentes(IClasificadorCanal clasificador, IOpti
     public const string MensajeSoloElPc = "Esto solo se puede hacer desde el PC donde está instalada la app.";
     public const string MensajeDemo = "Esto no se puede hacer en la demo.";
     public const string MensajeEditarPerfilApagado =
-        "Editar el perfil desde la app está desactivado en la configuración. Para cambiarlo, díselo al equipo /empleo.";
+        "Editar el perfil desde la app está desactivado en la configuración. Para cambiar el perfil, díselo al equipo /empleo.";
 
     /// <summary>Por qué no se puede editar el perfil, en la página del perfil (<see cref="MotivoEditarPerfil"/>).</summary>
     public const string MensajePerfilDesdeElMovil = "Desde el móvil solo se puede leer. Para cambiarlo, abre la app en el ordenador.";
@@ -70,9 +70,19 @@ public sealed class DisponibilidadAgentes(IClasificadorCanal clasificador, IOpti
     public string? MotivoEditarPerfil(HttpContext http) => MotivoSoloPc(http) switch
     {
         null => radar.Value.EditarPerfil ? null : MensajeEditarPerfilApagado,
+        var motivo => MotivoDePerfil(motivo)
+    };
+
+    /// <summary>
+    /// El texto de <see cref="MotivoSoloPc"/> dicho para la página del perfil. Un motivo que no tenga versión propia se
+    /// devuelve tal cual (mejor su texto que uno que no es).
+    /// </summary>
+    public static string MotivoDePerfil(string motivo) => motivo switch
+    {
         MensajeSoloElPc => MensajePerfilDesdeElMovil,
         MensajeDemo => MensajePerfilEnLaDemo,
-        _ => MensajePerfilDesdeOtroSitio
+        MensajeOtroSitio => MensajePerfilDesdeOtroSitio,
+        _ => motivo
     };
 
     /// <summary>Lo que <c>/api/sistema/info</c> puede decir de <c>Agentes:Habilitado</c>: por el remoto, siempre false.</summary>

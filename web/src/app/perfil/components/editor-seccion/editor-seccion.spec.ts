@@ -122,7 +122,7 @@ describe('EditorSeccion', () => {
     await escribir('- Remoto\n  ## Otra');
 
     expect(elemento().querySelector('mat-error')?.textContent).toContain(
-      'La línea que empieza por «## Otra» empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».',
+      'La línea 2 («## Otra») empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».',
     );
     await pulsar('Guardar');
     http.expectNone('/api/perfil/secciones/1');
@@ -170,11 +170,14 @@ describe('EditorSeccion', () => {
   it('con Claude trabajando conserva lo escrito, lo dice y deja volver a probar', async () => {
     await escribir('- Híbrido');
     await pulsar('Guardar');
-    await conflicto('PerfilOcupado', 'Claude está trabajando con tu perfil. Prueba en un momento.');
+    await conflicto(
+      'PerfilOcupado',
+      'El equipo /empleo está usando tu perfil ahora mismo. Espera a que termine (suele tardar unos minutos) y pulsa «Guardar» otra vez. No cierres esta página o perderás lo escrito.',
+    );
 
     const alerta = elemento().querySelector<HTMLElement>('[data-error-guardar]')!;
     expect(alerta.getAttribute('role')).toBe('alert');
-    expect(alerta.textContent).toContain('Claude está trabajando con tu perfil.');
+    expect(alerta.textContent).toContain('El equipo /empleo está usando tu perfil ahora mismo.');
     expect(document.activeElement).toBe(alerta);
     expect(cuadro().value).toBe('- Híbrido');
     expect(cerrado).toBe(0);
@@ -202,11 +205,11 @@ describe('EditorSeccion', () => {
     await pulsar('Guardar');
     await conflicto(
       'PerfilCambiado',
-      'El perfil ha cambiado desde que lo abriste. Vuelvo a leerlo.',
+      'El perfil ha cambiado desde que lo abriste; se está leyendo de nuevo.',
     );
 
     expect(elemento().querySelector('[data-error-guardar]')?.textContent).toContain(
-      'El perfil ha cambiado desde que lo abriste. Vuelvo a leerlo.',
+      'El perfil ha cambiado desde que lo abriste; se está leyendo de nuevo.',
     );
     // Mientras lo vuelve a leer, guardar llevaría el hash viejo
     expect(elemento().querySelector('button[type="submit"]')?.getAttribute('aria-disabled')).toBe(
@@ -306,7 +309,11 @@ describe('EditorSeccion', () => {
     const peticion = guardado();
     expect(peticion.cancelled).toBe(false);
     peticion.flush(
-      { detail: 'Claude está trabajando.', codigo: 'PerfilOcupado' },
+      {
+        detail:
+          'El equipo /empleo está usando tu perfil ahora mismo. Espera a que termine (suele tardar unos minutos) y pulsa «Guardar» otra vez. No cierres esta página o perderás lo escrito.',
+        codigo: 'PerfilOcupado',
+      },
       {
         status: 409,
         statusText: 'Conflict',
@@ -466,7 +473,7 @@ describe('EditorSeccion', () => {
     await pulsar('Guardar');
     await conflicto(
       'PerfilCambiado',
-      'El perfil ha cambiado desde que lo abriste. Vuelvo a leerlo.',
+      'El perfil ha cambiado desde que lo abriste; se está leyendo de nuevo.',
     );
 
     expect(botonGuardar().textContent?.trim()).toBe('Actualizando…');
@@ -476,7 +483,7 @@ describe('EditorSeccion', () => {
     // Hasta que no llega el hash nuevo, sigue el texto de la API
     expect(botonGuardar().textContent?.trim()).toBe('Guardar');
     expect(elemento().querySelector('[data-error-guardar]')?.textContent).toContain(
-      'Vuelvo a leerlo.',
+      'se está leyendo de nuevo.',
     );
 
     fixture.componentRef.setInput('hash', 'hash-2');
@@ -543,7 +550,7 @@ describe('EditorSeccion', () => {
     expect(botonGuardar().getAttribute('aria-disabled')).toBe('true');
     expect(botonGuardar().getAttribute('aria-describedby')).toBe('error-texto-1');
     expect(elemento().querySelector('#error-texto-1')?.textContent).toContain(
-      'La línea que empieza por «## Mal»',
+      'La línea 1 («## Mal»)',
     );
     await pulsar('Guardar');
     http.expectNone('/api/perfil/secciones/1');
@@ -559,7 +566,7 @@ describe('EditorSeccion', () => {
     await pulsar('Guardar');
     await conflicto(
       'PerfilCambiado',
-      'El perfil ha cambiado desde que lo abriste. Vuelvo a leerlo.',
+      'El perfil ha cambiado desde que lo abriste; se está leyendo de nuevo.',
     );
     http.expectOne('/api/perfil').flush(crearPerfil({ hash: 'hash-2', secciones: [] }));
     fixture.componentRef.setInput('seccion', null);
@@ -616,11 +623,11 @@ describe('EditorSeccion', () => {
     expect(elemento().textContent).not.toContain('Ir a «Experiencia»');
   });
 
-  it('el error del texto dice cómo empieza la línea, una sola vez', async () => {
+  it('el error del texto dice qué línea es y cómo empieza, una sola vez', async () => {
     await escribir('- Remoto\n## Una sección con un título muy largo de verdad');
 
     expect(elemento().querySelector('mat-error')?.textContent?.trim()).toBe(
-      'La línea que empieza por «## Una sección con un título m…» empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».',
+      'La línea 2 («## Una sección con un título m…») empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».',
     );
     // El contador sigue a la vista con el error
     expect(elemento().textContent).toContain('de 20.000 caracteres');

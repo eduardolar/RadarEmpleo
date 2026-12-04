@@ -91,11 +91,19 @@ public sealed class PerfilEditarApiTests
     }
 
     [Theory]
+    [InlineData(DisponibilidadAgentes.MensajeSoloElPc, DisponibilidadAgentes.MensajePerfilDesdeElMovil)]
+    [InlineData(DisponibilidadAgentes.MensajeDemo, DisponibilidadAgentes.MensajePerfilEnLaDemo)]
+    [InlineData(DisponibilidadAgentes.MensajeOtroSitio, DisponibilidadAgentes.MensajePerfilDesdeOtroSitio)]
+    [InlineData("Un motivo nuevo que aún no tiene texto del perfil.", "Un motivo nuevo que aún no tiene texto del perfil.")]
+    public void MotivoDePerfil_TraduceLosConocidos_YUnoNuevoSaleTalCual(string motivo, string esperado) =>
+        Assert.Equal(esperado, DisponibilidadAgentes.MotivoDePerfil(motivo));
+
+    [Theory]
     [InlineData(CanalPeticion.Remoto, "Local", true, "Desde el móvil solo se puede leer. Para cambiarlo, abre la app en el ordenador.")]
     [InlineData(CanalPeticion.Remoto, "Local", false, "Desde el móvil solo se puede leer. Para cambiarlo, abre la app en el ordenador.")]
     [InlineData(CanalPeticion.Local, "Demo", true, "En la demo el perfil solo se puede leer.")]
     [InlineData(CanalPeticion.Local, "Local", false,
-        "Editar el perfil desde la app está desactivado en la configuración. Para cambiarlo, díselo al equipo /empleo.")]
+        "Editar el perfil desde la app está desactivado en la configuración. Para cambiar el perfil, díselo al equipo /empleo.")]
     public async Task Obtener_DesdeElMovil_EnLaDemoOConEditarApagado_NoEsEditablePeroSeLee_YDicePorQue(CanalPeticion canal, string modo,
         bool editarPerfil, string motivo)
     {
@@ -266,9 +274,9 @@ public sealed class PerfilEditarApiTests
     // --- PUT: 400 ---
 
     [Theory]
-    [InlineData("- Uno\n## Otra sección", "La línea que empieza por «## Otra sección» empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».")]
-    [InlineData("# Otro título", "La línea que empieza por «# Otro título» empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».")]
-    [InlineData("Málaga​", "La línea que empieza por «Málaga» tiene un carácter invisible, de los que se cuelan al copiar de una web o un PDF. Borra esa línea y escríbela a mano.")]
+    [InlineData("- Uno\n## Otra sección", "La línea 2 («## Otra sección») empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».")]
+    [InlineData("# Otro título", "La línea 1 («# Otro título») empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».")]
+    [InlineData("Málaga​", "La línea 1 («Málaga») tiene un carácter invisible, de los que se cuelan al copiar de una web o un PDF. Borra esa línea y escríbela a mano.")]
     public async Task GuardarSeccion_MarkdownQueNoVale_Da400ConElCampo_YNoTocaNada(string markdown, string mensaje)
     {
         using var fabrica = Fabrica();

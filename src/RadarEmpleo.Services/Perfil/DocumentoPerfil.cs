@@ -84,7 +84,7 @@ public sealed partial class DocumentoPerfil
     public DocumentoPerfil ReemplazarSeccion(int indice, string titulo, string markdown)
     {
         if (indice < 0 || indice >= Secciones.Count || Secciones[indice].Titulo != titulo)
-            throw new ReglaNegocioException("Esa sección ya no está en el perfil. Vuelvo a leerlo.");
+            throw new ReglaNegocioException("Esa sección ya no está en el perfil; se está leyendo de nuevo.");
         ValidarSeccion(markdown);
 
         var tramo = Secciones[indice];
@@ -180,9 +180,9 @@ public sealed partial class DocumentoPerfil
         "markdown");
 
     /// <summary>
-    /// «La línea que empieza por «…»», para encontrarla sin contar líneas: sus primeros 30 caracteres sin los invisibles
-    /// (ni medios pares suplentes) ni los espacios y tabuladores de los extremos, con «…» si sigue. Si no queda nada que
-    /// enseñar, «La línea N». El front (<c>validar-seccion.ts</c>) lo calcula igual.
+    /// «La línea N («…»)»: el número y, para reconocerla aunque haya otras iguales cerca, sus primeros 30 caracteres sin
+    /// los invisibles (ni medios pares suplentes) ni los espacios y tabuladores de los extremos, con «…» si sigue. Si no
+    /// queda nada que enseñar, solo «La línea N». El front (<c>validar-seccion.ts</c>) lo calcula igual.
     /// </summary>
     private static string LaLinea(int n, string linea)
     {
@@ -201,7 +201,7 @@ public sealed partial class DocumentoPerfil
         var principio = runas.Count > CaracteresPrincipioLinea
             ? string.Concat(runas.Take(CaracteresPrincipioLinea)) + "…"
             : texto;
-        return $"La línea que empieza por «{principio}»";
+        return $"La línea {n + 1} («{principio}»)";
     }
 
     /// <summary>

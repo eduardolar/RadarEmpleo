@@ -57,9 +57,10 @@ export function problemaSeccion(markdown: string): string | null {
 }
 
 /**
- * «La línea que empieza por «…»», para encontrarla sin contar líneas: sus primeros caracteres sin
- * los invisibles (ni medios pares suplentes) ni los espacios y tabuladores de los extremos, con «…»
- * si sigue. Si no queda nada que enseñar, «La línea N». Igual que LaLinea en DocumentoPerfil.
+ * «La línea N («…»)»: el número y, para reconocerla aunque haya otras iguales cerca, sus primeros
+ * caracteres sin los invisibles (ni medios pares suplentes) ni los espacios y tabuladores de los
+ * extremos, con «…» si sigue. Si no queda nada que enseñar, solo «La línea N». Igual que LaLinea
+ * en DocumentoPerfil.
  */
 function laLinea(n: number, linea: string): string {
   const visibles = [...linea]
@@ -77,7 +78,7 @@ function laLinea(n: number, linea: string): string {
     caracteres.length > PRINCIPIO_LINEA
       ? caracteres.slice(0, PRINCIPIO_LINEA).join('') + '…'
       : visibles;
-  return `La línea que empieza por «${principio}»`;
+  return `La línea ${n + 1} («${principio}»)`;
 }
 
 /** Validador para el cuadro de texto: el error lleva el mensaje, como espera `mensajeError` */

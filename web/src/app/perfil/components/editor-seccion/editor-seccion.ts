@@ -192,7 +192,7 @@ export class EditorSeccion implements OnInit {
   /** Lo que ha dicho la API al no poder guardar (salvo los errores del propio texto, que van en el campo) */
   protected readonly mensajeGuardar = computed(() => {
     const error = this.error();
-    // Hasta tener la versión nueva (otro hash) vale el de la API («Vuelvo a leerlo»)
+    // Hasta tener la versión nueva (otro hash) vale el de la API («se está leyendo de nuevo»)
     if (error?.codigo === CODIGOS_PERFIL.cambiado && this.hash() !== error.hash) {
       // Fuera de sitio no se puede volver a guardar: ya lo explica su propio aviso
       if (this.fueraDeSitio()) {

@@ -38,58 +38,64 @@ describe('problemaSeccion', () => {
     ' tiene un carácter invisible, de los que se cuelan al copiar de una web o un PDF. Borra esa línea y escríbela a mano.';
 
   it.each([
-    ['texto\n## Otra', '## Otra'],
-    ['##', '##'],
-    ['##Pegado', '##Pegado'],
-    ['# Título', '# Título'],
-    ['uno\r\n\r\n#hashtag', '#hashtag'],
-    ['uno\r#', '#'],
-    [' ## con espacio delante', '## con espacio delante'],
-    ['texto\n   ## tres espacios', '## tres espacios'],
-    ['  # Título con dos', '# Título con dos'],
-    ['## Una sección con un título muy largo de verdad', '## Una sección con un título m…'],
-    ['## \u{1F469} y treinta caracteres justos', '## \u{1F469} y treinta caracteres just…'],
-    ['## \u{1F469} y treinta caracteres just', '## \u{1F469} y treinta caracteres just'],
-  ])('en %j la línea que empieza por %j es un título y sugiere «###»', (markdown, principio) => {
-    expect(problemaSeccion(markdown)).toBe(`La línea que empieza por «${principio}»${FIN_TITULO}`);
+    ['texto\n## Otra', '## Otra', 2],
+    ['##', '##', 1],
+    ['##Pegado', '##Pegado', 1],
+    ['# Título', '# Título', 1],
+    ['uno\r\n\r\n#hashtag', '#hashtag', 3],
+    ['uno\r#', '#', 2],
+    [' ## con espacio delante', '## con espacio delante', 1],
+    ['texto\n   ## tres espacios', '## tres espacios', 2],
+    ['  # Título con dos', '# Título con dos', 1],
+    ['## Una sección con un título muy largo de verdad', '## Una sección con un título m…', 1],
+    ['## \u{1F469} y treinta caracteres justos', '## \u{1F469} y treinta caracteres just…', 1],
+    ['## \u{1F469} y treinta caracteres just', '## \u{1F469} y treinta caracteres just', 1],
+  ])('en %j la línea %j (la %i) es un título y sugiere «###»', (markdown, principio, linea) => {
+    expect(problemaSeccion(markdown)).toBe(`La línea ${linea} («${principio}»)${FIN_TITULO}`);
   });
 
   it.each([
-    ['Título\n===', '==='],
-    ['Título\n---', '---'],
-    ['uno\r\nTítulo\r\n   -- ', '--'],
-    ['- elemento\n-', '-'],
-  ])('en %j la línea que empieza por %j es una raya bajo un texto', (markdown, principio) => {
+    ['Título\n===', '===', 2],
+    ['Título\n---', '---', 2],
+    ['uno\r\nTítulo\r\n   -- ', '--', 3],
+    ['- elemento\n-', '-', 2],
+  ])('en %j la línea %j (la %i) es una raya bajo un texto', (markdown, principio, linea) => {
     expect(problemaSeccion(markdown)).toBe(
-      `La línea que empieza por «${principio}» es una raya («===» o «---») justo debajo de un texto, y eso lo convierte en título. Deja una línea en blanco antes o usa «###».`,
+      `La línea ${linea} («${principio}») es una raya («===» o «---») justo debajo de un texto, y eso lo convierte en título. Deja una línea en blanco antes o usa «###».`,
     );
   });
 
   // Lo invisible no se enseña: la línea se nombra por lo que se ve
   it.each([
-    ['uno\n\u200Bdos', 'dos'],
-    ['pi\u0007tido', 'pitido'],
-    ['\uFEFFhola', 'hola'],
-    ['uno\u2028dos', 'unodos'],
-    ['uno\u2029dos', 'unodos'],
-    ['a\u202Eb', 'ab'],
-    ['a\u{E0041}b', 'ab'],
-    ['a\u3164b', 'ab'],
-    ['a\u2800b', 'ab'],
-    ['a\u115Fb', 'ab'],
-    ['letra\u200Dletra', 'letraletra'],
-    ['\u200D\u{1F4BB}', '\u{1F4BB}'],
-    ['\u{1F469}\u200D', '\u{1F469}'],
-    ['\u{1F469}\u200D a', '\u{1F469} a'],
-    ['a\uFE0F\u200Db', 'a\uFE0Fb'],
-    ['a\uD800b', 'ab'],
-    ['a\uDC00', 'a'],
-    ['medio \uD83D par', 'medio  par'],
-    ['al final \uD83D', 'al final'],
-    ['\u200B Remoto en toda España, con jornada intensiva', 'Remoto en toda España, con jor…'],
-  ])('en %j la línea que empieza por %j lleva un invisible', (markdown, principio) => {
-    expect(problemaSeccion(markdown)).toBe(
-      `La línea que empieza por «${principio}»${FIN_INVISIBLE}`,
+    ['uno\n\u200Bdos', 'dos', 2],
+    ['pi\u0007tido', 'pitido', 1],
+    ['\uFEFFhola', 'hola', 1],
+    ['uno\u2028dos', 'unodos', 1],
+    ['uno\u2029dos', 'unodos', 1],
+    ['a\u202Eb', 'ab', 1],
+    ['a\u{E0041}b', 'ab', 1],
+    ['a\u3164b', 'ab', 1],
+    ['a\u2800b', 'ab', 1],
+    ['a\u115Fb', 'ab', 1],
+    ['letra\u200Dletra', 'letraletra', 1],
+    ['\u200D\u{1F4BB}', '\u{1F4BB}', 1],
+    ['\u{1F469}\u200D', '\u{1F469}', 1],
+    ['\u{1F469}\u200D a', '\u{1F469} a', 1],
+    ['a\uFE0F\u200Db', 'a\uFE0Fb', 1],
+    ['a\uD800b', 'ab', 1],
+    ['a\uDC00', 'a', 1],
+    ['medio \uD83D par', 'medio  par', 1],
+    ['al final \uD83D', 'al final', 1],
+    ['\u200B Remoto en toda España, con jornada intensiva', 'Remoto en toda España, con jor…', 1],
+  ])('en %j la línea %j (la %i) lleva un invisible', (markdown, principio, linea) => {
+    expect(problemaSeccion(markdown)).toBe(`La línea ${linea} («${principio}»)${FIN_INVISIBLE}`);
+  });
+
+  // Un invisible justo en la posición 30 se quita antes de cortar: salen 30 caracteres que se ven
+  // (con el «3» de después) y no 29. Igual en DocumentoPerfilTests.
+  it('quita un invisible en la posición 30 antes de cortar', () => {
+    expect(problemaSeccion('uno\nabcdefghijklmnopqrstuvwxyz012\u200B3456')).toBe(
+      `La línea 2 («abcdefghijklmnopqrstuvwxyz0123…»)${FIN_INVISIBLE}`,
     );
   });
 
@@ -107,7 +113,7 @@ describe('validarSeccionPerfil', () => {
   it('deja el mensaje en el error, como espera mensajeError', () => {
     expect(validarSeccionPerfil(new FormControl('- Remoto'))).toBeNull();
     expect(validarSeccionPerfil(new FormControl('## Mal'))).toEqual({
-      seccionPerfil: expect.stringContaining('La línea que empieza por «## Mal» empieza por «#»'),
+      seccionPerfil: expect.stringContaining('La línea 1 («## Mal») empieza por «#»'),
     });
   });
 });

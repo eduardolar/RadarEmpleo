@@ -452,7 +452,7 @@ describe('PerfilPageComponent', () => {
       await pulsar(botonGuardar());
       guardado(1).flush(
         {
-          detail: 'El perfil ha cambiado desde que lo abriste. Vuelvo a leerlo.',
+          detail: 'El perfil ha cambiado desde que lo abriste; se está leyendo de nuevo.',
           codigo: 'PerfilCambiado',
         },
         { status: 409, statusText: 'Conflict' },
@@ -469,7 +469,7 @@ describe('PerfilPageComponent', () => {
 
       expect(elemento.querySelector('textarea')?.value).toBe('- Híbrido');
       expect(elemento.querySelector('[data-error-guardar]')?.textContent).toContain(
-        'El perfil ha cambiado desde que lo abriste. Vuelvo a leerlo.',
+        'El perfil ha cambiado desde que lo abriste; se está leyendo de nuevo.',
       );
       expect(elemento.querySelector('app-editor-seccion [role="status"]')?.textContent).toContain(
         'Esta sección ha cambiado fuera de la app',
@@ -534,7 +534,11 @@ describe('PerfilPageComponent', () => {
       await pulsar(botonGuardar());
       fixture.destroy();
       guardado(1).flush(
-        { detail: 'Claude está trabajando.', codigo: 'PerfilOcupado' },
+        {
+          detail:
+            'El equipo /empleo está usando tu perfil ahora mismo. Espera a que termine (suele tardar unos minutos) y pulsa «Guardar» otra vez. No cierres esta página o perderás lo escrito.',
+          codigo: 'PerfilOcupado',
+        },
         { status: 409, statusText: 'Conflict' },
       );
 

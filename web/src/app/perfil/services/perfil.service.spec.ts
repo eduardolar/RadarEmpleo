@@ -163,11 +163,14 @@ describe('PerfilService', () => {
 
     it('si el perfil ha cambiado, da el error con su código y lo vuelve a leer', () => {
       const resultado = guardar();
-      conflicto('PerfilCambiado', 'El perfil ha cambiado desde que lo abriste. Vuelvo a leerlo.');
+      conflicto(
+        'PerfilCambiado',
+        'El perfil ha cambiado desde que lo abriste; se está leyendo de nuevo.',
+      );
 
       expect(resultado.error).toEqual({
         estado: 409,
-        mensaje: 'El perfil ha cambiado desde que lo abriste. Vuelvo a leerlo.',
+        mensaje: 'El perfil ha cambiado desde que lo abriste; se está leyendo de nuevo.',
         errores: {},
         codigo: 'PerfilCambiado',
       });
@@ -190,7 +193,10 @@ describe('PerfilService', () => {
       http.expectOne('/api/perfil').flush(perfil);
 
       const ocupado = guardar();
-      conflicto('PerfilOcupado', 'Claude está trabajando con tu perfil.');
+      conflicto(
+        'PerfilOcupado',
+        'El equipo /empleo está usando tu perfil ahora mismo. Espera a que termine (suele tardar unos minutos) y pulsa «Guardar» otra vez. No cierres esta página o perderás lo escrito.',
+      );
       const noGuardable = guardar();
       conflicto('PerfilNoGuardable', 'El archivo es de solo lectura.');
 
@@ -202,14 +208,23 @@ describe('PerfilService', () => {
 
     it('un 400 llega con los errores por campo', () => {
       const resultado = guardar();
-      http
-        .expectOne('/api/perfil/secciones/0')
-        .flush(
-          { detail: 'Mal.', errors: { markdown: ['La línea 2 empieza por «#».'] } },
-          { status: 400, statusText: 'Bad Request' },
-        );
+      http.expectOne('/api/perfil/secciones/0').flush(
+        {
+          detail: 'Mal.',
+          errors: {
+            markdown: [
+              'La línea 2 («## Otra») empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».',
+            ],
+          },
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
 
-      expect(resultado.error?.errores).toEqual({ markdown: ['La línea 2 empieza por «#».'] });
+      expect(resultado.error?.errores).toEqual({
+        markdown: [
+          'La línea 2 («## Otra») empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».',
+        ],
+      });
     });
   });
 });
