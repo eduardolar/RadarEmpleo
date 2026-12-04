@@ -51,24 +51,30 @@ public static class ReglasEnvio
     }
 
     /// <summary>
-    /// Un aviso si a la empresa de <paramref name="candidatura"/> ya se le mandó (o quedó sin confirmar) un correo de otra
-    /// candidatura hace menos de <see cref="DiasAvisoMismaEmpresa"/> días: «El 03/12/2026 ya mandaste un correo a Inditec
-    /// por «Backend .NET»…». Null si no hay ninguno. Toma el más reciente.
+    /// Un aviso si a la empresa de <paramref name="candidatura"/> ya se le envió otra candidatura hace menos de
+    /// <see cref="DiasAvisoMismaEmpresa"/> días: «El 03/12/2026 ya enviaste una candidatura a Inditec («Backend .NET»)…».
+    /// Cuenta las enviadas a mano (su <see cref="Candidatura.FechaEnvio"/>) y los correos de la app que salieron o quedaron
+    /// sin confirmar. Null si no hay ninguna. Toma la más reciente.
     /// </summary>
-    /// <param name="envios">Envíos con su <see cref="Envio.Candidatura"/> cargada (para la empresa y el puesto).</param>
-    public static string? AvisoMismaEmpresa(Candidatura candidatura, IEnumerable<Envio> envios, DateTime ahoraUtc)
+    /// <param name="deLaEmpresa">Las candidaturas de la empresa (las de otras y la propia se ignoran).</param>
+    /// <param name="envios">Los envíos de esas candidaturas (los de otras se ignoran).</param>
+    public static string? AvisoMismaEmpresa(Candidatura candidatura, IEnumerable<Candidatura> deLaEmpresa,
+        IEnumerable<Envio> envios, DateTime ahoraUtc)
     {
+        var otras = deLaEmpresa.Where(c => c.Id != candidatura.Id && c.EmpresaId == candidatura.EmpresaId)
+            .ToDictionary(c => c.Id);
+        var aMano = otras.Values.Where(c => c.FechaEnvio is not null).Select(c => (Candidatura: c, Fecha: c.FechaEnvio!.Value));
+        var porCorreo = envios
+            .Where(e => otras.ContainsKey(e.CandidaturaId) && e.Estado is EstadoEnvio.Enviada or EstadoEnvio.SinConfirmar)
+            .Select(e => (Candidatura: otras[e.CandidaturaId], Fecha: e.FechaEnvio ?? e.ConfirmadoEn ?? e.FechaEstado));
         var desde = ahoraUtc.AddDays(-DiasAvisoMismaEmpresa);
-        var ultimo = envios
-            .Where(e => e.CandidaturaId != candidatura.Id && e.Candidatura.EmpresaId == candidatura.EmpresaId
-                        && e.Estado is EstadoEnvio.Enviada or EstadoEnvio.SinConfirmar)
-            .Select(e => (Envio: e, Fecha: e.FechaEnvio ?? e.ConfirmadoEn ?? e.FechaEstado))
+        var ultima = aMano.Concat(porCorreo)
             .Where(x => x.Fecha > desde && x.Fecha <= ahoraUtc)
             .OrderByDescending(x => x.Fecha).FirstOrDefault();
-        if (ultimo.Envio is null) return null;
+        if (ultima.Candidatura is null) return null;
 
-        var dia = Fechas.UtcAMadrid(ultimo.Fecha).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        var dia = Fechas.UtcAMadrid(ultima.Fecha).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
         var empresa = candidatura.Empresa?.Nombre ?? "esta empresa";
-        return $"El {dia} ya mandaste un correo a {empresa} por «{ultimo.Envio.Candidatura.Puesto}»: mira que no sea la misma oferta.";
+        return $"El {dia} ya enviaste una candidatura a {empresa} («{ultima.Candidatura.Puesto}»): mira que no sea la misma oferta.";
     }
 }
