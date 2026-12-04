@@ -98,6 +98,23 @@ public class SalidaMejorarPerfilTests
         Assert.Equal("- Buena.", Assert.Single(v.Propuestas).Despues);
     }
 
+    /// <summary>Los motivos se enseñan tal cual: sin la sintaxis del perfil ni del prompt, ni palabras técnicas.</summary>
+    [Fact]
+    public void LosMotivos_EstanEnLenguajeLlano()
+    {
+        var motivos = typeof(SalidaMejorarPerfil).GetFields()
+            .Where(f => f.IsLiteral && f.Name.StartsWith("Motivo", StringComparison.Ordinal))
+            .Select(f => (string)f.GetRawConstantValue()!)
+            .Append(SalidaMejorarPerfil.MotivoFuera(40, 18))
+            .ToList();
+
+        Assert.Equal(15, motivos.Count);
+        string[] jerga = ["<<<", ">>>", "#", "===", "---", "`", "caracteres", "control", "HTML", "bloque", "comentario", "cuerpo"];
+        Assert.All(motivos, m => Assert.DoesNotContain(jerga, j => m.Contains(j, StringComparison.OrdinalIgnoreCase)));
+        Assert.Equal("Habla de la línea 40, pero el perfil solo tiene 18.", SalidaMejorarPerfil.MotivoFuera(40, 18));
+        Assert.Equal("El texto nuevo lleva letras o signos raros, o que no se ven.", SalidaMejorarPerfil.MotivoInvisibles);
+    }
+
     [Fact]
     public void PorqueSoloConEspaciosOInvisibles_SeDescarta() =>
         Assert.Equal(SalidaMejorarPerfil.MotivoSinPorque, Descarte(P("Cambiar", 7, "- Zona: remoto.", " \u200B ")));
