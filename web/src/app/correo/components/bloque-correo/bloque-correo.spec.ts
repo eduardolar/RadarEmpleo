@@ -7,17 +7,21 @@ import { SistemaInfo } from '../../../core/interfaces/sistema-info.interface';
 import { SistemaService } from '../../../core/services/sistema.service';
 import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { EstadoCorreo } from '../../interfaces/estado-correo.interface';
-import { INTERVALO_SONDEO_CORREO_MS } from '../../services/correo.service';
+import { CorreoService, INTERVALO_SONDEO_CORREO_MS } from '../../services/correo.service';
 import {
+  crearCaducado,
   crearConectado,
   crearConectando,
+  crearConError,
   crearEstadoCorreo,
 } from '../../utils/estado-correo-de-prueba';
+import { TEXTO_SOLO_DESDE_EL_PC } from '../../utils/textos-correo';
 import { BloqueCorreo } from './bloque-correo';
 
 const URL_ESTADO = '/api/correo/estado';
 // Las 11:00 en Madrid
 const AHORA = new Date('2026-12-04T10:00:00Z');
+const COPIAR_Y_ABRIR = 'Copiar el código y abrir microsoft.com/link';
 
 describe('BloqueCorreo', () => {
   let http: HttpTestingController;
@@ -42,6 +46,8 @@ describe('BloqueCorreo', () => {
     http.verify();
     vi.useRealTimers();
     vi.restoreAllMocks();
+    // Vuelve el portapapeles de verdad (el del prototipo) si algún test puso uno suyo
+    Reflect.deleteProperty(navigator, 'clipboard');
     document.body.replaceChildren();
   });
 
@@ -54,6 +60,15 @@ describe('BloqueCorreo', () => {
   const boton = (nombre: string): HTMLButtonElement =>
     [...elemento().querySelectorAll('button')].find((b) => b.textContent!.trim() === nombre)!;
   const titulo = (): HTMLElement => elemento().querySelector('h2')!;
+  const avisoCopia = (): string =>
+    elemento().querySelectorAll('[role="status"]')[1].textContent!.trim();
+
+  function ponerPortapapeles(escribir: (texto: string) => Promise<void>): void {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: escribir },
+      configurable: true,
+    });
+  }
 
   /** Pinta el bloque con la info dada y, si se da, responde el estado del correo */
   function pintar(estado: EstadoCorreo | null, info: Partial<SistemaInfo> = {}): void {
@@ -63,28 +78,32 @@ describe('BloqueCorreo', () => {
     document.body.appendChild(fixture.nativeElement);
     fixture.detectChanges();
     if (estado) {
-      http.expectOne(URL_ESTADO).flush(estado);
-      fixture.detectChanges();
+      responder(estado);
     }
+  }
+
+  function responder(estado: EstadoCorreo): void {
+    http.expectOne(URL_ESTADO).flush(estado);
+    fixture.detectChanges();
   }
 
   it('mientras pregunta dice que lo está comprobando', () => {
     pintar(null);
-    expect(estadoVisible()).toBe('Comprobando el correo…');
-    http.expectOne(URL_ESTADO).flush(crearEstadoCorreo());
+    expect(estadoVisible()).toBe('Comprobando la conexión del correo…');
+    responder(crearEstadoCorreo());
   });
 
-  it('sin conectar: lo explica y ofrece «Conectar mi correo»', () => {
+  it('sin conectar: lo explica y ofrece «Conectar el correo»', () => {
     pintar(crearEstadoCorreo());
 
     expect(estadoVisible()).toContain('Sin conectar');
-    expect(estadoVisible()).toContain('Conecta tu cuenta de Outlook o Hotmail');
-    expect(botones()).toEqual(['Conectar mi correo']);
+    expect(estadoVisible()).toContain('Recibirás un código para escribirlo en la web de Microsoft');
+    expect(botones()).toEqual(['Conectar el correo']);
   });
 
-  it('al conectar enseña el código, el enlace y la cuenta atrás, y lleva el foco al título', () => {
+  it('al conectar enseña los pasos, el código y la caducidad, con el foco en el botón principal', () => {
     pintar(crearEstadoCorreo());
-    const conectar = boton('Conectar mi correo');
+    const conectar = boton('Conectar el correo');
     conectar.focus();
     conectar.click();
     fixture.detectChanges();
@@ -96,55 +115,54 @@ describe('BloqueCorreo', () => {
     peticion.flush(crearConectando(AHORA), { status: 202, statusText: 'Accepted' });
     fixture.detectChanges();
 
-    expect(estadoVisible()).toContain('Esperando a Microsoft');
-    expect(estadoVisible()).toContain('nunca verá tu contraseña');
+    expect(estadoVisible()).toBe('Falta escribir el código en Microsoft');
+    expect(elemento().querySelectorAll('ol > li')).toHaveLength(3);
+    expect(texto()).toContain('Vuelve aquí: se conectará solo.');
+    expect(texto()).toContain('ver tu nombre y tu dirección; nunca verá tu contraseña.');
     expect(elemento().querySelector('.font-mono')!.textContent!.trim()).toBe('ABCD-1234');
-    const enlace = elemento().querySelector<HTMLAnchorElement>('a')!;
-    expect(enlace.href).toBe('https://microsoft.com/link');
-    expect(enlace.target).toBe('_blank');
-    expect(enlace.rel).toBe('noopener noreferrer');
-    expect(enlace.textContent!.trim()).toBe('Abrir microsoft.com/link');
-    expect(enlace.getAttribute('aria-label')).toMatch(/^Abrir microsoft\.com\/link/);
-    expect(texto()).toContain('Vale hasta las 11:15 · quedan 15:00');
-    expect(botones()).toEqual(['Copiar código', 'Cancelar']);
-    expect(document.activeElement).toBe(titulo());
+    expect(texto()).toContain('Caduca a las 11:15 (quedan 15 min)');
+    expect(botones()).toEqual([COPIAR_Y_ABRIR, 'Copiar código', 'Cancelar']);
+    const principal = boton(COPIAR_Y_ABRIR);
+    expect(principal.getAttribute('aria-label')).toMatch(/^Copiar el código y abrir microsoft/);
+    expect(document.activeElement).toBe(principal);
 
     vi.advanceTimersByTime(1000);
     fixture.detectChanges();
-    expect(texto()).toContain('quedan 14:59');
-    http.expectNone(URL_ESTADO);
+    expect(texto()).toContain('(quedan 14 min 59 s)');
     vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS);
-    http.expectOne(URL_ESTADO).flush(crearConectado());
+    responder(crearConectado());
   });
 
-  it('el código caducado lo dice en lugar de la cuenta atrás', () => {
-    pintar(crearConectando(AHORA, { expiraEn: new Date(AHORA.getTime() + 1000).toISOString() }));
+  it('el botón principal copia el código y abre la web de Microsoft en otra pestaña', async () => {
+    const escribir = vi.fn(() => Promise.resolve());
+    ponerPortapapeles(escribir);
+    const abrir = vi.spyOn(window, 'open').mockReturnValue(null);
+    pintar(crearConectando(AHORA));
+    expect(avisoCopia()).toBe('');
 
-    vi.advanceTimersByTime(2000);
+    boton(COPIAR_Y_ABRIR).click();
+    await Promise.resolve();
     fixture.detectChanges();
 
-    expect(texto()).toContain('El código ya ha caducado.');
-    expect(texto()).not.toContain('quedan');
-    vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS);
-    http.expectOne(URL_ESTADO).flush(crearEstadoCorreo({ estado: 'Caducado' }));
+    expect(escribir).toHaveBeenCalledWith('ABCD-1234');
+    expect(abrir).toHaveBeenCalledWith('https://microsoft.com/link', '_blank', 'noopener');
+    expect(avisoCopia()).toBe(
+      'Código copiado. Pégalo en la pestaña de Microsoft que se acaba de abrir.',
+    );
   });
 
-  it('«Copiar código» lo copia y lo dice; si no puede, dice qué hacer', async () => {
+  it('«Copiar código» solo copia; si no puede, dice qué hacer', async () => {
     const escribir = vi.fn(() => Promise.resolve());
-    Object.defineProperty(navigator, 'clipboard', {
-      value: { writeText: escribir },
-      configurable: true,
-    });
+    ponerPortapapeles(escribir);
+    const abrir = vi.spyOn(window, 'open');
     pintar(crearConectando(AHORA));
-    const avisoCopia = (): string =>
-      elemento().querySelectorAll('[role="status"]')[1].textContent!.trim();
-    expect(avisoCopia()).toBe('');
 
     boton('Copiar código').click();
     await Promise.resolve();
     fixture.detectChanges();
     expect(escribir).toHaveBeenCalledWith('ABCD-1234');
-    expect(avisoCopia()).toBe('Código copiado.');
+    expect(abrir).not.toHaveBeenCalled();
+    expect(avisoCopia()).toBe('Código copiado. Pégalo en microsoft.com/link.');
 
     escribir.mockReturnValue(Promise.reject(new Error('sin permiso')));
     boton('Copiar código').click();
@@ -152,14 +170,38 @@ describe('BloqueCorreo', () => {
     await Promise.resolve();
     fixture.detectChanges();
     expect(avisoCopia()).toBe(
-      'No se ha podido copiar. Escribe el código a mano en la web de Microsoft.',
+      'No se ha podido copiar. Escribe el código a mano en microsoft.com/link.',
     );
-    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
-    vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS);
-    http.expectOne(URL_ESTADO).flush(crearConectado());
   });
 
-  it('«Cancelar» corta la conexión y vuelve a ofrecer conectar', () => {
+  it.each(['https://evil.example/link', 'javascript:alert(1)'])(
+    'con una dirección que no es de Microsoft (%s) no la abre ni la enlaza',
+    (url) => {
+      const abrir = vi.spyOn(window, 'open');
+      pintar(crearConectando(AHORA, { url }));
+
+      expect(botones()).toEqual(['Copiar código', 'Cancelar']);
+      expect(elemento().querySelector('a')).toBeNull();
+      expect(texto()).not.toContain(url);
+      expect(texto()).toContain('Escribe el código en microsoft.com/link.');
+      boton('Copiar código').click();
+      expect(abrir).not.toHaveBeenCalled();
+    },
+  );
+
+  it('el código caducado: comprueba si se llegó a escribir en lugar de la cuenta atrás', () => {
+    pintar(crearConectando(AHORA, { expiraEn: new Date(AHORA.getTime() + 1000).toISOString() }));
+
+    vi.advanceTimersByTime(2000);
+    fixture.detectChanges();
+
+    expect(texto()).toContain('El código ha caducado. Comprobando si se llegó a escribir…');
+    expect(texto()).not.toContain('quedan');
+    vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS);
+    responder(crearConError());
+  });
+
+  it('«Cancelar» corta la conexión, vuelve a ofrecer conectar y lleva el foco al título', () => {
     pintar(crearConectando(AHORA));
     const cancelar = boton('Cancelar');
     expect(cancelar.getAttribute('aria-label')).toBe('Cancelar la conexión del correo');
@@ -170,7 +212,7 @@ describe('BloqueCorreo', () => {
     fixture.detectChanges();
 
     expect(estadoVisible()).toContain('Sin conectar');
-    expect(botones()).toEqual(['Conectar mi correo']);
+    expect(botones()).toEqual(['Conectar el correo']);
     expect(document.activeElement).toBe(titulo());
     vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS * 2);
     http.expectNone(URL_ESTADO);
@@ -180,21 +222,26 @@ describe('BloqueCorreo', () => {
     pintar(crearConectado());
 
     expect(estadoVisible()).toContain('Conectado');
-    expect(estadoVisible()).toContain('Como Persona Ejemplo (persona.ejemplo@hotmail.com).');
-    expect(estadoVisible()).toContain('Modo prueba: por ahora los correos solo pueden ir');
+    expect(estadoVisible()).toContain(
+      'Las candidaturas saldrán de persona.ejemplo@hotmail.com, firmadas como Persona Ejemplo.',
+    );
+    expect(estadoVisible()).toContain(
+      'De momento, en pruebas: los correos solo se envían a tu propia dirección, no a las empresas.',
+    );
     expect(botones()).toEqual(['Desconectar']);
     expect(boton('Desconectar').getAttribute('aria-label')).toMatch(/^Desconectar/);
   });
 
-  it('«Desconectar» pregunta antes y, si no se confirma, no hace nada', () => {
+  it('«Desconectar» pregunta antes (y dice dónde quitar el permiso) y, si no se confirma, no hace nada', () => {
     pintar(crearConectado({ soloACuentaConectada: false }));
-    expect(texto()).not.toContain('Modo prueba');
+    expect(texto()).not.toContain('en pruebas');
 
     boton('Desconectar').click();
 
     expect(abrirDialogo).toHaveBeenCalledTimes(1);
     const datos = (abrirDialogo.mock.lastCall as unknown[])[1] as { data: { mensaje: string } };
     expect(datos.data.mensaje).toContain('persona.ejemplo@hotmail.com');
+    expect(datos.data.mensaje).toContain('account.live.com/consent/Manage');
     http.expectNone('/api/correo/desconectar');
   });
 
@@ -207,7 +254,7 @@ describe('BloqueCorreo', () => {
     fixture.detectChanges();
 
     expect(estadoVisible()).toContain('Sin conectar');
-    expect(botones()).toEqual(['Conectar mi correo']);
+    expect(botones()).toEqual(['Conectar el correo']);
   });
 
   it('si no se puede desconectar, lo avisa y enseña el estado que hay', () => {
@@ -221,8 +268,7 @@ describe('BloqueCorreo', () => {
         { detail: 'No se ha podido borrar la sesión guardada.' },
         { status: 409, statusText: 'Conflict' },
       );
-    http.expectOne(URL_ESTADO).flush(crearConectado());
-    fixture.detectChanges();
+    responder(crearConectado());
 
     expect(elemento().querySelector('[role="alert"]')!.textContent).toContain(
       'No se ha podido borrar la sesión guardada.',
@@ -231,14 +277,13 @@ describe('BloqueCorreo', () => {
   });
 
   it.each([
-    ['Caducado' as const, 'El código ha caducado'],
-    ['Error' as const, 'No se ha podido conectar'],
-  ])('%s: el motivo y «Volver a conectar»', (estado, etiqueta) => {
-    pintar(crearEstadoCorreo({ estado, motivo: 'Motivo de la API.' }));
+    ['Caducado', crearCaducado(), 'Hay que volver a conectar'],
+    ['Error', crearConError(), 'No se ha podido conectar'],
+  ])('%s: el motivo, «Volver a conectar» y «Desconectar»', (_, estado, etiqueta) => {
+    pintar(estado);
 
     expect(estadoVisible()).toContain(etiqueta);
-    expect(estadoVisible()).toContain('Motivo de la API.');
-    expect(botones()).toEqual(['Volver a conectar']);
+    expect(botones()).toEqual(['Volver a conectar', 'Desconectar']);
   });
 
   it('sin configurar: lo explica sin botones', () => {
@@ -248,27 +293,43 @@ describe('BloqueCorreo', () => {
     expect(botones()).toEqual([]);
   });
 
-  it('desde el móvil: el estado sin botones ni código y que se cambia desde el PC', () => {
+  it('desde el móvil: el estado sin botones ni código, y una sola vez que se hace desde el PC', () => {
     pintar(
-      crearConectando(AHORA, {
-        codigo: null,
-        url: null,
-        expiraEn: null,
-        puedeCancelar: false,
-      }),
+      crearConectando(AHORA, { codigo: null, url: null, expiraEn: null, puedeCancelar: false }),
       { desdeElPc: false },
     );
 
-    expect(estadoVisible()).toContain('Se está conectando la cuenta desde el PC.');
+    expect(estadoVisible()).toBe('Falta escribir el código en Microsoft');
     expect(botones()).toEqual([]);
-    expect(elemento().querySelector('a')).toBeNull();
-    expect(texto()).toContain('El correo se conecta y se desconecta desde el PC.');
+    expect(elemento().querySelector('ol')).toBeNull();
+    expect(texto().split(TEXTO_SOLO_DESDE_EL_PC)).toHaveLength(2);
 
     vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS);
-    http.expectOne(URL_ESTADO).flush(crearConectado({ puedeDesconectar: false }));
-    fixture.detectChanges();
+    responder(crearConectado({ puedeDesconectar: false }));
     expect(estadoVisible()).toContain('Conectado');
     expect(botones()).toEqual([]);
+    expect(texto()).toContain('Para conectar o desconectar el correo, abre RadarEmpleo en el PC.');
+  });
+
+  it('al destruirse deja de sondear', () => {
+    pintar(crearConectando(AHORA));
+
+    fixture.destroy();
+    vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS * 5);
+    http.expectNone(URL_ESTADO);
+  });
+
+  it('al volver con un Conectando de otra visita, lo comprueba antes de enseñar el código', () => {
+    pintar(crearConectando(AHORA));
+    fixture.destroy();
+
+    fixture = TestBed.createComponent(BloqueCorreo);
+    fixture.detectChanges();
+    expect(estadoVisible()).toBe('Comprobando la conexión del correo…');
+    expect(elemento().querySelector('.font-mono')).toBeNull();
+    responder(crearConectado());
+    expect(estadoVisible()).toContain('Conectado');
+    expect(TestBed.inject(CorreoService).estado()?.estado).toBe('Conectado');
   });
 
   it('un cambio de estado no se lleva el foco si se está en otro sitio de la página', () => {
@@ -278,8 +339,7 @@ describe('BloqueCorreo', () => {
     fuera.focus();
 
     vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS);
-    http.expectOne(URL_ESTADO).flush(crearConectado());
-    fixture.detectChanges();
+    responder(crearConectado());
 
     expect(estadoVisible()).toContain('Conectado');
     expect(document.activeElement).toBe(fuera);
@@ -288,15 +348,14 @@ describe('BloqueCorreo', () => {
   it('un 403 al conectar enseña el motivo de la API', () => {
     pintar(crearEstadoCorreo());
 
-    boton('Conectar mi correo').click();
+    boton('Conectar el correo').click();
     http
       .expectOne('/api/correo/conectar')
       .flush(
         { detail: 'Esto solo se puede hacer desde el PC.' },
         { status: 403, statusText: 'Forbidden' },
       );
-    http.expectOne(URL_ESTADO).flush(crearEstadoCorreo());
-    fixture.detectChanges();
+    responder(crearEstadoCorreo());
 
     expect(elemento().querySelector('[role="alert"]')!.textContent).toContain(
       'Esto solo se puede hacer desde el PC.',
@@ -318,11 +377,10 @@ describe('BloqueCorreo', () => {
     fixture.detectChanges();
 
     expect(elemento().querySelector('[role="alert"]')!.textContent).toContain(
-      'No se ha podido consultar el correo.',
+      'No se ha podido comprobar la conexión del correo.',
     );
     boton('Reintentar').click();
-    http.expectOne(URL_ESTADO).flush(crearEstadoCorreo());
-    fixture.detectChanges();
+    responder(crearEstadoCorreo());
 
     expect(elemento().querySelector('[role="alert"]')).toBeNull();
     expect(estadoVisible()).toContain('Sin conectar');

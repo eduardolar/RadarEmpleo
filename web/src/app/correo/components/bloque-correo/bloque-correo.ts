@@ -23,9 +23,13 @@ import { CorreoService } from '../../services/correo.service';
 import {
   cuentaAtras,
   describirCorreo,
+  DIRECCION_MICROSOFT,
   direccionVisible,
+  PASOS_CONECTAR,
   TEXTO_MODO_PRUEBA,
+  TEXTO_PRIVACIDAD,
   TEXTO_SOLO_DESDE_EL_PC,
+  urlMicrosoft,
 } from '../../utils/textos-correo';
 
 const INTERVALO_RELOJ_MS = 1000;
@@ -67,13 +71,25 @@ export class BloqueCorreo {
   });
 
   protected readonly textoSoloPc = TEXTO_SOLO_DESDE_EL_PC;
+  protected readonly pasos = PASOS_CONECTAR;
+  protected readonly textoPrivacidad = TEXTO_PRIVACIDAD;
+  protected readonly direccionMicrosoft = DIRECCION_MICROSOFT;
 
-  /** Lo que hay que escribir en Microsoft, solo mientras se conecta desde el PC */
+  /**
+   * Lo que hay que escribir en Microsoft, solo mientras se conecta desde el PC. Si la dirección que
+   * manda la API no es de Microsoft, no se abre ni se enlaza: se dice a dónde ir
+   */
   protected readonly codigo = computed(() => {
     const estado = this.estado();
-    return estado?.estado === 'Conectando' && estado.codigo !== null && estado.url !== null
-      ? { codigo: estado.codigo, url: estado.url, direccion: direccionVisible(estado.url) }
-      : null;
+    if (estado?.estado !== 'Conectando' || estado.codigo === null) {
+      return null;
+    }
+    const url = urlMicrosoft(estado.url);
+    return {
+      codigo: estado.codigo,
+      url,
+      direccion: url ? direccionVisible(url) : DIRECCION_MICROSOFT,
+    };
   });
 
   private readonly expiraMs = computed(() => {
@@ -103,6 +119,7 @@ export class BloqueCorreo {
   protected readonly copiado = signal<string | null>(null);
 
   private readonly titulo = viewChild.required<ElementRef<HTMLElement>>('titulo');
+  private readonly botonCodigo = viewChild('botonCodigo', { read: ElementRef<HTMLElement> });
   /** El foco estaba en el bloque (también si estaba en un botón que ya no existe) */
   private focoDentro = false;
   private estadoPintado: string | null = null;
@@ -110,7 +127,8 @@ export class BloqueCorreo {
   constructor() {
     // En la demo no hay correo que conectar: ni se pregunta
     if (!this.demo()) {
-      this.correo.cargar();
+      const dejarDeSeguir = this.correo.seguir();
+      this.destroyRef.onDestroy(dejarDeSeguir);
     }
 
     // Un reloj de 1 s solo mientras hay un código que caduca
@@ -123,8 +141,9 @@ export class BloqueCorreo {
       alLimpiar(() => clearInterval(reloj));
     });
 
-    // Al cambiar de estado (por un botón o por el sondeo), el foco va al título si estaba en el bloque:
-    // el botón pulsado puede haber desaparecido. Si se está en otro sitio de la página, no se mueve
+    // Al cambiar de estado (por un botón o por el sondeo), si el foco estaba en el bloque (el botón
+    // pulsado puede haber desaparecido) va al botón del código o, si no lo hay, al título. Si se está
+    // en otro sitio de la página, no se mueve
     afterRenderEffect(() => {
       const actual = this.estado()?.estado ?? null;
       untracked(() => {
@@ -137,7 +156,7 @@ export class BloqueCorreo {
         const activo = this.documento.activeElement;
         const sinFoco = activo === null || activo === this.documento.body;
         if ((sinFoco && this.focoDentro) || this.elemento.nativeElement.contains(activo)) {
-          this.titulo().nativeElement.focus();
+          (this.botonCodigo() ?? this.titulo()).nativeElement.focus();
         }
       });
     });
@@ -178,7 +197,7 @@ export class BloqueCorreo {
     const cuenta = estado.cuenta ?? 'tu cuenta';
     confirmar(this.dialog, {
       titulo: '¿Desconectar el correo?',
-      mensaje: `RadarEmpleo dejará de poder enviar correos desde ${cuenta}. Para volver a usarlo habrá que conectarlo otra vez con un código.`,
+      mensaje: `RadarEmpleo dejará de poder enviar correos desde ${cuenta}. Para volver a usarlo habrá que conectarlo otra vez con un código. Si además quieres quitarle el permiso en Microsoft, hazlo en account.live.com/consent/Manage.`,
       confirmar: 'Desconectar',
     })
       .pipe(
@@ -191,15 +210,30 @@ export class BloqueCorreo {
       .subscribe({ error: (error: ErrorApi) => this.alFallar(error) });
   }
 
-  protected copiar(codigo: string): void {
+  /**
+   * En el mismo clic: el navegador solo deja abrir otra pestaña como respuesta directa a la pulsación.
+   * El portapapeles se pide antes, mientras esta pestaña aún tiene el foco
+   */
+  protected copiarYAbrir(codigo: string, url: string): void {
+    this.copiar(codigo, 'Código copiado. Pégalo en la pestaña de Microsoft que se acaba de abrir.');
+    this.documento.defaultView?.open(url, '_blank', 'noopener');
+  }
+
+  protected copiarSolo(codigo: string, direccion: string): void {
+    this.copiar(codigo, `Código copiado. Pégalo en ${direccion}.`);
+  }
+
+  private copiar(codigo: string, hecho: string): void {
     const fallo = (): void =>
-      this.copiado.set('No se ha podido copiar. Escribe el código a mano en la web de Microsoft.');
+      this.copiado.set(
+        `No se ha podido copiar. Escribe el código a mano en ${DIRECCION_MICROSOFT}.`,
+      );
     const portapapeles = navigator.clipboard as Clipboard | undefined;
     if (!portapapeles) {
       fallo();
       return;
     }
-    portapapeles.writeText(codigo).then(() => this.copiado.set('Código copiado.'), fallo);
+    portapapeles.writeText(codigo).then(() => this.copiado.set(hecho), fallo);
   }
 
   private lanzar(operacion: Observable<EstadoCorreo>): void {

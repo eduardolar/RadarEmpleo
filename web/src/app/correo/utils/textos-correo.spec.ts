@@ -1,22 +1,36 @@
-import { crearConectado, crearEstadoCorreo } from './estado-correo-de-prueba';
-import { cuentaAtras, describirCorreo, direccionVisible } from './textos-correo';
+import {
+  crearCaducado,
+  crearConectado,
+  crearConError,
+  crearEstadoCorreo,
+} from './estado-correo-de-prueba';
+import { cuentaAtras, describirCorreo, direccionVisible, urlMicrosoft } from './textos-correo';
 
 describe('textos del correo', () => {
-  it('conectado: con nombre y cuenta, o solo la cuenta', () => {
+  it('conectado: de qué cuenta saldrán y cómo se firman', () => {
     expect(describirCorreo(crearConectado()).explicacion).toBe(
-      'Como Persona Ejemplo (persona.ejemplo@hotmail.com).',
+      'Las candidaturas saldrán de persona.ejemplo@hotmail.com, firmadas como Persona Ejemplo.',
     );
     expect(describirCorreo(crearConectado({ nombre: null })).explicacion).toBe(
-      'Como persona.ejemplo@hotmail.com.',
+      'Las candidaturas saldrán de persona.ejemplo@hotmail.com.',
     );
   });
 
-  it('caducado o con error: el motivo de la API o uno general', () => {
-    expect(
-      describirCorreo(crearEstadoCorreo({ estado: 'Error', motivo: 'Microsoft no responde.' })),
-    ).toEqual({ etiqueta: 'No se ha podido conectar', explicacion: 'Microsoft no responde.' });
-    expect(describirCorreo(crearEstadoCorreo({ estado: 'Caducado' })).explicacion).toBe(
-      'Pasó el tiempo sin escribir el código en Microsoft.',
+  it('caducado: hay que volver a iniciar sesión con la cuenta, o el motivo de la API', () => {
+    expect(describirCorreo(crearCaducado())).toEqual({
+      etiqueta: 'Hay que volver a conectar',
+      explicacion: 'Microsoft pide iniciar sesión otra vez con persona.ejemplo@hotmail.com.',
+    });
+    expect(describirCorreo(crearCaducado({ motivo: 'Motivo.' })).explicacion).toBe('Motivo.');
+  });
+
+  it('con error: el motivo de la API o uno general', () => {
+    expect(describirCorreo(crearConError())).toEqual({
+      etiqueta: 'No se ha podido conectar',
+      explicacion: 'El código caducó sin que se escribiera.',
+    });
+    expect(describirCorreo(crearConError({ motivo: null })).explicacion).toBe(
+      'Microsoft no ha aceptado la conexión.',
     );
   });
 
@@ -26,13 +40,26 @@ describe('textos del correo', () => {
     expect(explicacion).not.toMatch(/ClientId|Entra|Graph/);
   });
 
-  it('cuenta atrás en minutos y segundos, sin bajar de cero', () => {
-    expect(cuentaAtras(14 * 60_000 + 5_000)).toBe('14:05');
-    expect(cuentaAtras(500)).toBe('0:01');
-    expect(cuentaAtras(-3000)).toBe('0:00');
+  it('cuenta atrás en minutos y segundos; por debajo del minuto, solo segundos; nunca negativa', () => {
+    expect(cuentaAtras(14 * 60_000 + 37_000)).toBe('14 min 37 s');
+    expect(cuentaAtras(15 * 60_000)).toBe('15 min');
+    expect(cuentaAtras(45_000)).toBe('45 s');
+    expect(cuentaAtras(-3000)).toBe('0 s');
   });
 
-  it('la dirección del enlace sin el protocolo ni la barra final', () => {
+  it('solo da por buena una dirección https de Microsoft', () => {
+    expect(urlMicrosoft('https://microsoft.com/link')).toBe('https://microsoft.com/link');
+    expect(urlMicrosoft('https://login.live.com/oauth20_remoteconnect.srf')).not.toBeNull();
+    expect(urlMicrosoft('https://evil.example/link')).toBeNull();
+    expect(urlMicrosoft('javascript:alert(1)')).toBeNull();
+    expect(urlMicrosoft('http://microsoft.com/link')).toBeNull();
+    expect(urlMicrosoft('https://microsoft.com.evil.example/link')).toBeNull();
+    expect(urlMicrosoft('https://alguien@microsoft.com/link')).toBeNull();
+    expect(urlMicrosoft('no es una dirección')).toBeNull();
+    expect(urlMicrosoft(null)).toBeNull();
+  });
+
+  it('la dirección para los textos, sin el protocolo ni la barra final', () => {
     expect(direccionVisible('https://microsoft.com/link/')).toBe('microsoft.com/link');
   });
 });
