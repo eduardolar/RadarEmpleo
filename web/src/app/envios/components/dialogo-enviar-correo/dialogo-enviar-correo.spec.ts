@@ -16,6 +16,7 @@ import {
   TEXTO_ENVIANDO,
   TEXTO_ESPERA,
   TEXTO_LISTO,
+  TEXTO_NO_EXISTE,
   TEXTO_RESUMEN_CAMBIADO,
   TEXTO_RESUMEN_CAMBIADO_SIN_CAMBIOS,
   TEXTO_SOLO_PC,
@@ -254,6 +255,13 @@ describe('DialogoEnviarCorreo', () => {
     await abrir(crearEnvio(), crearConectado({ cuenta: 'otra@hotmail.com' }));
     expect(boton('Enviar correo')).toBeUndefined();
     expect(boton('Usar la cuenta nueva')!.getAttribute('aria-disabled')).not.toBe('true');
+  });
+
+  it('«Conectado» con la cuenta vacía no pide usar una cuenta nueva', async () => {
+    await abrir(crearEnvio(), crearConectado({ cuenta: '' }));
+
+    expect(boton('Usar la cuenta nueva')).toBeUndefined();
+    expect(boton('Enviar correo')!.getAttribute('aria-disabled')).not.toBe('true');
   });
 
   it('un borrador hecho sin cuenta, con el correo ya conectado, pide guardarlo antes de enviar', async () => {
@@ -501,8 +509,26 @@ describe('DialogoEnviarCorreo', () => {
       .flush({ detail: 'No existe.' }, { status: 404, statusText: 'Not Found' });
     await fixture.whenStable();
 
-    expect(elemento().querySelector('[role="alert"]')).not.toBeNull();
+    expect(elemento().querySelector('[role="alert"]')!.textContent).toContain(TEXTO_NO_EXISTE);
     expect(texto()).not.toContain('Preparando');
+    await pulsar('Reintentar');
+    http.expectOne({ method: 'POST', url: URL_CREAR }).flush(crearEnvio({ id: 6 }));
+    await fixture.whenStable();
+    expect(campo('para').value).toBe('rrhh@acme.example');
+  });
+
+  it('si una relectura del servicio da 404, dice que ya no existe en vez de «Preparando…»', async () => {
+    await abrir();
+    TestBed.inject(EnviosService)
+      .obtener(5)
+      .subscribe({ error: () => undefined });
+    http
+      .expectOne('/api/envios/5')
+      .flush({ detail: 'No existe.' }, { status: 404, statusText: 'Not Found' });
+    await fixture.whenStable();
+
+    expect(texto()).not.toContain('Preparando');
+    expect(elemento().querySelector('[role="alert"]')!.textContent).toContain(TEXTO_NO_EXISTE);
     await pulsar('Reintentar');
     http.expectOne({ method: 'POST', url: URL_CREAR }).flush(crearEnvio({ id: 6 }));
     await fixture.whenStable();

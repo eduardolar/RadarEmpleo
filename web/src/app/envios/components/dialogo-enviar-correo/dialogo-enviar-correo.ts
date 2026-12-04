@@ -79,6 +79,7 @@ export const TEXTO_RESUMEN_CAMBIADO_SIN_CAMBIOS =
   'Este correo se ha cambiado desde otra ventana. Ahora ves cómo quedó guardado: revísalo y vuelve a pulsar «Enviar correo».';
 export const TEXTO_ESPERA = 'Espera a que termine.';
 export const TEXTO_DESCARTADO = 'Borrador descartado.';
+export const TEXTO_NO_EXISTE = 'Este correo ya no existe. Pulsa «Reintentar» para preparar otro.';
 export function textoCuentaGuardada(cuenta: string | null): string {
   return `Listo: ahora sale desde ${cuenta ?? 'la cuenta conectada'}. Revísalo y pulsa «Enviar correo».`;
 }
@@ -154,7 +155,6 @@ export class DialogoEnviarCorreo {
   protected readonly textoSinConfirmar = TEXTO_SIN_CONFIRMAR;
   protected readonly textoSoloPc = TEXTO_SOLO_PC;
   protected readonly etiquetas = ETIQUETA_ESTADO_ENVIO;
-  protected readonly textoErrorEnvio = textoErrorEnvio;
 
   private readonly envioId = signal<number | null>(null);
   /** Se ha llegado por un 409 EnvioActivo: el servicio lo está trayendo */
@@ -181,7 +181,9 @@ export class DialogoEnviarCorreo {
   /** La cuenta conectada, para comparar; null si no hay ninguna */
   private readonly conectada = computed(() => {
     const estado = this.correo.estado();
-    return estado?.estado === 'Conectado' ? normalizarCuenta(estado.cuenta) : null;
+    // «Conectado» sin cuenta (no debería pasar) cuenta como ninguna: si no, todo borrador pediría
+    // volver a guardarse con una cuenta vacía
+    return estado?.estado === 'Conectado' ? normalizarCuenta(estado.cuenta) || null : null;
   });
   /**
    * Hay que volver a guardar el borrador con la cuenta conectada: si se hizo con otra (o sin
@@ -196,11 +198,28 @@ export class DialogoEnviarCorreo {
     );
   });
 
+  /**
+   * El envío que se veía ya no está: el servicio lo ha olvidado tras un 404 (en una relectura suya,
+   * que el diálogo no ve). Vuelve a false al cambiar de envío
+   */
+  private readonly desaparecido = linkedSignal<{ id: number | null; envio: Envio | null }, boolean>(
+    {
+      source: () => ({ id: this.envioId(), envio: this.envio() }),
+      computation: ({ id, envio }, previo) =>
+        envio === null &&
+        previo !== undefined &&
+        previo.source.id === id &&
+        (previo.source.envio !== null || previo.value),
+    },
+  );
+
   protected readonly fase = computed(() => {
     // Primero el envío: si la lectura del diálogo falla pero llega la del servicio, se enseña
     const envio = this.envio();
+    // Se lee siempre: el linkedSignal solo recuerda lo que había si se calcula también con el envío
+    const desaparecido = this.desaparecido();
     if (!envio) {
-      return this.errorCarga() ? 'error' : 'cargando';
+      return this.errorCarga() || desaparecido ? 'error' : 'cargando';
     }
     return envio.estado === 'EsperaTuOk' && envio.puedeEditar ? 'borrador' : 'resultado';
   });
@@ -210,6 +229,18 @@ export class DialogoEnviarCorreo {
       switchMap(({ controls }) => controls.para.valueChanges.pipe(startWith(controls.para.value))),
     ),
     { initialValue: '' },
+  );
+  /** Por qué no se ha podido abrir; null si es un error con su `codigo` (sin «Reintentar») */
+  protected readonly textoErrorCarga = computed(() => {
+    const error = this.errorCarga();
+    if (this.desaparecido() || error?.estado === 404) {
+      return TEXTO_NO_EXISTE;
+    }
+    return error ? textoErrorEnvio(error, 'crear') : '';
+  });
+  /** Sin `codigo` (sin red, 404, ya creando…) se puede volver a probar */
+  protected readonly puedeReintentar = computed(
+    () => this.desaparecido() || this.errorCarga()?.codigo === undefined,
   );
   protected readonly titulo = computed(() => {
     const envio = this.envio();
@@ -297,7 +328,12 @@ export class DialogoEnviarCorreo {
   protected reintentar(): void {
     const id = this.envioId();
     // Con un 404 ese envío ya no existe: se crea otro
-    if (this.yaHabia() && id !== null && this.errorCarga()?.estado !== 404) {
+    if (
+      this.yaHabia() &&
+      id !== null &&
+      this.errorCarga()?.estado !== 404 &&
+      !this.desaparecido()
+    ) {
       this.leer(id);
     } else {
       this.crear();

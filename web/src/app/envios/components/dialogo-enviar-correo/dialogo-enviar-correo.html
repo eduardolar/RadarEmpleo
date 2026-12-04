@@ -20,16 +20,14 @@
         </p>
       }
       @case ('error') {
-        @if (errorCarga(); as error) {
-          <div role="alert" class="rounded-md border-2 border-error bg-error-container p-3 text-sm">
-            <p class="text-on-error-container">{{ textoErrorEnvio(error, 'crear') }}</p>
-            @if (error.codigo === undefined) {
-              <button mat-stroked-button type="button" class="mt-2 min-h-11" (click)="reintentar()">
-                Reintentar
-              </button>
-            }
-          </div>
-        }
+        <div role="alert" class="rounded-md border-2 border-error bg-error-container p-3 text-sm">
+          <p class="text-on-error-container">{{ textoErrorCarga() }}</p>
+          @if (puedeReintentar()) {
+            <button mat-stroked-button type="button" class="mt-2 min-h-11" (click)="reintentar()">
+              Reintentar
+            </button>
+          }
+        </div>
       }
       @default {
         @if (envio(); as e) {
