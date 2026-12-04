@@ -553,13 +553,18 @@ export default class FichaPageComponent {
    * se quedan a la vista en el panel; una cancelada, no
    */
   private alTerminarPreparacion(p: Preparacion): void {
-    if (p.estado === 'Cancelada' && this.panelPreparacion()?.tieneElFoco()) {
-      // El panel desaparece: el foco no puede caer en <body>
+    if (p.estado === 'Cancelada') {
+      // El panel desaparece: el foco no puede caer en <body>. Si no lo tenía (la ha cancelado otra
+      // pestaña), solo se recoloca si ya se había perdido
+      const teniaElFoco = this.panelPreparacion()?.tieneElFoco() ?? false;
       afterNextRender(
-        () =>
-          (this.botonPreparar() ?? this.estadoActual() ?? this.inicio())?.nativeElement.focus({
-            preventScroll: true,
-          }),
+        () => {
+          if (teniaElFoco || this.focoSinSitio()) {
+            (this.botonPreparar() ?? this.estadoActual() ?? this.inicio())?.nativeElement.focus({
+              preventScroll: true,
+            });
+          }
+        },
         { injector: this.injector },
       );
     }

@@ -1,4 +1,5 @@
 import {
+  afterNextRender,
   afterRenderEffect,
   Component,
   computed,
@@ -7,6 +8,7 @@ import {
   effect,
   ElementRef,
   inject,
+  Injector,
   input,
   linkedSignal,
   signal,
@@ -17,8 +19,11 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { filter, fromEvent, Observable } from 'rxjs';
-import { INTERVALO_RELOJ_MS } from '../../../agentes/components/estado-ejecucion/estado-ejecucion';
+import { fromEvent, Observable } from 'rxjs';
+import {
+  INTERVALO_RELOJ_MS,
+  PAUSA_CANCELAR_MS,
+} from '../../../agentes/components/estado-ejecucion/estado-ejecucion';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
 import { TIPO_DOCUMENTO_CON_ARTICULO } from '../../../documentos/utils/nombre-legible';
 import { urlArchivo } from '../../../documentos/utils/url-archivo';
@@ -84,6 +89,7 @@ export class PanelPreparacion {
   private readonly documento = inject(DOCUMENT);
   private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly marco = viewChild.required<ElementRef<HTMLElement>>('marco');
 
   readonly preparacion = input.required<Preparacion>();
@@ -91,6 +97,11 @@ export class PanelPreparacion {
   readonly perdida = input(false);
   /** Para los nombres accesibles y la confirmación */
   readonly empresa = input.required<string>();
+  /**
+   * Donde «Cancelar» sale justo donde estaba el botón pulsado («Preparar», «Reintentar»): durante un
+   * momento no hace caso, y un doble toque no abre la confirmación (como la tarjeta de los análisis)
+   */
+  readonly protegerDobleToque = input(false);
 
   /** Al pasar a otra preparación, la respuesta de lo que estaba en vuelo ya no cuenta */
   private readonly enVuelo = linkedSignal<number, Accion | null>({
@@ -218,6 +229,7 @@ export class PanelPreparacion {
 
   /** El foco está en el panel: si el botón pulsado desaparece, vuelve al marco y no a <body> */
   protected focoDentro = false;
+  private enPausaCancelar = false;
 
   constructor() {
     this.visible.set(this.documento.visibilityState !== 'hidden');
@@ -235,10 +247,21 @@ export class PanelPreparacion {
       alLimpiar(() => clearInterval(reloj));
     });
 
+    // Cada vez que sale «Cancelar» (al montarse trabajando o al volver a trabajar tras reintentar)
+    effect((alLimpiar) => {
+      if (!this.puedeCancelar() || !this.protegerDobleToque()) {
+        return;
+      }
+      this.enPausaCancelar = true;
+      const pausa = setTimeout(() => (this.enPausaCancelar = false), PAUSA_CANCELAR_MS);
+      alLimpiar(() => clearTimeout(pausa));
+    });
+
     afterRenderEffect(() => {
       this.preparacion();
       this.perdida();
       this.ocupada();
+      this.operable();
       this.usarIgualmenteDisponible();
       const activo = this.documento.activeElement;
       if (this.focoDentro && (activo === null || activo === this.documento.body)) {
@@ -273,7 +296,7 @@ export class PanelPreparacion {
   }
 
   protected cancelar(): void {
-    if (this.ocupada()) {
+    if (this.ocupada() || this.enPausaCancelar) {
       return;
     }
     const p = this.preparacion();
@@ -283,8 +306,23 @@ export class PanelPreparacion {
       confirmar: 'Cancelar la preparación',
       cancelar: 'Seguir preparando',
     })
-      .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.ejecutar('cancelar', (actual) => this.preparaciones.cancelar(actual)));
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((si) => {
+        // Con la confirmación abierta ha podido terminar (el seguimiento sigue): cancelar daría un 409
+        if (si && this.puedeCancelar()) {
+          this.ejecutar('cancelar', (actual) => this.preparaciones.cancelar(actual));
+          return;
+        }
+        // El diálogo devuelve el foco a «Cancelar», que puede ya no estar
+        afterNextRender(
+          () => {
+            if (this.documento.activeElement === this.documento.body) {
+              this.marco().nativeElement.focus({ preventScroll: true });
+            }
+          },
+          { injector: this.injector },
+        );
+      });
   }
 
   protected reintentar(): void {

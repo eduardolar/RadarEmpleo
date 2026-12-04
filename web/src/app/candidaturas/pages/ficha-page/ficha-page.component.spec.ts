@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { provideRouter, Router } from '@angular/router';
 import { of, Subject } from 'rxjs';
+import { PAUSA_CANCELAR_MS } from '../../../agentes/components/estado-ejecucion/estado-ejecucion';
 import { EjecucionAgente } from '../../../agentes/interfaces/ejecucion.interface';
 import {
   AgentesService,
@@ -1555,11 +1556,34 @@ describe('FichaPageComponent', () => {
         expect(botonPreparar()).toBeDefined();
       });
 
+      it('cancelada desde otra pestaña: si el foco se había perdido, pasa al botón de preparar', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes(null, 1, [preparacion({ estado: 'Redactando' })]);
+        (document.activeElement as HTMLElement | null)?.blur();
+
+        await queda({ estado: 'Cancelada' });
+
+        expect(bloque()).toBeNull();
+        expect(document.activeElement).toBe(botonPreparar());
+      });
+
+      it('cancelada desde otra pestaña mientras se escribe una nota: el foco sigue en la nota', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes(null, 1, [preparacion({ estado: 'Redactando' })]);
+        campoNota().focus();
+
+        await queda({ estado: 'Cancelada' });
+
+        expect(document.activeElement).toBe(campoNota());
+      });
+
       it('al cancelarla desde el panel, el panel se va y el foco pasa al botón de preparar', async () => {
         await crear({ estado: 'Detectada' }, true);
         await conAgentes(null, 1, [preparacion({ estado: 'Redactando' })]);
         const confirmacion = new Subject<boolean>();
         abrirDialogo.mockReturnValue({ afterClosed: () => confirmacion });
+        // «Cancelar» de la ficha está protegido del doble toque
+        await pasan(PAUSA_CANCELAR_MS);
         const cancelar = bloque()!.querySelector<HTMLButtonElement>('button')!;
         cancelar.focus();
 

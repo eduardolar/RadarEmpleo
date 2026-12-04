@@ -2,7 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
+import { PAUSA_CANCELAR_MS } from '../../../agentes/components/estado-ejecucion/estado-ejecucion';
 import { NBSP } from '../../../agentes/utils/textos-ejecucion';
 import { SistemaService } from '../../../core/services/sistema.service';
 import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
@@ -49,11 +50,16 @@ describe('PanelPreparacion', () => {
   });
 
   /** Como la ficha: la versión del servicio, que es la que cambia al operar */
-  function crear(cambios: Partial<Preparacion>, perdida = false): HTMLElement {
+  function crear(
+    cambios: Partial<Preparacion>,
+    perdida = false,
+    protegerDobleToque = false,
+  ): HTMLElement {
     fixture = TestBed.createComponent(PanelPreparacion);
     fixture.componentRef.setInput('preparacion', crearPreparacion(cambios));
     fixture.componentRef.setInput('empresa', 'Acme');
     fixture.componentRef.setInput('perdida', perdida);
+    fixture.componentRef.setInput('protegerDobleToque', protegerDobleToque);
     document.body.appendChild(fixture.nativeElement as HTMLElement);
     fixture.detectChanges();
     return elemento();
@@ -138,15 +144,50 @@ describe('PanelPreparacion', () => {
       expect(document.activeElement).toBe(marco());
     });
 
-    it('no le quita el foco a quien está fuera del panel', () => {
-      const fuera = document.createElement('textarea');
-      document.body.appendChild(fuera);
+    it('si el foco salió del panel (clic fuera) y el botón desaparece, no lo recupera', async () => {
       crear({ estado: 'Redactando' });
-      fuera.focus();
+      boton('Cancelar').focus();
+      // focusout sin destino con el botón aún conectado: un clic en otra parte de la página
+      boton('Cancelar').blur();
+      await Promise.resolve();
 
-      cambiar({ estado: 'Lista' });
+      cambiar({ estado: 'Error', puedeCancelar: false, puedeReintentar: false });
+      fixture.detectChanges();
 
-      expect(document.activeElement).toBe(fuera);
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('si termina con la confirmación abierta, no pide cancelar y el foco no cae en <body>', async () => {
+      const confirmacion = new Subject<boolean>();
+      abrirDialogo.mockReturnValueOnce({ afterClosed: () => confirmacion });
+      crear({ estado: 'Redactando' });
+      boton('Cancelar').focus();
+      boton('Cancelar').click();
+      // El diálogo se lleva el foco
+      boton('Cancelar').blur();
+      await Promise.resolve();
+
+      cambiar({ estado: 'Error', puedeCancelar: false, puedeReintentar: false });
+      confirmacion.next(true);
+      confirmacion.complete();
+      fixture.detectChanges();
+
+      http.expectNone('/api/preparaciones/1/cancelar');
+      expect(document.activeElement).toBe(marco());
+    });
+
+    it('protegido del doble toque, «Cancelar» no hace caso durante un momento al salir', () => {
+      crear({ estado: 'Redactando' }, false, true);
+
+      boton('Cancelar').click();
+      expect(abrirDialogo).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(PAUSA_CANCELAR_MS);
+      boton('Cancelar').click();
+      expect(abrirDialogo).toHaveBeenCalledTimes(1);
+      http
+        .expectOne('/api/preparaciones/1/cancelar')
+        .flush(crearPreparacion({ estado: 'Cancelada' }));
     });
   });
 
