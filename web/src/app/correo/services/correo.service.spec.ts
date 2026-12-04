@@ -7,7 +7,12 @@ import {
   crearConectando,
   crearEstadoCorreo,
 } from '../utils/estado-correo-de-prueba';
-import { CorreoService, INTERVALO_SONDEO_CORREO_MS } from './correo.service';
+import {
+  CorreoService,
+  INTERVALO_SONDEO_CON_FALLOS_MS,
+  INTERVALO_SONDEO_CORREO_MS,
+  MARGEN_TRAS_CADUCAR_MS,
+} from './correo.service';
 
 const URL_ESTADO = '/api/correo/estado';
 const AHORA = new Date('2026-12-04T10:00:00Z');
@@ -37,10 +42,24 @@ describe('CorreoService', () => {
     document.dispatchEvent(new Event('visibilitychange'));
   }
 
-  /** Carga el estado dado (por defecto, esperando el código) */
-  function cargar(estado = crearConectando(AHORA)): void {
-    service.cargar();
+  /** Empieza a seguirlo y responde con el estado dado (por defecto, esperando el código) */
+  function cargar(estado = crearConectando(AHORA)): () => void {
+    const fin = service.seguir();
     http.expectOne(URL_ESTADO).flush(estado);
+    return fin;
+  }
+
+  /** Avanza intervalos respondiendo lo mismo y dice cuántas consultas ha habido */
+  function consultasHasta(ms: number, respuesta: () => object): number {
+    let consultas = 0;
+    for (let pasado = 0; pasado < ms; pasado += INTERVALO_SONDEO_CORREO_MS) {
+      vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS);
+      http.match(URL_ESTADO).forEach((peticion) => {
+        consultas++;
+        peticion.flush(respuesta());
+      });
+    }
+    return consultas;
   }
 
   it('carga el estado y, si no está conectando, no vuelve a preguntar', () => {
@@ -67,16 +86,66 @@ describe('CorreoService', () => {
     http.expectNone(URL_ESTADO);
   });
 
-  it('deja de preguntar un intervalo después de que caduque el código', () => {
-    cargar(crearConectando(AHORA, { expiraEn: new Date(AHORA.getTime() + 1000).toISOString() }));
+  it('sigue preguntando hasta un minuto después de que caduque el código y entonces para', () => {
+    const conectando = crearConectando(AHORA, {
+      expiraEn: new Date(AHORA.getTime() + 1000).toISOString(),
+    });
+    cargar(conectando);
 
-    vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS);
-    http.expectOne(URL_ESTADO).flush(service.estado()!);
-    vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS);
-    http.expectOne(URL_ESTADO).flush(service.estado()!);
+    expect(consultasHasta(MARGEN_TRAS_CADUCAR_MS - 3000, () => conectando)).toBe(19);
+    expect(consultasHasta(INTERVALO_SONDEO_CORREO_MS * 10, () => conectando)).toBe(2);
+    vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS * 10);
+    http.expectNone(URL_ESTADO);
+  });
+
+  it('al volver a la pestaña pregunta aunque haya pasado el margen y, si sigue igual, no insiste', () => {
+    const conectando = crearConectando(AHORA, { expiraEn: AHORA.toISOString() });
+    cargar(conectando);
+    visibilidad('hidden');
+    vi.advanceTimersByTime(MARGEN_TRAS_CADUCAR_MS * 2);
+
+    visibilidad('visible');
+    http.expectOne(URL_ESTADO).flush(conectando);
 
     vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS * 3);
     http.expectNone(URL_ESTADO);
+  });
+
+  it('sin nadie que lo siga no pregunta: ni al dejar de seguirlo ni al volver a la pestaña', () => {
+    const fin = cargar(crearConectando(AHORA, { expiraEn: null }));
+
+    fin();
+    vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS * 5);
+    visibilidad('hidden');
+    visibilidad('visible');
+    http.expectNone(URL_ESTADO);
+  });
+
+  it('tras tres fallos seguidos del sondeo pregunta cada 30 s, y al contestar vuelve a 3 s', () => {
+    cargar(crearConectando(AHORA, { expiraEn: null }));
+    for (let i = 0; i < 3; i++) {
+      vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS);
+      http.expectOne(URL_ESTADO).error(new ProgressEvent('error'));
+    }
+
+    vi.advanceTimersByTime(INTERVALO_SONDEO_CON_FALLOS_MS - 1);
+    http.expectNone(URL_ESTADO);
+    vi.advanceTimersByTime(1);
+    http.expectOne(URL_ESTADO).flush(crearConectando(AHORA, { expiraEn: null }));
+
+    vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS);
+    http.expectOne(URL_ESTADO).flush(crearConectado());
+  });
+
+  it('un Conectando de otra visita se olvida hasta que contesta la API', () => {
+    const fin = cargar();
+    fin();
+
+    const otraVez = service.seguir();
+    expect(service.estado()).toBeNull();
+    http.expectOne(URL_ESTADO).flush(crearConectado());
+    expect(service.estado()?.estado).toBe('Conectado');
+    otraVez();
   });
 
   it('con la pestaña oculta no pregunta y, al volver, pregunta al momento', () => {
@@ -104,7 +173,7 @@ describe('CorreoService', () => {
   });
 
   it('si falla la carga, lo guarda como error; un 403 la da por rechazada y no sondea', () => {
-    service.cargar();
+    service.seguir();
     http.expectOne(URL_ESTADO).flush({ title: 'Fallo' }, { status: 500, statusText: 'Error' });
     expect(service.errorCarga()?.estado).toBe(500);
     expect(service.rechazado()).toBe(false);
