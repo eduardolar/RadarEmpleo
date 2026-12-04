@@ -132,7 +132,7 @@ A mitad de la F7b paré para revisar la batería de tests:
 
 **En paralelo** cerré los hallazgos bajos de la auditoría (#49): un 413 en vez de un 500 con cuerpos enormes, un `Origin` ajeno rechazado, imágenes remotas bloqueadas en el Markdown con una CSP y la documentación de la API solo en desarrollo y desde el PC. También endurecí AnalizarEncaje antes de reutilizar el patrón en la F8 (#51).
 
-### F8: preparar el CV y la carta (29/11 – en marcha)
+### F8: preparar el CV y la carta (29/11 – 04/12)
 
 **Qué se busca.** Desde la ficha de una oferta, pulsar «Preparar CV y carta» y obtener un CV y una carta en PDF de una página, adaptados, revisados por un segundo Claude y vinculados a la candidatura.
 
@@ -149,9 +149,16 @@ A mitad de la F7b paré para revisar la batería de tests:
 - **La API** (D4, #74). Cada 409 lleva su `codigo` desde el dominio, la cola y el orquestador, y ya no se deduce comparando textos. Si no se puede encolar, la preparación recién creada se borra para no bloquear la candidatura.
 - **El manejador de Redactar** (D2, en dos PR: #76 y #77). Primero se comprueba lo que propone Claude: el esquema exacto, que no vacíe más de tres tramos y que no cuele caracteres que se convertirían en otros («10³» no puede acabar como «103»). Después se escribe el .docx sobre una copia en la carpeta de la preparación, se pasa a PDF y se comprueba que tenga una página. El CV original no se toca nunca. Y antes de pagar, se rechaza un CV de partida que lleve el nombre de otra empresa en una parte que no se puede cambiar.
 
-**En revisión (04/12): revisar y publicar (D3) y el panel de progreso (E3).** Las revisiones encontraron fallos que se están arreglando:
+- **Revisar y publicar** (D3, en dos PR: #80 y #81). El revisor comprueba sus citas letra a letra; si aprueba, los documentos se copian a la carpeta de la semana sin pisar ni borrar nada (si ya hay uno idéntico, se reutiliza) y la candidatura pasa a Preparada. Con fallos tras la última vuelta queda «Quedármela así», que publica tal cual sin gasto.
+- **El panel de la preparación en la ficha** (E3, #103) y **el aviso en cualquier pantalla** (E3b, #105). El panel enseña el paso, las correcciones, cada fallo con su arreglo y qué cuesta cada salida. El aviso sale cuando una preparación termina, falla o espera algo, siempre con el nombre de la empresa, y al arrancar la app retoma las que estaban trabajando aunque no se abra su ficha.
+- **La auditoría de seguridad** (#93, #95). Las carpetas de preparaciones terminadas hace más de 60 días se borran al arrancar, los logs dejan de guardar rutas y nombres de CV, y las reglas se afinan en los dos sentidos: se cazan direcciones web disfrazadas (`evil . com / x`) y dejan de saltar falsos positivos como «.NET/C#» o «inglés» confundido con una empresa.
+- **El cierre** (#107). Una errata que no estaba en ningún literal («La ruta de el CV de partida»: salía al componer el texto), los avisos en impersonal, Revisar distingue entre «la limpieza se ha llevado los documentos, empieza otra» y «falta un archivo», y un `GET /api/preparaciones?activas=true` con las preparaciones en marcha de todas las candidaturas.
+
+**Con el #107, la F8 queda cerrada en el código el 04/12.** Falta la prueba real con Claude y Word, con su tope y mi OK.
+
+**Lo que salió en las revisiones de D3 y E3:**
 - **Reintentar no debe volver a pagar.** Si, tras aprobar el revisor, fallaba la copia de los documentos a la carpeta de candidaturas, «Reintentar» repetía la revisión: volvía a gastar, podía perder la aprobación o quedarse parado por el tope. Ahora se guarda el veredicto y Reintentar solo copia, sin gasto ([D31](DECISIONES.md#d31)). Además, cancelar en mitad de la publicación dejaba archivos sueltos, así que publicar pasa a hacerse dentro del cerrojo de la cola.
-- **Un aviso que pesaba 170 kB.** El aviso global de «tu preparación ha terminado» se cargaba en el arranque y engordaba la primera pantalla unos 170 kB; se pasó a cargar aparte con `import()`. La revisión siguiente vio que ese `import()` sin `.catch` hacía que los tests acabaran con error aunque todos pasaran (NG0205, por cargar después de destruir el inyector). También salió que el aviso de Material solo muestra uno a la vez: un aviso de preparación podía cerrar un «Deshacer» que estaba en pantalla.
+- **Un aviso que pesaba 170 kB.** El aviso global de «tu preparación ha terminado» se cargaba en el arranque y engordaba la primera pantalla unos 170 kB; se pasó a cargar aparte con `import()`. La revisión siguiente vio que ese `import()` sin `.catch` hacía que los tests acabaran con error aunque todos pasaran (NG0205, por cargar después de destruir el inyector). También salió que el aviso de Material solo muestra uno a la vez: un aviso de preparación podía cerrar un «Deshacer» que estaba en pantalla. Ahora los avisos que llegan solos esperan su turno, como mucho tres, y no caducan.
 - **El foco perdido.** Si la preparación terminaba con la confirmación de «Cancelar» abierta, el foco caía en `<body>` y quien usa teclado o lector de pantalla se perdía. Y había un test de foco que seguía pasando aunque se borrara la lógica que debía probar.
 
 **Problema: un .docx de 30 KB que tiraba la API.** El revisor construyó un .docx con 800 tablas anidadas. El SDK de OpenXml las recorre de forma recursiva y el proceso moría con un `Stack overflow`, que no se puede capturar. El arreglo fue revisar el zip antes de abrirlo, con topes de profundidad y de tamaño. En la siguiente ronda volvió a salir el mismo fallo por otro camino: las partes partidas en trozos (`word/document.xml/[0].piece`…). `System.IO.Packaging` las junta, pero la revisión previa miraba cada trozo por separado y no veía la profundidad total. Como Word nunca guarda así, ahora un archivo con trozos se rechaza con «guárdalo de nuevo en Word» (`79a48cb`).
@@ -176,17 +183,32 @@ A mitad de la F7b paré para revisar la batería de tests:
 
 **Por qué no se puede editar.** La página dice ahora la razón concreta: desde el móvil, en la demo, con la edición desactivada, desde otro sitio, archivo que no está en UTF-8 o demasiado largo. La API la manda en `motivoNoEditable` sin filtrar nada sensible, y si algún día aparece un motivo nuevo, la pantalla lo enseña tal cual en vez de disfrazarlo de otro. De paso, los avisos dejaron de hablar en primera persona.
 
-**F14b en revisión: que Claude proponga mejoras.** El primer PR (b1) añade la tarea `MejorarPerfil`: sin herramientas, con un tope de 1,00 USD y 10 minutos, y como mucho 15 propuestas. Cada una señala una línea por su número y dice si la cambia, añade o quita y por qué. El «antes» no lo copia Claude: lo pone la app desde el archivo. El prompt le prohíbe inventar experiencia. No hace falta migración porque las tareas se guardan como texto en la BD.
+**F14b: que Claude proponga mejoras (04/12).** La tarea `MejorarPerfil` (#79) va sin herramientas, con un tope de 1,00 USD y 10 minutos, y como mucho 15 propuestas. Cada una señala una línea por su número y dice si la cambia, añade o quita y por qué. El «antes» no lo copia Claude: lo pone la app desde el archivo. El prompt le prohíbe inventar experiencia. No hace falta migración porque las tareas se guardan como texto en la BD.
+- **El manejador** (#84) le pasa el perfil con las líneas numeradas y las 60 candidaturas más recientes, sin empresa ni enlace. Si la salida no cumple el esquema se rechaza entera; si cumple, cada propuesta que rompe una regla (tocar un título, colar un enlace o caracteres invisibles, un `---` que convertiría la línea de al lado en título) se descarta sola con su motivo. Sin candidaturas, no llama a Claude ni gasta.
+- **Las propuestas van ligadas al hash del perfil que vio Claude.** Si el perfil cambia mientras Claude trabaja, no se guarda nada; si cambia después, la API (#87) avisa y no deja aplicarlas ([D37](DECISIONES.md#d37)). Antes de guardar se valida el resultado combinado, sección a sección.
+- **El front, en cuatro PR apilados** (#100, #102, #104, #106). El bloque «Mejorar el perfil» con el gasto junto al botón; la tarea se sigue mientras se usa la página. Cada propuesta es una tarjeta con «Ahora» y «Quedaría» (o «Se quita», «Se añade») y su porqué, y se revisa una tanda por sección. Se guardan las marcadas de una vez o se descartan todas, con «Deshacer». Con una sección a medio editar no se guarda nada. Desde el móvil, la página dice que esto se pide desde el PC.
+
+Falta la última pieza: los textos y los conflictos (en curso).
 
 **Problema: el test que en Windows pasaba por casualidad.** El #70 tenía un test que comprobaba que guardar el perfil con una preparación en marcha da 409. En Windows pasaba, pero no por la regla: pasaba porque Windows no deja borrar un archivo abierto. En el CI de Linux el guardado se hacía. El fallo era real: cada instancia del bloqueo solo conocía sus propias ejecuciones. Ahora las ejecuciones con el bloqueo abierto se apuntan para todo el proceso, y el test deja el bloqueo cerrado para probar la regla y no el sistema de archivos. Al arreglarlo salió otro caso: si un antivirus tiene abierto el archivo de bloqueo cuando una tarea termina, el archivo no se borra, y eso habría impedido guardar el perfil hasta una hora. Ahora un bloqueo olvidado no cuenta como ocupado. El #70 se cerró y lo sustituyó el #72.
 
-### F9: enviar por correo (plan del 04/12)
+### F9: enviar por correo (04/12 – en marcha)
 
 **Qué se busca.** Mandar la candidatura por correo desde la app, con el CV y la carta que preparó la F8, sin gasto de Claude.
 
 **El plan del arquitecto** son 16 PR. El envío va por Microsoft Graph, con el inicio de sesión por código de dispositivo. Antes de mandar nada hay una vista previa con su hash, y solo `confirmar` con ese hash envía: si algo cambió entre lo que vi y lo que se manda, no sale ([D32](DECISIONES.md#d32)). Los adjuntos los elige el servidor, no el navegador, y un envío fallido nunca se reintenta solo. Como el 202 de Graph no garantiza que el correo llegue, el estado tras enviar es «Sin confirmar».
 
-**Lo que salió al planificar.** La F8 dejó a medias el camino del correo: Redactar puede escribir el texto del correo pero se pide sin él (`ConCorreo=false`), y la preparación tiene los campos `CanalPrevisto` y `DestinoCorreo` sin usar todavía. La F9 los aprovecha. El riesgo principal es registrar la app en Entra ID con una cuenta personal. Las decisiones del plan están pendientes de aprobar.
+**Lo que salió al planificar.** La F8 dejó a medias el camino del correo: Redactar puede escribir el texto del correo pero se pide sin él (`ConCorreo=false`), y la preparación tiene los campos `CanalPrevisto` y `DestinoCorreo` sin usar todavía. La F9 los aprovecha. El riesgo principal es registrar la app en Entra ID con una cuenta personal.
+
+**Qué se ha construido el mismo 04/12:**
+- **Enviar por Graph sin riesgo de mandarlo dos veces** (B2, #85). Una sola petición por una conexión nueva, para que el cliente HTTP no pueda repetir el envío por su cuenta. Un 202 es enviado; un rechazo claro (400, 401, 403, 429…) dice por qué no salió; todo lo demás (un 5xx, un tiempo agotado, un corte a mitad) queda «sin confirmar» y nunca se reintenta solo.
+- **Conectar la cuenta** (#86, #88, #89, #90, #97). Inicio de sesión con código de dispositivo, el token cifrado con DPAPI y el bloque «Correo» en Ajustes. El código solo se ve en el PC.
+- **El dominio y la tabla** (#91, #92, #94). Validación del destino, el asunto y el cuerpo (sin caracteres invisibles que escondan texto en la vista previa), la plantilla fija y el resumen con su hash ([D33](DECISIONES.md#d33)). La BD garantiza como mucho un envío abierto por candidatura.
+- **El lector de adjuntos** (#99). Solo el CV y la carta vigentes de la preparación, leídos de la carpeta de la semana. Si el PDF no tiene la huella que guardó la revisión, no se adjunta. Máximo 2,5 MB.
+- **El borrador** (#101). «Enviar por correo» propone la dirección del último correo que salió a esa empresa, la plantilla fija y los dos PDF, cada uno marcado como CV o carta ([D34](DECISIONES.md#d34)). Si solo falla la carta, va el CV con un aviso del motivo.
+- **El servicio del front** (#96) y `radar/envios.md` para que `/empleo` vea los envíos (#98).
+
+**En curso: confirmar el envío.** Un solo correo aunque se pulse dos veces, los PDF releídos justo antes de mandarlos, «Sin confirmar» con «Sí, salió» y «No salió», y al arrancar, lo que se estaba enviando pasa a sin confirmar. Detrás vienen el controlador y el diálogo, donde Intro no envía ([D35](DECISIONES.md#d35), [D36](DECISIONES.md#d36)).
 
 ## Estado a 04/12/2026
 
@@ -195,19 +217,19 @@ A mitad de la F7b paré para revisar la batería de tests:
 - tres tareas con Claude: analizar el encaje, leer el texto libre del registro y buscar ofertas nuevas;
 - `/agentes` con el historial de tareas y el uso del día.
 
-**F8 a medias.** Están el .docx, el PDF, las reglas, Redactar con su manejador, Revisar, el orquestador, la API, el servicio del front y el diálogo. En revisión, revisar y publicar (D3) y el panel de progreso (E3). Faltan el cierre y la prueba real con Claude.
+**F8 cerrada en el código** (#107). Falta la prueba real con Claude y Word.
 
-**F14: parte A terminada.** La F14b (Claude propone mejoras del perfil) tiene su primer PR en revisión.
+**F14: parte A terminada.** De la F14b están la tarea, el manejador, la API y el front; queda la pieza de textos y conflictos.
 
-**F9 planificada**, con las decisiones pendientes de aprobar.
+**F9 en marcha.** Están la conexión de la cuenta, el envío por Graph, el dominio, la tabla, los adjuntos y el borrador. En curso, confirmar el envío, el controlador y el diálogo.
 
-**Pruebas reales pendientes**, cada una con su tope y mi OK: el encaje con dos ofertas reales (una abierta y otra cerrada), la evaluación completa de las 20 ofertas y el primer rastreo desde la app.
+**Pruebas reales pendientes**, cada una con su tope y mi OK: el encaje con dos ofertas reales (una abierta y otra cerrada), la evaluación completa de las 20 ofertas, el primer rastreo desde la app y la primera preparación de CV y carta.
 
 ## Lo que queda, en este orden
 
-1. **F8**: preparar el CV y la carta.
-2. **F14**: el perfil desde la app.
-3. **F9**: enviar por correo.
+1. **F8**: preparar el CV y la carta (cerrada en el código; falta la prueba real).
+2. **F14**: el perfil desde la app (falta la última pieza de la F14b).
+3. **F9**: enviar por correo (en marcha).
 4. **F13**: la demo pública con datos inventados.
 5. **F10**: enviar por portal, con el último clic mío.
 6. **F12**: el móvil.
