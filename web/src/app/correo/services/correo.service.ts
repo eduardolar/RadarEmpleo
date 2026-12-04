@@ -46,7 +46,10 @@ export class CorreoService {
   private readonly _cargando = signal(false);
   readonly cargando = this._cargando.asReadonly();
 
-  /** Falló la última consulta pedida con `cargar` (las del sondeo se reintentan solas) */
+  /**
+   * Falló la última consulta pedida con `cargar` (las del sondeo se reintentan solas). Sigue hasta que
+   * otra conteste, también mientras se reintenta
+   */
   private readonly _errorCarga = signal<ErrorApi | null>(null);
   readonly errorCarga = this._errorCarga.asReadonly();
 
@@ -172,10 +175,8 @@ export class CorreoService {
     }
     clearTimeout(this.temporizador);
     this.temporizador = undefined;
+    // El error anterior sigue a la vista mientras se reintenta: se borra al contestar
     this._cargando.set(true);
-    if (!esSondeo) {
-      this._errorCarga.set(null);
-    }
     this.consulta = this.http
       .get<EstadoCorreo>(`${URL_CORREO}/estado`)
       .pipe(
@@ -195,6 +196,7 @@ export class CorreoService {
           this.fallosSeguidos++;
           if (error.estado === 403) {
             this._rechazado.set(true);
+            this._errorCarga.set(null);
             this._estado.set(null);
           } else if (!esSondeo || this._estado() === null) {
             this._errorCarga.set(error);

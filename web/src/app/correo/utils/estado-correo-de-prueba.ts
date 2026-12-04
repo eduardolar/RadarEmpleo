@@ -43,3 +43,23 @@ export function crearConectado(cambios: Partial<EstadoCorreo> = {}): EstadoCorre
     ...cambios,
   });
 }
+
+/** Como lo manda la API: había cuenta, pero Microsoft pide volver a iniciar sesión */
+export function crearCaducado(cambios: Partial<EstadoCorreo> = {}): EstadoCorreo {
+  return crearEstadoCorreo({
+    estado: 'Caducado',
+    cuenta: 'persona.ejemplo@hotmail.com',
+    puedeDesconectar: true,
+    ...cambios,
+  });
+}
+
+/** Como lo manda la API: la conexión falló (también un código que caducó sin escribirse) */
+export function crearConError(cambios: Partial<EstadoCorreo> = {}): EstadoCorreo {
+  return crearEstadoCorreo({
+    estado: 'Error',
+    motivo: 'El código caducó sin que se escribiera.',
+    puedeDesconectar: true,
+    ...cambios,
+  });
+}

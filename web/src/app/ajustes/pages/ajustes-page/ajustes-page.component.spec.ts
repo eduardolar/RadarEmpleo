@@ -7,6 +7,7 @@ import { crearEstadoAgentes, crearGasto } from '../../../agentes/utils/ejecucion
 import { TEXTO_RECHAZADOS } from '../../../agentes/utils/textos-ejecucion';
 import { SistemaService } from '../../../core/services/sistema.service';
 import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
+import { crearConectado, crearEstadoCorreo } from '../../../correo/utils/estado-correo-de-prueba';
 import AjustesPageComponent from './ajustes-page.component';
 
 describe('AjustesPageComponent', () => {
@@ -32,6 +33,13 @@ describe('AjustesPageComponent', () => {
 
   const texto = (elemento: HTMLElement) => elemento.textContent!.replace(/\s+/g, ' ');
 
+  /** El bloque del correo pregunta su estado en cuanto hay info (sus casos, en su propio spec) */
+  function responderCorreo(
+    estado = crearEstadoCorreo({ estado: 'SinConfigurar', puedeConectar: false }),
+  ) {
+    http.expectOne('/api/correo/estado').flush(estado);
+  }
+
   const URL_ESTADO = '/api/agentes/estado';
   const PROHIBIDO = { status: 403, statusText: 'Forbidden' };
   const INFO_CON_AGENTES = crearSistemaInfo({ agentesDisponibles: true, agentesHabilitados: true });
@@ -41,6 +49,7 @@ describe('AjustesPageComponent', () => {
     const fixture = pintar();
     http.expectOne('/api/sistema/info').flush(INFO_CON_AGENTES);
     fixture.detectChanges();
+    responderCorreo();
     const bloque = () =>
       (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
         'section[aria-labelledby="titulo-agentes"]',
@@ -52,12 +61,30 @@ describe('AjustesPageComponent', () => {
     const fixture = pintar();
     http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ version: '0.6.0' }));
     fixture.detectChanges();
+    responderCorreo();
+    fixture.detectChanges();
 
     const elemento = fixture.nativeElement as HTMLElement;
     expect(texto(elemento)).toContain('Local');
     expect(texto(elemento)).toContain('0.6.0');
     expect(texto(elemento)).toContain('Apagados');
     expect(elemento.querySelector('button')).toBeNull();
+  });
+
+  it('enseña el bloque del correo con su estado', () => {
+    const fixture = pintar();
+    http.expectOne('/api/sistema/info').flush(crearSistemaInfo());
+    fixture.detectChanges();
+    responderCorreo(crearConectado());
+    fixture.detectChanges();
+
+    const bloque = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+      'section[aria-labelledby="titulo-correo"]',
+    )!;
+    expect(texto(bloque)).toContain('Las candidaturas saldrán de persona.ejemplo@hotmail.com');
+    expect(texto(fixture.nativeElement)).toContain(
+      'Aquí llegarán el envío automático y el cambio del tope diario.',
+    );
   });
 
   it('si la API no responde, lo dice', () => {
@@ -73,6 +100,9 @@ describe('AjustesPageComponent', () => {
       const fixture = pintar();
       http.expectOne('/api/sistema/info').flush(crearSistemaInfo(cambios));
       fixture.detectChanges();
+      if (cambios?.modo !== 'Demo') {
+        responderCorreo();
+      }
       return (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
         'section[aria-labelledby="titulo-agentes"]',
       )!;
@@ -276,6 +306,7 @@ describe('AjustesPageComponent', () => {
 
       function bloqueAlEntrar() {
         const fixture = pintar();
+        responderCorreo();
         return {
           fixture,
           bloque: () =>
