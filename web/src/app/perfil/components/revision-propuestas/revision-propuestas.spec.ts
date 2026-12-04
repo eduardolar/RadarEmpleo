@@ -264,7 +264,7 @@ describe('RevisionPropuestas', () => {
 
   it('perfil cambiado: tras volver a leer, el motivo una sola vez y con el foco', async () => {
     const motivo =
-      'El perfil ha cambiado desde que Claude lo leyó: estas propuestas ya no casan con él. Pide otras.';
+      'Has cambiado el perfil desde que Claude lo leyó, así que estas propuestas ya no sirven. Pide otras.';
     await abrir();
     await guardarConflicto('PerfilCambiado', motivo);
     http.expectOne('/api/perfil').flush(crearPerfil({ editable: true, hash: 'hash-3' }));

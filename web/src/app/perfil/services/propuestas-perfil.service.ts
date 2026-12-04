@@ -16,7 +16,7 @@ const URL_PROPUESTAS = `${environment.apiUrl}/api/perfil/propuestas`;
 
 /** Como lo dice la API cuando el perfil ya no es del que salieron */
 export const MOTIVO_PERFIL_CAMBIADO =
-  'El perfil ha cambiado desde que Claude lo leyó: estas propuestas ya no casan con él. Pide otras.';
+  'Has cambiado el perfil desde que Claude lo leyó, así que estas propuestas ya no sirven. Pide otras.';
 
 /** Dónde se apunta la última tanda descartada: la API no guarda que se han descartado */
 export const CLAVE_DESCARTADAS = 'radar-empleo.propuestas-perfil-descartadas';
