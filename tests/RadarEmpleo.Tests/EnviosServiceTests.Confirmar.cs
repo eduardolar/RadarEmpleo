@@ -201,12 +201,56 @@ public sealed partial class EnviosServiceTests
         var primera = Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen);
         await Esperar.HastaAsync(() => _enviador.Mensajes.Count == 1, "La primera no ha llegado a enviar");
         var segunda = Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen);
+        // La segunda está de verdad esperando su turno mientras la primera envía.
+        await Esperar.HastaAsync(() => _guardia.Esperando == 1, "La segunda no está esperando su turno");
+        Assert.False(segunda.IsCompleted);
         soltar.SetResult();
         var respuestas = await Task.WhenAll(primera, segunda);
 
         Assert.Equal([EstadoEnvio.Enviada, EstadoEnvio.Enviada], respuestas.Select(r => r!.Estado));
         Assert.Single(_enviador.Mensajes);
         Assert.Equal(EstadoEnvio.Enviada, Assert.Single(await EnviosAsync()).Estado);
+        Assert.Equal(0, _guardia.Esperando);
+    }
+
+    [Fact]
+    public async Task Confirmar_SiOtraPestanaLoEditaAlEmpezarAEnviar_Da409ResumenCambiadoSinMandarNada()
+    {
+        var (p, borrador) = await BorradorListoAsync();
+        var servicio = Servicio(FactoryAntesDeGuardar(() => Servicio().EditarAsync(borrador.Id,
+            new EditarCorreoEnvioRequest(Cuenta, "Otro asunto", borrador.Cuerpo, [p.CvId], borrador.HashResumen))));
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.ConfirmarAsync(borrador.Id, borrador.HashResumen));
+
+        Es409(error, CodigosEnvio.ResumenCambiado, EnviosService.MensajeResumenCambiado);
+        var guardado = Assert.Single(await EnviosAsync());
+        Assert.Equal((EstadoEnvio.EsperaTuOk, "Otro asunto", (DateTime?)null), (guardado.Estado, guardado.Asunto, guardado.ConfirmadoEn));
+        Assert.Empty(_enviador.Mensajes);
+    }
+
+    [Fact]
+    public async Task Confirmar_SiLaCandidaturaCambiaAlAnotarlo_LoVuelveALeerYQuedaTodoAnotadoUnaVez()
+    {
+        var (p, borrador) = await BorradorListoAsync();
+        var cambios = 0;
+        var servicio = Servicio(FactoryAlGuardar(async db =>
+        {
+            if (!AnotaEnLaFicha(db) || ++cambios > 2) return;
+            // Otra petición toca la candidatura entre la lectura y el guardado, dos veces seguidas.
+            await using var otra = CreateContext();
+            await otra.Candidaturas.Where(c => c.Id == p.CandidaturaId)
+                .ExecuteUpdateAsync(x => x.SetProperty(c => c.FechaUltimoCambio, AhoraInicial.AddSeconds(cambios)));
+        }));
+
+        var dto = (await servicio.ConfirmarAsync(borrador.Id, borrador.HashResumen))!;
+
+        Assert.Equal((EstadoEnvio.Enviada, 3), (dto.Estado, cambios));
+        var candidatura = await CandidaturaAsync(p.CandidaturaId);
+        Assert.Equal(EstadoCandidatura.Enviada, candidatura.Estado);
+        Assert.Single(candidatura.Historial, h => h.A == EstadoCandidatura.Enviada);
+        Assert.Single(candidatura.Recordatorios);
+        Assert.Single(candidatura.Notas);
+        Assert.Equal(1, Exportador.Llamadas);
     }
 
     // ---------------------------------------------------------------- rechazado y desconocido

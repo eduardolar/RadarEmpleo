@@ -7,11 +7,24 @@ namespace RadarEmpleo.Services.Correo;
 public sealed class GuardiaEnvios : IDisposable
 {
     private readonly SemaphoreSlim _turno = new(1, 1);
+    private int _esperando;
+
+    /// <summary>Cuántos esperan su turno ahora mismo (sin contar el que lo tiene).</summary>
+    public int Esperando => Volatile.Read(ref _esperando);
 
     /// <summary>Espera su turno; al soltar lo que devuelve, pasa el siguiente.</summary>
     public async Task<IDisposable> EntrarAsync(CancellationToken cancelacion)
     {
-        await _turno.WaitAsync(cancelacion);
+        if (_turno.Wait(0)) return new Turno(_turno);
+        Interlocked.Increment(ref _esperando);
+        try
+        {
+            await _turno.WaitAsync(cancelacion);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _esperando);
+        }
         return new Turno(_turno);
     }
 
