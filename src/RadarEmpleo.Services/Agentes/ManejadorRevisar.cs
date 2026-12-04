@@ -74,7 +74,7 @@ public sealed class ManejadorRevisar(IDbContextFactory<AppDbContext> factory, IC
             ManejadorAnalizarEncaje.TextoModalidad(candidatura), oferta, ManejadorRedactar.TextoEncaje(candidatura.Encaje), candidatura.Pega,
             candidatura.Analisis, perfil.Texto,
             [.. cv.Select(TramoRedactar.De)], ManejadorRedactar.ConCambios(cv, propuesta.Cv),
-            carta?.Select(TramoRedactar.De).ToList(), carta is null ? null : ManejadorRedactar.ConCambios(carta, ConFecha(carta, propuesta.Carta)),
+            carta?.Select(TramoRedactar.De).ToList(), carta is null ? null : ManejadorRedactar.ConCambios(carta, ConFecha(propuesta)),
             Frases(preparacion.CambiosJson), pagina.Recortada);
         var prompt = PromptRevisar.Montar(datos);
         _estado = new Estado(preparacion.Id, datos, contexto.RutaLog);
@@ -191,9 +191,9 @@ public sealed class ManejadorRevisar(IDbContextFactory<AppDbContext> factory, IC
         }
     }
 
-    /// <summary>Los cambios de la carta con la fecha de hoy que ha puesto Redactar al escribirla (<see cref="ManejadorRedactar.FechaDeHoy"/>).</summary>
-    private List<CambioTramo> ConFecha(IReadOnlyList<Tramo> carta, IReadOnlyList<CambioTramo> cambios) =>
-        ManejadorRedactar.FechaDeHoy(carta, cambios, reloj.AhoraUtc) is { } fecha ? [.. cambios, fecha] : [.. cambios];
+    /// <summary>Los cambios de la carta con la fecha que escribió Redactar (<see cref="PropuestaGuardada.FechaCarta"/>), no la de hoy.</summary>
+    private static List<CambioTramo> ConFecha(PropuestaGuardada propuesta) =>
+        propuesta.FechaCarta is { } fecha ? [.. propuesta.Carta, fecha] : [.. propuesta.Carta];
 
     /// <summary>Los tramos de la copia de partida que guardó Redactar.</summary>
     private IReadOnlyList<Tramo> Partida(CarpetaPreparacion carpeta, TipoDocumento tipo)

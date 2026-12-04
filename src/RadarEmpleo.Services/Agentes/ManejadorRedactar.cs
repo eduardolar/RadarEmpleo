@@ -52,8 +52,9 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
     /// CV de partida que esté ahí no es un resto en el CV.</param>
     /// <param name="OtrasEmpresas">Las demás empresas de la app (<see cref="DatosReglasCandidatura.OtrasEmpresas"/>).</param>
     /// <param name="Oferta">El puesto y el texto de la oferta (<see cref="DatosReglasCandidatura.TextoOferta"/>).</param>
+    /// <param name="FechaCarta">La fecha de la carta que pone la app (<see cref="FechaCarta"/>), o null.</param>
     private sealed record Estado(int PreparacionId, int Vuelta, DocumentoRedactar Cv, DocumentoRedactar? Carta, string EmpresaDestino,
-        string? EmpresaCvPartida, string? Experiencia, IReadOnlyList<string> OtrasEmpresas, string Oferta);
+        string? EmpresaCvPartida, string? Experiencia, IReadOnlyList<string> OtrasEmpresas, string Oferta, CambioTramo? FechaCarta);
 
     public DefinicionTarea Definicion { get; } = DefinicionesTareas.Redactar.ConModelo(opciones.ModeloRedactar);
 
@@ -132,6 +133,16 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
             fallos = InformePreparacion.Leer(preparacion.InformeRevisorJson)?.ParaRedactar(preparacion.ConCarta);
         }
 
+        // La fecha de la carta, la de hoy (o la que ya puso la vuelta anterior): Claude no la puede cambiar (lleva un año) y
+        // la de partida es de otro día. Claude ya la ve puesta, y la app la escribe al aplicar.
+        CambioTramo? fecha = null;
+        if (carta is not null)
+        {
+            fecha = anterior?.FechaCarta ?? FechaCarta.Actualizar(carta, [], ReglasRecordatorio.DiaMadrid(reloj.AhoraUtc));
+            if (fecha is null) log.LogInformation("La carta de partida de la preparación {Id} no tiene una fecha que poner al día.", preparacion.Id);
+            else carta = [.. carta.Select(t => t.Id == fecha.Tramo ? t with { Nucleo = fecha.Texto } : t)];
+        }
+
         var candidatura = preparacion.Candidatura;
         var (comprobacion, pagina) = await comprobador.ComprobarAsync(candidatura.Enlace, cancelacion);
         var oferta = comprobacion.TextoDeLaOferta && !string.IsNullOrWhiteSpace(pagina.Texto) ? pagina.Texto : null;
@@ -159,7 +170,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         _estado = new Estado(preparacion.Id, preparacion.Vuelta,
             documentoCv with { Anteriores = anterior?.Cv ?? [] },
             documentoCarta is null ? null : documentoCarta with { Anteriores = anterior?.Carta ?? [] },
-            candidatura.Empresa.Nombre, empresaCvPartida, experiencia, otrasEmpresas, textoOferta);
+            candidatura.Empresa.Nombre, empresaCvPartida, experiencia, otrasEmpresas, textoOferta, fecha);
 
         var argumentos = ConstructorArgumentos.Construir(Definicion, Prompts.Esquema(Definicion), new ValoresArgumentos(contexto.CarpetaDatos));
         return PreparacionTarea.ConClaude(contexto.Peticion(Definicion, argumentos, prompt));
@@ -183,7 +194,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         var fallos = redaccion.Fallos;
         try
         {
-            carpeta.EmpezarVuelta(estado.Vuelta, new PropuestaGuardada(redaccion.Cv, redaccion.Carta));
+            carpeta.EmpezarVuelta(estado.Vuelta, new PropuestaGuardada(redaccion.Cv, redaccion.Carta, estado.FechaCarta));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -194,10 +205,8 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         if (fallos.Count == 0)
         {
             var paginasCv = await EscribirAsync(carpeta, estado.Vuelta, TipoDocumento.CV, redaccion.Cv, cancelacion);
-            // La fecha de la carta, la de hoy: Claude no la puede cambiar (lleva un año) y la de partida es de otro día.
-            var fecha = estado.Carta is null ? null : FechaDeHoy(estado.Carta.Partida, redaccion.Carta, reloj.AhoraUtc);
             int? paginasCarta = estado.Carta is null ? null
-                : await EscribirAsync(carpeta, estado.Vuelta, TipoDocumento.Carta, redaccion.Carta, cancelacion, fecha);
+                : await EscribirAsync(carpeta, estado.Vuelta, TipoDocumento.Carta, redaccion.Carta, cancelacion, estado.FechaCarta);
             // Sin tramos ni cambios, las reglas solo miran las páginas.
             fallos = ReglasCandidatura.Comprobar(new DatosReglasCandidatura { Cv = [], PaginasCv = paginasCv, PaginasCarta = paginasCarta });
         }
@@ -391,13 +400,6 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
     /// <summary>La preparación sigue en el paso de esta ejecución (redactando o corrigiendo).</summary>
     private static bool EnSuPaso(Preparacion preparacion, EjecucionAgente ejecucion) =>
         preparacion.Estado is EstadoPreparacion.Redactando or EstadoPreparacion.Corrigiendo && preparacion.Paso == ejecucion.Paso;
-
-    /// <summary>
-    /// El cambio que pone la fecha de hoy (en Madrid) en la carta (<see cref="FechaCarta"/>), o null. Lo escribe la app,
-    /// no Claude, y no se guarda en la propuesta: cada vuelta lo vuelve a poner, y el revisor lo ve.
-    /// </summary>
-    internal static CambioTramo? FechaDeHoy(IReadOnlyList<Tramo> carta, IReadOnlyList<CambioTramo> cambios, DateTime ahoraUtc) =>
-        FechaCarta.Actualizar(carta, cambios, ReglasRecordatorio.DiaMadrid(ahoraUtc));
 
     /// <summary>Los tramos como los dejó la vuelta anterior: los mismos, con su texto cambiado donde lo hubo.</summary>
     internal static List<TramoRedactar> ConCambios(IReadOnlyList<Tramo> partida, IReadOnlyList<CambioTramo> cambios)

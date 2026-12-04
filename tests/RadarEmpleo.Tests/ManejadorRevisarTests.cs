@@ -370,15 +370,17 @@ public sealed class ManejadorRevisarTests : IDisposable
     }
 
     [Fact]
-    public async Task ElRevisorVeLaCartaConLaFechaDeHoy_ComoLaHaEscritoRedactar()
+    public async Task ElRevisorVeLaCartaConLaFechaQueEscribioRedactar_AunqueRevisaOtroDia()
     {
         Guardar(RutaCarta, P(R("Ciudad Inventada, 16 de octubre de 2026")) + P(R("Estimado equipo:")) + P(R("Me interesa el puesto.")));
         var id = await RedactadaAsync();
+        _reloj.AhoraUtc = Ahora.AddDays(1);
 
         var (prompt, _) = await RevisarAsync(id, Revision("Corregir", [Fallo("Programador", "p1.t1")]));
 
         Assert.Contains("Ciudad Inventada, 3 de diciembre de 2026", prompt);
         Assert.DoesNotContain("16 de octubre", prompt);
+        Assert.DoesNotContain("4 de diciembre", prompt);
         using var carta = File.OpenRead(Carpeta(id).Docx(0, TipoDocumento.Carta));
         Assert.Equal("Ciudad Inventada, 3 de diciembre de 2026", LectorDocx.Tramos(carta).Tramos[0].Nucleo);
     }

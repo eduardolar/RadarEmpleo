@@ -14,6 +14,8 @@ public class FechaCartaTests
     [InlineData("En Ciudad Inventada, a 1 de Marzo de 2025.", "En Ciudad Inventada, a 4 de diciembre de 2026.")]
     [InlineData("16 de octubre de 2026", "4 de diciembre de 2026")]
     [InlineData("Villa Inventada,  30 de setiembre de 2026", "Villa Inventada,  4 de diciembre de 2026")]
+    [InlineData("Ciudad Real, 16 de octubre del 2026", "Ciudad Real, 4 de diciembre de 2026")]
+    [InlineData("Ciudad Real, 4 de diciembre de 2026", "Ciudad Real, 4 de diciembre de 2026")] // ya es la de hoy: se encuentra igual
     public void Actualizar_PoneHoyYRespetaElLugar(string partida, string esperado)
     {
         var tramos = new[] { T("p1.t1", "Estimado equipo:"), T("p2.t1", partida), T("p3.t1", "Ciudad Real, 2 de enero de 2020") };
@@ -26,7 +28,6 @@ public class FechaCartaTests
     [InlineData("Ciudad Real, 16/10/2026")] // otro formato
     [InlineData("Ciudad Real, octubre de 2026")]
     [InlineData("Ciudad Real, 16 de octubre de 2026 y algo más")]
-    [InlineData("Ciudad Real, 4 de diciembre de 2026")] // ya es la de hoy
     public void Actualizar_SinFechaConEseFormato_NoTocaNada(string texto)
     {
         Assert.Null(FechaCarta.Actualizar([T("p1.t1", texto), T("p2.t1", "Me interesa el puesto.")], [], Hoy));
