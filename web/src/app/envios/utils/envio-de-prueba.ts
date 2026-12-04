@@ -11,6 +11,13 @@ export function crearAdjunto(cambios: Partial<AdjuntoEnvio> = {}): AdjuntoEnvio 
   };
 }
 
+const CV = crearAdjunto();
+const CARTA = crearAdjunto({
+  documentoId: 32,
+  nombre: 'Carta_Presentacion_Ejemplo_Persona_Acme.pdf',
+  bytes: 64_000,
+});
+
 /**
  * Un borrador de correo (EsperaTuOk) de la candidatura 12, hecho desde el PC. Si no se dicen, los
  * `puede…` salen del estado, como en la API
@@ -28,14 +35,8 @@ export function crearEnvio(cambios: Partial<Envio> = {}): Envio {
     para: 'rrhh@acme.example',
     asunto: 'Candidatura: Desarrollador .NET',
     cuerpo: 'Hola:\n\nOs adjunto mi CV para la oferta de Desarrollador .NET.\n\nUn saludo.',
-    adjuntos: [
-      crearAdjunto(),
-      crearAdjunto({
-        documentoId: 32,
-        nombre: 'Carta_Presentacion_Ejemplo_Persona_Acme.pdf',
-        bytes: 64_000,
-      }),
-    ],
+    adjuntos: [CV, CARTA],
+    adjuntosDisponibles: [CV, CARTA],
     hashResumen: 'a'.repeat(64),
     avisos: [],
     error: null,

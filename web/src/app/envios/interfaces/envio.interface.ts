@@ -86,7 +86,10 @@ export interface Envio {
   asunto: string;
   /** Texto plano, con los saltos como `\n` */
   cuerpo: string;
+  /** Los que van en el correo */
   adjuntos: AdjuntoEnvio[];
+  /** El CV y la carta vigentes de la preparación: entre ellos se elige (para volver a poner la carta) */
+  adjuntosDisponibles: AdjuntoEnvio[];
   /** Se devuelve al editar y al confirmar: si ya no es el actual, la API contesta ResumenCambiado */
   hashResumen: string;
   /** Avisos ya en español para la vista previa (misma empresa hace poco, modo prueba…) */
