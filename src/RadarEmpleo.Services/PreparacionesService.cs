@@ -279,9 +279,7 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
     {
         if (candidatura.Estado != EstadoCandidatura.Detectada)
             return new(MensajeNoDetectada, CodigosPreparacion.CandidaturaNoDetectada);
-        var ultimoAnalisis = await db.EjecucionesAgente.AsNoTracking()
-            .Where(e => e.CandidaturaId == candidatura.Id && e.Tarea == TareaAgente.AnalizarEncaje && e.Estado == EstadoEjecucion.Ok)
-            .OrderByDescending(e => e.Id).FirstOrDefaultAsync(cancelacion);
+        var ultimoAnalisis = await AgentesService.UltimoAnalisisAsync(db, candidatura.Id, cancelacion);
         if (ultimoAnalisis is not null && AgentesService.EstadoOfertaDe(ultimoAnalisis) == EstadoOferta.Cerrada)
             return new(MensajeOfertaCerrada, CodigosPreparacion.OfertaCerrada);
         if (!EncajeAnalizado(candidatura)) return new(MensajeSinAnalisis, CodigosPreparacion.SinAnalisisEncaje);
