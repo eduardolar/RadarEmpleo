@@ -62,7 +62,7 @@ public sealed class ManejadorRevisar(IDbContextFactory<AppDbContext> factory, IC
         if (preparacion is null || !EnSuPaso(preparacion, ejecucion)) return PreparacionTarea.Terminada(new ResultadoTarea(MensajeNoSigue, null));
 
         var carpeta = new CarpetaPreparacion(opciones.CarpetaPreparaciones, preparacion.Id);
-        var propuesta = carpeta.LeerPropuesta(preparacion.Vuelta) ?? throw new ReglaNegocioException(MensajeSinDocumentos);
+        var propuesta = carpeta.LeerPropuesta(preparacion.Vuelta) ?? throw Falta(carpeta);
         var cv = Partida(carpeta, TipoDocumento.CV);
         var carta = preparacion.ConCarta ? Partida(carpeta, TipoDocumento.Carta) : null;
 
@@ -203,11 +203,18 @@ public sealed class ManejadorRevisar(IDbContextFactory<AppDbContext> factory, IC
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ValidacionException)
         {
             log.LogWarning("No se ha podido leer la copia de partida ({Documento}) de una preparación ({Fallo}).", tipo, DatosEnLog.Fallo(error));
-            throw new ReglaNegocioException(MensajeSinDocumentos);
+            throw Falta(carpeta);
         }
         if (lectura.MotivoNoApto is not null || lectura.Tramos.Count == 0) throw new ReglaNegocioException(MensajeSinDocumentos);
         return lectura.Tramos;
     }
+
+    /// <summary>
+    /// Faltan los documentos de la vuelta: si no está ni la carpeta, la limpieza se la ha llevado entera
+    /// (<see cref="CarpetaPreparacion.MensajeBorrada"/>); si está, falta algo dentro.
+    /// </summary>
+    private static ReglaNegocioException Falta(CarpetaPreparacion carpeta) =>
+        new(carpeta.Existe ? MensajeSinDocumentos : CarpetaPreparacion.MensajeBorrada);
 
     /// <summary>La preparación sigue en el paso de esta ejecución (revisando).</summary>
     private static bool EnSuPaso(Preparacion preparacion, EjecucionAgente ejecucion) =>
