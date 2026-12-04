@@ -78,6 +78,7 @@ builder.Services.AddScoped<IManejadorTarea, ManejadorRedactar>();
 builder.Services.AddScoped<IManejadorTarea, ManejadorRevisar>();
 // Deja los documentos de una preparación Lista en la carpeta de la semana y en la ficha (Revisar y «Usarla igualmente»).
 builder.Services.AddSingleton<PublicadorPreparacion>();
+builder.Services.AddScoped<IManejadorTarea, ManejadorMejorarPerfil>();
 builder.Services.AddSingleton<BloqueoCompartido>();
 builder.Services.AddSingleton<GuardiaCola>();
 builder.Services.AddSingleton<ColaEjecuciones>();
