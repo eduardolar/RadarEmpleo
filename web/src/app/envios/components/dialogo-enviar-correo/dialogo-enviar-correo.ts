@@ -65,9 +65,8 @@ const CAMPOS: Record<'para' | 'asunto' | 'cuerpo', CampoFormulario> = {
   cuerpo: { nombre: 'El texto', obligatorio: 'Escribe el texto del correo.' },
 };
 
-/** Como Documento.TipoDesdeNombre en el dominio: la carta es el PDF que empieza por «Carta_» */
 function esCarta(adjunto: AdjuntoEnvio): boolean {
-  return adjunto.nombre.toLowerCase().startsWith('carta_');
+  return adjunto.tipo === 'Carta';
 }
 
 function nuevoFormulario(envio: Envio | null) {
