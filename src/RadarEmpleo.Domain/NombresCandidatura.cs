@@ -56,18 +56,28 @@ public static partial class NombresCandidatura
     /// <param name="conCarta">¿El juego lleva carta?</param>
     /// <exception cref="ValidacionException">El stack no es válido.</exception>
     /// <exception cref="ReglaNegocioException">Falta la persona, o ya están ocupados todos los sufijos.</exception>
-    public static JuegoNombres Elegir(string? persona, string? stack, string? empresa, bool conCarta, IEnumerable<string> existentes)
+    public static JuegoNombres Elegir(string? persona, string? stack, string? empresa, bool conCarta, IEnumerable<string> existentes) =>
+        Juego(Persona(persona), Stack(stack), Empresa(empresa), conCarta, existentes);
+
+    /// <summary>
+    /// Como <see cref="Elegir"/>, para enseñar los nombres antes de elegir el stack: sin stack (null), el CV es
+    /// «CV_&lt;Persona&gt;_&lt;Empresa&gt;», sin nada de relleno en su sitio.
+    /// </summary>
+    /// <exception cref="ValidacionException">El stack no es null ni válido.</exception>
+    /// <exception cref="ReglaNegocioException">Falta la persona, o ya están ocupados todos los sufijos.</exception>
+    public static JuegoNombres Previstos(string? persona, string? stack, string? empresa, bool conCarta, IEnumerable<string> existentes) =>
+        Juego(Persona(persona), stack is null ? null : Stack(stack), Empresa(empresa), conCarta, existentes);
+
+    private static JuegoNombres Juego(string personaValida, string? stackValido, string empresaLimpia, bool conCarta, IEnumerable<string> existentes)
     {
-        var personaValida = Persona(persona);
-        var stackValido = Stack(stack);
-        var empresaLimpia = Empresa(empresa);
+        var conStack = stackValido is null ? "" : $"{stackValido}_";
         var ocupados = new HashSet<string>(existentes, StringComparer.OrdinalIgnoreCase);
 
         for (var n = 1; n <= SufijoMaximo; n++)
         {
             var sufijo = n == 1 ? "" : $"_{n.ToString(CultureInfo.InvariantCulture)}";
             var juego = new JuegoNombres(
-                $"CV_{personaValida}_{stackValido}_{empresaLimpia}{sufijo}",
+                $"CV_{personaValida}_{conStack}{empresaLimpia}{sufijo}",
                 conCarta ? $"Carta_Presentacion_{personaValida}_{empresaLimpia}{sufijo}" : null);
             if (!juego.Archivos().Any(ocupados.Contains)) return juego;
         }

@@ -39,7 +39,7 @@ public sealed record CvPartidaDto(string RutaRelativa, string NombreArchivo, str
 /// </summary>
 /// <param name="CarpetaSemana">La carpeta de la semana en la que se dejarán («Semana 2026-11-30 (30 nov - 6 dic)»).</param>
 /// <param name="Cv">«CV_&lt;Persona&gt;_&lt;Stack&gt;_&lt;Empresa&gt;[_n]», con el stack sugerido o, si no lo hay,
-/// <see cref="OpcionesPreparacionDto.MarcadorStack"/> en su sitio.</param>
+/// «CV_&lt;Persona&gt;_&lt;Empresa&gt;[_n]», sin stack.</param>
 /// <param name="Carta">«Carta_Presentacion_&lt;Persona&gt;_&lt;Empresa&gt;[_n]»: siempre lleva texto, aunque no se sugiera carta.</param>
 public sealed record NombresPrevistosDto(string CarpetaSemana, string Cv, string Carta);
 
@@ -56,11 +56,7 @@ public sealed record NombresPrevistosDto(string CarpetaSemana, string Cv, string
 /// <param name="PreparacionActivaId">La que está en marcha para esta candidatura (solo puede haber una), o null.</param>
 public sealed record OpcionesPreparacionDto(
     bool PuedePreparar, string? Motivo, IReadOnlyList<CvPartidaDto> CvsPartida, string? RutaCvSugerida, string? StackSugerido,
-    bool ConCartaSugerida, bool EncajeAnalizado, int? PreparacionActivaId, NombresPrevistosDto NombresPrevistos)
-{
-    /// <summary>Lo que va en el sitio del stack en <see cref="NombresPrevistosDto.Cv"/> si no hay stack sugerido.</summary>
-    public const string MarcadorStack = "Stack";
-}
+    bool ConCartaSugerida, bool EncajeAnalizado, int? PreparacionActivaId, NombresPrevistosDto NombresPrevistos);
 
 /// <summary>Un fallo de la última revisión de los documentos.</summary>
 /// <param name="Documento">En qué documento está: <c>CV</c> o <c>Carta</c>.</param>

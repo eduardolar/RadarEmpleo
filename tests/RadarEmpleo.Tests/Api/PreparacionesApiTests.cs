@@ -221,7 +221,7 @@ public sealed class PreparacionesApiTests
     }
 
     [Fact]
-    public async Task Opciones_SinAnalisisNiStackEnElPuesto_NoDejaYPoneElMarcadorDelStack()
+    public async Task Opciones_SinAnalisisNiStackEnElPuesto_NoDejaYElNombreVaSinStack()
     {
         using var fabrica = Fabrica();
         using var http = fabrica.CreateClient();
@@ -236,7 +236,7 @@ public sealed class PreparacionesApiTests
         // Sin stack, el más nuevo y sin carta (no tiene la suya al lado).
         Assert.Equal(CvAngular, o.GetProperty("rutaCvSugerida").GetString());
         Assert.False(o.GetProperty("conCartaSugerida").GetBoolean());
-        Assert.Equal("CV_Ejemplo_Persona_Stack_AcmeSoftware", o.GetProperty("nombresPrevistos").GetProperty("cv").GetString());
+        Assert.Equal("CV_Ejemplo_Persona_AcmeSoftware", o.GetProperty("nombresPrevistos").GetProperty("cv").GetString());
     }
 
     [Fact]

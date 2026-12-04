@@ -96,6 +96,29 @@ public class NombresCandidaturaTests
     }
 
     [Fact]
+    public void Previstos_SinStack_ElCvVaSinStackNiRelleno()
+    {
+        var juego = NombresCandidatura.Previstos(Persona, null, "Acme Software", conCarta: true, ["CV_Ejemplo_Persona_AcmeSoftware.docx"]);
+
+        Assert.Equal(new JuegoNombres("CV_Ejemplo_Persona_AcmeSoftware_2", "Carta_Presentacion_Ejemplo_Persona_AcmeSoftware_2"), juego);
+    }
+
+    [Fact]
+    public void Previstos_ConStack_ComoElegir()
+    {
+        Assert.Equal(NombresCandidatura.Elegir(Persona, "NET", "Acme Software", true, []),
+            NombresCandidatura.Previstos(Persona, "NET", "Acme Software", true, []));
+        Assert.Equal(NombresCandidatura.CampoStack,
+            Assert.Throws<ValidacionException>(() => NombresCandidatura.Previstos(Persona, "C#", "Acme", true, [])).Campo);
+    }
+
+    [Fact]
+    public void Elegir_SinStack_NoVale()
+    {
+        Assert.Throws<ValidacionException>(() => NombresCandidatura.Elegir(Persona, null, "Acme", true, []));
+    }
+
+    [Fact]
     public void Elegir_CarpetaVacia_NombresSinSufijo()
     {
         var juego = NombresCandidatura.Elegir(Persona, "NET", "Telefónica Tech", conCarta: true, []);

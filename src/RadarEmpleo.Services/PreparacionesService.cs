@@ -242,8 +242,8 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
         if (sugerido is not null) cvs = [sugerido, .. cvs.Where(c => c != sugerido)];
 
         var existentes = archivos.Where(a => a.Carpeta == $"{RutasCurriculum.CarpetaCandidaturas}/{semana}").Select(a => a.NombreArchivo).ToList();
-        JuegoNombres Juego(IEnumerable<string> ocupados) => NombresCandidatura.Elegir(persona ?? MarcadorPersona,
-            stack ?? OpcionesPreparacionDto.MarcadorStack, candidatura.Empresa.Nombre, conCarta: true, ocupados);
+        JuegoNombres Juego(IEnumerable<string> ocupados) =>
+            NombresCandidatura.Previstos(persona ?? MarcadorPersona, stack, candidatura.Empresa.Nombre, conCarta: true, ocupados);
         JuegoNombres juego;
         ReglaNegocioException? sinNombre = null;
         try
