@@ -901,19 +901,24 @@ public class ReglasCandidaturaTests
         }));
     }
 
-    private static IReadOnlyList<FalloCandidatura> ConOtraYOferta(string otra, string textoCv, string? oferta) =>
+    private static IReadOnlyList<FalloCandidatura> ConOtra(string otra, string textoCv, string? perfil = null, Tramo[]? cv = null) =>
         ReglasCandidatura.Comprobar(new DatosReglasCandidatura
         {
-            Cv = Cv, CambiosCv = [new(Libre, textoCv)], EmpresaDestino = "Olmedo Digital", OtrasEmpresas = [otra], TextoOferta = oferta,
+            Cv = cv ?? Cv, CambiosCv = [new(Libre, textoCv)], EmpresaDestino = "Olmedo Digital", OtrasEmpresas = [otra], TextoCvBase = perfil,
         });
 
+    /// <summary>
+    /// Solo la experiencia del perfil y el CV de partida dan por bueno el nombre de otra empresa; la oferta ya no (su texto,
+    /// descargado o pegado, no lo escribe la persona): eso se prueba en <see cref="ManejadorRedactarTests"/>.
+    /// </summary>
     [Theory]
-    [InlineData("Google", "Despliegues en Google Cloud con .NET.", "Buscamos experiencia en Google Cloud y .NET.")]
-    [InlineData("Oracle", "Consultas en Oracle y SQL Server.", "Se valora conocer bases de datos Oracle.")]
-    public void Comprobar_OtraEmpresaQueSaleEnLaOferta_NoFalla(string otra, string texto, string oferta)
+    [InlineData("Google", "Despliegues en Google Cloud con .NET.", "Experiencia: 2019-2024, despliegues en Google Cloud.")]
+    [InlineData("Oracle", "Consultas en Oracle y SQL Server.", "Experiencia: bases de datos Oracle y SQL Server.")]
+    public void Comprobar_OtraEmpresaQueSaleEnElPerfilOEnElCvDePartida_NoFalla(string otra, string texto, string perfil)
     {
-        Assert.Empty(ConOtraYOferta(otra, texto, oferta));
-        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, otra, ProblemaOtra, ArregloOtra), ElUnico(ConOtraYOferta(otra, texto, null)));
+        Assert.Empty(ConOtra(otra, texto, perfil));
+        Assert.Empty(ConOtra(otra, texto, cv: [.. Cv, new Tramo("p9.t1", perfil, Fijo: true)]));
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, otra, ProblemaOtra, ArregloOtra), ElUnico(ConOtra(otra, texto)));
     }
 
     [Theory]
@@ -921,7 +926,7 @@ public class ReglasCandidaturaTests
     [InlineData("Metas cumplidas: meta trimestral de entregas.")]
     public void Comprobar_OtraEmpresaDeUnaPalabraEnMinusculas_NoFalla(string texto)
     {
-        Assert.Empty(ConOtraYOferta("Meta", texto, null));
+        Assert.Empty(ConOtra("Meta", texto));
     }
 
     [Theory]
@@ -929,7 +934,7 @@ public class ReglasCandidaturaTests
     [InlineData("Backend en META con .NET.", "META")] // toda en mayúsculas
     public void Comprobar_OtraEmpresaDeUnaPalabraConSuMayuscula_Falla(string texto, string cita)
     {
-        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, ProblemaOtra, ArregloOtra), ElUnico(ConOtraYOferta("Meta", texto, null)));
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, ProblemaOtra, ArregloOtra), ElUnico(ConOtra("Meta", texto)));
     }
 
     [Theory]
@@ -939,7 +944,7 @@ public class ReglasCandidaturaTests
     [InlineData("¿Por qué yo? Atento a todo.")] // detrás de «? »
     public void Comprobar_OtraEmpresaConSoloLaInicialAPrincipioDeFrase_NoFalla(string texto)
     {
-        Assert.Empty(ConOtraYOferta("Atento", texto, null));
+        Assert.Empty(ConOtra("Atento", texto));
     }
 
     [Fact]
@@ -959,7 +964,7 @@ public class ReglasCandidaturaTests
     [InlineData("Backend con APIs.Atento a todo.", "Atento")] // sin espacio detrás del punto no es otra frase
     public void Comprobar_OtraEmpresaConSoloLaInicialFueraDelPrincipioDeFrase_Falla(string texto, string cita)
     {
-        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, ProblemaOtra, ArregloOtra), ElUnico(ConOtraYOferta("Atento", texto, null)));
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, ProblemaOtra, ArregloOtra), ElUnico(ConOtra("Atento", texto)));
     }
 
     // ---- La carta nombra la empresa de destino --------------------------------------------------------------------
