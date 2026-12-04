@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using RadarEmpleo.Domain;
 
 namespace RadarEmpleo.Services.Curriculum;
@@ -23,29 +24,40 @@ public sealed class EscritorCandidaturas(RutasCurriculum rutas, IClock reloj, st
     /// Copia <paramref name="archivos"/> (un CV y, si la hay, una carta, cada uno en .docx, .pdf o los dos) con
     /// nombres nuevos del mismo juego. Si alguno ya existe, todo el juego lleva el mismo sufijo («_2»…).
     /// </summary>
-    /// <returns>Lo copiado, en el mismo orden que <paramref name="archivos"/>.</returns>
+    /// <returns>Lo copiado (o reutilizado), en el mismo orden que <paramref name="archivos"/>.</returns>
+    /// <param name="semana">La carpeta de la semana (<see cref="CarpetasSemana.Nombre(DateTime)"/>) en la que se dejan; por
+    /// defecto, la de ahora. La de una preparación es la de cuando se pidió, para que los nombres sean los que se anunciaron.</param>
+    /// <param name="reutilizarIguales">Para poder repetir una publicación sin duplicar nada: un archivo de este juego (con
+    /// cualquier sufijo) que ya está en la carpeta con el mismo contenido que el que se iba a copiar no cuenta como ocupado
+    /// y no se vuelve a copiar. Los que tienen otro contenido nunca se tocan.</param>
     /// <exception cref="ValidacionException">El stack no es válido o un archivo no es .docx ni .pdf.</exception>
     /// <exception cref="ReglaNegocioException">No está la carpeta Curriculum, falta la persona configurada o
     /// mientras se copiaba apareció otro archivo con el mismo nombre.</exception>
     /// <exception cref="ArgumentException">Falta el CV, sobra un tipo o hay dos archivos del mismo tipo y extensión.</exception>
-    public IReadOnlyList<ArchivoEscrito> Escribir(string? stack, string? empresa, IReadOnlyList<ArchivoCandidatura> archivos)
+    public IReadOnlyList<ArchivoEscrito> Escribir(string? stack, string? empresa, IReadOnlyList<ArchivoCandidatura> archivos,
+        string? semana = null, bool reutilizarIguales = false)
     {
         ComprobarArchivos(archivos);
         if (!rutas.HayCarpeta) throw new ReglaNegocioException(RutasCurriculum.MensajeSinCarpeta);
         var raiz = rutas.Carpeta!;
 
-        var semana = CarpetasSemana.Nombre(reloj.AhoraUtc);
+        semana ??= CarpetasSemana.Nombre(reloj.AhoraUtc);
+        var relativa = $"{RutasCurriculum.CarpetaCandidaturas}/{semana}";
         var carpeta = Path.Combine(raiz, RutasCurriculum.CarpetaCandidaturas, semana);
+        var conCarta = archivos.Any(a => a.Tipo == TipoDocumento.Carta);
         // También los enlaces y carpetas: con un enlace roto de ese nombre, la copia fallaría.
-        var existentes = Directory.Exists(carpeta)
-            ? Directory.EnumerateFileSystemEntries(carpeta).Select(Path.GetFileName).OfType<string>()
+        IEnumerable<string> existentes = Directory.Exists(carpeta)
+            ? Directory.EnumerateFileSystemEntries(carpeta).Select(Path.GetFileName).OfType<string>().ToList()
             : [];
-        var juego = NombresCandidatura.Elegir(nombreArchivos, stack, empresa,
-            archivos.Any(a => a.Tipo == TipoDocumento.Carta), existentes);
+        // Los iguales a lo que se va a copiar, que se pueden reutilizar: (nombre en minúsculas → archivo de origen).
+        var iguales = reutilizarIguales
+            ? Iguales(raiz, relativa, NombresCandidatura.Elegir(nombreArchivos, stack, empresa, conCarta, []), archivos, existentes)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var juego = NombresCandidatura.Elegir(nombreArchivos, stack, empresa, conCarta, existentes.Where(n => !iguales.Contains(n)));
 
         var destinos = archivos
             .Select(a => new ArchivoEscrito(a.Tipo,
-                $"{RutasCurriculum.CarpetaCandidaturas}/{semana}/{juego.Base(a.Tipo)}{Path.GetExtension(a.Origen).ToLowerInvariant()}"))
+                $"{relativa}/{juego.Base(a.Tipo)}{Path.GetExtension(a.Origen).ToLowerInvariant()}"))
             .ToList();
 
         // Antes de crear la carpeta: así un «Candidaturas» que sea un enlace se rechaza sin escribir nada al otro lado.
@@ -56,6 +68,7 @@ public sealed class EscritorCandidaturas(RutasCurriculum rutas, IClock reloj, st
         {
             // Otra vez justo antes de copiar: entre medias pueden haber cambiado la carpeta por un enlace.
             var ruta = RutaSegura.Resolver(raiz, destinos[i].RutaRelativa);
+            if (iguales.Contains(Path.GetFileName(ruta))) continue;
             try
             {
                 File.Copy(archivos[i].Origen, ruta, overwrite: false);
@@ -67,6 +80,49 @@ public sealed class EscritorCandidaturas(RutasCurriculum rutas, IClock reloj, st
             }
         }
         return destinos;
+    }
+
+    /// <summary>
+    /// De <paramref name="existentes"/>, los que son un archivo de <paramref name="primero"/> (el juego sin sufijo) con
+    /// cualquier sufijo y tienen el mismo contenido que el archivo de <paramref name="archivos"/> de su tipo y extensión.
+    /// Lo que no se puede leer (o no pasa por <see cref="RutaSegura"/>) no es igual.
+    /// </summary>
+    private static HashSet<string> Iguales(string raiz, string relativa, JuegoNombres primero, IReadOnlyList<ArchivoCandidatura> archivos,
+        IEnumerable<string> existentes)
+    {
+        var iguales = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var nombre in existentes)
+        {
+            var archivo = archivos.FirstOrDefault(a =>
+                Path.GetExtension(nombre).Equals(Path.GetExtension(a.Origen), StringComparison.OrdinalIgnoreCase)
+                && EsDelJuego(Path.GetFileNameWithoutExtension(nombre), primero.Base(a.Tipo)));
+            if (archivo is null) continue;
+            try
+            {
+                if (MismoContenido(RutaSegura.Resolver(raiz, $"{relativa}/{nombre}"), archivo.Origen)) iguales.Add(nombre);
+            }
+            catch (Exception e) when (e is ValidacionException or IOException or UnauthorizedAccessException)
+            {
+                // Se queda como ocupado: nunca se pisa.
+            }
+        }
+        return iguales;
+    }
+
+    /// <summary>«CV_…_Acme», «CV_…_Acme_2»… para la base «CV_…_Acme» (mayúsculas y minúsculas cuentan igual).</summary>
+    private static bool EsDelJuego(string nombre, string baseJuego)
+    {
+        if (!nombre.StartsWith(baseJuego, StringComparison.OrdinalIgnoreCase)) return false;
+        var resto = nombre[baseJuego.Length..];
+        return resto.Length == 0 || (resto.Length > 1 && resto[0] == '_' && resto[1..].All(char.IsAsciiDigit));
+    }
+
+    private static bool MismoContenido(string ruta, string otra)
+    {
+        if (!File.Exists(ruta) || new FileInfo(ruta).Length != new FileInfo(otra).Length) return false;
+        using var uno = new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var dos = new FileStream(otra, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        return SHA256.HashData(uno).AsSpan().SequenceEqual(SHA256.HashData(dos));
     }
 
     /// <summary>Lo que llega tiene que ser un juego: un CV, como mucho una carta, y cada uno en .docx y/o .pdf.</summary>
