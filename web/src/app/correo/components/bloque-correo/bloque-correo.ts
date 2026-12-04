@@ -1,0 +1,219 @@
+import {
+  afterRenderEffect,
+  Component,
+  computed,
+  DestroyRef,
+  DOCUMENT,
+  effect,
+  ElementRef,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
+import { filter, Observable, switchMap } from 'rxjs';
+import { ErrorApi } from '../../../core/interfaces/error-api.interface';
+import { SistemaService } from '../../../core/services/sistema.service';
+import { confirmar } from '../../../shared/components/dialogo-confirmacion/dialogo-confirmacion';
+import { horaMadrid } from '../../../shared/utils/fechas-madrid';
+import { EstadoCorreo } from '../../interfaces/estado-correo.interface';
+import { CorreoService } from '../../services/correo.service';
+import {
+  cuentaAtras,
+  describirCorreo,
+  direccionVisible,
+  TEXTO_MODO_PRUEBA,
+  TEXTO_SOLO_DESDE_EL_PC,
+} from '../../utils/textos-correo';
+
+const INTERVALO_RELOJ_MS = 1000;
+
+/**
+ * Bloque «Correo» de Ajustes: conectar la cuenta de Microsoft con un código, ver con qué cuenta está
+ * conectada y desconectarla. Los botones salen de los `puede…` de la API (desde el móvil, ninguno)
+ */
+@Component({
+  imports: [MatButtonModule],
+  selector: 'app-bloque-correo',
+  templateUrl: './bloque-correo.html',
+})
+export class BloqueCorreo {
+  private readonly correo = inject(CorreoService);
+  private readonly sistema = inject(SistemaService);
+  private readonly dialog = inject(MatDialog);
+  private readonly documento = inject(DOCUMENT);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  protected readonly estado = this.correo.estado;
+  protected readonly cargando = this.correo.cargando;
+  protected readonly errorCarga = this.correo.errorCarga;
+  protected readonly rechazado = this.correo.rechazado;
+  protected readonly operando = this.correo.operando;
+
+  protected readonly demo = computed(() => this.sistema.info()?.modo === 'Demo');
+  protected readonly desdeElPc = computed(() => this.sistema.info()?.desdeElPc !== false);
+
+  protected readonly descripcion = computed(() => {
+    const estado = this.estado();
+    return estado ? describirCorreo(estado) : null;
+  });
+
+  protected readonly modoPrueba = computed(() => {
+    const estado = this.estado();
+    return estado?.estado === 'Conectado' && estado.soloACuentaConectada ? TEXTO_MODO_PRUEBA : null;
+  });
+
+  protected readonly textoSoloPc = TEXTO_SOLO_DESDE_EL_PC;
+
+  /** Lo que hay que escribir en Microsoft, solo mientras se conecta desde el PC */
+  protected readonly codigo = computed(() => {
+    const estado = this.estado();
+    return estado?.estado === 'Conectando' && estado.codigo !== null && estado.url !== null
+      ? { codigo: estado.codigo, url: estado.url, direccion: direccionVisible(estado.url) }
+      : null;
+  });
+
+  private readonly expiraMs = computed(() => {
+    const estado = this.estado();
+    return estado?.estado === 'Conectando' && estado.expiraEn !== null
+      ? Date.parse(estado.expiraEn)
+      : null;
+  });
+
+  private readonly ahora = signal(Date.now());
+
+  protected readonly caducidad = computed(() => {
+    const expira = this.expiraMs();
+    if (expira === null) {
+      return null;
+    }
+    const quedan = expira - this.ahora();
+    return {
+      hora: horaMadrid(new Date(expira)),
+      quedan: cuentaAtras(quedan),
+      caducado: quedan <= 0,
+    };
+  });
+
+  /** Mensaje del último intento de conectar, cancelar o desconectar que falló */
+  protected readonly errorOperacion = signal<string | null>(null);
+  protected readonly copiado = signal<string | null>(null);
+
+  private readonly titulo = viewChild.required<ElementRef<HTMLElement>>('titulo');
+  /** El foco estaba en el bloque (también si estaba en un botón que ya no existe) */
+  private focoDentro = false;
+  private estadoPintado: string | null = null;
+
+  constructor() {
+    // En la demo no hay correo que conectar: ni se pregunta
+    if (!this.demo()) {
+      this.correo.cargar();
+    }
+
+    // Un reloj de 1 s solo mientras hay un código que caduca
+    effect((alLimpiar) => {
+      if (this.expiraMs() === null) {
+        return;
+      }
+      untracked(() => this.ahora.set(Date.now()));
+      const reloj = setInterval(() => this.ahora.set(Date.now()), INTERVALO_RELOJ_MS);
+      alLimpiar(() => clearInterval(reloj));
+    });
+
+    // Al cambiar de estado (por un botón o por el sondeo), el foco va al título si estaba en el bloque:
+    // el botón pulsado puede haber desaparecido. Si se está en otro sitio de la página, no se mueve
+    afterRenderEffect(() => {
+      const actual = this.estado()?.estado ?? null;
+      untracked(() => {
+        const anterior = this.estadoPintado;
+        this.estadoPintado = actual;
+        if (anterior === null || actual === null || anterior === actual) {
+          return;
+        }
+        this.copiado.set(null);
+        const activo = this.documento.activeElement;
+        const sinFoco = activo === null || activo === this.documento.body;
+        if ((sinFoco && this.focoDentro) || this.elemento.nativeElement.contains(activo)) {
+          this.titulo().nativeElement.focus();
+        }
+      });
+    });
+  }
+
+  protected alEntrarFoco(): void {
+    this.focoDentro = true;
+  }
+
+  protected alSalirFoco(evento: FocusEvent): void {
+    const destino = evento.relatedTarget as Node | null;
+    if (destino !== null) {
+      this.focoDentro = this.elemento.nativeElement.contains(destino);
+      return;
+    }
+    // Sin destino es un clic en otra parte o el botón que se va del DOM: solo en el primer caso sigue conectado
+    const origen = evento.target as Node;
+    queueMicrotask(() => {
+      if (origen.isConnected) {
+        this.focoDentro = false;
+      }
+    });
+  }
+
+  protected reintentarCarga(): void {
+    this.correo.cargar();
+  }
+
+  protected conectar(): void {
+    this.lanzar(this.correo.conectar());
+  }
+
+  protected cancelar(): void {
+    this.lanzar(this.correo.cancelar());
+  }
+
+  protected desconectar(estado: EstadoCorreo): void {
+    const cuenta = estado.cuenta ?? 'tu cuenta';
+    confirmar(this.dialog, {
+      titulo: '¿Desconectar el correo?',
+      mensaje: `RadarEmpleo dejará de poder enviar correos desde ${cuenta}. Para volver a usarlo habrá que conectarlo otra vez con un código.`,
+      confirmar: 'Desconectar',
+    })
+      .pipe(
+        filter(Boolean),
+        switchMap(() => {
+          this.errorOperacion.set(null);
+          return this.correo.desconectar();
+        }),
+      )
+      .subscribe({ error: (error: ErrorApi) => this.alFallar(error) });
+  }
+
+  protected copiar(codigo: string): void {
+    const fallo = (): void =>
+      this.copiado.set('No se ha podido copiar. Escribe el código a mano en la web de Microsoft.');
+    const portapapeles = navigator.clipboard as Clipboard | undefined;
+    if (!portapapeles) {
+      fallo();
+      return;
+    }
+    portapapeles.writeText(codigo).then(() => this.copiado.set('Código copiado.'), fallo);
+  }
+
+  private lanzar(operacion: Observable<EstadoCorreo>): void {
+    if (this.operando() !== null) {
+      return;
+    }
+    this.errorOperacion.set(null);
+    // Sin cortarla al salir de Ajustes: la respuesta deja el estado al día en el servicio
+    operacion.subscribe({ error: (error: ErrorApi) => this.alFallar(error) });
+  }
+
+  private alFallar(error: ErrorApi): void {
+    if (!this.destroyRef.destroyed) {
+      this.errorOperacion.set(error.mensaje);
+    }
+  }
+}
