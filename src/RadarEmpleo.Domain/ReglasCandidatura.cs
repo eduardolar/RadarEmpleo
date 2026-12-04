@@ -44,6 +44,11 @@ public sealed record DatosReglasCandidatura
     /// una carta para otra empresa).
     /// </summary>
     public IReadOnlyList<string> OtrasEmpresas { get; init; } = [];
+    /// <summary>
+    /// El texto de la oferta (el puesto, la descripción y los requisitos): una de <see cref="OtrasEmpresas"/> que salga ahí
+    /// («Google Cloud», «Oracle») es una tecnología o un cliente de la oferta, y nombrarla no es inventarse un empleador.
+    /// </summary>
+    public string? TextoOferta { get; init; }
 }
 
 /// <summary>
@@ -273,7 +278,7 @@ public static partial class ReglasCandidatura
     /// <param name="formasDestino">Si no es null, el documento como va a quedar tiene que llevar alguna (la carta nombra la
     /// empresa <paramref name="destino"/>).</param>
     private static void ComprobarDocumento(TipoDocumento documento, IReadOnlyList<Tramo> tramos, IReadOnlyList<CambioTramo> cambios,
-        int? paginas, int largoMaximo, Func<Hechos> hechosDePartida, IReadOnlyList<string> restos, IReadOnlyList<string> otras,
+        int? paginas, int largoMaximo, Func<Hechos> hechosDePartida, IReadOnlyList<string> restos, IReadOnlyList<OtraEmpresa> otras,
         string? destino, IReadOnlyList<string>? formasDestino, List<FalloCandidatura> fallos)
     {
         void Apuntar(string? tramo, string cita, string problema, string arreglo, bool corregible)
@@ -376,9 +381,9 @@ public static partial class ReglasCandidatura
         {
             foreach (var otra in otras)
             {
-                var donde = IndiceDePalabra(texto.Plegado, otra);
+                var donde = otra.Indice(texto);
                 if (donde < 0) continue;
-                Apuntar(tramo.Id, texto.Limpio.Substring(donde, otra.Length),
+                Apuntar(tramo.Id, texto.Limpio.Substring(donde, otra.Plegado.Length),
                     "Nombra otra empresa de las candidaturas, que no está en el CV de partida ni en la experiencia del perfil.",
                     "Quita ese nombre: solo valen las empresas en las que se ha trabajado y la de esta candidatura.", true);
                 break;
@@ -614,36 +619,66 @@ public static partial class ReglasCandidatura
             .Distinct(StringComparer.Ordinal);
     }
 
+    /// <summary>
+    /// El nombre de otra empresa, plegado, y si es de una sola palabra, cómo se escribe: entonces solo cuenta con sus
+    /// mayúsculas («Meta» o «META», no «mi meta es…»).
+    /// </summary>
+    private sealed record OtraEmpresa(string Plegado, string? Escrita)
+    {
+        // Dónde está en el texto (véase IndiceDePalabra); -1 si no está.
+        public int Indice(Texto texto) =>
+            IndicesDePalabra(texto.Plegado, Plegado).FirstOrDefault(i => Escrita is null || ConSusMayusculas(texto.Limpio.AsSpan(i, Plegado.Length)), -1);
+
+        private bool ConSusMayusculas(ReadOnlySpan<char> encontrada)
+        {
+            var todasMayusculas = true;
+            var comoSeEscribe = true;
+            for (var i = 0; i < encontrada.Length; i++)
+            {
+                if (char.IsLower(encontrada[i])) todasMayusculas = false;
+                if (char.IsUpper(encontrada[i]) != char.IsUpper(Escrita![i])) comoSeEscribe = false;
+            }
+            return todasMayusculas || comoSeEscribe;
+        }
+    }
+
     // Los nombres de las otras empresas (enteros y sin espacios, ya plegados) que no pueden salir en un tramo cambiado.
     // Fuera los de 1 o 2 letras, los que solo llevan palabras corrientes, la de destino y la de partida (de esa ya se
-    // ocupan los restos), los que forman parte del nombre de destino y los que ya están en el CV de partida o en la
-    // experiencia del perfil (un trabajo de verdad).
-    private static IReadOnlyList<string> NombresDeOtras(DatosReglasCandidatura datos)
+    // ocupan los restos), los que forman parte del nombre de destino y los que ya están en el CV de partida, en la
+    // experiencia del perfil (un trabajo de verdad) o en la oferta (una tecnología o un cliente: «Google Cloud», «Oracle»).
+    private static IReadOnlyList<OtraEmpresa> NombresDeOtras(DatosReglasCandidatura datos)
     {
         if (datos.OtrasEmpresas.Count == 0) return [];
         var destino = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaDestino ?? ""));
         var partida = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaCvPartida ?? ""));
-        var yaEstan = Texto.De(string.Join((char)10, datos.Cv.Select(t => t.Texto).Append(datos.TextoCvBase ?? ""))).Plegado;
+        var yaEstan = Texto.De(string.Join((char)10, datos.Cv.Select(t => t.Texto).Append(datos.TextoCvBase ?? "").Append(datos.TextoOferta ?? ""))).Plegado;
         return datos.OtrasEmpresas
-            .Select(n => NombresEmpresa.Normalizar(SinSueltos(n ?? "")))
-            .Where(n => n != destino && n != partida
-                && !n.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(p => PalabrasGenericas.Contains(p) || PalabrasCorrientes.Contains(p)))
-            .SelectMany(n => new[] { n, n.Replace(" ", "", StringComparison.Ordinal) })
-            .Where(n => n.Count(char.IsLetterOrDigit) > 2 && IndiceDePalabra(destino, n) < 0 && IndiceDePalabra(yaEstan, n) < 0)
-            .Distinct(StringComparer.Ordinal)
+            .Select(n => (Original: Limpiar(n), Normalizado: NombresEmpresa.Normalizar(SinSueltos(n ?? ""))))
+            .Where(n => n.Normalizado != destino && n.Normalizado != partida
+                && !n.Normalizado.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(p => PalabrasGenericas.Contains(p) || PalabrasCorrientes.Contains(p)))
+            .SelectMany(n => new[] { n.Normalizado, n.Normalizado.Replace(" ", "", StringComparison.Ordinal) }.Select(forma => new OtraEmpresa(forma,
+                n.Normalizado.Contains(' ', StringComparison.Ordinal) ? null : PalabraEscrita(n.Original, n.Normalizado))))
+            .Where(n => n.Plegado.Count(char.IsLetterOrDigit) > 2 && IndiceDePalabra(destino, n.Plegado) < 0 && IndiceDePalabra(yaEstan, n.Plegado) < 0)
+            .DistinctBy(n => n.Plegado, StringComparer.Ordinal)
             .ToList();
     }
 
+    // La palabra de «original» que, plegada, es «plegada» («Meta» en «Meta Platforms, Inc.» si es «meta»); null si no hay.
+    private static string? PalabraEscrita(string original, string plegada) =>
+        Palabra().Matches(original).Select(m => m.Value).FirstOrDefault(p => Plegar(p) == plegada);
+
     // Dónde está «palabra» en el texto sin ser parte de otra más larga; -1 si no está.
-    private static int IndiceDePalabra(string plegado, string palabra)
+    private static int IndiceDePalabra(string plegado, string palabra) => IndicesDePalabra(plegado, palabra).FirstOrDefault(-1);
+
+    // Todos los sitios donde está «palabra» en el texto sin ser parte de otra más larga.
+    private static IEnumerable<int> IndicesDePalabra(string plegado, string palabra)
     {
         for (var i = plegado.IndexOf(palabra, StringComparison.Ordinal); i >= 0; i = plegado.IndexOf(palabra, i + 1, StringComparison.Ordinal))
         {
             var fin = i + palabra.Length;
             if ((i == 0 || !char.IsLetterOrDigit(plegado[i - 1])) && (fin == plegado.Length || !char.IsLetterOrDigit(plegado[fin])))
-                return i;
+                yield return i;
         }
-        return -1;
     }
 
     // Saltos de línea de cualquier tipo; el par de retorno de carro y salto cuenta como uno.

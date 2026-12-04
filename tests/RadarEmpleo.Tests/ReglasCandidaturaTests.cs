@@ -862,6 +862,37 @@ public class ReglasCandidaturaTests
         }));
     }
 
+    private static IReadOnlyList<FalloCandidatura> ConOtraYOferta(string otra, string textoCv, string? oferta) =>
+        ReglasCandidatura.Comprobar(new DatosReglasCandidatura
+        {
+            Cv = Cv, CambiosCv = [new(Libre, textoCv)], EmpresaDestino = "Olmedo Digital", OtrasEmpresas = [otra], TextoOferta = oferta,
+        });
+
+    [Theory]
+    [InlineData("Google", "Despliegues en Google Cloud con .NET.", "Buscamos experiencia en Google Cloud y .NET.")]
+    [InlineData("Oracle", "Consultas en Oracle y SQL Server.", "Se valora conocer bases de datos Oracle.")]
+    public void Comprobar_OtraEmpresaQueSaleEnLaOferta_NoFalla(string otra, string texto, string oferta)
+    {
+        Assert.Empty(ConOtraYOferta(otra, texto, oferta));
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, otra, ProblemaOtra, ArregloOtra), ElUnico(ConOtraYOferta(otra, texto, null)));
+    }
+
+    [Theory]
+    [InlineData("Mi meta es aprender Kubernetes.")]
+    [InlineData("Metas cumplidas: meta trimestral de entregas.")]
+    public void Comprobar_OtraEmpresaDeUnaPalabraEnMinusculas_NoFalla(string texto)
+    {
+        Assert.Empty(ConOtraYOferta("Meta", texto, null));
+    }
+
+    [Theory]
+    [InlineData("Mi meta: entrar en Meta.", "Meta")] // la minúscula no cuenta, pero la otra sí
+    [InlineData("Backend en META con .NET.", "META")] // toda en mayúsculas
+    public void Comprobar_OtraEmpresaDeUnaPalabraConSuMayuscula_Falla(string texto, string cita)
+    {
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, ProblemaOtra, ArregloOtra), ElUnico(ConOtraYOferta("Meta", texto, null)));
+    }
+
     // ---- La carta nombra la empresa de destino --------------------------------------------------------------------
 
     private static IReadOnlyList<FalloCandidatura> ConCarta(string? textoCarta, string destino = "Olmedo Digital") =>

@@ -419,6 +419,24 @@ public sealed class ManejadorRedactarTests : IDisposable
     }
 
     [Fact]
+    public async Task OtraEmpresaDeLasCandidaturasQueSaleEnLaOferta_NoFallaAlAplicar()
+    {
+        // «Oracle» es otra empresa de la app, pero el puesto la nombra como tecnología.
+        await using (var db = _factory.CreateDbContext())
+        {
+            db.Candidaturas.Add(Candidatura.Nueva(new Empresa { Nombre = "Oracle", NombreNormalizado = "oracle" }, "Programador", Ahora, Origen.Manual));
+            (await db.Candidaturas.SingleAsync(c => c.Id == _candidatura)).Puesto = "Desarrollador .NET con Oracle";
+            await db.SaveChangesAsync();
+        }
+        var id = await NuevaAsync(conCarta: false);
+
+        var (_, resultado) = await RedactarAsync(id, Salida([Cambio("p2.t1", "APIs REST y consultas en Oracle.")]));
+
+        Assert.Equal("CV escrito: pasa a revisión.", resultado.Resumen);
+        Assert.Equal(EstadoPreparacion.Revisando, (await LeerAsync(id)).Estado);
+    }
+
+    [Fact]
     public async Task UnaCartaQueNoNombraLaEmpresaDeDestino_FallaAlAplicar()
     {
         var id = await NuevaAsync();
