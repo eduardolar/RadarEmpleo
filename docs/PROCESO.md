@@ -34,6 +34,8 @@ Desde el 29/11 las normas fijas van dentro de la definición de cada agente: wor
 
 Al principio el trabajo iba en fila: cada PR se apoyaba en el anterior. Desde el 29/11, cada frente que no choca con otro va en su propio `git worktree`, en una carpeta temporal fuera del repo (`radar-wt/<frente>`), y varios agentes trabajan a la vez. Con la F8 y la F14 llegó a haber cinco frentes en marcha.
 
+Desde el 04/12 la regla es que siempre haya tres o cuatro agentes construyendo. Para que nadie espere, la revisión de una subfase se lanza mientras se arregla la anterior, y la subfase siguiente puede partir de la rama de otra que aún no se ha fusionado. Ese día, por ejemplo, el panel de progreso de la F8 (E3) seguía en revisión mientras el aviso global (E3b) ya se construía encima de su rama.
+
 Lo que hace falta para que funcione:
 - **Cada agente con su carpeta temporal y sus puertos.** El 14/11, el tester y el auditor compartieron carpeta y puertos y el tester borró archivos y tocó la BD del auditor.
 - **Ponerse al día con `main` antes de la última revisión.** Dos PR pueden no chocar en el texto y aun así romperse juntos: C2 y D1 tocaban las mismas definiciones de tareas. Antes de fusionar el segundo, se compila y se pasan los tests con los dos juntos.
@@ -69,7 +71,8 @@ El CI (GitHub Actions) tiene dos trabajos: .NET (restore, build en Release, test
 
 ## Lecciones aprendidas
 
-- **Un test en verde no prueba nada si no puede fallar.** Unos 30 tests salían verdes en Linux sin ejecutar nada (#16). En el #70, un test pasaba en Windows porque el sistema no deja borrar un archivo abierto, no porque la regla funcionara. Para cada test importa saber qué lo haría fallar.
+- **Un test en verde no prueba nada si no puede fallar.** Unos 30 tests salían verdes en Linux sin ejecutar nada (#16). En el #70, un test pasaba en Windows porque el sistema no deja borrar un archivo abierto, no porque la regla funcionara. Para cada test importa saber qué lo haría fallar. En la F8 volvió a pasar en el front: un test de foco seguía en verde aunque se borrara la lógica que debía probar.
+- **Los tests pueden salir en rojo sin que falle ninguno.** Un `import()` sin `.catch` terminaba después de destruir el entorno de pruebas (NG0205), y la ejecución salía con error aunque todos los tests pasaran. En el CI eso es rojo.
 - **Comprobar lo que dice la documentación antes de construir encima.** El paso 0 de la F7 cambió el diseño en cuatro sitios, y la F8 se replanteó por lo que salió ahí ([D05](DECISIONES.md#d05), [D10](DECISIONES.md#d10)).
 - **Lo caro de un LLM puede ser la salida, no la entrada.** Partir el texto no bastó; hubo que recortar lo que devuelve ([D18](DECISIONES.md#d18)).
 - **Un alias de modelo puede no ser el modelo que crees.** Se escribe el id completo y se deja configurable.
@@ -78,6 +81,7 @@ El CI (GitHub Actions) tiene dos trabajos: .NET (restore, build en Release, test
 - **Lo que se fusiona tiene que ser lo que se revisó.** El #44 se fusionó sin sus arreglos. Ahora se comprueba el commit antes de fusionar.
 - **Los avisos de Prettier no se descartan «porque será el CRLF».** El 14/11 el CI se rompió así dos veces seguidas.
 - **Las revisiones en serie son el cuello de botella.** Revisar en paralelo, bloquear solo por lo grave y lo medio y repetir solo lo que falló ([D22](DECISIONES.md#d22)).
+- **«Reintentar» solo debe repetir lo que falló.** En la F8, un fallo al copiar archivos hacía repetir también la revisión con Claude, que ya estaba pagada y aprobada ([D31](DECISIONES.md#d31)).
 - **Planificar en trozos desde el principio sale mejor que partir al final.**
 - **Primero que funcione, luego que sea barato** ([D13](DECISIONES.md#d13)). Pero con topes desde el primer día, para que «que funcione» nunca pueda salir caro.
 - **El plan siempre se queda corto en tiempo.** La F7 estaba en 2,5 días y llevó unas dos semanas, con pruebas reales y auditorías de seguridad, de tests y de UX. Las estimaciones ahora parten de lo que de verdad ha costado.
