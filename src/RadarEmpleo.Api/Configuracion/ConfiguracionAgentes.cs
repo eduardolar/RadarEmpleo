@@ -162,25 +162,76 @@ public static class ConfiguracionAgentes
     }
 
     /// <summary>
-    /// ¿Puede ser la BD de Eduardo? Sí si está dentro de <paramref name="carpetaDatos"/> por el texto o por identidad de
-    /// archivo (la carpeta o cualquiera de sus padres es el mismo objeto del disco aunque se llegue por un nombre 8.3, una
-    /// junction o un enlace), si es el mismo archivo que la BD por defecto, o si tiene más de un enlace duro.
+    /// ¿Puede ser la BD de Eduardo? Sí si está dentro de <paramref name="carpetaDatos"/> (<see cref="EstaDentro"/>, con los
+    /// enlaces ya resueltos, también uno roto), si es el mismo archivo que la BD por defecto, o si tiene más de un enlace duro.
     /// </summary>
     public static bool EsLaDeVerdad(string rutaBaseDatos, string carpetaDatos)
     {
-        var ruta = Path.GetFullPath(rutaBaseDatos);
-        var carpeta = Path.TrimEndingDirectorySeparator(Path.GetFullPath(carpetaDatos));
-        if (ruta.StartsWith(carpeta + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return true;
+        var ruta = RutaReal(rutaBaseDatos);
+        var carpeta = RutaReal(carpetaDatos);
+        if (EstaDentro(ruta, carpeta)) return true;
+        return IdentidadArchivo.Leer(ruta) is { } archivo
+            && (archivo.Enlaces > 1 || (IdentidadArchivo.Leer(Path.Combine(carpeta, "radar.db")) is { } real && archivo.MismoQue(real)));
+    }
 
-        if (IdentidadArchivo.Leer(ruta) is { } archivo)
-        {
-            if (archivo.Enlaces > 1) return true;
-            if (IdentidadArchivo.Leer(Path.Combine(carpeta, "radar.db")) is { } real && archivo.MismoQue(real)) return true;
-        }
-        if (IdentidadArchivo.Leer(carpeta) is not { } datos) return false;
-        for (var padre = Path.GetDirectoryName(ruta); !string.IsNullOrEmpty(padre); padre = Path.GetDirectoryName(padre))
-            if (IdentidadArchivo.Leer(padre) is { } identidad && identidad.MismoQue(datos)) return true;
+    /// <summary>
+    /// ¿Es <paramref name="ruta"/> la carpeta <paramref name="carpeta"/> o está dentro? Por el texto, con los enlaces de las dos
+    /// resueltos (<see cref="RutaReal"/>), o por identidad de archivo (ella o cualquiera de sus padres es el mismo objeto del
+    /// disco que la carpeta aunque se llegue por un nombre 8.3, una junction o un enlace).
+    /// </summary>
+    public static bool EstaDentro(string ruta, string carpeta)
+    {
+        var real = RutaReal(ruta);
+        var contenedora = Path.TrimEndingDirectorySeparator(RutaReal(carpeta));
+        if (real.Equals(contenedora, StringComparison.OrdinalIgnoreCase)
+            || real.StartsWith(contenedora + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return true;
+        if (IdentidadArchivo.Leer(contenedora) is not { } identidad) return false;
+        for (var actual = real; !string.IsNullOrEmpty(actual); actual = Path.GetDirectoryName(actual))
+            if (IdentidadArchivo.Leer(actual) is { } otra && otra.MismoQue(identidad)) return true;
         return false;
+    }
+
+    /// <summary>
+    /// La ruta completa con los enlaces simbólicos y las junctions resueltos, parte a parte (también los rotos, que se
+    /// cambian por su destino aunque no exista). Si hay demasiados saltos, la ruta tal cual.
+    /// </summary>
+    public static string RutaReal(string ruta)
+    {
+        var actual = Path.TrimEndingDirectorySeparator(Path.GetFullPath(ruta));
+        for (var saltos = 0; saltos < 32; saltos++)
+        {
+            var raiz = Path.GetPathRoot(actual) ?? "";
+            var resuelta = raiz;
+            string? cambio = null;
+            var partes = actual[raiz.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+            for (var i = 0; i < partes.Length; i++)
+            {
+                resuelta = Path.Combine(resuelta, partes[i]);
+                if (Destino(resuelta) is not { } destino) continue;
+                cambio = Path.Combine([Path.GetFullPath(destino, Path.GetDirectoryName(resuelta) ?? raiz), .. partes[(i + 1)..]]);
+                break;
+            }
+            if (cambio is null) return actual;
+            actual = Path.TrimEndingDirectorySeparator(cambio);
+        }
+        return actual;
+    }
+
+    private static string? Destino(string ruta)
+    {
+        try
+        {
+            FileSystemInfo info = Directory.Exists(ruta) ? new DirectoryInfo(ruta) : new FileInfo(ruta);
+            return info.LinkTarget;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
