@@ -262,6 +262,59 @@ describe('RevisionPropuestas', () => {
     expect(error()).toBeUndefined();
   });
 
+  it('las que chocan se marcan en su tarjeta (no solo con color), con el foco en la primera', async () => {
+    await abrir();
+    await pulsar(casilla('Cambiar'));
+    await pulsar(casilla('Añadir'));
+    await pulsar(casilla('Quitar'));
+    await pulsar(boton('Guardar 3 cambios')!);
+    http.expectOne(URL_APLICAR).flush(
+      {
+        detail: 'No caben juntas.',
+        errors: { ids: ['No caben juntas.'] },
+        propuestasEnConflicto: [2, 3],
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await fixture.whenStable();
+
+    // En pantalla, «Quitar» (3) va antes que «Añadir» (2): el foco, a la primera que se ve
+    const [cambio, quitar, nueva] = tarjetas();
+    expect(error()).toBe('No caben juntas.');
+    expect(document.activeElement).toBe(casilla('Quitar'));
+    for (const tarjeta of [quitar, nueva]) {
+      expect(tarjeta.textContent).toContain('Esta choca con otra marcada.');
+      expect(tarjeta.firstElementChild?.className).toContain('border-error');
+    }
+    expect(cambio.textContent).not.toContain('choca');
+    expect(cambio.firstElementChild?.className).not.toContain('border-error');
+    expect(casilla('Añadir').getAttribute('aria-describedby')).toBe(
+      'propuesta-perfil-2-conflicto revision-propuestas-error propuesta-perfil-2-porque',
+    );
+    expect(casilla('Cambiar').getAttribute('aria-describedby')).toBe('propuesta-perfil-1-porque');
+
+    await pulsar(casilla('Cambiar'));
+    expect(texto()).not.toContain('choca');
+    expect(elemento().querySelector('.border-error')).toBeNull();
+    expect(casilla('Añadir').getAttribute('aria-describedby')).toBe('propuesta-perfil-2-porque');
+  });
+
+  it('si solo una no cabe, no dice que choque con otra', async () => {
+    await abrir();
+    await pulsar(casilla('Añadir'));
+    await pulsar(boton('Guardar 1 cambio')!);
+    http
+      .expectOne(URL_APLICAR)
+      .flush(
+        { detail: 'Demasiado largo.', propuestasEnConflicto: [2] },
+        { status: 400, statusText: 'Bad Request' },
+      );
+    await fixture.whenStable();
+
+    expect(tarjetas()[2].textContent).toContain('Esta no se puede guardar tal cual.');
+    expect(document.activeElement).toBe(casilla('Añadir'));
+  });
+
   it('perfil cambiado: tras volver a leer, el motivo una sola vez y con el foco', async () => {
     const motivo =
       'Has cambiado el perfil desde que Claude lo leyó, así que estas propuestas ya no sirven. Pide otras.';

@@ -58,6 +58,13 @@ export class RevisionPropuestas {
   protected readonly tanda = this.servicio.propuestas;
   protected readonly guardando = this.servicio.guardando;
   protected readonly marcadas = this.servicio.marcadas;
+  protected readonly enConflicto = this.servicio.enConflicto;
+  /** Si solo hay una, no choca con otra: no cabe ella sola (el perfil quedaría demasiado largo) */
+  protected readonly textoConflicto = computed(() =>
+    this.enConflicto().size > 1
+      ? 'Esta choca con otra marcada.'
+      : 'Esta no se puede guardar tal cual.',
+  );
   protected readonly grupos = computed(() => agruparPorSeccion(this.tanda()?.propuestas ?? []));
 
   /** Si ya lo dice el motivo de la tanda, no se repite */
@@ -136,7 +143,10 @@ export class RevisionPropuestas {
     }
   }
 
-  /** El error; si es el mismo que el motivo de la tanda, el motivo; si no hay nada, el principio */
+  /**
+   * La primera tarjeta que choca (su casilla lee también el mensaje); si no, el error; si es el mismo
+   * que el motivo de la tanda, el motivo; si no hay nada, el principio
+   */
   private enfocarMensaje(): void {
     const bloque = this.elemento.nativeElement;
     const activo = this.documento.activeElement;
@@ -144,6 +154,7 @@ export class RevisionPropuestas {
       return;
     }
     const destino =
+      bloque.querySelector<HTMLElement>('[data-en-conflicto] input[type="checkbox"]') ??
       bloque.querySelector<HTMLElement>('#revision-propuestas-error') ??
       bloque.querySelector<HTMLElement>('#revision-propuestas-motivo') ??
       bloque.querySelector<HTMLElement>('#revision-propuestas-inicio');
