@@ -1,4 +1,14 @@
 <form [formGroup]="formulario" (ngSubmit)="guardar()" class="flex flex-col gap-3">
+  @if (pendiente(); as otro) {
+    <div class="rounded-md bg-fosforito-suave p-3 text-sm text-on-surface">
+      <p>Tienes un cambio sin guardar en «{{ otro.titulo }}». Si escribes aquí, se perderá.</p>
+      @if (otro.indice !== null) {
+        <button mat-stroked-button type="button" class="mt-2" (click)="irA.emit(otro.indice)">
+          Ir a «{{ otro.titulo }}»
+        </button>
+      }
+    </div>
+  }
   @if (fueraDeSitio()) {
     <div role="alert" class="rounded-md bg-error-container p-3 text-sm text-on-error-container">
       <p>
@@ -25,7 +35,13 @@
   </div>
 
   <div>
-    <mat-form-field floatLabel="always" appearance="outline" class="w-full">
+    <!-- dynamic: la pista y el error largos crecen hacia abajo en vez de tapar el contador -->
+    <mat-form-field
+      floatLabel="always"
+      appearance="outline"
+      subscriptSizing="dynamic"
+      class="w-full"
+    >
       <mat-label>Texto de «{{ inicio().titulo }}»</mat-label>
       <textarea
         matInput
@@ -42,7 +58,7 @@
         Escribe con normalidad. Para un subtítulo, empieza la línea con «### ». Abajo ves cómo
         quedará.
       </mat-hint>
-      <mat-error>
+      <mat-error id="error-texto-{{ indice() }}">
         {{ mensajeError(formulario.controls.markdown.errors, campo) }}
         @if (principioLineaMala(); as principio) {
           <span class="block">Empieza por «{{ principio }}»</span>
@@ -50,7 +66,7 @@
       </mat-error>
     </mat-form-field>
     <!-- Fuera del campo para que se vea también con un error -->
-    <p id="contador-{{ indice() }}" class="text-end text-xs text-on-surface-variant">
+    <p id="contador-{{ indice() }}" class="mt-1 text-end text-xs text-on-surface-variant">
       {{ caracteres() }} de {{ maximo }} caracteres
     </p>
     <p class="sr-only" aria-live="polite">{{ avisoLimite() }}</p>
@@ -78,7 +94,14 @@
     >
       Cancelar
     </button>
-    <button mat-flat-button type="submit" disabledInteractive [disabled]="ocupado()">
+    <!-- Con el texto mal sigue pulsable: lleva al cuadro para corregirlo -->
+    <button
+      mat-flat-button
+      type="submit"
+      disabledInteractive
+      [disabled]="ocupado() || textoInvalido()"
+      [attr.aria-describedby]="textoInvalido() ? 'error-texto-' + indice() : null"
+    >
       {{ textoGuardar() }}
     </button>
   </div>

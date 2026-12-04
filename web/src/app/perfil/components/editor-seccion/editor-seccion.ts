@@ -30,10 +30,15 @@ import { AvisosService } from '../../../shared/services/avisos.service';
 import { aplicarErroresServidor, mensajeError } from '../../../shared/utils/validadores';
 import { BorradorSeccion, CODIGOS_PERFIL, SeccionPerfil } from '../../interfaces/perfil.interface';
 import { PerfilService } from '../../services/perfil.service';
-import { borradorConCambios, seccionDelBorrador } from '../../utils/seccion-del-borrador';
+import {
+  borradorConCambios,
+  seccionDelBorrador,
+  seccionRepetida,
+} from '../../utils/seccion-del-borrador';
 import {
   MAXIMO_CARACTERES_SECCION,
   principioLineaConProblema,
+  problemaSeccion,
   validarSeccionPerfil,
 } from '../../utils/validar-seccion';
 
@@ -114,6 +119,8 @@ export class EditorSeccion implements OnInit {
 
   /** Se ha guardado o se ha cancelado: quien lo usa cierra el editor */
   readonly cerrar = output<MotivoCierre>();
+  /** Se pide pasar a la sección de este índice, la del cambio que quedó sin guardar */
+  readonly irA = output<number>();
 
   /** Para saber de quién es el borrador del servicio */
   private readonly id = ++siguienteEditor;
@@ -139,8 +146,13 @@ export class EditorSeccion implements OnInit {
     if (longitud <= MAXIMO_CARACTERES_SECCION * AVISAR_DESDE) {
       return '';
     }
-    return `Quedan ${conMillares(Math.max(0, MAXIMO_CARACTERES_SECCION - longitud))} caracteres.`;
+    const quedan = MAXIMO_CARACTERES_SECCION - longitud;
+    return quedan >= 0
+      ? `Quedan ${conMillares(quedan)} caracteres.`
+      : `Te sobran ${conMillares(-quedan)} caracteres.`;
   });
+  /** El texto no vale (el botón «Guardar» se ve desactivado y apunta al error) */
+  protected readonly textoInvalido = computed(() => problemaSeccion(this.texto()) !== null);
   /** Para encontrar la línea del error sin contar (el texto del error es el mismo que el de la API) */
   protected readonly principioLineaMala = computed(() => principioLineaConProblema(this.texto()));
 
@@ -150,6 +162,26 @@ export class EditorSeccion implements OnInit {
   protected readonly copiado = signal<string | null>(null);
   /** Hay un diálogo de confirmación abierto: otro Esc o clic no abre un segundo */
   private confirmando = false;
+  /** Al empezar ya había otra sección idéntica: para seguirla solo vale su posición */
+  private ambigua = false;
+
+  /**
+   * Un cambio con texto que quedó sin guardar en otra sección (tras un guardado fallido): si se
+   * escribe aquí se pierde, así que se avisa y se ofrece ir a ella
+   */
+  protected readonly pendiente = computed(() => {
+    const borrador = this.perfilService.borrador();
+    if (!borradorConCambios(borrador) || this.esMio(borrador)) {
+      return null;
+    }
+    const secciones = this.perfilService.perfil()?.secciones ?? [];
+    const indice = seccionDelBorrador(
+      secciones,
+      { titulo: borrador.titulo, markdown: borrador.original },
+      { indiceActual: borrador.indice },
+    );
+    return { titulo: borrador.titulo, indice };
+  });
 
   /** En su sitio ya no está esta sección: guardar daría error, solo queda copiar lo escrito */
   protected readonly fueraDeSitio = computed(() => this.seccion()?.titulo !== this.inicio().titulo);
@@ -163,12 +195,14 @@ export class EditorSeccion implements OnInit {
   protected readonly mensajeGuardar = computed(() => {
     const error = this.error();
     // Hasta tener la versión nueva (otro hash) vale el de la API («Vuelvo a leerlo»)
-    if (
-      error?.codigo === CODIGOS_PERFIL.cambiado &&
-      this.hash() !== error.hash &&
-      !this.cambiadaFuera()
-    ) {
-      return PERFIL_CAMBIADO_SECCION_IGUAL;
+    if (error?.codigo === CODIGOS_PERFIL.cambiado && this.hash() !== error.hash) {
+      // Fuera de sitio no se puede volver a guardar: ya lo explica su propio aviso
+      if (this.fueraDeSitio()) {
+        return null;
+      }
+      if (!this.cambiadaFuera()) {
+        return PERFIL_CAMBIADO_SECCION_IGUAL;
+      }
     }
     return error?.mensaje ?? null;
   });
@@ -206,14 +240,19 @@ export class EditorSeccion implements OnInit {
   ngOnInit(): void {
     const seccion = this.seccion();
     const borrador = this.perfilService.borrador();
-    // Con títulos repetidos, solo si se sabe que es esta: por su posición o por su texto de antes
+    // Sin sección, vale su posición; con ella, solo si se sabe que el borrador es de esta (con
+    // títulos repetidos, por su texto de antes y su posición)
     const secciones = this.perfilService.perfil()?.secciones ?? [];
     const recuperar =
       borradorConCambios(borrador) &&
-      (seccion === null || borrador.titulo === seccion.titulo) &&
-      (borrador.indice === this.indice() ||
-        seccionDelBorrador(secciones, { titulo: borrador.titulo, markdown: borrador.original }) ===
-          this.indice());
+      (seccion === null
+        ? borrador.indice === this.indice()
+        : borrador.titulo === seccion.titulo &&
+          seccionDelBorrador(
+            secciones,
+            { titulo: borrador.titulo, markdown: borrador.original },
+            { indiceActual: borrador.indice },
+          ) === this.indice());
     if (recuperar) {
       this.inicio.set({ titulo: borrador.titulo, markdown: borrador.original });
       this.formulario.controls.markdown.setValue(borrador.markdown);
@@ -221,6 +260,7 @@ export class EditorSeccion implements OnInit {
       this.inicio.set(seccion);
       this.formulario.controls.markdown.setValue(seccion.markdown);
     }
+    this.ambigua = seccionRepetida(secciones, this.inicio());
     afterNextRender(() => this.cuadroDeTexto()?.focus(), { injector: this.injector });
   }
 
@@ -237,6 +277,16 @@ export class EditorSeccion implements OnInit {
   /** La sección como era al empezar a editarla, para encontrarla si cambia de sitio */
   seccionInicial(): SeccionPerfil {
     return this.inicio();
+  }
+
+  /** Si al empezar ya había otra idéntica (entonces solo vale su posición para seguirla) */
+  esAmbigua(): boolean {
+    return this.ambigua;
+  }
+
+  /** Para volver al cuadro de texto (al quedarse en la página tras «¿Salir sin guardar?») */
+  enfocar(): void {
+    this.cuadroDeTexto()?.focus();
   }
 
   protected guardar(): void {
@@ -265,7 +315,12 @@ export class EditorSeccion implements OnInit {
         () => {
           if (!this.ocupado()) {
             this.enviar();
+            return;
           }
+          this.error.set({
+            mensaje: 'El perfil se está actualizando. Pulsa «Guardar» otra vez en un momento.',
+            hash: this.hash(),
+          });
         },
       );
       return;
@@ -296,7 +351,9 @@ export class EditorSeccion implements OnInit {
     if (evento.defaultPrevented) {
       return;
     }
+    // Si sube hasta el documento, el diálogo que se abre ahora lo toma como su Esc y se cierra
     evento.preventDefault();
+    evento.stopPropagation();
     this.cancelar();
   }
 

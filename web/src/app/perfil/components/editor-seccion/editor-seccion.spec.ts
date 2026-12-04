@@ -16,6 +16,7 @@ describe('EditorSeccion', () => {
   let cerrado: number;
 
   const SECCION = { titulo: 'Filtros de búsqueda', markdown: '- Remoto' };
+  const SECCION_OTRA = { titulo: 'Experiencia', markdown: '- Acme' };
 
   beforeEach(async () => {
     avisos = { exito: vi.fn(), error: vi.fn() };
@@ -337,6 +338,8 @@ describe('EditorSeccion', () => {
   });
 
   it('lo escrito va al borrador; al abrir otra vez la sección se recupera', async () => {
+    servicio().cargar();
+    http.expectOne('/api/perfil').flush(crearPerfil({ secciones: [SECCION_OTRA, SECCION] }));
     await escribir('- Híbrido');
     expect(servicio().borrador()?.markdown).toBe('- Híbrido');
 
@@ -385,9 +388,13 @@ describe('EditorSeccion', () => {
       { titulo: SECCION.titulo, markdown: '- Remoto' },
     ];
 
-    async function conBorrador(original: string, indice: number): Promise<void> {
+    async function conBorrador(
+      original: string,
+      indice: number,
+      secciones = REPETIDAS,
+    ): Promise<void> {
       servicio().cargar();
-      http.expectOne('/api/perfil').flush(crearPerfil({ secciones: REPETIDAS }));
+      http.expectOne('/api/perfil').flush(crearPerfil({ secciones }));
       fixture.destroy();
       servicio().guardarBorrador({
         editor: 999,
@@ -404,9 +411,18 @@ describe('EditorSeccion', () => {
       expect(cuadro().value).toBe('- Escrito');
     });
 
-    it('recupera el borrador si estaba en esta posición', async () => {
-      await conBorrador('- Otro', 1);
+    it('entre secciones idénticas, recupera el borrador solo en la de su posición', async () => {
+      const iguales = [SECCION, SECCION];
+      await conBorrador('- Remoto', 1, iguales);
       expect(cuadro().value).toBe('- Escrito');
+
+      await conBorrador('- Remoto', 0, iguales);
+      expect(cuadro().value).toBe('- Remoto');
+    });
+
+    it('con varias candidatas no basta la posición: si su texto de antes no está, no lo recupera', async () => {
+      await conBorrador('- Otro', 1);
+      expect(cuadro().value).toBe('- Remoto');
     });
 
     it('no lo recupera si no se sabe que es de esta', async () => {
@@ -490,13 +506,82 @@ describe('EditorSeccion', () => {
     await escribir('');
     await pulsar('Guardar');
 
+    expect(abrirDialogo.mock.lastCall![1].data.confirmar).toBe('Dejar vacía');
     servicio().cargar();
     respuesta.next(true);
     respuesta.complete();
     await fixture.whenStable();
 
     http.expectNone('/api/perfil/secciones/1');
+    expect(elemento().querySelector('[data-error-guardar]')?.textContent).toContain(
+      'El perfil se está actualizando. Pulsa «Guardar» otra vez en un momento.',
+    );
     http.expectOne('/api/perfil').flush(crearPerfil());
+  });
+
+  it('por encima del máximo dice cuánto sobra', async () => {
+    await escribir('a'.repeat(20_150));
+    expect(elemento().querySelector('p.sr-only[aria-live]')?.textContent?.trim()).toBe(
+      'Te sobran 150 caracteres.',
+    );
+  });
+
+  it('con el texto mal, «Guardar» se ve desactivado, apunta al error y lleva al cuadro', async () => {
+    await escribir('## Mal');
+
+    expect(botonGuardar().getAttribute('aria-disabled')).toBe('true');
+    expect(botonGuardar().getAttribute('aria-describedby')).toBe('error-texto-1');
+    expect(elemento().querySelector('#error-texto-1')?.textContent).toContain('La línea 1');
+    await pulsar('Guardar');
+    http.expectNone('/api/perfil/secciones/1');
+    expect(document.activeElement).toBe(cuadro());
+
+    await escribir('### Bien');
+    expect(botonGuardar().getAttribute('aria-disabled')).toBeNull();
+    expect(botonGuardar().getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('si tras «el perfil ha cambiado» la sección ya no está, no pide «Guardar» otra vez', async () => {
+    await escribir('- Híbrido');
+    await pulsar('Guardar');
+    await conflicto(
+      'PerfilCambiado',
+      'El perfil ha cambiado desde que lo abriste. Vuelvo a leerlo.',
+    );
+    http.expectOne('/api/perfil').flush(crearPerfil({ hash: 'hash-2', secciones: [] }));
+    fixture.componentRef.setInput('seccion', null);
+    fixture.componentRef.setInput('hash', 'hash-2');
+    await fixture.whenStable();
+
+    expect(elemento().querySelector('[data-error-guardar]')).toBeNull();
+    expect(elemento().querySelector('div[role="alert"]')?.textContent).toContain(
+      'ya no está en el mismo sitio',
+    );
+  });
+
+  it('avisa de un cambio sin guardar en otra sección y ofrece ir a ella', async () => {
+    servicio().cargar();
+    http.expectOne('/api/perfil').flush(crearPerfil({ secciones: [SECCION_OTRA, SECCION] }));
+    servicio().guardarBorrador({
+      editor: 999,
+      indice: 0,
+      titulo: 'Experiencia',
+      original: '- Acme',
+      markdown: '- Acme y Globex',
+    });
+    await fixture.whenStable();
+    let destino: number | undefined;
+    fixture.componentInstance.irA.subscribe((i) => (destino = i));
+
+    expect(elemento().textContent).toContain(
+      'Tienes un cambio sin guardar en «Experiencia». Si escribes aquí, se perderá.',
+    );
+    await pulsar('Ir a «Experiencia»');
+    expect(destino).toBe(0);
+
+    // En cuanto se escribe aquí, el borrador pasa a ser este y el aviso se va
+    await escribir('- Híbrido');
+    expect(elemento().textContent).not.toContain('Tienes un cambio sin guardar');
   });
 
   it('el error del texto dice también cómo empieza la línea', async () => {
@@ -562,5 +647,46 @@ describe('EditorSeccion', () => {
     cuadro().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
     expect(abrirDialogo).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Con el MatDialog de verdad: Esc tiene que abrir la pregunta y dejarla abierta (sin que el mismo
+// Esc, al subir hasta el documento, la cierre)
+describe('EditorSeccion con el diálogo real', () => {
+  it('Esc con cambios abre «¿Descartar los cambios?» y se queda abierto', async () => {
+    TestBed.configureTestingModule({
+      imports: [EditorSeccion],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const fixture = TestBed.createComponent(EditorSeccion);
+    fixture.componentRef.setInput('indice', 0);
+    fixture.componentRef.setInput('seccion', { titulo: 'Filtros', markdown: '- Remoto' });
+    fixture.componentRef.setInput('hash', 'hash-1');
+    const elemento = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(elemento);
+    await fixture.whenStable();
+
+    const cuadro = elemento.querySelector('textarea')!;
+    cuadro.value = '- Híbrido';
+    cuadro.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    // En Chrome, el overlay escucha Esc en el documento: si le llega este mismo, cierra el diálogo
+    // nada más abrirlo. jsdom no lo reproduce, así que se comprueba que no le llega
+    const enElDocumento = vi.fn();
+    document.addEventListener('keydown', enElDocumento);
+    cuadro.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    document.removeEventListener('keydown', enElDocumento);
+    await fixture.whenStable();
+
+    expect(enElDocumento).not.toHaveBeenCalled();
+    const dialogo = TestBed.inject(MatDialog);
+    expect(dialogo.openDialogs).toHaveLength(1);
+    expect(document.querySelector('.cdk-overlay-container')?.textContent).toContain(
+      '¿Descartar los cambios?',
+    );
+    dialogo.closeAll();
+    elemento.remove();
   });
 });
