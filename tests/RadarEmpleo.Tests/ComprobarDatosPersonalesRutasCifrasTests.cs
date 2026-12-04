@@ -71,8 +71,10 @@ public sealed partial class ComprobarDatosPersonalesTests
         Escribir(repo, ".gitattributes", "*.dat -diff\n");
         Escribir(repo, "a.dat", "nada\n600 000 000\n");
         var primero = Commit(repo, "Uno");
+        var blob = Git(repo, "rev-parse", "--short=7", $"{primero}:a.dat").Trim();
 
-        Assert.Equal([Aviso, $"{primero}:a.dat:2 · teléfono · 6** *** *00", "1 posibles datos personales.", Consola.FinHistorial], Historial(repo));
+        // El diff no lo enseña (-diff): se lee su blob, como el de un binario.
+        Assert.Equal([Aviso, $"{blob}:a.dat:2 · teléfono · 6** *** *00", "1 posibles datos personales.", Consola.FinHistorial], Historial(repo));
     }
 
     private (int Codigo, string[] Lineas) RevisarCarpetaConTexto(string texto, string privados)

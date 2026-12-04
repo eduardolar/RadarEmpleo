@@ -70,9 +70,9 @@ public sealed partial class ComprobarDatosPersonalesTests
     {
         var repo = Repo();
         Escribir(repo, "datos/600 000 000.txt", "nada\n");
-        var primero = Commit(repo, "Uno");
+        Commit(repo, "Uno");
 
-        Assert.Equal([Aviso, $"{primero}:datos/6** *** *00.txt:(nombre) · teléfono · 6** *** *00", "1 posibles datos personales.", Consola.FinHistorial],
+        Assert.Equal([Aviso, "datos/6** *** *00.txt:(nombre) · teléfono · 6** *** *00", "1 posibles datos personales.", Consola.FinHistorial],
             Historial(repo));
     }
 }
