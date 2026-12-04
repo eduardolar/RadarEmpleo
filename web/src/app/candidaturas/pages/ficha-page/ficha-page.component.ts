@@ -233,6 +233,14 @@ export default class FichaPageComponent {
    * ficha (el botón saldría un momento); si la ficha sigue en Detectada (falló la recarga, o la API aún no
    * la pasa a Preparada), vuelve a salir
    */
+  /**
+   * Los documentos están aprobados y solo falta copiarlos: preparar otros o volver a analizar gastaría
+   * para nada, el panel ya ofrece «Volver a copiarlos»
+   */
+  private readonly faltaCopiar = computed(() => {
+    const p = this.preparacion();
+    return p !== null && soloFaltaCopiar(p);
+  });
   protected readonly verBotonPreparar = computed(() => {
     const ultima = this.ultimaPreparacion();
     return (
@@ -240,7 +248,8 @@ export default class FichaPageComponent {
       this.agentes.puedeLanzar() &&
       this.preparaciones.disponibles() &&
       !ultima?.activa &&
-      (ultima?.estado !== 'Lista' || !this.cargando())
+      (ultima?.estado !== 'Lista' || !this.cargando()) &&
+      !this.faltaCopiar()
     );
   });
   private readonly analizando = computed(() => {
@@ -281,7 +290,7 @@ export default class FichaPageComponent {
     const e = this.analisisActual();
     // En Error o Cancelada la tarjeta ya ofrece «Reintentar»
     const libre = e === null || (esTerminal(e) && !e.puedeReintentar);
-    return this.puedeAnalizar() && libre && !this.proponerDescartar();
+    return this.puedeAnalizar() && libre && !this.proponerDescartar() && !this.faltaCopiar();
   });
   protected readonly textoAnalizar = computed(() =>
     this.candidatura()?.encaje !== 'SinValorar' || this.analisisActual()?.estado === 'Ok'
@@ -574,8 +583,8 @@ export default class FichaPageComponent {
       this.candidaturasService.cargarDetalle(p.candidaturaId);
     } else if (p.estado === 'ConFallos' || soloFaltaCopiar(p)) {
       // Tono neutro: no ha fallado nada (hay que decidir qué hacer con lo que ha visto el revisor, o
-      // volver a copiar unos documentos ya aprobados)
-      this.avisos.exito(textoEstadoPreparacion(p, null));
+      // volver a copiar unos documentos ya aprobados). Largo: hay que leerlo y decidir
+      this.avisos.neutroLargo(textoEstadoPreparacion(p, null));
     } else if (p.estado === 'Error') {
       this.avisos.error(textoEstadoPreparacion(p, null));
     } else {

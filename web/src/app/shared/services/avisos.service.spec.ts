@@ -97,6 +97,16 @@ describe('AvisosService', () => {
       });
     });
 
+    describe('neutroLargo', () => {
+      it('dura 8 segundos como un error, con «Cerrar», pero sin su estilo ni urgencia', () => {
+        service.neutroLargo('Los documentos están aprobados.');
+
+        expect(open).toHaveBeenCalledExactlyOnceWith('Los documentos están aprobados.', 'Cerrar', {
+          duration: 8000,
+        });
+      });
+    });
+
     describe('error', () => {
       it('lleva «Cerrar», dura 8 segundos, estilo de error y se anuncia en seguida', () => {
         service.error('No se ha podido guardar.');

@@ -35,7 +35,7 @@ describe('FichaPageComponent', () => {
   let fixture: ComponentFixture<FichaPageComponent>;
   let http: HttpTestingController;
   let abrirDialogo: ReturnType<typeof vi.fn>;
-  let avisos: Record<'exito' | 'error' | 'deshacible', ReturnType<typeof vi.fn>>;
+  let avisos: Record<'exito' | 'error' | 'deshacible' | 'neutroLargo', ReturnType<typeof vi.fn>>;
 
   const NOTA: Nota = {
     id: 9,
@@ -48,7 +48,7 @@ describe('FichaPageComponent', () => {
   /** Con `conAgentes`, /api/sistema/info se queda sin responder: lo responde `conAgentes()` */
   async function crear(detalle: Partial<CandidaturaDetalle>, conAgentes = false): Promise<void> {
     abrirDialogo = vi.fn(() => ({ afterClosed: () => of(undefined) }));
-    avisos = { exito: vi.fn(), error: vi.fn(), deshacible: vi.fn() };
+    avisos = { exito: vi.fn(), error: vi.fn(), deshacible: vi.fn(), neutroLargo: vi.fn() };
     TestBed.configureTestingModule({
       imports: [FichaPageComponent],
       providers: [
@@ -1538,7 +1538,7 @@ describe('FichaPageComponent', () => {
         expect(botonPreparar()).toBeDefined();
       });
 
-      it('si solo falta copiar los documentos aprobados, avisa en tono neutro', async () => {
+      it('si solo falta copiar los documentos aprobados, avisa en tono neutro y sin prisa, y no ofrece gastar', async () => {
         await crear({ estado: 'Detectada' }, true);
         await conAgentes();
         const cierre = conDialogo();
@@ -1547,10 +1547,15 @@ describe('FichaPageComponent', () => {
 
         await queda({ estado: 'Error', estadoAlFallar: 'Lista', veredicto: 'Lista' });
 
-        expect(avisos.exito).toHaveBeenCalledWith(
+        expect(avisos.neutroLargo).toHaveBeenCalledWith(
           expect.stringContaining('Los documentos están aprobados'),
         );
         expect(avisos.error).not.toHaveBeenCalled();
+        // El panel ofrece «Volver a copiarlos»: preparar otros o volver a analizar gastaría para nada
+        expect(botonTexto('Volver a copiarlos')).toBeDefined();
+        expect(botonPreparar()).toBeUndefined();
+        expect(botonTexto('Volver a analizar el encaje')).toBeUndefined();
+        expect(botonTexto('Analizar encaje con Claude')).toBeUndefined();
       });
 
       it('si se queda con fallos, avisa en tono neutro (no como error)', async () => {
@@ -1562,7 +1567,7 @@ describe('FichaPageComponent', () => {
 
         await queda({ estado: 'ConFallos', vuelta: 2, fallos: [] });
 
-        expect(avisos.exito).toHaveBeenCalledWith(
+        expect(avisos.neutroLargo).toHaveBeenCalledWith(
           'Tras 2 correcciones, el revisor sigue viendo fallos. Puedes pedir que lo corrija otra vez o quedártela así.',
         );
         expect(avisos.error).not.toHaveBeenCalled();

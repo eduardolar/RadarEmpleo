@@ -39,6 +39,11 @@ export class AvisosService {
     });
   }
 
+  /** Algo que no ha fallado pero pide leerlo con calma y decidir: dura como un error, sin su tono */
+  neutroLargo(mensaje: string): void {
+    this.snackBar.open(mensaje, 'Cerrar', { duration: 8000 });
+  }
+
   /** Los errores se quedan más tiempo y se pueden cerrar: suelen ser largos */
   error(mensaje: string): void {
     this.snackBar.open(mensaje, 'Cerrar', {
