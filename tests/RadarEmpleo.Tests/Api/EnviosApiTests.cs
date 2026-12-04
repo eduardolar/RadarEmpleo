@@ -701,6 +701,24 @@ public sealed class EnviosApiTests
         Assert.Equal(EstadoEnvio.EsperaTuOk, Assert.Single(await EnviosAsync(fabrica)).Estado);
     }
 
+    [Theory]
+    [InlineData(false, ReglasEnvio.MensajeBorradorSinEnviar)]
+    [InlineData(true, ReglasEnvio.MensajeCorreoSinConfirmar)]
+    public async Task MarcarEnviadaAMano_ConElCorreoAMedias_409CorreoEnMarchaYSigueEnPreparada(bool sinConfirmar, string mensaje)
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var (p, listo) = await ListoAsync(fabrica, http);
+        if (sinConfirmar) await SinConfirmarAsync(fabrica, http, listo);
+
+        var problema = await Es409(await Post(http, $"/api/candidaturas/{p.CandidaturaId}/estado", new { estado = "Enviada" }),
+            "CorreoEnMarcha", mensaje);
+
+        Assert.False(problema.TryGetProperty("envioActivoId", out _));
+        var candidatura = await CandidaturaAsync(fabrica, p.CandidaturaId);
+        Assert.Equal((EstadoCandidatura.Preparada, (DateTime?)null, 0), (candidatura.Estado, candidatura.FechaEnvio, candidatura.Recordatorios.Count));
+    }
+
     [Fact]
     public async Task Cancelar_UnBorrador_LoDescartaYDejaCrearOtro()
     {

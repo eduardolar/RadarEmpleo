@@ -71,6 +71,8 @@ public static class CodigosEnvio
     public const string DestinoNoPermitido = "DestinoNoPermitido";
     /// <summary>La cuenta conectada al pulsar «Enviar correo» no es la que se vio en la vista previa (se reconectó otra).</summary>
     public const string CuentaCambiada = "CuentaCambiada";
+    /// <summary>Pasar la candidatura a Enviada a mano con su correo a medias (borrador, enviándose o sin confirmar).</summary>
+    public const string CorreoEnMarcha = "CorreoEnMarcha";
 }
 
 /// <summary>

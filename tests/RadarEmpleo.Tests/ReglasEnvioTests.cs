@@ -181,4 +181,34 @@ public class ReglasEnvioTests
         Assert.Equal("El 04/11/2026 ya enviaste una candidatura a Inditec («X»): mira que no sea la misma oferta.",
             ReglasEnvio.AvisoMismaEmpresa(actual, [Otra(21, "X", enviadaEn: Ahora.AddDays(-30).AddMinutes(1))], [], Ahora));
     }
+
+    [Theory]
+    [InlineData(EstadoEnvio.EsperaTuOk, ReglasEnvio.MensajeBorradorSinEnviar)]
+    [InlineData(EstadoEnvio.Enviando, ReglasEnvio.MensajeCorreoSinConfirmar)]
+    [InlineData(EstadoEnvio.SinConfirmar, ReglasEnvio.MensajeCorreoSinConfirmar)]
+    public void ComprobarPasoAEnviada_ConElCorreoAMedias_Da409CorreoEnMarchaConSuMensaje(EstadoEnvio estado, string mensaje)
+    {
+        var error = Assert.Throws<ReglaNegocioException>(() =>
+            ReglasEnvio.ComprobarPasoAEnviada(EstadoCandidatura.Enviada, [Envio(8, EstadoEnvio.Cancelada), Envio(9, estado)]));
+
+        Assert.Equal((CodigosEnvio.CorreoEnMarcha, mensaje), (error.Codigo, error.Message));
+        Assert.Null(error.Extensiones);
+    }
+
+    [Theory]
+    [InlineData(EstadoEnvio.Enviada)]
+    [InlineData(EstadoEnvio.Cancelada)]
+    [InlineData(EstadoEnvio.Fallido)]
+    public void ComprobarPasoAEnviada_ConElCorreoAcabadoOSinCorreo_Deja(EstadoEnvio estado)
+    {
+        ReglasEnvio.ComprobarPasoAEnviada(EstadoCandidatura.Enviada, [Envio(9, estado)]);
+        ReglasEnvio.ComprobarPasoAEnviada(EstadoCandidatura.Enviada, []);
+    }
+
+    [Theory]
+    [InlineData(EstadoCandidatura.Descartada)]
+    [InlineData(EstadoCandidatura.Entrevista)]
+    [InlineData(EstadoCandidatura.Detectada)]
+    public void ComprobarPasoAEnviada_AOtroEstado_DejaAunqueHayaUnBorradorOUnoSinConfirmar(EstadoCandidatura nuevo) =>
+        ReglasEnvio.ComprobarPasoAEnviada(nuevo, [Envio(8, EstadoEnvio.EsperaTuOk), Envio(9, EstadoEnvio.SinConfirmar)]);
 }

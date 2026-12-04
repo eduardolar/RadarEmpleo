@@ -568,4 +568,46 @@ public sealed partial class EnviosServiceTests
         Assert.Equal(0, Exportador.Llamadas);
         Assert.Equal([$"No se revisan los correos a medias: {MensajesEjecucion.OtraCopiaLlevaLaCola}"], _log.Mensajes);
     }
+
+    // ---------------------------------------------------------------- marcarla enviada a mano con el correo a medias
+
+    [Theory]
+    [InlineData(EstadoEnvio.EsperaTuOk, ReglasEnvio.MensajeBorradorSinEnviar)]
+    [InlineData(EstadoEnvio.Enviando, ReglasEnvio.MensajeCorreoSinConfirmar)]
+    [InlineData(EstadoEnvio.SinConfirmar, ReglasEnvio.MensajeCorreoSinConfirmar)]
+    public async Task MarcarEnviadaAMano_ConElCorreoAMedias_Da409CorreoEnMarchaSinTocarLaCandidatura(EstadoEnvio estado, string mensaje)
+    {
+        var (p, envio) = estado == EstadoEnvio.SinConfirmar ? await SinConfirmarAsync() : await BorradorListoAsync();
+        if (estado == EstadoEnvio.Enviando) await PasarAEnviandoAsync(envio.Id);
+        var candidaturas = new CandidaturasService(Factory, Reloj, Exportador);
+        var antes = await CandidaturaAsync(p.CandidaturaId);
+        var exportados = Exportador.Llamadas;
+
+        Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() =>
+            candidaturas.CambiarEstadoAsync(p.CandidaturaId, new CambiarEstadoRequest(EstadoCandidatura.Enviada))), CodigosEnvio.CorreoEnMarcha, mensaje);
+
+        var despues = await CandidaturaAsync(p.CandidaturaId);
+        Assert.Equal((EstadoCandidatura.Preparada, antes.Historial.Count, 0, (DateTime?)null, antes.FechaUltimoCambio),
+            (despues.Estado, despues.Historial.Count, despues.Recordatorios.Count, despues.FechaEnvio, despues.FechaUltimoCambio));
+        Assert.Equal(exportados, Exportador.Llamadas);
+        Assert.Equal(estado, Assert.Single(await EnviosAsync()).Estado);
+        // A otro estado sí se puede: la regla solo cuida el paso a Enviada.
+        Assert.Equal(EstadoCandidatura.Descartada, (await candidaturas.CambiarEstadoAsync(p.CandidaturaId,
+            new CambiarEstadoRequest(EstadoCandidatura.Descartada, MotivoDescarte.Otro)))!.Estado);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MarcarEnviadaAMano_TrasDescartarElBorradorOConfirmarQueNoSalio_Deja(bool borrador)
+    {
+        var (p, envio) = borrador ? await BorradorListoAsync() : await SinConfirmarAsync();
+        if (borrador) await Servicio().CancelarAsync(envio.Id);
+        else await Servicio().NoSalioAsync(envio.Id);
+
+        var detalle = (await new CandidaturasService(Factory, Reloj, Exportador)
+            .CambiarEstadoAsync(p.CandidaturaId, new CambiarEstadoRequest(EstadoCandidatura.Enviada)))!;
+
+        Assert.Equal((EstadoCandidatura.Enviada, (DateTime?)AhoraInicial), (detalle.Estado, detalle.FechaEnvio));
+    }
 }
