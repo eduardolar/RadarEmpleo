@@ -212,6 +212,17 @@ if (codigo is not null) problema.Extensions["codigo"] = codigo;
 
 **Por qué así.** El front tiene que saber si vuelve a leer, si espera o si conserva lo que he escrito, y eso no puede depender del texto del mensaje ([D15](DECISIONES.md#d15)). El bloqueo tuvo su propia historia: un test pasaba en Windows porque el sistema no deja borrar un archivo abierto, y en Linux fallaba. Ahora las ejecuciones que tienen el bloqueo abierto se apuntan para todo el proceso, y un archivo de bloqueo que se quedó olvidado (por ejemplo, porque un antivirus lo tenía abierto al terminar) no cuenta como ocupado.
 
+**Los errores que dicen la línea.** Antes de guardar, la sección se valida en el front y en la API con las mismas reglas. El error nombra la línea por su número y por cómo empieza, para encontrarla aunque haya otras iguales ([D30](DECISIONES.md#d30)). En C# lo hace `LaLinea` en [`DocumentoPerfil.cs`](../src/RadarEmpleo.Services/Perfil/DocumentoPerfil.cs), que se queda con los 30 primeros caracteres visibles:
+
+```csharp
+var texto = visibles.ToString().Trim(' ', '\t');
+if (texto.Length == 0) return $"La línea {n + 1}";
+```
+
+y termina con `return $"La línea {n + 1} («{principio}»)";`. Su gemela en TypeScript está en [`validar-seccion.ts`](../web/src/app/perfil/utils/validar-seccion.ts), y los tests de cada lado comprueban los mismos casos.
+
+**Por qué no se puede editar.** El GET del perfil trae `motivoNoEditable`. Los motivos de la petición (desde el móvil, en la demo, desde otro sitio o con la edición desactivada) los calcula `MotivoEditarPerfil` en [`SoloPcConAgentesAttribute.cs`](../src/RadarEmpleo.Api/Seguridad/SoloPcConAgentesAttribute.cs), con las mismas comprobaciones de canal y origen del recorrido siguiente; los del archivo (no está en UTF-8 o es demasiado largo) los añade [`PerfilService.cs`](../src/RadarEmpleo.Services/PerfilService.cs). Un motivo sin texto propio para el perfil se devuelve tal cual, «mejor su texto que uno que no es», y la página lo enseña sin cambiarlo.
+
 ### 6. Solo desde el PC: canal, origen y localhost
 
 **Qué resuelve.** Que nada de lo que lanza Claude o escribe archivos se pueda pedir desde el móvil, desde la demo o desde una web cualquiera abierta en el mismo PC que llame a `localhost`.
