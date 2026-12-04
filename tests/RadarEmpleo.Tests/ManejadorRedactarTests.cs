@@ -555,7 +555,7 @@ public sealed class ManejadorRedactarTests : IDisposable
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => PrepararAsync(id));
 
-        Assert.Equal("No puedo usar el CV de partida. El archivo no es un documento de Word (.docx) válido.", error.Message);
+        Assert.Equal("No se puede usar el CV de partida. El archivo no es un documento de Word (.docx) válido.", error.Message);
     }
 
     [Fact]
@@ -566,7 +566,7 @@ public sealed class ManejadorRedactarTests : IDisposable
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => RedactarAsync(id, Salida([Cambio("p1.t1", "Programador")])));
 
-        Assert.Equal("No he podido pasar el CV a PDF: El conversor falso tiene programado un fallo.", error.Message);
+        Assert.Equal("No se ha podido pasar el CV a PDF: El conversor falso tiene programado un fallo.", error.Message);
         Assert.Equal(EstadoPreparacion.Redactando, (await LeerAsync(id)).Estado);
     }
 
