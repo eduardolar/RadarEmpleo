@@ -105,11 +105,12 @@ builder.Services.AddScoped<EnviosService>();
 // En la demo, Claude, Word, la descarga de ofertas, MSAL y Graph se resuelven apagados (después de registrarlos).
 ConfiguracionDemo.ApagarServiciosPeligrosos(builder.Services);
 
-// --- Canal por el NOMBRE del endpoint: cada conexión de «Local» o «Remoto» lleva su marca ---
+// --- Canal por el NOMBRE del endpoint: cada conexión de «Local», «Remoto» o «Publico» (la demo) lleva su marca ---
 builder.WebHost.ConfigureKestrel((contexto, kestrel) => kestrel
-    .Configure(contexto.Configuration.GetSection("Kestrel"))
+    .Configure(ConfiguracionDemo.SeccionKestrel(contexto.Configuration))
     .Endpoint("Local", e => e.ListenOptions.Use(ClasificadorCanalKestrel.MarcarCanal(CanalPeticion.Local)))
-    .Endpoint("Remoto", e => e.ListenOptions.Use(ClasificadorCanalKestrel.MarcarCanal(CanalPeticion.Remoto))));
+    .Endpoint("Remoto", e => e.ListenOptions.Use(ClasificadorCanalKestrel.MarcarCanal(CanalPeticion.Remoto)))
+    .Endpoint("Publico", e => e.ListenOptions.Use(ClasificadorCanalKestrel.MarcarCanal(CanalPeticion.Publico))));
 
 // --- API: controladores, enums como texto en JSON, ProblemDetails, 400 en español y 409 para reglas de negocio ---
 // Enums SOLO como texto: con allowIntegerValues: false, {"estado":99} o "modalidad":42 dan 400 en vez
@@ -142,8 +143,10 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
-// Antes de abrir la BD: una ruta que parezca una cadena de conexión no se admite, y el ejecutor y el correo falsos
-// nunca con la BD por defecto ni en la demo.
+// Antes de abrir la BD: la demo, con su propia BD, sin endpoint «Local» y sin agentes; una ruta que parezca una cadena de
+// conexión no se admite, y el ejecutor y el correo falsos nunca con la BD por defecto ni en la demo.
+ConfiguracionDemo.ExigirArranqueSeguro(app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value,
+    app.Services.GetRequiredService<IOptions<OpcionesAgentes>>().Value, app.Configuration);
 app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value.ExigirRutaBaseDatosValida();
 app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value.ExigirCopiasPerfilFueraDeCurriculum();
 ConfiguracionAgentes.ExigirFalsoPermitido(app.Services.GetRequiredService<IOptions<OpcionesAgentes>>().Value,

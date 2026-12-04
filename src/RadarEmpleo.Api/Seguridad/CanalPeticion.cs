@@ -7,7 +7,12 @@ public enum CanalPeticion
     Local,
     /// <summary>El endpoint «Remoto» (5181): el móvil.</summary>
     Remoto,
-    /// <summary>Sin marca: se trata como <see cref="Remoto"/> (falla cerrado).</summary>
+    /// <summary>
+    /// El endpoint «Publico» de la demo: ni el PC ni el móvil, cualquiera desde internet. Como no es <see cref="Local"/>,
+    /// nada de lo del PC pasa por él (falla cerrado).
+    /// </summary>
+    Publico,
+    /// <summary>Sin marca: como cualquier canal que no sea <see cref="Local"/>, falla cerrado.</summary>
     Desconocido
 }
 

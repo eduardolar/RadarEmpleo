@@ -1,6 +1,15 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using RadarEmpleo.Api.Configuracion;
+using RadarEmpleo.Api.Seguridad;
+using RadarEmpleo.Data;
 using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Correo;
 using RadarEmpleo.Services.Demo;
@@ -10,8 +19,10 @@ using RadarEmpleo.Services.Pdf;
 namespace RadarEmpleo.Tests.Api;
 
 /// <summary>
-/// La demo cerrada (F13, PR 4): los servicios que lanzan procesos o salen a internet se resuelven apagados y la cola de
-/// Claude no existe. En Local no cambia nada. Ningún test lanza Claude, Word ni Graph.
+/// La demo cerrada (F13, PR 4): los servicios que lanzan procesos o salen a internet se resuelven apagados, la cola de
+/// Claude no existe, todo lo que cambia algo de los agentes, las preparaciones, el correo, el perfil y los envíos da 403
+/// (aunque la petición se haga pasar por el PC), la documentación da 404 y el canal «Publico» falla cerrado. En Local no
+/// cambia nada. Ningún test lanza Claude, Word ni Graph.
 /// </summary>
 public sealed class DemoSeguridadApiTests
 {
@@ -77,4 +88,206 @@ public sealed class DemoSeguridadApiTests
         Assert.Single(servicios.GetServices<IHostedService>().OfType<ProcesadorEjecuciones>());
         Assert.Empty(servicios.GetServices<IHostedService>().OfType<ConfiguracionDemo.SinCola>());
     }
+
+    /// <summary>Todo lo que lanza Claude, envía, conecta el correo o escribe el perfil, con el filtro que lo para.</summary>
+    private static readonly (string Metodo, string Url, bool ConAgentes)[] QueCambian =
+    [
+        ("POST", "/api/agentes/analizar/1", true),
+        ("POST", "/api/agentes/extraer-registro", true),
+        ("POST", "/api/agentes/rastreo", true),
+        ("POST", "/api/agentes/mejorar-perfil", true),
+        ("POST", "/api/agentes/ejecuciones/1/cancelar", true),
+        ("POST", "/api/agentes/ejecuciones/1/reintentar", true),
+        ("POST", "/api/importacion/extraccion/1/previsualizar", true),
+        ("POST", "/api/candidaturas/1/preparaciones", true),
+        ("POST", "/api/preparaciones/1/cancelar", true),
+        ("POST", "/api/preparaciones/1/reintentar", true),
+        ("POST", "/api/preparaciones/1/usar-igualmente", true),
+        ("POST", "/api/correo/conectar", false),
+        ("POST", "/api/correo/cancelar-conexion", false),
+        ("POST", "/api/correo/desconectar", false),
+        ("PUT", "/api/perfil/secciones/0", false),
+        ("POST", "/api/perfil/propuestas/1/aplicar", false),
+        ("POST", "/api/candidaturas/1/envios", false),
+        ("PUT", "/api/envios/1/correo", false),
+        ("POST", "/api/envios/1/confirmar", false),
+        ("POST", "/api/envios/1/ya-enviada", false),
+        ("POST", "/api/envios/1/no-salio", false),
+        ("POST", "/api/envios/1/cancelar", false)
+    ];
+
+    /// <summary>
+    /// Con el canal Local (alguien que se hace pasar por el PC) los filtros dicen que es la demo; con el público, que no es
+    /// el PC. En los dos, 403 y sin tocar la BD, el perfil ni la carpeta del correo.
+    /// </summary>
+    [Theory]
+    [InlineData(CanalPeticion.Local, DisponibilidadAgentes.MensajeApagados, DisponibilidadAgentes.MensajeDemo)]
+    [InlineData(CanalPeticion.Publico, DisponibilidadAgentes.MensajeSoloPc, DisponibilidadAgentes.MensajeSoloElPc)]
+    public async Task EnDemo_TodoLoQueCambiaAlgo_Da403SinTocarNada(CanalPeticion canal, string conAgentes, string soloPc)
+    {
+        using var fabrica = new FabricaApi("Demo", canal: canal);
+        using var http = fabrica.CreateClient();
+        var perfil = Path.Combine(fabrica.CarpetaCurriculum, "perfil-busqueda.md");
+        var antes = File.ReadAllBytes(perfil);
+
+        foreach (var (metodo, url, agentes) in QueCambian)
+        {
+            using var peticion = new HttpRequestMessage(new HttpMethod(metodo), url)
+            {
+                Content = new StringContent("{}", Encoding.UTF8, "application/json")
+            };
+            using var respuesta = await http.SendAsync(peticion);
+
+            var detalle = respuesta.StatusCode == HttpStatusCode.Forbidden
+                ? (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString()
+                : null;
+            Assert.Equal((url, HttpStatusCode.Forbidden, agentes ? conAgentes : soloPc), (url, respuesta.StatusCode, detalle));
+        }
+
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        Assert.Equal((0, 0, 0), (await db.EjecucionesAgente.CountAsync(), await db.Preparaciones.CountAsync(), await db.Envios.CountAsync()));
+        Assert.Equal(antes, File.ReadAllBytes(perfil));
+        Assert.False(Directory.Exists(fabrica.CarpetaToken));
+    }
+
+    /// <summary>El canal público, también en Local, no es el PC: ni documentación, ni agentes, ni «desde el PC».</summary>
+    [Fact]
+    public async Task PorElCanalPublico_FallaCerrado()
+    {
+        using var fabrica = new FabricaApi(canal: CanalPeticion.Publico, agentes: true);
+        using var http = fabrica.CreateClient();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/scalar/")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.GetAsync("/api/agentes/estado")).StatusCode);
+        var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info");
+        Assert.Equal((false, false), (info.GetProperty("desdeElPc").GetBoolean(), info.GetProperty("agentesDisponibles").GetBoolean()));
+    }
+
+    [Fact]
+    public void EnDemo_ConEndpointLocal_NoArrancaNiCreaLaBd()
+    {
+        var bd = Path.Combine(Path.GetTempPath(), $"radar-demo-{Guid.NewGuid():N}.db");
+        using var fabrica = new FabricaApi("Demo", configuracion: new Dictionary<string, string?>
+        {
+            ["RadarEmpleo:RutaBaseDatos"] = bd,
+            // Nunca llega a escuchar: la comprobación va antes. El puerto no es ninguno de los de la app ni de la demo.
+            ["Kestrel:Endpoints:Local:Url"] = "http://localhost:6199"
+        });
+
+        var error = Assert.Throws<InvalidOperationException>(() => fabrica.Services);
+
+        Assert.Equal(ConfiguracionDemo.MensajeEndpointLocal, error.Message);
+        Assert.False(File.Exists(bd));
+    }
+
+    [Fact]
+    public void EnDemo_ConLosAgentesHabilitados_NoArrancaNiCreaLaBd()
+    {
+        var bd = Path.Combine(Path.GetTempPath(), $"radar-demo-{Guid.NewGuid():N}.db");
+        using var fabrica = new FabricaApi("Demo", agentes: true, configuracion: new Dictionary<string, string?>
+        {
+            ["RadarEmpleo:RutaBaseDatos"] = bd
+        });
+
+        var error = Assert.Throws<InvalidOperationException>(() => fabrica.Services);
+
+        Assert.Equal(ConfiguracionDemo.MensajeAgentes, error.Message);
+        Assert.False(File.Exists(bd));
+    }
+
+    /// <summary>
+    /// La demo con Kestrel de verdad, como se despliega: «Local» y «Remoto» vacíos (los de <c>appsettings.json</c> se
+    /// apagan así) y solo «Publico», en un puerto libre. Por él responde lo de leer y nada del PC.
+    /// </summary>
+    [Fact]
+    public async Task EnDemoConKestrel_SoloEscuchaElPublico_YFallaCerrado()
+    {
+        var puerto = CanalKestrelTests.PuertoLibre();
+        using var fabrica = new FabricaApi("Demo", canal: null, configuracion: new Dictionary<string, string?>
+        {
+            ["Kestrel:Endpoints:Remoto:Url"] = "",
+            ["Kestrel:Endpoints:Publico:Url"] = $"http://localhost:{puerto}"
+        });
+        fabrica.UseKestrel();
+        fabrica.StartServer();
+        using var http = new HttpClient { BaseAddress = new Uri($"http://localhost:{puerto}") };
+
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health")).StatusCode);
+        var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info");
+        Assert.Equal(("Demo", false), (info.GetProperty("modo").GetString(), info.GetProperty("desdeElPc").GetBoolean()));
+        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/scalar/")).StatusCode);
+        var analizar = await http.PostAsync("/api/agentes/analizar/1", new StringContent("{}", Encoding.UTF8, "application/json"));
+        Assert.Equal((HttpStatusCode.Forbidden, DisponibilidadAgentes.MensajeSoloPc),
+            (analizar.StatusCode, (await analizar.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString()));
+    }
+}
+
+/// <summary>
+/// <see cref="ConfiguracionDemo.ExigirArranqueSeguro"/> sin arrancar la API: la BD por defecto no se prueba arrancando, para
+/// que un fallo de la comprobación nunca llegue a abrirla. Va con los tests que cambian <c>LOCALAPPDATA</c> y
+/// <c>USERPROFILE</c>, de los que sale la carpeta de datos por defecto.
+/// </summary>
+[Collection(nameof(ColeccionVariablesDeEntorno))]
+public sealed class ArranqueDemoTests
+{
+    private static readonly OpcionesAgentes SinAgentes = new();
+    private static readonly IConfiguration SinLocal =
+        new ConfigurationBuilder().Build();
+
+    public static TheoryData<string?> RutasDeVerdad => new()
+    {
+        null,
+        "",
+        "   ",
+        Path.Combine(ConfiguracionAgentes.CarpetaDatosPorDefecto(), "radar.db"),
+        Path.Combine(ConfiguracionAgentes.CarpetaDatosPorDefecto(), "demo", "radar-demo.db")
+    };
+
+    [Theory]
+    [MemberData(nameof(RutasDeVerdad))]
+    public void EnDemo_ConLaBdPorDefecto_NoArranca(string? ruta)
+    {
+        var radar = new OpcionesRadar { Modo = ModoEjecucion.Demo, RutaBaseDatos = ruta };
+
+        var error = Assert.Throws<InvalidOperationException>(() => ConfiguracionDemo.ExigirArranqueSeguro(radar, SinAgentes, SinLocal));
+
+        Assert.Equal(ConfiguracionDemo.MensajeBaseDatos, error.Message);
+    }
+
+    [Fact]
+    public void EnDemo_ConEndpointLocal_NoArranca()
+    {
+        var conLocal = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Kestrel:Endpoints:Local:Url"] = "http://0.0.0.0:6199" }).Build();
+
+        var error = Assert.Throws<InvalidOperationException>(() => ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, conLocal));
+
+        Assert.Equal(ConfiguracionDemo.MensajeEndpointLocal, error.Message);
+    }
+
+    [Fact]
+    public void EnDemo_ConLosAgentesHabilitados_NoArranca()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            ConfiguracionDemo.ExigirArranqueSeguro(Demo(), new OpcionesAgentes { Habilitado = true }, SinLocal));
+
+        Assert.Equal(ConfiguracionDemo.MensajeAgentes, error.Message);
+    }
+
+    [Fact]
+    public void EnDemo_ConSuBdYSinLocalNiAgentes_Arranca() =>
+        ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, SinLocal);
+
+    /// <summary>En Local no se mira nada de esto: la BD por defecto, el endpoint «Local» y los agentes son lo normal.</summary>
+    [Fact]
+    public void EnLocal_NoCambiaNada()
+    {
+        var conLocal = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Kestrel:Endpoints:Local:Url"] = "http://localhost:6199" }).Build();
+
+        ConfiguracionDemo.ExigirArranqueSeguro(new OpcionesRadar(), new OpcionesAgentes { Habilitado = true }, conLocal);
+    }
+
+    private static OpcionesRadar Demo() =>
+        new() { Modo = ModoEjecucion.Demo, RutaBaseDatos = Path.Combine(Path.GetTempPath(), $"radar-demo-{Guid.NewGuid():N}.db") };
 }

@@ -132,7 +132,8 @@ public sealed class AgentesApiTests
     [Fact]
     public async Task EnModoDemo_Da403()
     {
-        using var fabrica = Fabrica(modo: "Demo");
+        // Con Agentes:Habilitado la demo ni arranca (DemoSeguridadApiTests): aquí, apagados y por el canal del PC.
+        using var fabrica = Fabrica(modo: "Demo", agentes: false);
         using var http = fabrica.CreateClient();
 
         var problema = await LeerAsync(await http.GetAsync("/api/agentes/estado"), HttpStatusCode.Forbidden);

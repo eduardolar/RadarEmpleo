@@ -137,6 +137,8 @@ public sealed class FabricaApi : WebApplicationFactory<Program>
             ["Correo:Proveedor"] = _modo == "Local" ? "Falso" : "Graph",
             ["Correo:CarpetaToken"] = CarpetaToken
         };
+        // La demo no arranca con el endpoint «Local» de appsettings.json: se apaga dejándolo vacío, como en el despliegue.
+        if (_modo != "Local") configuracion["Kestrel:Endpoints:Local:Url"] = "";
         foreach (var (clave, valor) in _configuracion) configuracion[clave] = valor;
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(configuracion));
         builder.ConfigureTestServices(servicios =>
