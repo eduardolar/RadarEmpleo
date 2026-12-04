@@ -27,9 +27,13 @@ public sealed record Publicacion(IReadOnlyList<string> Pdf, bool CandidaturaPrep
 /// Se puede repetir sin duplicar nada: un archivo que ya está en la carpeta con el mismo contenido se reutiliza y una ruta
 /// que ya está en la ficha no se vuelve a vincular. Los archivos se copian antes de guardar: si el guardado falla, la
 /// siguiente vez se reutilizan. Nunca se borra nada de Curriculum.
+/// Leer, cambiar, copiar y guardar van dentro del cerrojo de la cola (<see cref="ColaEjecuciones.Cerrojo"/>), el mismo de
+/// «Cancelar» y «Reintentar»: así no se pueden colar entre la copia y el guardado y dejar archivos sueltos en la semana.
+/// Quien lo llama no puede tener ya el cerrojo.
 /// </summary>
 public sealed class PublicadorPreparacion(IDbContextFactory<AppDbContext> factory, IClock reloj, RutasCurriculum rutas,
-    OpcionesPreparacion opcionesPreparacion, OpcionesEjecutor opciones, IExportadorRadar exportador, ILogger<PublicadorPreparacion> log)
+    OpcionesPreparacion opcionesPreparacion, OpcionesEjecutor opciones, IExportadorRadar exportador, ColaEjecuciones cola,
+    ILogger<PublicadorPreparacion> log)
 {
     /// <summary>
     /// Las páginas de lo que se publica: las reglas de la app (<see cref="ReglasCandidatura"/>) solo dejan pasar al revisor,
@@ -61,6 +65,23 @@ public sealed class PublicadorPreparacion(IDbContextFactory<AppDbContext> factor
     public async Task<(Preparacion Preparacion, Publicacion Publicacion)?> PublicarAsync(int preparacionId, Func<Preparacion, bool> cambiar,
         CancellationToken cancelacion)
     {
+        (Preparacion, Publicacion)? hecho;
+        await cola.Cerrojo.WaitAsync(cancelacion);
+        try
+        {
+            hecho = await PublicarEnElCerrojoAsync(preparacionId, cambiar, cancelacion);
+        }
+        finally
+        {
+            cola.Cerrojo.Release();
+        }
+        if (hecho is not null) await exportador.ExportarAsync();
+        return hecho;
+    }
+
+    private async Task<(Preparacion, Publicacion)?> PublicarEnElCerrojoAsync(int preparacionId, Func<Preparacion, bool> cambiar,
+        CancellationToken cancelacion)
+    {
         for (var intento = 1; ; intento++)
         {
             await using var db = await factory.CreateDbContextAsync(cancelacion);
@@ -77,14 +98,13 @@ public sealed class PublicadorPreparacion(IDbContextFactory<AppDbContext> factor
             }
             catch (DbUpdateConcurrencyException) when (intento < Intentos)
             {
-                // «Cancelar», otra pestaña o un cambio de la ficha entre medias: se vuelve a leer (los archivos ya copiados se reutilizan).
+                // Un cambio de la ficha u otra API sobre la misma BD entre medias: se vuelve a leer (los archivos ya copiados se reutilizan).
                 continue;
             }
             catch (DbUpdateConcurrencyException)
             {
                 throw new ReglaNegocioException(OrquestadorPreparacion.MensajeCambiada, CodigosPreparacion.Cambiada);
             }
-            await exportador.ExportarAsync();
             return (preparacion, publicacion);
         }
     }

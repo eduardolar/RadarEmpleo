@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
@@ -37,9 +38,12 @@ public sealed class ManejadorRevisarTests : IDisposable
     private readonly string _curriculum;
     private readonly RelojFijo _reloj = new(Ahora);
     private readonly TestDbContextFactory _factory;
-    private readonly CancelarAlGuardar _cancelarAlGuardar;
+    private readonly AlGuardar _alGuardar;
     private readonly OpcionesEjecutor _opciones;
     private readonly ExportadorFalso _exportador = new();
+    private readonly ServiceProvider _servicios = new ServiceCollection().BuildServiceProvider();
+    private readonly GuardiaCola _guardia;
+    private readonly ColaEjecuciones _cola;
     private readonly int _candidatura;
 
     public ManejadorRevisarTests()
@@ -52,8 +56,8 @@ public sealed class ManejadorRevisarTests : IDisposable
 
         var bd = new SqliteConnectionStringBuilder { DataSource = Path.Combine(_raiz, "radar.db") }.ToString();
         var sinInterceptor = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(bd).Options;
-        _cancelarAlGuardar = new CancelarAlGuardar(sinInterceptor);
-        var opcionesBd = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(bd).AddInterceptors(_cancelarAlGuardar).Options;
+        _alGuardar = new AlGuardar(sinInterceptor);
+        var opcionesBd = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(bd).AddInterceptors(_alGuardar).Options;
         using (var db = new AppDbContext(opcionesBd))
         {
             db.Database.EnsureCreated();
@@ -65,28 +69,58 @@ public sealed class ManejadorRevisarTests : IDisposable
         }
         _factory = new TestDbContextFactory(opcionesBd);
         _opciones = new OpcionesEjecutor("claude.exe", [], Path.Combine(_raiz, "datos"), 15m, "2.1.185");
+        _guardia = new GuardiaCola(_opciones);
+        _cola = new ColaEjecuciones(_factory, _reloj, new RutasCurriculum(_curriculum), _opciones,
+            _servicios.GetRequiredService<IServiceScopeFactory>(), _guardia);
     }
 
     public void Dispose()
     {
+        _guardia.Dispose();
+        _servicios.Dispose();
         SqliteConnection.ClearAllPools();
         try { Directory.Delete(_raiz, recursive: true); } catch (IOException) { /* temporal */ }
     }
 
-    /// <summary>Cancela la preparación desde otro contexto justo antes del próximo guardado que la cambia.</summary>
-    private sealed class CancelarAlGuardar(DbContextOptions<AppDbContext> otra) : SaveChangesInterceptor
+    /// <summary>Lo que pasa entre medias, justo antes de los próximos guardados que cambian la preparación.</summary>
+    private sealed class AlGuardar(DbContextOptions<AppDbContext> otra) : SaveChangesInterceptor
     {
-        public bool Armado { get; set; }
+        /// <summary>La cancela desde otro contexto (sin pasar por el cerrojo de la cola: otra API sobre la misma BD), una vez.</summary>
+        public bool Cancelar { get; set; }
+
+        /// <summary>Veces seguidas que se cambia la ficha desde otro contexto (como al editarla).</summary>
+        public int CambiosDeFicha { get; set; }
+
+        /// <summary>Se hace una vez, en el guardado (y por tanto dentro de lo que lo rodea: el cerrojo de «Cancelar»…).</summary>
+        public Action? Antes { get; set; }
+
+        public int CambiosHechos { get; private set; }
 
         public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result,
             CancellationToken cancellationToken = default)
         {
             var cambiada = eventData.Context!.ChangeTracker.Entries<Preparacion>().FirstOrDefault(e => e.State == EntityState.Modified);
-            if (Armado && cambiada is not null)
+            if (cambiada is null) return base.SavingChangesAsync(eventData, result, cancellationToken);
+            if (Antes is { } antes)
             {
-                Armado = false;
+                Antes = null;
+                antes();
+            }
+            if (Cancelar)
+            {
+                Cancelar = false;
                 using var db = new AppDbContext(otra);
                 db.Preparaciones.Single(p => p.Id == cambiada.Entity.Id).Cancelar(Ahora);
+                db.SaveChanges();
+            }
+            if (CambiosDeFicha > 0)
+            {
+                CambiosDeFicha--;
+                CambiosHechos++;
+                using var db = new AppDbContext(otra);
+                var ficha = db.Candidaturas.Single(c => c.Id == cambiada.Entity.CandidaturaId);
+                ficha.Puesto = $"Desarrollador .NET ({CambiosHechos})";
+                ficha.FechaUltimoCambio = Ahora.AddSeconds(CambiosHechos);
                 db.SaveChanges();
             }
             return base.SavingChangesAsync(eventData, result, cancellationToken);
@@ -104,7 +138,15 @@ public sealed class ManejadorRevisarTests : IDisposable
     private CarpetaPreparacion Carpeta(int id) => new(_opciones.CarpetaPreparaciones, id);
 
     private PublicadorPreparacion Publicador() => new(_factory, _reloj, new RutasCurriculum(_curriculum),
-        new OpcionesPreparacion("Ejemplo_Persona"), _opciones, _exportador, NullLogger<PublicadorPreparacion>.Instance);
+        new OpcionesPreparacion("Ejemplo_Persona"), _opciones, _exportador, _cola, NullLogger<PublicadorPreparacion>.Instance);
+
+    private OrquestadorPreparacion Orquestador() => new(_factory, _reloj, _cola);
+
+    private PreparacionesService Servicio() => new(_factory, _reloj, Orquestador(), Lector(), new RutasCurriculum(_curriculum),
+        new OpcionesPreparacion("Ejemplo_Persona"), Publicador());
+
+    private ManejadorRevisar Manejador() => new(_factory, _reloj, Lector(), Comprobador(), Publicador(), _opciones,
+        NullLogger<ManejadorRevisar>.Instance);
 
     private ComprobadorOfertaAbierta Comprobador() => new(new DescargadorOfertasFalso());
 
@@ -171,8 +213,7 @@ public sealed class ManejadorRevisarTests : IDisposable
     /// <summary>Un paso de Revisar en el paso actual de la preparación: el prompt que se manda y lo que devuelve al aplicar.</summary>
     private async Task<(string Prompt, ResultadoTarea Resultado)> RevisarAsync(int id, object salida, int? paso = null)
     {
-        var manejador = new ManejadorRevisar(_factory, _reloj, Lector(), Comprobador(), Publicador(), _opciones,
-            NullLogger<ManejadorRevisar>.Instance);
+        var manejador = Manejador();
         var ejecucion = Ejecucion(TareaAgente.Revisar, id, paso ?? (await LeerAsync(id)).Paso);
         var tarea = await manejador.ConstruirAsync(ejecucion, Contexto, CancellationToken.None);
         return (tarea.Peticiones.Single().EntradaEstandar, await manejador.AplicarAsync(ejecucion, Respuesta(salida), CancellationToken.None));
@@ -287,20 +328,6 @@ public sealed class ManejadorRevisarTests : IDisposable
         Assert.Equal("el de otra candidatura", File.ReadAllText(EnCurriculum(Cv + ".pdf")));
         Assert.Equal([.. Juego("_2").Append("CV_Ejemplo_Persona_NET_AcmeFicticia.pdf").Order(StringComparer.Ordinal)], EnLaSemana());
         Assert.Equal([Cv + "_2.pdf", Carta + "_2.pdf"], (await CandidaturaAsync()).Documentos.Select(d => d.RutaRelativa));
-    }
-
-    [Fact]
-    public async Task Publicar_OtraVez_NoDuplicaArchivosNiVinculos()
-    {
-        var id = await RedactadaAsync();
-        await RevisarAsync(id, Revision("Lista"));
-
-        // Como si se repitiera el paso tras guardar: se publica lo mismo sin cambiar el estado.
-        var otra = await Publicador().PublicarAsync(id, _ => true, CancellationToken.None);
-
-        Assert.Equal([Cv + ".pdf", Carta + ".pdf"], otra!.Value.Publicacion.Pdf);
-        Assert.Equal(Juego(), EnLaSemana());
-        Assert.Equal(2, (await CandidaturaAsync()).Documentos.Count);
     }
 
     [Fact]
@@ -421,8 +448,7 @@ public sealed class ManejadorRevisarTests : IDisposable
     public async Task UnPasoViejo_NoLlamaAClaude_YNoPublicaNada()
     {
         var id = await RedactadaAsync();
-        var manejador = new ManejadorRevisar(_factory, _reloj, Lector(), Comprobador(), Publicador(), _opciones,
-            NullLogger<ManejadorRevisar>.Instance);
+        var manejador = Manejador();
 
         var tarea = await manejador.ConstruirAsync(Ejecucion(TareaAgente.Revisar, id, (await LeerAsync(id)).Paso - 1), Contexto,
             CancellationToken.None);
@@ -436,8 +462,7 @@ public sealed class ManejadorRevisarTests : IDisposable
     public async Task SiYaNoEstaEnSuPasoAlAplicar_NoAnotaNada()
     {
         var id = await RedactadaAsync();
-        var manejador = new ManejadorRevisar(_factory, _reloj, Lector(), Comprobador(), Publicador(), _opciones,
-            NullLogger<ManejadorRevisar>.Instance);
+        var manejador = Manejador();
         var ejecucion = Ejecucion(TareaAgente.Revisar, id, (await LeerAsync(id)).Paso);
         await manejador.ConstruirAsync(ejecucion, Contexto, CancellationToken.None);
         await using (var db = _factory.CreateDbContext())
@@ -458,25 +483,123 @@ public sealed class ManejadorRevisarTests : IDisposable
     }
 
     [Fact]
-    public async Task SiLaCancelanAlGuardarLaLista_NoSigue_NiVinculaNiCambiaLaCandidatura()
+    public async Task SiLaCancelanMientrasSePublicaLaLista_NoSigue_NiCopiaNiVinculaNiCambiaLaCandidatura()
     {
         var id = await RedactadaAsync();
-        _cancelarAlGuardar.Armado = true;
+        var manejador = Manejador();
+        var ejecucion = Ejecucion(TareaAgente.Revisar, id, (await LeerAsync(id)).Paso);
+        await manejador.ConstruirAsync(ejecucion, Contexto, CancellationToken.None);
+        // La lista llega mientras «Cancelar» tiene el cerrojo de la cola (justo al guardar la cancelación).
+        Task<ResultadoTarea>? aplicar = null;
+        _alGuardar.Antes = () => aplicar = manejador.AplicarAsync(ejecucion, Respuesta(Revision("Lista")), CancellationToken.None);
 
-        var (_, resultado) = await RevisarAsync(id, Revision("Lista"));
+        await Orquestador().CancelarAsync(id);
+        var resultado = await aplicar!;
 
         Assert.Equal(new ResultadoTarea(ManejadorRevisar.MensajeCambiada, null), resultado);
         Assert.Equal(EstadoPreparacion.Cancelada, (await LeerAsync(id)).Estado);
+        Assert.Empty(EnLaSemana());
         var candidatura = await CandidaturaAsync();
         Assert.Equal((EstadoCandidatura.Detectada, 0), (candidatura.Estado, candidatura.Documentos.Count));
         Assert.Equal(0, _exportador.Llamadas);
     }
 
     [Fact]
+    public async Task SiLaFichaCambiaAlGuardarLaLista_LoRepite_YPublicaReutilizandoLoYaCopiado()
+    {
+        var id = await RedactadaAsync();
+        _alGuardar.CambiosDeFicha = 1;
+
+        var (_, resultado) = await RevisarAsync(id, Revision("Lista"));
+
+        Assert.Equal("Revisión sin fallos: el CV y la carta en la carpeta de la semana y la candidatura pasa a Preparada.", resultado.Resumen);
+        Assert.Equal(1, _alGuardar.CambiosHechos);
+        Assert.Equal(EstadoPreparacion.Lista, (await LeerAsync(id)).Estado);
+        // El primer intento ya los copió: el segundo los reutiliza, sin «_2».
+        Assert.Equal(Juego(), EnLaSemana());
+        var candidatura = await CandidaturaAsync();
+        Assert.Equal([Cv + ".pdf", Carta + ".pdf"], candidatura.Documentos.Select(d => d.RutaRelativa));
+        Assert.Equal((EstadoCandidatura.Preparada, "Desarrollador .NET (1)"), (candidatura.Estado, candidatura.Puesto));
+        Assert.Equal(1, _exportador.Llamadas);
+    }
+
+    [Fact]
+    public async Task SiLaFichaCambiaTresVecesSeguidas_QuedaEnErrorConLaRevisionAprobada_YReintentarConElTopeGastadoSoloPublica()
+    {
+        var id = await RedactadaAsync();
+        _alGuardar.CambiosDeFicha = 3;
+
+        var (_, resultado) = await RevisarAsync(id, Revision("Lista", sugerencias: ["Una sugerencia."]));
+
+        Assert.Equal(new ResultadoTarea("Revisión sin fallos, pero no se han podido dejar los documentos en la carpeta de la semana: " +
+            OrquestadorPreparacion.MensajeCambiada, null), resultado);
+        Assert.Equal(3, _alGuardar.CambiosHechos);
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.Error, EstadoPreparacion.Lista, VeredictoRevision.Lista, ManejadorRevisar.MensajeNoPublicada),
+            (p.Estado, p.EstadoAlFallar!.Value, p.Veredicto!.Value, p.Error));
+        Assert.Equal(new InformePreparacion([], ["Una sugerencia."]).Serializar(), p.InformeRevisorJson);
+        Assert.Equal((EstadoCandidatura.Detectada, 0), ((await CandidaturaAsync()).Estado, (await CandidaturaAsync()).Documentos.Count));
+        // Los intentos dejaron los archivos copiados.
+        Assert.Equal(Juego(), EnLaSemana());
+
+        // Con el tope de la preparación ya gastado: publicar no es un paso de Claude.
+        await using (var db = _factory.CreateDbContext())
+        {
+            (await db.Preparaciones.SingleAsync(x => x.Id == id)).SumarCoste(_opciones.TopePreparacionUsd);
+            await db.SaveChangesAsync();
+        }
+        var dto = await Servicio().ReintentarAsync(id);
+
+        Assert.Equal((EstadoPreparacion.Lista, (string?)null, (EstadoPreparacion?)null, _opciones.TopePreparacionUsd, p.Paso),
+            (dto!.Estado, dto.Error, dto.EstadoAlFallar, dto.CosteUsd, dto.Paso));
+        Assert.Equal(Juego(), EnLaSemana());
+        var candidatura = await CandidaturaAsync();
+        Assert.Equal([Cv + ".pdf", Carta + ".pdf"], candidatura.Documentos.Select(d => d.RutaRelativa));
+        Assert.Equal(EstadoCandidatura.Preparada, candidatura.Estado);
+        await using (var db = _factory.CreateDbContext())
+            Assert.Empty(db.EjecucionesAgente);
+        Assert.Equal(1, _exportador.Llamadas);
+    }
+
+    [Fact]
+    public async Task Lista_SinLaCarpetaCurriculum_QuedaEnErrorConLaRevisionAprobada_YReintentarSoloPublicaSinGasto()
+    {
+        var id = await RedactadaAsync();
+        var manejador = Manejador();
+        var ejecucion = Ejecucion(TareaAgente.Revisar, id, (await LeerAsync(id)).Paso);
+        await manejador.ConstruirAsync(ejecucion, Contexto, CancellationToken.None);
+        var apartada = _curriculum + "-apartada";
+        Directory.Move(_curriculum, apartada);
+
+        var resultado = await manejador.AplicarAsync(ejecucion, Respuesta(Revision("Lista")), CancellationToken.None);
+
+        Directory.Move(apartada, _curriculum);
+        Assert.Equal(new ResultadoTarea("Revisión sin fallos, pero no se han podido dejar los documentos en la carpeta de la semana: " +
+            RutasCurriculum.MensajeSinCarpeta, null), resultado);
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.Error, EstadoPreparacion.Lista, VeredictoRevision.Lista, false, ManejadorRevisar.MensajeNoPublicada),
+            (p.Estado, p.EstadoAlFallar!.Value, p.Veredicto!.Value, p.FallosDeReglas, p.Error));
+        Assert.Equal((true, false), (p.PuedeReintentar, p.PuedeUsarIgualmente));
+        Assert.Empty(EnLaSemana());
+
+        var dto = await Servicio().ReintentarAsync(id);
+
+        Assert.Equal((EstadoPreparacion.Lista, VeredictoRevision.Lista, false, 0m), (dto!.Estado, dto.Veredicto!.Value, dto.AceptadaPorEduardo, dto.CosteUsd));
+        Assert.Equal([Cv + ".pdf", Carta + ".pdf"], dto.Documentos.Select(d => d.RutaRelativa));
+        Assert.Equal(Juego(), EnLaSemana());
+        Assert.Equal(EstadoCandidatura.Preparada, (await CandidaturaAsync()).Estado);
+        await using (var db = _factory.CreateDbContext())
+            Assert.Empty(db.EjecucionesAgente);
+        // Otra vez ya no: está Lista.
+        var otra = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().ReintentarAsync(id));
+        Assert.Equal(CodigosPreparacion.NoReintentable, otra.Codigo);
+    }
+
+    [Fact]
     public async Task SiLaCancelanAlGuardarLosFallos_NoDevuelveSiguientePaso()
     {
         var id = await RedactadaAsync();
-        _cancelarAlGuardar.Armado = true;
+        _alGuardar.Cancelar = true;
 
         var (_, resultado) = await RevisarAsync(id, Revision("Corregir", [Fallo("Programador", "p1.t1")]));
 
