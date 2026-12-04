@@ -84,7 +84,7 @@ public sealed partial class ComprobarDatosPersonalesTests
         Assert.Equal(["a.bin:binario · teléfono · 6** *** *00", "a.bin:binario · teléfono · 6** *** *00"], hallazgos.Select(h => h.ToString()));
     }
 
-    [Fact]
+    [FactSinRoot]
     public void Carpeta_UnArchivoQueNoSePuedeLeer_SaleCon2SinLaRuta()
     {
         var carpeta = Path.Combine(_temporal, "salida");

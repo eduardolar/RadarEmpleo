@@ -1,5 +1,6 @@
 extern alias comprobador;
 
+using System.Runtime.InteropServices;
 using comprobador::RadarEmpleo.ComprobarDatosPersonales;
 
 namespace RadarEmpleo.Tests;
@@ -67,4 +68,14 @@ public sealed partial class ComprobarDatosPersonalesTests
         var codigo = Consola.Ejecutar(["carpeta", carpeta, "--config", ConfigReal], salida, privados);
         return (codigo, Lineas(salida));
     }
+}
+
+/// <summary><c>[Fact]</c> que quita permisos a un archivo: con root no se puede probar (root lo lee igual) y sale omitido.</summary>
+public sealed class FactSinRootAttribute : FactAttribute
+{
+    public FactSinRootAttribute() =>
+        Skip = !OperatingSystem.IsWindows() && geteuid() == 0 ? "Con root se pueden leer los archivos sin permiso: no se puede probar." : null;
+
+    [DllImport("libc")]
+    private static extern uint geteuid();
 }
