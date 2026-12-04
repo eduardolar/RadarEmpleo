@@ -40,7 +40,13 @@ export function describirCorreo(estado: EstadoCorreo): DescripcionCorreo {
           'Conecta tu cuenta de Outlook o Hotmail para enviar las candidaturas desde RadarEmpleo. Recibirás un código para escribirlo en la web de Microsoft; RadarEmpleo nunca verá tu contraseña.',
       };
     case 'Conectando':
-      return { etiqueta: 'Falta escribir el código en Microsoft', explicacion: null };
+      // Sin código es que se pregunta desde el móvil: el código solo se enseña en el PC
+      return estado.codigo !== null
+        ? { etiqueta: 'Falta escribir el código en Microsoft', explicacion: null }
+        : {
+            etiqueta: 'Conectando el correo',
+            explicacion: 'El código para conectar el correo se ve en el PC: abre RadarEmpleo allí.',
+          };
     case 'Conectado':
       return { etiqueta: 'Conectado', explicacion: conectadoComo(estado) };
     // La cuenta estaba conectada, pero Microsoft pide volver a iniciar sesión

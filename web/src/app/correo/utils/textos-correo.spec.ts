@@ -34,6 +34,13 @@ describe('textos del correo', () => {
     );
   });
 
+  it('conectando sin código (desde el móvil): dice que el código se ve en el PC', () => {
+    expect(describirCorreo(crearEstadoCorreo({ estado: 'Conectando' }))).toEqual({
+      etiqueta: 'Conectando el correo',
+      explicacion: 'El código para conectar el correo se ve en el PC: abre RadarEmpleo allí.',
+    });
+  });
+
   it('sin configurar lo explica sin jerga', () => {
     const { explicacion } = describirCorreo(crearEstadoCorreo({ estado: 'SinConfigurar' }));
     expect(explicacion).toContain('Falta registrar RadarEmpleo en Microsoft');

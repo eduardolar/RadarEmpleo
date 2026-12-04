@@ -178,6 +178,12 @@ describe('CorreoService', () => {
     expect(service.errorCarga()?.estado).toBe(500);
     expect(service.rechazado()).toBe(false);
 
+    // Mientras se vuelve a pedir, el error sigue a la vista
+    service.cargar();
+    expect(service.errorCarga()?.estado).toBe(500);
+    http.expectOne(URL_ESTADO).flush({ title: 'Fallo' }, { status: 503, statusText: 'Error' });
+    expect(service.errorCarga()?.estado).toBe(503);
+
     cargar();
     expect(service.errorCarga()).toBeNull();
 

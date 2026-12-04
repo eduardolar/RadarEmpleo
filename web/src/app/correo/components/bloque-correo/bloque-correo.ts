@@ -62,7 +62,12 @@ export class BloqueCorreo {
 
   protected readonly descripcion = computed(() => {
     const estado = this.estado();
-    return estado ? describirCorreo(estado) : null;
+    if (!estado) {
+      return null;
+    }
+    return this.codigoCaducado()
+      ? { etiqueta: 'El código ha caducado', explicacion: null }
+      : describirCorreo(estado);
   });
 
   protected readonly modoPrueba = computed(() => {
@@ -116,6 +121,9 @@ export class BloqueCorreo {
     };
   });
 
+  /** Un booleano aparte: lo demás no se recalcula con cada tic del reloj */
+  protected readonly codigoCaducado = computed(() => this.caducidad()?.caducado === true);
+
   /** Mensaje del último intento de conectar, cancelar o desconectar que falló */
   protected readonly errorOperacion = signal<string | null>(null);
   protected readonly copiado = signal<string | null>(null);
@@ -129,6 +137,9 @@ export class BloqueCorreo {
   private readonly vista = computed(() => {
     if (this.rechazado()) {
       return 'rechazado';
+    }
+    if (this.codigoCaducado()) {
+      return 'CodigoCaducado';
     }
     return this.estado()?.estado ?? (this.errorCarga() ? 'error' : 'comprobando');
   });

@@ -194,14 +194,23 @@ describe('BloqueCorreo', () => {
     },
   );
 
-  it('el código caducado: comprueba si se llegó a escribir en lugar de la cuenta atrás', () => {
+  it('el código caducado: tachado, sin copiar ni abrir, y «Pedir otro código» con el foco', () => {
     pintar(crearConectando(AHORA, { expiraEn: new Date(AHORA.getTime() + 1000).toISOString() }));
+    boton(COPIAR_Y_ABRIR).focus();
 
     vi.advanceTimersByTime(2000);
     fixture.detectChanges();
 
-    expect(texto()).toContain('El código ha caducado. Comprobando si se llegó a escribir…');
+    expect(estadoVisible()).toBe('El código ha caducado');
+    expect(texto()).toContain('Comprobando si se llegó a escribir a tiempo…');
     expect(texto()).not.toContain('quedan');
+    expect(elemento().querySelector('ol')).toBeNull();
+    const codigo = elemento().querySelector('.font-mono')!;
+    expect(codigo.classList).toContain('line-through');
+    expect(codigo.textContent).toContain('(caducado)');
+    expect(botones()).toEqual(['Pedir otro código', 'Cancelar']);
+    expect(boton('Pedir otro código').hasAttribute('mat-flat-button')).toBe(true);
+    expect(document.activeElement).toBe(boton('Pedir otro código'));
     vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS);
     responder(crearConError());
   });
@@ -325,16 +334,19 @@ describe('BloqueCorreo', () => {
     expect(botones()).toEqual([]);
   });
 
-  it('desde el móvil: el estado sin botones ni código, y una sola vez que se hace desde el PC', () => {
+  it('desde el móvil: el estado sin botones ni código, y que el código se ve en el PC', () => {
     pintar(
       crearConectando(AHORA, { codigo: null, url: null, expiraEn: null, puedeCancelar: false }),
       { desdeElPc: false },
     );
 
-    expect(estadoVisible()).toBe('Falta escribir el código en Microsoft');
+    expect(estadoVisible()).toContain('Conectando el correo');
+    expect(estadoVisible()).toContain(
+      'El código para conectar el correo se ve en el PC: abre RadarEmpleo allí.',
+    );
     expect(botones()).toEqual([]);
     expect(elemento().querySelector('ol')).toBeNull();
-    expect(texto().split(TEXTO_SOLO_DESDE_EL_PC)).toHaveLength(2);
+    expect(texto()).not.toContain(TEXTO_SOLO_DESDE_EL_PC);
 
     vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS);
     responder(crearConectado({ puedeDesconectar: false }));
@@ -419,6 +431,27 @@ describe('BloqueCorreo', () => {
     expect(elemento().querySelector('[role="alert"]')).toBeNull();
     expect(estadoVisible()).toContain('Sin conectar');
     expect(document.activeElement).toBe(titulo());
+  });
+
+  it('mientras se reintenta el aviso sigue con «Reintentando…» y, si vuelve a fallar, el foco se queda', () => {
+    pintar(null);
+    http.expectOne(URL_ESTADO).flush({ title: 'Fallo' }, { status: 500, statusText: 'Error' });
+    fixture.detectChanges();
+
+    const reintentar = boton('Reintentar');
+    reintentar.focus();
+    reintentar.click();
+    fixture.detectChanges();
+    expect(elemento().querySelector('[role="alert"]')).not.toBeNull();
+    expect(reintentar.textContent!.trim()).toBe('Reintentando…');
+    expect(reintentar.getAttribute('aria-disabled')).toBe('true');
+    expect(estadoVisible()).toBe('');
+
+    http.expectOne(URL_ESTADO).flush({ title: 'Fallo' }, { status: 500, statusText: 'Error' });
+    fixture.detectChanges();
+    expect(reintentar.isConnected).toBe(true);
+    expect(reintentar.textContent!.trim()).toBe('Reintentar');
+    expect(document.activeElement).toBe(reintentar);
   });
 
   it('si «Reintentar» da 403, pasa a «Solo desde el PC» con el foco en el título', () => {
