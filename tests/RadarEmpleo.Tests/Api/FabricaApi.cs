@@ -143,6 +143,8 @@ public sealed class FabricaApi : WebApplicationFactory<Program>
         {
             configuracion["Kestrel:Endpoints:Local:Url"] = "";
             configuracion["Kestrel:Endpoints:Remoto:Url"] = "";
+            // En memoria no se escucha, pero la demo exige su endpoint.
+            configuracion["Kestrel:Endpoints:Publico:Url"] = "http://127.0.0.1:0";
         }
         foreach (var (clave, valor) in _configuracion) configuracion[clave] = valor;
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(configuracion));

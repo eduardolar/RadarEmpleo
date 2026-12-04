@@ -20,6 +20,16 @@ public static class ConfiguracionDemo
         "En la demo, RadarEmpleo:RutaBaseDatos no puede estar en la raíz de una unidad: ponla en una carpeta propia de la demo.";
     public const string MensajeCurriculum =
         "En la demo, RadarEmpleo:CarpetaCurriculum tiene que ser una carpeta propia de la demo, dentro de la carpeta de su base de datos y fuera del perfil del usuario: nunca Desktop\\Curriculum ni otra carpeta del perfil.";
+    public const string MensajePublicoSinUrl =
+        "En la demo hace falta Kestrel:Endpoints:Publico:Url: es el único sitio por el que escucha.";
+
+    /// <summary>Lo que hace escuchar al servidor fuera de los endpoints de Kestrel, y que la demo no admite.</summary>
+    public static readonly string[] EscuchasDelHost = ["urls", "http_ports", "https_ports"];
+
+    /// <summary>Por qué no arranca la demo con <paramref name="clave"/> en la configuración del host.</summary>
+    public static string MensajeEscuchaDelHost(string clave) =>
+        $"En la demo no se admite «{clave}» (ni --{clave} ni ASPNETCORE_{clave.ToUpperInvariant()}): se escucha solo por Kestrel:Endpoints:Publico:Url.";
+
     /// <summary>El único endpoint de Kestrel que puede escuchar en la demo.</summary>
     public const string EndpointPublico = "Publico";
 
@@ -116,7 +126,9 @@ public static class ConfiguracionDemo
     /// Al arrancar en la demo, antes de abrir la BD: el entorno Production (en Development se enseñan los errores y la
     /// documentación), una BD propia (nunca la de por defecto ni otra ruta a la misma, por
     /// <see cref="ConfiguracionAgentes.EsLaDeVerdad"/>), una Curriculum propia (<see cref="CurriculumDeLaDemo"/>), sin
-    /// más endpoint que «Publico» (ni el del PC ni el del móvil) y con los agentes apagados. En Local no mira nada.
+    /// más endpoint que «Publico» (ni el del PC ni el del móvil), sin <c>urls</c>, <c>http_ports</c>, <c>https_ports</c> ni
+    /// <c>preferHostingUrls</c>, y con los agentes apagados. Lo que escucha de verdad se comprueba otra vez con el servidor
+    /// en marcha (<see cref="ComprobacionEscuchaDemo"/>). En Local no mira nada.
     /// </summary>
     /// <exception cref="InvalidOperationException">La demo no puede arrancar así.</exception>
     public static void ExigirArranqueSeguro(OpcionesRadar radar, OpcionesAgentes agentes, IConfiguration configuracion, string entorno)
@@ -133,6 +145,12 @@ public static class ConfiguracionDemo
         if (configuracion.GetSection("Kestrel:Endpoints").GetChildren()
                 .FirstOrDefault(e => !string.IsNullOrWhiteSpace(e["Url"]) && !e.Key.Equals(EndpointPublico, StringComparison.OrdinalIgnoreCase)) is { } otro)
             throw new InvalidOperationException(MensajeEndpoint(otro.Key));
+        if (string.IsNullOrWhiteSpace(configuracion[$"Kestrel:Endpoints:{EndpointPublico}:Url"]))
+            throw new InvalidOperationException(MensajePublicoSinUrl);
+        if (EscuchasDelHost.FirstOrDefault(clave => !string.IsNullOrWhiteSpace(configuracion[clave])) is { } escucha)
+            throw new InvalidOperationException(MensajeEscuchaDelHost(escucha));
+        if (bool.TryParse(configuracion["preferHostingUrls"], out var preferir) && preferir)
+            throw new InvalidOperationException(MensajeEscuchaDelHost("preferHostingUrls"));
         if (agentes.Habilitado) throw new InvalidOperationException(MensajeAgentes);
     }
 

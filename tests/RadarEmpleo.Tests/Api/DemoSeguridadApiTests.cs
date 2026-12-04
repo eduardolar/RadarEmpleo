@@ -215,6 +215,41 @@ public sealed class DemoSeguridadApiTests
         Assert.False(File.Exists(bd));
     }
 
+    /// <summary><c>--urls</c> o <c>--preferHostingUrls true</c> (aquí, en la configuración de la fábrica): ni arranca ni crea la BD.</summary>
+    [Theory]
+    [InlineData("urls", "http://127.0.0.1:0")]
+    [InlineData("preferHostingUrls", "true")]
+    public void EnDemo_ConUrlsOPreferHostingUrls_NoArrancaNiCreaLaBd(string clave, string valor)
+    {
+        var bd = Path.Combine(Path.GetTempPath(), $"radar-demo-{Guid.NewGuid():N}.db");
+        using var fabrica = new FabricaApi("Demo", configuracion: new Dictionary<string, string?>
+        {
+            ["RadarEmpleo:RutaBaseDatos"] = bd,
+            [clave] = valor
+        });
+
+        var error = Assert.Throws<InvalidOperationException>(() => fabrica.Services);
+
+        Assert.Equal(ConfiguracionDemo.MensajeEscuchaDelHost(clave), error.Message);
+        Assert.False(File.Exists(bd));
+    }
+
+    /// <summary>
+    /// La red final: si algo que la configuración no ve (aquí, un <c>Listen</c> en el código) hace escuchar en otra
+    /// dirección, la app no termina de arrancar.
+    /// </summary>
+    [Fact]
+    public void EnDemoConKestrel_EscucharFueraDePublico_NoArranca()
+    {
+        using var fabrica = new FabricaApi("Demo", canal: null);
+        using var conOtra = fabrica.WithWebHostBuilder(b => b.ConfigureKestrel(k => k.Listen(System.Net.IPAddress.Loopback, 0)));
+        conOtra.UseKestrel();
+
+        var error = Assert.Throws<InvalidOperationException>(conOtra.StartServer);
+
+        Assert.Equal(ComprobacionEscuchaDemo.Mensaje, error.Message);
+    }
+
     /// <summary>La demo nunca corre en Development (ni en otro entorno que no sea Production): ni arranca ni crea la BD.</summary>
     [Theory]
     [InlineData("Development")]
@@ -366,8 +401,65 @@ public sealed class ArranqueDemoTests
 {
     private static readonly OpcionesAgentes SinAgentes = new();
     private const string Produccion = "Production";
-    private static readonly IConfiguration SinLocal =
-        new ConfigurationBuilder().Build();
+    /// <summary>La configuración de Kestrel de una demo bien montada: solo «Publico».</summary>
+    private static readonly IConfiguration SinLocal = new ConfigurationBuilder()
+        .AddInMemoryCollection(new Dictionary<string, string?> { ["Kestrel:Endpoints:Publico:Url"] = "http://0.0.0.0:6198" }).Build();
+
+    [Fact]
+    public void EnDemo_SinUrlDePublico_NoArranca()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, new ConfigurationBuilder().Build(), Produccion));
+
+        Assert.Equal(ConfiguracionDemo.MensajePublicoSinUrl, error.Message);
+    }
+
+    /// <summary>
+    /// <c>--urls</c>, <c>ASPNETCORE_URLS</c>, <c>ASPNETCORE_HTTP_PORTS</c> (la imagen aspnet de Docker pone 8080) o
+    /// <c>--preferHostingUrls true</c> harían escuchar fuera de «Publico».
+    /// </summary>
+    [Theory]
+    [InlineData("urls", "http://0.0.0.0:6197", "urls")]
+    [InlineData("URLS", "http://0.0.0.0:6197", "urls")]
+    [InlineData("http_ports", "8080", "http_ports")]
+    [InlineData("HTTP_PORTS", "8080", "http_ports")]
+    [InlineData("https_ports", "8443", "https_ports")]
+    [InlineData("preferHostingUrls", "true", "preferHostingUrls")]
+    [InlineData("preferHostingUrls", "True", "preferHostingUrls")]
+    public void EnDemo_ConOtraEscuchaDelHost_NoArranca(string clave, string valor, string esperada)
+    {
+        var configuracion = new ConfigurationBuilder().AddConfiguration(SinLocal)
+            .AddInMemoryCollection(new Dictionary<string, string?> { [clave] = valor }).Build();
+
+        var error = Assert.Throws<InvalidOperationException>(() => ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, configuracion, Produccion));
+
+        Assert.Equal(ConfiguracionDemo.MensajeEscuchaDelHost(esperada), error.Message);
+    }
+
+    [Theory]
+    [InlineData("preferHostingUrls", "false")]
+    [InlineData("urls", "")]
+    [InlineData("http_ports", " ")]
+    public void EnDemo_ConLasEscuchasDelHostVaciasOApagadas_Arranca(string clave, string valor) =>
+        ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, new ConfigurationBuilder().AddConfiguration(SinLocal)
+            .AddInMemoryCollection(new Dictionary<string, string?> { [clave] = valor }).Build(), Produccion);
+
+    public static TheoryData<string[], string, bool> Direcciones => new()
+    {
+        { ["http://0.0.0.0:8080"], "http://0.0.0.0:8080", true },
+        { ["http://[::]:8080"], "http://*:8080", true },
+        { ["http://0.0.0.0:8080", "http://0.0.0.0:5196"], "http://0.0.0.0:8080", false },
+        { ["https://0.0.0.0:8080"], "http://0.0.0.0:8080", false },
+        { ["http://127.0.0.1:54321"], "http://127.0.0.1:0", true },
+        { ["http://127.0.0.1:54321", "http://127.0.0.1:54322"], "http://127.0.0.1:0", false },
+        { ["http://[::1]:54321"], "http://127.0.0.1:0", false },
+        { ["http://0.0.0.0:8080"], "", false }
+    };
+
+    [Theory]
+    [MemberData(nameof(Direcciones))]
+    public void SoloPublico_SoloLasDireccionesDePublico(string[] direcciones, string publico, bool esperado) =>
+        Assert.Equal(esperado, ComprobacionEscuchaDemo.SoloPublico(direcciones, publico));
 
     public static TheoryData<string?> RutasDeVerdad => new()
     {

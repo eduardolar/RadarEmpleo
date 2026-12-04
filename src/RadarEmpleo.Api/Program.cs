@@ -139,6 +139,8 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = RespuestasValidacion.TraducirTitulo);
 builder.Services.AddExceptionHandler<ManejadorExcepciones>();
 builder.Services.AddHealthChecks().AddCheck<ComprobacionBaseDatos>("base-datos");
+// En la demo, con el servidor ya escuchando: solo por «Publico».
+builder.Services.AddHostedService<ComprobacionEscuchaDemo>();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
