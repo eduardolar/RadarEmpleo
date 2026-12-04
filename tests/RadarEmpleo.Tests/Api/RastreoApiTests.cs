@@ -150,6 +150,10 @@ public sealed class RastreoApiTests : IDisposable
     public async Task Rastreo_DePrincipioAFinConElFalso_DejaElInformeYElRastreoConOrigenAppYSuEjecucion()
     {
         Programar();
+        // El 202 trae la ejecución tal como está al responder, y con la cola vacía el falso puede terminar antes: no
+        // responde hasta que el test ha mirado el 202, para que «todavía sin rastreo» no dependa de quién llega antes.
+        var soltar = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Falso.AntesDeResponder = (_, corte) => soltar.Task.WaitAsync(corte);
         var hashRegistro = Hash(RutaRegistro);
         var hashPerfil = Hash(RutaPerfil);
 
@@ -164,6 +168,7 @@ public sealed class RastreoApiTests : IDisposable
         Assert.Equal(JsonValueKind.Null, nueva.GetProperty("candidaturaId").ValueKind);
         Assert.Equal(JsonValueKind.Null, nueva.GetProperty("rastreoId").ValueKind);
 
+        soltar.SetResult();
         var ok = await EsperarAsync(id, "Ok");
 
         Assert.Equal("Ok", ok.GetProperty("estado").GetString());
