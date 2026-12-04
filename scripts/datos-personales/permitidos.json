@@ -39,6 +39,8 @@
     {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "AKIA0000000000000000", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
     {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "-----BEGIN RSA PRIVATE KEY-----", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
     {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "CLIENT_SECRET=abc123inventado000x", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "linkedin.com/in/persona-inventada.md", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "linkedin.com/in/p******-*********.md", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
     {"archivo": "tools/ComprobarDatosPersonales/Buscador.cs", "texto": "600 000 045", "motivo": "Teléfono inventado del ejemplo de cómo se tapa un dato."}
   ]
 }

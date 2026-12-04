@@ -31,7 +31,7 @@ public static partial class Lector
     private static partial Regex EtiquetaXml();
 
     // Lo que no es texto latino (de un binario o de UTF-16 mal alineado) parte las cadenas.
-    [GeneratedRegex(@"[^\t\x20-\x7E -ɏ]+")]
+    [GeneratedRegex(@"[^\t\x20-\x7E\u00A0-\u024F]+")]
     private static partial Regex NoTexto();
 
     /// <summary>Lee un archivo sin bloquearlo a los demás (aunque otro lo esté escribiendo o borrando).</summary>

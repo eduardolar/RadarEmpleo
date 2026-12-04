@@ -60,11 +60,15 @@ public sealed class Buscador
     public IEnumerable<Hallazgo> BuscarLinea(string archivo, string origen, string linea, int numero) =>
         BuscarPatrones(archivo, origen, linea, numero).Concat(BuscarPrivados(origen, linea, numero));
 
-    private IEnumerable<Hallazgo> BuscarPatrones(string archivo, string origen, string linea, int numero)
+    private IEnumerable<Hallazgo> BuscarPatrones(string archivo, string origen, string linea, int numero) =>
+        Coincidencias(archivo, linea).Select(c => new Hallazgo(origen, numero, c.Tipo, c.Tapado, c.Coincidencia.Value));
+
+    // Cada dato de los patrones con su posición en la línea. Los espacios duros (NBSP, U+202F) cuentan como espacios: un
+    // teléfono escrito con ellos también sale (la longitud no cambia, así que las posiciones valen para el original).
+    private IEnumerable<(Match Coincidencia, string Tipo, string Tapado)> Coincidencias(string archivo, string linea)
     {
         archivo = archivo.Replace('\\', '/');
-        // Los espacios duros (NBSP, U+202F) cuentan como espacios: un teléfono escrito con ellos también sale.
-        linea = linea.Replace(' ', ' ').Replace(' ', ' ');
+        linea = linea.Replace('\u00A0', ' ').Replace('\u202F', ' ');
         foreach (var p in _config.Patrones)
         {
             if (p.PermitidoEn.Any(g => g.IsMatch(archivo))) continue;
@@ -72,8 +76,7 @@ public sealed class Buscador
             {
                 var valor = m.Groups["valor"] is { Success: true } g ? g : (Group)m;
                 if (p.Ignorar.Contains(valor.Value) || !Valido(p.Patron.Validacion, m) || Permitido(archivo, m.Value)) continue;
-                var tapado = m.Value[..(valor.Index - m.Index)] + Tapar(valor.Value) + m.Value[(valor.Index - m.Index + valor.Length)..];
-                yield return new Hallazgo(origen, numero, p.Patron.Tipo, tapado, m.Value);
+                yield return (m, p.Patron.Tipo, m.Value[..(valor.Index - m.Index)] + Tapar(valor.Value) + m.Value[(valor.Index - m.Index + valor.Length)..]);
             }
         }
     }
@@ -166,15 +169,24 @@ public sealed class Buscador
         entrada.Any(char.IsAsciiDigit) && entrada.All(c => char.IsAsciiDigit(c) || SeparadoresCifras.Contains(c));
 
     /// <summary>
-    /// Una ruta (con «/») con sus datos tapados: el de un patrón, como en los hallazgos; si un trozo lleva algo de la lista
-    /// privada, el trozo entero con asteriscos.
+    /// Una ruta con sus datos tapados, buscados en la ruta entera (un dato puede cruzar «/»). Los de un patrón se tapan en su
+    /// sitio, como en los hallazgos; si lleva algo de la lista privada, se tapa entera.
     /// </summary>
-    public string TaparRuta(string ruta) => string.Join('/', ruta.Split('/').Select(trozo =>
+    public string TaparRuta(string ruta)
     {
-        var hallazgos = BuscarLinea(ruta, "", trozo, 1).ToList();
-        return hallazgos.Any(h => h.Tipo == TipoPrivado) ? new string('*', trozo.Length)
-            : hallazgos.Aggregate(trozo, (t, h) => t.Replace(h.Dato, h.Tapado, StringComparison.Ordinal));
-    }));
+        if (BuscarPrivados("", ruta, 1).Any()) return RutaTapada;
+        var sb = new StringBuilder();
+        var hasta = 0;
+        foreach (var (m, _, tapado) in Coincidencias(ruta, ruta).OrderBy(c => c.Coincidencia.Index))
+        {
+            if (m.Index < hasta) continue; // dos patrones sobre el mismo trozo: ya está tapado
+            sb.Append(ruta, hasta, m.Index - hasta).Append(tapado);
+            hasta = m.Index + m.Length;
+        }
+        return sb.Append(ruta, hasta, ruta.Length - hasta).ToString();
+    }
+
+    public const string RutaTapada = "(ruta tapada)";
 
     /// <summary>La letra de control de un DNI (8 cifras) o un NIE (X, Y o Z y 7 cifras), con o sin puntos.</summary>
     public static bool DniValido(string texto)
