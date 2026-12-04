@@ -27,6 +27,11 @@ describe('nombreLegible', () => {
     );
   });
 
+  it('la persona solo se quita como palabras enteras', () => {
+    expect(nombreLegible('CV_Ana_NET_Analytics.pdf', 'Ana')).toBe('CV · NET · Analytics');
+    expect(nombreLegible('Dosier_Analytics_ana.pdf', 'Ana')).toBe('Dosier · Analytics');
+  });
+
   it('la persona se busca tal cual, no como expresión regular', () => {
     expect(nombreLegible('CV_a.b_NET.pdf', 'a.b')).toBe('CV · NET');
     expect(nombreLegible('CV_axb_NET.pdf', 'a.b')).toBe('CV · axb · NET');

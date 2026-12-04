@@ -172,7 +172,10 @@ public static partial class ReglasDocumento
             .Distinct()
             .ToList();
 
-    /// <summary>Nombre sin extensión, sin el prefijo fijo y sin el nombre de la persona.</summary>
+    /// <summary>
+    /// Nombre sin extensión, sin el prefijo fijo y sin el nombre de la persona, solo como palabras enteras entre «_» (la
+    /// persona «Ana» no se come el principio de «Analytics»).
+    /// </summary>
     private static string RestoDelNombre(string? nombreArchivo, string? persona)
     {
         var nombre = Path.GetFileNameWithoutExtension(nombreArchivo ?? "");
@@ -182,6 +185,8 @@ public static partial class ReglasDocumento
             nombre = nombre[prefijo.Length..];
             break;
         }
-        return persona?.Trim() is { Length: > 0 } quitar ? nombre.Replace(quitar, "", StringComparison.OrdinalIgnoreCase) : nombre;
+        return persona?.Trim() is { Length: > 0 } quitar
+            ? Regex.Replace(nombre, $"(?<=^|_){Regex.Escape(quitar)}(?=_|$)", "", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+            : nombre;
     }
 }

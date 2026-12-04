@@ -29,13 +29,14 @@ const GENERALES: Record<string, string> = { CV: 'CV general', Carta: 'Carta gene
  * Nombre de archivo para leerlo de un vistazo: sin extensión, sin el nombre de la persona y con «·»
  * entre las partes. Con la persona «Ejemplo_Persona», «CV_Ejemplo_Persona_NET_MarcoTalento.pdf» queda
  * «CV · NET · MarcoTalento». La persona (Preparacion:NombreArchivos, de /api/sistema/info) va en todos
- * los archivos y no ayuda a distinguirlos; sin ella, no se quita nada.
+ * los archivos y no ayuda a distinguirlos; sin ella, no se quita nada. Solo se quita como palabras
+ * enteras entre «_»: la persona «Ana» no se come el principio de «Analytics».
  */
 export function nombreLegible(nombreArchivo: string, persona?: string | null): string {
   let nombre = nombreArchivo.replace(/\.[^.]+$/, '');
   if (persona) {
     const literal = persona.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    nombre = nombre.replace(new RegExp(`_?${literal}`, 'gi'), '');
+    nombre = nombre.replace(new RegExp(`(^|_)${literal}(?=_|$)`, 'gi'), '');
   }
   for (const [prefijo, texto] of PREFIJOS) {
     nombre = nombre.replace(prefijo, texto);

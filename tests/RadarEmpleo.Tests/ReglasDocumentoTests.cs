@@ -136,6 +136,16 @@ public class ReglasDocumentoTests
             ReglasDocumento.CoincidenciaConEmpresa("CV_Ejemplo_Persona_Operario.pdf", NombresEmpresa.Normalizar("Persona Logística"), persona: null));
     }
 
+    [Theory]
+    [InlineData("CV_Ana_NET_Analytics.pdf")]
+    [InlineData("Dosier_Analytics_Ana.pdf")]
+    public void Coincidencia_LaPersonaSoloSeQuitaComoPalabraEntera(string archivo)
+    {
+        // Con «Ana» quitada dentro de las palabras, quedaría «lytics» y no encajaría.
+        Assert.Equal(CoincidenciaEmpresa.Completa,
+            ReglasDocumento.CoincidenciaConEmpresa(archivo, NombresEmpresa.Normalizar("Analytics"), persona: "Ana"));
+    }
+
     // ---------------------------------------------------------------- vigente
 
     private static Candidatura Nueva() =>
