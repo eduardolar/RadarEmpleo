@@ -267,6 +267,74 @@ describe('PanelPreparacion', () => {
       expect(botones()).toEqual([]);
     });
 
+    it('con algo que revisar a mano: insignia «Lista: revisa 2 cosas» y los avisos a la vista', () => {
+      crear({
+        estado: 'Lista',
+        veredicto: 'Lista',
+        conCarta: false,
+        revisarAMano: [
+          {
+            documento: 'CV',
+            tramo: 'p4.t1',
+            texto: 'Pon «metodologías ágiles» en vez de «Scrum».',
+          },
+          { documento: null, tramo: null, texto: 'La fecha de la carta es de hace un mes.' },
+        ],
+        sugerencias: ['Nombra Angular en el titular.'],
+      });
+
+      expect(anuncio()).toBe(
+        'El CV está listo, pero tienes que revisar algo a mano antes de enviarlo.',
+      );
+      expect(elemento().querySelector('.panel-preparacion__insignia')?.textContent?.trim()).toBe(
+        'Lista: revisa 2 cosas',
+      );
+      expect(elemento().querySelector('.panel-preparacion__siguiente')?.textContent?.trim()).toBe(
+        'Siguiente paso: corrige lo que se indica abajo, repasa el CV y envía la candidatura.',
+      );
+      const aMano = elemento().querySelector('.panel-preparacion__a-mano')!;
+      expect(aMano.querySelector('h4')?.textContent?.trim()).toBe('Revisa a mano antes de enviar');
+      expect(aMano.querySelector('p')?.textContent?.trim()).toBe(
+        'La app no cambia fechas, datos de contacto ni titulaciones, así que esto tienes que corregirlo tú en el Word, que está en Curriculum, carpeta «Semana 2026-11-30 (30 nov - 6 dic)». Si lo corriges, el correo de la app ya no podrá adjuntar ese PDF: envía la candidatura por tu cuenta.',
+      );
+      expect([...aMano.querySelectorAll('li')].map((li) => li.textContent!.trim())).toEqual([
+        'En el CV, pon «metodologías ágiles» en vez de «Scrum».',
+        'La fecha de la carta es de hace un mes.',
+      ]);
+      // Va antes que lo demás y aparte de las sugerencias, que siguen en su sitio
+      expect([...elemento().querySelectorAll('h4')].map((h) => h.textContent!.trim())).toEqual([
+        'Revisa a mano antes de enviar',
+        'Sugerencias del revisor',
+      ]);
+    });
+
+    it('ya enviada, el bloque sigue, pero sin «antes de enviar»', () => {
+      crear({
+        estado: 'Lista',
+        revisarAMano: [{ documento: 'CV', tramo: null, texto: 'Pon «metodologías ágiles».' }],
+      });
+      fixture.componentRef.setInput('pasoEnvio', 'hecho');
+      fixture.detectChanges();
+
+      const aMano = elemento().querySelector('.panel-preparacion__a-mano')!;
+      expect(aMano.querySelector('h4')?.textContent?.trim()).toBe(
+        'Lo que el revisor vio en partes que la app no cambia',
+      );
+      expect(aMano.querySelector('p')).toBeNull();
+      expect(aMano.querySelector('li')?.textContent?.trim()).toBe(
+        'En el CV, pon «metodologías ágiles».',
+      );
+    });
+
+    it('sin nada que revisar a mano no enseña el bloque', () => {
+      crear({ estado: 'Lista', veredicto: 'Lista' });
+
+      expect(elemento().querySelector('.panel-preparacion__a-mano')).toBeNull();
+      expect(elemento().querySelector('.panel-preparacion__insignia')?.textContent?.trim()).toBe(
+        'Lista',
+      );
+    });
+
     it('si ninguno de sus PDF sigue en su sitio, lo dice', () => {
       crear({
         estado: 'Lista',
@@ -335,6 +403,27 @@ describe('PanelPreparacion', () => {
         'Abrir el borrador del CV (PDF)',
       ]);
       expect(elemento().textContent).not.toContain('Siguiente paso');
+    });
+
+    it('también enseña lo que hay que revisar a mano, detrás de los fallos, por si te la quedas así', () => {
+      crear({
+        estado: 'ConFallos',
+        fallos: [FALLO],
+        revisarAMano: [{ documento: 'Carta', tramo: 'p1.t1', texto: 'La fecha es vieja.' }],
+      });
+
+      expect(
+        [...elemento().querySelectorAll('.panel-preparacion__a-mano li')].map((li) =>
+          li.textContent!.trim(),
+        ),
+      ).toEqual(['En la carta, la fecha es vieja.']);
+      expect([...elemento().querySelectorAll('h4')].map((h) => h.textContent!.trim())).toEqual([
+        'Lo que ha visto el revisor',
+        'Además, revisa a mano antes de enviar',
+      ]);
+      expect(elemento().querySelector('.panel-preparacion__insignia')?.textContent?.trim()).toBe(
+        'Con fallos',
+      );
     });
 
     it('«Corregir otra vez» manda a reintentar', () => {

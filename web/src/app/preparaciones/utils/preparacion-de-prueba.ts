@@ -29,6 +29,7 @@ export function crearPreparacion(cambios: Partial<Preparacion> = {}): Preparacio
     fallos: [],
     fallosDeReglas,
     sugerencias: [],
+    revisarAMano: [],
     cambios: [],
     puentes: [],
     dudas: [],

@@ -494,7 +494,9 @@ public class PromptsTests
         Assert.Contains("4. **Que encaje con la oferta.**", plantilla);
         Assert.Contains("compáralo tramo a tramo con el CV para ver qué ha cambiado", plantilla);
         // Lo de un tramo fijo no lo puede arreglar el redactor: no tumba la candidatura.
-        Assert.Contains("Si algo falla en uno de ellos, ya estaba en el de partida y el redactor no lo puede arreglar: no es un fallo, dilo en `sugerencias`.", plantilla);
+        Assert.Contains("Si algo falla en uno de ellos, ya estaba en el de partida y el redactor no lo puede arreglar: no es un fallo, ponlo en `revisarAMano`, que la persona ve antes de enviar y arregla a mano.", plantilla);
+        Assert.Contains("escríbelo en segunda persona o impersonal («Cambia…», «Falta…»), nunca en primera («He visto…»)", plantilla);
+        Assert.Contains("Di en qué parte está (la cabecera, la experiencia en tal empresa, la formación, la fecha de la carta…) y cita el trozo exacto entre «»", plantilla);
         Assert.Contains("El arreglo solo puede pedir quitar, acortar o reformular con lo que ya está en el PERFIL o en el CVPARTIDA", plantilla);
         Assert.Contains("Si lo que sobra es una línea entera, pide acortarla, no quitarla: una línea vacía deja un hueco o una viñeta en blanco.", plantilla);
         Assert.Contains("Las páginas las cuenta la app: no las mires.", plantilla);
@@ -525,7 +527,7 @@ public class PromptsTests
         var esquema = EsquemaDe("revisar");
 
         Assert.False(esquema.GetProperty("additionalProperties").GetBoolean());
-        string[] campos = ["veredicto", "fallos", "sugerencias"];
+        string[] campos = ["veredicto", "fallos", "sugerencias", "revisarAMano"];
         Assert.Equal(campos, Textos(esquema.GetProperty("required")));
         var propiedades = esquema.GetProperty("properties");
         Assert.Equal(campos, propiedades.EnumerateObject().Select(p => p.Name));
@@ -556,6 +558,22 @@ public class PromptsTests
         Assert.Equal(8, sugerencias.GetProperty("maxItems").GetInt32());
         Assert.Equal(1, sugerencias.GetProperty("items").GetProperty("minLength").GetInt32());
         Assert.Equal(300, sugerencias.GetProperty("items").GetProperty("maxLength").GetInt32());
+
+        var aMano = propiedades.GetProperty("revisarAMano");
+        Assert.Equal("array", aMano.GetProperty("type").GetString());
+        Assert.Equal(8, aMano.GetProperty("maxItems").GetInt32());
+        var aviso = aMano.GetProperty("items");
+        Assert.False(aviso.GetProperty("additionalProperties").GetBoolean());
+        string[] camposAviso = ["documento", "tramo", "texto"];
+        Assert.Equal(camposAviso, Textos(aviso.GetProperty("required")));
+        var deAviso = aviso.GetProperty("properties");
+        Assert.Equal(camposAviso, deAviso.EnumerateObject().Select(p => p.Name));
+        Assert.Equal([PromptRedactar.DocumentoCv, PromptRedactar.DocumentoCarta], Textos(deAviso.GetProperty("documento").GetProperty("enum")));
+        Assert.Equal(["string", "null"], Textos(deAviso.GetProperty("tramo").GetProperty("type")));
+        Assert.Equal(PromptRedactar.PatronIdTramo, deAviso.GetProperty("tramo").GetProperty("pattern").GetString());
+        Assert.Equal(PromptRedactar.LargoIdTramo, deAviso.GetProperty("tramo").GetProperty("maxLength").GetInt32());
+        Assert.Equal(1, deAviso.GetProperty("texto").GetProperty("minLength").GetInt32());
+        Assert.Equal(300, deAviso.GetProperty("texto").GetProperty("maxLength").GetInt32());
     }
 
     // ---------------------------------------------------------------- MejorarPerfil (F14b)

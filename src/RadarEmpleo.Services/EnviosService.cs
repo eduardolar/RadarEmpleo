@@ -32,6 +32,13 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     public const string MensajeSoloCorreo = "De momento las candidaturas solo se pueden enviar por correo.";
     public const string MensajeResumenCambiado =
         "El correo ha cambiado desde que abriste la vista previa (en otra pestaña o un PDF en el disco): vuelve a cargarla.";
+    /// <summary>
+    /// El aviso del borrador con algo que el revisor pide corregir a mano. Este correo solo adjunta el PDF revisado
+    /// (<see cref="CodigosEnvio.AdjuntoCambiado"/>): si se corrige, hay que enviarla por otro lado.
+    /// </summary>
+    public static string TextoAvisoAMano(AvisoAMano aviso) =>
+        $"El revisor ha visto esto en partes que la app no cambia: {aviso.Frase().TrimEnd('.', ' ')}. Si lo corriges, envía la " +
+        "candidatura por tu cuenta, porque este correo solo adjunta el PDF revisado.";
     public const string AvisoSoloACuentaConectada =
         "Modo prueba: de momento solo se puede enviar a tu propia cuenta de correo.";
     public const string MensajeDestinoNoPermitido =
@@ -515,6 +522,14 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         _ => null
     };
 
+    /// <summary>Lo que el revisor de su preparación pide corregir a mano (<see cref="InformePreparacion.RevisarAMano"/>), uno por línea.</summary>
+    private static async Task<IEnumerable<string>> AvisosAManoAsync(AppDbContext db, Envio e, CancellationToken cancelacion)
+    {
+        var informe = await db.Preparaciones.AsNoTracking().Where(p => p.Id == e.PreparacionId && p.CandidaturaId == e.CandidaturaId)
+            .Select(p => p.InformeRevisorJson).FirstOrDefaultAsync(cancelacion);
+        return (InformePreparacion.Leer(informe)?.RevisarAMano ?? []).Select(TextoAvisoAMano);
+    }
+
     /// <param name="avisoCarta">El de un borrador recién creado sin la carta (solo sale en esa respuesta).</param>
     private async Task<EnvioDto> ADtoAsync(AppDbContext db, Envio e, CancellationToken cancelacion, string? avisoCarta = null)
     {
@@ -526,6 +541,7 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         var envios = await db.Envios.AsNoTracking().Where(x => ids.Contains(x.CandidaturaId)).ToListAsync(cancelacion);
         if (ReglasEnvio.AvisoMismaEmpresa(candidatura, deLaEmpresa, envios, reloj.AhoraUtc) is { } aviso) avisos.Add(aviso);
         if (opciones.SoloACuentaConectada && e.PuedeConfirmar) avisos.Add(AvisoSoloACuentaConectada);
+        if (e.PuedeEditar) avisos.AddRange(await AvisosAManoAsync(db, e, cancelacion));
 
         var guardados = e.LeerAdjuntos();
         var idsAdjuntos = guardados.Select(a => a.DocumentoId).ToList();

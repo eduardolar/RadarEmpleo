@@ -193,8 +193,19 @@ public static partial class ReglasTramo
     }
 
     /// <summary>
-    /// ¿Lleva el texto un dato que no se puede inventar ni retocar? Un año (1900–2099), un nivel de idioma (A1–C2,
-    /// «bilingüe», «fluido»), un correo, un teléfono o una dirección web. Un tramo así se manda a Claude para que lo
+    /// Desde estas palabras, un tramo es texto corrido (el resumen de perfil, un párrafo de la carta): un año o un nivel de
+    /// idioma no lo hacen fijo (<see cref="EsFijo"/>). Una línea de datos («Grado en Ingeniería Informática, Universidad
+    /// de Ejemplo, 2014 – 2018», «Inglés C1») no llega.
+    /// </summary>
+    public const int PalabrasTextoCorrido = 20;
+
+    /// <summary>
+    /// ¿Lleva el texto un dato que no se puede inventar ni retocar? Un correo, un teléfono o una dirección web, siempre; un
+    /// año (1900–2099) o un nivel de idioma (A1–C2, «bilingüe», «fluido», <see cref="LlevaAnioONivel"/>), salvo en un texto
+    /// corrido (desde <see cref="PalabrasTextoCorrido"/> palabras), que es justo lo que hay que adaptar a cada oferta: ahí
+    /// las reglas de la candidatura no dejan cambiar esos datos (<c>ReglasCandidatura</c>). Aunque sea largo, sigue fijo si
+    /// lleva un rango de fechas («2019 – 2022», «2019 - actualidad»), un mes con su año («enero de 2019») o empieza por una
+    /// titulación («Grado en…»): es una línea de experiencia o de formación. Un tramo fijo se manda a Claude para que lo
     /// lea, pero no lo puede cambiar. Ante la duda (un texto larguísimo, o uno que agota el tiempo), es fijo.
     /// </summary>
     public static bool EsFijo(string? texto)
@@ -203,14 +214,60 @@ public static partial class ReglasTramo
         if (texto.Length > LargoMaximo) return true;
         try
         {
-            return Anio().IsMatch(texto) || NivelIdioma().IsMatch(texto) || PalabraNivel().IsMatch(texto) ||
-                   Correo().IsMatch(texto) || Telefono().IsMatch(texto) || Url().IsMatch(texto);
+            if (Correo().IsMatch(texto) || Telefono().IsMatch(texto) || Url().IsMatch(texto)) return true;
+            return LlevaAnioONivel(texto)
+                && (Palabra().Count(texto) < PalabrasTextoCorrido || RangoFechas().IsMatch(texto) || MesConAnio().IsMatch(texto)
+                    || Titulacion().IsMatch(texto));
         }
         catch (RegexMatchTimeoutException)
         {
             return true;
         }
     }
+
+    /// <summary>
+    /// ¿Lleva un año (1900–2099) o un nivel de idioma (A1–C2, «bilingüe», «fluido»)? Es lo que hacía fijo cualquier tramo
+    /// antes de <see cref="PalabrasTextoCorrido"/>: en uno así que se reescribe, esos datos no pueden cambiar.
+    /// </summary>
+    /// <exception cref="RegexMatchTimeoutException">El texto agota el tiempo de las expresiones.</exception>
+    public static bool LlevaAnioONivel(string texto) =>
+        Anio().IsMatch(texto) || NivelIdioma().IsMatch(texto) || PalabraNivel().IsMatch(texto);
+
+    /// <summary>Los años (1900–2099) que lleva el texto, sin repetir.</summary>
+    public static IReadOnlySet<string> Anios(string texto) =>
+        Anio().Matches(texto).Select(m => m.Value).ToHashSet(StringComparer.Ordinal);
+
+    private static readonly string[] Meses =
+        ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+    /// <summary>Los meses con su año («Enero de 2019», «ene. 2019»), sin repetir y escritos igual: «enero de 2019».</summary>
+    public static IReadOnlySet<string> MesesConAnio(string texto)
+    {
+        var meses = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Match m in MesConAnio().Matches(texto))
+        {
+            var inicio = m.Groups["mes"].Value.ToLowerInvariant()[..3];
+            if (inicio == "set") inicio = "sep";
+            meses.Add($"{Meses.First(n => n.StartsWith(inicio, StringComparison.Ordinal))} de {m.Groups["anio"].Value}");
+        }
+        return meses;
+    }
+
+    [GeneratedRegex(@"(?<![\p{L}\p{N}])(19|20)\d{2}\s*[–—-]\s*((19|20)\d{2}|actualidad|presente|hoy)(?![\p{L}\p{N}])",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TiempoMaximoMs)]
+    private static partial Regex RangoFechas();
+
+    [GeneratedRegex(@"(?<!\p{L})(?<mes>enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|ene|feb|mar|abr|may|jun|jul|ago|sep|sept|oct|nov|dic)\.?\s+(?:del?\s+)?(?<anio>(19|20)\d{2})(?![\p{L}\p{N}])",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TiempoMaximoMs)]
+    private static partial Regex MesConAnio();
+
+    [GeneratedRegex(@"^(Grado|Máster|Master|Licenciatura|Diplomatura|Doctorado|Ciclo|CFGS|CFGM|FP|Técnico Superior)(?!\p{L})",
+        RegexOptions.CultureInvariant, TiempoMaximoMs)]
+    private static partial Regex Titulacion();
+
+    // Una palabra: letras seguidas («S.L.» son dos; «2019» ninguna).
+    [GeneratedRegex(@"\p{L}+", RegexOptions.CultureInvariant, TiempoMaximoMs)]
+    private static partial Regex Palabra();
 
     [GeneratedRegex(@"(?<![\p{L}\p{N}])(19|20)\d{2}(?![\p{L}\p{N}])", RegexOptions.CultureInvariant, TiempoMaximoMs)]
     private static partial Regex Anio();

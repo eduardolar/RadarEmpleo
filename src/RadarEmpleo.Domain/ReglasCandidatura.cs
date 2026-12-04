@@ -379,7 +379,10 @@ public static partial class ReglasCandidatura
             var partida = hechosDePartida();
             var conIdioma = comoQueda.Where(q => Idioma().IsMatch(q.Texto.Plegado)).Select(q => Parrafo(q.Tramo.Id)).ToHashSet(StringComparer.Ordinal);
             foreach (var (tramo, _, texto) in comoQueda.Where(q => q.Cambiado))
+            {
                 ComprobarHechos(tramo.Id, texto, conIdioma.Contains(Parrafo(tramo.Id)), partida, Apuntar);
+                ComprobarDatosDelTramo(tramo, texto, conIdioma.Contains(Parrafo(tramo.Id)), partida, Apuntar);
+            }
         }
         catch (RegexMatchTimeoutException)
         {
@@ -457,6 +460,80 @@ public static partial class ReglasCandidatura
         foreach (var correo in Correos(texto).Where(c => !partida.Correos.Contains(c.Clave)))
             Apuntar(correo, "Hay un correo que no está en el CV de partida.", "Quítalo: solo vale el correo que ya está en el CV de partida.");
     }
+
+    private const string ArregloDatosDelTramo =
+        "Deja las fechas, los años y los niveles de idioma de este tramo tal como estaban: reescribe solo el resto.";
+
+    /// <summary>
+    /// Un texto corrido con un año o un nivel de idioma (el resumen de perfil) se puede reescribir
+    /// (<see cref="ReglasTramo.EsFijo"/>), pero sus datos no cambian, aunque lo nuevo salga en otro sitio del documento:
+    /// <list type="bullet">
+    /// <item>los años, los mismos (ni otros ni menos: «2019 – 2022» no pasa a «2019 – actualidad»);</item>
+    /// <item>los meses con su año, los mismos («enero de 2019» no pasa a «marzo de 2019»);</item>
+    /// <item>los niveles de idioma, solo los que ya tenía, con su idioma («inglés B2» no pasa a «inglés C1» aunque el CV
+    /// diga «francés C1», ni a «bilingüe», ni se añade «francés fluido»);</item>
+    /// <item>los años, meses o décadas de experiencia, solo los que ya tenía («2 años» no pasa a «3 años»).</item>
+    /// </list>
+    /// Lo que no está en ningún sitio del documento ya lo apunta <see cref="ComprobarHechos"/>: aquí no se repite.
+    /// </summary>
+    private static void ComprobarDatosDelTramo(Tramo tramo, Texto texto, bool conIdioma, Hechos partida,
+        Action<string?, string, string, string, bool> apuntar)
+    {
+        if (!ReglasTramo.LlevaAnioONivel(tramo.Nucleo)) return;
+        var antes = Texto.De(tramo.Nucleo);
+        string Cita(Hallazgo h) => texto.Limpio.Substring(h.Indice, h.Largo).Trim();
+        void Apuntar(string cita, string problema) => apuntar(tramo.Id, cita, problema, ArregloDatosDelTramo, true);
+
+        var anios = ReglasTramo.Anios(antes.Limpio);
+        var aniosNuevos = ReglasTramo.Anios(texto.Limpio);
+        foreach (var anio in aniosNuevos.Where(a => !anios.Contains(a) && partida.Cifras.Contains(a)))
+            Apuntar(anio, $"El año «{anio}» no estaba en este tramo del documento de partida.");
+        foreach (var anio in anios.Where(a => !aniosNuevos.Contains(a)))
+            Apuntar("", $"Falta el año «{anio}», que estaba en este tramo del documento de partida.");
+
+        var meses = ReglasTramo.MesesConAnio(antes.Limpio);
+        var mesesNuevos = ReglasTramo.MesesConAnio(texto.Limpio);
+        foreach (var mes in mesesNuevos.Where(m => !meses.Contains(m)))
+            Apuntar("", $"La fecha «{mes}» no estaba en este tramo del documento de partida.");
+        foreach (var mes in meses.Where(m => !mesesNuevos.Contains(m)))
+            Apuntar("", $"Falta la fecha «{mes}», que estaba en este tramo del documento de partida.");
+
+        var niveles = NivelesConIdioma(antes, conIdioma).Select(n => n.Clave).ToHashSet(StringComparer.Ordinal);
+        foreach (var nivel in NivelesConIdioma(texto, conIdioma)
+                     .Where(n => !niveles.Contains(n.Clave) && partida.Niveles.Contains(n.Clave[(n.Clave.IndexOf(':') + 1)..])))
+            Apuntar(Cita(nivel), $"El nivel de idioma «{Cita(nivel)}» no estaba así en este tramo del documento de partida.");
+
+        var experiencia = Cantidades(antes).Where(DeTiempo).Select(c => c.Clave).ToHashSet(StringComparer.Ordinal);
+        foreach (var cantidad in Cantidades(texto).Where(c => DeTiempo(c) && !experiencia.Contains(c.Clave) && partida.Cantidades.Contains(c.Clave)))
+            Apuntar(Cita(cantidad), $"La cantidad «{Cita(cantidad)}» no estaba en este tramo del documento de partida.");
+
+        static bool DeTiempo(Hallazgo cantidad) => cantidad.Clave.EndsWith(" años", StringComparison.Ordinal)
+            || cantidad.Clave.EndsWith(" meses", StringComparison.Ordinal) || cantidad.Clave.EndsWith(" decadas", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Los niveles de idioma con la clave «idioma:nivel». El idioma es el más cercano sin cruzar « y », « e », «,» ni «;»
+    /// («francés C1 e inglés B2», «nivel B2 de inglés y C1 de francés»); si en su trozo no hay ninguno, el último que se
+    /// nombra antes o, si no, el primero de después («Inglés:» y el nivel en otra frase); vacío si no nombra ninguno.
+    /// </summary>
+    private static IEnumerable<Hallazgo> NivelesConIdioma(Texto texto, bool conIdioma)
+    {
+        var idiomas = Idiomas(texto).ToList();
+        var cortes = SeparadorDeIdiomas().Matches(texto.Plegado).Select(m => (Inicio: m.Index, Fin: m.Index + m.Length)).ToList();
+        foreach (var nivel in Niveles(texto, conIdioma))
+        {
+            var desde = cortes.LastOrDefault(c => c.Fin <= nivel.Indice).Fin;
+            var hasta = cortes.FirstOrDefault(c => c.Inicio >= nivel.Indice + nivel.Largo) is { Fin: > 0 } corte ? corte.Inicio : int.MaxValue;
+            var idioma = idiomas.Where(i => i.Indice >= desde && i.Indice < hasta)
+                             .OrderBy(i => Math.Abs(i.Indice - nivel.Indice)).Select(i => i.Clave).FirstOrDefault()
+                         ?? idiomas.LastOrDefault(i => i.Indice < nivel.Indice).Clave ?? idiomas.FirstOrDefault().Clave ?? "";
+            yield return nivel with { Clave = $"{idioma}:{nivel.Clave}" };
+        }
+    }
+
+    // Lo que separa un idioma con su nivel de otro: « y », « e », «,» o «;».
+    [GeneratedRegex(@"\s+[ye]\s+|[,;]", Opciones, TopeMs)]
+    private static partial Regex SeparadorDeIdiomas();
 
     /// <summary>Un texto sin invisibles y en NFKC, y el mismo plegado para buscar en él (miden lo mismo).</summary>
     private readonly record struct Texto(string Limpio, string Plegado)

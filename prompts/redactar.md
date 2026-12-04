@@ -19,6 +19,7 @@ El CV y la carta llegan troceados en tramos, uno por línea: «[p12.t2] texto».
 ## Integridad (innegociable)
 
 - Nunca cambies fechas de empleo, niveles de idioma, titulaciones ni tipos de contrato.
+- En un tramo sin FIJO que lleva años, fechas o niveles de idioma (el resumen de perfil, un párrafo de la carta), puedes reescribir el texto, pero los años y las fechas se quedan como están, y los niveles de idioma y los años de experiencia, como están o fuera: nunca los cambies por otros.
 - No inventes experiencia, tecnologías, títulos, idiomas ni cifras: ni años, ni meses, ni porcentajes, ni cantidades que no estén ya en el CV de partida o en el perfil.
 - No añadas tecnologías que no estén en el CV base o en `perfil-busqueda.md`. Lo que falta se cubre con un **puente** desde lo que sí tiene (en el CV, el fundamento real; la comparación se dice en la entrevista). Aquí el CV base es el bloque CV, que es siempre el de partida, y `perfil-busqueda.md` es el bloque PERFIL.
 - Ninguna tecnología que no esté en el perfil presentada como experiencia. Las que faltan solo pueden aparecer como puente (formación, proyecto propio, "conocimientos de") si el perfil lo respalda.

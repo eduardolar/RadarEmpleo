@@ -133,6 +133,141 @@ public class ReglasCandidaturaTests
             "Quita este cambio: los tramos fijos se quedan como están."), ElUnico(fallos));
     }
 
+    // ---- Los datos de un texto corrido que se reescribe ---------------------------------------------------------
+
+    private const string ArregloDatosDelTramo =
+        "Deja las fechas, los años y los niveles de idioma de este tramo tal como estaban: reescribe solo el resto.";
+
+    /// <summary>
+    /// Un CV con <paramref name="partida"/> en p1.t1 (no fijo: es texto corrido) y el resto de datos en otros tramos, para que
+    /// lo nuevo esté en el documento y solo falle por no estar en ese tramo.
+    /// </summary>
+    private static IReadOnlyList<FalloCandidatura> ConCambioEnResumen(string texto, string partida =
+        "Desarrolladora backend desde 2019 con .NET, Azure y metodologías ágiles, al frente de un equipo de producto pequeño y muy autónomo.",
+        string tramo = "p1.t1")
+    {
+        Tramo[] cv =
+        [
+            new("p1.t1", partida, Fijo: false),
+            new("p2.t1", "Ciclo de DAM · marzo de 2015 – 2017 · 3 años de prácticas", Fijo: true),
+            new("p3.t1", "Titular", Fijo: false),
+            new("p4.t1", "Idiomas: francés C1; alemán fluido; catalán bilingüe.", Fijo: true),
+        ];
+        return ReglasCandidatura.Comprobar(new DatosReglasCandidatura { Cv = cv, CambiosCv = [new(tramo, texto)] });
+    }
+
+    private static FalloCandidatura DelTramo(string cita, string problema) =>
+        new(TipoDocumento.CV, "p1.t1", cita, problema, ArregloDatosDelTramo);
+
+    [Fact]
+    public void Comprobar_UnTextoCorridoQueConservaSusDatos_NoFalla()
+    {
+        Assert.Empty(ConCambioEnResumen("Desarrolladora backend desde 2019 con .NET y metodologías ágiles."));
+        Assert.Empty(ConCambioEnResumen("Backend .NET (2019) con inglés B2 y 2 años de Azure.",
+            partida: "Desarrolladora backend con inglés B2, 2 años de Azure y .NET desde 2019, en equipos de producto pequeños y muy autónomos."));
+        // Los niveles y las cantidades se pueden quitar; los años, no.
+        Assert.Empty(ConCambioEnResumen("Backend .NET desde 2019.",
+            partida: "Desarrolladora backend con inglés B2, 2 años de Azure y .NET desde 2019, en equipos de producto pequeños y muy autónomos."));
+    }
+
+    [Fact]
+    public void Comprobar_UnTramoSinAniosNiNivelesQueLlevaUnoDelDocumento_NoFallaComoHastaAhora() =>
+        Assert.Empty(ConCambioEnResumen("Backend .NET desde 2015", tramo: "p3.t1"));
+
+    [Fact]
+    public void Comprobar_UnTextoCorridoQueCambiaSuAnioPorOtroDelDocumento_FallaElNuevoYElQueFalta()
+    {
+        Assert.Equal(
+        [
+            DelTramo("2015", "El año «2015» no estaba en este tramo del documento de partida."),
+            DelTramo("", "Falta el año «2019», que estaba en este tramo del documento de partida.")
+        ], ConCambioEnResumen("Desarrolladora backend desde 2015 con .NET y metodologías ágiles."));
+    }
+
+    [Fact]
+    public void Comprobar_UnTextoCorridoQueQuitaUnAnio_Falla()
+    {
+        Assert.Equal([DelTramo("", "Falta el año «2019», que estaba en este tramo del documento de partida.")],
+            ConCambioEnResumen("Desarrolladora backend con .NET y metodologías ágiles."));
+    }
+
+    [Fact]
+    public void Comprobar_DeJuniorASeniorCambiandoElFinDelRango_Falla()
+    {
+        Assert.Equal([DelTramo("", "Falta el año «2022», que estaba en este tramo del documento de partida.")],
+            ConCambioEnResumen("Senior en Talleres Imaginarios (2019 – actualidad), con .NET y Azure.",
+                partida: "Junior en Talleres Imaginarios (2019 – 2022), con .NET y Azure en un equipo de producto pequeño, autónomo y con mucha responsabilidad."));
+    }
+
+    [Fact]
+    public void Comprobar_UnMesCambiadoConElMismoAnio_Falla()
+    {
+        Assert.Equal(
+        [
+            DelTramo("", "La fecha «marzo de 2019» no estaba en este tramo del documento de partida."),
+            DelTramo("", "Falta la fecha «enero de 2019», que estaba en este tramo del documento de partida.")
+        ], ConCambioEnResumen("Backend .NET desde marzo de 2019.",
+            partida: "Desarrolladora backend con .NET desde enero de 2019, en equipos de producto pequeños y muy autónomos, con Azure y metodologías ágiles."));
+    }
+
+    private const string ConInglesB2 =
+        "Desarrolladora backend con inglés B2 y .NET, en equipos de producto pequeños y muy autónomos, con Azure y metodologías ágiles.";
+
+    [Theory]
+    [InlineData("Backend .NET con inglés C1.", "C1")] // C1 está en el CV, pero del francés
+    [InlineData("Backend .NET con inglés bilingüe.", "bilingüe")] // bilingüe está en el CV, pero del catalán
+    public void Comprobar_UnNivelDeIdiomaCambiadoPorOtroDelDocumento_Falla(string texto, string cita)
+    {
+        Assert.Equal([DelTramo(cita, $"El nivel de idioma «{cita}» no estaba así en este tramo del documento de partida.")],
+            ConCambioEnResumen(texto, partida: ConInglesB2));
+    }
+
+    [Theory]
+    [InlineData("Desarrolladora backend con francés C1 e inglés B2, en equipos de producto pequeños y muy autónomos, con Azure y metodologías ágiles.",
+        "Backend .NET con nivel B2 de inglés y C1 de francés.")]
+    [InlineData("Desarrolladora backend con inglés B2 y francés C1, en equipos de producto pequeños y muy autónomos, con Azure y metodologías ágiles.",
+        "Backend .NET con francés C1 y un B2 de inglés.")]
+    public void Comprobar_LosMismosNivelesConSuIdiomaEnOtroOrden_NoFalla(string partida, string texto) =>
+        Assert.Empty(ConCambioEnResumen(texto, partida: partida));
+
+    [Fact]
+    public void Comprobar_DosNivelesIntercambiadosEntreSusIdiomas_Falla()
+    {
+        Assert.Equal(
+        [
+            DelTramo("C1", "El nivel de idioma «C1» no estaba así en este tramo del documento de partida."),
+            DelTramo("B2", "El nivel de idioma «B2» no estaba así en este tramo del documento de partida.")
+        ], ConCambioEnResumen("Backend .NET con inglés C1 y francés B2.",
+            partida: "Desarrolladora backend con inglés B2 y francés C1, en equipos de producto pequeños y muy autónomos, con Azure y metodologías ágiles."));
+    }
+
+    [Fact]
+    public void Comprobar_AñadirFrancesFluidoAUnTextoCorrido_Falla()
+    {
+        var fallo = ElUnico(ConCambioEnResumen("Backend .NET con inglés B2 y francés fluido.", partida: ConInglesB2));
+
+        Assert.Equal(("p1.t1", ArregloDatosDelTramo), (fallo.Tramo, fallo.Arreglo));
+        Assert.Contains("fluido", fallo.Cita, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Comprobar_DosAniosDeExperienciaQuePasanATres_Falla()
+    {
+        Assert.Equal([DelTramo("3 años", "La cantidad «3 años» no estaba en este tramo del documento de partida.")],
+            ConCambioEnResumen("Backend .NET desde 2019, con 3 años de Azure.",
+                partida: "Desarrolladora backend desde 2019 con 2 años de Azure, en equipos de producto pequeños y muy autónomos, con metodologías ágiles."));
+    }
+
+    [Fact]
+    public void Comprobar_UnTextoCorridoConUnAnioQueNoEstaEnElDocumento_FallaLaCifraYElQueFalta()
+    {
+        Assert.Equal(
+        [
+            new FalloCandidatura(TipoDocumento.CV, "p1.t1", "2012", "La cifra «2012» no está en el CV de partida.", ArregloCifra),
+            DelTramo("", "Falta el año «2019», que estaba en este tramo del documento de partida.")
+        ], ConCambioEnResumen("Desarrolladora backend desde 2012 con .NET y metodologías ágiles."));
+    }
+
     [Fact]
     public void Comprobar_DosCambiosAlMismoTramo_FallaElSegundo()
     {

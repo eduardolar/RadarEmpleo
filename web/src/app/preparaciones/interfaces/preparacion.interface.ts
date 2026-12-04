@@ -44,6 +44,18 @@ export interface FalloPreparacion {
   arreglo: string;
 }
 
+/**
+ * Algo que el revisor ve mal en lo que la app no deja cambiar (fechas, contacto, titulaciones…): hay que arreglarlo a
+ * mano antes de enviar
+ */
+export interface AvisoAMano {
+  /** `CV` o `Carta`; null si el revisor no lo ha dicho */
+  documento: Extract<TipoDocumento, 'CV' | 'Carta'> | null;
+  /** El tramo («p12.t2»); null si no es de uno concreto */
+  tramo: string | null;
+  texto: string;
+}
+
 /** Respuesta de GET /api/preparaciones/{id}, de la lista de la candidatura y de los POST */
 export interface Preparacion {
   id: number;
@@ -70,6 +82,8 @@ export interface Preparacion {
   /** Los fallos son de las reglas de la app: no hay documentos válidos y no cabe «Usarla igualmente» */
   fallosDeReglas: boolean;
   sugerencias: string[];
+  /** Lo que hay que revisar a mano antes de enviar: con algo aquí, una Lista es «Lista, con avisos» */
+  revisarAMano: AvisoAMano[];
   /** «Lo que ha cambiado» respecto al CV de partida */
   cambios: string[];
   /** «Qué decir en la entrevista» */

@@ -88,17 +88,18 @@ public sealed class ManejadorRevisar(IDbContextFactory<AppDbContext> factory, IC
         var estado = _estado ?? throw new InvalidOperationException("Revisar se aplica sin haberse preparado.");
         var revision = SalidaRevisar.Validar(respuesta.SalidaEstructurada, estado.Datos);
         Apuntar(estado, revision.Avisos);
-        var informe = new InformePreparacion(revision.Fallos, revision.Sugerencias).Serializar();
+        var informe = new InformePreparacion(revision.Fallos, revision.Sugerencias) { RevisarAMano = revision.RevisarAMano }.Serializar();
         return revision.Veredicto == VeredictoRevision.Lista
-            ? await AprobarAsync(ejecucion, estado, informe, cancelacion)
+            ? await AprobarAsync(ejecucion, estado, informe, revision.RevisarAMano.Count, cancelacion)
             : await AnotarFallosAsync(ejecucion, estado, revision.Fallos, informe, cancelacion);
     }
 
     /// <summary>
     /// Lista: la preparación queda Lista y sus documentos se publican, todo en el mismo guardado. Si no se pueden publicar,
-    /// queda en Error con el veredicto guardado (<see cref="FallarAlPublicarAsync"/>).
+    /// queda en Error con el veredicto guardado (<see cref="FallarAlPublicarAsync"/>). Con algo para revisar a mano
+    /// (<see cref="InformePreparacion.RevisarAMano"/>) queda igual de Lista, «con avisos»: lo dice el informe.
     /// </summary>
-    private async Task<ResultadoTarea> AprobarAsync(EjecucionAgente ejecucion, Estado estado, string informe, CancellationToken cancelacion)
+    private async Task<ResultadoTarea> AprobarAsync(EjecucionAgente ejecucion, Estado estado, string informe, int aMano, CancellationToken cancelacion)
     {
         (Preparacion Preparacion, Publicacion Publicacion)? hecho;
         try
@@ -116,9 +117,16 @@ public sealed class ManejadorRevisar(IDbContextFactory<AppDbContext> factory, IC
         }
         if (hecho is not { Publicacion: var publicacion }) return new ResultadoTarea(MensajeCambiada, null);
         var documentos = estado.Datos.Carta is null ? "el CV" : "el CV y la carta";
-        return new ResultadoTarea(publicacion.CandidaturaPreparada
+        var avisos = aMano switch
+        {
+            0 => "",
+            1 => " Hay 1 cosa que revisar a mano antes de enviar.",
+            _ => $" Hay {aMano} cosas que revisar a mano antes de enviar."
+        };
+        return new ResultadoTarea((publicacion.CandidaturaPreparada
             ? $"Revisión sin fallos: {documentos} en la carpeta de la semana y la candidatura pasa a Preparada."
-            : $"Revisión sin fallos: {documentos} en la carpeta de la semana; la candidatura ya no estaba en Detectada y no cambia de estado.",
+            : $"Revisión sin fallos: {documentos} en la carpeta de la semana; la candidatura ya no estaba en Detectada y no cambia de estado.")
+            + avisos,
             null);
     }
 

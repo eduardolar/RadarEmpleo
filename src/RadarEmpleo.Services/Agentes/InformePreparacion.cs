@@ -11,6 +11,12 @@ namespace RadarEmpleo.Services.Agentes;
 /// </summary>
 public sealed record InformePreparacion(IReadOnlyList<FalloCandidatura> Fallos, IReadOnlyList<string> Sugerencias)
 {
+    /// <summary>
+    /// Lo que el revisor ve mal en un tramo fijo (<see cref="RevisionValidada.RevisarAMano"/>): una preparación Lista con
+    /// algo aquí es «Lista, con avisos», y la persona lo arregla a mano antes de enviar. Vacía en los informes de antes.
+    /// </summary>
+    public IReadOnlyList<AvisoAMano> RevisarAMano { get; init; } = [];
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
@@ -24,7 +30,8 @@ public sealed record InformePreparacion(IReadOnlyList<FalloCandidatura> Fallos, 
         if (string.IsNullOrWhiteSpace(json)) return null;
         try
         {
-            return JsonSerializer.Deserialize<InformePreparacion>(json, Json) is { Fallos: not null, Sugerencias: not null } informe ? informe : null;
+            return JsonSerializer.Deserialize<InformePreparacion>(json, Json) is { Fallos: not null, Sugerencias: not null } informe
+                ? informe with { RevisarAMano = informe.RevisarAMano ?? [] } : null;
         }
         catch (JsonException)
         {

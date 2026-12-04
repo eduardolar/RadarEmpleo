@@ -380,7 +380,7 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
             p.CvPartidaRuta, p.Stack, p.ConCarta, p.CarpetaSemana,
             p.Veredicto, p.AceptadaPorEduardo,
             informe?.Fallos?.OfType<FalloPreparacionDto>().Select(f => f with { Cita = string.IsNullOrEmpty(f.Cita) ? null : f.Cita }).ToList() ?? [],
-            p.FallosDeReglas, Frases(informe?.Sugerencias),
+            p.FallosDeReglas, Frases(informe?.Sugerencias), informe?.RevisarAMano?.OfType<AvisoAManoDto>().Where(a => !string.IsNullOrEmpty(a.Texto)).ToList() ?? [],
             Frases(Leer<List<string?>>(p.CambiosJson)), Frases(Leer<List<string?>>(p.PuentesJson)), Frases(Leer<List<string?>>(p.DudasJson)),
             p.Documentos.Select(d => DocumentosService.ADto(d, rutas)).ToList(),
             p.CosteUsd, p.Error, p.EstadoAlFallar,
@@ -388,8 +388,11 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
             p.PuedeCancelar, p.PuedeReintentar, p.PuedeUsarIgualmente);
     }
 
-    /// <summary>El informe de la última revisión como lo guardan Redactar y Revisar: <c>{"fallos":[…],"sugerencias":[…]}</c>.</summary>
-    private sealed record InformeGuardado(List<FalloPreparacionDto?>? Fallos, List<string?>? Sugerencias);
+    /// <summary>
+    /// El informe de la última revisión como lo guardan Redactar y Revisar:
+    /// <c>{"fallos":[…],"sugerencias":[…],"revisarAMano":[…]}</c> (los de antes no traen <c>revisarAMano</c>).
+    /// </summary>
+    private sealed record InformeGuardado(List<FalloPreparacionDto?>? Fallos, List<string?>? Sugerencias, List<AvisoAManoDto?>? RevisarAMano);
 
     private static List<string> Frases(List<string?>? frases) => frases?.OfType<string>().ToList() ?? [];
 

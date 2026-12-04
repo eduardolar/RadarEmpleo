@@ -80,6 +80,27 @@
     <p class="panel-preparacion__siguiente mt-2 text-sm text-on-surface">{{ siguiente }}</p>
   }
 
+  <!-- En una Lista, lo que hay que revisar a mano va arriba; con fallos, detrás de ellos -->
+  <ng-template #aMano>
+    <div
+      class="panel-preparacion__a-mano mt-3 rounded-sm border-l-4 border-humo-borde bg-humo-suave px-3 py-2 text-sm"
+    >
+      <h4 class="font-medium text-on-surface">{{ tituloRevisarAMano() }}</h4>
+      @if (textoRevisarAMano(); as texto) {
+        <p class="mt-1 text-on-surface-variant [overflow-wrap:anywhere]">{{ texto }}</p>
+      }
+      <ul class="mt-1 list-disc space-y-1 pl-5 text-on-surface">
+        @for (aviso of revisarAMano(); track $index) {
+          <li class="[overflow-wrap:anywhere]">{{ aviso }}</li>
+        }
+      </ul>
+    </div>
+  </ng-template>
+
+  @if (lista() && revisarAMano().length > 0) {
+    <ng-container *ngTemplateOutlet="aMano" />
+  }
+
   @if (pdfs().length > 0) {
     <div class="mt-3 flex flex-wrap gap-2">
       @for (pdf of pdfs(); track pdf.id) {
@@ -135,6 +156,10 @@
         </li>
       }
     </ul>
+  }
+
+  @if (conFallos() && revisarAMano().length > 0) {
+    <ng-container *ngTemplateOutlet="aMano" />
   }
 
   @if (!perdida() && errorAccion(); as error) {
