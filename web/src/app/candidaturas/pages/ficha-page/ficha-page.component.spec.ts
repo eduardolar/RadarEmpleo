@@ -15,6 +15,7 @@ import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { Preparacion } from '../../../preparaciones/interfaces/preparacion.interface';
 import { PreparacionesService } from '../../../preparaciones/services/preparaciones.service';
 import { crearPreparacion } from '../../../preparaciones/utils/preparacion-de-prueba';
+import { TEXTO_PERDIDA_PREPARACION } from '../../../preparaciones/utils/textos-preparacion';
 import { DialogoRecordatorio } from '../../../recordatorios/components/dialogo-recordatorio/dialogo-recordatorio';
 import { crearRecordatorio } from '../../../recordatorios/utils/recordatorio-de-prueba';
 import { AccionAviso, AvisosService } from '../../../shared/services/avisos.service';
@@ -1213,7 +1214,8 @@ describe('FichaPageComponent', () => {
       const preparacion = (cambios: Partial<Preparacion> = {}) =>
         crearPreparacion({ id: 7, candidaturaId: 1, ...cambios });
       const botonPreparar = () => botonTexto('Preparar CV y carta');
-      const bloque = () => elemento().querySelector<HTMLElement>('[tabindex="-1"].border-trazo');
+      const bloque = () =>
+        elemento().querySelector<HTMLElement>('app-panel-preparacion [tabindex="-1"]');
       const GASTO_PREPARAR =
         'Usa parte de tu tope diario de Claude: más que analizar el encaje, porque redacta, revisa y corrige.';
 
@@ -1336,11 +1338,19 @@ describe('FichaPageComponent', () => {
         expect(botonPreparar()).toBeDefined();
       });
 
-      it('una ya lista o cancelada no sale', async () => {
+      it('una cancelada no sale', async () => {
         await crear({ estado: 'Detectada' }, true);
         await conAgentes(null, 1, [preparacion({ estado: 'Cancelada' })]);
 
         expect(bloque()).toBeNull();
+      });
+
+      it('una Lista sale y, si la ficha sigue en Detectada, el botón de preparar también', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes(null, 1, [preparacion({ estado: 'Lista', veredicto: 'Lista' })]);
+
+        expect(bloque()?.textContent).toContain('El CV y la carta están listos y revisados.');
+        expect(botonPreparar()).toBeDefined();
       });
 
       it('abre el diálogo con la candidatura y si se puede analizar', async () => {
@@ -1412,7 +1422,7 @@ describe('FichaPageComponent', () => {
         expect(bloque()!.textContent).toContain('En cola: empezará cuando le toque.');
       });
 
-      it('cuando queda Lista avisa con la empresa, recarga la ficha y el foco pasa al estado sin pasar por el botón', async () => {
+      it('cuando queda Lista avisa con la empresa, recarga la ficha y el foco se queda en el panel sin pasar por el botón', async () => {
         await crear({ estado: 'Detectada', empresa: 'Acme' }, true);
         await conAgentes();
         const cierre = conDialogo();
@@ -1429,8 +1439,8 @@ describe('FichaPageComponent', () => {
         expect(avisos.exito).toHaveBeenCalledWith(
           'El CV y la carta para Acme están listos y revisados sin fallos.',
         );
-        expect(bloque()).toBeNull();
-        expect(document.activeElement).toBe(estadoActual());
+        expect(bloque()?.textContent).toContain('El CV y la carta están listos y revisados.');
+        expect(document.activeElement).toBe(bloque());
         document.removeEventListener('focusin', apuntar);
         expect(enfocados.some((e) => e.textContent?.includes('Preparar CV y carta'))).toBe(false);
       });
@@ -1525,6 +1535,45 @@ describe('FichaPageComponent', () => {
         expect(bloque()?.textContent).toContain('No ha salido al redactar.');
         expect(document.activeElement).toBe(bloque());
         expect(botonPreparar()).toBeDefined();
+      });
+
+      it('si la API ya no la encuentra, el panel lo dice en vez de desaparecer y vuelve el botón', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes();
+        const cierre = conDialogo();
+        botonPreparar()!.click();
+        await prepararDesdeElDialogo(cierre);
+
+        await pasan(INTERVALO_SEGUIMIENTO_MS);
+        http
+          .expectOne('/api/preparaciones/7')
+          .flush({ detail: 'No.' }, { status: 404, statusText: 'Not Found' });
+        await pasan(MARGEN_PINTADO_MS);
+
+        expect(bloque()?.textContent).toContain(TEXTO_PERDIDA_PREPARACION);
+        expect(bloque()?.getAttribute('data-estado')).toBe('Perdida');
+        expect(botonPreparar()).toBeDefined();
+      });
+
+      it('al cancelarla desde el panel, el panel se va y el foco pasa al botón de preparar', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes(null, 1, [preparacion({ estado: 'Redactando' })]);
+        const confirmacion = new Subject<boolean>();
+        abrirDialogo.mockReturnValue({ afterClosed: () => confirmacion });
+        const cancelar = bloque()!.querySelector<HTMLButtonElement>('button')!;
+        cancelar.focus();
+
+        cancelar.click();
+        confirmacion.next(true);
+        confirmacion.complete();
+        http
+          .expectOne('/api/preparaciones/7/cancelar')
+          .flush(preparacion({ estado: 'Cancelada', fechaEstado: '2026-12-01T10:05:00Z' }));
+        await pasan(MARGEN_PINTADO_MS);
+
+        expect(bloque()).toBeNull();
+        expect(document.activeElement).toBe(botonPreparar());
+        expect(avisos.error).not.toHaveBeenCalled();
       });
     });
   });

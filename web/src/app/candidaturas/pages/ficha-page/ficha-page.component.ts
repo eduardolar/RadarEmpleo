@@ -40,11 +40,11 @@ import { ErrorApi } from '../../../core/interfaces/error-api.interface';
 import { SistemaService } from '../../../core/services/sistema.service';
 import { PanelDocumentos } from '../../../documentos/components/panel-documentos/panel-documentos';
 import { abrirDialogoPreparar } from '../../../preparaciones/components/dialogo-preparar/dialogo-preparar';
+import { PanelPreparacion } from '../../../preparaciones/components/panel-preparacion/panel-preparacion';
 import { Preparacion } from '../../../preparaciones/interfaces/preparacion.interface';
 import { PreparacionesService } from '../../../preparaciones/services/preparaciones.service';
 import {
   AVISO_GASTO_PREPARAR,
-  documentosDe,
   textoEstadoPreparacion,
   textoListaPara,
 } from '../../../preparaciones/utils/textos-preparacion';
@@ -102,6 +102,7 @@ import { esEstadoFinal } from '../../utils/transiciones-permitidas';
     TarjetaRecordatorio,
     EstadoEjecucion,
     TextoMarkdown,
+    PanelPreparacion,
   ],
   selector: 'app-ficha-page',
   templateUrl: './ficha-page.component.html',
@@ -134,7 +135,7 @@ export default class FichaPageComponent {
     read: ElementRef<HTMLElement>,
   });
   private readonly botonPreparar = viewChild('botonPreparar', { read: ElementRef<HTMLElement> });
-  private readonly bloquePreparacion = viewChild<ElementRef<HTMLElement>>('bloquePreparacion');
+  private readonly panelPreparacion = viewChild(PanelPreparacion);
 
   /** Viene de la ruta /candidaturas/:id (withComponentInputBinding) */
   readonly id = input.required({ transform: numberAttribute });
@@ -215,31 +216,21 @@ export default class FichaPageComponent {
     () => this.agentes.puedeLanzar() && this.candidatura() !== null && !this.fueraDelProceso(),
   );
   private readonly ultimaPreparacion = computed(() => this.preparaciones.ultimaDe(this.id()));
-  /**
-   * La que se enseña: la que trabaja o, hasta que la E3 traiga el panel, la última que acabó en
-   * ConFallos o Error (para que no desaparezca sin más)
-   */
+  /** La última, si la API ya no la encuentra: el panel lo dice en vez de desaparecer */
+  protected readonly preparacionPerdida = computed(() => this.preparaciones.perdidaDe(this.id()));
+  /** La que enseña el panel: la que trabaja o la última que acabó (una cancelada no) */
   protected readonly preparacion = computed(() => {
+    const perdida = this.preparacionPerdida();
+    if (perdida) {
+      return perdida;
+    }
     const p = this.ultimaPreparacion();
-    return p && (p.activa || p.estado === 'ConFallos' || p.estado === 'Error') ? p : null;
-  });
-  protected readonly tituloPreparacion = computed(() => {
-    const p = this.preparacion();
-    if (!p) {
-      return '';
-    }
-    if (p.activa) {
-      return `Preparando ${documentosDe(p)}`;
-    }
-    return p.conCarta ? 'Preparación del CV y la carta' : 'Preparación del CV';
-  });
-  protected readonly textoPreparacion = computed(() => {
-    const p = this.preparacion();
-    return p ? textoEstadoPreparacion(p, null) : '';
+    return p && p.estado !== 'Cancelada' ? p : null;
   });
   /**
-   * Solo en Detectada: la preparación la pasa a Preparada. Tampoco con una Lista: la ficha está a punto de
-   * pasar a Preparada y el botón saldría un momento
+   * Solo en Detectada: la preparación la pasa a Preparada. Con una Lista, no mientras se vuelve a leer la
+   * ficha (el botón saldría un momento); si la ficha sigue en Detectada (falló la recarga, o la API aún no
+   * la pasa a Preparada), vuelve a salir
    */
   protected readonly verBotonPreparar = computed(() => {
     const ultima = this.ultimaPreparacion();
@@ -248,7 +239,7 @@ export default class FichaPageComponent {
       this.agentes.puedeLanzar() &&
       this.preparaciones.disponibles() &&
       !ultima?.activa &&
-      ultima?.estado !== 'Lista'
+      (ultima?.estado !== 'Lista' || !this.cargando())
     );
   });
   private readonly analizando = computed(() => {
@@ -549,7 +540,7 @@ export default class FichaPageComponent {
           this.analizarEncaje();
         } else if (resultado === 'preparando') {
           // El botón ya no está: el foco, a la preparación que ocupa su sitio
-          this.enfocar(this.bloquePreparacion);
+          this.enfocarPanelPreparacion();
         } else if (this.focoSinSitio()) {
           // Abierto desde el aviso: el diálogo devuelve el foco a lo que lo tenía antes, que puede no existir
           this.enfocar(this.botonPreparar);
@@ -558,21 +549,17 @@ export default class FichaPageComponent {
   }
 
   /**
-   * Lista pasa la candidatura a Preparada con sus PDF: se vuelve a leer la ficha. ConFallos y Error se
-   * quedan a la vista en el bloque
+   * Lista pasa la candidatura a Preparada con sus PDF: se vuelve a leer la ficha. Lista, ConFallos y Error
+   * se quedan a la vista en el panel; una cancelada, no
    */
   private alTerminarPreparacion(p: Preparacion): void {
-    const bloque = this.bloquePreparacion()?.nativeElement;
-    const sigueAlaVista = p.estado === 'ConFallos' || p.estado === 'Error';
-    if (!sigueAlaVista && bloque?.contains(this.documento.activeElement)) {
-      // El bloque desaparece: el foco no puede caer en <body>. Con Lista, al estado, que va a cambiar
+    if (p.estado === 'Cancelada' && this.panelPreparacion()?.tieneElFoco()) {
+      // El panel desaparece: el foco no puede caer en <body>
       afterNextRender(
-        () => {
-          const destino = p.estado === 'Lista' ? undefined : this.botonPreparar();
-          (destino ?? this.estadoActual() ?? this.inicio())?.nativeElement.focus({
+        () =>
+          (this.botonPreparar() ?? this.estadoActual() ?? this.inicio())?.nativeElement.focus({
             preventScroll: true,
-          });
-        },
+          }),
         { injector: this.injector },
       );
     }
@@ -584,13 +571,10 @@ export default class FichaPageComponent {
     }
   }
 
-  /** El foco no está en nada (cayó en <body>) o en el bloque de la preparación, que se va */
+  /** El foco no está en nada: cayó en <body>. El panel de la preparación cuida del suyo */
   private focoSinSitio(): boolean {
     const activo = this.documento.activeElement;
-    if (!activo || activo === this.documento.body) {
-      return true;
-    }
-    return this.bloquePreparacion()?.nativeElement.contains(activo) ?? false;
+    return !activo || activo === this.documento.body;
   }
 
   protected alPerderAnalisis(id: number): void {
@@ -782,6 +766,12 @@ export default class FichaPageComponent {
 
   private enfocarHistorial(): void {
     this.enfocar(this.tituloHistorial);
+  }
+
+  private enfocarPanelPreparacion(): void {
+    if (!this.destroyRef.destroyed) {
+      afterNextRender(() => this.panelPreparacion()?.enfocar(), { injector: this.injector });
+    }
   }
 
   /** El diálogo devuelve el foco al botón «Borrar», que desaparece con lo borrado: caería en <body> */
