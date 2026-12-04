@@ -18,7 +18,7 @@ public static class ConfiguracionLocal
     /// mandan sobre él. Si no hay ningún JSON todavía, se pone el primero. Si lo que ya hay (los appsettings, el entorno y
     /// los argumentos) no dice modo Local, no se añade.
     /// </summary>
-    public static void Anadir(ConfigurationManager configuracion)
+    public static void Anadir(IConfigurationManager configuracion)
     {
         if (!EsModoLocal(configuracion)) return;
         var fuente = new JsonConfigurationSource
@@ -47,7 +47,7 @@ public static class ConfiguracionLocal
     /// ese archivo el que ponía la demo: no se admite.
     /// </summary>
     /// <exception cref="InvalidOperationException">El modo de la demo venía de <see cref="Archivo"/>.</exception>
-    public static void QuitarEnDemo(ConfigurationManager configuracion)
+    public static void QuitarEnDemo(IConfigurationManager configuracion)
     {
         if (EsModoLocal(configuracion)) return;
         var fuentes = configuracion.Sources;

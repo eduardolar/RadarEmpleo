@@ -459,6 +459,14 @@ public sealed class ArranqueDemoTests
     public void EnDemo_ConSuBdYSinLocalNiAgentes_Arranca() =>
         ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, SinLocal, Produccion);
 
+    /// <summary>El nombre del entorno no distingue mayúsculas, como <c>IsProduction()</c>.</summary>
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("production")]
+    [InlineData("PRODUCTION")]
+    public void EnDemo_EnProductionConCualquierMayuscula_Arranca(string entorno) =>
+        ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, SinLocal, entorno);
+
     [Fact]
     public void EnDemo_FueraDeProduction_NoArranca()
     {

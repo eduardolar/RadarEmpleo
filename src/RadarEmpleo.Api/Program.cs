@@ -144,7 +144,7 @@ builder.Services.AddOpenApi();
 var app = builder.Build();
 
 // Lo primero, antes de leer ninguna opción: en la demo, fuera appsettings.Local.json aunque se añadiera al principio.
-ConfiguracionLocal.QuitarEnDemo(builder.Configuration);
+ConfiguracionLocal.QuitarEnDemo((IConfigurationManager)app.Configuration);
 ConfiguracionDemo.ExigirModoValido(app.Configuration);
 
 // Antes de abrir la BD: la demo, en Production, con su BD y su Curriculum, solo por «Publico», sin agentes y con los

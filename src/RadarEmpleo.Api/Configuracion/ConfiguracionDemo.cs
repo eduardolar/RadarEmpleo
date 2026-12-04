@@ -120,7 +120,7 @@ public static class ConfiguracionDemo
     public static void ExigirArranqueSeguro(OpcionesRadar radar, OpcionesAgentes agentes, IConfiguration configuracion, string entorno)
     {
         if (radar.Modo == ModoEjecucion.Local) return;
-        if (entorno != Environments.Production) throw new InvalidOperationException(MensajeEntorno);
+        if (!string.Equals(entorno, Environments.Production, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException(MensajeEntorno);
         if (string.IsNullOrWhiteSpace(radar.RutaBaseDatos)
             || ConfiguracionAgentes.CarpetasDatosPosibles().Any(carpeta => ConfiguracionAgentes.EsLaDeVerdad(radar.RutaBaseDatosEfectiva(), carpeta)))
             throw new InvalidOperationException(MensajeBaseDatos);
