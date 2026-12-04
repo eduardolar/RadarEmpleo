@@ -276,7 +276,8 @@ export class DialogoEnviarCorreo {
   /** «Reintentar» desaparece con el error: el foco, al título */
   protected reintentar(): void {
     const id = this.envioId();
-    if (this.yaHabia() && id !== null) {
+    // Con un 404 ese envío ya no existe: se crea otro
+    if (this.yaHabia() && id !== null && this.errorCarga()?.estado !== 404) {
       this.leer(id);
     } else {
       this.crear();
@@ -343,6 +344,8 @@ export class DialogoEnviarCorreo {
         }
         if (envio.estado !== 'EsperaTuOk') {
           this.errorEnvio.set(MENSAJE_CODIGO_ENVIO[CODIGOS_ENVIO.noEditable]);
+          // El cierre de la confirmación devuelve el foco a «Descartar», que ya no está
+          this.recuperarFoco();
           return;
         }
         this.errorEnvio.set(null);
@@ -395,6 +398,7 @@ export class DialogoEnviarCorreo {
 
   private crear(): void {
     this.errorCarga.set(null);
+    this.yaHabia.set(false);
     let recibido = false;
     this.envios
       .crear(this.datos.candidaturaId)
@@ -436,6 +440,11 @@ export class DialogoEnviarCorreo {
 
   private alFallar(error: ErrorApi, operacion: 'enviar' | 'editar' | 'cancelar'): void {
     this.anuncio.set('');
+    if (error.estado === 404) {
+      // El servicio lo ha olvidado: sin esto el diálogo volvería a «Preparando el borrador…»
+      this.errorCarga.set(error);
+      return;
+    }
     if (error.estado === 400) {
       // Los de un campo salen debajo de él; los demás, juntos al final
       const sueltos = aplicarErroresServidor(this.formulario(), error.errores);

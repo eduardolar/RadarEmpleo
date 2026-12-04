@@ -420,6 +420,23 @@ describe('DialogoEnviarCorreo', () => {
 
     expect(texto()).toContain('Este correo ya no es un borrador');
     expect(cerrar).not.toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('si al enviar el correo ya no existe, lo dice y «Reintentar» crea otro', async () => {
+    await abrir();
+    await pulsar('Enviar correo');
+    http
+      .expectOne('/api/envios/5/confirmar')
+      .flush({ detail: 'No existe.' }, { status: 404, statusText: 'Not Found' });
+    await fixture.whenStable();
+
+    expect(elemento().querySelector('[role="alert"]')).not.toBeNull();
+    expect(texto()).not.toContain('Preparando');
+    await pulsar('Reintentar');
+    http.expectOne({ method: 'POST', url: URL_CREAR }).flush(crearEnvio({ id: 6 }));
+    await fixture.whenStable();
+    expect(campo('para').value).toBe('rrhh@acme.example');
   });
 
   it('«Cerrar» sin cambios cierra sin preguntar y sin resultado', async () => {
