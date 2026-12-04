@@ -8,6 +8,24 @@ Busca datos personales en el árbol de git (`arbol`: lo que hay en el índice, l
 - **Cifras de la lista privada:** una entrada de solo cifras se busca sin separadores (con `+34` o `0034` delante, también sin el prefijo) y solo como grupo entero: no vale si la toca otra cifra ni si la une a otra un `.`, `,`, `-`, `/` o `:` (así `280015` no sale en `12800151` ni en `3.280.015`), salvo que lo de delante sea el prefijo `34` o `0034` (`+34-612…`). Cada grupo tiene que tener al menos dos cifras: en un SVG (`M2 8 0 0 1 5`) no sale. Las de menos de 6 cifras no se buscan: darían falsos positivos en cualquier número; se avisa de que las hay, sin decir cuántas ni cuáles.
 - **Salida:** `archivo:línea · tipo · texto tapado`. Sale con 0 si no hay nada, 1 si encuentra algo y 2 si no ha podido revisarlo todo.
 
+## En el CI
+
+El trabajo «Datos personales» de `.github/workflows/ci.yml` corre en cada PR y en cada push a `main` (nunca con `pull_request_target`):
+
+- Compila el comprobador y lee `patrones.json` y `permitidos.json` **de la rama base** (`--config`); el PR solo aporta lo que se revisa (`--repo`). Avisa si el PR cambia el comprobador o sus reglas.
+- Revisa `arbol` (los archivos), `historial --rango <base>..<head>` (cada commit del PR y su mensaje) y el título y la descripción del PR (`carpeta`, pasados por `env:` a un archivo temporal).
+- Falla si hay submódulos, punteros de Git LFS o un `.gitattributes` con `working-tree-encoding`, `filter` o `ident`.
+- La lista privada sale del secreto `DATOS_PERSONALES_PRIVADOS`, solo en el `env:` del paso que la usa. Sin él (un PR desde un fork) avisa de que **no** se ha revisado con la lista: hay que revisarlo a mano con `--privados` antes de fusionar.
+- La salida va tapada y nunca se sube a artefactos ni a comentarios.
+
+### Configuración en GitHub (la hace Eduardo)
+
+1. **El secreto:** Settings → Environments → New environment `datos-personales` → Environment secrets → `DATOS_PERSONALES_PRIVADOS`, una entrada por línea (3 caracteres o más; las de solo cifras, 6 o más). También vale como *repository secret* (Settings → Secrets and variables → Actions). **Nunca como variable**: las variables se leen en claro.
+2. **Revisor del Environment (opcional):** con «Required reviewers» en `datos-personales`, cada ejecución con el secreto espera a que la apruebes; así una rama del propio repositorio con otro `ci.yml` no puede sacarlo. Sin revisor, funciona igual pero sin esa barrera.
+3. **Forks:** Settings → Actions → General → «Require approval for all external contributors». No actives «Send secrets to workflows from fork pull requests».
+4. **Ruleset de `main`:** exigir PR y los tres checks («Backend (.NET)», «Web (Angular)» y «Datos personales»).
+5. **CODEOWNERS:** **no** marques «Require review from Code Owners» mientras seas el único colaborador: GitHub no deja aprobar tu propio PR y bloquearía los tuyos. `.github/CODEOWNERS` queda preparado para cuando haya terceros.
+
 ## Añadir una excepción
 
 Antes, intenta no necesitarla: un correo de ejemplo va con un dominio reservado (`.example`, `.test`), una ruta con `%USERPROFILE%` o `<usuario>`, y un dato real se quita (nunca se permite).
