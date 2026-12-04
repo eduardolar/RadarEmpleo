@@ -1,4 +1,5 @@
 import { conPunto, duracion } from '../../agentes/utils/textos-ejecucion';
+import { ErrorApi } from '../../core/interfaces/error-api.interface';
 import { EstadoPreparacion, Preparacion } from '../interfaces/preparacion.interface';
 
 // Como en los agentes, en pantalla no sale ninguna cifra en USD: el coste solo es para la API.
@@ -22,6 +23,36 @@ export const AVISO_GASTO_PREPARAR =
 /** La API ya no la encuentra (404 en el seguimiento): sin esto se quedaría trabajando para siempre */
 export const TEXTO_PERDIDA_PREPARACION =
   'Ya no se encuentra esta preparación: no se puede saber cómo acabó. Si la necesitas, tendrás que pedirla de nuevo.';
+
+/** El 404 de «usar-igualmente» con la preparación aún en su sitio: la API todavía no tiene ese endpoint */
+export const TEXTO_SIN_USAR_IGUALMENTE =
+  'Esta versión de la app todavía no deja usarla igualmente: de momento, pide que lo corrija otra vez.';
+
+/**
+ * Los 409 de la API por su `codigo` (CodigosPreparacion), sin cifras en USD. Los demás (falta la carpeta
+ * Curriculum, CV ilegibles…) ya traen en `detail` qué hacer; PreparacionActiva la retoma el diálogo
+ */
+const TEXTO_CONFLICTO: Record<string, string> = {
+  TopePreparacion: 'Se ha llegado al tope de gasto de esta preparación.',
+  TopeDiario: 'Se ha llegado al tope de uso de Claude de hoy. Podrás seguir mañana.',
+  PreparacionNoReintentable:
+    'Solo se puede reintentar una preparación que no ha salido o se ha quedado con fallos.',
+  PreparacionNoActiva: 'Esta preparación ya ha terminado.',
+  PreparacionCambiada: 'La preparación ha cambiado mientras tanto: ya ves cómo está ahora.',
+  CandidaturaNoDetectada:
+    'La candidatura ya no está en Detectada: solo se preparan las detectadas.',
+  OfertaCerrada: 'La oferta ya está cerrada: no se prepara nada para ella.',
+  SinAnalisisEncaje: 'Primero hay que analizar el encaje de esta candidatura.',
+};
+
+/** El texto de un error al pedir, cancelar o reintentar: el de su código si es un 409 conocido */
+export function textoErrorPreparacion(error: ErrorApi): string {
+  const codigo = error.codigo;
+  // hasOwn: un código como «constructor» no puede sacar nada del prototipo
+  return error.estado === 409 && codigo !== undefined && Object.hasOwn(TEXTO_CONFLICTO, codigo)
+    ? TEXTO_CONFLICTO[codigo]
+    : error.mensaje;
+}
 
 /** En qué paso falló, para «No ha salido al revisar» */
 const AL_FALLAR: Record<EstadoPreparacion, string> = {
@@ -64,6 +95,27 @@ export function textoListaPara(
   return preparacion.conCarta
     ? `El CV y la carta para ${empresa} están listos y revisados sin fallos.`
     : `El CV para ${empresa} está listo y revisado sin fallos.`;
+}
+
+/** La frase del panel con una Lista que el revisor ha dado por buena */
+export function textoLista(preparacion: Pick<Preparacion, 'conCarta'>): string {
+  return preparacion.conCarta
+    ? 'El CV y la carta están listos y revisados.'
+    : 'El CV está listo y revisado.';
+}
+
+/** El aviso al terminar si no se está en su ficha: sin la empresa si no se conoce */
+export function textoAvisoTerminada(preparacion: Preparacion, empresa: string | null): string {
+  const para = empresa ? ` para ${empresa}` : '';
+  const de = preparacion.conCarta ? 'del CV y la carta' : 'del CV';
+  switch (preparacion.estado) {
+    case 'Lista':
+      return empresa ? textoListaPara(preparacion, empresa) : textoLista(preparacion);
+    case 'ConFallos':
+      return `La preparación ${de}${para} se ha quedado con fallos.`;
+    default:
+      return `No ha salido la preparación ${de}${para}.`;
+  }
 }
 
 /** «vuelta 1 de 2» desde la primera corrección; null en la primera redacción */

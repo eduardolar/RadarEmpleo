@@ -9,7 +9,10 @@ import {
   documentosDe,
   ETIQUETA_ESTADO_PREPARACION,
   relojPreparacion,
+  textoAvisoTerminada,
+  textoErrorPreparacion,
   textoEstadoPreparacion,
+  textoLista,
   textoListaPara,
   textoReintentar,
   textoVuelta,
@@ -178,5 +181,74 @@ describe('textoEstadoPreparacion', () => {
   it('cancelada, antes de empezar o a medias', () => {
     expect(texto({ estado: 'Cancelada' })).toBe('Cancelada antes de empezar.');
     expect(texto({ estado: 'Cancelada', inicio: '2026-12-01T10:00:05Z' })).toBe('Cancelada.');
+  });
+});
+
+describe('textoErrorPreparacion', () => {
+  const conflicto = (codigo?: string) => ({
+    estado: 409,
+    mensaje: 'Detalle de la API con 4,50 USD.',
+    errores: {},
+    ...(codigo ? { codigo } : {}),
+  });
+
+  it.each([
+    ['TopePreparacion', 'Se ha llegado al tope de gasto de esta preparación.'],
+    ['TopeDiario', 'Se ha llegado al tope de uso de Claude de hoy. Podrás seguir mañana.'],
+    [
+      'PreparacionNoReintentable',
+      'Solo se puede reintentar una preparación que no ha salido o se ha quedado con fallos.',
+    ],
+    ['PreparacionNoActiva', 'Esta preparación ya ha terminado.'],
+    ['PreparacionCambiada', 'La preparación ha cambiado mientras tanto: ya ves cómo está ahora.'],
+    [
+      'CandidaturaNoDetectada',
+      'La candidatura ya no está en Detectada: solo se preparan las detectadas.',
+    ],
+    ['OfertaCerrada', 'La oferta ya está cerrada: no se prepara nada para ella.'],
+    ['SinAnalisisEncaje', 'Primero hay que analizar el encaje de esta candidatura.'],
+  ])('un 409 %s tiene su texto, sin cifras en USD', (codigo, texto) => {
+    expect(textoErrorPreparacion(conflicto(codigo))).toBe(texto);
+    expect(texto).not.toMatch(/USD|\$/);
+  });
+
+  it('un código sin texto propio, uno del prototipo o sin código: el detalle de la API', () => {
+    expect(textoErrorPreparacion(conflicto('SinCarpetaCurriculum'))).toBe(
+      'Detalle de la API con 4,50 USD.',
+    );
+    expect(textoErrorPreparacion(conflicto('constructor'))).toBe('Detalle de la API con 4,50 USD.');
+    expect(textoErrorPreparacion(conflicto())).toBe('Detalle de la API con 4,50 USD.');
+  });
+
+  it('el código solo cuenta en un 409', () => {
+    expect(
+      textoErrorPreparacion({
+        estado: 400,
+        mensaje: 'No vale.',
+        errores: {},
+        codigo: 'TopeDiario',
+      }),
+    ).toBe('No vale.');
+  });
+});
+
+describe('textoLista y textoAvisoTerminada', () => {
+  it('lista, con carta y sin ella', () => {
+    expect(textoLista({ conCarta: true })).toBe('El CV y la carta están listos y revisados.');
+    expect(textoLista({ conCarta: false })).toBe('El CV está listo y revisado.');
+  });
+
+  it('el aviso nombra la empresa si se sabe', () => {
+    const lista = crearPreparacion({ estado: 'Lista' });
+    expect(textoAvisoTerminada(lista, 'Acme')).toBe(
+      'El CV y la carta para Acme están listos y revisados sin fallos.',
+    );
+    expect(textoAvisoTerminada(lista, null)).toBe('El CV y la carta están listos y revisados.');
+    expect(
+      textoAvisoTerminada(crearPreparacion({ estado: 'ConFallos', conCarta: false }), 'Acme'),
+    ).toBe('La preparación del CV para Acme se ha quedado con fallos.');
+    expect(textoAvisoTerminada(crearPreparacion({ estado: 'Error' }), null)).toBe(
+      'No ha salido la preparación del CV y la carta.',
+    );
   });
 });
