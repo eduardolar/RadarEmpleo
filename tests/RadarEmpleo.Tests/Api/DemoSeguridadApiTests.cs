@@ -168,6 +168,53 @@ public sealed class DemoSeguridadApiTests
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health")).StatusCode);
     }
 
+    /// <summary>
+    /// Un registro que llega después de apagarlos (aquí, por los servicios de la fábrica, que van al final) no se cuela: la
+    /// demo no arranca ni crea la BD.
+    /// </summary>
+    [Theory]
+    [InlineData("conversor")]
+    [InlineData("enviador")]
+    [InlineData("cola")]
+    public void EnDemo_UnServicioPeligrosoRegistradoDespues_NoArrancaNiCreaLaBd(string cual)
+    {
+        var bd = Path.Combine(Path.GetTempPath(), $"radar-demo-{Guid.NewGuid():N}.db");
+        using var fabrica = new FabricaApi("Demo", configuracion: new Dictionary<string, string?> { ["RadarEmpleo:RutaBaseDatos"] = bd },
+            servicios: s =>
+            {
+                if (cual == "conversor") s.AddSingleton<IConversorPdf>(new ConversorPdfFalso());
+                if (cual == "enviador") s.AddSingleton<IEnviadorCorreo>(new EnviadorCorreoFalso());
+                if (cual == "cola") s.AddHostedService<ProcesadorEjecuciones>();
+            });
+
+        var error = Assert.Throws<InvalidOperationException>(() => fabrica.Services);
+
+        var esperado = cual switch
+        {
+            "conversor" => ConfiguracionDemo.MensajeNoApagado<IConversorPdf>(),
+            "enviador" => ConfiguracionDemo.MensajeNoApagado<IEnviadorCorreo>(),
+            _ => ConfiguracionDemo.MensajeCola
+        };
+        Assert.Equal(esperado, error.Message);
+        Assert.False(File.Exists(bd));
+    }
+
+    /// <summary>Un modo que no es Local ni Demo no arranca, en vez de adivinar cuál era.</summary>
+    [Theory]
+    [InlineData("Publica")]
+    [InlineData("1")]
+    [InlineData("Local,Demo")]
+    public void ConUnModoQueNoExiste_NoArrancaNiCreaLaBd(string modo)
+    {
+        var bd = Path.Combine(Path.GetTempPath(), $"radar-demo-{Guid.NewGuid():N}.db");
+        using var fabrica = new FabricaApi(modo, configuracion: new Dictionary<string, string?> { ["RadarEmpleo:RutaBaseDatos"] = bd });
+
+        var error = Assert.Throws<InvalidOperationException>(() => fabrica.Services);
+
+        Assert.Equal(ConfiguracionDemo.MensajeModo, error.Message);
+        Assert.False(File.Exists(bd));
+    }
+
     /// <summary>La demo nunca corre en Development (ni en otro entorno que no sea Production): ni arranca ni crea la BD.</summary>
     [Theory]
     [InlineData("Development")]

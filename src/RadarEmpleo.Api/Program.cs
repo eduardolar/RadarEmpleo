@@ -145,11 +145,14 @@ var app = builder.Build();
 
 // Lo primero, antes de leer ninguna opción: en la demo, fuera appsettings.Local.json aunque se añadiera al principio.
 ConfiguracionLocal.QuitarEnDemo(builder.Configuration);
+ConfiguracionDemo.ExigirModoValido(app.Configuration);
 
-// Antes de abrir la BD: la demo, en Production, con su propia BD, sin endpoint «Local» y sin agentes; una ruta que parezca una cadena de
-// conexión no se admite, y el ejecutor y el correo falsos nunca con la BD por defecto ni en la demo.
+// Antes de abrir la BD: la demo, en Production, con su BD y su Curriculum, solo por «Publico», sin agentes y con los
+// servicios peligrosos apagados; una ruta que parezca una cadena de conexión no se admite, y el ejecutor y el correo
+// falsos nunca con la BD por defecto ni en la demo.
 ConfiguracionDemo.ExigirArranqueSeguro(app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value,
     app.Services.GetRequiredService<IOptions<OpcionesAgentes>>().Value, app.Configuration, app.Environment.EnvironmentName);
+ConfiguracionDemo.ExigirServiciosApagados(app.Services);
 app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value.ExigirRutaBaseDatosValida();
 app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value.ExigirCopiasPerfilFueraDeCurriculum();
 ConfiguracionAgentes.ExigirFalsoPermitido(app.Services.GetRequiredService<IOptions<OpcionesAgentes>>().Value,

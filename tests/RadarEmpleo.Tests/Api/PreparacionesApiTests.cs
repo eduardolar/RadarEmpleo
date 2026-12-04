@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using RadarEmpleo.Api.Configuracion;
 using RadarEmpleo.Api.Controllers;
 using RadarEmpleo.Api.Seguridad;
@@ -81,8 +82,10 @@ public sealed class PreparacionesApiTests
             },
             servicios: s =>
             {
-                // La cola (ProcesadorEjecuciones) se registra con una fábrica que en la demo no la construye.
-                foreach (var cola in s.Where(d => d.ImplementationFactory?.Method.Name == nameof(ConfiguracionDemo.ColaDeAgentes)).ToList()) s.Remove(cola);
+                // La cola (ProcesadorEjecuciones) se registra con una fábrica que en la demo no la construye: se quita ese registro,
+                // exactamente uno.
+                s.Remove(Assert.Single(s, d => d.ServiceType == typeof(IHostedService)
+                    && d.ImplementationFactory?.Method == typeof(ConfiguracionDemo).GetMethod(nameof(ConfiguracionDemo.ColaDeAgentes))));
                 s.AddScoped<IManejadorTarea, RedactarDePrueba>();
                 s.RemoveAll<IClock>();
                 s.AddSingleton<IClock>(new RelojFijo(Ahora));

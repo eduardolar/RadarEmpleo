@@ -57,6 +57,48 @@ public static class ConfiguracionDemo
         servicios.AddSingleton(sp => EsDemo(sp) ? apagado() : (T)fabrica(sp));
     }
 
+    public const string MensajeModo = "RadarEmpleo:Modo tiene que ser «Local» o «Demo».";
+    public const string MensajeCola = "En la demo no puede haber cola de Claude: hay un ProcesadorEjecuciones registrado.";
+
+    /// <summary>El mensaje si en la demo <typeparamref name="T"/> no se resuelve apagado.</summary>
+    public static string MensajeNoApagado<T>() =>
+        $"En la demo, {typeof(T).Name} tiene que resolverse apagado: algo lo ha registrado después de apagarlo.";
+
+    /// <summary>Al arrancar, con toda la configuración: un modo que no es Local ni Demo no arranca (no se adivina cuál era).</summary>
+    /// <exception cref="InvalidOperationException">El modo no es ninguno de los dos.</exception>
+    public static void ExigirModoValido(IConfiguration configuracion)
+    {
+        var modo = configuracion[$"{OpcionesRadar.Seccion}:{nameof(OpcionesRadar.Modo)}"];
+        // Por el nombre: Enum.TryParse también admitiría «1» o «Local,Demo».
+        if (modo is not null && !Enum.GetNames<ModoEjecucion>().Any(nombre => nombre.Equals(modo.Trim(), StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException(MensajeModo);
+    }
+
+    /// <summary>
+    /// Después de crear la app, en la demo: cada servicio peligroso, en todos sus registros, es el apagado, y no hay
+    /// <see cref="ProcesadorEjecuciones"/>. Así un registro que llegue después de <see cref="ApagarServiciosPeligrosos"/> no se
+    /// cuela. En Local no mira nada.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Algo peligroso no está apagado.</exception>
+    public static void ExigirServiciosApagados(IServiceProvider servicios)
+    {
+        if (!EsDemo(servicios)) return;
+        ExigirApagado<IEjecutorClaude, EjecutorClaudeApagado>(servicios);
+        ExigirApagado<IConversorPdf, ConversorPdfApagado>(servicios);
+        ExigirApagado<IDescargadorOfertas, DescargadorOfertasApagado>(servicios);
+        ExigirApagado<IIdentidadCorreo, IdentidadCorreoApagada>(servicios);
+        ExigirApagado<IEnviadorCorreo, EnviadorCorreoApagado>(servicios);
+        if (servicios.GetServices<IHostedService>().Any(servicio => servicio is ProcesadorEjecuciones))
+            throw new InvalidOperationException(MensajeCola);
+    }
+
+    private static void ExigirApagado<T, TApagado>(IServiceProvider servicios) where T : class
+    {
+        var todos = servicios.GetServices<T>().ToList();
+        if (todos.Count == 0 || !todos.All(servicio => servicio is TApagado) || servicios.GetRequiredService<T>() is not TApagado)
+            throw new InvalidOperationException(MensajeNoApagado<T>());
+    }
+
     /// <summary>La cola de Claude (<see cref="ProcesadorEjecuciones"/>), solo en Local: en la demo no se construye.</summary>
     public static IHostedService ColaDeAgentes(IServiceProvider servicios) =>
         EsDemo(servicios) ? new SinCola() : ActivatorUtilities.CreateInstance<ProcesadorEjecuciones>(servicios);
