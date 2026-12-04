@@ -47,6 +47,49 @@ public sealed class ReglasTramoTests
     public void No_es_fijo_un_texto_que_se_puede_reescribir(string? texto) =>
         Assert.False(ReglasTramo.EsFijo(texto));
 
+    // Un resumen de perfil de más de 20 palabras, con «{0}» en medio.
+    private const string Resumen =
+        "Desarrollador backend con experiencia en .NET y Azure {0}, metodologías ágiles, APIs REST, pruebas automatizadas y trabajo con equipos de producto.";
+
+    [Theory]
+    [InlineData("desde 2019")]
+    [InlineData("e inglés B2")]
+    [InlineData("y comunicación fluida")]
+    [InlineData("y entorno bilingüe")]
+    public void Un_texto_corrido_con_un_ano_o_un_nivel_no_es_fijo_porque_es_lo_que_se_adapta(string dato)
+    {
+        var texto = string.Format(System.Globalization.CultureInfo.InvariantCulture, Resumen, dato);
+
+        Assert.False(ReglasTramo.EsFijo(texto));
+    }
+
+    [Fact]
+    public void Un_ano_hace_fijo_un_tramo_de_menos_de_20_palabras()
+    {
+        string ConPalabras(int cuantas) => string.Join(' ', Enumerable.Repeat("palabra", cuantas - 1)) + " desde 2019";
+
+        Assert.True(ReglasTramo.EsFijo(ConPalabras(ReglasTramo.PalabrasTextoCorrido - 1)));
+        Assert.False(ReglasTramo.EsFijo(ConPalabras(ReglasTramo.PalabrasTextoCorrido)));
+    }
+
+    [Theory]
+    [InlineData("y correo persona.ejemplo@example.com")]
+    [InlineData("y teléfono +34 600 123 456")]
+    [InlineData("y portafolio en github.com/persona-ejemplo")]
+    public void Un_texto_corrido_con_un_dato_de_contacto_sigue_siendo_fijo(string dato) =>
+        Assert.True(ReglasTramo.EsFijo(string.Format(System.Globalization.CultureInfo.InvariantCulture, Resumen, dato)));
+
+    [Theory]
+    [InlineData("Máster en Ingeniería del Software, Universidad de Ejemplo (Madrid), 2019 – 2020")]
+    [InlineData("Desarrollador Backend .NET en Empresa Ejemplo, S.L. — Madrid (enero 2019 – actualidad)")]
+    [InlineData("Idiomas: inglés B2 (Cambridge First), francés A2 y alemán A1, con estancias en Dublín y Lyon")]
+    public void Una_linea_de_datos_con_fechas_o_niveles_sigue_siendo_fija(string texto) =>
+        Assert.True(ReglasTramo.EsFijo(texto));
+
+    [Fact]
+    public void Los_anos_de_un_texto_salen_sin_repetir_y_sin_lo_que_no_es_un_ano() =>
+        Assert.Equal(["2019", "2023"], ReglasTramo.Anios("2019 – 2023, de nuevo 2019; Año 2150 y ref. 20199").Order());
+
     [Theory]
     [InlineData("Desarrollador ", "", "Desarrollador", " ")]
     [InlineData("  con ganas", "  ", "con ganas", "")]

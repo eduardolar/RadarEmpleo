@@ -379,7 +379,10 @@ public static partial class ReglasCandidatura
             var partida = hechosDePartida();
             var conIdioma = comoQueda.Where(q => Idioma().IsMatch(q.Texto.Plegado)).Select(q => Parrafo(q.Tramo.Id)).ToHashSet(StringComparer.Ordinal);
             foreach (var (tramo, _, texto) in comoQueda.Where(q => q.Cambiado))
+            {
                 ComprobarHechos(tramo.Id, texto, conIdioma.Contains(Parrafo(tramo.Id)), partida, Apuntar);
+                ComprobarAnios(tramo, texto, partida, Apuntar);
+            }
         }
         catch (RegexMatchTimeoutException)
         {
@@ -456,6 +459,20 @@ public static partial class ReglasCandidatura
                 "Quítala: solo valen las direcciones web que ya están en el CV de partida.");
         foreach (var correo in Correos(texto).Where(c => !partida.Correos.Contains(c.Clave)))
             Apuntar(correo, "Hay un correo que no está en el CV de partida.", "Quítalo: solo vale el correo que ya está en el CV de partida.");
+    }
+
+    /// <summary>
+    /// Un texto corrido con años (el resumen de perfil) se puede reescribir (<see cref="ReglasTramo.EsFijo"/>), pero sin
+    /// cambiar sus años por otros del documento: «desde 2019» no puede pasar a «desde 2015» aunque 2015 salga en la
+    /// formación. Un año que no está en ningún sitio ya lo apunta <see cref="ComprobarHechos"/>.
+    /// </summary>
+    private static void ComprobarAnios(Tramo tramo, Texto texto, Hechos partida, Action<string?, string, string, string, bool> apuntar)
+    {
+        var antes = ReglasTramo.Anios(tramo.Nucleo);
+        if (antes.Count == 0) return;
+        foreach (var anio in ReglasTramo.Anios(texto.Limpio).Where(a => !antes.Contains(a) && partida.Cifras.Contains(a)))
+            apuntar(tramo.Id, anio, $"El año «{anio}» no estaba en este tramo del documento de partida.",
+                "Deja los años que tenía el tramo tal como estaban, o quítalos: no los cambies por otros.", true);
     }
 
     /// <summary>Un texto sin invisibles y en NFKC, y el mismo plegado para buscar en él (miden lo mismo).</summary>

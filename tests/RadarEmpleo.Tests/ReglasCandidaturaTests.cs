@@ -133,6 +133,44 @@ public class ReglasCandidaturaTests
             "Quita este cambio: los tramos fijos se quedan como están."), ElUnico(fallos));
     }
 
+    // ---- Los años de un texto corrido ---------------------------------------------------------------------------
+
+    private static IReadOnlyList<FalloCandidatura> ConCambioEnResumen(string texto, string tramo = "p1.t1")
+    {
+        Tramo[] cv =
+        [
+            new("p1.t1", "Desarrolladora backend desde 2019 con .NET, Azure y metodologías ágiles, al frente de un equipo de producto pequeño y muy autónomo.", Fijo: false),
+            new("p2.t1", "Ciclo de DAM · 2015 – 2017", Fijo: true),
+            new("p3.t1", "Titular", Fijo: false),
+        ];
+        return ReglasCandidatura.Comprobar(new DatosReglasCandidatura { Cv = cv, CambiosCv = [new(tramo, texto)] });
+    }
+
+    [Theory]
+    [InlineData("Desarrolladora backend desde 2019 con .NET y metodologías ágiles.")] // el mismo año
+    [InlineData("Desarrolladora backend con .NET y metodologías ágiles.")] // sin el año
+    public void Comprobar_UnTextoCorridoQueConservaOQuitaSusAnios_NoFalla(string texto) =>
+        Assert.Empty(ConCambioEnResumen(texto));
+
+    [Fact]
+    public void Comprobar_UnTramoSinAniosQueLlevaUnoDelDocumento_NoFallaComoHastaAhora() =>
+        Assert.Empty(ConCambioEnResumen("Backend .NET desde 2015", tramo: "p3.t1"));
+
+    [Fact]
+    public void Comprobar_UnTextoCorridoQueCambiaSuAnioPorOtroDelDocumento_Falla()
+    {
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, "p1.t1", "2015", "El año «2015» no estaba en este tramo del documento de partida.",
+            "Deja los años que tenía el tramo tal como estaban, o quítalos: no los cambies por otros."),
+            ElUnico(ConCambioEnResumen("Desarrolladora backend desde 2015 con .NET y metodologías ágiles.")));
+    }
+
+    [Fact]
+    public void Comprobar_UnTextoCorridoConUnAnioQueNoEstaEnElDocumento_SoloFallaLaCifra()
+    {
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, "p1.t1", "2012", "La cifra «2012» no está en el CV de partida.", ArregloCifra),
+            ElUnico(ConCambioEnResumen("Desarrolladora backend desde 2012 con .NET y metodologías ágiles.")));
+    }
+
     [Fact]
     public void Comprobar_DosCambiosAlMismoTramo_FallaElSegundo()
     {

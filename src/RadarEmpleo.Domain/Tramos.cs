@@ -193,9 +193,18 @@ public static partial class ReglasTramo
     }
 
     /// <summary>
-    /// ¿Lleva el texto un dato que no se puede inventar ni retocar? Un año (1900–2099), un nivel de idioma (A1–C2,
-    /// «bilingüe», «fluido»), un correo, un teléfono o una dirección web. Un tramo así se manda a Claude para que lo
-    /// lea, pero no lo puede cambiar. Ante la duda (un texto larguísimo, o uno que agota el tiempo), es fijo.
+    /// Desde estas palabras, un tramo es texto corrido (el resumen de perfil, un párrafo de la carta): un año o un nivel de
+    /// idioma no lo hacen fijo (<see cref="EsFijo"/>). Una línea de datos («Grado en Ingeniería Informática, Universidad
+    /// de Ejemplo, 2014 – 2018», «Inglés C1») no llega.
+    /// </summary>
+    public const int PalabrasTextoCorrido = 20;
+
+    /// <summary>
+    /// ¿Lleva el texto un dato que no se puede inventar ni retocar? Un correo, un teléfono o una dirección web, siempre; un
+    /// año (1900–2099) o un nivel de idioma (A1–C2, «bilingüe», «fluido»), salvo en un texto corrido (desde
+    /// <see cref="PalabrasTextoCorrido"/> palabras), que es justo lo que hay que adaptar a cada oferta: ahí las reglas de la
+    /// candidatura no dejan inventar ni cambiar esos datos. Un tramo fijo se manda a Claude para que lo lea, pero no lo
+    /// puede cambiar. Ante la duda (un texto larguísimo, o uno que agota el tiempo), es fijo.
     /// </summary>
     public static bool EsFijo(string? texto)
     {
@@ -203,14 +212,23 @@ public static partial class ReglasTramo
         if (texto.Length > LargoMaximo) return true;
         try
         {
-            return Anio().IsMatch(texto) || NivelIdioma().IsMatch(texto) || PalabraNivel().IsMatch(texto) ||
-                   Correo().IsMatch(texto) || Telefono().IsMatch(texto) || Url().IsMatch(texto);
+            if (Correo().IsMatch(texto) || Telefono().IsMatch(texto) || Url().IsMatch(texto)) return true;
+            return (Anio().IsMatch(texto) || NivelIdioma().IsMatch(texto) || PalabraNivel().IsMatch(texto))
+                && Palabra().Count(texto) < PalabrasTextoCorrido;
         }
         catch (RegexMatchTimeoutException)
         {
             return true;
         }
     }
+
+    /// <summary>Los años (1900–2099) que lleva el texto, sin repetir.</summary>
+    public static IReadOnlySet<string> Anios(string texto) =>
+        Anio().Matches(texto).Select(m => m.Value).ToHashSet(StringComparer.Ordinal);
+
+    // Una palabra: letras seguidas («S.L.» son dos; «2019» ninguna).
+    [GeneratedRegex(@"\p{L}+", RegexOptions.CultureInvariant, TiempoMaximoMs)]
+    private static partial Regex Palabra();
 
     [GeneratedRegex(@"(?<![\p{L}\p{N}])(19|20)\d{2}(?![\p{L}\p{N}])", RegexOptions.CultureInvariant, TiempoMaximoMs)]
     private static partial Regex Anio();
