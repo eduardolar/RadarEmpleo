@@ -86,6 +86,32 @@ public sealed class ReglasTramoTests
     public void Una_linea_de_datos_con_fechas_o_niveles_sigue_siendo_fija(string texto) =>
         Assert.True(ReglasTramo.EsFijo(texto));
 
+    [Theory]
+    // Entre 20 y 30 palabras, pero con un rango de fechas, un mes con su año o una titulación al principio: una línea de
+    // experiencia o de formación, no el resumen.
+    [InlineData("Desarrollador backend en Talleres Imaginarios (2019 – 2022): APIs REST con .NET y Azure, pruebas automatizadas, despliegues continuos y trabajo diario con equipos de producto y de datos.")]
+    [InlineData("Desarrollador backend en Talleres Imaginarios, 2019 - actualidad: APIs REST con .NET y Azure, pruebas automatizadas, despliegues continuos y trabajo diario con equipos de producto y de datos.")]
+    [InlineData("Desarrollador backend en Talleres Imaginarios desde enero de 2019: APIs REST con .NET y Azure, pruebas automatizadas, despliegues continuos y trabajo diario con equipos de producto.")]
+    [InlineData("Desarrollador backend en Talleres Imaginarios desde ene. 2019: APIs REST con .NET y Azure, pruebas automatizadas, despliegues continuos y trabajo diario con equipos de producto y datos.")]
+    [InlineData("Grado en Ingeniería Informática por la Universidad de Ejemplo, 2018, con especialidad en ingeniería del software, prácticas en empresa y trabajo de fin de grado sobre APIs.")]
+    [InlineData("Máster en Desarrollo Web por la Universidad de Ejemplo con inglés B2, prácticas en empresa, proyecto final sobre microservicios y una estancia de investigación en Dublín.")]
+    public void Una_linea_de_experiencia_o_de_formacion_larga_sigue_siendo_fija(string texto)
+    {
+        Assert.InRange(texto.Split(' ').Length, ReglasTramo.PalabrasTextoCorrido, 30);
+        Assert.True(ReglasTramo.EsFijo(texto));
+    }
+
+    [Theory]
+    [InlineData("Desarrollador backend desde 2019 con .NET y Azure, metodologías ágiles, APIs REST, pruebas automatizadas, despliegues continuos y trabajo diario con equipos de producto.")]
+    [InlineData("Graduado en Informática con inglés B2: desarrollo backend con .NET y Azure, metodologías ágiles, APIs REST, pruebas automatizadas y trabajo diario con equipos de producto.")]
+    public void Un_resumen_largo_con_un_ano_suelto_o_un_nivel_no_es_fijo(string texto) =>
+        Assert.False(ReglasTramo.EsFijo(texto));
+
+    [Fact]
+    public void Los_meses_con_su_ano_salen_escritos_igual() =>
+        Assert.Equal(["enero de 2019", "septiembre de 2020"],
+            ReglasTramo.MesesConAnio("Enero de 2019, ene. 2019, setiembre del 2020 y mar 2150").Order());
+
     [Fact]
     public void Los_anos_de_un_texto_salen_sin_repetir_y_sin_lo_que_no_es_un_ano() =>
         Assert.Equal(["2019", "2023"], ReglasTramo.Anios("2019 – 2023, de nuevo 2019; Año 2150 y ref. 20199").Order());
