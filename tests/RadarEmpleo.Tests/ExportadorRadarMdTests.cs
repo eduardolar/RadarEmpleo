@@ -222,7 +222,7 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
         Assert.Equal("vecino", await File.ReadAllTextAsync(vecino));
         Assert.Equal(fechaRegistro, File.GetLastWriteTimeUtc(registro));
         var archivos = Directory.GetFiles(_carpeta, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal);
-        Assert.Equal(new[] { registro, vecino, Radar }.Order(StringComparer.Ordinal), archivos);
+        Assert.Equal(new[] { registro, vecino, Radar, _rutas.RadarEnvios! }.Order(StringComparer.Ordinal), archivos);
     }
 
     [Fact]
@@ -309,7 +309,7 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
         Assert.False(await new ExportadorRadarMd(Factory, _rutas, Reloj, log).ExportarAsync());
 
         var linea = Assert.Single(log.Mensajes);
-        Assert.Matches(@"^No se ha podido escribir el radar de candidaturas \((UnauthorizedAccessException|IOException), 0x[0-9A-F]{8}\)\.$", linea);
+        Assert.Matches(@"^No se ha podido escribir el radar de candidaturas o de envíos \((UnauthorizedAccessException|IOException), 0x[0-9A-F]{8}\)\.$", linea);
         Assert.Equal([Radar], Directory.GetFileSystemEntries(CarpetaRadar));
     }
 

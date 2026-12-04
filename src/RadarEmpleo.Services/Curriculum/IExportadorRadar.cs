@@ -1,7 +1,7 @@
 namespace RadarEmpleo.Services.Curriculum;
 
 /// <summary>
-/// Genera <c>radar\candidaturas.md</c>: lo único que la app genera en la carpeta Curriculum (aparte, solo guarda el
+/// Genera <c>radar\candidaturas.md</c> y <c>radar\envios.md</c>: lo único que la app genera en la carpeta Curriculum (aparte, solo guarda el
 /// perfil cuando Eduardo lo edita: <see cref="IEscritorPerfil"/>). Se llama
 /// después de guardar, fuera de la transacción: si falla, lo guardado sigue siendo válido.
 /// </summary>

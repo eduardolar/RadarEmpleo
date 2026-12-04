@@ -35,6 +35,8 @@ public sealed class ImportacionApiTests : IDisposable
 
     private string RutaRadar => Path.Combine(_fabrica.CarpetaCurriculum, "radar", "candidaturas.md");
 
+    private string RutaRadarEnvios => Path.Combine(_fabrica.CarpetaCurriculum, "radar", "envios.md");
+
     private Task<HttpResponseMessage> PrevisualizarAsync(HttpClient? http = null) =>
         (http ?? _http).PostAsync(UrlPrevisualizar, null);
 
@@ -472,7 +474,7 @@ public sealed class ImportacionApiTests : IDisposable
 
         Assert.True(resultado.RadarActualizado);
         Assert.Equal(antes, SHA256.HashData(await File.ReadAllBytesAsync(RutaRegistro)));
-        Assert.Equal(archivosAntes.Append(RutaRadar).Order(StringComparer.Ordinal),
+        Assert.Equal(archivosAntes.Append(RutaRadar).Append(RutaRadarEnvios).Order(StringComparer.Ordinal),
             Directory.GetFiles(_fabrica.CarpetaCurriculum, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal));
     }
 
