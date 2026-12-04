@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using RadarEmpleo.Domain;
 
@@ -74,15 +76,17 @@ public static class SalidaRedactar
     }
 
     /// <summary>
-    /// Lo que va a quedar escrito en cada documento y lo que falla. En los textos nuevos, los espacios duros (U+00A0, U+202F,
-    /// U+2007) pasan a espacio normal y se quitan los de los bordes (los pone el documento: <see cref="ReglasTramo.ConBordes"/>).
+    /// Lo que va a quedar escrito en cada documento y lo que falla. Los textos nuevos pasan a NFC (una tilde escrita aparte se
+    /// une a su letra), todos los espacios (duros, finos…) pasan a espacio normal y se quitan los de los bordes (los pone el
+    /// documento: <see cref="ReglasTramo.ConBordes"/>).
     /// Lo que NFKC cambiaría (ancho completo, «½», «™», superíndices…; salvo <see cref="PlantillaPrompt.Conservados"/>) no se
     /// convierte en silencio: es un fallo que nombra el carácter (<see cref="ProblemaCaracteres"/>). Si el prompt de la
     /// siguiente vuelta no lo enseñaría tal cual (<see cref="PromptRedactar.SeVeTalCual"/>:
     /// tabuladores, saltos de línea, invisibles, demasiado largo), dejaría el tramo como FIJO y ya no se podría corregir: es
     /// un fallo (<see cref="ProblemaFijo"/>) y no se aplica. También fallan, en el documento como va a quedar, vaciar lo
     /// único con texto de un párrafo (<see cref="ProblemaLineaVacia"/>) y vaciar más de <see cref="MaximoVaciados"/>
-    /// tramos (<see cref="ProblemaVaciados"/>). Lo demás pasa por
+    /// tramos (<see cref="ProblemaVaciados"/>); un tramo con letras o cifras que se queda sin ellas («.», «-») cuenta como
+    /// vaciado. Lo demás pasa por
     /// <see cref="ReglasCandidatura"/>, con los tramos no ofrecidos como fijos y con lo de la vuelta anterior incluido
     /// (se comprueba el documento como va a quedar).
     /// </summary>
@@ -133,7 +137,10 @@ public static class SalidaRedactar
     private static void Vaciados(TipoDocumento tipo, IReadOnlyList<Tramo> partida, List<CambioTramo> queda, List<FalloCandidatura> fallos)
     {
         var finales = queda.ToDictionary(c => c.Tramo, c => c.Texto, StringComparer.Ordinal);
-        var vaciados = queda.Where(c => c.Texto.Length == 0).Select(c => c.Tramo).ToList();
+        var dePartida = partida.ToDictionary(t => t.Id, t => t.Nucleo, StringComparer.Ordinal);
+        // Vaciado: tenía letras o cifras y se queda sin ninguna (también «.» o «-» en vez de un texto).
+        var vaciados = queda.Where(c => !TieneTexto(c.Texto) && dePartida.TryGetValue(c.Tramo, out var antes) && TieneTexto(antes))
+            .Select(c => c.Tramo).ToList();
         foreach (var vaciado in vaciados)
         {
             var parrafo = Parrafo(vaciado);
@@ -150,23 +157,65 @@ public static class SalidaRedactar
     /// <summary>Tiene alguna letra o cifra que se vea: un guion, una viñeta suelta o un invisible no cuentan como texto.</summary>
     private static bool TieneTexto(string texto) => Textos.QuitarInvisibles(texto).Any(char.IsLetterOrDigit);
 
-    /// <summary>Con los espacios duros como espacios normales y sin los de los bordes.</summary>
-    private static string Normalizado(string texto) =>
-        texto.Replace((char)0x00A0, ' ').Replace((char)0x202F, ' ').Replace((char)0x2007, ' ').Trim();
+    /// <summary>
+    /// En NFC (si se puede: con un sustituto suelto se queda como está y ya falla luego), con todos los espacios
+    /// (<see cref="UnicodeCategory.SpaceSeparator"/>: duros, finos, de ancho fijo…) como espacios normales y sin los de los bordes.
+    /// </summary>
+    private static string Normalizado(string texto)
+    {
+        try
+        {
+            texto = texto.Normalize(NormalizationForm.FormC);
+        }
+        catch (ArgumentException)
+        {
+            // Un sustituto suelto: no se puede normalizar.
+        }
+        return string.Create(texto.Length, texto, (destino, origen) =>
+        {
+            for (var i = 0; i < origen.Length; i++)
+                destino[i] = char.GetUnicodeCategory(origen[i]) == UnicodeCategory.SpaceSeparator ? ' ' : origen[i];
+        }).Trim();
+    }
 
     /// <summary>
     /// «Lleva "½", que no se escribe tal cual: usa "1/2".», con los caracteres que <see cref="PlantillaPrompt.Nfkc"/>
-    /// cambiaría (tres como mucho), o null si no hay ninguno.
+    /// cambiaría (tres como mucho), o null si no hay ninguno. Los que no se ven van por su código («U+2009»). Una marca que
+    /// se combina con un carácter conservado («º» con una tilde encima) también es rara: <see cref="PlantillaPrompt.Nfkc"/>
+    /// no la toca, pero no es la tipografía corriente que se conserva.
     /// </summary>
     public static string? ProblemaCaracteres(string texto)
     {
-        var raros = texto.EnumerateRunes().Select(r => r.ToString()).Distinct(StringComparer.Ordinal)
-            .Select(r => (Original: r, Corriente: Corriente(r))).Where(r => r.Corriente != r.Original).Take(3).ToList();
+        var raros = new List<(string Original, string Corriente)>();
+        Rune? anterior = null;
+        foreach (var runa in texto.EnumerateRunes())
+        {
+            var original = runa.ToString();
+            var raro = anterior is { } a && EsMarca(runa) && a.IsBmp && PlantillaPrompt.Conservados.Contains((char)a.Value)
+                ? (Nombre(original) + $" detrás de \"{a}\"", $"\"{a}\"")
+                : Corriente(original) is var corriente && corriente != original ? (Nombre(original), Nombre(corriente)) : default;
+            anterior = runa;
+            if (raro.Item1 is null || raros.Contains(raro)) continue;
+            raros.Add(raro);
+            if (raros.Count == 3) break;
+        }
         if (raros.Count == 0) return null;
-        string Lista(IEnumerable<string> textos) => string.Join(" y ", textos.Select(t => $"\"{t}\""));
-        return $"Lleva {Lista(raros.Select(r => r.Original))}, que no se {(raros.Count == 1 ? "escribe" : "escriben")} tal cual: "
-            + $"usa {Lista(raros.Select(r => r.Corriente))}.";
+        return $"Lleva {string.Join(" y ", raros.Select(r => r.Original))}, que no se {(raros.Count == 1 ? "escribe" : "escriben")} "
+            + $"tal cual: usa {string.Join(" y ", raros.Select(r => r.Corriente))}.";
     }
+
+    // Entre comillas, o por su código si es un carácter que no se ve («U+2009»); un espacio normal es «un espacio».
+    private static string Nombre(string texto) =>
+        texto == " " ? "un espacio"
+        : texto.EnumerateRunes().All(SeVe) ? $"\"{texto}\""
+        : string.Join(" ", texto.EnumerateRunes().Select(r => $"U+{r.Value:X4}"));
+
+    private static bool SeVe(Rune runa) => !Rune.IsWhiteSpace(runa) && !EsMarca(runa) && Rune.GetUnicodeCategory(runa) is not
+        (UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
+        or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned);
+
+    private static bool EsMarca(Rune runa) => Rune.GetUnicodeCategory(runa) is
+        UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
 
     // Lo que pondría NFKC, con la barra de fracción («1⁄2») como barra normal; un sustituto suelto se queda como está.
     private static string Corriente(string caracter)
