@@ -333,6 +333,24 @@ public sealed class ConfiguracionAgentesTests : IDisposable
         Assert.True(ConfiguracionAgentes.EsLaDeVerdad(Path.Combine(junction, "nueva.db"), _datos));
     }
 
+    /// <summary>Un enlace simbólico fuera de la carpeta de datos que lleva a la BD de verdad, o a una que aún no existe.</summary>
+    [FactConEnlacesSimbolicos]
+    public void EsLaDeVerdad_UnEnlaceSimbolicoHaciaLaCarpetaDeDatos_AunqueEsteRoto()
+    {
+        var enlace = Path.Combine(_raiz, "enlace.db");
+        File.CreateSymbolicLink(enlace, Path.Combine(_datos, "radar.db"));
+        var roto = Path.Combine(_raiz, "roto.db");
+        File.CreateSymbolicLink(roto, Path.Combine(_datos, "aun-no-existe.db"));
+        var carpeta = Path.Combine(_raiz, "carpeta-enlazada");
+        Directory.CreateSymbolicLink(carpeta, _datos);
+
+        Assert.True(ConfiguracionAgentes.EsLaDeVerdad(enlace, _datos));
+        Assert.True(ConfiguracionAgentes.EsLaDeVerdad(roto, _datos));
+        Assert.True(ConfiguracionAgentes.EsLaDeVerdad(Path.Combine(carpeta, "nueva.db"), _datos));
+        Assert.Equal(Path.Combine(_datos, "aun-no-existe.db"), ConfiguracionAgentes.RutaReal(roto));
+        Assert.False(ConfiguracionAgentes.EsLaDeVerdad(Path.Combine(_raiz, "otra.db"), _datos));
+    }
+
     [FactSoloWindows("los enlaces duros se crean con mklink y se cuentan con la API de Windows")]
     public void EsLaDeVerdad_UnEnlaceDuro()
     {

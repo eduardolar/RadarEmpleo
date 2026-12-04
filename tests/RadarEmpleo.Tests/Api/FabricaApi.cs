@@ -117,7 +117,8 @@ public sealed class FabricaApi : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Development");
+        // La demo solo arranca en Production; en Local, Development, como con «dotnet run».
+        builder.UseEnvironment(_modo == "Local" ? "Development" : "Production");
         var configuracion = new Dictionary<string, string?>
         {
             ["RadarEmpleo:RutaBaseDatos"] = _rutaBd,
@@ -137,6 +138,14 @@ public sealed class FabricaApi : WebApplicationFactory<Program>
             ["Correo:Proveedor"] = _modo == "Local" ? "Falso" : "Graph",
             ["Correo:CarpetaToken"] = CarpetaToken
         };
+        // La demo solo arranca con el endpoint «Publico»: los de appsettings.json se apagan dejándolos vacíos, como al desplegar.
+        if (_modo != "Local")
+        {
+            configuracion["Kestrel:Endpoints:Local:Url"] = "";
+            configuracion["Kestrel:Endpoints:Remoto:Url"] = "";
+            // En memoria no se escucha, pero la demo exige su endpoint.
+            configuracion["Kestrel:Endpoints:Publico:Url"] = "http://127.0.0.1:0";
+        }
         foreach (var (clave, valor) in _configuracion) configuracion[clave] = valor;
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(configuracion));
         builder.ConfigureTestServices(servicios =>

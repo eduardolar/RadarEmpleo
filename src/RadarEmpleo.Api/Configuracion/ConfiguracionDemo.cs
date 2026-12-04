@@ -1,0 +1,204 @@
+using Microsoft.Extensions.Options;
+using RadarEmpleo.Services.Agentes;
+using RadarEmpleo.Services.Correo;
+using RadarEmpleo.Services.Demo;
+using RadarEmpleo.Services.Ofertas;
+using RadarEmpleo.Services.Pdf;
+
+namespace RadarEmpleo.Api.Configuracion;
+
+/// <summary>
+/// Lo que cambia en la demo (<see cref="ModoEjecucion.Demo"/>), además de los filtros de cada petición: los servicios que
+/// lanzan procesos o salen a internet se cambian por los apagados (<see cref="Apagados"/>), la cola de Claude no arranca y,
+/// antes de abrir la BD, se comprueba que la demo no puede tocar la de Eduardo ni hacerse pasar por su PC.
+/// </summary>
+public static class ConfiguracionDemo
+{
+    public const string MensajeBaseDatos =
+        "En la demo, RadarEmpleo:RutaBaseDatos tiene que ser una ruta propia: nunca la de por defecto (%LOCALAPPDATA%\\RadarEmpleo\\radar.db), porque la demo la borra y la vuelve a rellenar.";
+    public const string MensajeBaseDatosEnRaiz =
+        "En la demo, RadarEmpleo:RutaBaseDatos no puede estar en la raíz de una unidad: ponla en una carpeta propia de la demo.";
+    public const string MensajeCurriculum =
+        "En la demo, RadarEmpleo:CarpetaCurriculum tiene que ser una carpeta propia de la demo, dentro de la carpeta de su base de datos y fuera del perfil del usuario: nunca Desktop\\Curriculum ni otra carpeta del perfil.";
+    public const string MensajePublicoSinUrl =
+        "En la demo hace falta Kestrel:Endpoints:Publico:Url: es el único sitio por el que escucha.";
+
+    /// <summary>Lo que hace escuchar al servidor fuera de los endpoints de Kestrel, y que la demo no admite.</summary>
+    public static readonly string[] EscuchasDelHost = ["urls", "http_ports", "https_ports"];
+
+    /// <summary>Por qué no arranca la demo con <paramref name="clave"/> en la configuración del host.</summary>
+    public static string MensajeEscuchaDelHost(string clave) =>
+        $"En la demo no se admite «{clave}» (ni --{clave} ni ASPNETCORE_{clave.ToUpperInvariant()}): se escucha solo por Kestrel:Endpoints:Publico:Url.";
+
+    /// <summary>El único endpoint de Kestrel que puede escuchar en la demo.</summary>
+    public const string EndpointPublico = "Publico";
+
+    /// <summary>Por qué no arranca la demo con el endpoint <paramref name="nombre"/> encendido.</summary>
+    public static string MensajeEndpoint(string nombre) =>
+        $"En la demo solo puede escuchar el endpoint «{EndpointPublico}»: deja vacía Kestrel:Endpoints:{nombre}:Url («Local» es el PC y «Remoto», el móvil).";
+    public const string MensajeEntorno =
+        "La demo solo se arranca en el entorno Production (ASPNETCORE_ENVIRONMENT=Production), nunca en Development.";
+    public const string MensajeAgentes = "En la demo, Agentes:Habilitado tiene que ser false.";
+
+    /// <summary>
+    /// ¿Va la app como demo? Se lee de las opciones al resolver (no al crear el builder), como la ruta de la BD, para que
+    /// valga también la configuración de los tests. Cualquier modo que no sea Local cuenta como demo: falla cerrado.
+    /// </summary>
+    public static bool EsDemo(IServiceProvider servicios) =>
+        servicios.GetRequiredService<IOptions<OpcionesRadar>>().Value.Modo != ModoEjecucion.Local;
+
+    /// <summary>
+    /// Cambia el registro de los servicios peligrosos (Claude, Word, la descarga de ofertas, MSAL y Graph) por uno que, en
+    /// la demo, da el apagado sin llegar a crear el de verdad; en Local, el de siempre. Va después de registrarlos.
+    /// </summary>
+    public static void ApagarServiciosPeligrosos(IServiceCollection servicios)
+    {
+        Apagar<IEjecutorClaude>(servicios, () => new EjecutorClaudeApagado());
+        Apagar<IConversorPdf>(servicios, () => new ConversorPdfApagado());
+        Apagar<IDescargadorOfertas>(servicios, () => new DescargadorOfertasApagado());
+        Apagar<IIdentidadCorreo>(servicios, () => new IdentidadCorreoApagada());
+        Apagar<IEnviadorCorreo>(servicios, () => new EnviadorCorreoApagado());
+    }
+
+    private static void Apagar<T>(IServiceCollection servicios, Func<T> apagado) where T : class
+    {
+        var original = servicios.Single(d => d.ServiceType == typeof(T));
+        if (original.Lifetime != ServiceLifetime.Singleton || original.ImplementationFactory is not { } fabrica)
+            throw new InvalidOperationException($"{typeof(T).Name} tiene que registrarse como singleton con fábrica para poder apagarlo en la demo.");
+        servicios.Remove(original);
+        servicios.AddSingleton(sp => EsDemo(sp) ? apagado() : (T)fabrica(sp));
+    }
+
+    public const string MensajeModo = "RadarEmpleo:Modo tiene que ser «Local» o «Demo».";
+    public const string MensajeCola = "En la demo no puede haber cola de Claude: hay un ProcesadorEjecuciones registrado.";
+
+    /// <summary>El mensaje si en la demo <typeparamref name="T"/> no se resuelve apagado.</summary>
+    public static string MensajeNoApagado<T>() =>
+        $"En la demo, {typeof(T).Name} tiene que resolverse apagado: algo lo ha registrado después de apagarlo.";
+
+    /// <summary>Al arrancar, con toda la configuración: un modo que no es Local ni Demo no arranca (no se adivina cuál era).</summary>
+    /// <exception cref="InvalidOperationException">El modo no es ninguno de los dos.</exception>
+    public static void ExigirModoValido(IConfiguration configuracion)
+    {
+        var modo = configuracion[$"{OpcionesRadar.Seccion}:{nameof(OpcionesRadar.Modo)}"];
+        // Por el nombre: Enum.TryParse también admitiría «1» o «Local,Demo».
+        if (modo is not null && !Enum.GetNames<ModoEjecucion>().Any(nombre => nombre.Equals(modo.Trim(), StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException(MensajeModo);
+    }
+
+    /// <summary>
+    /// Después de crear la app, en la demo: cada servicio peligroso, en todos sus registros, es el apagado, y no hay
+    /// <see cref="ProcesadorEjecuciones"/>. Así un registro que llegue después de <see cref="ApagarServiciosPeligrosos"/> no se
+    /// cuela. En Local no mira nada.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Algo peligroso no está apagado.</exception>
+    public static void ExigirServiciosApagados(IServiceProvider servicios)
+    {
+        if (!EsDemo(servicios)) return;
+        ExigirApagado<IEjecutorClaude, EjecutorClaudeApagado>(servicios);
+        ExigirApagado<IConversorPdf, ConversorPdfApagado>(servicios);
+        ExigirApagado<IDescargadorOfertas, DescargadorOfertasApagado>(servicios);
+        ExigirApagado<IIdentidadCorreo, IdentidadCorreoApagada>(servicios);
+        ExigirApagado<IEnviadorCorreo, EnviadorCorreoApagado>(servicios);
+        if (servicios.GetServices<IHostedService>().Any(servicio => servicio is ProcesadorEjecuciones))
+            throw new InvalidOperationException(MensajeCola);
+    }
+
+    private static void ExigirApagado<T, TApagado>(IServiceProvider servicios) where T : class
+    {
+        var todos = servicios.GetServices<T>().ToList();
+        if (todos.Count == 0 || !todos.All(servicio => servicio is TApagado) || servicios.GetRequiredService<T>() is not TApagado)
+            throw new InvalidOperationException(MensajeNoApagado<T>());
+    }
+
+    /// <summary>La cola de Claude (<see cref="ProcesadorEjecuciones"/>), solo en Local: en la demo no se construye.</summary>
+    public static IHostedService ColaDeAgentes(IServiceProvider servicios) =>
+        EsDemo(servicios) ? new SinCola() : ActivatorUtilities.CreateInstance<ProcesadorEjecuciones>(servicios);
+
+    /// <summary>El sitio de la cola en la demo: no arranca nada.</summary>
+    public sealed class SinCola : IHostedService
+    {
+        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Al arrancar en la demo, antes de abrir la BD: el entorno Production (en Development se enseñan los errores y la
+    /// documentación), una BD propia (nunca la de por defecto ni otra ruta a la misma, por
+    /// <see cref="ConfiguracionAgentes.EsLaDeVerdad"/>), una Curriculum propia (<see cref="CurriculumDeLaDemo"/>), sin
+    /// más endpoint que «Publico» (ni el del PC ni el del móvil), sin <c>urls</c>, <c>http_ports</c>, <c>https_ports</c> ni
+    /// <c>preferHostingUrls</c>, y con los agentes apagados. Lo que escucha de verdad se comprueba otra vez con el servidor
+    /// en marcha (<see cref="ComprobacionEscuchaDemo"/>). En Local no mira nada.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">La demo no puede arrancar así.</exception>
+    public static void ExigirArranqueSeguro(OpcionesRadar radar, OpcionesAgentes agentes, IConfiguration configuracion, string entorno)
+    {
+        if (radar.Modo == ModoEjecucion.Local) return;
+        if (!string.Equals(entorno, Environments.Production, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException(MensajeEntorno);
+        if (string.IsNullOrWhiteSpace(radar.RutaBaseDatos)
+            || ConfiguracionAgentes.CarpetasDatosPosibles().Any(carpeta => ConfiguracionAgentes.EsLaDeVerdad(radar.RutaBaseDatosEfectiva(), carpeta)))
+            throw new InvalidOperationException(MensajeBaseDatos);
+        var carpetaBd = ConfiguracionAgentes.RutaReal(Path.GetDirectoryName(radar.RutaBaseDatosEfectiva())!);
+        if (Path.TrimEndingDirectorySeparator(carpetaBd).Length <= Path.TrimEndingDirectorySeparator(Path.GetPathRoot(carpetaBd) ?? "").Length)
+            throw new InvalidOperationException(MensajeBaseDatosEnRaiz);
+        if (!CurriculumDeLaDemo(radar)) throw new InvalidOperationException(MensajeCurriculum);
+        if (configuracion.GetSection("Kestrel:Endpoints").GetChildren()
+                .FirstOrDefault(e => !string.IsNullOrWhiteSpace(e["Url"]) && !e.Key.Equals(EndpointPublico, StringComparison.OrdinalIgnoreCase)) is { } otro)
+            throw new InvalidOperationException(MensajeEndpoint(otro.Key));
+        if (string.IsNullOrWhiteSpace(configuracion[$"Kestrel:Endpoints:{EndpointPublico}:Url"]))
+            throw new InvalidOperationException(MensajePublicoSinUrl);
+        if (EscuchasDelHost.FirstOrDefault(clave => !string.IsNullOrWhiteSpace(configuracion[clave])) is { } escucha)
+            throw new InvalidOperationException(MensajeEscuchaDelHost(escucha));
+        if (bool.TryParse(configuracion["preferHostingUrls"], out var preferir) && preferir)
+            throw new InvalidOperationException(MensajeEscuchaDelHost("preferHostingUrls"));
+        if (agentes.Habilitado) throw new InvalidOperationException(MensajeAgentes);
+    }
+
+    /// <summary>
+    /// ¿Es la carpeta Curriculum una de la demo? No vacía; nunca dentro de una <c>Desktop\Curriculum</c> ni de la carpeta
+    /// de datos de Eduardo; y dentro de la carpeta de la BD de la demo (no ella misma) y fuera del perfil del usuario. En
+    /// Windows, donde el temporal está dentro del perfil, vale también dentro de la carpeta temporal del perfil registrado
+    /// (<see cref="ConfiguracionAgentes.TemporalDelPerfilRegistrado"/>, sin enlaces por el camino): nunca la de
+    /// <see cref="Path.GetTempPath"/>, que sale de <c>TMP</c> y <c>TEMP</c>. Se compara como
+    /// <see cref="ConfiguracionAgentes.EsLaDeVerdad"/>: con los enlaces resueltos y por identidad de archivo.
+    /// </summary>
+    private static bool CurriculumDeLaDemo(OpcionesRadar radar)
+    {
+        if (string.IsNullOrWhiteSpace(radar.CarpetaCurriculum)) return false;
+        var curriculum = Path.GetFullPath(Environment.ExpandEnvironmentVariables(radar.CarpetaCurriculum.Trim()));
+        var perfiles = ConfiguracionAgentes.PerfilesUsuario();
+        var prohibidas = perfiles.Select(perfil => Path.Combine(perfil, "Desktop"))
+            .Append(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolderOption.DoNotVerify))
+            .Where(escritorio => escritorio.Length > 0)
+            .Select(escritorio => Path.Combine(escritorio, "Curriculum"))
+            .Concat(ConfiguracionAgentes.CarpetasDatosPosibles());
+        if (prohibidas.Any(prohibida => ConfiguracionAgentes.EstaDentro(curriculum, prohibida))) return false;
+        if (ConfiguracionAgentes.TemporalDelPerfilRegistrado() is { } temporal && ConfiguracionAgentes.EstaBajoTemporal(curriculum, temporal))
+            return true;
+
+        var carpetaBd = Path.GetDirectoryName(radar.RutaBaseDatosEfectiva())!;
+        return ConfiguracionAgentes.EstaDentro(curriculum, carpetaBd) && !ConfiguracionAgentes.EstaDentro(carpetaBd, curriculum)
+            && !perfiles.Any(perfil => ConfiguracionAgentes.EstaDentro(curriculum, perfil));
+    }
+
+    /// <summary>
+    /// La sección <c>Kestrel</c> con la que se configura el servidor. En la demo, sin los endpoints con <c>Url</c> vacía:
+    /// <c>appsettings.json</c> trae «Local» y «Remoto», y la demo los apaga dejándolos vacíos (Kestrel no admite un endpoint
+    /// sin <c>Url</c>). En Local, la sección tal cual.
+    /// </summary>
+    public static IConfiguration SeccionKestrel(IConfiguration configuracion)
+    {
+        var kestrel = configuracion.GetSection("Kestrel");
+        if (configuracion.GetSection(OpcionesRadar.Seccion).GetValue<ModoEjecucion?>(nameof(OpcionesRadar.Modo)) is null or ModoEjecucion.Local)
+            return kestrel;
+        var vacios = kestrel.GetSection("Endpoints").GetChildren()
+            .Where(endpoint => string.IsNullOrWhiteSpace(endpoint["Url"]))
+            .Select(endpoint => $"Endpoints:{endpoint.Key}")
+            .ToList();
+        return new ConfigurationBuilder()
+            .AddInMemoryCollection(kestrel.AsEnumerable(makePathsRelative: true)
+                .Where(clave => !vacios.Any(vacio => clave.Key.Equals(vacio, StringComparison.OrdinalIgnoreCase)
+                    || clave.Key.StartsWith(vacio + ":", StringComparison.OrdinalIgnoreCase))))
+            .Build();
+    }
+}

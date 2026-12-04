@@ -6,7 +6,7 @@ namespace RadarEmpleo.Api.Seguridad;
 
 /// <summary>
 /// Reconoce el canal por el NOMBRE del endpoint de Kestrel: <c>Program.cs</c> marca cada conexión del endpoint
-/// «Local» o «Remoto» con <see cref="MarcarCanal"/>, y aquí se lee esa marca de <see cref="IConnectionItemsFeature"/>.
+/// «Local», «Remoto» o «Publico» (la demo) con <see cref="MarcarCanal"/>, y aquí se lee esa marca de <see cref="IConnectionItemsFeature"/>.
 /// Si la petición no trae esa característica (plan B), se compara el puerto local con los de
 /// <c>Kestrel:Endpoints:Local:Url</c> y <c>…:Remoto:Url</c> leídos al arrancar (nunca un puerto escrito en el código).
 /// Sin marca ni puerto conocido: <see cref="CanalPeticion.Desconocido"/>, que se trata como Remoto. Además, Local exige

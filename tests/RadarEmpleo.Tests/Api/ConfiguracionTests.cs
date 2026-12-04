@@ -16,12 +16,12 @@ public sealed class ConfiguracionTests : IDisposable
     /// Monta la configuración como la de WebApplication (appsettings.json → variables de entorno →
     /// línea de comandos) y añade appsettings.Local.json con <see cref="ConfiguracionLocal.Anadir"/>.
     /// </summary>
-    private IConfigurationRoot Construir(string[] argumentos)
+    private ConfigurationManager Construir(string[] argumentos,
+        string local = """{ "RadarEmpleo": { "RutaBaseDatos": "desde-local.db", "CarpetaCurriculum": "carpeta-local" } }""")
     {
         File.WriteAllText(Path.Combine(_carpeta, "appsettings.json"),
             """{ "RadarEmpleo": { "RutaBaseDatos": "", "CarpetaCurriculum": "", "Modo": "Local" } }""");
-        File.WriteAllText(Path.Combine(_carpeta, ConfiguracionLocal.Archivo),
-            """{ "RadarEmpleo": { "RutaBaseDatos": "desde-local.db", "CarpetaCurriculum": "carpeta-local" } }""");
+        File.WriteAllText(Path.Combine(_carpeta, ConfiguracionLocal.Archivo), local);
 
         var configuracion = new ConfigurationManager();
         configuracion.SetBasePath(_carpeta);
@@ -41,6 +41,53 @@ public sealed class ConfiguracionTests : IDisposable
         Assert.Equal("desde-argumento.db", configuracion["RadarEmpleo:RutaBaseDatos"]);
         Assert.Equal("carpeta-local", configuracion["RadarEmpleo:CarpetaCurriculum"]); // el local sí pisa a appsettings.json
         Assert.Equal("Local", configuracion["RadarEmpleo:Modo"]);
+    }
+
+    /// <summary>La demo nunca lee las rutas de verdad de Eduardo: con el modo en el entorno o los argumentos, ni se añade.</summary>
+    [Theory]
+    [InlineData("Demo")]
+    [InlineData("demo")]
+    [InlineData("OtroModo")]
+    public void Anadir_SiElModoNoEsLocal_NoCargaElLocal(string modo)
+    {
+        var configuracion = Construir([$"--RadarEmpleo:Modo={modo}"]);
+
+        Assert.Equal(("", ""), (configuracion["RadarEmpleo:RutaBaseDatos"], configuracion["RadarEmpleo:CarpetaCurriculum"]));
+        Assert.DoesNotContain(configuracion.Sources, f => f is FileConfigurationSource { Path: ConfiguracionLocal.Archivo });
+    }
+
+    /// <summary>En los tests el modo llega después (como la configuración de WebApplicationFactory): se quita al crear la app.</summary>
+    [Fact]
+    public void QuitarEnDemo_ConElModoQueLlegaDespues_QuitaElLocal()
+    {
+        var configuracion = Construir([]);
+        configuracion.AddInMemoryCollection(new Dictionary<string, string?> { ["RadarEmpleo:Modo"] = "Demo" });
+        Assert.Equal("carpeta-local", configuracion["RadarEmpleo:CarpetaCurriculum"]);
+
+        ConfiguracionLocal.QuitarEnDemo(configuracion);
+
+        Assert.Equal(("", "", "Demo"),
+            (configuracion["RadarEmpleo:RutaBaseDatos"], configuracion["RadarEmpleo:CarpetaCurriculum"], configuracion["RadarEmpleo:Modo"]));
+    }
+
+    [Fact]
+    public void QuitarEnDemo_EnLocal_LoDeja()
+    {
+        var configuracion = Construir([]);
+
+        ConfiguracionLocal.QuitarEnDemo(configuracion);
+
+        Assert.Equal("carpeta-local", configuracion["RadarEmpleo:CarpetaCurriculum"]);
+    }
+
+    [Fact]
+    public void QuitarEnDemo_SiLaDemoLaPoneElLocal_NoArranca()
+    {
+        var configuracion = Construir([], """{ "RadarEmpleo": { "Modo": "Demo", "CarpetaCurriculum": "carpeta-local" } }""");
+
+        var error = Assert.Throws<InvalidOperationException>(() => ConfiguracionLocal.QuitarEnDemo(configuracion));
+
+        Assert.Equal(ConfiguracionLocal.MensajeModoEnLocal, error.Message);
     }
 
     [Fact]

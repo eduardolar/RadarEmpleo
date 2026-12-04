@@ -4,7 +4,7 @@ namespace RadarEmpleo.Api.Configuracion;
 
 /// <summary>
 /// Carga de <c>appsettings.Local.json</c> (opcional y fuera de git: rutas personales y, en la F7, el
-/// token del móvil) en el sitio que le toca.
+/// token del móvil) en el sitio que le toca, y nunca en la demo: ahí están las rutas de verdad de Eduardo.
 /// </summary>
 public static class ConfiguracionLocal
 {
@@ -15,10 +15,12 @@ public static class ConfiguracionLocal
     /// (appsettings.json, appsettings.{Entorno}.json y secretos de usuario) y, por tanto, ANTES de
     /// las variables de entorno y los argumentos de línea de comandos de la aplicación: así pisa a
     /// appsettings.json, pero <c>--RadarEmpleo:RutaBaseDatos=…</c> o una variable de entorno siempre
-    /// mandan sobre él. Si no hay ningún JSON todavía, se pone el primero.
+    /// mandan sobre él. Si no hay ningún JSON todavía, se pone el primero. Si lo que ya hay (los appsettings, el entorno y
+    /// los argumentos) no dice modo Local, no se añade.
     /// </summary>
-    public static void Anadir(IConfigurationBuilder configuracion)
+    public static void Anadir(IConfigurationManager configuracion)
     {
+        if (!EsModoLocal(configuracion)) return;
         var fuente = new JsonConfigurationSource
         {
             Path = Archivo,
@@ -35,4 +37,27 @@ public static class ConfiguracionLocal
 
         fuentes.Insert(ultimoJson + 1, fuente);
     }
+
+    public const string MensajeModoEnLocal =
+        "RadarEmpleo:Modo no se puede cambiar en appsettings.Local.json: la demo se arranca con su propia configuración.";
+
+    /// <summary>
+    /// Después de crear la app, con toda la configuración ya puesta (también la de los tests, que llega tarde): si el modo no
+    /// es Local, quita <see cref="Archivo"/>, por si se añadió antes de saberlo. Si al quitarlo el modo pasa a ser Local, era
+    /// ese archivo el que ponía la demo: no se admite.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">El modo de la demo venía de <see cref="Archivo"/>.</exception>
+    public static void QuitarEnDemo(IConfigurationManager configuracion)
+    {
+        if (EsModoLocal(configuracion)) return;
+        var fuentes = configuracion.Sources;
+        var locales = fuentes.Where(fuente => fuente is FileConfigurationSource { Path: Archivo }).ToList();
+        foreach (var fuente in locales) fuentes.Remove(fuente);
+        if (locales.Count > 0 && EsModoLocal(configuracion)) throw new InvalidOperationException(MensajeModoEnLocal);
+    }
+
+    /// <summary>Sin modo, Local (el de por defecto); cualquier otro texto cuenta como demo: falla cerrado.</summary>
+    private static bool EsModoLocal(IConfiguration configuracion) =>
+        configuracion[$"{OpcionesRadar.Seccion}:{nameof(OpcionesRadar.Modo)}"] is not { } modo
+        || modo.Trim().Equals(nameof(ModoEjecucion.Local), StringComparison.OrdinalIgnoreCase);
 }

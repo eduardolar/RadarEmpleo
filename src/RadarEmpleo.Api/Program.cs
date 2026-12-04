@@ -21,7 +21,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 // appsettings.Local.json (opcional y fuera de git): rutas personales y, en la F7, el token del móvil.
 // Va después de appsettings.{Entorno}.json para poder pisarlo, pero ANTES de las variables de entorno
-// y de la línea de comandos, para que «--RadarEmpleo:RutaBaseDatos=…» siempre mande.
+// y de la línea de comandos, para que «--RadarEmpleo:RutaBaseDatos=…» siempre mande. En la demo no se carga.
 ConfiguracionLocal.Anadir(builder.Configuration);
 
 // --- Opciones ---
@@ -89,7 +89,8 @@ builder.Services.AddSingleton<OrquestadorPreparacion>();
 builder.Services.AddScoped<AgentesService>();
 builder.Services.AddSingleton(sp => new OpcionesPreparacion(sp.GetRequiredService<IConfiguration>()["Preparacion:NombreArchivos"]));
 builder.Services.AddScoped<PreparacionesService>();
-builder.Services.AddHostedService<ProcesadorEjecuciones>();
+// La cola solo en Local: en la demo no se construye.
+builder.Services.AddSingleton<IHostedService>(ConfiguracionDemo.ColaDeAgentes);
 builder.Services.AddSingleton<IClasificadorCanal, ClasificadorCanalKestrel>();
 builder.Services.AddScoped<DisponibilidadAgentes>();
 
@@ -101,11 +102,15 @@ builder.Services.AddSingleton<LectorAdjuntos>();
 builder.Services.AddSingleton<GuardiaEnvios>();
 builder.Services.AddScoped<EnviosService>();
 
-// --- Canal por el NOMBRE del endpoint: cada conexión de «Local» o «Remoto» lleva su marca ---
+// En la demo, Claude, Word, la descarga de ofertas, MSAL y Graph se resuelven apagados (después de registrarlos).
+ConfiguracionDemo.ApagarServiciosPeligrosos(builder.Services);
+
+// --- Canal por el NOMBRE del endpoint: cada conexión de «Local», «Remoto» o «Publico» (la demo) lleva su marca ---
 builder.WebHost.ConfigureKestrel((contexto, kestrel) => kestrel
-    .Configure(contexto.Configuration.GetSection("Kestrel"))
+    .Configure(ConfiguracionDemo.SeccionKestrel(contexto.Configuration))
     .Endpoint("Local", e => e.ListenOptions.Use(ClasificadorCanalKestrel.MarcarCanal(CanalPeticion.Local)))
-    .Endpoint("Remoto", e => e.ListenOptions.Use(ClasificadorCanalKestrel.MarcarCanal(CanalPeticion.Remoto))));
+    .Endpoint("Remoto", e => e.ListenOptions.Use(ClasificadorCanalKestrel.MarcarCanal(CanalPeticion.Remoto)))
+    .Endpoint("Publico", e => e.ListenOptions.Use(ClasificadorCanalKestrel.MarcarCanal(CanalPeticion.Publico))));
 
 // --- API: controladores, enums como texto en JSON, ProblemDetails, 400 en español y 409 para reglas de negocio ---
 // Enums SOLO como texto: con allowIntegerValues: false, {"estado":99} o "modalidad":42 dan 400 en vez
@@ -134,12 +139,22 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = RespuestasValidacion.TraducirTitulo);
 builder.Services.AddExceptionHandler<ManejadorExcepciones>();
 builder.Services.AddHealthChecks().AddCheck<ComprobacionBaseDatos>("base-datos");
+// En la demo, con el servidor ya escuchando: solo por «Publico».
+builder.Services.AddHostedService<ComprobacionEscuchaDemo>();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
-// Antes de abrir la BD: una ruta que parezca una cadena de conexión no se admite, y el ejecutor y el correo falsos
-// nunca con la BD por defecto ni en la demo.
+// Lo primero, antes de leer ninguna opción: en la demo, fuera appsettings.Local.json aunque se añadiera al principio.
+ConfiguracionLocal.QuitarEnDemo((IConfigurationManager)app.Configuration);
+ConfiguracionDemo.ExigirModoValido(app.Configuration);
+
+// Antes de abrir la BD: la demo, en Production, con su BD y su Curriculum, solo por «Publico», sin agentes y con los
+// servicios peligrosos apagados; una ruta que parezca una cadena de conexión no se admite, y el ejecutor y el correo
+// falsos nunca con la BD por defecto ni en la demo.
+ConfiguracionDemo.ExigirArranqueSeguro(app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value,
+    app.Services.GetRequiredService<IOptions<OpcionesAgentes>>().Value, app.Configuration, app.Environment.EnvironmentName);
+ConfiguracionDemo.ExigirServiciosApagados(app.Services);
 app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value.ExigirRutaBaseDatosValida();
 app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value.ExigirCopiasPerfilFueraDeCurriculum();
 ConfiguracionAgentes.ExigirFalsoPermitido(app.Services.GetRequiredService<IOptions<OpcionesAgentes>>().Value,
@@ -191,10 +206,10 @@ app.UseCabecerasSeguridad();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
-// Documentación de la API: /openapi/v1.json y la interfaz de Scalar en /scalar. Solo en Development Y solo por el
-// endpoint «Local»: «dotnet run» arranca en Development, así que el entorno solo no basta; por el remoto (el móvil) o
-// con el canal desconocido dan 404, como si no existieran. En Production no se sirven por ningún canal.
-if (app.Environment.IsDevelopment())
+// Documentación de la API: /openapi/v1.json y la interfaz de Scalar en /scalar. Solo en Development, en modo Local Y
+// solo por el endpoint «Local»: «dotnet run» arranca en Development, así que el entorno solo no basta; por el remoto (el
+// móvil), el público o con el canal desconocido dan 404, como si no existieran. En Production y en la demo no se sirven.
+if (app.Environment.IsDevelopment() && app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value.Modo == ModoEjecucion.Local)
 {
     app.Use(async (http, siguiente) =>
     {
