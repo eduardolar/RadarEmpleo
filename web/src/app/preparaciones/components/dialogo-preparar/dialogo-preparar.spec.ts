@@ -575,8 +575,8 @@ describe('DialogoPreparar', () => {
     });
 
     it.each([
-      ['TopeDiario', 'Se ha llegado al tope de uso de Claude de hoy. Podrás seguir mañana.'],
-      ['OfertaCerrada', 'La oferta ya está cerrada: no se prepara nada para ella.'],
+      ['TopeDiario', 'Hoy ya has llegado al tope de uso de Claude. Podrás seguir mañana.'],
+      ['OfertaCerrada', 'La oferta ya está cerrada, así que no se prepara nada para ella.'],
     ])('un 409 %s se explica con el texto de su código, sin cifras', async (codigo, texto) => {
       await crear();
       await responderOpciones();
