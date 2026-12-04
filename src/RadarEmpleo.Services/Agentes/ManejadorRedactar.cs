@@ -111,6 +111,8 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         }
 
         var carpeta = Carpeta(preparacion.Id);
+        // Una corrección sin la carpeta: la limpieza se ha llevado todas las vueltas (antes de copiar la partida, que la crea).
+        if (preparacion.Vuelta > 0 && !carpeta.Existe) throw new ReglaNegocioException(CarpetaPreparacion.MensajeBorrada);
         string? rutaCarta = null;
         EnLaCarpeta(() => carpeta.DescartarSiNoEsDe(preparacion.CvPartidaRuta, preparacion.FechaAlta));
         var cv = Partida(carpeta, TipoDocumento.CV, () => preparacion.CvPartidaRuta);

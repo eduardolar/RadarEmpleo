@@ -130,7 +130,7 @@ public sealed class PublicadorPreparacion(IDbContextFactory<AppDbContext> factor
             new ArchivoCandidatura(t, carpeta.Pdf(preparacion.Vuelta, t))
         }).ToList();
         if (!archivos.All(a => File.Exists(a.Origen)))
-            throw new ReglaNegocioException(MensajeSinDocumentos, CodigosPreparacion.NoPublicada);
+            throw new ReglaNegocioException(carpeta.Existe ? MensajeSinDocumentos : CarpetaPreparacion.MensajeBorrada, CodigosPreparacion.NoPublicada);
 
         var candidatura = preparacion.Candidatura;
         var ahora = reloj.AhoraUtc;

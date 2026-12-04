@@ -703,9 +703,27 @@ public sealed class PreparacionesApiTests
         using var http = fabrica.CreateClient();
         var candidatura = await CandidaturaAsync(fabrica);
         var prep = await PreparacionAsync(fabrica, candidatura, p => ConFallos(p));
+        // La carpeta de la preparación sigue, pero sin los documentos de la última vuelta.
+        Directory.CreateDirectory(new CarpetaPreparacion(fabrica.Services.GetRequiredService<OpcionesEjecutor>().CarpetaPreparaciones, prep).Vuelta(1));
 
         await Conflicto(await PostJson(http, $"/api/preparaciones/{prep}/usar-igualmente"), CodigosPreparacion.NoPublicada,
             PublicadorPreparacion.MensajeSinDocumentos);
+
+        await using var db = await BdAsync(fabrica);
+        Assert.Equal((EstadoPreparacion.ConFallos, EstadoCandidatura.Detectada),
+            ((await db.Preparaciones.SingleAsync()).Estado, (await db.Candidaturas.SingleAsync()).Estado));
+    }
+
+    [Fact]
+    public async Task UsarIgualmente_ConLaCarpetaYaBorrada_409NoPublicada_DiceQueHayQueEmpezarOtra()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        var prep = await PreparacionAsync(fabrica, candidatura, p => ConFallos(p));
+
+        await Conflicto(await PostJson(http, $"/api/preparaciones/{prep}/usar-igualmente"), CodigosPreparacion.NoPublicada,
+            "Los documentos de esta preparación ya no están: se borran cuando lleva mucho tiempo terminada. Hay que empezar otra preparación.");
 
         await using var db = await BdAsync(fabrica);
         Assert.Equal((EstadoPreparacion.ConFallos, EstadoCandidatura.Detectada),
