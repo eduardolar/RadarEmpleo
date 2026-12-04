@@ -45,7 +45,7 @@ public sealed partial class ComprobarDatosPersonalesTests
         var salida = new StringWriter();
 
         Assert.Equal(2, Consola.Ejecutar(["arbol", "--repo", _temporal, "--config", _temporal], salida, "persona inventada"));
-        Assert.Equal("permitidos.json: la excepción 1 coincide con una entrada de la lista privada." + Environment.NewLine, salida.ToString());
+        Assert.Equal(Buscador.MensajePermitidoPrivado + Environment.NewLine, salida.ToString());
     }
 
     [Theory]

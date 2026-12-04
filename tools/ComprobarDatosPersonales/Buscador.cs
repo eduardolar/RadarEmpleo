@@ -21,6 +21,9 @@ public sealed class Buscador
 {
     public const string TipoPrivado = "lista privada";
 
+    public const string MensajePermitidoPrivado =
+        "permitidos.json: alguna excepción coincide con una entrada de la lista privada (no se dice cuál). Un dato real se quita, no se permite.";
+
     /// <summary>Las entradas que son solo cifras necesitan al menos estas: con menos, saltarían en cualquier número.</summary>
     public const int MinimoCifras = 6;
 
@@ -51,10 +54,10 @@ public sealed class Buscador
         PrivadosCortos = cifras.Count(c => c.Length < MinimoCifras);
         _privadosCifras = [.. cifras.Where(c => c.Length >= MinimoCifras).SelectMany(ConYSinPrefijo).Distinct()];
         _privados = [.. normalizados.Where(p => !EsCifras(p))];
-        // Una excepción nunca puede tapar un dato de la lista privada: sería publicarlo en el repositorio.
-        for (var i = 0; i < config.Permitidos.Count; i++)
-            if (BuscarPrivados("", config.Permitidos[i].Permitido.Texto, 1).Any())
-                throw new ErrorConfiguracion($"permitidos.json: la excepción {i + 1} coincide con una entrada de la lista privada.");
+        // Una excepción nunca puede tapar un dato de la lista privada: sería publicarlo en el repositorio. No se dice cuál:
+        // con el log público y permitidos.json a la vista, eso diría qué hay en la lista.
+        if (config.Permitidos.Any(p => BuscarPrivados("", p.Permitido.Texto, 1).Any()))
+            throw new ErrorConfiguracion(MensajePermitidoPrivado);
     }
 
     public bool HayListaPrivada => _privados.Length + _privadosCifras.Length > 0;
@@ -70,20 +73,33 @@ public sealed class Buscador
         if (cifras.Length == 13 && cifras.StartsWith("0034")) yield return cifras[4..];
     }
 
-    /// <summary>Busca en un texto. <paramref name="archivo"/> es la ruta (con «/») para las excepciones.</summary>
+    /// <summary>
+    /// Busca en un texto. <paramref name="archivo"/> es la ruta (con «/») para las excepciones. Un dato de los patrones en
+    /// una línea que también toca la lista privada sale solo como «lista privada»: su máscara enseñaría cifras de ella.
+    /// </summary>
     public IEnumerable<Hallazgo> Buscar(string archivo, string origen, string texto, bool binario)
     {
+        var privadas = LineasPrivadas(texto, binario ? 0 : 1);
         var lineas = texto.Split('\n');
+        List<Hallazgo> hallazgos = [];
         for (var i = 0; i < lineas.Length; i++)
-            foreach (var h in BuscarPatrones(archivo, origen, lineas[i], binario ? 0 : i + 1)) yield return h;
-        foreach (var h in BuscarPrivados(origen, texto, binario ? 0 : 1)) yield return h;
+            hallazgos.AddRange(BuscarPatrones(archivo, origen, lineas[i], binario ? 0 : i + 1, privadas));
+        hallazgos.AddRange(privadas.Select(r => Privado(origen, r.Desde)));
+        return hallazgos.Distinct();
     }
 
-    public IEnumerable<Hallazgo> BuscarLinea(string archivo, string origen, string linea, int numero) =>
-        BuscarPatrones(archivo, origen, linea, numero).Concat(BuscarPrivados(origen, linea, numero));
+    public IEnumerable<Hallazgo> BuscarLinea(string archivo, string origen, string linea, int numero)
+    {
+        var privadas = LineasPrivadas(linea, numero);
+        return BuscarPatrones(archivo, origen, linea, numero, privadas).Concat(privadas.Select(r => Privado(origen, r.Desde))).Distinct();
+    }
 
-    private IEnumerable<Hallazgo> BuscarPatrones(string archivo, string origen, string linea, int numero) =>
-        Coincidencias(archivo, linea).Select(c => new Hallazgo(origen, numero, c.Tipo, c.Tapado, c.Coincidencia.Value));
+    private static Hallazgo Privado(string origen, int linea) => new(origen, linea, TipoPrivado, "", "");
+
+    private IEnumerable<Hallazgo> BuscarPatrones(string archivo, string origen, string linea, int numero, List<(int Desde, int Hasta)> privadas) =>
+        Coincidencias(archivo, linea).Select(c => privadas.Any(r => r.Desde <= numero && numero <= r.Hasta)
+            ? Privado(origen, numero)
+            : new Hallazgo(origen, numero, c.Tipo, c.Tapado, c.Coincidencia.Value));
 
     // Cada dato de los patrones con su posición en la línea. Los espacios duros (NBSP, U+202F) cuentan como espacios: un
     // teléfono escrito con ellos también sale (la longitud no cambia, así que las posiciones valen para el original).
@@ -103,13 +119,18 @@ public sealed class Buscador
         }
     }
 
+    private IEnumerable<Hallazgo> BuscarPrivados(string origen, string texto, int primeraLinea) =>
+        LineasPrivadas(texto, primeraLinea).Select(r => Privado(origen, r.Desde));
+
     /// <summary>
-    /// La lista privada, sin tildes, mayúsculas ni espacios raros, y aunque el dato esté partido en dos líneas. Las
-    /// entradas que son solo cifras se buscan entre las cifras del texto sin separadores. Nunca enseña nada del dato.
+    /// Las líneas (de la primera a la última) de cada dato de la lista privada, sin tildes, mayúsculas ni espacios raros, y
+    /// aunque el dato esté partido en dos líneas. Las entradas que son solo cifras se buscan entre las cifras del texto sin
+    /// separadores. Nunca enseña nada del dato.
     /// </summary>
-    private IEnumerable<Hallazgo> BuscarPrivados(string origen, string texto, int primeraLinea)
+    private List<(int Desde, int Hasta)> LineasPrivadas(string texto, int primeraLinea)
     {
-        if (!HayListaPrivada) yield break;
+        List<(int Desde, int Hasta)> lineas = [];
+        if (!HayListaPrivada) return lineas;
         var (plano, saltos) = Normalizar(texto);
         foreach (var privado in _privados)
         {
@@ -118,10 +139,10 @@ public sealed class Buscador
                 // Solo palabras enteras: un apellido corto no puede saltar dentro de otra palabra.
                 var fin = i + privado.Length;
                 if (i > 0 && char.IsLetterOrDigit(plano[i - 1]) || fin < plano.Length && char.IsLetterOrDigit(plano[fin])) continue;
-                yield return new Hallazgo(origen, Linea(saltos, i, primeraLinea), TipoPrivado, "", "");
+                lineas.Add((Linea(saltos, i, primeraLinea), Linea(saltos, fin - 1, primeraLinea)));
             }
         }
-        if (_privadosCifras.Length == 0) yield break;
+        if (_privadosCifras.Length == 0) return lineas;
         var (cifras, posiciones, saltosCifras) = Cifras(texto);
         foreach (var privado in _privadosCifras)
         {
@@ -132,9 +153,10 @@ public sealed class Buscador
                 if (!Limite(texto, posiciones[i] - 1, -1) && !(privado.Length == CifrasTelefono && TrasPrefijo(texto, posiciones[i]))
                     || !Limite(texto, posiciones[i + privado.Length - 1] + 1, 1)
                     || !GruposDeDosOMas(posiciones, i, privado.Length)) continue;
-                yield return new Hallazgo(origen, Linea(saltosCifras, i, primeraLinea), TipoPrivado, "", "");
+                lineas.Add((Linea(saltosCifras, i, primeraLinea), Linea(saltosCifras, i + privado.Length - 1, primeraLinea)));
             }
         }
+        return lineas;
     }
 
     // Si las cifras desde «inicio» (de «cuantas») van en grupos de al menos dos (dos cifras seguidas en el original).
@@ -296,7 +318,7 @@ public sealed class Buscador
 
     // En el permitidos.json en uso, los textos permitidos se citan a sí mismos (escapados como en JSON): ahí no cuentan.
     private bool Permitido(string archivo, string texto) =>
-        string.Equals(archivo, _rutaPermitidos, StringComparison.OrdinalIgnoreCase)
+        string.Equals(archivo, _rutaPermitidos, StringComparison.Ordinal)
             ? _config.Permitidos.Any(p => p.Permitido.Texto.Replace("\\", "\\\\").Replace("\"", "\\\"").Contains(texto, StringComparison.Ordinal))
             : _config.Permitidos.Any(p => p.Permitido.Texto == texto && p.Archivo.IsMatch(archivo));
 }

@@ -45,7 +45,7 @@ public sealed partial class ComprobarDatosPersonalesTests
         var (codigo, lineas) = RevisarCarpeta(privados: "28001\nPersona Inventada", archivos: ("a.txt", "Madrid 28001"u8.ToArray()));
 
         Assert.Equal(0, codigo);
-        Assert.Equal(["Aviso: 1 entradas de la lista privada son solo cifras y tienen menos de 6: no se buscan.", "Sin datos personales."], lineas);
+        Assert.Equal(["Aviso: hay entradas de la lista privada que son solo cifras y tienen menos de 6: no se buscan.", "Sin datos personales."], lineas);
     }
 
     [Theory]
