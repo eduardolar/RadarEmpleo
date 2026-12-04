@@ -69,6 +69,7 @@ import {
   obligatorio,
 } from '../../../shared/utils/validadores';
 import { abrirDialogoCandidatura } from '../../components/dialogo-candidatura/dialogo-candidatura';
+import { PanelTextoOferta } from '../../components/panel-texto-oferta/panel-texto-oferta';
 import {
   CandidaturaDetalle,
   Encaje,
@@ -109,6 +110,7 @@ import { esEstadoFinal } from '../../utils/transiciones-permitidas';
     TextoMarkdown,
     PanelPreparacion,
     PanelEnvio,
+    PanelTextoOferta,
   ],
   selector: 'app-ficha-page',
   templateUrl: './ficha-page.component.html',

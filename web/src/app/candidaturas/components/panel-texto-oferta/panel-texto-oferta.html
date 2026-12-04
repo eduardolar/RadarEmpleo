@@ -1,0 +1,132 @@
+<section
+  aria-labelledby="titulo-texto-oferta"
+  class="rounded-2xl bg-surface-container-lowest p-5 sm:p-6"
+>
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-2">
+    <h2 #titulo id="titulo-texto-oferta" tabindex="-1" class="text-xl font-extrabold outline-none">
+      Texto de la oferta
+    </h2>
+    @if (!verFormulario()) {
+      <div class="-mr-3 flex flex-wrap gap-1">
+        <button
+          #botonEditar
+          mat-button
+          type="button"
+          aria-label="Editar el texto de la oferta"
+          disabledInteractive
+          [disabled]="guardando()"
+          (click)="editar()"
+        >
+          Editar
+        </button>
+        <button
+          mat-button
+          type="button"
+          class="boton-peligro-texto"
+          aria-label="Quitar el texto de la oferta"
+          disabledInteractive
+          [disabled]="guardando() || conflicto()"
+          (click)="quitar()"
+        >
+          {{ guardando() ? 'Quitando...' : 'Quitar' }}
+        </button>
+      </div>
+    }
+  </div>
+
+  @if (conflicto()) {
+    <!-- Como en «Editar candidatura»: tabindex para recibir el foco y que se vea -->
+    <div
+      #avisoConflicto
+      role="alert"
+      tabindex="-1"
+      class="mb-4 rounded-md border-2 border-error bg-error-container px-4 py-3 text-sm text-on-error-container outline-none"
+    >
+      <p>
+        Esta candidatura ha cambiado desde que abriste la ficha (en otra pestaña o con un análisis
+        de Claude).
+      </p>
+      <p class="mt-1">
+        Recarga la ficha para verla al día. Lo que has pegado se queda aquí para guardarlo después.
+      </p>
+      <button mat-stroked-button type="button" class="mt-2 min-h-11" (click)="recargar()">
+        Recargar la ficha
+      </button>
+    </div>
+  }
+
+  @if (verFormulario()) {
+    <p id="ayuda-texto-oferta" class="mb-4 text-sm text-on-surface-variant">
+      Si la app no puede leer la oferta, por ejemplo en LinkedIn, pega aquí su texto.
+    </p>
+    <form [formGroup]="formulario" (ngSubmit)="guardar()">
+      <mat-form-field floatLabel="always" appearance="outline" class="w-full">
+        <mat-label>Texto de la oferta</mat-label>
+        <!-- matInput junta esta descripción con la del contador y la del error -->
+        <textarea
+          #campo
+          matInput
+          formControlName="textoOferta"
+          rows="6"
+          placeholder="Copia el texto de la página de la oferta y pégalo aquí"
+          aria-describedby="ayuda-texto-oferta"
+        ></textarea>
+        @if (verContador()) {
+          <mat-hint
+            align="end"
+            class="font-mono whitespace-nowrap"
+            [class.text-error]="pasaDelMaximo()"
+          >
+            {{ contador() }}
+          </mat-hint>
+        }
+        <mat-error>{{
+          mensajeError(formulario.controls.textoOferta.errors, campoTexto)
+        }}</mat-error>
+      </mat-form-field>
+      <div class="mt-2 flex flex-col gap-2 sm:flex-row sm:justify-end">
+        @if (editando()) {
+          <button
+            mat-button
+            type="button"
+            class="min-h-12"
+            [disabled]="guardando()"
+            (click)="cancelar()"
+          >
+            Cancelar
+          </button>
+        }
+        <!-- Con borde: el relleno lima de la ficha es solo para el cambio de estado -->
+        <button
+          mat-stroked-button
+          type="submit"
+          class="min-h-12"
+          disabledInteractive
+          [disabled]="guardando() || conflicto()"
+        >
+          {{ guardando() ? 'Guardando...' : 'Guardar' }}
+        </button>
+      </div>
+    </form>
+  } @else {
+    <p
+      id="texto-oferta-guardado"
+      class="rounded-md bg-surface-container p-3 text-sm whitespace-pre-line text-on-surface"
+      [class.line-clamp-6]="largoParaPlegar() && !desplegado()"
+    >
+      {{ texto() }}
+    </p>
+    @if (largoParaPlegar()) {
+      <button
+        mat-button
+        type="button"
+        class="mt-1 -ml-3"
+        aria-controls="texto-oferta-guardado"
+        [attr.aria-expanded]="desplegado()"
+        (click)="desplegado.set(!desplegado())"
+      >
+        {{ desplegado() ? 'Ver menos' : 'Ver todo' }}
+      </button>
+    }
+  }
+</section>

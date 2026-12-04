@@ -563,6 +563,17 @@ describe('FichaPageComponent', () => {
 
       expect(elemento().textContent).toContain('Piden **inglés** alto');
     });
+
+    it('enseña el bloque «Texto de la oferta» con el texto pegado', async () => {
+      await crear({ textoOferta: 'Buscamos Angular' });
+
+      expect(elemento().querySelector('#titulo-texto-oferta')?.textContent).toContain(
+        'Texto de la oferta',
+      );
+      expect(elemento().querySelector('#texto-oferta-guardado')?.textContent).toContain(
+        'Buscamos Angular',
+      );
+    });
   });
 
   describe('notas', () => {
@@ -578,7 +589,12 @@ describe('FichaPageComponent', () => {
       const campo = campoNota();
       campo.value = 'Llamar el lunes';
       campo.dispatchEvent(new Event('input'));
-      elemento().querySelector<HTMLButtonElement>('form button[type="submit"]')!.click();
+      // El del historial: el bloque «Texto de la oferta» también tiene su formulario
+      elemento()
+        .querySelector<HTMLButtonElement>(
+          'section[aria-labelledby="titulo-historial"] form button[type="submit"]',
+        )!
+        .click();
       await fixture.whenStable();
     }
 
