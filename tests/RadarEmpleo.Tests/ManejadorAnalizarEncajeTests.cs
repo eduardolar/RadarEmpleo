@@ -200,7 +200,7 @@ public sealed class ManejadorAnalizarEncajeTests : IDisposable
         var ejecucion = await AnalizarAsync(id);
 
         Assert.Equal(EstadoEjecucion.Ok, ejecucion.Estado);
-        Assert.StartsWith("Tiro largo. No se ha podido leer la oferta: pega su texto en la ficha y vuelve a analizar. Pega: ", ejecucion.Resumen);
+        Assert.StartsWith("Tiro largo. No se ha podido leer la oferta: pégala en «Texto de la oferta», en esta ficha, y vuelve a analizar. Pega: ", ejecucion.Resumen);
         Assert.Equal("NoSeSabe", Json(ejecucion).GetProperty("estadoOferta").GetString());
         Assert.False(Json(ejecucion).GetProperty("ofertaLeida").GetBoolean());
         Assert.Contains(PromptAnalizarEncaje.OfertaSinLeer, Assert.Single(_claude.Peticiones).EntradaEstandar);
@@ -504,7 +504,8 @@ public sealed class ManejadorAnalizarEncajeTests : IDisposable
         Assert.Equal("- Encaja el puesto.\n- Falla el inglés.", candidatura.Analisis);
         Assert.Equal("Piden inglés B2.", Json(ejecucion).GetProperty("pega").GetString());
         Assert.Equal("- Encaja el puesto.\n- Falla el inglés.", Json(ejecucion).GetProperty("analisis").GetString());
-        Assert.Equal("Encaje medio. No se ha podido leer la oferta: pega su texto en la ficha y vuelve a analizar. Pega: Piden inglés B2.", ejecucion.Resumen);
+        // Con el aviso de dónde pegar la oferta, la pega ya no cabe en el resumen (la limpia ya está comprobada arriba).
+        Assert.Equal("Encaje medio. No se ha podido leer la oferta: pégala en «Texto de la oferta», en esta ficha, y vuelve a analizar. Pega:…", ejecucion.Resumen);
     }
 
     [Fact]
