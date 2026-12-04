@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { INTERVALO_SEGUIMIENTO_MS } from '../../agentes/services/agentes.service';
-import { crearEjecucion } from '../../agentes/utils/ejecucion-de-prueba';
+import { crearDetalle } from '../../candidaturas/utils/candidatura-de-prueba';
 import { ErrorApi } from '../../core/interfaces/error-api.interface';
 import { SistemaService } from '../../core/services/sistema.service';
 import { crearSistemaInfo } from '../../core/utils/sistema-de-prueba';
@@ -13,7 +13,7 @@ import {
   PrepararCandidatura,
 } from '../interfaces/preparacion.interface';
 import { crearOpciones, crearPreparacion } from '../utils/preparacion-de-prueba';
-import { LIMITE_RETOMAR, PreparacionesService } from './preparaciones.service';
+import { PreparacionesService } from './preparaciones.service';
 
 const URL_PREPARACIONES = '/api/preparaciones';
 const URL_DE_CANDIDATURA = '/api/candidaturas/12/preparaciones';
@@ -541,7 +541,7 @@ describe('PreparacionesService', () => {
   });
 
   describe('retomarActivas', () => {
-    const URL_EJECUCIONES = `/api/agentes/ejecuciones?limite=${LIMITE_RETOMAR}`;
+    const URL_ACTIVAS = `${URL_PREPARACIONES}?activas=true`;
 
     it('sin agentes disponibles no pide nada', () => {
       conInfo(false);
@@ -553,43 +553,43 @@ describe('PreparacionesService', () => {
       expect(acabada).toBe(true);
     });
 
-    it('carga y sigue las de las candidaturas con Redactar o Revisar en marcha, una vez cada una', () => {
+    it('pide las activas de todas las candidaturas, las sigue y sabe la empresa de cada una', () => {
       conInfo(true);
       const terminadas: Preparacion[] = [];
       service.terminada$.subscribe((p) => terminadas.push(p));
       let acabada = false;
 
       service.retomarActivas().subscribe({ complete: () => (acabada = true) });
-      http.expectOne(URL_EJECUCIONES).flush([
-        crearEjecucion({
-          id: 9,
-          tarea: 'Revisar',
-          estado: 'EnCurso',
-          candidaturaId: 12,
-          candidatura: {
-            id: 12,
-            empresa: 'Acme',
-            puesto: 'Dev',
-            estado: 'Detectada',
-            enlace: null,
-          },
-        }),
-        crearEjecucion({ id: 8, tarea: 'Redactar', estado: 'EnCola', candidaturaId: 12 }),
-        crearEjecucion({ id: 7, tarea: 'Redactar', estado: 'EnCurso', candidaturaId: 13 }),
-        crearEjecucion({ id: 6, tarea: 'Redactar', estado: 'Ok', candidaturaId: 14 }),
-        crearEjecucion({ id: 5, tarea: 'AnalizarEncaje', estado: 'EnCurso', candidaturaId: 15 }),
-        crearEjecucion({ id: 4, tarea: 'Rastreo', estado: 'EnCola', candidaturaId: null }),
+      const peticion = http.expectOne(URL_ACTIVAS);
+      expect(peticion.request.method).toBe('GET');
+      peticion.flush([
+        crearPreparacion({ id: 4, candidaturaId: 12, estado: 'Revisando' }),
+        crearPreparacion({ id: 3, candidaturaId: 13, estado: 'EnCola' }),
       ]);
-      http.expectOne(URL_DE_CANDIDATURA).flush([crearPreparacion({ id: 4, estado: 'Revisando' })]);
-      http.expectOne('/api/candidaturas/13/preparaciones').flush([]);
+      http.expectOne('/api/candidaturas/12').flush(crearDetalle({ id: 12, empresa: 'Acme' }));
+      http
+        .expectOne('/api/candidaturas/13')
+        .flush(null, { status: 500, statusText: 'Internal Server Error' });
 
       expect(acabada).toBe(true);
       expect(service.empresaDe(12)).toBe('Acme');
-      expect(service.empresaDe(15)).toBeNull();
+      expect(service.empresaDe(13)).toBeNull();
       expect(service.ultimaDe(12)?.id).toBe(4);
+      expect(service.ultimaDe(13)?.id).toBe(3);
       vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
-      seguimiento(4).flush(despues(20, { id: 4, estado: 'Lista' }));
-      expect(terminadas.map((p) => p.id)).toEqual([4]);
+      seguimiento(4).flush(despues(20, { id: 4, estado: 'Revisando' }));
+      seguimiento(3).flush(despues(20, { id: 3, candidaturaId: 13, estado: 'Redactando' }));
+      expect(terminadas).toEqual([]);
+    });
+
+    it('sin ninguna activa no pide nada más ni sigue nada', () => {
+      conInfo(true);
+
+      service.retomarActivas().subscribe();
+      http.expectOne(URL_ACTIVAS).flush([]);
+
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      http.expectNone(() => true);
     });
 
     it('si falla, no avisa ni rompe nada; un 403 deja las preparaciones como no disponibles', () => {
@@ -598,45 +598,42 @@ describe('PreparacionesService', () => {
       let fallo: unknown;
 
       service.retomarActivas().subscribe({ error: (e) => (fallo = e) });
-      http.expectOne(URL_EJECUCIONES).flush(null, { status: 403, statusText: 'Forbidden' });
+      http.expectOne(URL_ACTIVAS).flush(null, { status: 403, statusText: 'Forbidden' });
 
       expect(fallo).toBeDefined();
       expect(service.disponibles()).toBe(false);
     });
 
-    it('si una retomada ya ha terminado al cargarla, sale igualmente por terminada$ (una vez)', () => {
+    it('si una retomada ya ha terminado en la primera vuelta del seguimiento, sale por terminada$ (una vez)', () => {
       conInfo(true);
       const terminadas: Preparacion[] = [];
       service.terminada$.subscribe((p) => terminadas.push(p));
 
       service.retomarActivas().subscribe();
-      http
-        .expectOne(URL_EJECUCIONES)
-        .flush([crearEjecucion({ tarea: 'Revisar', estado: 'EnCurso', candidaturaId: 12 })]);
-      http
-        .expectOne(URL_DE_CANDIDATURA)
-        .flush([
-          crearPreparacion({ id: 5, estado: 'ConFallos', activa: false }),
-          crearPreparacion({ id: 4, estado: 'Lista', activa: false }),
-        ]);
+      http.expectOne(URL_ACTIVAS).flush([crearPreparacion({ id: 5, estado: 'Corrigiendo' })]);
+      http.expectOne('/api/candidaturas/12').flush(crearDetalle({ id: 12, empresa: 'Acme' }));
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      seguimiento(5).flush(despues(20, { id: 5, estado: 'ConFallos' }));
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      ninguno(5);
 
-      expect(terminadas.map((p) => p.id)).toEqual([5]);
+      expect(terminadas.map((p) => [p.id, p.estado])).toEqual([[5, 'ConFallos']]);
     });
 
-    it('si la ficha ya la conocía, no sale otra vez (ya la siguió ella)', () => {
+    it('si la ficha ya la seguía, no la sigue dos veces ni sale dos veces', () => {
       conInfo(true);
       service.cargarDeCandidatura(12).subscribe();
-      http.expectOne(URL_DE_CANDIDATURA).flush([crearPreparacion({ id: 5, estado: 'Lista' })]);
+      http.expectOne(URL_DE_CANDIDATURA).flush([crearPreparacion({ id: 5, estado: 'Revisando' })]);
       const terminadas: Preparacion[] = [];
       service.terminada$.subscribe((p) => terminadas.push(p));
 
       service.retomarActivas().subscribe();
-      http
-        .expectOne(URL_EJECUCIONES)
-        .flush([crearEjecucion({ tarea: 'Revisar', estado: 'EnCurso', candidaturaId: 12 })]);
-      http.expectOne(URL_DE_CANDIDATURA).flush([crearPreparacion({ id: 5, estado: 'Lista' })]);
+      http.expectOne(URL_ACTIVAS).flush([crearPreparacion({ id: 5, estado: 'Revisando' })]);
+      http.expectOne('/api/candidaturas/12').flush(crearDetalle({ id: 12, empresa: 'Acme' }));
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      seguimiento(5).flush(despues(20, { id: 5, estado: 'Lista' }));
 
-      expect(terminadas).toEqual([]);
+      expect(terminadas.map((p) => p.id)).toEqual([5]);
     });
   });
 
