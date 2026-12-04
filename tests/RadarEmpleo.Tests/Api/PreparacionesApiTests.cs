@@ -581,7 +581,7 @@ public sealed class PreparacionesApiTests
         {
             p.EmpezarRedaccion(Ahora);
             p.PasarARevision(Ahora, """["Titular con .NET"]""", """["Docker en el TFG"]""", null);
-            p.AnotarFallos(Ahora, """{"fallos":[{"documento":"CV","tramo":"p1.t2","cita":"","problema":"Falta Azure.","arreglo":"Añádelo."}],"sugerencias":["Más corto"]}""");
+            p.AnotarFallos(Ahora, """{"fallos":[{"documento":"CV","tramo":"p1.t2","cita":"","problema":"Falta Azure.","arreglo":"Añádelo."}],"sugerencias":["Más corto"],"revisarAMano":[{"documento":"Carta","tramo":"p1.t1","texto":"La fecha es vieja."},{"documento":null,"tramo":null,"texto":""},null]}""");
         });
 
         var p = await LeerAsync(await http.GetAsync($"/api/preparaciones/{prep}"), HttpStatusCode.OK);
@@ -591,6 +591,10 @@ public sealed class PreparacionesApiTests
         Assert.Equal(("CV", "p1.t2", JsonValueKind.Null, "Falta Azure.", "Añádelo."), (fallo.GetProperty("documento").GetString(),
             fallo.GetProperty("tramo").GetString(), fallo.GetProperty("cita").ValueKind, fallo.GetProperty("problema").GetString(), fallo.GetProperty("arreglo").GetString()));
         Assert.Equal(["Más corto"], p.GetProperty("sugerencias").EnumerateArray().Select(e => e.GetString()));
+        // Lo vacío o que no se entiende no se enseña.
+        var aMano = Assert.Single(p.GetProperty("revisarAMano").EnumerateArray());
+        Assert.Equal(("Carta", "p1.t1", "La fecha es vieja."),
+            (aMano.GetProperty("documento").GetString(), aMano.GetProperty("tramo").GetString(), aMano.GetProperty("texto").GetString()));
         Assert.Equal(["Titular con .NET"], p.GetProperty("cambios").EnumerateArray().Select(e => e.GetString()));
         Assert.Equal(["Docker en el TFG"], p.GetProperty("puentes").EnumerateArray().Select(e => e.GetString()));
         Assert.Equal(0, p.GetProperty("dudas").GetArrayLength());

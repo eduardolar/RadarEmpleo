@@ -68,6 +68,15 @@ public sealed record OpcionesPreparacionDto(
 public sealed record FalloPreparacionDto(TipoDocumento Documento, string? Tramo, string? Cita, string Problema, string Arreglo);
 
 /// <summary>
+/// Algo que el revisor ve mal en una parte del documento que la app no deja cambiar (fechas, contacto, titulaciones…):
+/// hay que arreglarlo a mano antes de enviar.
+/// </summary>
+/// <param name="Documento"><c>CV</c> o <c>Carta</c>; null si el revisor no lo ha dicho.</param>
+/// <param name="Tramo">El tramo («p12.t2»), o null si no es de uno concreto.</param>
+/// <param name="Texto">Lo que dice el revisor (hasta 300).</param>
+public sealed record AvisoAManoDto(TipoDocumento? Documento, string? Tramo, string Texto);
+
+/// <summary>
 /// Una preparación de CV y carta, como la enseñan la ficha y el panel «CV y carta»: <c>GET /api/preparaciones/{id}</c>
 /// y, en lista (de la más nueva a la más vieja), <c>GET /api/candidaturas/{id}/preparaciones</c>. El front la vuelve a
 /// pedir cada 5 s mientras <paramref name="Activa"/>. Los enums van como texto y las fechas en UTC con «Z». Las listas
@@ -90,6 +99,8 @@ public sealed record FalloPreparacionDto(TipoDocumento Documento, string? Tramo,
 /// un dato fijo cambiado…): la última vuelta no dejó documentos válidos y por eso <paramref name="PuedeUsarIgualmente"/>
 /// es false aunque esté en <c>ConFallos</c>; solo cabe «Corregir otra vez».</param>
 /// <param name="Sugerencias">Mejoras opcionales que propone el revisor: no impiden que esté lista.</param>
+/// <param name="RevisarAMano">Lo que el revisor ve mal en lo que la app no deja cambiar. Tampoco impide que esté
+/// <c>Lista</c>, pero entonces es «Lista, con avisos»: hay que revisarlo a mano antes de enviar.</param>
 /// <param name="Cambios">«Lo que ha cambiado» respecto al CV de partida.</param>
 /// <param name="Puentes">«Qué decir en la entrevista» de lo que la oferta pide y no se tiene.</param>
 /// <param name="Dudas">«Dudas para ti»: lo que el redactor no ha sabido decidir.</param>
@@ -114,7 +125,7 @@ public sealed record PreparacionDto(
     int Id, int CandidaturaId, EstadoPreparacion Estado, bool Activa, int Paso, int Vuelta, int VueltasMaximas,
     string CvPartidaRuta, string Stack, bool ConCarta, string CarpetaSemana,
     VeredictoRevision? Veredicto, bool AceptadaPorEduardo,
-    IReadOnlyList<FalloPreparacionDto> Fallos, bool FallosDeReglas, IReadOnlyList<string> Sugerencias,
+    IReadOnlyList<FalloPreparacionDto> Fallos, bool FallosDeReglas, IReadOnlyList<string> Sugerencias, IReadOnlyList<AvisoAManoDto> RevisarAMano,
     IReadOnlyList<string> Cambios, IReadOnlyList<string> Puentes, IReadOnlyList<string> Dudas,
     IReadOnlyList<DocumentoDto> Documentos,
     decimal CosteUsd, string? Error, EstadoPreparacion? EstadoAlFallar,
