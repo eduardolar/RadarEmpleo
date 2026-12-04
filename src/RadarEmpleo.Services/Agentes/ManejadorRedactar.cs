@@ -28,7 +28,8 @@ namespace RadarEmpleo.Services.Agentes;
 /// Es scoped: el procesador usa la misma instancia para preparar y aplicar, y entre medias guarda aquí lo que leyó.
 /// </summary>
 public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, IClock reloj, ILectorCurriculum lector,
-    ComprobadorOfertaAbierta comprobador, IConversorPdf conversor, OpcionesEjecutor opciones, ILogger<ManejadorRedactar> log) : IManejadorTarea
+    ComprobadorOfertaAbierta comprobador, IConversorPdf conversor, OpcionesEjecutor opciones, OpcionesPreparacion opcionesPreparacion,
+    ILogger<ManejadorRedactar> log) : IManejadorTarea
 {
     public const string MensajeNoSigue = "La preparación ya no está en este paso: no se ha redactado nada.";
     public const string MensajeCambiada = "La preparación ha cambiado mientras se redactaba (se ha cancelado): no sigue.";
@@ -105,9 +106,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
             preparacion = await db.Preparaciones.AsNoTracking().Include(p => p.Candidatura).ThenInclude(c => c.Empresa)
                 .FirstOrDefaultAsync(p => p.Id == ejecucion.PreparacionId, cancelacion);
             if (preparacion is null || !EnSuPaso(preparacion, ejecucion)) return PreparacionTarea.Terminada(new ResultadoTarea(MensajeNoSigue, null));
-            // La empresa para la que se hizo el CV de partida, si está vinculado a otra candidatura: su nombre no puede quedar.
-            empresaCvPartida = await db.Documentos.Where(d => d.RutaRelativa == preparacion.CvPartidaRuta && d.CandidaturaId != preparacion.CandidaturaId)
-                .Select(d => d.Candidatura.Empresa.Nombre).FirstOrDefaultAsync(cancelacion);
+            empresaCvPartida = await EmpresaCvPartidaAsync(db, preparacion, cancelacion);
         }
 
         var carpeta = Carpeta(preparacion.Id);
@@ -194,6 +193,25 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
             fallos = ReglasCandidatura.Comprobar(new DatosReglasCandidatura { Cv = [], PaginasCv = paginasCv, PaginasCarta = paginasCarta });
         }
         return await GuardarAsync(ejecucion, estado, propuesta, fallos, cancelacion);
+    }
+
+    /// <summary>
+    /// La empresa para la que se hizo el CV de partida, cuyo nombre no puede quedar: la de la candidatura a la que está
+    /// vinculado el CV o su PDF (la app solo vincula los PDF, con el mismo nombre que el .docx al lado). Si no está vinculado
+    /// a ninguna, la del nombre del archivo (<see cref="NombresCandidatura.EmpresaDeCv"/>), salvo que sea la de destino.
+    /// Null si está vinculado solo a esta candidatura o no se sabe.
+    /// </summary>
+    private async Task<string?> EmpresaCvPartidaAsync(AppDbContext db, Preparacion preparacion, CancellationToken cancelacion)
+    {
+        string[] rutas = [preparacion.CvPartidaRuta, Path.ChangeExtension(preparacion.CvPartidaRuta, ".pdf")];
+        var vinculos = await db.Documentos.Where(d => rutas.Contains(d.RutaRelativa)).OrderBy(d => d.Id)
+            .Select(d => new { d.CandidaturaId, Empresa = d.Candidatura.Empresa.Nombre }).ToListAsync(cancelacion);
+        if (vinculos.Count > 0) return vinculos.FirstOrDefault(v => v.CandidaturaId != preparacion.CandidaturaId)?.Empresa;
+
+        var nombre = preparacion.CvPartidaRuta[(preparacion.CvPartidaRuta.LastIndexOf('/') + 1)..];
+        var deArchivo = NombresCandidatura.EmpresaDeCv(nombre, opcionesPreparacion.NombreArchivos);
+        return deArchivo is null || string.Equals(deArchivo.Replace(" ", "", StringComparison.Ordinal),
+            NombresCandidatura.Empresa(preparacion.Candidatura.Empresa.Nombre), StringComparison.OrdinalIgnoreCase) ? null : deArchivo;
     }
 
     /// <summary>Lleva la preparación a Revisando (sin fallos) o a Corrigiendo / ConFallos, y dice qué paso sigue.</summary>

@@ -171,7 +171,7 @@ public sealed class ManejadorRevisarTests : IDisposable
 
     private async Task<ResultadoTarea> RedactarAsync(int id, object[] cv, object[]? carta)
     {
-        var manejador = new ManejadorRedactar(_factory, _reloj, Lector(), Comprobador(), new ConversorPdfFalso(), _opciones,
+        var manejador = new ManejadorRedactar(_factory, _reloj, Lector(), Comprobador(), new ConversorPdfFalso(), _opciones, new OpcionesPreparacion(null),
             NullLogger<ManejadorRedactar>.Instance);
         var ejecucion = Ejecucion(TareaAgente.Redactar, id, (await LeerAsync(id)).Paso);
         await manejador.ConstruirAsync(ejecucion, Contexto, CancellationToken.None);

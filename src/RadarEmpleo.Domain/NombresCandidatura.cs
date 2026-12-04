@@ -141,6 +141,44 @@ public static partial class NombresCandidatura
         return candidatas.Count == 1 ? candidatas[0] : null;
     }
 
+    /// <summary>
+    /// La empresa de un CV con el nombre que pone la app (<c>CV_&lt;Persona&gt;_&lt;Stack&gt;_&lt;Empresa&gt;[_n].docx</c>, o
+    /// .pdf), con sus palabras separadas donde empieza una mayúscula: «CV_Ana_NET_TelefonicaTech_2.docx» → «Telefonica Tech».
+    /// Hace falta la persona configurada, porque puede llevar «_». Null si el nombre no tiene esa forma o la persona no vale.
+    /// </summary>
+    /// <param name="nombreArchivo">El nombre del archivo, sin carpeta.</param>
+    /// <param name="persona">El valor de <c>Preparacion:NombreArchivos</c>.</param>
+    public static string? EmpresaDeCv(string nombreArchivo, string? persona)
+    {
+        string personaValida;
+        try
+        {
+            personaValida = Persona(persona);
+        }
+        catch (ReglaNegocioException)
+        {
+            return null;
+        }
+        var prefijo = $"CV_{personaValida}_";
+        var extension = Path.GetExtension(nombreArchivo);
+        if (!nombreArchivo.StartsWith(prefijo, StringComparison.OrdinalIgnoreCase)
+            || !Extensiones.Contains(extension, StringComparer.OrdinalIgnoreCase))
+            return null;
+
+        // «<Stack>_<Empresa>» o «<Stack>_<Empresa>_<n>», con n de 2 a SufijoMaximo.
+        var partes = nombreArchivo[prefijo.Length..^extension.Length].Split('_');
+        if (partes.Length == 3 && partes[2] is [>= '1' and <= '9', ..]
+            && int.TryParse(partes[2], NumberStyles.None, CultureInfo.InvariantCulture, out var sufijo) && sufijo is >= 2 and <= SufijoMaximo)
+            partes = partes[..2];
+        if (partes.Length != 2 || !StackValido().IsMatch(partes[0]) || partes[1].Length == 0 || !partes[1].All(char.IsAsciiLetterOrDigit))
+            return null;
+        return InicioDePalabra().Replace(partes[1], " ");
+    }
+
+    // Donde empieza una palabra en PascalCase: delante de la «T» de «TelefonicaTech» y de la «S» de «ACMESoft».
+    [GeneratedRegex(@"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", RegexOptions.CultureInvariant)]
+    private static partial Regex InicioDePalabra();
+
     /// <summary>Palabras de letras y números ASCII, sin tildes («ñ» pasa a «n»).</summary>
     private static List<string> PalabrasAscii(string? texto)
     {
