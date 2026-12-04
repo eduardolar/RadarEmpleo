@@ -793,20 +793,24 @@ public sealed class EnviosApiTests
             var p = await PreparadaAsync(fabrica);
             (candidaturaId, envioId) = (p.CandidaturaId, (await BorradorAsync(fabrica, p)).Id);
         }
-        using var peticion = Peticion(indice, candidaturaId, envioId);
-        if (sitio is not null)
-        {
-            peticion.Headers.Add("Sec-Fetch-Site", sitio);
-            peticion.Headers.Add("Origin", "http://localhost:8099");
-        }
-
-        using var respuesta = await http.SendAsync(peticion);
-
-        Assert.Equal(HttpStatusCode.Forbidden, respuesta.StatusCode);
         var esperado = canal == CanalPeticion.Remoto ? DisponibilidadAgentes.MensajeSoloElPc
             : modo == "Demo" ? DisponibilidadAgentes.MensajeDemo
             : DisponibilidadAgentes.MensajeOtroSitio;
-        Assert.Equal(esperado, (await Leer(respuesta)).GetProperty("detail").GetString());
+
+        // También con un formulario o texto plano: el 403 va antes que el 415 (un [Consumes] futuro lo adelantaría).
+        foreach (var tipo in new[] { "application/json", "text/plain", "application/x-www-form-urlencoded" })
+        {
+            using var peticion = Peticion(indice, candidaturaId, envioId, tipo);
+            if (sitio is not null)
+            {
+                peticion.Headers.Add("Sec-Fetch-Site", sitio);
+                peticion.Headers.Add("Origin", "http://localhost:8099");
+            }
+
+            using var respuesta = await http.SendAsync(peticion);
+
+            Assert.Equal((HttpStatusCode.Forbidden, esperado), (respuesta.StatusCode, (await Leer(respuesta)).GetProperty("detail").GetString()));
+        }
         if (modo != "Local") return;
         var envio = Assert.Single(await EnviosAsync(fabrica));
         Assert.Equal((EstadoEnvio.EsperaTuOk, ""), (envio.Estado, envio.Destino));
