@@ -27,21 +27,19 @@
     }
 
     @if (ejecucion(); as e) {
-      @if (puedeLanzar()) {
-        <app-estado-ejecucion
-          class="w-full"
-          [ejecucion]="e"
-          [protegerDobleToque]="true"
-          (terminada)="alTerminar($event)"
-          (reintentada)="guardarEjecucion($event)"
-          (perdida)="alPerder($event)"
-        />
-        @if (enMarcha()) {
-          <p class="-mt-1 text-sm text-on-surface-variant">
-            Tarda unos minutos. Puedes seguir con otra cosa o salir de aquí: al volver, las
-            propuestas estarán esperando.
-          </p>
-        }
+      <app-estado-ejecucion
+        class="w-full"
+        [ejecucion]="e"
+        [protegerDobleToque]="true"
+        (terminada)="alTerminar($event)"
+        (reintentada)="guardarEjecucion($event)"
+        (perdida)="alPerder($event)"
+      />
+      @if (enMarcha()) {
+        <p class="-mt-1 text-sm text-on-surface-variant">
+          Tarda unos minutos. Puedes seguir con otra cosa o salir de aquí: al volver, las propuestas
+          estarán esperando.
+        </p>
       }
     }
 

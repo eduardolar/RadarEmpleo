@@ -102,14 +102,16 @@ export class MejorarPerfil {
   protected readonly visible = computed(
     () =>
       this.puedeLanzar() ||
+      this.ejecucion() !== null ||
       this.tanda() !== null ||
       this.servicio.errorGuardar() !== null ||
       this.errorLeer() !== null,
   );
 
   constructor() {
-    // Lo de otra visita (un error al guardar de ayer) no se queda
-    this.servicio.olvidar();
+    // Lo de otra visita (un error al guardar de ayer) no se queda; lo descartado sí, por si el aviso
+    // con «Deshacer» sigue abierto
+    this.servicio.olvidar(true);
     this.servicio.cargarUltimas();
     let retomado = false;
     retomarConAgentes(() => {

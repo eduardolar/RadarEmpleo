@@ -2,7 +2,10 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { EjecucionAgente } from '../../../agentes/interfaces/ejecucion.interface';
-import { INTERVALO_SEGUIMIENTO_MS } from '../../../agentes/services/agentes.service';
+import {
+  AgentesService,
+  INTERVALO_SEGUIMIENTO_MS,
+} from '../../../agentes/services/agentes.service';
 import { crearEjecucion, crearEstadoAgentes } from '../../../agentes/utils/ejecucion-de-prueba';
 import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { AvisosService } from '../../../shared/services/avisos.service';
@@ -347,6 +350,37 @@ describe('MejorarPerfil', () => {
     expect(elemento().querySelector('app-estado-ejecucion')).toBeNull();
     expect(casillas()).toHaveLength(3);
     expect(estado()?.textContent?.trim()).toBe('Claude ha terminado: propone 3 cambios.');
+  });
+
+  it('si no se puede leer la del 409, dice lo que contestó la API y deja el botón', async () => {
+    await abrir();
+    await pulsar(boton('Mejorar el perfil con Claude')!);
+    http
+      .expectOne(URL_MEJORAR)
+      .flush(
+        { detail: 'Ya se está mejorando.', codigo: 'MejoraPerfilEnMarcha', ejecucionId: 9 },
+        { status: 409, statusText: 'Conflict' },
+      );
+    http.expectOne(`${URL_EJECUCIONES}/9`).flush(null, { status: 500, statusText: 'Error' });
+    await pasan(MARGEN_PINTADO_MS);
+
+    expect(elemento().querySelector('[role=alert]')?.textContent).toContain(
+      'Ya se está mejorando.',
+    );
+    expect(elemento().querySelector('app-estado-ejecucion')).toBeNull();
+    expect(boton('Mejorar el perfil con Claude')?.getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('la tarjeta de la tarea sigue aunque ya no se puedan lanzar más (otra copia lleva la cola)', async () => {
+    await abrir(mejora({ estado: 'EnCurso' }));
+    TestBed.inject(AgentesService).cargarEstado();
+    http
+      .expectOne('/api/agentes/estado')
+      .flush(crearEstadoAgentes({ llevaLaCola: false, motivoCola: 'Otra copia lleva la cola.' }));
+    await pasan(MARGEN_PINTADO_MS);
+
+    expect(elemento().querySelector('app-estado-ejecucion')).not.toBeNull();
+    expect(boton('Mejorar el perfil con Claude')).toBeUndefined();
   });
 
   it('otro 409 (sin perfil, tope de hoy) se enseña con su texto y deja el botón', async () => {
