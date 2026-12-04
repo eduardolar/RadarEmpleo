@@ -596,6 +596,21 @@ public sealed partial class EnviosServiceTests
             new CambiarEstadoRequest(EstadoCandidatura.Descartada, MotivoDescarte.Otro)))!.Estado);
     }
 
+    [Fact]
+    public async Task MarcarEnviadaAMano_SiLaTransicionNoVale_DaSuPropio409YNoElDelCorreo()
+    {
+        var (p, _) = await SinConfirmarAsync();
+        var candidaturas = new CandidaturasService(Factory, Reloj, Exportador);
+        // Con el correo sin confirmar se puede saltar a Entrevista; desde ahí no se vuelve atrás a Enviada.
+        await candidaturas.CambiarEstadoAsync(p.CandidaturaId, new CambiarEstadoRequest(EstadoCandidatura.Entrevista));
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
+            candidaturas.CambiarEstadoAsync(p.CandidaturaId, new CambiarEstadoRequest(EstadoCandidatura.Enviada)));
+
+        Assert.Null(error.Codigo);
+        Assert.Equal(EstadoCandidatura.Entrevista, (await CandidaturaAsync(p.CandidaturaId)).Estado);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -81,20 +81,26 @@ public static class ReglasEnvio
     }
 
     /// <summary>
-    /// Pasar a mano la candidatura a Enviada («Marcar enviada», «Mover a…» o arrastrando en el tablero) no se puede mientras
-    /// su correo está a medias: con un borrador (<see cref="EstadoEnvio.EsperaTuOk"/>), porque se quedaría sin enviar, y
-    /// enviándose o <see cref="EstadoEnvio.SinConfirmar"/>, porque antes hay que decir si salió (si salió, ya la pasa a
-    /// Enviada el propio envío). El envío no pasa por aquí. A cualquier otro estado, o sin correo a medias, no hace nada.
+    /// Pasar la candidatura a Enviada a mano («Marcar enviada», «Mover a…», arrastrando en el tablero o al importar el registro)
+    /// no se puede mientras su correo está a medias: con un borrador (<see cref="EstadoEnvio.EsperaTuOk"/>), porque se
+    /// quedaría sin enviar, y enviándose o <see cref="EstadoEnvio.SinConfirmar"/>, porque antes hay que decir si salió (si
+    /// salió, ya la pasa a Enviada el propio envío). El envío no pasa por aquí. A cualquier otro estado, o sin correo a
+    /// medias, no hace nada.
     /// </summary>
-    /// <param name="envios">Los de la candidatura que se mueve.</param>
+    /// <param name="estadosEnvios">Los estados de los envíos de la candidatura que se mueve.</param>
     /// <exception cref="ReglaNegocioException">Con <see cref="CodigosEnvio.CorreoEnMarcha"/>.</exception>
-    public static void ComprobarPasoAEnviada(EstadoCandidatura nuevo, IEnumerable<Envio> envios)
+    public static void ComprobarPasoAEnviada(EstadoCandidatura nuevo, IEnumerable<EstadoEnvio> estadosEnvios)
     {
         if (nuevo != EstadoCandidatura.Enviada) return;
-        var estados = envios.Select(e => e.Estado).ToList();
+        // TODO F10: un portal rellenándose (Rellenando) también debería impedirlo, con su propio texto.
+        var estados = estadosEnvios.ToList();
         if (estados.Contains(EstadoEnvio.EsperaTuOk))
             throw new ReglaNegocioException(MensajeBorradorSinEnviar, CodigosEnvio.CorreoEnMarcha);
         if (estados.Any(e => e is EstadoEnvio.Enviando or EstadoEnvio.SinConfirmar))
             throw new ReglaNegocioException(MensajeCorreoSinConfirmar, CodigosEnvio.CorreoEnMarcha);
     }
+
+    /// <summary>Los estados de un correo a medias, los que impiden pasar a Enviada a mano (<see cref="ComprobarPasoAEnviada"/>).</summary>
+    public static readonly IReadOnlyList<EstadoEnvio> EstadosCorreoAMedias =
+        [EstadoEnvio.EsperaTuOk, EstadoEnvio.Enviando, EstadoEnvio.SinConfirmar];
 }

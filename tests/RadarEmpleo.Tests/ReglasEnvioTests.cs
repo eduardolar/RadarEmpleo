@@ -189,7 +189,7 @@ public class ReglasEnvioTests
     public void ComprobarPasoAEnviada_ConElCorreoAMedias_Da409CorreoEnMarchaConSuMensaje(EstadoEnvio estado, string mensaje)
     {
         var error = Assert.Throws<ReglaNegocioException>(() =>
-            ReglasEnvio.ComprobarPasoAEnviada(EstadoCandidatura.Enviada, [Envio(8, EstadoEnvio.Cancelada), Envio(9, estado)]));
+            ReglasEnvio.ComprobarPasoAEnviada(EstadoCandidatura.Enviada, [EstadoEnvio.Cancelada, estado]));
 
         Assert.Equal((CodigosEnvio.CorreoEnMarcha, mensaje), (error.Codigo, error.Message));
         Assert.Null(error.Extensiones);
@@ -201,7 +201,7 @@ public class ReglasEnvioTests
     [InlineData(EstadoEnvio.Fallido)]
     public void ComprobarPasoAEnviada_ConElCorreoAcabadoOSinCorreo_Deja(EstadoEnvio estado)
     {
-        ReglasEnvio.ComprobarPasoAEnviada(EstadoCandidatura.Enviada, [Envio(9, estado)]);
+        ReglasEnvio.ComprobarPasoAEnviada(EstadoCandidatura.Enviada, [estado]);
         ReglasEnvio.ComprobarPasoAEnviada(EstadoCandidatura.Enviada, []);
     }
 
@@ -210,5 +210,5 @@ public class ReglasEnvioTests
     [InlineData(EstadoCandidatura.Entrevista)]
     [InlineData(EstadoCandidatura.Detectada)]
     public void ComprobarPasoAEnviada_AOtroEstado_DejaAunqueHayaUnBorradorOUnoSinConfirmar(EstadoCandidatura nuevo) =>
-        ReglasEnvio.ComprobarPasoAEnviada(nuevo, [Envio(8, EstadoEnvio.EsperaTuOk), Envio(9, EstadoEnvio.SinConfirmar)]);
+        ReglasEnvio.ComprobarPasoAEnviada(nuevo, [EstadoEnvio.EsperaTuOk, EstadoEnvio.SinConfirmar]);
 }

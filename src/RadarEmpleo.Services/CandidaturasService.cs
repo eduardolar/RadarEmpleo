@@ -203,8 +203,10 @@ public class CandidaturasService
         await using var db = await _factory.CreateDbContextAsync();
         var candidatura = await CargarCompletaAsync(db, id, seguimiento: true);
         if (candidatura is null) return null;
-        if (estado == EstadoCandidatura.Enviada)
-            ReglasEnvio.ComprobarPasoAEnviada(estado, await db.Envios.AsNoTracking().Where(e => e.CandidaturaId == id).ToListAsync());
+        // Solo si la transición vale: una no permitida da su propio 409, que dice mejor qué pasa.
+        if (candidatura.PuedePasarA(estado))
+            ReglasEnvio.ComprobarPasoAEnviada(estado,
+                await db.Envios.Where(e => e.CandidaturaId == id).Select(e => e.Estado).ToListAsync());
 
         candidatura.CambiarEstado(
             estado,
