@@ -1,0 +1,83 @@
+# Cómo se trabaja en RadarEmpleo
+
+RadarEmpleo lo construyo con Claude Code y un equipo de agentes con papeles fijos. Yo decido qué se hace y en qué orden, apruebo las decisiones de cada plan y doy el OK a todo lo que gasta uso de Claude de verdad o toca mis archivos. Aquí está cómo se organiza ese trabajo y lo que hemos aprendido por el camino. La historia está en [HISTORIA.md](HISTORIA.md) y las decisiones en [DECISIONES.md](DECISIONES.md).
+
+## El equipo
+
+La sesión principal de Claude Code hace de jefe de proyecto. Los subagentes no pueden llamarse entre ellos, así que la sesión principal reparte el trabajo, junta los resultados y me pasa las decisiones.
+
+| Papel | Qué hace | Qué no hace |
+|---|---|---|
+| **Arquitecto** | Lee el código y los planes y prepara el plan de la fase: modelo, endpoints, pantallas, riesgos, tests y PR en los que se trocea. Deja las decisiones abiertas con una opción recomendada. | No escribe código. |
+| **Desarrollador .NET** y **desarrollador Angular** | Implementan un PR del plan en su rama, con build y tests en verde. | No suben nada a GitHub. |
+| **Revisor .NET** y **revisor Angular** | Buscan errores reales y los clasifican en grave, medio y menor, con el archivo y la línea. | No modifican código. |
+| **Experto en UX** | Revisa los flujos y los textos para que se entiendan sin ayuda y con pocos pasos. Puede trabajar solo en modo auditoría. | |
+| **Tester** | Compila, pasa los tests y prueba la app en un Chrome sin ventana, por script, con BD y carpetas temporales. Informa de los fallos con los pasos para reproducirlos. | No arregla código. |
+| **Auditor de seguridad** | Al cerrar cada fase que lanza procesos o escribe archivos, busca fallos como lo haría un atacante en toda la app y reproduce cada uno. | No modifica código. |
+
+Desde el 29/11 las normas fijas van dentro de la definición de cada agente: worktree, commits, puertos, BD temporal, nada de navegadores visibles y nada de Claude real sin permiso. Así los encargos solo dicen la rama, los puertos y la tarea.
+
+## Una fase de principio a fin
+
+1. **Plan.** El arquitecto escribe el plan de la fase (los de cada fase están en esta carpeta) con sus decisiones. Yo las apruebo, casi siempre la opción recomendada, y quedan apuntadas en el plan.
+2. **Troceo.** El plan ya llega partido en PR pequeños. Indica cuáles pueden ir en paralelo y cuáles dependen de otro. Por ejemplo, la F8 tiene frentes A (documentos), B (dominio y reglas), C (tareas), D (orquestador, en serie) y E (front).
+3. **Desarrollo.** Cada PR en su rama y en su propio worktree.
+4. **Revisión.** El revisor de código, el tester y el experto en UX trabajan a la vez.
+5. **Arreglos.** Se arregla lo grave y lo medio. Lo menor va a una lista de pendientes en el plan.
+6. **Revisión solo de lo corregido.** El revisor mira el diff de los arreglos y el tester repite solo los casos que fallaron, con los scripts que guardó.
+7. **CI.** Push, PR contra `main` y esperar a GitHub Actions.
+8. **Comprobar el commit.** Antes de fusionar, se compara el último commit del PR en GitHub con el que se revisó (`gh pr view N --json headRefOid` frente a `git rev-parse HEAD`). Si no coinciden, se sube y se vuelve a esperar al CI.
+9. **Fusionar.** Un PR revisado, sin nada grave ni medio y con el CI en verde se fusiona sin esperar a que yo lo mire.
+10. **Cierre de la fase.** Auditoría de seguridad, repaso de UX general, documentación (plan, guía de diseño, README) y pruebas con Claude de verdad, cada una con mi OK y su tope.
+
+## Worktrees en paralelo
+
+Al principio el trabajo iba en fila: cada PR se apoyaba en el anterior. Desde el 29/11, cada frente que no choca con otro va en su propio `git worktree`, en una carpeta temporal fuera del repo (`radar-wt/<frente>`), y varios agentes trabajan a la vez. Con la F8 y la F14 llegó a haber cinco frentes en marcha.
+
+Lo que hace falta para que funcione:
+- **Cada agente con su carpeta temporal y sus puertos.** El 14/11, el tester y el auditor compartieron carpeta y puertos y el tester borró archivos y tocó la BD del auditor.
+- **Ponerse al día con `main` antes de la última revisión.** Dos PR pueden no chocar en el texto y aun así romperse juntos: C2 y D1 tocaban las mismas definiciones de tareas. Antes de fusionar el segundo, se compila y se pasan los tests con los dos juntos.
+- **Lo que cruza fases, cuanto antes.** El plan de la F14 tiene un PR de «enganche» (`f14b-1`) con todo lo que también toca la F8 (el enum de tareas, las definiciones, la configuración), para fusionarlo pronto y no pelearse después.
+- **Los worktrees se crean a mano** con `git worktree add`. Los automáticos fallaban en Windows por la letra de la unidad (`c:` frente a `C:`).
+
+## Commits pequeños y un PR por subfase
+
+- Un commit por paso lógico (dominio con sus tests, migración, servicio, API, una pantalla, documentación), y cada uno compila y pasa sus tests.
+- Las migraciones generadas (`.Designer.cs` y el snapshot) van en su propio commit.
+- Los PR tienen como mucho unas 800–1.000 líneas sin lo generado. Si una subfase pasa de eso, se trocea en PR encadenados.
+- Los mensajes de commit dicen en español qué cambia para quien usa la app o para el código: «un .docx con partes partidas en trozos se rechaza antes de abrirlo, y pide guardarlo de nuevo en Word». Los arreglos de una revisión lo dicen: «(revisión)».
+- La descripción de cada PR cuenta qué cambia, cómo se ha probado, qué dijo la revisión y qué queda para después.
+
+Esto no fue así desde el principio: los commits de F0 a F6 tenían miles de líneas (ver [D09](DECISIONES.md#d09)).
+
+## Pruebas sin tocar nada real
+
+- **Siempre con una BD y carpetas temporales.** La app arranca con `--RadarEmpleo:RutaBaseDatos` y `--RadarEmpleo:CarpetaCurriculum` apuntando a una carpeta temporal con `datos-ejemplo/`. Nunca con la BD de verdad ni con la carpeta Curriculum de verdad. Los tests de la API hacen lo mismo con `FabricaApi`, que además aplica las migraciones en cada arranque.
+- **Puertos reservados.** La demo local con datos inventados usa sus propios puertos, y cada agente de pruebas recibe los suyos.
+- **Procesos ocultos.** Sin ventanas y sin traer nada al frente: nada de abrir el navegador de quien está trabajando. Las comprobaciones en navegador van con Chrome `--headless=new` por script.
+- **Claude falso por defecto.** `Agentes:Ejecutor=Falso` responde lo programado sin lanzar nada, y la descarga de ofertas también es falsa. El falso solo arranca con una BD que no sea la de por defecto, y solo escribe bajo la carpeta temporal del sistema. Lo mismo pasa con `ConversorPdfFalso` para Word.
+- **Claude y Word de verdad, solo con permiso.** Cada prueba real tiene su OK, su tope de gasto y su plan («si se corta, no se relanza sin preguntar»). Se hace sobre copias, y al terminar se comprueba que el hash de los originales no ha cambiado. Los tests con Word real están marcados y solo corren con `RADAR_PRUEBA_WORD=1`.
+
+## Prettier y el CI
+
+El CI (GitHub Actions) tiene dos trabajos: .NET (restore, build en Release, tests) y Angular (`npm ci`, `npx prettier --check src`, tests con Vitest y `ng build`). Corre en ubuntu.
+
+- **Desde el #18 hay `.gitattributes`** con `* text=auto eol=lf`. La copia de trabajo de Windows va en LF, igual que el CI, y basta con `cd web && npx prettier --check src` antes de subir.
+- CRLF solo en `.ps1`, `.cmd` y `.bat`, porque Windows PowerShell 5.1 los quiere así. Los binarios están marcados: el PDF de ejemplo se dañaba al tratarse como texto.
+- `git add --renormalize .` puede meter en el índice binarios mal tratados. Hay que mirar `git status` antes de confirmar.
+- **Linux es el árbitro.** Lo que solo tiene sentido en Windows (enlaces, Job Objects, Word) va con `FactSoloWindows` y sale como omitido con su motivo, nunca con un `return` que lo da por bueno.
+
+## Lecciones aprendidas
+
+- **Un test en verde no prueba nada si no puede fallar.** Unos 30 tests salían verdes en Linux sin ejecutar nada (#16). En el #70, un test pasaba en Windows porque el sistema no deja borrar un archivo abierto, no porque la regla funcionara. Para cada test importa saber qué lo haría fallar.
+- **Comprobar lo que dice la documentación antes de construir encima.** El paso 0 de la F7 cambió el diseño en cuatro sitios, y la F8 se replanteó por lo que salió ahí ([D05](DECISIONES.md#d05), [D10](DECISIONES.md#d10)).
+- **Lo caro de un LLM puede ser la salida, no la entrada.** Partir el texto no bastó; hubo que recortar lo que devuelve ([D18](DECISIONES.md#d18)).
+- **Un alias de modelo puede no ser el modelo que crees.** Se escribe el id completo y se deja configurable.
+- **Lo que propone Claude no se aplica solo.** Ni estados, ni candidaturas, ni cambios en mis archivos ([D19](DECISIONES.md#d19)).
+- **Un archivo pequeño puede tirar el proceso.** Un .docx de 30 KB con tablas anidadas provocaba un `Stack overflow` imposible de capturar. Con lo que viene de fuera se revisa la estructura antes de dárselo a una librería.
+- **Lo que se fusiona tiene que ser lo que se revisó.** El #44 se fusionó sin sus arreglos. Ahora se comprueba el commit antes de fusionar.
+- **Los avisos de Prettier no se descartan «porque será el CRLF».** El 14/11 el CI se rompió así dos veces seguidas.
+- **Las revisiones en serie son el cuello de botella.** Revisar en paralelo, bloquear solo por lo grave y lo medio y repetir solo lo que falló ([D22](DECISIONES.md#d22)).
+- **Planificar en trozos desde el principio sale mejor que partir al final.**
+- **Primero que funcione, luego que sea barato** ([D13](DECISIONES.md#d13)). Pero con topes desde el primer día, para que «que funcione» nunca pueda salir caro.
+- **El plan siempre se queda corto en tiempo.** La F7 estaba en 2,5 días y llevó unas dos semanas, con pruebas reales y auditorías de seguridad, de tests y de UX. Las estimaciones ahora parten de lo que de verdad ha costado.
