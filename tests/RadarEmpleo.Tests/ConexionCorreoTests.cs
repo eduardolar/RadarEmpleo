@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Logging.Abstractions;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Correo;
 
@@ -16,6 +15,7 @@ public sealed class ConexionCorreoTests : IDisposable
     private readonly string _carpeta = Path.Combine(Path.GetTempPath(), $"radar-correo-tests-{Guid.NewGuid():N}");
     private readonly IdentidadCorreoFalsa _identidad = new(new RelojFijo(Ahora));
     private readonly List<ConexionCorreo> _conexiones = [];
+    private readonly RegistroEnMemoria<ConexionCorreo> _log = new();
 
     public void Dispose()
     {
@@ -28,7 +28,7 @@ public sealed class ConexionCorreoTests : IDisposable
     private ConexionCorreo Conexion(string? clientId = "00000000-0000-0000-0000-000000000001", IIdentidadCorreo? identidad = null)
     {
         var conexion = new ConexionCorreo(new OpcionesCorreo { ClientId = clientId, CarpetaToken = _carpeta }, identidad ?? _identidad,
-            NullLogger<ConexionCorreo>.Instance);
+            _log);
         _conexiones.Add(conexion);
         return conexion;
     }
@@ -37,6 +37,8 @@ public sealed class ConexionCorreoTests : IDisposable
         IdentidadCorreoFalsa.UrlFija, new DateTimeOffset(Ahora, TimeSpan.Zero) + IdentidadCorreoFalsa.Validez);
 
     private static readonly EstadoCorreo Conectado = new(EstadoConexionCorreo.Conectado, Cuenta: "persona.ejemplo@outlook.com", Nombre: "Persona Ejemplo");
+
+    private static readonly EstadoCorreo Caducado = Conectado with { Estado = EstadoConexionCorreo.Caducado, Motivo = ConexionCorreo.MotivoCaducado };
 
     private static Task EsperarEstado(ConexionCorreo conexion, EstadoConexionCorreo estado) =>
         Esperar.HastaAsync(() => conexion.Estado().Estado == estado, $"La conexión no ha llegado a {estado}.");
@@ -225,8 +227,9 @@ public sealed class ConexionCorreoTests : IDisposable
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => conexion.TokenAsync(CancellationToken.None));
 
         Assert.Equal((ConexionCorreo.MensajeNoConectado, CodigosCorreo.NoConectado), (error.Message, error.Codigo));
-        Assert.Equal(Conectado with { Estado = EstadoConexionCorreo.Caducado, Motivo = ConexionCorreo.MotivoCaducado }, conexion.Estado());
+        Assert.Equal(Caducado, conexion.Estado());
         await Assert.ThrowsAsync<ReglaNegocioException>(() => conexion.TokenAsync(CancellationToken.None));
+        Assert.Equal(Caducado, Conexion().Estado());
 
         _identidad.Caducada = false;
         Assert.Equal(Conectando, await conexion.EmpezarAsync(CancellationToken.None));
@@ -242,12 +245,47 @@ public sealed class ConexionCorreoTests : IDisposable
 
         conexion.Caducar(token);
 
-        Assert.Equal(Conectado with { Estado = EstadoConexionCorreo.Caducado, Motivo = ConexionCorreo.MotivoCaducado }, conexion.Estado());
+        Assert.Equal(Caducado, conexion.Estado());
+        // Queda apuntado en el disco sin el id de MSAL: tras reiniciar sigue Caducado, sin esperar a otro 401.
+        Assert.Equal("""{"direccion":"persona.ejemplo@outlook.com","nombre":"Persona Ejemplo","idCuenta":null}""", File.ReadAllText(RutaCuenta));
+        Assert.Equal(Caducado, Conexion().Estado());
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => conexion.TokenAsync(CancellationToken.None));
         Assert.Equal((ConexionCorreo.MensajeNoConectado, CodigosCorreo.NoConectado), (error.Message, error.Codigo));
         Assert.Single(_identidad.PedidosToken);
         Assert.Equal(Conectando, await conexion.EmpezarAsync(CancellationToken.None));
         await EsperarEstado(conexion, EstadoConexionCorreo.Conectado);
+        Assert.Equal(Conectado, Conexion().Estado());
+    }
+
+    [Fact]
+    public async Task Caducar_SiOtraApiYaHaApuntadoOtraConexion_NoPisaSuCuentaJson()
+    {
+        var conexion = await Conectada();
+        var token = await conexion.TokenAsync(CancellationToken.None);
+        const string deLaOtra = """{"direccion":"otra@hotmail.com","nombre":"Otra","idCuenta":"id-otra"}""";
+        File.WriteAllText(RutaCuenta, deLaOtra);
+
+        conexion.Caducar(token);
+
+        Assert.Equal(Caducado, conexion.Estado());
+        Assert.Equal(deLaOtra, File.ReadAllText(RutaCuenta));
+        Assert.Contains("No se apunta en cuenta.json que el correo ha caducado: ya apunta otra conexión.", _log.Mensajes);
+    }
+
+    [Fact]
+    public async Task Caducar_SiNoSePuedeEscribirCuentaJson_QuedaCaducadoEnMemoriaLoDiceElLogYElArchivoSigueEntero()
+    {
+        var conexion = await Conectada();
+        var token = await conexion.TokenAsync(CancellationToken.None);
+        var antes = File.ReadAllText(RutaCuenta);
+        // Una carpeta donde va el temporal: no se puede abrir para escribir (en Windows y en Linux).
+        Directory.CreateDirectory(RutaCuenta + ".tmp");
+
+        conexion.Caducar(token);
+
+        Assert.Equal(Caducado, conexion.Estado());
+        Assert.Equal(antes, File.ReadAllText(RutaCuenta));
+        Assert.Single(_log.Mensajes, m => m.StartsWith("No se ha podido apuntar en cuenta.json que el correo ha caducado (", StringComparison.Ordinal));
     }
 
     /// <summary>El 401 de un token de antes de desconectar y volver a conectar la MISMA cuenta no caduca la conexión nueva.</summary>

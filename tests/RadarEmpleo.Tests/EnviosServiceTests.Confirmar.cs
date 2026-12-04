@@ -136,7 +136,7 @@ public sealed partial class EnviosServiceTests
     }
 
     [Fact]
-    public async Task Confirmar_AceptadoSinPoderAnotarloEnLaFicha_ElEnvioQuedaEnviadoIgualYElLogLoDice()
+    public async Task Confirmar_AceptadoSinPoderAnotarloEnLaFicha_ElEnvioQuedaEnviadoConUnAvisoParaAnotarloAManoYElLogLoDice()
     {
         var (p, borrador) = await BorradorListoAsync();
         var fallo = new DbUpdateException("fallo de prueba");
@@ -144,10 +144,14 @@ public sealed partial class EnviosServiceTests
 
         var dto = (await servicio.ConfirmarAsync(borrador.Id, borrador.HashResumen))!;
 
-        Assert.Equal((EstadoEnvio.Enviada, Envio.TextoAceptado), (dto.Estado, dto.TextoConfirmacion));
+        // El aviso queda guardado: también lo ve quien abre el envío después.
+        const string aviso = "El correo salió, pero no se pudo anotar en la ficha. Si la candidatura aún no está como Enviada, márcala a mano.";
+        Assert.Equal((EstadoEnvio.Enviada, Envio.TextoAceptado, aviso), (dto.Estado, dto.TextoConfirmacion, dto.Error));
+        Assert.Equal(aviso, (await Servicio().ObtenerAsync(borrador.Id))!.Error);
         var candidatura = await CandidaturaAsync(p.CandidaturaId);
         Assert.Equal(EstadoCandidatura.Preparada, candidatura.Estado);
         Assert.Empty(candidatura.Notas);
+        Assert.Empty(candidatura.Recordatorios);
         Assert.Equal(1, Exportador.Llamadas);
         Assert.Equal([$"Envío {borrador.Id}: enviando a a***@outlook.com con 2 adjuntos.",
             $"Envío {borrador.Id}: Outlook ha contestado Aceptado (HTTP 202, request-id (null)).",
@@ -478,6 +482,22 @@ public sealed partial class EnviosServiceTests
         Assert.Equal(AhoraInicial.AddDays(2), nota.Fecha);
         Assert.Equal(2, Exportador.Llamadas);
         Assert.Single(_enviador.Mensajes);
+    }
+
+    [Fact]
+    public async Task YaEnviada_ConfirmadoMasDeUnaSemanaDespues_ElSeguimientoEsHoyALas9YNoNaceVencido()
+    {
+        var (p, envio) = await SinConfirmarAsync();
+        // Salió el martes 27/10; Eduardo lo confirma el viernes 6/11: el del 3/11 ya habría pasado.
+        Reloj.Avanzar(TimeSpan.FromDays(10));
+
+        await Servicio().YaEnviadaAsync(envio.Id);
+
+        var candidatura = await CandidaturaAsync(p.CandidaturaId);
+        Assert.Equal((EstadoCandidatura.Enviada, (DateTime?)AhoraInicial), (candidatura.Estado, candidatura.FechaEnvio));
+        var seguimiento = Assert.Single(candidatura.Recordatorios);
+        Assert.Equal((TipoRecordatorio.Seguimiento, new DateTime(2026, 11, 6, 8, 0, 0, DateTimeKind.Utc), false),
+            (seguimiento.Tipo, seguimiento.FechaHora, seguimiento.Hecho));
     }
 
     [Fact]

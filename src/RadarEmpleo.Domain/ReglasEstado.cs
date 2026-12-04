@@ -33,6 +33,18 @@ public static class ReglasEstado
         return Fechas.MadridAUtc(diaEnvioMadrid.AddDays(DiasSeguimiento) + HoraSeguimiento);
     }
 
+    /// <summary>
+    /// Como <see cref="FechaSeguimiento(DateTime)"/>, pero si ese día (de Madrid) ya ha pasado en <paramref name="ahoraUtc"/>
+    /// (un envío que se confirma más de <see cref="DiasSeguimiento"/> días después de salir), hoy a las 09:00 de Madrid:
+    /// el seguimiento sigue haciendo falta y sale en Hoy sin nacer vencido (vencido es de un día anterior).
+    /// </summary>
+    public static DateTime FechaSeguimiento(DateTime envioUtc, DateTime ahoraUtc)
+    {
+        var seguimiento = FechaSeguimiento(envioUtc);
+        var hoyMadrid = Fechas.UtcAMadrid(ahoraUtc).Date;
+        return Fechas.UtcAMadrid(seguimiento).Date >= hoyMadrid ? seguimiento : Fechas.MadridAUtc(hoyMadrid + HoraSeguimiento);
+    }
+
     /// <summary>¿Es un estado final (Descartada o Cerrada)? Desde ellos solo se puede reabrir.</summary>
     public static bool EsFinal(EstadoCandidatura estado) =>
         estado is EstadoCandidatura.Descartada or EstadoCandidatura.Cerrada;

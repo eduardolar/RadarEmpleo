@@ -262,7 +262,8 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         }, exportar: resultado.Desenlace != DesenlaceEnvio.Rechazado, CancellationToken.None);
 
     /// <summary>
-    /// Outlook lo aceptó pero no se ha podido guardar con la ficha: se guarda solo el envío como Enviada y, si tampoco se
+    /// Outlook lo aceptó pero no se ha podido guardar con la ficha: se guarda solo el envío como Enviada, con
+    /// <see cref="Envio.AvisoSinAnotarEnFicha"/> para que Eduardo lo anote a mano, y, si tampoco se
     /// puede, sin confirmar con <see cref="MotivoAceptadoSinAnotar"/>. Nunca se queda en Enviando: al arrancar diría «la app
     /// se cerró» y un «No salió» dejaría mandarlo otra vez.
     /// </summary>
@@ -270,7 +271,7 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     {
         try
         {
-            return await GuardarSoloElEnvioAsync(id, (envio, ahora) => envio.MarcarEnviada(ahora));
+            return await GuardarSoloElEnvioAsync(id, (envio, ahora) => envio.MarcarEnviada(ahora, Envio.AvisoSinAnotarEnFicha));
         }
         catch (Exception error) when (error is DbUpdateException or DbException)
         {
@@ -391,15 +392,20 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
 
     /// <summary>
     /// Lo que pasa en la ficha cuando un correo sale: la candidatura pasa a Enviada en la fecha en que salió
-    /// (<see cref="Envio.FechaEnvio"/>, con el seguimiento a <see cref="ReglasEstado.DiasSeguimiento"/> días de ella, si no
-    /// hay otro) si todavía puede, y una nota de ahora con el destino, el asunto y los adjuntos. Se guarda con el envío, en
+    /// (<see cref="Envio.FechaEnvio"/>, con el seguimiento a <see cref="ReglasEstado.DiasSeguimiento"/> días de ella, o hoy si
+    /// eso ya ha pasado (<see cref="ReglasEstado.FechaSeguimiento(DateTime, DateTime)"/>), si no hay otro) si todavía puede, y una nota de ahora con el destino, el asunto y los adjuntos. Se guarda con el envío, en
     /// el mismo <c>SaveChanges</c> (una sola transacción).
     /// </summary>
     private async Task AnotarEnviadaAsync(AppDbContext db, Envio envio, DateTime ahora)
     {
         var candidatura = await db.Candidaturas.Include(c => c.Recordatorios).SingleAsync(c => c.Id == envio.CandidaturaId);
         if (candidatura.PuedePasarA(EstadoCandidatura.Enviada))
-            candidatura.CambiarEstado(EstadoCandidatura.Enviada, envio.FechaEnvio ?? ahora, Origen.Agente, comentario: ComentarioEnviada);
+        {
+            var salio = envio.FechaEnvio ?? ahora;
+            var cambio = candidatura.CambiarEstado(EstadoCandidatura.Enviada, salio, Origen.Agente, comentario: ComentarioEnviada);
+            // Confirmado más de una semana después de salir: el seguimiento, hoy y no ya vencido.
+            if (cambio.SeguimientoCreado is { } seguimiento) seguimiento.FechaHora = ReglasEstado.FechaSeguimiento(salio, ahora);
+        }
         else
             log.LogWarning("Envío {EnvioId}: la candidatura {CandidaturaId} ya estaba en {Estado}; se deja como está.",
                 envio.Id, candidatura.Id, candidatura.Estado);
