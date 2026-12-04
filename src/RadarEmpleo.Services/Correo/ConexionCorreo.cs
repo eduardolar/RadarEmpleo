@@ -35,6 +35,12 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
     private CuentaCorreo? _cuenta;
     private Intento? _intento;
 
+    /// <summary>
+    /// La conexión que está en <see cref="_estado"/>: sube cada vez que se conecta una cuenta (aunque sea la misma). Va en
+    /// cada <see cref="TokenCorreo"/>, y un token de una conexión anterior nunca caduca la actual.
+    /// </summary>
+    private long _sesion;
+
     /// <summary>Un intento de conectar: si deja de ser <see cref="_intento"/> (cancelado), su resultado se ignora.</summary>
     private sealed class Intento
     {
@@ -145,6 +151,7 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
             }
             if (!obsoleto)
             {
+                if (final.Estado == EstadoConexionCorreo.Conectado) _sesion++;
                 _estado = final;
                 _intento = null;
             }
@@ -225,13 +232,13 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
 
     public async Task<TokenCorreo> TokenAsync(CancellationToken cancelacion)
     {
-        EstadoCorreo conectado;
+        long sesion;
         CuentaCorreo cuenta;
         lock (_cerrojo)
         {
             ExigirConfigurado();
             if (_estado.Estado != EstadoConexionCorreo.Conectado || _cuenta?.IdCuenta is null) throw NoConectado();
-            conectado = _estado;
+            sesion = _sesion;
             cuenta = _cuenta;
         }
 
@@ -246,15 +253,29 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
         }
         if (token is null)
         {
-            lock (_cerrojo)
-            {
-                if (_estado == conectado)
-                    _estado = conectado with { Estado = EstadoConexionCorreo.Caducado, Motivo = MotivoCaducado };
-            }
-            _log.LogInformation("El permiso del correo ha caducado.");
+            if (CaducarSesion(sesion)) _log.LogInformation("El permiso del correo ha caducado.");
             throw NoConectado();
         }
-        return new TokenCorreo(token, cuenta.Direccion);
+        return new TokenCorreo(token, cuenta.Direccion, sesion);
+    }
+
+    public void Caducar(TokenCorreo token)
+    {
+        if (CaducarSesion(token.Sesion)) _log.LogInformation("Outlook no ha aceptado el permiso del correo: hay que volver a conectarlo.");
+    }
+
+    /// <summary>
+    /// Pasa a Caducado si la conexión <paramref name="sesion"/> sigue siendo la conectada; si se ha desconectado o vuelto a
+    /// conectar entre medias (aunque sea con la misma cuenta), no toca nada. Devuelve si la ha caducado.
+    /// </summary>
+    private bool CaducarSesion(long sesion)
+    {
+        lock (_cerrojo)
+        {
+            if (_estado.Estado != EstadoConexionCorreo.Conectado || _sesion != sesion) return false;
+            _estado = _estado with { Estado = EstadoConexionCorreo.Caducado, Motivo = MotivoCaducado };
+            return true;
+        }
     }
 
     public void Dispose() => Cancelar();

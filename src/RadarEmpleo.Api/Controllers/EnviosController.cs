@@ -1,0 +1,162 @@
+using Microsoft.AspNetCore.Mvc;
+using RadarEmpleo.Api.Errores;
+using RadarEmpleo.Api.Seguridad;
+using RadarEmpleo.Domain;
+using RadarEmpleo.Services;
+using RadarEmpleo.Services.Contratos;
+using RadarEmpleo.Services.Correo;
+
+namespace RadarEmpleo.Api.Controllers;
+
+/// <summary>
+/// Enviar una candidatura por correo (F9, apartado 2.6 del plan): crear el borrador con la vista previa, verlo, cambiarlo,
+/// descartarlo, enviarlo («Enviar correo») y, si no se sabe si salió, decir «Sí, salió» o «No salió». Verlos se puede desde
+/// cualquier sitio (desde el móvil, con los <c>puede…</c> a false); lo que cambia algo, solo desde el PC (<c>[SoloPc]</c>:
+/// 403 antes de leer el cuerpo) y, crear y enviar, además con el correo configurado (<c>[CorreoActivado]</c>: 409
+/// <c>CorreoSinConfigurar</c>). Los cuerpos solo se admiten como JSON (415 con un formulario o <c>text/plain</c>); sin
+/// <c>[Consumes]</c> a propósito, como en <see cref="AgentesController"/>: daría el 415 antes que el 403. Los 409 llevan su
+/// <c>codigo</c> (<see cref="CodigosEnvio"/> y <see cref="CodigosCorreo"/>) y el de un envío que ya ocupa la candidatura,
+/// además, <c>envioActivoId</c>. El cliente nunca manda rutas ni la cuenta «De», y las respuestas no llevan rutas ni el
+/// token. Los POST y el PUT no se cortan si el navegador se va: un envío empezado siempre acaba guardado.
+/// </summary>
+[ApiController]
+[Route("api")]
+[Produces("application/json")]
+public class EnviosController(EnviosService envios, DisponibilidadAgentes disponibilidad) : ControllerBase
+{
+    public const string RutaObtener = "ObtenerEnvio";
+
+    /// <summary>El <c>detail</c> del 404 de un envío que no existe.</summary>
+    public const string MensajeNoEncontrado = "Ya no se encuentra este correo.";
+
+    /// <summary>El <c>detail</c> del 404 de una candidatura que no existe.</summary>
+    public const string MensajeCandidaturaNoEncontrada = PreparacionesController.MensajeCandidaturaNoEncontrada;
+
+    /// <summary>
+    /// Crea el borrador del correo (EsperaTuOk) con los PDF de la última preparación Lista, el destino propuesto y la
+    /// plantilla: 201 con él y su <c>Location</c>. 400 si el canal no es <c>Correo</c>; 404 si la candidatura no existe;
+    /// 409 <c>EnvioActivo</c> (con <c>envioActivoId</c>), <c>YaEnviada</c>, <c>CandidaturaNoPreparada</c>,
+    /// <c>SinPreparacionLista</c>, <c>PreparacionActiva</c>, <c>SinAdjuntos</c>, <c>AdjuntoCambiado</c> o
+    /// <c>AdjuntosDemasiadoGrandes</c>.
+    /// </summary>
+    [HttpPost("candidaturas/{candidaturaId:int}/envios")]
+    [SoloPc]
+    [CorreoActivado]
+    [RequestSizeLimit(CrearEnvioRequest.TamanoMaximo)]
+    [ProducesResponseType<EnvioDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
+    public async Task<ActionResult<EnvioDto>> Crear(int candidaturaId, CrearEnvioRequest peticion) =>
+        await envios.CrearAsync(candidaturaId, peticion) is { } envio
+            ? CreatedAtRoute(RutaObtener, new { id = envio.Id }, envio)
+            : CandidaturaNoEncontrada();
+
+    /// <summary>Los de la candidatura, del más nuevo al más viejo. 404 si la candidatura no existe.</summary>
+    [HttpGet("candidaturas/{candidaturaId:int}/envios")]
+    [ProducesResponseType<List<EnvioDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<List<EnvioDto>>> Listar(int candidaturaId, CancellationToken cancelacion) =>
+        await envios.ListarAsync(candidaturaId, cancelacion) is { } lista ? lista.Select(ParaQuienPregunta).ToList() : CandidaturaNoEncontrada();
+
+    /// <summary>Un envío.</summary>
+    [HttpGet("envios/{id:int}", Name = RutaObtener)]
+    [ProducesResponseType<EnvioDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<EnvioDto>> Obtener(int id, CancellationToken cancelacion) =>
+        await envios.ObtenerAsync(id, cancelacion) is { } envio ? ParaQuienPregunta(envio) : NoEncontrado();
+
+    /// <summary>
+    /// Cambia el borrador (para, asunto, cuerpo y si va la carta) sobre el que se estaba viendo: 200 con él y su
+    /// <c>hashResumen</c> nuevo, y la cuenta conectada ahora en «De». 400 por campo (<c>para</c>, <c>asunto</c>,
+    /// <c>cuerpo</c>, <c>adjuntosIds</c>, <c>hashResumen</c>); 409 <c>ResumenCambiado</c>, <c>EnvioNoEditable</c>,
+    /// <c>SinPreparacionLista</c> o los de los adjuntos.
+    /// </summary>
+    [HttpPut("envios/{id:int}/correo")]
+    [SoloPc]
+    [RequestSizeLimit(EditarCorreoEnvioRequest.TamanoMaximo)]
+    [ProducesResponseType<EnvioDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
+    public async Task<ActionResult<EnvioDto>> Editar(int id, EditarCorreoEnvioRequest peticion) =>
+        await envios.EditarAsync(id, peticion) is { } envio ? envio : NoEncontrado();
+
+    /// <summary>
+    /// «Enviar correo»: lo manda tal como se vio (<c>hashResumen</c>) y contesta cuando Outlook dice cómo ha ido: 200 con
+    /// el envío en Enviada, en SinConfirmar (no se sabe si salió) o otra vez en EsperaTuOk con su <c>error</c> (seguro que no
+    /// salió). Repetirlo con el mismo resumen (doble clic) da 200 con cómo está, sin mandar otro. 400 sin destino (campo
+    /// <c>para</c>) o sin resumen; 409 <c>ResumenCambiado</c>, <c>AdjuntoCambiado</c>, <c>EnvioNoConfirmable</c>,
+    /// <c>CorreoNoConectado</c>, <c>DestinoNoPermitido</c> o <c>CuentaCambiada</c>, y en todos sigue como estaba.
+    /// </summary>
+    [HttpPost("envios/{id:int}/confirmar")]
+    [SoloPc]
+    [CorreoActivado]
+    [RequestSizeLimit(ConfirmarEnvioRequest.TamanoMaximo)]
+    [ProducesResponseType<EnvioDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
+    public async Task<ActionResult<EnvioDto>> Confirmar(int id, ConfirmarEnvioRequest peticion) =>
+        await envios.ConfirmarAsync(id, peticion.HashResumen) is { } envio ? envio : NoEncontrado();
+
+    /// <summary>
+    /// «Sí, salió» de uno sin confirmar: 200 con él en Enviada (y la candidatura en Enviada con su seguimiento y la nota).
+    /// 409 <c>EnvioNoConfirmable</c> si no está sin confirmar.
+    /// </summary>
+    [HttpPost("envios/{id:int}/ya-enviada")]
+    [SoloPc]
+    [RequestSizeLimit(PeticionVacia.TamanoMaximo)]
+    [ProducesResponseType<EnvioDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
+    public async Task<ActionResult<EnvioDto>> YaEnviada(int id, PeticionVacia cuerpo) =>
+        await envios.YaEnviadaAsync(id) is { } envio ? envio : NoEncontrado();
+
+    /// <summary>
+    /// «No salió» de uno sin confirmar: 200 con él en Fallido (deja preparar otro). 409 <c>EnvioNoConfirmable</c> si no
+    /// está sin confirmar. Va aparte de <see cref="Cancelar"/> para que un «Descartar borrador» con datos viejos nunca dé
+    /// por no salido un correo que pudo salir.
+    /// </summary>
+    [HttpPost("envios/{id:int}/no-salio")]
+    [SoloPc]
+    [RequestSizeLimit(PeticionVacia.TamanoMaximo)]
+    [ProducesResponseType<EnvioDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
+    public async Task<ActionResult<EnvioDto>> NoSalio(int id, PeticionVacia cuerpo) =>
+        await envios.NoSalioAsync(id) is { } envio ? envio : NoEncontrado();
+
+    /// <summary>
+    /// «Descartar borrador»: solo de uno en EsperaTuOk, que pasa a Cancelada: 200 con él. 409 <c>EnvioNoEditable</c> en
+    /// cualquier otro estado, también sin confirmar, sin tocar nada.
+    /// </summary>
+    [HttpPost("envios/{id:int}/cancelar")]
+    [SoloPc]
+    [RequestSizeLimit(PeticionVacia.TamanoMaximo)]
+    [ProducesResponseType<EnvioDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
+    public async Task<ActionResult<EnvioDto>> Cancelar(int id, PeticionVacia cuerpo) =>
+        await envios.CancelarAsync(id) is { } envio ? envio : NoEncontrado();
+
+    /// <summary>Desde donde no se puede cambiar nada (el móvil, la demo, otra web), sin acciones.</summary>
+    private EnvioDto ParaQuienPregunta(EnvioDto envio) =>
+        disponibilidad.MotivoSoloPc(HttpContext) is null ? envio : envio.SoloLectura();
+
+    private static ActionResult NoEncontrado() => RespuestasValidacion.NoEncontrado(MensajeNoEncontrado);
+
+    private static ActionResult CandidaturaNoEncontrada() => RespuestasValidacion.NoEncontrado(MensajeCandidaturaNoEncontrada);
+}
