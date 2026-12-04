@@ -1,0 +1,6 @@
+{
+  "_leeme": "Excepciones del comprobador de datos personales: el texto exacto que se permite en esos archivos (globs con «/», «*» y «**»). Cada una necesita su motivo: sin él, el comprobador falla. Nunca pongas aquí datos reales: un dato real se quita, no se permite.",
+  "permitidos": [
+    {"archivo": "tools/ComprobarDatosPersonales/Buscador.cs", "texto": "600 000 045", "motivo": "Teléfono inventado del ejemplo de cómo se tapa un dato."}
+  ]
+}
