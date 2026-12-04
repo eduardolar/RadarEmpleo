@@ -1692,6 +1692,43 @@ describe('FichaPageComponent', () => {
         expect(destacados()).toEqual(['Marcar enviada']);
       });
 
+      /** El texto que describe «Marcar enviada» (su aria-describedby) */
+      function motivoMarcar(marcar: HTMLButtonElement): string | undefined {
+        const id = marcar.getAttribute('aria-describedby');
+        return id ? elemento().querySelector(`#${id}`)?.textContent?.trim() : undefined;
+      }
+
+      it('con un borrador, «Marcar enviada» se desactiva y pide enviarlo o descartarlo', async () => {
+        await entrar('Preparada', [lista()], [crearEnvio({ candidaturaId: 1 })]);
+
+        const marcar = boton('Marcar enviada');
+        expect(marcar.getAttribute('aria-disabled')).toBe('true');
+        expect(motivoMarcar(marcar)).toBe(
+          'Hay un correo sin enviar: ábrelo y envíalo, o descártalo, en el panel del correo.',
+        );
+      });
+
+      it('desde el móvil también se desactiva con un correo a medias', async () => {
+        vi.useRealTimers();
+        await crear({ estado: 'Preparada' }, true);
+        http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ desdeElPc: false }));
+        await fixture.whenStable();
+        http.expectOne('/api/candidaturas/1/envios').flush([
+          {
+            ...crearEnvio({ candidaturaId: 1, estado: 'SinConfirmar' }),
+            puedeMarcarEnviada: false,
+          },
+        ]);
+        await fixture.whenStable();
+
+        const marcar = boton('Marcar enviada');
+        expect(marcar.getAttribute('aria-disabled')).toBe('true');
+        expect(motivoMarcar(marcar)).toBe('Antes, dinos en el panel del correo si salió o no.');
+        expect(elemento().querySelector('app-panel-envio')?.querySelectorAll('button').length).toBe(
+          0,
+        );
+      });
+
       it('con un correo sin confirmar, «Marcar enviada» se desactiva y dice por qué', async () => {
         const sinConfirmar = crearEnvio({ candidaturaId: 1, estado: 'SinConfirmar' });
         await entrar('Preparada', [lista()], [sinConfirmar]);

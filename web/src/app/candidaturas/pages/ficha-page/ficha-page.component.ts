@@ -255,7 +255,12 @@ export default class FichaPageComponent {
   });
   /** Hay un correo sin acabar: antes de marcarla a mano hay que decir si salió */
   protected readonly correoEnMarcha = computed(() => correoEnMarcha(this.correo()));
-  protected readonly motivoNoMarcarEnviada = 'Antes, dinos en el panel del correo si salió o no.';
+  /** Por qué no se puede marcar enviada a mano con el correo a medias */
+  private readonly motivoNoMarcarEnviada = computed(() =>
+    this.correo()?.estado === 'EsperaTuOk'
+      ? 'Hay un correo sin enviar: ábrelo y envíalo, o descártalo, en el panel del correo.'
+      : 'Antes, dinos en el panel del correo si salió o no.',
+  );
   /** Qué dice la preparación Lista de lo siguiente: enviarla con el correo de arriba, o nada si ya va */
   protected readonly pasoEnvio = computed(() => {
     const estado = this.candidatura()?.estado;
@@ -700,7 +705,7 @@ export default class FichaPageComponent {
   /** Con el correo ofrecido o a medias, «Marcar enviada» no es la acción principal (un solo lima) */
   private marcarEnviada(accion: AccionEstado): AccionEstado & { motivo?: string } {
     if (this.correoEnMarcha()) {
-      return { ...accion, destacada: false, motivo: this.motivoNoMarcarEnviada };
+      return { ...accion, destacada: false, motivo: this.motivoNoMarcarEnviada() };
     }
     if (this.ofreceEnviarCorreo()) {
       return { ...accion, destacada: false, texto: 'Ya la envié por mi cuenta' };
