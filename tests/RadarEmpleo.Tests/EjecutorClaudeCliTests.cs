@@ -279,6 +279,11 @@ public sealed class EjecutorClaudeCliTests : IDisposable
     // Con tokens de salida, el result puede llevar lo que ha escrito Claude (datos del CV): no se apunta.
     [InlineData("""{"is_error":true,"result":"Experiencia en Acme","usage":{"output_tokens":12}}""", "is_error true")]
     [InlineData("""{"is_error":true}""", "is_error true")]
+    // Sin usage, solo el aviso del límite o un «API Error»; con usage sin output_tokens, nada.
+    [InlineData("""{"is_error":true,"result":"API Error: 500 Internal server error"}""", "is_error true, result «API Error: 500 Internal server error»")]
+    [InlineData("""{"is_error":true,"result":"Experiencia en Acme"}""", "is_error true")]
+    [InlineData("""{"is_error":true,"result":"Prompt is too long","usage":{"input_tokens":3}}""", "is_error true")]
+    [InlineData("""{"is_error":true,"result":"Prompt is too long","usage":{"output_tokens":0}}""", "is_error true, result «Prompt is too long»")]
     [InlineData("""{"result":"Hola"}""", "is_error ?")]
     [InlineData("no es json", "is_error ?")]
     public void ErrorDeLaSalida_SoloElResultDeUnErrorSinEscribirNada(string salida, string esperado) =>
@@ -319,6 +324,12 @@ public sealed class EjecutorClaudeCliTests : IDisposable
     [InlineData("""{"type":"result","subtype":"success","is_error":true,"result":"Credit balance is too low"}""", 1, FalloClaude.LimiteDeUso)]
     [InlineData("""{"type":"result","subtype":"success","is_error":true,"result":"Prompt is too long"}""", 1, FalloClaude.ErrorDeClaude)]
     [InlineData("""{"type":"result","subtype":"success","is_error":true,"result":"Input exceeds the context limit"}""", 1, FalloClaude.ErrorDeClaude)]
+    [InlineData("""{"type":"result","subtype":"success","is_error":true,"result":"Context limit reached"}""", 1, FalloClaude.ErrorDeClaude)]
+    [InlineData("""{"type":"result","subtype":"success","is_error":true,"result":"context limit exceeded"}""", 1, FalloClaude.ErrorDeClaude)]
+    [InlineData("""{"type":"result","subtype":"success","is_error":true,"result":"You've hit the context limit"}""", 1, FalloClaude.ErrorDeClaude)]
+    // Con tokens de salida, el result es de Claude aunque hable de límites; sin escribir nada, sí es el aviso.
+    [InlineData("""{"type":"result","subtype":"success","is_error":true,"result":"Rate limit reached","usage":{"output_tokens":40}}""", 1, FalloClaude.ErrorDeClaude)]
+    [InlineData("""{"type":"result","subtype":"success","is_error":true,"result":"Rate limit reached","usage":{"output_tokens":0}}""", 1, FalloClaude.LimiteDeUso)]
     [InlineData("""{"type":"result","subtype":"error_max_budget_usd","is_error":true,"result":"usage limit reached"}""", 1, FalloClaude.PresupuestoAgotado)]
     [InlineData("""[1]""", 0, FalloClaude.SalidaNoValida)]
     public void Interpretar(string salida, int codigo, FalloClaude? fallo)
