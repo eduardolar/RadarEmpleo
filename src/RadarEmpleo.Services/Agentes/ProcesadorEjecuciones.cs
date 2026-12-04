@@ -105,7 +105,7 @@ public sealed class ProcesadorEjecuciones : BackgroundService
             return false;
         }
         var ahora = _reloj.AhoraUtc;
-        List<(int Id, bool Conservar)> preparacionesGuardadas;
+        List<FotoPreparacion> fotoPreparaciones;
         await using (var db = await _factory.CreateDbContextAsync(cancelacion))
         {
             var pendientes = await db.EjecucionesAgente
@@ -121,10 +121,9 @@ public sealed class ProcesadorEjecuciones : BackgroundService
             if (pendientes.Count > 0) _log.LogInformation("Al arrancar se han cerrado {Numero} ejecuciones a medias.", pendientes.Count);
             if (preparaciones > 0) _log.LogInformation("Al arrancar se han cortado {Numero} preparaciones a medias.", preparaciones);
 
-            var limite = ahora - _opciones.Retencion;
-            preparacionesGuardadas = (await db.Preparaciones.AsNoTracking().ToListAsync(cancelacion))
-                .Select(p => (p.Id, p.EsActiva || p.FalloAlPublicar || p.Fin is null || p.Fin >= limite))
-                .ToList();
+            fotoPreparaciones = await db.Preparaciones.AsNoTracking()
+                .Select(p => new FotoPreparacion(p.Id, p.Estado, p.EstadoAlFallar, p.Fin))
+                .ToListAsync(cancelacion);
         }
 
         try
@@ -136,7 +135,7 @@ public sealed class ProcesadorEjecuciones : BackgroundService
             _log.LogWarning(error, "No se ha podido revisar el bloqueo compartido al arrancar.");
         }
         LimpiarAntiguos(ahora);
-        LimpiarPreparaciones(ahora, preparacionesGuardadas);
+        await LimpiarPreparacionesAsync(ahora, fotoPreparaciones, cancelacion);
         return true;
     }
 
@@ -620,23 +619,39 @@ public sealed class ProcesadorEjecuciones : BackgroundService
         }
     }
 
+    /// <summary>Lo que hace falta de una preparación para saber si su carpeta se queda.</summary>
+    private sealed record FotoPreparacion(int Id, EstadoPreparacion Estado, EstadoPreparacion? EstadoAlFallar, DateTime? Fin)
+    {
+        /// <summary>
+        /// Activa, fallida al publicar (sus documentos aprobados aún no están en la carpeta de la semana) o en reposo desde
+        /// después de <paramref name="limite"/>.
+        /// </summary>
+        public bool SeConserva(DateTime limite) =>
+            Preparacion.EstadosActivos.Contains(Estado) || Preparacion.EsFalloAlPublicar(Estado, EstadoAlFallar) || Fin is null || Fin >= limite;
+    }
+
+    /// <summary>Marca en el SQL de la consulta que vuelve a leer una preparación justo antes de borrar su carpeta.</summary>
+    public const string EtiquetaReleerPreparacion = "Releer la preparación antes de borrar su carpeta";
+
     /// <summary>
     /// Borra las carpetas de las preparaciones (las copias del CV y la carta de cada vuelta, con datos personales) que llevan
     /// más de <see cref="OpcionesEjecutor.Retencion"/> en reposo: Lista, Cancelada, ConFallos o Error. Se quedan las activas
     /// y las que fallaron al publicar (<see cref="Preparacion.FalloAlPublicar"/>): sus documentos aprobados aún no están en
     /// la carpeta de la semana. Una carpeta sin preparación en la BD (de una BD anterior) se borra si lleva ese tiempo sin
-    /// cambiar. Lo que no se llama como un id, o es un enlace, no se toca.
+    /// cambiar. Lo que no se llama como un id, o es un enlace, no se toca. Justo antes de borrar cada carpeta se vuelve a leer su preparación: si entre medias la han
+    /// reintentado (esta API puede coger la cola con la web ya abierta), se queda.
     /// </summary>
-    /// <param name="preparaciones">Las preparaciones de la BD y si su carpeta se queda.</param>
-    private void LimpiarPreparaciones(DateTime ahoraUtc, IReadOnlyList<(int Id, bool Conservar)> preparaciones)
+    /// <param name="foto">Las preparaciones de la BD al arrancar.</param>
+    private async Task LimpiarPreparacionesAsync(DateTime ahoraUtc, IReadOnlyList<FotoPreparacion> foto, CancellationToken cancelacion)
     {
         var limite = ahoraUtc - _opciones.Retencion;
-        var conservar = preparaciones.ToDictionary(p => p.Id, p => p.Conservar);
+        var conservar = foto.ToDictionary(p => p.Id, p => p.SeConserva(limite));
         IEnumerable<DirectoryInfo> carpetas;
         try
         {
-            if (!Directory.Exists(_opciones.CarpetaPreparaciones)) return;
-            carpetas = new DirectoryInfo(_opciones.CarpetaPreparaciones).EnumerateDirectories().ToList();
+            var raiz = new DirectoryInfo(_opciones.CarpetaPreparaciones);
+            if (!raiz.Exists) return;
+            carpetas = raiz.EnumerateDirectories().ToList();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -650,7 +665,7 @@ public sealed class ProcesadorEjecuciones : BackgroundService
                 || id.ToString(CultureInfo.InvariantCulture) != carpeta.Name)
                 continue;
             var borrar = conservar.TryGetValue(id, out var seQueda) ? !seQueda : carpeta.LastWriteTimeUtc < limite;
-            if (!borrar) continue;
+            if (!borrar || await SeConservaAhoraAsync(id, limite, cancelacion)) continue;
             try
             {
                 carpeta.Delete(recursive: true);
@@ -661,5 +676,15 @@ public sealed class ProcesadorEjecuciones : BackgroundService
                 _log.LogWarning("No se ha podido borrar la carpeta de la preparación {Id} ({Fallo}).", id, DatosEnLog.Fallo(error));
             }
         }
+    }
+
+    /// <summary>Vuelve a leer la preparación de la BD: si ahora se conserva (o es nueva con ese id), su carpeta no se borra.</summary>
+    private async Task<bool> SeConservaAhoraAsync(int id, DateTime limite, CancellationToken cancelacion)
+    {
+        await using var db = await _factory.CreateDbContextAsync(cancelacion);
+        var ahora = await db.Preparaciones.AsNoTracking().TagWith(EtiquetaReleerPreparacion).Where(p => p.Id == id)
+            .Select(p => new FotoPreparacion(p.Id, p.Estado, p.EstadoAlFallar, p.Fin))
+            .FirstOrDefaultAsync(cancelacion);
+        return ahora?.SeConserva(limite) == true;
     }
 }

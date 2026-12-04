@@ -1174,6 +1174,40 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         Assert.False(Directory.Exists(_opciones.CarpetaPreparaciones));
     }
 
+    [Fact]
+    public async Task AlArrancar_UnaPreparacionQueSeReintentaEntreLaFotoYElBorrado_ConservaSuCarpeta()
+    {
+        var viejo = _reloj.AhoraUtc.AddDays(-61);
+        var reintentada = await PreparacionAsync(p => p.Fallar(viejo, "Algo ha fallado."));
+        var idReintentada = int.Parse(reintentada, System.Globalization.CultureInfo.InvariantCulture);
+        var cancelada = await PreparacionAsync(p => p.Cancelar(viejo), _otraCandidatura);
+        foreach (var nombre in new[] { reintentada, cancelada })
+        {
+            var carpeta = Directory.CreateDirectory(Path.Combine(_opciones.CarpetaPreparaciones, nombre, "vuelta-0"));
+            File.WriteAllText(Path.Combine(carpeta.FullName, "cv.docx"), "x");
+        }
+        // «Reintentar» desde la web justo cuando la limpieza vuelve a leer la primera preparación (la foto ya está hecha).
+        var opcionesBd = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite(new SqliteConnectionStringBuilder { DataSource = Path.Combine(_raiz, "radar.db") }.ToString())
+            .AddInterceptors(new AntesDeConsultar(ProcesadorEjecuciones.EtiquetaReleerPreparacion, async () =>
+            {
+                await using var db = _factory.CreateDbContext();
+                var preparacion = await db.Preparaciones.SingleAsync(p => p.Id == idReintentada);
+                preparacion.Reintentar(_reloj.AhoraUtc);
+                await db.SaveChangesAsync();
+            }))
+            .Options;
+        using var procesador = new ProcesadorEjecuciones(new TestDbContextFactory(opcionesBd), _reloj, _rutas, _opciones, _cola, _bloqueo, _falso,
+            new LectorCurriculum(_rutas), _servicios.GetRequiredService<IServiceScopeFactory>(), _guardia, NullLogger<ProcesadorEjecuciones>.Instance);
+
+        Assert.True(await procesador.RecuperarAsync());
+
+        await using (var db = _factory.CreateDbContext())
+            Assert.Equal(EstadoPreparacion.Redactando, (await db.Preparaciones.SingleAsync(p => p.Id == idReintentada)).Estado);
+        Assert.True(File.Exists(Path.Combine(_opciones.CarpetaPreparaciones, reintentada, "vuelta-0", "cv.docx")));
+        Assert.False(Directory.Exists(Path.Combine(_opciones.CarpetaPreparaciones, cancelada)));
+    }
+
     /// <summary>Una preparación que empieza a redactar y luego pasa por <paramref name="llevar"/>; devuelve su id como texto.</summary>
     private async Task<string> PreparacionAsync(Action<Preparacion> llevar, int? candidaturaId = null)
     {
