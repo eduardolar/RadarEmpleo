@@ -367,6 +367,97 @@ namespace RadarEmpleo.Data.Migraciones
                     b.ToTable("Empresas");
                 });
 
+            modelBuilder.Entity("RadarEmpleo.Domain.Envio", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AdjuntosJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Asunto")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Canal")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("CandidaturaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ConfirmadoEn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CuentaRemitente")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Cuerpo")
+                        .IsRequired()
+                        .HasMaxLength(5000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Destino")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Estado")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("FechaAlta")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("FechaEnvio")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("FechaEstado")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("HashResumen")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Modo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PreparacionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TextoConfirmacion")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CandidaturaId");
+
+                    b.HasIndex("PreparacionId");
+
+                    b.HasIndex(new[] { "CandidaturaId" }, "IX_Envios_CandidaturaId_Ocupa")
+                        .IsUnique()
+                        .HasFilter("\"Estado\" IN ('Rellenando', 'EsperaTuOk', 'Enviando', 'Enviada', 'SinConfirmar')");
+
+                    b.ToTable("Envios", (string)null);
+                });
+
             modelBuilder.Entity("RadarEmpleo.Domain.Nota", b =>
                 {
                     b.Property<int>("Id")
@@ -726,6 +817,25 @@ namespace RadarEmpleo.Data.Migraciones
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Candidatura");
+                });
+
+            modelBuilder.Entity("RadarEmpleo.Domain.Envio", b =>
+                {
+                    b.HasOne("RadarEmpleo.Domain.Candidatura", "Candidatura")
+                        .WithMany()
+                        .HasForeignKey("CandidaturaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("RadarEmpleo.Domain.Preparacion", "Preparacion")
+                        .WithMany()
+                        .HasForeignKey("PreparacionId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Candidatura");
+
+                    b.Navigation("Preparacion");
                 });
 
             modelBuilder.Entity("RadarEmpleo.Domain.Nota", b =>
