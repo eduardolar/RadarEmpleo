@@ -38,7 +38,7 @@ public sealed class CanalKestrelTests : IDisposable
 
     public void Dispose() => _fabrica.Dispose();
 
-    internal static int PuertoLibre()
+    private static int PuertoLibre()
     {
         while (true)
         {

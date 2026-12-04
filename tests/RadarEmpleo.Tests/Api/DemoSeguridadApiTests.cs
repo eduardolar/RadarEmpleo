@@ -3,6 +3,9 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.Json;
@@ -213,20 +216,23 @@ public sealed class DemoSeguridadApiTests
         }
     }
 
-    [Fact]
-    public void EnDemo_ConEndpointLocal_NoArrancaNiCreaLaBd()
+    [Theory]
+    [InlineData("Local")]
+    [InlineData("Remoto")]
+    [InlineData("Otro")]
+    public void EnDemo_ConOtroEndpointQueElPublico_NoArrancaNiCreaLaBd(string endpoint)
     {
         var bd = Path.Combine(Path.GetTempPath(), $"radar-demo-{Guid.NewGuid():N}.db");
         using var fabrica = new FabricaApi("Demo", configuracion: new Dictionary<string, string?>
         {
             ["RadarEmpleo:RutaBaseDatos"] = bd,
             // Nunca llega a escuchar: la comprobación va antes. El puerto no es ninguno de los de la app ni de la demo.
-            ["Kestrel:Endpoints:Local:Url"] = "http://localhost:6199"
+            [$"Kestrel:Endpoints:{endpoint}:Url"] = "http://127.0.0.1:6199"
         });
 
         var error = Assert.Throws<InvalidOperationException>(() => fabrica.Services);
 
-        Assert.Equal(ConfiguracionDemo.MensajeEndpointLocal, error.Message);
+        Assert.Equal(ConfiguracionDemo.MensajeEndpoint(endpoint), error.Message);
         Assert.False(File.Exists(bd));
     }
 
@@ -268,15 +274,15 @@ public sealed class DemoSeguridadApiTests
     [Fact]
     public async Task EnDemoConKestrel_SoloEscuchaElPublico_YFallaCerrado()
     {
-        var puerto = CanalKestrelTests.PuertoLibre();
+        // El sistema elige el puerto (0) y se lee del servidor: ni puertos fijos ni carreras con PuertoLibre.
         using var fabrica = new FabricaApi("Demo", canal: null, configuracion: new Dictionary<string, string?>
         {
-            ["Kestrel:Endpoints:Remoto:Url"] = "",
-            ["Kestrel:Endpoints:Publico:Url"] = $"http://localhost:{puerto}"
+            ["Kestrel:Endpoints:Publico:Url"] = "http://127.0.0.1:0"
         });
         fabrica.UseKestrel();
         fabrica.StartServer();
-        using var http = new HttpClient { BaseAddress = new Uri($"http://localhost:{puerto}") };
+        var direccion = Assert.Single(fabrica.Services.GetRequiredService<IServer>().Features.GetRequiredFeature<IServerAddressesFeature>().Addresses);
+        using var http = new HttpClient { BaseAddress = new Uri(direccion) };
 
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health")).StatusCode);
         var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info");
@@ -320,15 +326,61 @@ public sealed class ArranqueDemoTests
         Assert.Equal(ConfiguracionDemo.MensajeBaseDatos, error.Message);
     }
 
-    [Fact]
-    public void EnDemo_ConEndpointLocal_NoArranca()
+    [Theory]
+    [InlineData("Local")]
+    [InlineData("Remoto")]
+    [InlineData("Movil")]
+    public void EnDemo_ConOtroEndpointQueElPublico_NoArranca(string endpoint)
     {
-        var conLocal = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Kestrel:Endpoints:Local:Url"] = "http://0.0.0.0:6199" }).Build();
+        var configuracion = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Kestrel:Endpoints:Publico:Url"] = "http://0.0.0.0:6198",
+            ["Kestrel:Endpoints:Local:Url"] = "",
+            [$"Kestrel:Endpoints:{endpoint}:Url"] = "http://0.0.0.0:6199"
+        }).Build();
 
-        var error = Assert.Throws<InvalidOperationException>(() => ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, conLocal));
+        var error = Assert.Throws<InvalidOperationException>(() => ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, configuracion));
 
-        Assert.Equal(ConfiguracionDemo.MensajeEndpointLocal, error.Message);
+        Assert.Equal(ConfiguracionDemo.MensajeEndpoint(endpoint), error.Message);
+    }
+
+    [Fact]
+    public void EnDemo_ConSoloElPublico_YLosDemasVacios_Arranca()
+    {
+        var configuracion = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Kestrel:Endpoints:Publico:Url"] = "http://0.0.0.0:6198",
+            ["Kestrel:Endpoints:Local:Url"] = "",
+            ["Kestrel:Endpoints:Remoto:Url"] = " "
+        }).Build();
+
+        ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, configuracion);
+    }
+
+    /// <summary>En la demo se quitan los endpoints vacíos (Kestrel no los admite) y se deja todo lo demás; en Local, nada.</summary>
+    [Theory]
+    [InlineData("Demo")]
+    [InlineData("Local")]
+    public void SeccionKestrel_EnDemoQuitaLosEndpointsVacios(string modo)
+    {
+        var configuracion = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["RadarEmpleo:Modo"] = modo,
+            ["Kestrel:Endpoints:Publico:Url"] = "http://0.0.0.0:6198",
+            ["Kestrel:Endpoints:Local:Url"] = "",
+            ["Kestrel:Endpoints:Remoto:Url"] = "",
+            ["Kestrel:Endpoints:Remoto:Protocols"] = "Http1",
+            ["Kestrel:Limits:MaxRequestBodySize"] = "65536"
+        }).Build();
+
+        var seccion = ConfiguracionDemo.SeccionKestrel(configuracion);
+
+        var esperado = modo == "Demo"
+            ? new[] { "Endpoints:Publico:Url=http://0.0.0.0:6198", "Limits:MaxRequestBodySize=65536" }
+            : ["Endpoints:Local:Url=", "Endpoints:Publico:Url=http://0.0.0.0:6198", "Endpoints:Remoto:Protocols=Http1", "Endpoints:Remoto:Url=",
+                "Limits:MaxRequestBodySize=65536"];
+        Assert.Equal(esperado, seccion.AsEnumerable(makePathsRelative: true).Where(p => p.Value is not null)
+            .Select(p => $"{p.Key}={p.Value}").Order(StringComparer.Ordinal));
     }
 
     [Fact]

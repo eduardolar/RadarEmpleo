@@ -18,8 +18,12 @@ public static class ConfiguracionDemo
         "En la demo, RadarEmpleo:RutaBaseDatos tiene que ser una ruta propia: nunca la de por defecto (%LOCALAPPDATA%\\RadarEmpleo\\radar.db), porque la demo la borra y la vuelve a rellenar.";
     public const string MensajeCurriculum =
         "En la demo, RadarEmpleo:CarpetaCurriculum tiene que ser una carpeta propia de la demo, dentro de la carpeta de su base de datos o de %TEMP%: nunca Desktop\\Curriculum ni otra carpeta del perfil del usuario.";
-    public const string MensajeEndpointLocal =
-        "En la demo no puede haber endpoint «Local» (Kestrel:Endpoints:Local:Url): es el del PC. Déjalo vacío y usa «Publico».";
+    /// <summary>El único endpoint de Kestrel que puede escuchar en la demo.</summary>
+    public const string EndpointPublico = "Publico";
+
+    /// <summary>Por qué no arranca la demo con el endpoint <paramref name="nombre"/> encendido.</summary>
+    public static string MensajeEndpoint(string nombre) =>
+        $"En la demo solo puede escuchar el endpoint «{EndpointPublico}»: deja vacía Kestrel:Endpoints:{nombre}:Url («Local» es el PC y «Remoto», el móvil).";
     public const string MensajeAgentes = "En la demo, Agentes:Habilitado tiene que ser false.";
 
     /// <summary>
@@ -65,7 +69,7 @@ public static class ConfiguracionDemo
     /// <summary>
     /// Al arrancar en la demo, antes de abrir la BD: una BD propia (nunca la de por defecto ni otra ruta a la misma, por
     /// <see cref="ConfiguracionAgentes.EsLaDeVerdad"/>), una Curriculum propia (<see cref="CurriculumDeLaDemo"/>), sin
-    /// endpoint «Local» y con los agentes apagados. En Local no mira nada.
+    /// más endpoint que «Publico» (ni el del PC ni el del móvil) y con los agentes apagados. En Local no mira nada.
     /// </summary>
     /// <exception cref="InvalidOperationException">La demo no puede arrancar así.</exception>
     public static void ExigirArranqueSeguro(OpcionesRadar radar, OpcionesAgentes agentes, IConfiguration configuracion)
@@ -75,8 +79,9 @@ public static class ConfiguracionDemo
             || ConfiguracionAgentes.CarpetasDatosPosibles().Any(carpeta => ConfiguracionAgentes.EsLaDeVerdad(radar.RutaBaseDatosEfectiva(), carpeta)))
             throw new InvalidOperationException(MensajeBaseDatos);
         if (!CurriculumDeLaDemo(radar)) throw new InvalidOperationException(MensajeCurriculum);
-        if (!string.IsNullOrWhiteSpace(configuracion["Kestrel:Endpoints:Local:Url"]))
-            throw new InvalidOperationException(MensajeEndpointLocal);
+        if (configuracion.GetSection("Kestrel:Endpoints").GetChildren()
+                .FirstOrDefault(e => !string.IsNullOrWhiteSpace(e["Url"]) && !e.Key.Equals(EndpointPublico, StringComparison.OrdinalIgnoreCase)) is { } otro)
+            throw new InvalidOperationException(MensajeEndpoint(otro.Key));
         if (agentes.Habilitado) throw new InvalidOperationException(MensajeAgentes);
     }
 
