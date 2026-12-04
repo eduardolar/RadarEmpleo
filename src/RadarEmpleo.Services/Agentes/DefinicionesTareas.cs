@@ -100,7 +100,7 @@ public sealed record PartesTarea(int LargoParte, int MaximoPartes, decimal Presu
 /// <see cref="DominiosRastreo"/> y solo puede escribir su informe. Aunque no lea, se le siguen denegando
 /// <c>~/.claude</c>, la carpeta de datos de la app, <c>appsettings*.json</c> y las carpetas personales, por si una versión
 /// de Claude le diera una herramienta de lectura. Ninguna tarea tiene Bash, Agent ni Skill. Redactar y Revisar (F8) van
-/// también sin ninguna herramienta. RellenarEnvio y ConfirmarEnvio todavía no tienen definición.
+/// también sin ninguna herramienta, como MejorarPerfil (F14b). RellenarEnvio y ConfirmarEnvio todavía no tienen definición.
 /// </summary>
 public static class DefinicionesTareas
 {
@@ -179,8 +179,21 @@ public static class DefinicionesTareas
         NombrePrompt: "revisar",
         SalidaConDatosPersonales: true);
 
+    // F14b (plan del 30/11): sin ninguna herramienta, como Redactar. El perfil de búsqueda, con sus líneas numeradas, y las
+    // candidaturas más recientes le llegan como DATOS en el prompt; solo responde propuestas por número de línea (la app
+    // pone el «antes» y la persona acepta una a una), nunca escribe el perfil. Lo que responde son textos del perfil de
+    // Eduardo: el log no guarda la salida. El modelo se cambia con Agentes:ModeloMejorarPerfil.
+    public static readonly DefinicionTarea MejorarPerfil = new(
+        TareaAgente.MejorarPerfil, 1.00m, TimeSpan.FromMinutes(10), CarpetaTrabajo.Ejecucion,
+        Herramientas: "",
+        Permitidas: null,
+        Denegadas: null,
+        Modelo: null,
+        NombrePrompt: "mejorar-perfil",
+        SalidaConDatosPersonales: true);
+
     /// <summary>Las que tienen definición.</summary>
-    public static readonly IReadOnlyList<DefinicionTarea> Todas = [AnalizarEncaje, ExtraerRegistro, Rastreo, Redactar, Revisar];
+    public static readonly IReadOnlyList<DefinicionTarea> Todas = [AnalizarEncaje, ExtraerRegistro, Rastreo, Redactar, Revisar, MejorarPerfil];
 
     /// <summary>La definición de una tarea, o null si todavía no tiene (F9-F10).</summary>
     public static DefinicionTarea? De(TareaAgente tarea) => Todas.FirstOrDefault(d => d.Tarea == tarea);

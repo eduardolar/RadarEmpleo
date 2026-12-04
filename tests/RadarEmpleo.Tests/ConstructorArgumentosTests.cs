@@ -72,7 +72,8 @@ public class ConstructorArgumentosTests
             DefinicionesTareas.Redactar);
         Assert.Same(DefinicionesTareas.Redactar, DefinicionesTareas.De(TareaAgente.Redactar));
         // Las nuevas, al final: el orden de las anteriores no cambia.
-        Assert.Equal([TareaAgente.AnalizarEncaje, TareaAgente.ExtraerRegistro, TareaAgente.Rastreo, TareaAgente.Redactar, TareaAgente.Revisar],
+        Assert.Equal([TareaAgente.AnalizarEncaje, TareaAgente.ExtraerRegistro, TareaAgente.Rastreo, TareaAgente.Redactar, TareaAgente.Revisar,
+                TareaAgente.MejorarPerfil],
             DefinicionesTareas.Todas.Select(d => d.Tarea));
     }
 
@@ -86,6 +87,21 @@ public class ConstructorArgumentosTests
                 Denegadas: null, Modelo: null, NombrePrompt: "revisar", SalidaConDatosPersonales: true, Partes: null),
             DefinicionesTareas.Revisar);
         Assert.Same(DefinicionesTareas.Revisar, DefinicionesTareas.De(TareaAgente.Revisar));
+    }
+
+    [Fact]
+    public void MejorarPerfil_ListaExactaSinNingunaHerramienta()
+    {
+        // Plan de la F14b (30/11): solo propone cambios por número de línea del perfil; 1,00 USD y 10 min.
+        Assert.Equal(Con("1.00", "--tools", ""), Construir(DefinicionesTareas.MejorarPerfil));
+        Assert.Equal(
+            new DefinicionTarea(TareaAgente.MejorarPerfil, 1.00m, TimeSpan.FromMinutes(10), CarpetaTrabajo.Ejecucion, Herramientas: "", Permitidas: null,
+                Denegadas: null, Modelo: null, NombrePrompt: "mejorar-perfil", SalidaConDatosPersonales: true, Partes: null),
+            DefinicionesTareas.MejorarPerfil);
+        Assert.Same(DefinicionesTareas.MejorarPerfil, DefinicionesTareas.De(TareaAgente.MejorarPerfil));
+        // Al final del enum: el valor de las demás no cambia.
+        Assert.Equal(7, (int)TareaAgente.MejorarPerfil);
+        Assert.Equal(TareaAgente.MejorarPerfil, Enum.GetValues<TareaAgente>()[^1]);
     }
 
     [Theory]
@@ -276,7 +292,8 @@ public class ConstructorArgumentosTests
         Assert.Throws<ArgumentException>(() => ConstructorArgumentos.Construir(DefinicionesTareas.AnalizarEncaje, "{no", Valores()));
     }
 
-    private static readonly TareaAgente[] TodasLasTareas = [TareaAgente.AnalizarEncaje, TareaAgente.ExtraerRegistro, TareaAgente.Rastreo, TareaAgente.Redactar, TareaAgente.Revisar];
+    private static readonly TareaAgente[] TodasLasTareas =
+        [TareaAgente.AnalizarEncaje, TareaAgente.ExtraerRegistro, TareaAgente.Rastreo, TareaAgente.Redactar, TareaAgente.Revisar, TareaAgente.MejorarPerfil];
 
     public static TheoryData<TareaAgente> Tareas => new(TodasLasTareas);
 
