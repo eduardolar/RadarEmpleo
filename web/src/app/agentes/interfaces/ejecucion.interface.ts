@@ -4,7 +4,7 @@ import { CandidaturaBreve } from '../../hoy/interfaces/panel-hoy.interface';
 // Los enums viajan como texto, las fechas como cadenas ISO en UTC y los importes en el equivalente en USD
 // que da Claude: por dentro se usan para el porcentaje del tope, pero en pantalla nunca sale una cifra en USD.
 
-/** Las cuatro últimas son de la F8-F10: todavía no se pueden lanzar */
+/** Redactar y Revisar solo se lanzan al preparar una candidatura; RellenarEnvio, ConfirmarEnvio (F9-F10) y MejorarPerfil (F14b), todavía no */
 export type TareaAgente =
   | 'Rastreo'
   | 'AnalizarEncaje'
@@ -12,7 +12,8 @@ export type TareaAgente =
   | 'Redactar'
   | 'Revisar'
   | 'RellenarEnvio'
-  | 'ConfirmarEnvio';
+  | 'ConfirmarEnvio'
+  | 'MejorarPerfil';
 
 /** Ok, Error y Cancelada son terminales: de ahí no se sale (reintentar crea otra ejecución) */
 export type EstadoEjecucion = 'EnCola' | 'EnCurso' | 'Ok' | 'Error' | 'Cancelada';
