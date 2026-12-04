@@ -24,11 +24,12 @@ var salida = Path.GetFullPath(texto);
 if (ErrorDeLaSalida(salida) is { } error) return Salir(error + " No se ha generado nada.", 1);
 
 Directory.CreateDirectory(salida);
+var rutaBd = Path.Combine(salida, "radar-demo.db");
 var bd = new DbContextOptionsBuilder<AppDbContext>()
-    .UseSqlite(new SqliteConnectionStringBuilder { DataSource = Path.Combine(salida, "radar-demo.db") }.ToString())
+    .UseSqlite(new SqliteConnectionStringBuilder { DataSource = rutaBd }.ToString())
     .Options;
 await using (var db = new AppDbContext(bd)) await db.Database.MigrateAsync();
-var opciones = new OpcionesDemo(EsDemo: true, Path.Combine(salida, "Curriculum"), OpcionesDemo.DatosEjemploJuntoAlEjecutable);
+var opciones = new OpcionesDemo(EsDemo: true, Path.Combine(salida, "Curriculum"), OpcionesDemo.DatosEjemploJuntoAlEjecutable, rutaBd);
 await new SembradorDemo(new FabricaContextos(bd), new RelojSistema(), opciones, new PreparadorCarpetaDemo(opciones)).SembrarAsync();
 // Sin conexiones abiertas: el comprobador lee la BD justo después.
 SqliteConnection.ClearAllPools();

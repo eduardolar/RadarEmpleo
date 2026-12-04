@@ -132,13 +132,14 @@ public static class ConfiguracionDemo
 
     /// <summary>
     /// Lo que necesita el sembrador de la demo. Solo es demo con <see cref="ModoEjecucion.Demo"/> (aquí no se falla cerrado
-    /// como en <see cref="EsDemo"/>: lo seguro es no sembrar), con la Curriculum validada al arrancar y los datos de ejemplo
-    /// que acompañan a la API.
+    /// como en <see cref="EsDemo"/>: lo seguro es no sembrar), con la Curriculum (que se vuelve a validar en cada resembrado),
+    /// los datos de ejemplo que acompañan a la API y la ruta de la BD.
     /// </summary>
     public static OpcionesDemo OpcionesSiembra(IServiceProvider servicios)
     {
         var radar = servicios.GetRequiredService<IOptions<OpcionesRadar>>().Value;
-        return new OpcionesDemo(radar.Modo == ModoEjecucion.Demo, radar.CarpetaCurriculum, OpcionesDemo.DatosEjemploJuntoAlEjecutable);
+        return new OpcionesDemo(radar.Modo == ModoEjecucion.Demo, radar.CarpetaCurriculum, OpcionesDemo.DatosEjemploJuntoAlEjecutable,
+            radar.RutaBaseDatosEfectiva());
     }
 
     /// <summary>El resembrado de cada hora (<see cref="ResembradoDemo"/>), solo en la demo: en Local no se construye.</summary>

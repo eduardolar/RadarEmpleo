@@ -19,29 +19,39 @@ namespace RadarEmpleo.Services.Demo;
 /// </summary>
 public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, IClock reloj, OpcionesDemo opciones, PreparadorCarpetaDemo preparador)
 {
-    public const string MensajeBdPorDefecto = "La demo nunca se siembra en la base de datos por defecto de RadarEmpleo: necesita la suya.";
+    public const string MensajeBdAjena =
+        "La demo solo se siembra en su propia base de datos (nueva o ya sembrada por la demo): nunca en la de por defecto, con una ruta relativa ni en una con datos de otro.";
+
+    /// <summary>La marca de las BD de la demo (<c>PRAGMA application_id</c>, «RDEM»): solo se vacía una BD nueva o con ella.</summary>
+    public const int MarcaBaseDatos = 0x5244454D;
 
     private static readonly string[] Portales = ["LinkedIn", "InfoJobs", "Web de la empresa", "Tecnoempleo"];
 
     /// <summary>Prepara la carpeta y deja la BD con los datos de la demo de hoy.</summary>
-    /// <exception cref="InvalidOperationException">No es la demo, la BD es la de por defecto o la carpeta no es de la demo.</exception>
+    /// <exception cref="InvalidOperationException">No es la demo, la BD no es de la demo o la carpeta no es de la demo.</exception>
     public async Task SembrarAsync(CancellationToken cancelacion = default)
     {
         if (!opciones.EsDemo) throw new InvalidOperationException(PreparadorCarpetaDemo.MensajeLocal);
         await using var db = await factory.CreateDbContextAsync(cancelacion);
-        if (EsLaBdPorDefecto(db.Database.GetDbConnection().DataSource)) throw new InvalidOperationException(MensajeBdPorDefecto);
+        await ExigirBdDeLaDemoAsync(db, cancelacion);
 
-        // Primero los archivos (si la carpeta no es de la demo, la BD no se toca) y después la BD, de una vez.
+        // Primero la carpeta, construida aparte y cambiada por la de ahora (si no es de la demo, la BD no se toca), y después
+        // la BD, de una vez.
         var ahora = reloj.AhoraUtc;
         var hoy = ReglasRecordatorio.DiaMadrid(ahora);
-        preparador.Preparar(hoy, ahora);
-        var datos = new Datos(hoy, ahora, preparador);
-        datos.Rellenar();
-        var rastreos = datos.Rastreos();
-        preparador.ExigirSinEnlaces();
+        var datos = new Datos(hoy, ahora);
+        List<Rastreo> rastreos;
+        using (var nueva = preparador.Construir(hoy, ahora))
+        {
+            datos.Rellenar(nueva);
+            rastreos = datos.Rastreos(nueva);
+            nueva.Publicar();
+        }
 
         await using var transaccion = await db.Database.BeginTransactionAsync(cancelacion);
+        await ExigirBdDeLaDemoAsync(db, cancelacion);
         await VaciarAsync(db, cancelacion);
+        await db.Database.ExecuteSqlRawAsync($"PRAGMA application_id = {MarcaBaseDatos}", cancelacion);
         db.Candidaturas.AddRange(datos.Candidaturas);
         db.Recordatorios.AddRange(datos.Sueltos);
         await db.SaveChangesAsync(cancelacion);
@@ -56,6 +66,25 @@ public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, ICloc
         db.Rastreos.AddRange(rastreos);
         await db.SaveChangesAsync(cancelacion);
         await transaccion.CommitAsync(cancelacion);
+    }
+
+    /// <summary>
+    /// La BD tiene que ser un archivo con la ruta completa que no pueda ser la de Eduardo
+    /// (<see cref="RutasProtegidas.EsBaseDatosDeVerdad"/>), o una en memoria; y nueva (sin la marca y sin datos) o ya sembrada por la demo (<see cref="MarcaBaseDatos"/>).
+    /// </summary>
+    private static async Task ExigirBdDeLaDemoAsync(AppDbContext db, CancellationToken cancelacion)
+    {
+        var ruta = db.Database.GetDbConnection().DataSource;
+        // Sin nombre de archivo (SQLite lo deja vacío en una BD en memoria o temporal) no puede ser la de nadie.
+        if (ruta is not ("" or ":memory:") && (!Path.IsPathFullyQualified(ruta) || RutasProtegidas.EsBaseDatosDeVerdad(ruta)))
+            throw new InvalidOperationException(MensajeBdAjena);
+        var marca = await db.Database.SqlQueryRaw<int>("SELECT application_id AS \"Value\" FROM pragma_application_id()").SingleAsync(cancelacion);
+        if (marca == MarcaBaseDatos) return;
+        if (marca != 0 || await db.Candidaturas.AnyAsync(cancelacion) || await db.Empresas.AnyAsync(cancelacion)
+            || await db.Recordatorios.AnyAsync(cancelacion) || await db.Rastreos.AnyAsync(cancelacion)
+            || await db.EjecucionesAgente.AnyAsync(cancelacion) || await db.Preparaciones.AnyAsync(cancelacion)
+            || await db.Envios.AnyAsync(cancelacion))
+            throw new InvalidOperationException(MensajeBdAjena);
     }
 
     /// <summary>Borra todo lo que guarda la app, de los hijos a los padres, y reinicia los ids (sembrar dos veces da lo mismo).</summary>
@@ -75,29 +104,26 @@ public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, ICloc
         await db.Database.ExecuteSqlRawAsync("DELETE FROM sqlite_sequence", cancelacion);
     }
 
-    private static bool EsLaBdPorDefecto(string? ruta) =>
-        ruta is not null && Path.IsPathFullyQualified(ruta)
-        && string.Equals(Path.GetFullPath(ruta), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "RadarEmpleo", "radar.db"), StringComparison.OrdinalIgnoreCase);
-
     /// <summary>Los datos inventados de un día: las candidaturas con todo lo suyo, los recordatorios sueltos y el rastreo.</summary>
-    private sealed class Datos(DateOnly hoy, DateTime ahora, PreparadorCarpetaDemo carpeta)
+    private sealed class Datos(DateOnly hoy, DateTime ahora)
     {
         private readonly List<Empresa> _empresas = [];
         private string? _hashCv;
+        private PreparadorCarpetaDemo.CarpetaNueva _carpeta = null!;
 
         public List<Candidatura> Candidaturas { get; } = [];
         public List<Recordatorio> Sueltos { get; } = [];
 
         /// <summary>Unas 25 candidaturas en los 7 estados. Los días son relativos a hoy (negativos, hacia atrás).</summary>
-        public void Rellenar()
+        public void Rellenar(PreparadorCarpetaDemo.CarpetaNueva carpeta)
         {
+            _carpeta = carpeta;
             const EstadoCandidatura Preparada = EstadoCandidatura.Preparada, Enviada = EstadoCandidatura.Enviada,
                 Entrevista = EstadoCandidatura.Entrevista, Descartada = EstadoCandidatura.Descartada, Cerrada = EstadoCandidatura.Cerrada;
 
             // Detectadas
             Pendiente(Alta("Nubeclara Software", "Desarrollador/a .NET Junior", Modalidad.Remoto, null, Encaje.Alto, -1),
-                TipoRecordatorio.Plazo, "Plazo: la inscripción cierra el viernes", 3, 14);
+                TipoRecordatorio.Plazo, "Plazo: la inscripción cierra en tres días", 3, 14);
             var atalaya = Alta("Atalaya Datos", "Programador/a C# y SQL Server", Modalidad.Hibrido, "Madrid", Encaje.Medio, -2);
             atalaya.Pega = "Piden dos años con SQL Server.";
             Pendiente(atalaya, TipoRecordatorio.Plazo, "Plazo: mandar el CV a Atalaya Datos", -1, 12);
@@ -175,7 +201,7 @@ public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, ICloc
         /// El rastreo de hoy (con una oferta de una empresa que ya está en el tablero: «Puede que ya la tengas», y otra que ya
         /// es una candidatura) y los de ejemplo, leídos como los lee la app (<see cref="AnalizadorRastreo"/>).
         /// </summary>
-        public List<Rastreo> Rastreos()
+        public List<Rastreo> Rastreos(PreparadorCarpetaDemo.CarpetaNueva carpeta)
         {
             var nombre = $"rastreo_{hoy.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.md";
             carpeta.Escribir($"{RutasCurriculum.CarpetaInformesRastreo}/{nombre}", $"""
@@ -193,7 +219,7 @@ public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, ICloc
 
             var rastreos = new List<Rastreo>();
             var enlaces = new HashSet<string>(StringComparer.Ordinal);
-            var informes = Directory.GetFiles(Path.Combine(carpeta.Carpeta, RutasCurriculum.CarpetaInformesRastreo), "*.md").Order(StringComparer.Ordinal);
+            var informes = Directory.GetFiles(Path.Combine(carpeta.Ruta, RutasCurriculum.CarpetaInformesRastreo), "*.md").Order(StringComparer.Ordinal);
             foreach (var ruta in informes)
             {
                 var relativa = $"{RutasCurriculum.CarpetaInformesRastreo}/{Path.GetFileName(ruta)}";
@@ -277,8 +303,8 @@ public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, ICloc
         {
             var nombre = $"CV_Ejemplo_Persona_NET_{empresa}.pdf";
             var ruta = $"{RutasCurriculum.CarpetaCandidaturas}/{CarpetasSemana.Nombre(semana)}/{nombre}";
-            carpeta.CopiarDeEjemplo(PreparadorCarpetaDemo.CvDeEjemplo, ruta);
-            _hashCv ??= Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(carpeta.Carpeta, ruta))));
+            _carpeta.CopiarDeEjemplo(PreparadorCarpetaDemo.CvDeEjemplo, ruta);
+            _hashCv ??= Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(_carpeta.Ruta, ruta))));
             candidatura.VincularDocumento(TipoDocumento.CV, nombre, ruta, OrigenDocumento.Manual, Momento(dias, 12), _hashCv);
         }
     }
