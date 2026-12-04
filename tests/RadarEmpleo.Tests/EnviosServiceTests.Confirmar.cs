@@ -145,7 +145,7 @@ public sealed partial class EnviosServiceTests
         var dto = (await servicio.ConfirmarAsync(borrador.Id, borrador.HashResumen))!;
 
         // El aviso queda guardado: también lo ve quien abre el envío después.
-        const string aviso = "El correo salió, pero no se pudo anotar en la ficha. Marca la candidatura como Enviada a mano.";
+        const string aviso = "El correo salió, pero no se pudo anotar en la ficha. Si la candidatura aún no está como Enviada, márcala a mano.";
         Assert.Equal((EstadoEnvio.Enviada, Envio.TextoAceptado, aviso), (dto.Estado, dto.TextoConfirmacion, dto.Error));
         Assert.Equal(aviso, (await Servicio().ObtenerAsync(borrador.Id))!.Error);
         var candidatura = await CandidaturaAsync(p.CandidaturaId);

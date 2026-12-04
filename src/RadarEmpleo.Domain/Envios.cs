@@ -108,7 +108,7 @@ public class Envio
     public const string TextoSalioSegunEduardo = "Has confirmado que salió.";
     /// <summary>El aviso de uno que salió pero no se pudo anotar en la ficha (la candidatura se ha quedado como estaba).</summary>
     public const string AvisoSinAnotarEnFicha =
-        "El correo salió, pero no se pudo anotar en la ficha. Marca la candidatura como Enviada a mano.";
+        "El correo salió, pero no se pudo anotar en la ficha. Si la candidatura aún no está como Enviada, márcala a mano.";
 
     private static readonly JsonSerializerOptions OpcionesJson = new(JsonSerializerDefaults.Web);
 
