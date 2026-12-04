@@ -267,6 +267,81 @@ describe('PerfilPageComponent', () => {
       });
     });
 
+    async function releer(secciones: { titulo: string; markdown: string }[]): Promise<void> {
+      TestBed.inject(PerfilService).cargar();
+      http.expectOne('/api/perfil').flush(crearPerfil({ ...EDITABLE, hash: 'hash-2', secciones }));
+      await fixture.whenStable();
+    }
+
+    it('si la sección baja de sitio, el editor la sigue con lo escrito', async () => {
+      await pulsar(botonEditar(0));
+      await escribir('- Acme y Globex');
+      await releer([
+        { titulo: 'Nueva', markdown: '- Algo' },
+        EDITABLE.secciones[1],
+        EDITABLE.secciones[0],
+      ]);
+
+      const secciones = elemento.querySelectorAll('app-seccion-plegable');
+      expect(secciones[2].querySelector('textarea')?.value).toBe('- Acme y Globex');
+      expect(elemento.querySelectorAll('app-editor-seccion')).toHaveLength(1);
+      await pulsar(botonGuardar());
+      expect(guardado(2).request.body.titulo).toBe('Experiencia');
+    });
+
+    it('si la sección se mueve sin cambios, el editor la sigue', async () => {
+      await pulsar(botonEditar(1));
+      await releer([EDITABLE.secciones[1], EDITABLE.secciones[0]]);
+
+      const secciones = elemento.querySelectorAll('app-seccion-plegable');
+      expect(secciones[0].querySelector('textarea')?.value).toBe('- Remoto');
+      expect(elemento.querySelectorAll('app-editor-seccion')).toHaveLength(1);
+    });
+
+    it('con títulos repetidos sigue a la que conserva su texto; si no se sabe cuál, no deja guardar', async () => {
+      const notas = (markdown: string) => ({ titulo: 'Notas', markdown });
+      TestBed.inject(PerfilService).cargar();
+      http
+        .expectOne('/api/perfil')
+        .flush(crearPerfil({ ...EDITABLE, secciones: [notas('- A'), notas('- B')] }));
+      await fixture.whenStable();
+      await pulsar(botonEditar(1));
+      await escribir('- B y más');
+
+      await releer([notas('- Nueva'), notas('- A'), notas('- B')]);
+      expect(
+        elemento.querySelectorAll('app-seccion-plegable')[2].querySelector('textarea')?.value,
+      ).toBe('- B y más');
+
+      await releer([notas('- A'), notas('- B'), notas('- B')]);
+      expect(elemento.querySelector('textarea')?.value).toBe('- B y más');
+      expect(elemento.querySelector('app-editor-seccion div[role="alert"]')).not.toBeNull();
+    });
+
+    it('si la sección desaparece sin cambios, el editor se cierra y el foco no se pierde', async () => {
+      await pulsar(botonEditar(1));
+      await releer([EDITABLE.secciones[0]]);
+
+      expect(elemento.querySelector('app-editor-seccion')).toBeNull();
+      expect(document.activeElement).toBe(elemento.querySelector('h1'));
+    });
+
+    it('al cancelar, el foco no va a un aviso de un guardado anterior', async () => {
+      await pulsar(botonEditar(1));
+      await escribir('- Híbrido');
+      await pulsar(botonGuardar());
+      guardado(1).flush({ ...EDITABLE, aviso: 'Otro programa lo ha cambiado justo después.' });
+      await fixture.whenStable();
+
+      await pulsar(botonEditar(0));
+      [...elemento.querySelectorAll<HTMLButtonElement>('app-editor-seccion button')]
+        .find((b) => b.textContent?.trim() === 'Cancelar')!
+        .click();
+      await fixture.whenStable();
+
+      expect(document.activeElement).toBe(botonEditar(0));
+    });
+
     it('si la sección ya no está, el editor se queda con lo escrito y su aviso', async () => {
       await pulsar(botonEditar(1));
       await escribir('- Híbrido');

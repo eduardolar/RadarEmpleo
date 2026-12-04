@@ -2,6 +2,7 @@ import {
   afterNextRender,
   Component,
   computed,
+  effect,
   ElementRef,
   inject,
   Injector,
@@ -20,9 +21,16 @@ import { SeccionPlegable } from '../../../shared/components/seccion-plegable/sec
 import { TextoMarkdown } from '../../../shared/components/texto-markdown/texto-markdown';
 import { ConCambiosSinGuardar } from '../../../shared/guards/sin-cambios.guard';
 import { FechaMadridPipe } from '../../../shared/pipes/fecha-madrid.pipe';
-import { EditorSeccion } from '../../components/editor-seccion/editor-seccion';
+import { EditorSeccion, MotivoCierre } from '../../components/editor-seccion/editor-seccion';
 import { Perfil } from '../../interfaces/perfil.interface';
 import { PerfilService } from '../../services/perfil.service';
+import { seccionDelBorrador } from '../../utils/seccion-del-borrador';
+
+/** Dónde está el editor y si su sección sigue ahí (si no, avisa y no deja guardar) */
+interface Edicion {
+  indice: number;
+  enSuSitio: boolean;
+}
 
 @Component({
   imports: [
@@ -58,25 +66,36 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
   });
 
   /**
-   * La posición de la sección que se está editando (solo una a la vez). Al volver a leer el perfil,
-   * si esa sección se ha movido, el editor se va con ella (lo escrito sigue en el borrador del
-   * servicio); si ya no está, se queda donde estaba avisando de que no se puede guardar ahí
+   * La sección que se está editando (solo una a la vez). Al volver a leer el perfil, si se ha
+   * movido, el editor se va con ella (lo escrito sigue en el borrador del servicio). Si ya no se sabe
+   * dónde está: con cambios, el editor se queda donde estaba avisando de que no se puede guardar
+   * ahí; sin cambios, se cierra
    */
-  protected readonly enEdicion = linkedSignal<Perfil | null, number | null>({
+  private readonly edicion = linkedSignal<Perfil | null, Edicion | null>({
     source: () => this.perfil(),
     computation: (perfil, previo) => {
-      const indice = previo?.value ?? null;
-      const titulo = untracked(() => this.perfilService.borrador()?.titulo);
-      if (perfil === null || indice === null || titulo === undefined) {
-        return indice;
+      const actual = previo?.value ?? null;
+      const editor = untracked(() => this.editor());
+      if (perfil === null || actual === null || !editor) {
+        return actual;
       }
-      if (perfil.secciones[indice]?.titulo === titulo) {
-        return indice;
+      const indice = seccionDelBorrador(
+        perfil.secciones,
+        untracked(() => editor.seccionInicial()),
+      );
+      if (indice !== null) {
+        return { indice, enSuSitio: true };
       }
-      const movida = perfil.secciones.findIndex((s) => s.titulo === titulo);
-      return movida >= 0 ? movida : indice;
+      return untracked(() => editor.hayCambiosSinGuardar())
+        ? { indice: actual.indice, enSuSitio: false }
+        : null;
     },
   });
+
+  /** Dónde está el editor (el índice de su sección, o donde estaba si ya no se sabe) */
+  protected readonly enEdicion = computed(() => this.edicion()?.indice ?? null);
+  /** El editor sabe en qué sección está; si no, recibe null y no deja guardar */
+  protected readonly seccionEnSuSitio = computed(() => this.edicion()?.enSuSitio ?? false);
 
   /** El editor cuando su sección ya no existe (el perfil tiene ahora menos secciones) */
   protected readonly editorSinSitio = computed(() => {
@@ -90,11 +109,30 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
     if (indice === null) {
       return null;
     }
-    return this.perfilService.borrador()?.titulo ?? this.perfil()?.secciones[indice]?.titulo ?? '';
+    return this.editor()?.titulo() ?? this.perfil()?.secciones[indice]?.titulo ?? '';
   });
+
+  /** Se cierra el editor sin pasar por cerrarEdicion (su sección ya no está y no había cambios) */
+  private cierreSolo: number | null = null;
 
   constructor() {
     this.perfilService.cargar();
+    // Si el foco estaba en el editor, no se queda en <body>
+    effect(() => {
+      const indice = this.enEdicion();
+      const anterior = this.cierreSolo;
+      this.cierreSolo = indice;
+      if (indice === null && anterior !== null) {
+        afterNextRender(
+          () => {
+            if (document.activeElement === document.body || !document.activeElement) {
+              this.enfocarTrasCerrar(anterior, false);
+            }
+          },
+          { injector: this.injector },
+        );
+      }
+    });
   }
 
   /**
@@ -138,36 +176,40 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
   }
 
   protected editar(indice: number): void {
-    if (this.enEdicion() === null) {
-      this.enEdicion.set(indice);
+    if (this.edicion() === null) {
+      this.edicion.set({ indice, enSuSitio: true });
     }
   }
 
+  protected cerrarEdicion(indice: number, motivo: MotivoCierre): void {
+    this.cierreSolo = null;
+    this.edicion.set(null);
+    afterNextRender(() => this.enfocarTrasCerrar(indice, motivo === 'guardado'), {
+      injector: this.injector,
+    });
+  }
+
   /**
-   * Al desaparecer el editor, el foco va al aviso si lo hay (hay que leerlo); si no, al botón «Editar»
-   * de esa sección para seguir desde ahí; y si ya no existe, al título de la página
+   * Al desaparecer el editor, el foco va al aviso si ha salido con este guardado (hay que leerlo); si
+   * no, al botón «Editar» de esa sección para seguir desde ahí; y si ya no existe, al título
    */
-  protected cerrarEdicion(indice: number): void {
-    this.enEdicion.set(null);
-    afterNextRender(
-      () => {
-        const pagina = this.elemento.nativeElement;
-        const aviso = pagina.querySelector<HTMLElement>('[data-aviso-guardado]');
-        if (aviso) {
-          // jsdom no implementa scrollIntoView
-          aviso.scrollIntoView?.({ block: 'nearest' });
-          aviso.focus({ preventScroll: true });
-          return;
-        }
-        const destino =
-          pagina.querySelector<HTMLElement>(`#editar-seccion-${indice}`) ??
-          pagina.querySelector<HTMLElement>('h1');
-        if (destino?.tagName === 'H1') {
-          destino.tabIndex = -1;
-        }
-        destino?.focus();
-      },
-      { injector: this.injector },
-    );
+  private enfocarTrasCerrar(indice: number, recienGuardado: boolean): void {
+    const pagina = this.elemento.nativeElement;
+    const aviso = recienGuardado
+      ? pagina.querySelector<HTMLElement>('[data-aviso-guardado]')
+      : null;
+    if (aviso) {
+      // jsdom no implementa scrollIntoView
+      aviso.scrollIntoView?.({ block: 'nearest' });
+      aviso.focus({ preventScroll: true });
+      return;
+    }
+    const destino =
+      pagina.querySelector<HTMLElement>(`#editar-seccion-${indice}`) ??
+      pagina.querySelector<HTMLElement>('h1');
+    if (destino?.tagName === 'H1') {
+      destino.tabIndex = -1;
+    }
+    destino?.focus();
   }
 }

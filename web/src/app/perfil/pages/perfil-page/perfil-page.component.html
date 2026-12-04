@@ -144,9 +144,9 @@
             <app-editor-seccion
               class="px-4 pt-1 pb-4"
               [indice]="$index"
-              [seccion]="seccion"
+              [seccion]="seccionEnSuSitio() ? seccion : null"
               [hash]="datos.hash"
-              (cerrar)="cerrarEdicion($index)"
+              (cerrar)="cerrarEdicion($index, $event)"
             />
           } @else {
             @if (sePuedeEditar()) {
@@ -189,7 +189,7 @@
             [indice]="enEdicion()!"
             [seccion]="null"
             [hash]="datos.hash"
-            (cerrar)="cerrarEdicion(enEdicion()!)"
+            (cerrar)="cerrarEdicion(enEdicion()!, $event)"
           />
         </div>
       }
