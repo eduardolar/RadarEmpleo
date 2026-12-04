@@ -530,7 +530,10 @@ public sealed class ArranqueDemoTests
         Assert.Equal(ConfiguracionDemo.MensajeCurriculum, error.Message);
     }
 
-    /// <summary>En %TEMP% o dentro de la carpeta de su BD (fuera del perfil), sí. No hace falta que existan.</summary>
+    /// <summary>
+    /// En el temporal (dentro del perfil del registro en Windows, y junto a la BD en Linux) o junto a su BD fuera del perfil,
+    /// sí. No hace falta que existan.
+    /// </summary>
     [Fact]
     public void EnDemo_ConUnaCurriculumTemporalOJuntoASuBd_Arranca()
     {
@@ -542,6 +545,34 @@ public sealed class ArranqueDemoTests
             RutaBaseDatos = Path.Combine(fuera, "radar-demo.db"),
             CarpetaCurriculum = Path.Combine(fuera, "Curriculum")
         }, SinAgentes, SinLocal, Produccion);
+    }
+
+    /// <summary>
+    /// TMP y TEMP los pone quien arranca la API (con TMP=TEMP=%LOCALAPPDATA%, cualquier carpeta de ahí «sería temporal»): la
+    /// regla no los mira. Una Curriculum en %LOCALAPPDATA% fuera del temporal del perfil no arranca aunque la BD sea temporal.
+    /// Aquí no se cambian las variables: los demás tests corren a la vez y usan la carpeta temporal.
+    /// </summary>
+    [Fact]
+    public void EnDemo_UnaCurriculumDelPerfilFueraDeSuTemporal_NoArranca()
+    {
+        var radar = Demo();
+        radar.CarpetaCurriculum = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            $"radar-demo-no-existe-{Guid.NewGuid():N}");
+
+        var error = Assert.Throws<InvalidOperationException>(() => ConfiguracionDemo.ExigirArranqueSeguro(radar, SinAgentes, SinLocal, Produccion));
+
+        Assert.Equal(ConfiguracionDemo.MensajeCurriculum, error.Message);
+    }
+
+    [Fact]
+    public void EnDemo_ConLaBdEnLaRaizDeUnaUnidad_NoArranca()
+    {
+        var radar = Demo();
+        radar.RutaBaseDatos = Path.Combine(Path.GetPathRoot(Path.GetTempPath())!, $"radar-demo-{Guid.NewGuid():N}.db");
+
+        var error = Assert.Throws<InvalidOperationException>(() => ConfiguracionDemo.ExigirArranqueSeguro(radar, SinAgentes, SinLocal, Produccion));
+
+        Assert.Equal(ConfiguracionDemo.MensajeBaseDatosEnRaiz, error.Message);
     }
 
     /// <summary>Un enlace en %TEMP% que lleva al perfil (aquí, a una carpeta que no existe) no cuenta como temporal.</summary>

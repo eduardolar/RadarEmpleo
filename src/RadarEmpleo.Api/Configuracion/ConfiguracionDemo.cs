@@ -16,8 +16,10 @@ public static class ConfiguracionDemo
 {
     public const string MensajeBaseDatos =
         "En la demo, RadarEmpleo:RutaBaseDatos tiene que ser una ruta propia: nunca la de por defecto (%LOCALAPPDATA%\\RadarEmpleo\\radar.db), porque la demo la borra y la vuelve a rellenar.";
+    public const string MensajeBaseDatosEnRaiz =
+        "En la demo, RadarEmpleo:RutaBaseDatos no puede estar en la raíz de una unidad: ponla en una carpeta propia de la demo.";
     public const string MensajeCurriculum =
-        "En la demo, RadarEmpleo:CarpetaCurriculum tiene que ser una carpeta propia de la demo, dentro de la carpeta de su base de datos o de %TEMP%: nunca Desktop\\Curriculum ni otra carpeta del perfil del usuario.";
+        "En la demo, RadarEmpleo:CarpetaCurriculum tiene que ser una carpeta propia de la demo, dentro de la carpeta de su base de datos y fuera del perfil del usuario: nunca Desktop\\Curriculum ni otra carpeta del perfil.";
     /// <summary>El único endpoint de Kestrel que puede escuchar en la demo.</summary>
     public const string EndpointPublico = "Publico";
 
@@ -124,6 +126,9 @@ public static class ConfiguracionDemo
         if (string.IsNullOrWhiteSpace(radar.RutaBaseDatos)
             || ConfiguracionAgentes.CarpetasDatosPosibles().Any(carpeta => ConfiguracionAgentes.EsLaDeVerdad(radar.RutaBaseDatosEfectiva(), carpeta)))
             throw new InvalidOperationException(MensajeBaseDatos);
+        var carpetaBd = ConfiguracionAgentes.RutaReal(Path.GetDirectoryName(radar.RutaBaseDatosEfectiva())!);
+        if (Path.TrimEndingDirectorySeparator(carpetaBd).Length <= Path.TrimEndingDirectorySeparator(Path.GetPathRoot(carpetaBd) ?? "").Length)
+            throw new InvalidOperationException(MensajeBaseDatosEnRaiz);
         if (!CurriculumDeLaDemo(radar)) throw new InvalidOperationException(MensajeCurriculum);
         if (configuracion.GetSection("Kestrel:Endpoints").GetChildren()
                 .FirstOrDefault(e => !string.IsNullOrWhiteSpace(e["Url"]) && !e.Key.Equals(EndpointPublico, StringComparison.OrdinalIgnoreCase)) is { } otro)
@@ -133,9 +138,11 @@ public static class ConfiguracionDemo
 
     /// <summary>
     /// ¿Es la carpeta Curriculum una de la demo? No vacía; nunca dentro de una <c>Desktop\Curriculum</c> ni de la carpeta
-    /// de datos de Eduardo; y dentro de %TEMP% (sin enlaces por el camino) o de la carpeta de la BD de la demo, siempre que
-    /// no esté en el perfil del usuario. Se compara como <see cref="ConfiguracionAgentes.EsLaDeVerdad"/>: con los enlaces
-    /// resueltos y por identidad de archivo de ella y sus padres.
+    /// de datos de Eduardo; y dentro de la carpeta de la BD de la demo (no ella misma) y fuera del perfil del usuario. En
+    /// Windows, donde el temporal está dentro del perfil, vale también dentro de la carpeta temporal del perfil registrado
+    /// (<see cref="ConfiguracionAgentes.TemporalDelPerfilRegistrado"/>, sin enlaces por el camino): nunca la de
+    /// <see cref="Path.GetTempPath"/>, que sale de <c>TMP</c> y <c>TEMP</c>. Se compara como
+    /// <see cref="ConfiguracionAgentes.EsLaDeVerdad"/>: con los enlaces resueltos y por identidad de archivo.
     /// </summary>
     private static bool CurriculumDeLaDemo(OpcionesRadar radar)
     {
@@ -148,7 +155,8 @@ public static class ConfiguracionDemo
             .Select(escritorio => Path.Combine(escritorio, "Curriculum"))
             .Concat(ConfiguracionAgentes.CarpetasDatosPosibles());
         if (prohibidas.Any(prohibida => ConfiguracionAgentes.EstaDentro(curriculum, prohibida))) return false;
-        if (ConfiguracionAgentes.EstaBajoTemporal(curriculum, Path.GetTempPath())) return true;
+        if (ConfiguracionAgentes.TemporalDelPerfilRegistrado() is { } temporal && ConfiguracionAgentes.EstaBajoTemporal(curriculum, temporal))
+            return true;
 
         var carpetaBd = Path.GetDirectoryName(radar.RutaBaseDatosEfectiva())!;
         return ConfiguracionAgentes.EstaDentro(curriculum, carpetaBd) && !ConfiguracionAgentes.EstaDentro(carpetaBd, curriculum)

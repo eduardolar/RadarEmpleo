@@ -152,6 +152,13 @@ public static class ConfiguracionAgentes
         return [.. perfiles.Where(perfil => perfil.Length > 0)];
     }
 
+    /// <summary>
+    /// La carpeta temporal del usuario según el perfil del registro (<c>…\AppData\Local\Temp</c>), o null fuera de Windows.
+    /// No sale de <c>TMP</c> ni <c>TEMP</c>, que quien arranca la API puede apuntar a cualquier carpeta del perfil.
+    /// </summary>
+    public static string? TemporalDelPerfilRegistrado() =>
+        OperatingSystem.IsWindows() && PerfilRegistrado() is { Length: > 0 } perfil ? Path.Combine(perfil, "AppData", "Local", "Temp") : null;
+
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static string? PerfilRegistrado()
     {
