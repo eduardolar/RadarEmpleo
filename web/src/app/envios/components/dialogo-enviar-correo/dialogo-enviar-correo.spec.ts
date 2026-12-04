@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { of, Subject } from 'rxjs';
 import { crearConectado, crearEstadoCorreo } from '../../../correo/utils/estado-correo-de-prueba';
 import { EstadoCorreo } from '../../../correo/interfaces/estado-correo.interface';
@@ -12,6 +12,7 @@ import { crearEnvio } from '../../utils/envio-de-prueba';
 import {
   DialogoEnviarCorreo,
   TEXTO_DESCARTADO,
+  TEXTO_ESPERA,
   TEXTO_SIN_CONFIRMAR,
   TEXTO_VISTA_GUARDADA,
 } from './dialogo-enviar-correo';
@@ -24,12 +25,14 @@ describe('DialogoEnviarCorreo', () => {
   let http: HttpTestingController;
   let cerrar: ReturnType<typeof vi.fn>;
   let abrirConfirmacion: ReturnType<typeof vi.fn>;
+  let teclas: Subject<KeyboardEvent>;
   let avisos: Record<'exito' | 'error', ReturnType<typeof vi.fn>>;
 
   async function crear(correo: EstadoCorreo = crearConectado()): Promise<void> {
     cerrar = vi.fn();
     avisos = { exito: vi.fn(), error: vi.fn() };
     abrirConfirmacion = vi.fn(() => ({ afterClosed: () => of(true) }));
+    teclas = new Subject();
     TestBed.configureTestingModule({
       imports: [DialogoEnviarCorreo],
       providers: [
@@ -44,7 +47,7 @@ describe('DialogoEnviarCorreo', () => {
           provide: MatDialogRef,
           useValue: {
             close: cerrar,
-            keydownEvents: () => new Subject(),
+            keydownEvents: () => teclas,
             backdropClick: () => new Subject(),
           },
         },
@@ -308,9 +311,46 @@ describe('DialogoEnviarCorreo', () => {
     expect(cerrar).toHaveBeenCalledWith();
   });
 
-  it('«Cerrar» deja el borrador como está y cierra sin resultado', async () => {
+  it('«Cerrar» sin cambios cierra sin preguntar y sin resultado', async () => {
     await abrir();
     await pulsar('Cerrar');
+    expect(abrirConfirmacion).not.toHaveBeenCalled();
     expect(cerrar).toHaveBeenCalledWith(undefined);
+  });
+
+  it('con cambios sin guardar, Esc pregunta antes de cerrar', async () => {
+    await abrir();
+    await escribir('cuerpo', 'Otro texto');
+    abrirConfirmacion.mockReturnValueOnce({ afterClosed: () => of(false) });
+    teclas.next(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(cerrar).not.toHaveBeenCalled();
+
+    teclas.next(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(abrirConfirmacion).toHaveBeenCalledTimes(2);
+    expect(cerrar).toHaveBeenCalledWith(undefined);
+  });
+
+  it('mientras se envía, Esc no cierra y pide esperar', async () => {
+    await abrir();
+    await pulsar('Enviar correo');
+    teclas.next(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await fixture.whenStable();
+
+    expect(cerrar).not.toHaveBeenCalled();
+    expect(texto()).toContain(TEXTO_ESPERA);
+    http.expectOne('/api/envios/5/confirmar').flush(crearEnvio({ estado: 'Enviada' }));
+  });
+
+  it('«Conéctalo en Ajustes» pregunta si hay cambios y navega solo al cerrar', async () => {
+    await abrir(crearEnvio({ cuentaRemitente: null }), crearEstadoCorreo());
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    await escribir('para', 'yo@hotmail.com');
+    abrirConfirmacion.mockReturnValueOnce({ afterClosed: () => of(false) });
+    elemento().querySelector<HTMLAnchorElement>('a[href="/ajustes"]')!.click();
+    expect(navegar).not.toHaveBeenCalled();
+
+    elemento().querySelector<HTMLAnchorElement>('a[href="/ajustes"]')!.click();
+    expect(cerrar).toHaveBeenCalled();
+    expect(navegar).toHaveBeenCalledWith('/ajustes');
   });
 });

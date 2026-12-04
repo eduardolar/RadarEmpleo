@@ -26,13 +26,14 @@ import {
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { filter, Observable } from 'rxjs';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
 import { CorreoService } from '../../../correo/services/correo.service';
 import { urlArchivo } from '../../../documentos/utils/url-archivo';
 import {
   confirmar,
+  confirmarSalirSinGuardar,
   intentosDeCerrar,
 } from '../../../shared/components/dialogo-confirmacion/dialogo-confirmacion';
 import { FechaMadridPipe } from '../../../shared/pipes/fecha-madrid.pipe';
@@ -55,6 +56,7 @@ export interface DatosDialogoEnviarCorreo {
 
 export const TEXTO_YA_CREANDO = 'Ya se está preparando el correo; espera un momento.';
 export const TEXTO_SIN_CONFIRMAR = 'No sabemos si salió. Míralo en Enviados de Outlook.';
+export const TEXTO_ESPERA = 'Espera a que termine de enviarse.';
 export const TEXTO_DESCARTADO = 'Borrador descartado.';
 export const TEXTO_VISTA_GUARDADA =
   'Vista previa guardada con la cuenta conectada. Revísala y pulsa «Enviar correo».';
@@ -87,7 +89,6 @@ function nuevoFormulario(envio: Envio | null) {
   imports: [
     NgTemplateOutlet,
     ReactiveFormsModule,
-    RouterLink,
     MatDialogModule,
     MatButtonModule,
     MatCheckboxModule,
@@ -104,6 +105,7 @@ export class DialogoEnviarCorreo {
   private readonly correo = inject(CorreoService);
   private readonly avisos = inject(AvisosService);
   private readonly dialog = inject(MatDialog);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
@@ -280,11 +282,40 @@ export class DialogoEnviarCorreo {
   }
 
   protected cerrar(): void {
+    this.salir(() => {
+      const envio = this.envio();
+      this.dialogRef.close(envio?.estado === 'Enviada' ? envio : undefined);
+    });
+  }
+
+  /** «Conéctalo en Ajustes»: se navega solo si de verdad se cierra el diálogo */
+  protected irAAjustes(evento: Event): void {
+    evento.preventDefault();
+    this.salir(() => {
+      this.dialogRef.close();
+      void this.router.navigateByUrl('/ajustes');
+    });
+  }
+
+  /** Mientras espera a la API no se cierra; con cambios sin guardar, pregunta antes */
+  private salir(accion: () => void): void {
     if (this.ocupado()) {
+      this.anuncio.set(TEXTO_ESPERA);
       return;
     }
     const envio = this.envio();
-    this.dialogRef.close(envio?.estado === 'Enviada' ? envio : undefined);
+    if (this.fase() !== 'borrador' || !envio || this.cambios(envio) === null) {
+      accion();
+      return;
+    }
+    confirmarSalirSinGuardar(this.dialog, {
+      mensaje:
+        'Lo que has cambiado en este correo se perderá. El borrador se queda como estaba y puedes abrirlo otra vez desde la ficha.',
+      confirmar: 'Cerrar sin guardar',
+      cancelar: 'Seguir con el correo',
+    })
+      .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
+      .subscribe(accion);
   }
 
   private crear(): void {

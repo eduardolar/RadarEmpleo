@@ -44,10 +44,12 @@
           @if (fase() === 'borrador' && sinCorreo()) {
             <p id="sin-correo" class="mb-3 rounded-md bg-humo-suave p-3 text-sm text-on-surface">
               Tu correo no está conectado, así que no se puede enviar.
-              <a routerLink="/ajustes" class="font-medium underline" (click)="cerrar()"
-                >Conéctalo en Ajustes</a
-              >
-              y vuelve a abrir esta ventana.
+              @if (!ocupado()) {
+                <a href="/ajustes" class="font-medium underline" (click)="irAAjustes($event)"
+                  >Conéctalo en Ajustes</a
+                >
+                y vuelve a abrir esta ventana.
+              }
             </p>
           }
           @if (e.avisos.length > 0) {
