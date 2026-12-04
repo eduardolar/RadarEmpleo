@@ -5,7 +5,8 @@ using comprobador::RadarEmpleo.ComprobarDatosPersonales;
 namespace RadarEmpleo.Tests;
 
 /// <summary>
-/// Las rutas tapadas aunque el dato lleve espacios duros o cruce «/». Solo datos inventados.
+/// Las rutas tapadas aunque el dato lleve espacios duros o cruce «/», y las cifras de la lista privada solo en grupos enteros
+/// (nunca las cortas, y también sin el prefijo +34). Solo datos inventados.
 /// </summary>
 public sealed partial class ComprobarDatosPersonalesTests
 {
@@ -21,4 +22,38 @@ public sealed partial class ComprobarDatosPersonalesTests
     [Fact]
     public void TaparRuta_ConUnDatoPrivadoPartidoPorBarras_LaTapaEntera() =>
         Assert.Equal(Buscador.RutaTapada, BuscadorReal("123456789").TaparRuta("fotos/123/456/789.jpg"));
+
+    [Theory]
+    [InlineData("CP 280015.", true)]
+    [InlineData("código: 280 015", true)]
+    [InlineData("12800151", false)]
+    [InlineData("versión 3.280.015", false)]
+    [InlineData("<svg viewBox=\"0 0 1.280015 2\">", false)]
+    public void ListaPrivada_Cifras_SoloEnGruposEnteros(string texto, bool sale) =>
+        Assert.Equal(sale ? ["a.md:1 · lista privada"] : [], Buscar("a.md", texto, "280015"));
+
+    [Fact]
+    public void ListaPrivada_CifrasCortas_SeIgnoranConUnAvisoQueNoDiceCuales()
+    {
+        var (codigo, lineas) = RevisarCarpetaConTexto("Madrid 28001", "28001\nPersona Inventada");
+
+        Assert.Equal(0, codigo);
+        Assert.Equal(["Aviso: 1 entradas de la lista privada son solo cifras y tienen menos de 6: no se buscan.", "Sin datos personales."], lineas);
+    }
+
+    [Theory]
+    [InlineData("0034123456789")]
+    [InlineData("+34 123456789")]
+    public void ListaPrivada_ConPrefijo34_SeBuscaTambienSinEl(string entrada) =>
+        Assert.Contains("a.md:1 · lista privada", Buscar("a.md", "referencia 123 456 789", entrada));
+
+    private (int Codigo, string[] Lineas) RevisarCarpetaConTexto(string texto, string privados)
+    {
+        var carpeta = Path.Combine(_temporal, "texto");
+        Directory.CreateDirectory(carpeta);
+        File.WriteAllText(Path.Combine(carpeta, "a.txt"), texto);
+        var salida = new StringWriter();
+        var codigo = Consola.Ejecutar(["carpeta", carpeta, "--config", ConfigReal], salida, privados);
+        return (codigo, Lineas(salida));
+    }
 }

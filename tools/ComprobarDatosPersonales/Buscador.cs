@@ -21,8 +21,14 @@ public sealed class Buscador
 {
     public const string TipoPrivado = "lista privada";
 
+    /// <summary>Las entradas que son solo cifras necesitan al menos estas: con menos, saltarían en cualquier número.</summary>
+    public const int MinimoCifras = 6;
+
+    // Un separador débil une dos grupos de cifras («3.28.001»); cualquier otra cosa que no sea una cifra los separa.
+    private const string SeparadoresDebiles = ".,-/:";
+
     private const string LetrasDni = "TRWAGMYFPDXBNJZSQVHLCKE";
-    private const string SeparadoresCifras = " \t\r.-()/+  ";
+    private const string SeparadoresCifras = " \t\r.-()/+\u00A0\u202F";
     private static readonly string[] DominiosReservados = ["example", "ejemplo"];
     private static readonly string[] TldReservados = ["test", "invalid", "example", "localhost"];
     private static readonly ConcurrentDictionary<char, string> Descompuestos = new();
@@ -38,7 +44,9 @@ public sealed class Buscador
         _config = config;
         _rutaPermitidos = rutaPermitidos?.Replace('\\', '/');
         var normalizados = privados.Select(p => Normalizar(p).Texto.Trim()).Where(p => p.Length > 0).Distinct().ToList();
-        _privadosCifras = [.. normalizados.Where(EsCifras).Select(p => string.Concat(p.Where(char.IsAsciiDigit))).Distinct()];
+        var cifras = normalizados.Where(EsCifras).Select(p => string.Concat(p.Where(char.IsAsciiDigit))).ToList();
+        PrivadosCortos = cifras.Count(c => c.Length < MinimoCifras);
+        _privadosCifras = [.. cifras.Where(c => c.Length >= MinimoCifras).SelectMany(ConYSinPrefijo).Distinct()];
         _privados = [.. normalizados.Where(p => !EsCifras(p))];
         // Una excepción nunca puede tapar un dato de la lista privada: sería publicarlo en el repositorio.
         for (var i = 0; i < config.Permitidos.Count; i++)
@@ -47,6 +55,17 @@ public sealed class Buscador
     }
 
     public bool HayListaPrivada => _privados.Length + _privadosCifras.Length > 0;
+
+    /// <summary>Cuántas entradas de solo cifras se han ignorado por cortas (nunca cuáles).</summary>
+    public int PrivadosCortos { get; }
+
+    // Un teléfono con +34 o 0034 delante también se busca sin el prefijo.
+    private static IEnumerable<string> ConYSinPrefijo(string cifras)
+    {
+        yield return cifras;
+        if (cifras.Length == 11 && cifras.StartsWith("34")) yield return cifras[2..];
+        if (cifras.Length == 13 && cifras.StartsWith("0034")) yield return cifras[4..];
+    }
 
     /// <summary>Busca en un texto. <paramref name="archivo"/> es la ruta (con «/») para las excepciones.</summary>
     public IEnumerable<Hallazgo> Buscar(string archivo, string origen, string texto, bool binario)
@@ -100,10 +119,26 @@ public sealed class Buscador
             }
         }
         if (_privadosCifras.Length == 0) yield break;
-        var (cifras, saltosCifras) = Cifras(texto);
+        var (cifras, posiciones, saltosCifras) = Cifras(texto);
         foreach (var privado in _privadosCifras)
+        {
             for (var i = cifras.IndexOf(privado, StringComparison.Ordinal); i >= 0; i = cifras.IndexOf(privado, i + 1, StringComparison.Ordinal))
+            {
+                // Tiene que empezar y acabar donde empieza y acaba un grupo de cifras: «28001» no está en «1280012» ni en «3.28.001».
+                if (!Limite(texto, posiciones[i] - 1, -1) || !Limite(texto, posiciones[i + privado.Length - 1] + 1, 1)) continue;
                 yield return new Hallazgo(origen, Linea(saltosCifras, i, primeraLinea), TipoPrivado, "", "");
+            }
+        }
+    }
+
+    // Si lo que hay junto a un grupo de cifras (en «posicion», mirando hacia «paso») lo cierra: nada, o algo que no es una
+    // cifra ni un separador débil seguido de otra cifra.
+    private static bool Limite(string texto, int posicion, int paso)
+    {
+        if (posicion < 0 || posicion >= texto.Length) return true;
+        if (char.IsAsciiDigit(texto[posicion])) return false;
+        var siguiente = posicion + paso;
+        return !SeparadoresDebiles.Contains(texto[posicion]) || siguiente < 0 || siguiente >= texto.Length || !char.IsAsciiDigit(texto[siguiente]);
     }
 
     private static int Linea(List<int> saltos, int posicion, int primera) =>
@@ -151,18 +186,23 @@ public sealed class Buscador
         return (sb.ToString(), saltos);
     }
 
-    // Las cifras del texto sin separadores; cualquier otra cosa corta.
-    private static (string Texto, List<int> Saltos) Cifras(string texto)
+    // Las cifras del texto sin separadores (cualquier otra cosa corta), con la posición de cada una en el original.
+    private static (string Texto, List<int> Posiciones, List<int> Saltos) Cifras(string texto)
     {
         var sb = new StringBuilder();
+        var posiciones = new List<int>();
         var saltos = new List<int>();
-        foreach (var c in texto)
+        for (var i = 0; i < texto.Length; i++)
         {
+            var c = texto[i];
             if (c == '\n') saltos.Add(sb.Length);
-            else if (char.IsAsciiDigit(c)) sb.Append(c);
-            else if (!SeparadoresCifras.Contains(c) && (sb.Length == 0 || sb[^1] != '|')) sb.Append('|');
+            else if (char.IsAsciiDigit(c) || !SeparadoresCifras.Contains(c) && (sb.Length == 0 || sb[^1] != '|'))
+            {
+                sb.Append(char.IsAsciiDigit(c) ? c : '|');
+                posiciones.Add(i);
+            }
         }
-        return (sb.ToString(), saltos);
+        return (sb.ToString(), posiciones, saltos);
     }
 
     private static bool EsCifras(string entrada) =>

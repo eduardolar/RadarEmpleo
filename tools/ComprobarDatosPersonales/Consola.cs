@@ -61,7 +61,10 @@ public static partial class Consola
 
             var raiz = modo == "carpeta" ? Path.GetFullPath(carpeta!) : repo;
             var permitidos = Path.GetRelativePath(raiz, Path.Combine(carpetaConfig, "permitidos.json")).Replace('\\', '/');
-            var revision = new Revision(new Buscador(configuracion, privados, permitidos.StartsWith("../") || Path.IsPathRooted(permitidos) ? null : permitidos));
+            var buscador = new Buscador(configuracion, privados, permitidos.StartsWith("../") || Path.IsPathRooted(permitidos) ? null : permitidos);
+            if (buscador.PrivadosCortos > 0)
+                salida.WriteLine($"Aviso: {buscador.PrivadosCortos} entradas de la lista privada son solo cifras y tienen menos de {Buscador.MinimoCifras}: no se buscan.");
+            var revision = new Revision(buscador);
             var hallazgos = (modo switch
             {
                 "arbol" => revision.Arbol(repo),
