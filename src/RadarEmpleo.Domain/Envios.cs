@@ -106,6 +106,9 @@ public class Envio
     public const string MensajeNoSalio = "No salió (lo has confirmado tú).";
     public const string TextoAceptado = "Outlook aceptó el correo.";
     public const string TextoSalioSegunEduardo = "Has confirmado que salió.";
+    /// <summary>El aviso de uno que salió pero no se pudo anotar en la ficha (la candidatura se ha quedado como estaba).</summary>
+    public const string AvisoSinAnotarEnFicha =
+        "El correo salió, pero no se pudo anotar en la ficha. Marca la candidatura como Enviada a mano.";
 
     private static readonly JsonSerializerOptions OpcionesJson = new(JsonSerializerDefaults.Web);
 
@@ -140,7 +143,10 @@ public class Envio
     /// <summary>Cuándo salió: lo aceptó Outlook o, si quedó sin confirmar y Eduardo dice que salió, cuándo se intentó.</summary>
     public DateTime? FechaEnvio { get; private set; }
     public string? TextoConfirmacion { get; private set; }
-    /// <summary>Por qué no salió o por qué no se sabe, en español para Eduardo.</summary>
+    /// <summary>
+    /// Por qué no salió o por qué no se sabe, en español para Eduardo. En uno Enviada, lo que falta por hacer a mano
+    /// (<see cref="AvisoSinAnotarEnFicha"/>).
+    /// </summary>
     public string? Error { get; private set; }
 
     /// <summary>Los estados que cuentan para «un solo envío por candidatura» (el índice único filtrado de la BD).</summary>
@@ -235,11 +241,13 @@ public class Envio
     }
 
     /// <summary>Enviando → Enviada: Outlook lo ha aceptado.</summary>
-    public void MarcarEnviada(DateTime ahoraUtc)
+    /// <param name="aviso">Lo que queda por hacer a mano (<see cref="AvisoSinAnotarEnFicha"/>), en <see cref="Error"/>.</param>
+    public void MarcarEnviada(DateTime ahoraUtc, string? aviso = null)
     {
         ExigirEnviando();
         FechaEnvio = ahoraUtc;
         TextoConfirmacion = TextoAceptado;
+        Error = aviso;
         Pasar(EstadoEnvio.Enviada, ahoraUtc);
     }
 

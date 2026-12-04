@@ -262,7 +262,8 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         }, exportar: resultado.Desenlace != DesenlaceEnvio.Rechazado, CancellationToken.None);
 
     /// <summary>
-    /// Outlook lo aceptó pero no se ha podido guardar con la ficha: se guarda solo el envío como Enviada y, si tampoco se
+    /// Outlook lo aceptó pero no se ha podido guardar con la ficha: se guarda solo el envío como Enviada, con
+    /// <see cref="Envio.AvisoSinAnotarEnFicha"/> para que Eduardo lo anote a mano, y, si tampoco se
     /// puede, sin confirmar con <see cref="MotivoAceptadoSinAnotar"/>. Nunca se queda en Enviando: al arrancar diría «la app
     /// se cerró» y un «No salió» dejaría mandarlo otra vez.
     /// </summary>
@@ -270,7 +271,7 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     {
         try
         {
-            return await GuardarSoloElEnvioAsync(id, (envio, ahora) => envio.MarcarEnviada(ahora));
+            return await GuardarSoloElEnvioAsync(id, (envio, ahora) => envio.MarcarEnviada(ahora, Envio.AvisoSinAnotarEnFicha));
         }
         catch (Exception error) when (error is DbUpdateException or DbException)
         {
