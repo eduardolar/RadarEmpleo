@@ -8,8 +8,8 @@
 # scripts/comprobar-datos-personales.ps1 en modo "carpeta" sobre la salida. La salida tiene que ser una carpeta nueva o
 # vacia y fuera del repositorio: nunca se escribe en datos-ejemplo ni en la BD real.
 #
-# Sale con 0 si la genera y el comprobador no encuentra nada, 1 si encuentra algo y 2 si algo esta mal (o con lo que diga
-# la consola si no ha podido generarla). Solo ASCII.
+# Sale con 0 si la genera y el comprobador no encuentra nada, 1 si encuentra algo (o un PDF que no es el CV de ejemplo) y
+# 2 si algo esta mal o la consola no ha podido generarla. Solo ASCII.
 param(
     [Parameter(Mandatory = $true, Position = 0)][string]$Salida
 )
@@ -24,7 +24,21 @@ if (-not (Test-Path -LiteralPath $comprobador)) {
 # Con un array: asi "--" y la ruta llegan tal cual a dotnet tambien en Windows PowerShell 5.1.
 $argumentos = @('run', '--project', (Join-Path $raiz 'tools/RadarEmpleo.Demo'), '--', 'generar', '--salida', $Salida)
 & dotnet @argumentos
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+if ($LASTEXITCODE -ne 0) {
+    [Console]::Error.WriteLine('No se ha podido generar la demo: no se ha comprobado nada.')
+    exit 2
+}
+
+# La excepcion de permitidos.json solo vale para el CV inventado de datos-ejemplo: todos los PDF de la salida tienen que
+# ser copias exactas suyas.
+$cv = Join-Path $raiz 'datos-ejemplo/Candidaturas/Semana 2026-11-02 (2 - 8 nov)/CV_Ejemplo_Persona_NET_EmpresaEjemplo.pdf'
+$hashCv = (Get-FileHash -LiteralPath $cv -Algorithm SHA256).Hash
+$distintos = @(Get-ChildItem -LiteralPath $Salida -Recurse -File -Filter '*.pdf' |
+    Where-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash -ne $hashCv })
+if ($distintos.Count -gt 0) {
+    $distintos | ForEach-Object { [Console]::Error.WriteLine("PDF que no es el CV de ejemplo: $($_.FullName)") }
+    exit 1
+}
 
 & $comprobador carpeta $Salida
 exit $LASTEXITCODE
