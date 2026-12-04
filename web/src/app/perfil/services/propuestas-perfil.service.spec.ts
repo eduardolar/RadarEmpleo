@@ -78,7 +78,7 @@ describe('PropuestasPerfilService', () => {
 
     it('al entrar, la última: sin ninguna (404) no hay error', () => {
       service.cargarUltimas();
-      conflictoNoEncontrada();
+      http.expectOne(URL).flush({ detail: 'No hay.' }, { status: 404, statusText: 'Not Found' });
 
       expect(service.propuestas()).toBeNull();
       expect(service.error()).toBeNull();
@@ -220,10 +220,6 @@ describe('PropuestasPerfilService', () => {
       expect(service.errorGuardar()).toBeNull();
     });
   });
-
-  function conflictoNoEncontrada(): void {
-    http.expectOne(URL).flush({ detail: 'No hay.' }, { status: 404, statusText: 'Not Found' });
-  }
 
   describe('marcar y descartar', () => {
     it('marca y desmarca una a una; otra tanda empieza sin marcar', () => {
