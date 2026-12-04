@@ -283,11 +283,18 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
 
     /// <summary>
     /// Apunta en <c>cuenta.json</c> la cuenta sin su id de MSAL: así, al reiniciar, sale Caducado (como en el constructor)
-    /// y no «Conectado» hasta el siguiente 401. Si no se puede escribir, solo lo dice el log: en memoria ya está Caducado.
+    /// y no «Conectado» hasta el siguiente 401. Solo si el archivo sigue apuntando esta cuenta (el mismo id de MSAL): otra
+    /// API con la misma carpeta puede haber conectado otra entre medias, y esa no se pisa. Si no se puede escribir, solo
+    /// lo dice el log: en memoria ya está Caducado.
     /// </summary>
     private void GuardarCaducada()
     {
-        if (_cuenta is null) return;
+        if (_cuenta?.IdCuenta is null) return;
+        if (LeerCuenta()?.IdCuenta != _cuenta.IdCuenta)
+        {
+            _log.LogInformation("No se apunta en {Archivo} que el correo ha caducado: ya apunta otra conexión.", ArchivoCuenta);
+            return;
+        }
         try
         {
             GuardarCuenta(_cuenta with { IdCuenta = null });
