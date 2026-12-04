@@ -45,17 +45,17 @@ public enum CoincidenciaEmpresa
 /// <summary>
 /// Reglas puras sobre los archivos de Curriculum: qué extensiones se pueden vincular, qué tipo de
 /// documento es cada nombre y si un nombre encaja con una empresa. Los nombres siguen la costumbre del
-/// equipo: «CV_Eduardo_Lara_Navarro_NET_MarcoTalento.pdf», «Carta_Presentacion_Eduardo_Lara_Navarro_ABM.pdf».
+/// equipo: «CV_Ejemplo_Persona_NET_MarcoTalento.pdf», «Carta_Presentacion_Ejemplo_Persona_ABM.pdf», donde la persona es
+/// <c>Preparacion:NombreArchivos</c>.
 /// </summary>
 public static partial class ReglasDocumento
 {
     /// <summary>Únicas extensiones que se pueden vincular y servir (en minúsculas, con el punto).</summary>
     public static readonly IReadOnlyList<string> ExtensionesPermitidas = [".pdf", ".docx"];
 
-    // Prefijos fijos que no dicen nada de la empresa. «Eduardo_Lara_Navarro» se quita en cualquier
-    // sitio porque en los dosieres va al final («Dosier_Competencias_NovaIT_Eduardo_Lara_Navarro»).
+    // Prefijos fijos que no dicen nada de la empresa. La persona se quita en cualquier sitio porque en los
+    // dosieres va al final («Dosier_Competencias_NovaIT_Ejemplo_Persona»).
     private static readonly string[] Prefijos = ["CV_", "Carta_Presentacion_", "Carta_Motivacion_", "Carta_"];
-    private const string NombrePersona = "Eduardo_Lara_Navarro";
 
     private static readonly HashSet<string> PalabrasVacias = new(StringComparer.Ordinal)
     {
@@ -134,14 +134,15 @@ public static partial class ReglasDocumento
     /// ser una palabra entera: si no, «NS» encajaría con cualquier «Transportes». Lo que va entre
     /// paréntesis no cuenta, salvo que fuera no quede nada.
     /// </summary>
-    public static CoincidenciaEmpresa CoincidenciaConEmpresa(string? nombreArchivo, string? empresaNormalizada)
+    /// <param name="persona">El valor de <c>Preparacion:NombreArchivos</c>: no cuenta como empresa. Null o vacío si no se sabe.</param>
+    public static CoincidenciaEmpresa CoincidenciaConEmpresa(string? nombreArchivo, string? empresaNormalizada, string? persona = null)
     {
         var empresa = TextoComparable.Normalizar(empresaNormalizada);
         var palabras = Palabras(Parentesis().Replace(empresa, " "));
         if (palabras.Count == 0) palabras = Palabras(empresa);
         if (palabras.Count == 0) return CoincidenciaEmpresa.Ninguna;
 
-        var trozos = SeparadoresPalabra().Split(CortesCamelCase().Replace(RestoDelNombre(nombreArchivo), " "))
+        var trozos = SeparadoresPalabra().Split(CortesCamelCase().Replace(RestoDelNombre(nombreArchivo, persona), " "))
             .Select(TextoComparable.Normalizar)
             .Select(t => SeparadoresPalabra().Replace(t, ""))
             .Where(t => t.Length > 0)
@@ -172,7 +173,7 @@ public static partial class ReglasDocumento
             .ToList();
 
     /// <summary>Nombre sin extensión, sin el prefijo fijo y sin el nombre de la persona.</summary>
-    private static string RestoDelNombre(string? nombreArchivo)
+    private static string RestoDelNombre(string? nombreArchivo, string? persona)
     {
         var nombre = Path.GetFileNameWithoutExtension(nombreArchivo ?? "");
         foreach (var prefijo in Prefijos)
@@ -181,6 +182,6 @@ public static partial class ReglasDocumento
             nombre = nombre[prefijo.Length..];
             break;
         }
-        return nombre.Replace(NombrePersona, "", StringComparison.OrdinalIgnoreCase);
+        return persona?.Trim() is { Length: > 0 } quitar ? nombre.Replace(quitar, "", StringComparison.OrdinalIgnoreCase) : nombre;
     }
 }

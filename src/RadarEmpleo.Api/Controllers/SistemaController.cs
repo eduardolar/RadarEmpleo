@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using RadarEmpleo.Api.Configuracion;
 using RadarEmpleo.Api.Seguridad;
+using RadarEmpleo.Services;
 using RadarEmpleo.Services.Correo;
 
 namespace RadarEmpleo.Api.Controllers;
@@ -18,21 +19,26 @@ namespace RadarEmpleo.Api.Controllers;
 /// No dice nada de la configuración: el móvil ya sabe por dónde entra.</param>
 /// <param name="CorreoDisponible">Si desde esta petición se puede usar el correo (F9): con <c>Correo:ClientId</c>, en modo
 /// Local y desde el PC. No dice si hay una cuenta conectada (eso, <c>GET /api/correo/estado</c>).</param>
+/// <param name="NombreArchivos">La persona de los nombres de los CV y cartas (<c>Preparacion:NombreArchivos</c>), para que
+/// el front la quite al enseñarlos. Null si no está configurada: el nombre nunca va en el código.</param>
 public sealed record SistemaInfoDto(ModoEjecucion Modo, bool AgentesHabilitados, string Version, bool AgentesDisponibles,
-    bool DesdeElPc, bool CorreoDisponible);
+    bool DesdeElPc, bool CorreoDisponible, string? NombreArchivos);
 
 [ApiController]
 [Route("api/sistema")]
 [Produces("application/json")]
-public class SistemaController(IOptions<OpcionesRadar> radar, DisponibilidadAgentes disponibilidad, OpcionesCorreo correo) : ControllerBase
+public class SistemaController(IOptions<OpcionesRadar> radar, DisponibilidadAgentes disponibilidad, OpcionesCorreo correo,
+    OpcionesPreparacion preparacion) : ControllerBase
 {
     private static readonly string VersionApi = LeerVersion();
 
-    /// <summary>Modo de ejecución, si los agentes están habilitados (y disponibles desde aquí), versión de la API y si el correo está disponible.</summary>
+    /// <summary>Modo de ejecución, si los agentes están habilitados (y disponibles desde aquí), versión de la API, si el correo
+    /// está disponible y la persona de los nombres de archivo.</summary>
     [HttpGet("info")]
     public SistemaInfoDto Info() =>
         new(radar.Value.Modo, disponibilidad.HabilitadosVisibles(HttpContext), VersionApi, disponibilidad.Motivo(HttpContext) is null,
-            disponibilidad.DesdeElPc(HttpContext), correo.Configurado && disponibilidad.MotivoSoloPc(HttpContext) is null);
+            disponibilidad.DesdeElPc(HttpContext), correo.Configurado && disponibilidad.MotivoSoloPc(HttpContext) is null,
+            preparacion.NombreArchivos?.Trim() is { Length: > 0 } persona ? persona : null);
 
     private static string LeerVersion()
     {
