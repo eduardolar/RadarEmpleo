@@ -280,10 +280,12 @@ public sealed class ManejadorRedactarTests : IDisposable
             "Acorta los tramos que has cambiado hasta que quepa en una página."), Assert.Single(InformePreparacion.Leer(p.InformeRevisorJson)!.Fallos));
     }
 
-    [Fact]
-    public async Task ConElNombreDeLaEmpresaAnteriorEnUnTramoFijo_FallaAntesDeLlamarAClaude()
+    /// <summary>
+    /// Un CV de partida hecho para «Previa Consultores» (vinculado a su candidatura) con su nombre junto a unas fechas, en
+    /// un tramo fijo. La candidatura de la preparación es a «Acme Ficticia».
+    /// </summary>
+    private async Task<int> ConCvDePreviaConsultoresAsync()
     {
-        // El CV de partida se hizo para «Previa Consultores» (vinculado a su candidatura) y su nombre va con unas fechas.
         Guardar(RutaCv, P(R("Desarrollador")) + P(R("Previa Consultores, 2019 - 2024")));
         await using (var db = _factory.CreateDbContext())
         {
@@ -293,12 +295,36 @@ public sealed class ManejadorRedactarTests : IDisposable
             db.Candidaturas.Add(previa);
             await db.SaveChangesAsync();
         }
-        var id = await NuevaAsync(conCarta: false);
+        return await NuevaAsync(conCarta: false);
+    }
+
+    [Fact]
+    public async Task ConElNombreDeLaEmpresaAnteriorEnUnTramoFijo_FallaAntesDeLlamarAClaude()
+    {
+        var id = await ConCvDePreviaConsultoresAsync();
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => PrepararAsync(id));
 
         Assert.Equal("El CV de partida lleva el nombre de otra empresa en una parte que no se puede cambiar: elige otro CV de partida.",
             error.Message);
+    }
+
+    [Fact]
+    public async Task SiElPerfilDiceQueTrabajoEnLaEmpresaAnterior_SuNombreNoEsUnResto()
+    {
+        // Es experiencia de verdad (está en el perfil): puede quedarse en un CV para otra empresa.
+        File.AppendAllText(Path.Combine(_curriculum, RutasCurriculum.ArchivoPerfil), """
+
+            ## Experiencia
+
+            - Previa Consultores, desarrollador .NET.
+
+            """);
+        var id = await ConCvDePreviaConsultoresAsync();
+
+        var (prompt, _, _) = await PrepararAsync(id);
+
+        Assert.Contains("[p2.t1 FIJO] Previa Consultores, 2019 - 2024", prompt);
     }
 
     [Fact]
