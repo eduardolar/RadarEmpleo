@@ -115,7 +115,8 @@ public sealed partial class ComprobarDatosPersonalesTests
 
         var textos = Lector.Contenido("x.docx", zip.ToArray(), tope: 1000);
 
-        Assert.Equal([new TextoArchivo("x.docx!word/document.xml", "", true, Lector.AvisoIncompleto)], textos);
+        Assert.Equal([new TextoArchivo("x.docx!word/document.xml", "word/document.xml", true, Nombre: true),
+            new TextoArchivo("x.docx!word/document.xml", "", true, Lector.AvisoIncompleto)], textos);
     }
 
     [Fact]

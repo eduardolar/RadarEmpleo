@@ -149,8 +149,8 @@ public static partial class Consola
             return hallazgos;
         }
 
-        // Cada trozo con su origen tapado (también los nombres de las entradas de un zip). Un aviso se puede permitir en
-        // permitidos.json como cualquier texto (por ejemplo, un PDF de ejemplo ya revisado a mano).
+        // Cada trozo con su origen tapado (también los nombres de las entradas de un zip, que se buscan como «(nombre)»). Un
+        // aviso se puede permitir en permitidos.json como cualquier texto (por ejemplo, un PDF de ejemplo ya revisado a mano).
         private List<Hallazgo> Textos(string relativa, IEnumerable<TextoArchivo> textos) =>
         [
             .. textos.SelectMany(t =>
@@ -158,6 +158,7 @@ public static partial class Consola
                 var origen = string.Join('!', t.Origen.Split('!').Select(buscador.TaparRuta));
                 return t.Aviso is { } aviso
                     ? buscador.EstaPermitido(relativa, aviso) ? [] : [new Hallazgo(origen, 0, aviso, "", aviso)]
+                    : t.Nombre ? buscador.BuscarLinea(relativa, $"{origen}:(nombre)", t.Texto, -1)
                     : buscador.Buscar(relativa, origen, t.Texto, t.Binario);
             })
         ];

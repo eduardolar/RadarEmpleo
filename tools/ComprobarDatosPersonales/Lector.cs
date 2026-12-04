@@ -7,9 +7,10 @@ namespace RadarEmpleo.ComprobarDatosPersonales;
 
 /// <summary>
 /// Un trozo de texto sacado de un archivo. <see cref="Binario"/>: sin números de línea que sirvan. Con <see cref="Aviso"/>,
-/// no hay texto: es un hallazgo (por ejemplo, que no se ha podido revisar entero).
+/// no hay texto: es un hallazgo (por ejemplo, que no se ha podido revisar entero). Con <see cref="Nombre"/>, el texto es
+/// el nombre de una entrada de un zip.
 /// </summary>
-public sealed record TextoArchivo(string Origen, string Texto, bool Binario, string? Aviso = null);
+public sealed record TextoArchivo(string Origen, string Texto, bool Binario, string? Aviso = null, bool Nombre = false);
 
 /// <summary>
 /// Saca el texto que se puede buscar de unos bytes, según lo que son por dentro y no por su extensión: un zip (.docx,
@@ -94,7 +95,10 @@ public static partial class Lector
 
     private static List<TextoArchivo> Contenido(string origen, byte[] bytes, Presupuesto presupuesto, int profundidad)
     {
-        if (EsZip(bytes) && profundidad < ProfundidadMaxima) return Zip(origen, bytes, presupuesto, profundidad);
+        if (EsZip(bytes))
+            return profundidad < ProfundidadMaxima ? Zip(origen, bytes, presupuesto, profundidad)
+                // Un zip más hondo no se abre: sus cadenas en bruto y un aviso de que no se ha revisado entero.
+                : [.. Binario(origen, bytes), new(origen, "", true, AvisoIncompleto)];
         if (EsPdf(bytes)) return Pdf(origen, bytes, presupuesto);
         if (bytes.AsSpan(0, Math.Min(bytes.Length, 8000)).Contains((byte)0)) return Binario(origen, bytes);
         return Texto(origen, bytes);
@@ -114,7 +118,7 @@ public static partial class Lector
         List<TextoArchivo> textos;
         try
         {
-            textos = [new(origen, Utf8Estricto.GetString(bytes).TrimStart('﻿'), false)];
+            textos = [new(origen, Utf8Estricto.GetString(bytes).TrimStart('\uFEFF'), false)];
         }
         catch (DecoderFallbackException)
         {
@@ -126,7 +130,8 @@ public static partial class Lector
 
     /// <summary>
     /// Todas las entradas del zip menos las imágenes, cada una según lo que es (un zip dentro de otro, una vez más). El XML,
-    /// también sin etiquetas: Word parte las palabras en varios trozos.
+    /// también sin etiquetas: Word parte las palabras en varios trozos. El nombre de cada entrada (también de las imágenes)
+    /// se busca aparte. Una entrada que no se puede abrir (LZMA, cifrada…) es un aviso, y se sigue con las demás.
     /// </summary>
     private static List<TextoArchivo> Zip(string origen, byte[] bytes, Presupuesto presupuesto, int profundidad)
     {
@@ -136,9 +141,20 @@ public static partial class Lector
             using var zip = new ZipArchive(new MemoryStream(bytes));
             foreach (var entrada in zip.Entries)
             {
-                if (entrada.FullName.EndsWith('/') || Imagenes.Contains(Path.GetExtension(entrada.FullName).ToLowerInvariant())) continue;
                 var nombre = $"{origen}!{entrada.FullName}";
-                if (LeerConTope(entrada.Open(), Math.Min(TopeEntrada, presupuesto.Restante)) is not { } contenido)
+                textos.Add(new(nombre, entrada.FullName, true, Nombre: true));
+                if (entrada.FullName.EndsWith('/') || Imagenes.Contains(Path.GetExtension(entrada.FullName).ToLowerInvariant())) continue;
+                byte[]? contenido;
+                try
+                {
+                    contenido = LeerConTope(entrada.Open(), Math.Min(TopeEntrada, presupuesto.Restante));
+                }
+                catch (Exception e) when (e is InvalidDataException or NotSupportedException or IOException)
+                {
+                    textos.Add(new(nombre, "", true, AvisoIncompleto));
+                    continue;
+                }
+                if (contenido is null)
                 {
                     textos.Add(new(nombre, "", true, AvisoIncompleto));
                     break;

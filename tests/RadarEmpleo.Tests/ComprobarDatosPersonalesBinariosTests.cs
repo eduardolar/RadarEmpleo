@@ -105,4 +105,47 @@ public sealed partial class ComprobarDatosPersonalesTests
         Assert.Equal(new[] { $"{foto}:foto.png:binario · teléfono · 6** *** *00", $"{texto}:a.txt:1 · lista privada" }.Order(),
             Lineas(salida)[..^2].Order());
     }
+
+    [Fact]
+    public void Zip_UnaEntradaQueNoSePuedeAbrir_EsUnAvisoYSigueConLasDemas()
+    {
+        var zip = ZipCon(("a.txt", "nada"u8.ToArray()), ("b.txt", "600 000 000"u8.ToArray()));
+        // La entrada «a.txt» pasa a decir que va con LZMA (método 14), que .NET no sabe abrir.
+        CambiarMetodo(zip, [0x50, 0x4B, 3, 4], 8); // cabecera local
+        CambiarMetodo(zip, [0x50, 0x4B, 1, 2], 10); // directorio central
+
+        var (codigo, lineas) = RevisarCarpeta(archivos: ("x.zip", zip));
+
+        Assert.Equal(1, codigo);
+        Assert.Equal([Aviso, "x.zip!a.txt:binario · no se ha podido revisar entero", "x.zip!b.txt:binario · teléfono · 6** *** *00",
+            "2 posibles datos personales."], lineas);
+
+        static void CambiarMetodo(byte[] zip, ReadOnlySpan<byte> firma, int desplazamiento)
+        {
+            var inicio = zip.AsSpan().IndexOf(firma);
+            zip[inicio + desplazamiento] = 14;
+        }
+    }
+
+    [Fact]
+    public void Zip_MasHondoDeLoQueSeAbre_EsUnAviso()
+    {
+        var hondo = ZipCon(("a.zip", ZipCon(("b.zip", ZipCon(("c.txt", "nada"u8.ToArray()))))));
+
+        var (codigo, lineas) = RevisarCarpeta(archivos: ("x.zip", hondo));
+
+        Assert.Equal(1, codigo);
+        Assert.Equal([Aviso, "x.zip!a.zip!b.zip:binario · no se ha podido revisar entero", "1 posibles datos personales."], lineas);
+    }
+
+    [Fact]
+    public void Zip_ElNombreDeUnaEntrada_SeBuscaYSaleTapado()
+    {
+        var zip = ZipCon(("fotos/600 000 000.png", [0x89, .. "PNG"u8]));
+
+        var (codigo, lineas) = RevisarCarpeta(archivos: ("x.zip", zip));
+
+        Assert.Equal(1, codigo);
+        Assert.Equal([Aviso, "x.zip!fotos/6** *** *00.png:(nombre) · teléfono · 6** *** *00", "1 posibles datos personales."], lineas);
+    }
 }
