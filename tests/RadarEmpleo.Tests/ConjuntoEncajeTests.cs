@@ -55,7 +55,7 @@ public class ConjuntoEncajeTests
             var nombre = Path.GetFileName(archivo);
             Assert.DoesNotMatch(telefono, texto);
             Assert.DoesNotMatch(correo, texto);
-            foreach (var prohibido in new[] { "Eduardo", "Lara Navarro", "Desktop", @"C:\Users", "C:/Users", "AppData", "Curriculum\\", "http://", "https://" })
+            foreach (var prohibido in new[] { "Eduardo", "Desktop", @"C:\Users", "C:/Users", "AppData", "Curriculum\\", "http://", "https://" })
                 Assert.False(texto.Contains(prohibido, StringComparison.OrdinalIgnoreCase), $"{nombre} contiene «{prohibido}»");
         }
     }

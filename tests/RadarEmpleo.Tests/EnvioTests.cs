@@ -10,7 +10,7 @@ public class EnvioTests
     private static readonly DateTime Luego = Ahora.AddMinutes(5);
     private static readonly AdjuntoEnvio Cv = new(7, "CV_Ana_NET.pdf", 120_000, new string('A', 64));
     private static readonly AdjuntoEnvio Carta = new(9, "Carta_Inditec.pdf", 50_000, new string('b', 64));
-    private const string De = "ana@hotmail.com", Para = "rrhh@inditec.es", Asunto = "Candidatura: Dev – Ana", Cuerpo = "Hola:\nAdjunto mi CV.";
+    private const string De = "ana@hotmail.example", Para = "rrhh@inditec.example", Asunto = "Candidatura: Dev – Ana", Cuerpo = "Hola:\nAdjunto mi CV.";
 
     private static Envio Nuevo(string? para = Para) => Envio.Nuevo(12, 34, De, para, Asunto, Cuerpo, [Carta, Cv], Ahora);
 
@@ -25,12 +25,12 @@ public class EnvioTests
         switch (estado)
         {
             case EstadoEnvio.EsperaTuOk: break;
-            case EstadoEnvio.Enviando: e.EmpezarEnvio("ana@hotmail.com", Ahora); break;
-            case EstadoEnvio.Enviada: e.EmpezarEnvio("ana@hotmail.com", Ahora); e.MarcarEnviada(Ahora); break;
-            case EstadoEnvio.SinConfirmar: e.EmpezarEnvio("ana@hotmail.com", Ahora); e.DejarSinConfirmar("Sin respuesta", Ahora); break;
+            case EstadoEnvio.Enviando: e.EmpezarEnvio("ana@hotmail.example", Ahora); break;
+            case EstadoEnvio.Enviada: e.EmpezarEnvio("ana@hotmail.example", Ahora); e.MarcarEnviada(Ahora); break;
+            case EstadoEnvio.SinConfirmar: e.EmpezarEnvio("ana@hotmail.example", Ahora); e.DejarSinConfirmar("Sin respuesta", Ahora); break;
             case EstadoEnvio.Cancelada: e.Cancelar(Ahora); break;
             case EstadoEnvio.Fallido:
-                e.EmpezarEnvio("ana@hotmail.com", Ahora);
+                e.EmpezarEnvio("ana@hotmail.example", Ahora);
                 e.DejarSinConfirmar("Sin respuesta", Ahora);
                 e.ConfirmarQueNoSalio(Ahora);
                 break;
@@ -43,9 +43,9 @@ public class EnvioTests
     /// <summary>Cada operación, los estados desde los que vale, a cuál lleva y el error (mensaje y código) desde los demás.</summary>
     private static readonly Dictionary<string, (Action<Envio> Hacer, EstadoEnvio Desde, EstadoEnvio? A, string Mensaje, string Codigo)> Operaciones = new()
     {
-        ["EditarCorreo"] = (e => e.EditarCorreo(De, "otra@inditec.es", "Otro", "Otro texto", [Cv]), EstadoEnvio.EsperaTuOk, null,
+        ["EditarCorreo"] = (e => e.EditarCorreo(De, "otra@inditec.example", "Otro", "Otro texto", [Cv]), EstadoEnvio.EsperaTuOk, null,
             Envio.MensajeNoEditable, CodigosEnvio.NoEditable),
-        ["EmpezarEnvio"] = (e => e.EmpezarEnvio("Ana@Hotmail.com", Luego), EstadoEnvio.EsperaTuOk, EstadoEnvio.Enviando,
+        ["EmpezarEnvio"] = (e => e.EmpezarEnvio("Ana@Hotmail.example", Luego), EstadoEnvio.EsperaTuOk, EstadoEnvio.Enviando,
             Envio.MensajeNoConfirmable, CodigosEnvio.NoConfirmable),
         ["Cancelar"] = (e => e.Cancelar(Luego), EstadoEnvio.EsperaTuOk, EstadoEnvio.Cancelada, Envio.MensajeNoEditable, CodigosEnvio.NoEditable),
         ["MarcarEnviada"] = (e => e.MarcarEnviada(Luego), EstadoEnvio.Enviando, EstadoEnvio.Enviada, Envio.MensajeNoEnviando, CodigosEnvio.NoConfirmable),
@@ -92,7 +92,7 @@ public class EnvioTests
     [Fact]
     public void Nuevo_EsUnBorradorDeCorreoManualEnEsperaTuOk_ConSuResumen()
     {
-        var e = Envio.Nuevo(12, 34, " Ana@Hotmail.COM ", "  RRHH@Inditec.es ", " " + Asunto + " ", "Hola:\r\nAdjunto mi CV.", [Carta, Cv], Ahora);
+        var e = Envio.Nuevo(12, 34, " Ana@Hotmail.EXAMPLE ", "  RRHH@Inditec.example ", " " + Asunto + " ", "Hola:\r\nAdjunto mi CV.", [Carta, Cv], Ahora);
 
         Assert.Equal((12, 34, CanalEnvio.Correo, ModoEnvio.Manual, EstadoEnvio.EsperaTuOk), (e.CandidaturaId, e.PreparacionId, e.Canal, e.Modo, e.Estado));
         Assert.Equal((Para, Asunto, Cuerpo), (e.Destino, e.Asunto, e.Cuerpo));
@@ -115,7 +115,7 @@ public class EnvioTests
         Assert.Equal("", e.Destino);
         var antes = JsonSerializer.Serialize(e);
 
-        var error = Assert.Throws<ValidacionException>(() => e.EmpezarEnvio("ana@hotmail.com", Luego));
+        var error = Assert.Throws<ValidacionException>(() => e.EmpezarEnvio("ana@hotmail.example", Luego));
 
         Assert.Equal((ValidacionCorreo.MensajeSinDestino, "para"), (error.Message, error.Campo));
         Assert.Equal(antes, JsonSerializer.Serialize(e));
@@ -132,8 +132,8 @@ public class EnvioTests
     }
 
     [Theory]
-    [InlineData("a@b.es; c@d.es", "Asunto", "Cuerpo", "para")]
-    [InlineData(Para, "Uno\nBcc: x@y.es", "Cuerpo", "asunto")]
+    [InlineData("a@b.example; c@d.example", "Asunto", "Cuerpo", "para")]
+    [InlineData(Para, "Uno\nBcc: x@y.example", "Cuerpo", "asunto")]
     [InlineData(Para, "Asunto", "", "cuerpo")]
     public void EditarCorreo_ConUnCampoMal_Da400ConSuCampo_YNoCambiaNada(string para, string asunto, string cuerpo, string campo)
     {
@@ -155,12 +155,12 @@ public class EnvioTests
         var e = Nuevo();
         var hashAntes = e.HashResumen;
 
-        e.EditarCorreo("Otra@Hotmail.com", "Otra@Inditec.es", "Otro asunto", "Otro\r\ntexto", [Cv]);
+        e.EditarCorreo("Otra@Hotmail.example", "Otra@Inditec.example", "Otro asunto", "Otro\r\ntexto", [Cv]);
 
-        Assert.Equal(("otra@inditec.es", "Otro asunto", "Otro\ntexto"), (e.Destino, e.Asunto, e.Cuerpo));
+        Assert.Equal(("otra@inditec.example", "Otro asunto", "Otro\ntexto"), (e.Destino, e.Asunto, e.Cuerpo));
         Assert.Equal([Cv with { Sha256 = new string('a', 64) }], e.LeerAdjuntos());
         Assert.NotEqual(hashAntes, e.HashResumen);
-        Assert.Equal(ResumenEnvio.Hash("otra@hotmail.com", "otra@inditec.es", "Otro asunto", "Otro\ntexto", [Cv]), e.HashResumen);
+        Assert.Equal(ResumenEnvio.Hash("otra@hotmail.example", "otra@inditec.example", "Otro asunto", "Otro\ntexto", [Cv]), e.HashResumen);
         Assert.Equal((EstadoEnvio.EsperaTuOk, Ahora), (e.Estado, e.FechaEstado));
     }
 
@@ -169,8 +169,8 @@ public class EnvioTests
     {
         var e = Nuevo();
 
-        e.EmpezarEnvio("  Ana@Hotmail.com ", Ahora.AddMinutes(1));
-        Assert.Equal((EstadoEnvio.Enviando, "ana@hotmail.com", Ahora.AddMinutes(1)), (e.Estado, e.CuentaRemitente, e.ConfirmadoEn));
+        e.EmpezarEnvio("  Ana@Hotmail.example ", Ahora.AddMinutes(1));
+        Assert.Equal((EstadoEnvio.Enviando, "ana@hotmail.example", Ahora.AddMinutes(1)), (e.Estado, e.CuentaRemitente, e.ConfirmadoEn));
         Assert.Equal((false, false, false, false), (e.PuedeEditar, e.PuedeConfirmar, e.PuedeCancelar, e.PuedeMarcarEnviada));
 
         e.MarcarEnviada(Ahora.AddMinutes(2));
@@ -183,7 +183,7 @@ public class EnvioTests
     public void Rechazado_VuelveAEsperarTuOkConElError_YSePuedeVolverAPulsar()
     {
         var e = Nuevo();
-        e.EmpezarEnvio("ana@hotmail.com", Ahora);
+        e.EmpezarEnvio("ana@hotmail.example", Ahora);
 
         e.Rechazar(new string('x', 1500), Luego);
 
@@ -191,7 +191,7 @@ public class EnvioTests
         Assert.Equal((null, null, De), (e.ConfirmadoEn, e.FechaEnvio, e.CuentaRemitente));
         Assert.True(e.PuedeConfirmar);
 
-        e.EmpezarEnvio("ana@hotmail.com", Luego.AddMinutes(1));
+        e.EmpezarEnvio("ana@hotmail.example", Luego.AddMinutes(1));
         Assert.Equal((EstadoEnvio.Enviando, null, Luego.AddMinutes(1)), (e.Estado, e.Error, e.ConfirmadoEn));
     }
 
@@ -199,7 +199,7 @@ public class EnvioTests
     public void SinConfirmar_YEduardoDiceQueSalio_QuedaEnviadaConLaHoraDelIntento()
     {
         var e = Nuevo();
-        e.EmpezarEnvio("ana@hotmail.com", Ahora);
+        e.EmpezarEnvio("ana@hotmail.example", Ahora);
         e.DejarSinConfirmar(Envio.MensajeInterrumpido, Ahora.AddMinutes(1));
         Assert.Equal((EstadoEnvio.SinConfirmar, "La app se cerró mientras enviaba: mira en Enviados de Outlook si salió."), (e.Estado, e.Error));
         Assert.Equal((true, false, true), (e.Ocupa, e.PuedeConfirmar, e.PuedeMarcarEnviada));
@@ -252,7 +252,7 @@ public class EnvioTests
     {
         var borrador = Nuevo();
         Assert.Throws<ArgumentException>(() => borrador.EmpezarEnvio(" ", Luego));
-        Assert.Throws<ArgumentException>(() => borrador.EmpezarEnvio(new string('a', 245) + "@hotmail.com", Luego));
+        Assert.Throws<ArgumentException>(() => borrador.EmpezarEnvio(new string('a', 245) + "@hotmail.example", Luego));
         Assert.Equal(EstadoEnvio.EsperaTuOk, borrador.Estado);
 
         var enviando = En(EstadoEnvio.Enviando);
@@ -261,12 +261,12 @@ public class EnvioTests
         Assert.Equal(EstadoEnvio.Enviando, enviando.Estado);
 
         Assert.Throws<ArgumentException>(() => Envio.Nuevo(12, 34, new string('a', 255), Para, Asunto, Cuerpo, [Cv], Ahora));
-        Assert.Throws<ArgumentException>(() => Envio.Nuevo(12, 34, "ana" + (char)0x202E + "@hotmail.com", Para, Asunto, Cuerpo, [Cv], Ahora));
+        Assert.Throws<ArgumentException>(() => Envio.Nuevo(12, 34, "ana" + (char)0x202E + "@hotmail.example", Para, Asunto, Cuerpo, [Cv], Ahora));
     }
 
     [Theory]
-    [InlineData("otra@hotmail.com")]
-    [InlineData("ana@hotmail.co")]
+    [InlineData("otra@hotmail.example")]
+    [InlineData("ana@hotmail.test")]
     public void EmpezarEnvio_ConOtraCuentaConectadaQueLaDeLaVistaPrevia_Da409CuentaCambiada_YNoCambiaNada(string conectada)
     {
         var e = Nuevo();

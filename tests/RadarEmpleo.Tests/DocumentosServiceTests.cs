@@ -17,7 +17,10 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
     private const string SemanaSiguiente = "Candidaturas/Semana 2026-09-07 (7 - 13 sep)";
     private const string SemanaLejana = "Candidaturas/Semana 2026-11-02 (2 - 8 nov)";
     private const string Antiguo = "Archivo/_estilo_antiguo";
-    private const string CvMarcoTalento = "CV_Eduardo_Lara_Navarro_NET_MarcoTalento";
+    private const string CvMarcoTalento = "CV_Ejemplo_Persona_NET_MarcoTalento";
+
+    /// <summary>La persona de los nombres de archivo (<c>Preparacion:NombreArchivos</c>).</summary>
+    private static readonly OpcionesPreparacion Persona = new("Ejemplo_Persona");
 
     private static readonly DateTime Deteccion = new(2026, 9, 4, 8, 0, 0, DateTimeKind.Utc);
 
@@ -30,7 +33,7 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
     {
         Directory.CreateDirectory(_carpeta);
         _rutas = new RutasCurriculum(_carpeta);
-        _documentos = new DocumentosService(Factory, new LectorCurriculum(_rutas), _rutas, Reloj);
+        _documentos = new DocumentosService(Factory, new LectorCurriculum(_rutas), _rutas, Reloj, Persona);
         _candidaturas = new CandidaturasService(Factory, Reloj, Exportador, _rutas);
     }
 
@@ -62,11 +65,11 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
     {
         Crear($"{SemanaMarcoTalento}/{CvMarcoTalento}.pdf");
         Crear($"{SemanaMarcoTalento}/{CvMarcoTalento}.docx");
-        Crear($"{SemanaMarcoTalento}/CV_Eduardo_Lara_Navarro_IA_Galandor.pdf");
+        Crear($"{SemanaMarcoTalento}/CV_Ejemplo_Persona_IA_Galandor.pdf");
         Crear($"{Antiguo}/{CvMarcoTalento}.pdf");
         Crear($"{Antiguo}/{CvMarcoTalento}.docx");
-        Crear($"{SemanaLejana}/CV_Eduardo_Lara_Navarro_Python_IA_DATALUX.pdf");
-        Crear("CV_Eduardo_Lara_Navarro.pdf");
+        Crear($"{SemanaLejana}/CV_Ejemplo_Persona_Python_IA_DATALUX.pdf");
+        Crear("CV_Ejemplo_Persona.pdf");
         Crear("Documentos personales/DNI_MarcoTalento.pdf");
     }
 
@@ -98,24 +101,24 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
     [Fact]
     public async Task Sugeridos_CompletaAntesQueParcialSemanasCercanasAntesYCvAntesQueCarta()
     {
-        Crear($"{SemanaLejana}/CV_Eduardo_Lara_Navarro_Python_IA_DATALUX.pdf");
-        Crear($"{SemanaSiguiente}/Carta_Presentacion_Eduardo_Lara_Navarro_GrupoDATALUX.pdf");
-        Crear($"{SemanaSiguiente}/CV_Eduardo_Lara_Navarro_GrupoDATALUX.pdf");
-        Crear($"{SemanaMarcoTalento}/CV_Eduardo_Lara_Navarro_DATALUX.pdf");
-        Crear($"{Antiguo}/CV_Eduardo_Lara_Navarro_GrupoDATALUX.pdf");
-        Crear("CV_Eduardo_Lara_Navarro_DATALUX.pdf");
+        Crear($"{SemanaLejana}/CV_Ejemplo_Persona_Python_IA_DATALUX.pdf");
+        Crear($"{SemanaSiguiente}/Carta_Presentacion_Ejemplo_Persona_GrupoDATALUX.pdf");
+        Crear($"{SemanaSiguiente}/CV_Ejemplo_Persona_GrupoDATALUX.pdf");
+        Crear($"{SemanaMarcoTalento}/CV_Ejemplo_Persona_DATALUX.pdf");
+        Crear($"{Antiguo}/CV_Ejemplo_Persona_GrupoDATALUX.pdf");
+        Crear("CV_Ejemplo_Persona_DATALUX.pdf");
         var id = await CandidaturaAsync("Grupo DATALUX");
 
         var sugeridos = (await _documentos.SugeridosAsync(id))!;
 
         Assert.Equal(new[]
         {
-            $"{SemanaSiguiente}/CV_Eduardo_Lara_Navarro_GrupoDATALUX.pdf",
-            $"{SemanaSiguiente}/Carta_Presentacion_Eduardo_Lara_Navarro_GrupoDATALUX.pdf",
-            $"{Antiguo}/CV_Eduardo_Lara_Navarro_GrupoDATALUX.pdf",
-            $"{SemanaMarcoTalento}/CV_Eduardo_Lara_Navarro_DATALUX.pdf",
-            $"{SemanaLejana}/CV_Eduardo_Lara_Navarro_Python_IA_DATALUX.pdf",
-            "CV_Eduardo_Lara_Navarro_DATALUX.pdf"
+            $"{SemanaSiguiente}/CV_Ejemplo_Persona_GrupoDATALUX.pdf",
+            $"{SemanaSiguiente}/Carta_Presentacion_Ejemplo_Persona_GrupoDATALUX.pdf",
+            $"{Antiguo}/CV_Ejemplo_Persona_GrupoDATALUX.pdf",
+            $"{SemanaMarcoTalento}/CV_Ejemplo_Persona_DATALUX.pdf",
+            $"{SemanaLejana}/CV_Ejemplo_Persona_Python_IA_DATALUX.pdf",
+            "CV_Ejemplo_Persona_DATALUX.pdf"
         }, sugeridos.Select(s => s.RutaRelativa));
         Assert.Equal(CoincidenciaSugerencia.Empresa, sugeridos[0].Coincidencia);
         Assert.Equal(CoincidenciaSugerencia.Parcial, sugeridos[3].Coincidencia);
@@ -135,15 +138,15 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
     public async Task Sugeridos_NingunoConLaEmpresa_DevuelveLosDeLaSemanaDeLaCandidatura()
     {
         CrearCarpetaComoLaReal();
-        Crear($"{SemanaMarcoTalento}/Carta_Presentacion_Eduardo_Lara_Navarro_Galandor.pdf");
+        Crear($"{SemanaMarcoTalento}/Carta_Presentacion_Ejemplo_Persona_Galandor.pdf");
 
         var sugeridos = (await _documentos.SugeridosAsync(await CandidaturaAsync("Operarios Inventados")))!;
 
         Assert.Equal(new[]
         {
-            $"{SemanaMarcoTalento}/CV_Eduardo_Lara_Navarro_IA_Galandor.pdf",
+            $"{SemanaMarcoTalento}/CV_Ejemplo_Persona_IA_Galandor.pdf",
             $"{SemanaMarcoTalento}/{CvMarcoTalento}.pdf",
-            $"{SemanaMarcoTalento}/Carta_Presentacion_Eduardo_Lara_Navarro_Galandor.pdf"
+            $"{SemanaMarcoTalento}/Carta_Presentacion_Ejemplo_Persona_Galandor.pdf"
         }, sugeridos.Select(s => s.RutaRelativa));
         Assert.All(sugeridos, s => Assert.Equal(CoincidenciaSugerencia.MismaSemana, s.Coincidencia));
     }
@@ -151,14 +154,14 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
     [Fact]
     public async Task Sugeridos_ConFechaDeEnvio_UsaLaSemanaDelEnvio()
     {
-        Crear($"{SemanaMarcoTalento}/CV_Eduardo_Lara_Navarro_Operario.pdf");
-        Crear("Candidaturas/Semana 2026-10-26 (26 oct - 1 nov)/CV_Eduardo_Lara_Navarro_Operario.pdf");
+        Crear($"{SemanaMarcoTalento}/CV_Ejemplo_Persona_Operario.pdf");
+        Crear("Candidaturas/Semana 2026-10-26 (26 oct - 1 nov)/CV_Ejemplo_Persona_Operario.pdf");
         var id = await CandidaturaAsync("Operarios Inventados");
         await _candidaturas.CambiarEstadoAsync(id, new CambiarEstadoRequest(EstadoCandidatura.Enviada)); // el 27/10
 
         var sugeridos = await _documentos.SugeridosAsync(id);
 
-        Assert.Equal("Candidaturas/Semana 2026-10-26 (26 oct - 1 nov)/CV_Eduardo_Lara_Navarro_Operario.pdf",
+        Assert.Equal("Candidaturas/Semana 2026-10-26 (26 oct - 1 nov)/CV_Ejemplo_Persona_Operario.pdf",
             Assert.Single(sugeridos!).RutaRelativa);
     }
 
@@ -166,7 +169,7 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
     public async Task Sugeridos_MasDeDiez_DevuelveDiez()
     {
         for (var i = 0; i < 14; i++)
-            Crear($"{SemanaMarcoTalento}/CV_Eduardo_Lara_Navarro_{i:00}_MarcoTalento.pdf");
+            Crear($"{SemanaMarcoTalento}/CV_Ejemplo_Persona_{i:00}_MarcoTalento.pdf");
 
         var sugeridos = await _documentos.SugeridosAsync(await CandidaturaAsync());
 
@@ -189,8 +192,8 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
     [Fact]
     public async Task Sugeridos_NuncaDocumentosPersonales()
     {
-        Crear("Documentos personales/CV_Eduardo_Lara_Navarro_MarcoTalento.pdf");
-        Crear("Marca personal/CV_Eduardo_Lara_Navarro_MarcoTalento.pdf");
+        Crear("Documentos personales/CV_Ejemplo_Persona_MarcoTalento.pdf");
+        Crear("Marca personal/CV_Ejemplo_Persona_MarcoTalento.pdf");
 
         Assert.Empty((await _documentos.SugeridosAsync(await CandidaturaAsync()))!);
     }
@@ -204,13 +207,13 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
     [Fact]
     public async Task Sugeridos_EnLaRaizSoloCvYCartas_NuncaUnDniDescargado()
     {
-        Crear("CV_Eduardo_Lara_Navarro_MarcoTalento.pdf");
+        Crear("CV_Ejemplo_Persona_MarcoTalento.pdf");
         Crear("DNI_MarcoTalento.pdf");
         Crear("Nomina_MarcoTalento.pdf");
 
         var sugeridos = (await _documentos.SugeridosAsync(await CandidaturaAsync()))!;
 
-        Assert.Equal(["CV_Eduardo_Lara_Navarro_MarcoTalento.pdf"], sugeridos.Select(s => s.RutaRelativa));
+        Assert.Equal(["CV_Ejemplo_Persona_MarcoTalento.pdf"], sugeridos.Select(s => s.RutaRelativa));
     }
 
     private const string SemanaEnvioNovaIt = "Candidaturas/Semana 2026-08-03 (3 - 9 ago)";
@@ -230,20 +233,20 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
     public async Task Sugeridos_Enviada_LosDeSemanasPosterioresAlEnvioVanDetrasYMarcados()
     {
         // Caso real: NovaIT enviada el 08/08 sugería el CV de NovaIT de la semana del 26 oct.
-        Crear($"{SemanaPosterior}/CV_Eduardo_Lara_Navarro_NET_NovaIT.pdf");
-        Crear($"{Antiguo}/CV_Eduardo_Lara_Navarro_NovaIT.pdf");
-        Crear($"{SemanaEnvioNovaIt}/CV_Eduardo_Lara_Navarro_NET_NovaIT.pdf");
-        Crear("Candidaturas/Semana 2026-07-27 (27 jul - 2 ago)/CV_Eduardo_Lara_Navarro_NovaIT.pdf");
+        Crear($"{SemanaPosterior}/CV_Ejemplo_Persona_NET_NovaIT.pdf");
+        Crear($"{Antiguo}/CV_Ejemplo_Persona_NovaIT.pdf");
+        Crear($"{SemanaEnvioNovaIt}/CV_Ejemplo_Persona_NET_NovaIT.pdf");
+        Crear("Candidaturas/Semana 2026-07-27 (27 jul - 2 ago)/CV_Ejemplo_Persona_NovaIT.pdf");
         var id = await NovaItEnviadaElOchoDeAgostoAsync();
 
         var sugeridos = (await _documentos.SugeridosAsync(id))!;
 
         Assert.Equal(new[]
         {
-            $"{SemanaEnvioNovaIt}/CV_Eduardo_Lara_Navarro_NET_NovaIT.pdf",
-            "Candidaturas/Semana 2026-07-27 (27 jul - 2 ago)/CV_Eduardo_Lara_Navarro_NovaIT.pdf",
-            $"{Antiguo}/CV_Eduardo_Lara_Navarro_NovaIT.pdf",
-            $"{SemanaPosterior}/CV_Eduardo_Lara_Navarro_NET_NovaIT.pdf"
+            $"{SemanaEnvioNovaIt}/CV_Ejemplo_Persona_NET_NovaIT.pdf",
+            "Candidaturas/Semana 2026-07-27 (27 jul - 2 ago)/CV_Ejemplo_Persona_NovaIT.pdf",
+            $"{Antiguo}/CV_Ejemplo_Persona_NovaIT.pdf",
+            $"{SemanaPosterior}/CV_Ejemplo_Persona_NET_NovaIT.pdf"
         }, sugeridos.Select(s => s.RutaRelativa));
         Assert.Equal([false, false, false, true], sugeridos.Select(s => s.PosteriorAlEnvio));
     }
@@ -251,7 +254,7 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
     [Fact]
     public async Task Sugeridos_SinEnviar_NingunoEsPosteriorAlEnvio()
     {
-        Crear($"{SemanaPosterior}/CV_Eduardo_Lara_Navarro_NET_NovaIT.pdf");
+        Crear($"{SemanaPosterior}/CV_Ejemplo_Persona_NET_NovaIT.pdf");
         var id = await CandidaturaAsync("NovaIT", new DateTime(2026, 8, 8, 9, 0, 0, DateTimeKind.Utc));
 
         var sugerido = Assert.Single((await _documentos.SugeridosAsync(id))!);
@@ -263,7 +266,7 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
     public async Task Sugeridos_Enviada_ElDeLaMismaSemanaDelEnvioNoEsPosterior()
     {
         // Enviada el sábado: un CV hecho el lunes de esa semana sigue siendo de la semana del envío.
-        Crear($"{SemanaEnvioNovaIt}/CV_Eduardo_Lara_Navarro_NET_NovaIT.pdf");
+        Crear($"{SemanaEnvioNovaIt}/CV_Ejemplo_Persona_NET_NovaIT.pdf");
         var id = await NovaItEnviadaElOchoDeAgostoAsync();
 
         Assert.False(Assert.Single((await _documentos.SugeridosAsync(id))!).PosteriorAlEnvio);
@@ -274,7 +277,7 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
     {
         var id = await CandidaturaAsync();
         var sinCarpeta = new RutasCurriculum(null);
-        var servicio = new DocumentosService(Factory, new LectorCurriculum(sinCarpeta), sinCarpeta, Reloj);
+        var servicio = new DocumentosService(Factory, new LectorCurriculum(sinCarpeta), sinCarpeta, Reloj, Persona);
 
         await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.SugeridosAsync(id));
     }
@@ -324,11 +327,11 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
     {
         Crear($"{SemanaMarcoTalento}/{CvMarcoTalento}.pdf");
         Crear($"{Antiguo}/{CvMarcoTalento}.pdf");
-        Crear($"{SemanaMarcoTalento}/Carta_Presentacion_Eduardo_Lara_Navarro_MarcoTalento.pdf");
+        Crear($"{SemanaMarcoTalento}/Carta_Presentacion_Ejemplo_Persona_MarcoTalento.pdf");
         var id = await CandidaturaAsync();
 
         var antiguo = await _documentos.VincularAsync(id, new VincularDocumentoRequest($"{Antiguo}/{CvMarcoTalento}.pdf"));
-        var carta = await _documentos.VincularAsync(id, new VincularDocumentoRequest($"{SemanaMarcoTalento}/Carta_Presentacion_Eduardo_Lara_Navarro_MarcoTalento.pdf"));
+        var carta = await _documentos.VincularAsync(id, new VincularDocumentoRequest($"{SemanaMarcoTalento}/Carta_Presentacion_Ejemplo_Persona_MarcoTalento.pdf"));
         Reloj.Avanzar(TimeSpan.FromMinutes(1));
         var nuevo = await _documentos.VincularAsync(id, new VincularDocumentoRequest($"{SemanaMarcoTalento}/{CvMarcoTalento}.pdf"));
 
@@ -341,10 +344,10 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
     [Fact]
     public async Task Vincular_ConTipoIndicado_UsaEseTipo()
     {
-        Crear($"{SemanaLejana}/Dosier_Competencias_NovaIT_Eduardo_Lara_Navarro.pdf");
+        Crear($"{SemanaLejana}/Dosier_Competencias_NovaIT_Ejemplo_Persona.pdf");
 
         var documento = await _documentos.VincularAsync(await CandidaturaAsync("NovaIT"),
-            new VincularDocumentoRequest($"{SemanaLejana}/Dosier_Competencias_NovaIT_Eduardo_Lara_Navarro.pdf", TipoDocumento.Carta));
+            new VincularDocumentoRequest($"{SemanaLejana}/Dosier_Competencias_NovaIT_Ejemplo_Persona.pdf", TipoDocumento.Carta));
 
         Assert.Equal(TipoDocumento.Carta, documento!.Tipo);
     }
@@ -415,7 +418,7 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
     {
         var id = await CandidaturaAsync();
         var sinCarpeta = new RutasCurriculum(Path.Combine(_carpeta, "no-existe"));
-        var servicio = new DocumentosService(Factory, new LectorCurriculum(sinCarpeta), sinCarpeta, Reloj);
+        var servicio = new DocumentosService(Factory, new LectorCurriculum(sinCarpeta), sinCarpeta, Reloj, Persona);
 
         await Assert.ThrowsAsync<ReglaNegocioException>(() =>
             servicio.VincularAsync(id, new VincularDocumentoRequest($"{SemanaMarcoTalento}/{CvMarcoTalento}.pdf")));
@@ -449,11 +452,11 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
         Crear($"{SemanaMarcoTalento}/{CvMarcoTalento}.pdf");
         Crear($"{Antiguo}/{CvMarcoTalento}.pdf");
         var id = await CandidaturaAsync();
-        var otraPestana = new DocumentosService(Factory, new LectorCurriculum(_rutas), _rutas, Reloj);
+        var otraPestana = new DocumentosService(Factory, new LectorCurriculum(_rutas), _rutas, Reloj, Persona);
         // Esta lee la ficha sin CV y, justo antes de guardar, la otra pestaña vincula otro CV.
         var lenta = new DocumentosService(
             FactoryAntesDeGuardar(() => otraPestana.VincularAsync(id, new VincularDocumentoRequest($"{Antiguo}/{CvMarcoTalento}.pdf"))),
-            new LectorCurriculum(_rutas), _rutas, Reloj);
+            new LectorCurriculum(_rutas), _rutas, Reloj, Persona);
 
         var ex = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
             lenta.VincularAsync(id, new VincularDocumentoRequest($"{SemanaMarcoTalento}/{CvMarcoTalento}.pdf")));

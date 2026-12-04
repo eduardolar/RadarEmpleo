@@ -41,7 +41,7 @@ public class EnlacesTests
     }
 
     [Theory]
-    [InlineData("mailto:rrhh@acme.com")]
+    [InlineData("mailto:rrhh@acme.example")]
     [InlineData("javascript:alert(1)")]
     [InlineData("ftp://acme.com/oferta")]
     [InlineData("tel:600123123")]
@@ -72,7 +72,7 @@ public class EnlacesTests
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    [InlineData("mailto:rrhh@acme.com")]
+    [InlineData("mailto:rrhh@acme.example")]
     public void ParaComparar_SinEnlaceWeb_Null(string? enlace)
     {
         Assert.Null(Enlaces.ParaComparar(enlace));

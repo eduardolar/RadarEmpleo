@@ -9,17 +9,17 @@ import { cuentaAtras, describirCorreo, direccionVisible, urlMicrosoft } from './
 describe('textos del correo', () => {
   it('conectado: de qué cuenta saldrán y cómo se firman', () => {
     expect(describirCorreo(crearConectado()).explicacion).toBe(
-      'Las candidaturas saldrán de persona.ejemplo@hotmail.com, firmadas como Persona Ejemplo.',
+      'Las candidaturas saldrán de persona.ejemplo@hotmail.example, firmadas como Persona Ejemplo.',
     );
     expect(describirCorreo(crearConectado({ nombre: null })).explicacion).toBe(
-      'Las candidaturas saldrán de persona.ejemplo@hotmail.com.',
+      'Las candidaturas saldrán de persona.ejemplo@hotmail.example.',
     );
   });
 
   it('caducado: hay que volver a iniciar sesión con la cuenta, o el motivo de la API', () => {
     expect(describirCorreo(crearCaducado())).toEqual({
       etiqueta: 'Hay que volver a conectar',
-      explicacion: 'Microsoft pide iniciar sesión otra vez con persona.ejemplo@hotmail.com.',
+      explicacion: 'Microsoft pide iniciar sesión otra vez con persona.ejemplo@hotmail.example.',
     });
     expect(describirCorreo(crearCaducado({ motivo: 'Motivo.' })).explicacion).toBe('Motivo.');
   });

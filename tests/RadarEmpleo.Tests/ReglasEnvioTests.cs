@@ -44,11 +44,11 @@ public class ReglasEnvioTests
     private static Envio Envio(int id, EstadoEnvio estado, int candidaturaId = 12, DateTime? cuando = null)
     {
         var momento = cuando ?? Ahora.AddDays(-1);
-        var e = RadarEmpleo.Domain.Envio.Nuevo(candidaturaId, 1, "ana@hotmail.com", "rrhh@inditec.es", "Asunto", "Cuerpo", [Cv], momento);
+        var e = RadarEmpleo.Domain.Envio.Nuevo(candidaturaId, 1, "ana@hotmail.example", "rrhh@inditec.example", "Asunto", "Cuerpo", [Cv], momento);
         e.Id = id;
         if (estado == EstadoEnvio.EsperaTuOk) return e;
         if (estado == EstadoEnvio.Cancelada) { e.Cancelar(momento); return e; }
-        e.EmpezarEnvio("ana@hotmail.com", momento);
+        e.EmpezarEnvio("ana@hotmail.example", momento);
         if (estado == EstadoEnvio.Enviada) e.MarcarEnviada(momento);
         if (estado is EstadoEnvio.SinConfirmar or EstadoEnvio.Fallido) e.DejarSinConfirmar("Sin respuesta", momento);
         if (estado == EstadoEnvio.Fallido) e.ConfirmarQueNoSalio(momento);

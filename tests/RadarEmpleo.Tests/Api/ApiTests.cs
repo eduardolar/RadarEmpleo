@@ -142,6 +142,18 @@ public sealed class ApiTests : IDisposable
         Assert.Equal("Local", json.GetProperty("modo").GetString());
         Assert.False(json.GetProperty("agentesHabilitados").GetBoolean());
         Assert.Equal("0.1.0", json.GetProperty("version").GetString());
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("nombreArchivos").ValueKind);
+    }
+
+    [Fact]
+    public async Task SistemaInfo_ConNombreArchivos_LoDevuelveSinEspacios()
+    {
+        using var fabrica = new FabricaApi(configuracion: new Dictionary<string, string?> { ["Preparacion:NombreArchivos"] = " Ejemplo_Persona " });
+        using var http = fabrica.CreateClient();
+
+        var json = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info");
+
+        Assert.Equal("Ejemplo_Persona", json.GetProperty("nombreArchivos").GetString());
     }
 
     [Fact]

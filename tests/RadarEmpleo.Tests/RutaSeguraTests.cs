@@ -45,11 +45,11 @@ public sealed class RutaSeguraTests : IDisposable
     }
 
     [Theory]
-    [InlineData("CV_Eduardo_Lara_Navarro.pdf")]
-    [InlineData("CV_Eduardo_Lara_Navarro.DOCX")]
+    [InlineData("CV_Ejemplo_Persona.pdf")]
+    [InlineData("CV_Ejemplo_Persona.DOCX")]
     [InlineData("Candidaturas/" + Semana + "/CV_MarcoTalento.pdf")]
     [InlineData("Candidaturas\\" + Semana + "\\CV_MarcoTalento.pdf")]
-    [InlineData("Archivo/_estilo_antiguo/CV_Eduardo_Lara_Navarro_NET_MarcoTalento.pdf")]
+    [InlineData("Archivo/_estilo_antiguo/CV_Ejemplo_Persona_NET_MarcoTalento.pdf")]
     [InlineData("Archivo/Antiguos/CV Eduardo 2025.pdf")]
     public void Resolver_RutasPermitidas_DevuelveLaRutaDentroDeLaRaiz(string ruta)
     {
@@ -200,7 +200,7 @@ public sealed class RutaSeguraTests : IDisposable
     public void Resolver_EnLaRaizLoQueNoEsCvNiCarta_LoRechaza(string ruta) => AssertNoValida(_raiz, ruta);
 
     [Theory]
-    [InlineData("CV_Eduardo_Lara_Navarro.pdf")]
+    [InlineData("CV_Ejemplo_Persona.pdf")]
     [InlineData("cv_minusculas.pdf")]
     [InlineData("Carta_Presentacion_General.docx")]
     public void Resolver_EnLaRaizUnCvOUnaCarta_LoAcepta(string ruta)

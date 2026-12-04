@@ -2,6 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { SistemaService } from '../../../core/services/sistema.service';
+import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { DocumentoSugerido } from '../../interfaces/documento.interface';
 import { DocumentosService } from '../../services/documentos.service';
 import { crearDocumento, crearSugerido } from '../../utils/documento-de-prueba';
@@ -27,6 +29,11 @@ describe('DialogoSugeridos', () => {
       ],
     });
     http = TestBed.inject(HttpTestingController);
+    // La persona de los nombres (Preparacion:NombreArchivos) llega con /api/sistema/info
+    TestBed.inject(SistemaService).cargarInfo();
+    http
+      .expectOne('/api/sistema/info')
+      .flush(crearSistemaInfo({ nombreArchivos: 'Ejemplo_Persona' }));
     fixture = TestBed.createComponent(DialogoSugeridos);
     await fixture.whenStable();
     if (sugeridos) {
@@ -63,7 +70,7 @@ describe('DialogoSugeridos', () => {
     await crear([
       crearSugerido(),
       crearSugerido({
-        rutaRelativa: 'Archivo/_estilo_antiguo/CV_Eduardo_Lara_Navarro_NET_MarcoTalento.pdf',
+        rutaRelativa: 'Archivo/_estilo_antiguo/CV_Ejemplo_Persona_NET_MarcoTalento.pdf',
         carpeta: 'Archivo/_estilo_antiguo',
         esAntiguo: true,
       }),
@@ -88,7 +95,7 @@ describe('DialogoSugeridos', () => {
   it('el «Usar este» de la primera fila va destacado y se lleva el foco (Intro lo usa)', async () => {
     await crear([
       crearSugerido(),
-      crearSugerido({ rutaRelativa: 'Archivo/CV_Eduardo_Lara_Navarro_NET_MarcoTalento.pdf' }),
+      crearSugerido({ rutaRelativa: 'Archivo/CV_Ejemplo_Persona_NET_MarcoTalento.pdf' }),
     ]);
 
     expect(destacados()).toEqual([botonesUsar()[0]]);
@@ -98,8 +105,8 @@ describe('DialogoSugeridos', () => {
   it('si la primera ya está en la ficha, el destacado es el de la siguiente', async () => {
     await crear([
       crearSugerido({ yaVinculado: true }),
-      crearSugerido({ rutaRelativa: 'Archivo/CV_Eduardo_Lara_Navarro_NET_MarcoTalento.pdf' }),
-      crearSugerido({ rutaRelativa: 'Archivo/CV_Eduardo_Lara_Navarro_Otro.pdf' }),
+      crearSugerido({ rutaRelativa: 'Archivo/CV_Ejemplo_Persona_NET_MarcoTalento.pdf' }),
+      crearSugerido({ rutaRelativa: 'Archivo/CV_Ejemplo_Persona_Otro.pdf' }),
     ]);
 
     expect(botonesUsar()).toHaveLength(2);
@@ -112,7 +119,7 @@ describe('DialogoSugeridos', () => {
     await crear([
       crearSugerido({ yaVinculado: true }),
       crearSugerido({
-        rutaRelativa: 'Archivo/CV_Eduardo_Lara_Navarro_NET_MarcoTalento.pdf',
+        rutaRelativa: 'Archivo/CV_Ejemplo_Persona_NET_MarcoTalento.pdf',
         yaVinculado: true,
       }),
     ]);
@@ -187,7 +194,7 @@ describe('DialogoSugeridos', () => {
       crearSugerido({
         coincidencia: 'MismaSemana',
         rutaRelativa:
-          'Candidaturas/Semana 2026-08-31 (31 ago - 6 sep)/CV_Eduardo_Lara_Navarro_IA_Galandor.pdf',
+          'Candidaturas/Semana 2026-08-31 (31 ago - 6 sep)/CV_Ejemplo_Persona_IA_Galandor.pdf',
       }),
     ]);
 

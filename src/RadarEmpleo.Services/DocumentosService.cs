@@ -26,13 +26,18 @@ public sealed class DocumentosService
     private readonly ILectorCurriculum _lector;
     private readonly RutasCurriculum _rutas;
     private readonly IClock _reloj;
+    private readonly string? _persona;
 
-    public DocumentosService(IDbContextFactory<AppDbContext> factory, ILectorCurriculum lector, RutasCurriculum rutas, IClock reloj)
+    /// <param name="opcionesPreparacion">La persona de los nombres (<c>Preparacion:NombreArchivos</c>), que no cuenta para
+    /// el nombre de la empresa. Sin configurar, no se quita nada.</param>
+    public DocumentosService(IDbContextFactory<AppDbContext> factory, ILectorCurriculum lector, RutasCurriculum rutas, IClock reloj,
+        OpcionesPreparacion opcionesPreparacion)
     {
         _factory = factory;
         _lector = lector;
         _rutas = rutas;
         _reloj = reloj;
+        _persona = opcionesPreparacion.NombreArchivos;
     }
 
     /// <summary>
@@ -64,7 +69,7 @@ public sealed class DocumentosService
             {
                 Archivo = a,
                 Tipo = ReglasDocumento.TipoDesdeNombre(a.NombreArchivo),
-                Coincidencia = ReglasDocumento.CoincidenciaConEmpresa(a.NombreArchivo, candidatura.Empresa.NombreNormalizado),
+                Coincidencia = ReglasDocumento.CoincidenciaConEmpresa(a.NombreArchivo, candidatura.Empresa.NombreNormalizado, _persona),
                 Orden = OrdenCarpeta(a.Carpeta, lunes),
                 Posterior = LunesDe(a.Carpeta) > lunesEnvio
             })

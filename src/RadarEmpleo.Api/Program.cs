@@ -87,7 +87,7 @@ builder.Services.AddSingleton<ColaEjecuciones>();
 // Lleva las preparaciones de CV y carta (F8) por sus pasos sobre la cola.
 builder.Services.AddSingleton<OrquestadorPreparacion>();
 builder.Services.AddScoped<AgentesService>();
-builder.Services.AddSingleton(sp => new OpcionesPreparacion(sp.GetRequiredService<IConfiguration>()["Preparacion:NombreArchivos"]));
+builder.Services.AddSingleton(ConfiguracionDemo.Preparacion);
 builder.Services.AddScoped<PreparacionesService>();
 // La cola solo en Local: en la demo no se construye.
 builder.Services.AddSingleton<IHostedService>(ConfiguracionDemo.ColaDeAgentes);
@@ -164,6 +164,8 @@ ConfiguracionCorreo.ExigirValida(app.Services.GetRequiredService<OpcionesCorreo>
     app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value);
 if (ConfiguracionCorreo.AvisoCarpetaToken(app.Services.GetRequiredService<OpcionesCorreo>()) is { } avisoCorreo)
     app.Logger.LogWarning("{Aviso}", avisoCorreo);
+if (!app.Services.GetRequiredService<OpcionesPreparacion>().Configurado)
+    app.Logger.LogWarning("{Aviso}", OpcionesPreparacion.AvisoSinNombre);
 
 // Crea la base de datos si no existe y aplica las migraciones pendientes, con una copia de la BD al lado antes de
 // tocarla (una migración cortada a medias no se deshace sola). Si la copia falla, no se migra y la app no arranca.

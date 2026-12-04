@@ -726,8 +726,8 @@ public class ReglasCandidaturaTests
     [Fact]
     public void Comprobar_CorreoQueNoEstabaEnElCv_Falla()
     {
-        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, "otra@inventada.com", "Hay un correo que no está en el CV de partida.",
-            "Quítalo: solo vale el correo que ya está en el CV de partida."), ElUnico(ConCambioEnCv("Escríbeme a otra@inventada.com")));
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, "otra@inventada.example", "Hay un correo que no está en el CV de partida.",
+            "Quítalo: solo vale el correo que ya está en el CV de partida."), ElUnico(ConCambioEnCv("Escríbeme a otra@inventada.example")));
     }
 
     [Theory]

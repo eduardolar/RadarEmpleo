@@ -36,7 +36,7 @@ public sealed class ConexionCorreoTests : IDisposable
     private static readonly EstadoCorreo Conectando = new(EstadoConexionCorreo.Conectando, IdentidadCorreoFalsa.CodigoFijo,
         IdentidadCorreoFalsa.UrlFija, new DateTimeOffset(Ahora, TimeSpan.Zero) + IdentidadCorreoFalsa.Validez);
 
-    private static readonly EstadoCorreo Conectado = new(EstadoConexionCorreo.Conectado, Cuenta: "persona.ejemplo@outlook.com", Nombre: "Persona Ejemplo");
+    private static readonly EstadoCorreo Conectado = new(EstadoConexionCorreo.Conectado, Cuenta: "persona.ejemplo@outlook.example", Nombre: "Persona Ejemplo");
 
     private static readonly EstadoCorreo Caducado = Conectado with { Estado = EstadoConexionCorreo.Caducado, Motivo = ConexionCorreo.MotivoCaducado };
 
@@ -82,10 +82,10 @@ public sealed class ConexionCorreoTests : IDisposable
         await EsperarEstado(conexion, EstadoConexionCorreo.Conectado);
 
         Assert.Equal(Conectado, conexion.Estado());
-        Assert.Equal("""{"direccion":"persona.ejemplo@outlook.com","nombre":"Persona Ejemplo","idCuenta":"id-persona-ejemplo"}""", File.ReadAllText(RutaCuenta));
+        Assert.Equal("""{"direccion":"persona.ejemplo@outlook.example","nombre":"Persona Ejemplo","idCuenta":"id-persona-ejemplo"}""", File.ReadAllText(RutaCuenta));
         var token = await conexion.TokenAsync(CancellationToken.None);
-        Assert.Equal(new TokenCorreo(IdentidadCorreoFalsa.TokenFijo, "persona.ejemplo@outlook.com", 1), token);
-        Assert.Equal("TokenCorreo { Cuenta = persona.ejemplo@outlook.com }", token.ToString());
+        Assert.Equal(new TokenCorreo(IdentidadCorreoFalsa.TokenFijo, "persona.ejemplo@outlook.example", 1), token);
+        Assert.Equal("TokenCorreo { Cuenta = persona.ejemplo@outlook.example }", token.ToString());
         Assert.Equal([ConexionCorreo.ArchivoCuenta], Directory.GetFiles(_carpeta).Select(Path.GetFileName));
     }
 
@@ -93,12 +93,12 @@ public sealed class ConexionCorreoTests : IDisposable
     public async Task AlArrancar_ConCuentaApuntadaEstaConectado_SinIdCaducadoSinPedirTokenYSiNoSeEntiendeDesconectado()
     {
         Directory.CreateDirectory(_carpeta);
-        File.WriteAllText(RutaCuenta, """{"direccion":"otra@hotmail.com","nombre":null,"idCuenta":"id-otra"}""");
-        Assert.Equal(new EstadoCorreo(EstadoConexionCorreo.Conectado, Cuenta: "otra@hotmail.com"), Conexion().Estado());
-        File.WriteAllText(RutaCuenta, """{"direccion":"otra@hotmail.com","nombre":null}""");
+        File.WriteAllText(RutaCuenta, """{"direccion":"otra@hotmail.example","nombre":null,"idCuenta":"id-otra"}""");
+        Assert.Equal(new EstadoCorreo(EstadoConexionCorreo.Conectado, Cuenta: "otra@hotmail.example"), Conexion().Estado());
+        File.WriteAllText(RutaCuenta, """{"direccion":"otra@hotmail.example","nombre":null}""");
         var sinId = Conexion();
         _identidad.ConCuentaGuardada();
-        Assert.Equal(new EstadoCorreo(EstadoConexionCorreo.Caducado, Cuenta: "otra@hotmail.com", Motivo: ConexionCorreo.MotivoCaducado), sinId.Estado());
+        Assert.Equal(new EstadoCorreo(EstadoConexionCorreo.Caducado, Cuenta: "otra@hotmail.example", Motivo: ConexionCorreo.MotivoCaducado), sinId.Estado());
         Assert.Equal(CodigosCorreo.NoConectado, (await Assert.ThrowsAsync<ReglaNegocioException>(() => sinId.TokenAsync(CancellationToken.None))).Codigo);
         Assert.Empty(_identidad.PedidosToken);
 
@@ -113,13 +113,13 @@ public sealed class ConexionCorreoTests : IDisposable
     public async Task Token_ConDosCuentasEnLaCache_SePideParaLaApuntadaEnCuentaJson()
     {
         Directory.CreateDirectory(_carpeta);
-        File.WriteAllText(RutaCuenta, """{"direccion":"segunda@hotmail.com","nombre":"Segunda","idCuenta":"id-segunda"}""");
+        File.WriteAllText(RutaCuenta, """{"direccion":"segunda@hotmail.example","nombre":"Segunda","idCuenta":"id-segunda"}""");
         _identidad.ConCuentaGuardada("id-primera");
         _identidad.ConCuentaGuardada("id-segunda");
 
         var token = await Conexion().TokenAsync(CancellationToken.None);
 
-        Assert.Equal(new TokenCorreo(IdentidadCorreoFalsa.TokenFijo, "segunda@hotmail.com", 0), token);
+        Assert.Equal(new TokenCorreo(IdentidadCorreoFalsa.TokenFijo, "segunda@hotmail.example", 0), token);
         Assert.Equal(["id-segunda"], _identidad.PedidosToken);
     }
 
@@ -198,7 +198,7 @@ public sealed class ConexionCorreoTests : IDisposable
     public async Task Desconectar_SinClientId_BorraLoQueQuedaraDeAntes()
     {
         Directory.CreateDirectory(_carpeta);
-        File.WriteAllText(RutaCuenta, """{"direccion":"otra@hotmail.com","idCuenta":"id-otra"}""");
+        File.WriteAllText(RutaCuenta, """{"direccion":"otra@hotmail.example","idCuenta":"id-otra"}""");
         File.WriteAllText(Path.Combine(_carpeta, ConexionCorreo.ArchivoCacheMsal), "cifrado");
 
         Assert.Equal(EstadoCorreo.SinConfigurar, await Conexion(clientId: null).DesconectarAsync(CancellationToken.None));
@@ -247,7 +247,7 @@ public sealed class ConexionCorreoTests : IDisposable
 
         Assert.Equal(Caducado, conexion.Estado());
         // Queda apuntado en el disco sin el id de MSAL: tras reiniciar sigue Caducado, sin esperar a otro 401.
-        Assert.Equal("""{"direccion":"persona.ejemplo@outlook.com","nombre":"Persona Ejemplo","idCuenta":null}""", File.ReadAllText(RutaCuenta));
+        Assert.Equal("""{"direccion":"persona.ejemplo@outlook.example","nombre":"Persona Ejemplo","idCuenta":null}""", File.ReadAllText(RutaCuenta));
         Assert.Equal(Caducado, Conexion().Estado());
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => conexion.TokenAsync(CancellationToken.None));
         Assert.Equal((ConexionCorreo.MensajeNoConectado, CodigosCorreo.NoConectado), (error.Message, error.Codigo));
@@ -262,7 +262,7 @@ public sealed class ConexionCorreoTests : IDisposable
     {
         var conexion = await Conectada();
         var token = await conexion.TokenAsync(CancellationToken.None);
-        const string deLaOtra = """{"direccion":"otra@hotmail.com","nombre":"Otra","idCuenta":"id-otra"}""";
+        const string deLaOtra = """{"direccion":"otra@hotmail.example","nombre":"Otra","idCuenta":"id-otra"}""";
         File.WriteAllText(RutaCuenta, deLaOtra);
 
         conexion.Caducar(token);
@@ -414,7 +414,7 @@ public sealed class ConexionCorreoTests : IDisposable
     public async Task Desconectar_SiNoSePuedeQuitarLaCache_BorraCuentaJsonYLoDice()
     {
         Directory.CreateDirectory(_carpeta);
-        File.WriteAllText(RutaCuenta, """{"direccion":"otra@hotmail.com","idCuenta":"id-otra"}""");
+        File.WriteAllText(RutaCuenta, """{"direccion":"otra@hotmail.example","idCuenta":"id-otra"}""");
         var conexion = Conexion(identidad: new IdentidadQueRevienta());
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => conexion.DesconectarAsync(CancellationToken.None));
@@ -491,7 +491,7 @@ public sealed class ConexionCorreoTests : IDisposable
         public Task<CuentaCorreo> ConectarAsync(Func<CodigoDispositivo, Task> alTenerCodigo, CancellationToken cancelacion)
         {
             alVolver();
-            return Task.FromResult(new CuentaCorreo("persona.ejemplo@outlook.com", null, "id-persona-ejemplo"));
+            return Task.FromResult(new CuentaCorreo("persona.ejemplo@outlook.example", null, "id-persona-ejemplo"));
         }
 
         public Task<string?> TokenSilenciosoAsync(string idCuenta, CancellationToken cancelacion) => Task.FromResult<string?>("token");
