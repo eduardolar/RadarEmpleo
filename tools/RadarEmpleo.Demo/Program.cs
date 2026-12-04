@@ -7,12 +7,13 @@ using RadarEmpleo.Services.Demo;
 
 // RadarEmpleo.Demo: deja en una carpeta nueva la Curriculum de la demo y su BD (radar-demo.db), con el mismo
 // PreparadorCarpetaDemo y el mismo SembradorDemo que la API en modo Demo, para pasarles el comprobador de datos personales
-// (scripts/regenerar-datos-demo.ps1). La carpeta tiene que ser nueva o estar vacía y fuera de cualquier repositorio git: así
-// nunca escribe en datos-ejemplo, en la carpeta Curriculum de verdad ni en la BD real.
+// (scripts/regenerar-datos-demo.ps1). La carpeta tiene que ser nueva o estar vacía, sin enlaces y fuera de cualquier
+// repositorio git y de las carpetas de Eduardo (SalidaDemo): así nunca escribe en datos-ejemplo, en la carpeta Curriculum
+// de verdad ni en la BD real.
 
 const string Uso = """
     Uso: RadarEmpleo.Demo generar --salida <carpeta>
-      <carpeta>  nueva o vacía, y fuera de cualquier repositorio git.
+      <carpeta>  nueva o vacía, sin enlaces y fuera de cualquier repositorio git (y, en el perfil, solo en el temporal).
                  Deja en ella Curriculum (la carpeta de la demo) y radar-demo.db.
     Sale con 0 si la genera, 1 si la carpeta no vale y 2 si no se entiende la orden.
     """;
@@ -21,7 +22,7 @@ Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false
 if (args is not ["generar", "--salida", var texto] || string.IsNullOrWhiteSpace(texto))
     return Salir("No se entiende la orden: no se ha generado nada.", 2);
 var salida = Path.GetFullPath(texto);
-if (ErrorDeLaSalida(salida) is { } error) return Salir(error + " No se ha generado nada.", 1);
+if (SalidaDemo.Error(salida) is { } error) return Salir(error + " No se ha generado nada.", 1);
 
 Directory.CreateDirectory(salida);
 var rutaBd = Path.Combine(salida, "radar-demo.db");
@@ -35,19 +36,6 @@ await new SembradorDemo(new FabricaContextos(bd), new RelojSistema(), opciones, 
 SqliteConnection.ClearAllPools();
 Console.WriteLine($"Demo generada en {salida}.");
 return 0;
-
-// Una carpeta que ya tiene algo, o que está dentro de un repositorio (el de RadarEmpleo, con datos-ejemplo), no vale.
-static string? ErrorDeLaSalida(string salida)
-{
-    if (File.Exists(salida)) return "La salida es un archivo: tiene que ser una carpeta nueva o vacía.";
-    if (Directory.Exists(salida) && Directory.EnumerateFileSystemEntries(salida).Any()) return "La carpeta de salida no está vacía.";
-    for (var carpeta = new DirectoryInfo(salida); carpeta is not null; carpeta = carpeta.Parent)
-    {
-        if (Directory.Exists(Path.Combine(carpeta.FullName, ".git")) || File.Exists(Path.Combine(carpeta.FullName, ".git")))
-            return "La carpeta de salida está dentro de un repositorio git: ponla fuera (por ejemplo, en la carpeta temporal).";
-    }
-    return null;
-}
 
 static int Salir(string mensaje, int codigo)
 {
