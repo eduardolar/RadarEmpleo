@@ -7,8 +7,8 @@ namespace RadarEmpleo.Services.Correo;
 /// <summary>
 /// La máquina de estados de la conexión del correo (apartado 2.3 del plan de la F9). Lo que habla con Microsoft es
 /// <see cref="IIdentidadCorreo"/>; aquí solo se decide el estado, que se recuerda entre arranques con
-/// <c>cuenta.json</c> (dirección y nombre, nunca el token) junto a la caché del token. Nunca escribe en el log el token
-/// ni el código.
+/// <c>cuenta.json</c> (dirección, nombre e id de la cuenta en MSAL, nunca el token) junto a la caché del token. Nunca
+/// escribe en el log el token ni el código.
 /// </summary>
 public sealed class ConexionCorreo : IConexionCorreo, IDisposable
 {
@@ -18,6 +18,8 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
     public const string MensajeNoConectado = "Conecta tu correo en Ajustes para poder enviar.";
     public const string MotivoCaducado = "Microsoft pide volver a iniciar sesión: conecta otra vez tu correo.";
     public const string MotivoFalloInesperado = "No se ha podido conectar el correo. Vuelve a intentarlo.";
+    public const string MotivoCuentaNoGuardada = "No se ha podido guardar la cuenta del correo en el disco. Vuelve a intentarlo.";
+    public const string MensajeCuentaNoBorrada = "No se ha podido borrar la cuenta del correo del disco (puede que otro programa la tenga abierta). Vuelve a intentarlo.";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -27,6 +29,7 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
     private readonly string _rutaCuenta;
     private readonly Lock _cerrojo = new();
     private EstadoCorreo _estado;
+    private CuentaCorreo? _cuenta;
     private Intento? _intento;
 
     /// <summary>Un intento de conectar: si deja de ser <see cref="_intento"/> (cancelado), su resultado se ignora.</summary>
@@ -42,9 +45,16 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
         _identidad = identidad;
         _log = log;
         _rutaCuenta = Path.Combine(opciones.CarpetaTokenEfectiva(), ArchivoCuenta);
-        _estado = !opciones.Configurado ? EstadoCorreo.SinConfigurar
-            : LeerCuenta() is { } cuenta ? Conectado(cuenta)
-            : EstadoCorreo.Desconectado;
+        if (!opciones.Configurado)
+        {
+            _estado = EstadoCorreo.SinConfigurar;
+            return;
+        }
+        _cuenta = LeerCuenta();
+        _estado = _cuenta is null ? EstadoCorreo.Desconectado
+            // Un cuenta.json sin el id de MSAL (de antes) no dice qué cuenta de la caché usar: hay que volver a conectar.
+            : string.IsNullOrWhiteSpace(_cuenta.IdCuenta) ? Conectado(_cuenta) with { Estado = EstadoConexionCorreo.Caducado, Motivo = MotivoCaducado }
+            : Conectado(_cuenta);
     }
 
     public EstadoCorreo Estado()
@@ -73,10 +83,11 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
 
     private async Task ConectarAsync(Intento intento)
     {
+        CuentaCorreo? cuenta = null;
         EstadoCorreo final;
         try
         {
-            var cuenta = await _identidad.ConectarAsync(codigo =>
+            cuenta = await _identidad.ConectarAsync(codigo =>
             {
                 var conectando = new EstadoCorreo(EstadoConexionCorreo.Conectando, codigo.Codigo, codigo.Url, codigo.ExpiraEnUtc);
                 lock (_cerrojo)
@@ -88,12 +99,6 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
                 return Task.CompletedTask;
             }, intento.Cancelar.Token);
             final = Conectado(cuenta);
-            lock (_cerrojo)
-            {
-                // Cancelado mientras tanto: no se apunta la cuenta (sin cuenta.json no se usa el token).
-                if (_intento == intento) GuardarCuenta(cuenta);
-            }
-            _log.LogInformation("Correo conectado.");
         }
         catch (OperationCanceledException) when (intento.Cancelar.IsCancellationRequested)
         {
@@ -111,9 +116,25 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
             _log.LogError("Fallo inesperado al conectar el correo ({Tipo}).", error.GetType().Name);
         }
 
+        // La cuenta se apunta y el estado se fija bajo el mismo cerrojo que Cancelar: o queda conectada con su
+        // cuenta.json, o (cancelado) no queda ni lo uno ni lo otro.
         lock (_cerrojo)
         {
             if (_intento != intento) return;
+            if (cuenta is not null)
+            {
+                try
+                {
+                    GuardarCuenta(cuenta);
+                    _cuenta = cuenta;
+                    _log.LogInformation("Correo conectado.");
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    final = new EstadoCorreo(EstadoConexionCorreo.Error, Motivo: MotivoCuentaNoGuardada);
+                    _log.LogError("No se ha podido guardar {Archivo} del correo ({Tipo}).", ArchivoCuenta, error.GetType().Name);
+                }
+            }
             _estado = final;
             _intento = null;
         }
@@ -136,6 +157,10 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
         return estado;
     }
 
+    /// <summary>
+    /// Quita la cuenta de MSAL y borra <c>cuenta.json</c>. Aunque Microsoft o la caché fallen, <c>cuenta.json</c> se
+    /// borra (sin él, el token no se usa); el fallo se dice después.
+    /// </summary>
     public async Task<EstadoCorreo> DesconectarAsync(CancellationToken cancelacion)
     {
         lock (_cerrojo)
@@ -143,19 +168,30 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
             if (!_opciones.Configurado) return _estado;
         }
         Cancelar();
+        string? fallo = null;
         try
         {
             await _identidad.QuitarAsync(cancelacion);
         }
         catch (ConexionCorreoException error)
         {
-            throw new ReglaNegocioException(error.Message);
+            fallo = error.Message;
         }
         lock (_cerrojo)
         {
-            if (File.Exists(_rutaCuenta)) File.Delete(_rutaCuenta);
+            try
+            {
+                if (File.Exists(_rutaCuenta)) File.Delete(_rutaCuenta);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                _log.LogError("No se ha podido borrar {Archivo} del correo ({Tipo}).", ArchivoCuenta, error.GetType().Name);
+                throw new ReglaNegocioException(MensajeCuentaNoBorrada);
+            }
+            _cuenta = null;
             if (_intento is null) _estado = EstadoCorreo.Desconectado;
             _log.LogInformation("Correo desconectado.");
+            if (fallo is not null) throw new ReglaNegocioException(fallo);
             return _estado;
         }
     }
@@ -163,17 +199,19 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
     public async Task<TokenCorreo> TokenAsync(CancellationToken cancelacion)
     {
         EstadoCorreo conectado;
+        CuentaCorreo cuenta;
         lock (_cerrojo)
         {
             ExigirConfigurado();
-            if (_estado.Estado != EstadoConexionCorreo.Conectado) throw NoConectado();
+            if (_estado.Estado != EstadoConexionCorreo.Conectado || _cuenta?.IdCuenta is null) throw NoConectado();
             conectado = _estado;
+            cuenta = _cuenta;
         }
 
         string? token;
         try
         {
-            token = await _identidad.TokenSilenciosoAsync(cancelacion);
+            token = await _identidad.TokenSilenciosoAsync(cuenta.IdCuenta, cancelacion);
         }
         catch (ConexionCorreoException error)
         {
@@ -189,7 +227,7 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
             _log.LogInformation("El permiso del correo ha caducado.");
             throw NoConectado();
         }
-        return new TokenCorreo(token, conectado.Cuenta!);
+        return new TokenCorreo(token, cuenta.Direccion);
     }
 
     public void Dispose() => Cancelar();
@@ -220,12 +258,16 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
         }
     }
 
-    /// <summary>Escribe <c>cuenta.json</c> entero o nada (temporal y mover).</summary>
+    /// <summary>Escribe <c>cuenta.json</c> entero o nada: el temporal ya en el disco y luego mover.</summary>
     private void GuardarCuenta(CuentaCorreo cuenta)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_rutaCuenta)!);
         var temporal = _rutaCuenta + ".tmp";
-        File.WriteAllText(temporal, JsonSerializer.Serialize(cuenta, Json));
+        using (var archivo = new FileStream(temporal, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            JsonSerializer.Serialize(archivo, cuenta, Json);
+            archivo.Flush(flushToDisk: true);
+        }
         File.Move(temporal, _rutaCuenta, overwrite: true);
     }
 }

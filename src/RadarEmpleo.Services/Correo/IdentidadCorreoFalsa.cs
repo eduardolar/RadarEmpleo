@@ -15,10 +15,11 @@ public sealed class IdentidadCorreoFalsa(IClock reloj) : IIdentidadCorreo
 
     private readonly Lock _cerrojo = new();
     private TaskCompletionSource<string?>? _confirmacion;
-    private bool _conCuenta;
+    private readonly HashSet<string> _cuentas = [];
+    private readonly List<string> _pedidosToken = [];
 
     /// <summary>La cuenta que queda conectada.</summary>
-    public CuentaCorreo Cuenta { get; set; } = new("persona.ejemplo@outlook.com", "Persona Ejemplo");
+    public CuentaCorreo Cuenta { get; set; } = new("persona.ejemplo@outlook.com", "Persona Ejemplo", "id-persona-ejemplo");
 
     /// <summary>Con true, tras dar el código espera a <see cref="Confirmar"/> o <see cref="Fallar"/>.</summary>
     public bool EsperarConfirmacion { get; set; }
@@ -37,6 +38,12 @@ public sealed class IdentidadCorreoFalsa(IClock reloj) : IIdentidadCorreo
 
     /// <summary>Cuántas veces se ha quitado la cuenta.</summary>
     public int Quitadas { get; private set; }
+
+    /// <summary>Las cuentas para las que se ha pedido un token, en orden.</summary>
+    public IReadOnlyList<string> PedidosToken
+    {
+        get { lock (_cerrojo) return [.. _pedidosToken]; }
+    }
 
     /// <summary>¿Está esperando a <see cref="Confirmar"/>?</summary>
     public bool Esperando
@@ -67,7 +74,12 @@ public sealed class IdentidadCorreoFalsa(IClock reloj) : IIdentidadCorreo
         }
         cancelacion.ThrowIfCancellationRequested();
         if (fallo is not null) throw new ConexionCorreoException(fallo);
-        lock (_cerrojo) _conCuenta = true;
+        // Como la de verdad: al conectar bien, en la caché solo queda la cuenta conectada.
+        lock (_cerrojo)
+        {
+            _cuentas.Clear();
+            _cuentas.Add(Cuenta.IdCuenta!);
+        }
         return Cuenta;
     }
 
@@ -86,11 +98,15 @@ public sealed class IdentidadCorreoFalsa(IClock reloj) : IIdentidadCorreo
         }
     }
 
-    public Task<string?> TokenSilenciosoAsync(CancellationToken cancelacion)
+    public Task<string?> TokenSilenciosoAsync(string idCuenta, CancellationToken cancelacion)
     {
         cancelacion.ThrowIfCancellationRequested();
         if (SinRespuesta) throw new ConexionCorreoException("Microsoft no ha contestado (falso).");
-        lock (_cerrojo) return Task.FromResult(_conCuenta && !Caducada ? TokenFijo : null);
+        lock (_cerrojo)
+        {
+            _pedidosToken.Add(idCuenta);
+            return Task.FromResult(_cuentas.Contains(idCuenta) && !Caducada ? TokenFijo : null);
+        }
     }
 
     public Task QuitarAsync(CancellationToken cancelacion)
@@ -98,14 +114,14 @@ public sealed class IdentidadCorreoFalsa(IClock reloj) : IIdentidadCorreo
         lock (_cerrojo)
         {
             Quitadas++;
-            _conCuenta = false;
+            _cuentas.Clear();
         }
         return Task.CompletedTask;
     }
 
-    /// <summary>Como si ya hubiera una cuenta en la caché (la de un arranque anterior).</summary>
-    public void ConCuentaGuardada()
+    /// <summary>Como si ya hubiera en la caché la cuenta <paramref name="idCuenta"/> (por defecto, la de <see cref="Cuenta"/>).</summary>
+    public void ConCuentaGuardada(string? idCuenta = null)
     {
-        lock (_cerrojo) _conCuenta = true;
+        lock (_cerrojo) _cuentas.Add(idCuenta ?? Cuenta.IdCuenta!);
     }
 }

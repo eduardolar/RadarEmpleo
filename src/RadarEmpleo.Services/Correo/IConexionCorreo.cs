@@ -30,6 +30,9 @@ public sealed record EstadoCorreo(
 {
     public static readonly EstadoCorreo SinConfigurar = new(EstadoConexionCorreo.SinConfigurar);
     public static readonly EstadoCorreo Desconectado = new(EstadoConexionCorreo.Desconectado);
+
+    /// <summary>Sin el código: el texto puede acabar en un log.</summary>
+    public override string ToString() => $"EstadoCorreo {{ Estado = {Estado}, Cuenta = {Cuenta}, Motivo = {Motivo} }}";
 }
 
 /// <summary>Un token de acceso a Graph y la cuenta a la que pertenece. Su texto nunca enseña el token.</summary>
@@ -83,7 +86,11 @@ public interface IConexionCorreo
 public sealed record CodigoDispositivo(string Codigo, string Url, DateTimeOffset ExpiraEnUtc);
 
 /// <summary>La cuenta conectada: su dirección y su nombre visible (el de <c>GET /me</c>).</summary>
-public sealed record CuentaCorreo(string Direccion, string? Nombre);
+/// <param name="IdCuenta">
+/// El de la cuenta en la caché de MSAL (<c>HomeAccountId.Identifier</c>): el token se pide siempre para esa, nunca para
+/// «la primera». Null en un <c>cuenta.json</c> de antes: hay que volver a conectar.
+/// </param>
+public sealed record CuentaCorreo(string Direccion, string? Nombre, string? IdCuenta);
 
 /// <summary>Un fallo de Microsoft al conectar o al renovar el token. El mensaje se puede enseñar.</summary>
 public sealed class ConexionCorreoException(string mensaje) : Exception(mensaje);
@@ -95,14 +102,20 @@ public sealed class ConexionCorreoException(string mensaje) : Exception(mensaje)
 /// </summary>
 public interface IIdentidadCorreo
 {
-    /// <summary>El flujo de código de dispositivo entero: llama a <paramref name="alTenerCodigo"/> y espera a que Eduardo lo use.</summary>
+    /// <summary>
+    /// El flujo de código de dispositivo entero: llama a <paramref name="alTenerCodigo"/> y espera a que Eduardo lo use.
+    /// Al salir bien, en la caché solo queda la cuenta que devuelve (con su <see cref="CuentaCorreo.IdCuenta"/>).
+    /// </summary>
     /// <exception cref="ConexionCorreoException">No ha salido (código caducado, permiso denegado, sin respuesta…).</exception>
     Task<CuentaCorreo> ConectarAsync(Func<CodigoDispositivo, Task> alTenerCodigo, CancellationToken cancelacion);
 
-    /// <summary>Un token sin preguntar nada, o null si no hay cuenta o Microsoft pide iniciar sesión otra vez.</summary>
+    /// <summary>
+    /// Un token de la cuenta <paramref name="idCuenta"/> sin preguntar nada, o null si esa cuenta no está en la caché o
+    /// Microsoft pide iniciar sesión otra vez.
+    /// </summary>
     /// <exception cref="ConexionCorreoException">Microsoft no ha contestado.</exception>
-    Task<string?> TokenSilenciosoAsync(CancellationToken cancelacion);
+    Task<string?> TokenSilenciosoAsync(string idCuenta, CancellationToken cancelacion);
 
-    /// <summary>Olvida las cuentas y borra la caché del token.</summary>
+    /// <summary>Olvida las cuentas y borra la caché del token (aunque no se pueda abrir).</summary>
     Task QuitarAsync(CancellationToken cancelacion);
 }
