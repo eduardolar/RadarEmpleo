@@ -382,6 +382,24 @@ public sealed class EnviosServiceTests : ArnesSqliteTests, IDisposable
     }
 
     [Fact]
+    public async Task Editar_SinCambiarNadaMientrasSeEmpiezaAEnviar_Da409EnvioNoEditableSinTocarlo()
+    {
+        var p = await PreparadaAsync();
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var conDestino = (await Servicio().EditarAsync(creado.Id,
+            new EditarCorreoEnvioRequest(Cuenta, creado.Asunto, creado.Cuerpo, [p.CvId, p.CartaId!.Value], creado.HashResumen)))!;
+        // Justo después de leer el borrador, otra pestaña pulsa «Enviar correo»; esta guarda lo mismo que había.
+        var servicio = Servicio(FactoryAntesDeConsultar("FROM \"Documentos\"", () => PasarAEnviandoAsync(creado.Id)));
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.EditarAsync(creado.Id,
+            new EditarCorreoEnvioRequest(Cuenta, creado.Asunto, creado.Cuerpo, [p.CvId, p.CartaId.Value], conDestino.HashResumen)));
+
+        Es409(error, CodigosEnvio.NoEditable, Envio.MensajeNoEditable);
+        var guardado = Assert.Single(await EnviosAsync());
+        Assert.Equal((EstadoEnvio.Enviando, conDestino.HashResumen), (guardado.Estado, guardado.HashResumen));
+    }
+
+    [Fact]
     public async Task Editar_ConLaPreparacionDeOtraCandidatura_Da409SinPreparacionListaYNoLeeSusAdjuntos()
     {
         var suya = await PreparadaAsync();

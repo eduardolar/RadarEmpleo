@@ -65,7 +65,8 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
             db.ChangeTracker.Clear();
             var otros = await db.Envios.AsNoTracking().Where(e => e.CandidaturaId == candidaturaId).ToListAsync(cancelacion);
             ReglasEnvio.Comprobar(candidatura, preparaciones, otros);
-            throw;
+            // El otro ya no ocupa (se ha descartado justo después): sigue siendo que no se ha podido crear este.
+            throw new ReglaNegocioException(ReglasEnvio.MensajeActivo, CodigosEnvio.Activo);
         }
         return await ADtoAsync(db, envio, cancelacion, avisoCarta);
     }
@@ -191,20 +192,27 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
 
     /// <summary>
     /// Guarda el borrador editado. Si otra petición lo ha cambiado entre medias (su estado o su resumen), no guarda nada:
-    /// <see cref="CodigosEnvio.NoEditable"/> si ya no es un borrador y si no <see cref="CodigosEnvio.ResumenCambiado"/>.
+    /// <see cref="CodigosEnvio.NoEditable"/> si ya no es un borrador y si no <see cref="CodigosEnvio.ResumenCambiado"/>. Si
+    /// no ha cambiado nada, EF no manda el UPDATE (ni comprueba la concurrencia): entonces se relee para no responder con
+    /// un borrador que ya no lo es.
     /// </summary>
     private static async Task GuardarEdicionAsync(AppDbContext db, Envio envio, CancellationToken cancelacion)
     {
         try
         {
-            await db.SaveChangesAsync(cancelacion);
+            if (db.ChangeTracker.HasChanges())
+            {
+                await db.SaveChangesAsync(cancelacion);
+                return;
+            }
         }
         catch (DbUpdateConcurrencyException)
         {
-            var actual = await db.Envios.AsNoTracking().FirstOrDefaultAsync(e => e.Id == envio.Id, cancelacion);
-            if (actual is null || !actual.PuedeEditar) throw new ReglaNegocioException(Envio.MensajeNoEditable, CodigosEnvio.NoEditable);
-            throw new ReglaNegocioException(MensajeResumenCambiado, CodigosEnvio.ResumenCambiado);
+            // Lo de abajo dice qué ha pasado.
         }
+        var actual = await db.Envios.AsNoTracking().FirstOrDefaultAsync(e => e.Id == envio.Id, cancelacion);
+        if (actual is null || !actual.PuedeEditar) throw new ReglaNegocioException(Envio.MensajeNoEditable, CodigosEnvio.NoEditable);
+        if (actual.HashResumen != envio.HashResumen) throw new ReglaNegocioException(MensajeResumenCambiado, CodigosEnvio.ResumenCambiado);
     }
 
     /// <param name="avisoCarta">El de un borrador recién creado sin la carta (solo sale en esa respuesta).</param>
