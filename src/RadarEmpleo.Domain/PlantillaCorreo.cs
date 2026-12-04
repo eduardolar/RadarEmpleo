@@ -15,8 +15,14 @@ public static partial class PlantillaCorreo
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
     private static partial Regex Espacios();
 
+    private const string PrefijoAsunto = "Candidatura: ";
+
+    /// <summary>Lo que ocupa como mucho el nombre en el asunto, para que siempre quede sitio para el puesto.</summary>
+    public const int LargoNombreEnAsunto = 60;
+
     /// <summary>
-    /// Asunto «Candidatura: {puesto} – {nombre}» (recortado a <see cref="ValidacionCorreo.LargoAsunto"/>) y un cuerpo de
+    /// Asunto «Candidatura: {puesto} – {nombre}» (si no cabe en <see cref="ValidacionCorreo.LargoAsunto"/>, se recorta el
+    /// puesto y no el nombre, que ocupa como mucho <see cref="LargoNombreEnAsunto"/>; sin partir un emoji) y un cuerpo de
     /// presentación que dice qué va adjunto (sin un punto de más tras «S.A.»). Sin <paramref name="nombreRemitente"/>, el
     /// asunto va sin nombre y la firma queda en «Un saludo.».
     /// </summary>
@@ -31,16 +37,20 @@ public static partial class PlantillaCorreo
         ArgumentException.ThrowIfNullOrWhiteSpace(laEmpresa, nameof(empresa));
         var nombre = UnaLinea(nombreRemitente ?? "");
 
-        var asunto = nombre.Length == 0 ? $"Candidatura: {elPuesto}" : $"Candidatura: {elPuesto} – {nombre}";
+        var sufijo = nombre.Length == 0 ? "" : " – " + Textos.Recortar(nombre, LargoNombreEnAsunto).TrimEnd();
+        var cabe = ValidacionCorreo.LargoAsunto - PrefijoAsunto.Length - sufijo.Length;
+        var asunto = PrefijoAsunto + Textos.Recortar(elPuesto, cabe).TrimEnd() + sufijo;
         var adjuntos = conCarta ? "mi CV y mi carta de presentación" : "mi CV";
         var firma = nombre.Length == 0 ? "Un saludo." : $"Un saludo,\n{nombre}";
         var punto = laEmpresa.EndsWith('.') ? "" : ".";
         var cuerpo = $"Hola:\n\nOs escribo para presentar mi candidatura al puesto de {elPuesto} en {laEmpresa}{punto} " +
                      $"Adjunto {adjuntos}.\n\nQuedo a vuestra disposición.\n\n{firma}";
-        return new CorreoPropuesto(Textos.Recortar(asunto, ValidacionCorreo.LargoAsunto).TrimEnd(),
-            Textos.Recortar(cuerpo, ValidacionCorreo.LargoCuerpo));
+        return new CorreoPropuesto(asunto, Textos.Recortar(cuerpo, ValidacionCorreo.LargoCuerpo));
     }
 
-    /// <summary>Sin invisibles ni controles, con los saltos y los espacios seguidos como un solo espacio.</summary>
-    private static string UnaLinea(string texto) => Espacios().Replace(Textos.QuitarInvisibles(texto), " ").Trim();
+    /// <summary>
+    /// Sin invisibles, controles ni sustitutos sueltos (pero con los emojis compuestos enteros), y con los saltos y los
+    /// espacios seguidos como un solo espacio.
+    /// </summary>
+    private static string UnaLinea(string texto) => Espacios().Replace(Textos.QuitarInvisiblesSalvoEmoji(texto), " ").Trim();
 }

@@ -39,12 +39,43 @@ public class PlantillaCorreoTests
     }
 
     [Fact]
-    public void Proponer_ConUnPuestoMuyLargo_RecortaElAsuntoA150()
+    public void Proponer_ConUnPuestoMuyLargo_RecortaElPuestoYNoElNombre()
     {
-        var correo = PlantillaCorreo.Proponer(new string('x', 200), "Inditec", "Ana", conCarta: false);
+        var correo = PlantillaCorreo.Proponer(new string('x', 200), "Inditec", "Ana Pérez", conCarta: false);
 
-        Assert.Equal("Candidatura: " + new string('x', 137), correo.Asunto);
+        Assert.Equal("Candidatura: " + new string('x', 125) + " – Ana Pérez", correo.Asunto);
+        Assert.Equal(150, correo.Asunto.Length);
+        Assert.Contains("al puesto de " + new string('x', 200) + " en Inditec.", correo.Cuerpo);
         Assert.Equal(correo.Asunto, ValidacionCorreo.Asunto(correo.Asunto));
+
+        var sinNombre = PlantillaCorreo.Proponer(new string('x', 200), "Inditec", null, conCarta: false);
+        Assert.Equal("Candidatura: " + new string('x', 137), sinNombre.Asunto);
+    }
+
+    [Fact]
+    public void Proponer_ConUnNombreMuyLargo_LoRecortaA60EnElAsunto_YEnLaFirmaVaEntero()
+    {
+        var correo = PlantillaCorreo.Proponer("Dev", "Inditec", new string('n', 100), conCarta: false);
+
+        Assert.Equal("Candidatura: Dev – " + new string('n', 60), correo.Asunto);
+        Assert.EndsWith("Un saludo,\n" + new string('n', 100), correo.Cuerpo);
+    }
+
+    [Fact]
+    public void Proponer_NoParteLosEmojisCompuestos_YQuitaLosSustitutosSueltos()
+    {
+        const char Zwj = (char)0x200D;
+        var familia = char.ConvertFromUtf32(0x1F468) + Zwj + char.ConvertFromUtf32(0x1F469) + Zwj + char.ConvertFromUtf32(0x1F467);
+        // El emoji queda justo en el corte: o entra entero o no entra.
+        var puesto = new string('x', 120) + familia + "yy";
+
+        var correo = PlantillaCorreo.Proponer(puesto, "Inditec" + (char)0xD800, "Ana" + familia + (char)0xDC00, conCarta: false);
+
+        Assert.Equal("Candidatura: " + new string('x', 120) + " – Ana" + familia, correo.Asunto);
+        Assert.Contains("al puesto de " + puesto + " en Inditec.", correo.Cuerpo);
+        Assert.EndsWith("Un saludo,\nAna" + familia, correo.Cuerpo);
+        Assert.Equal(correo.Asunto, ValidacionCorreo.Asunto(correo.Asunto));
+        Assert.Equal(correo.Cuerpo, ValidacionCorreo.Cuerpo(correo.Cuerpo));
     }
 
     [Theory]
