@@ -140,6 +140,25 @@ Requisitos: .NET 10 SDK y Node 24.
     npm start
     ```
 
+5. Opcional, **conectar el correo** para enviar las candidaturas desde la app con tu cuenta de Outlook o Hotmail (Microsoft Graph, sin Claude):
+
+    1. En [Microsoft Entra](https://entra.microsoft.com), «Registros de aplicaciones» → «Nuevo registro»: cuentas admitidas «Solo cuentas personales de Microsoft», sin URI de redirección.
+    2. En «Autenticación», activa «Permitir flujos de cliente público» (la app se conecta con un código de dispositivo).
+    3. En «Permisos de API» → Microsoft Graph → permisos **delegados** `Mail.Send` y `User.Read`. Sin secreto ni certificado.
+    4. Copia el «Id. de aplicación (cliente)» en tu `appsettings.Local.json` (hay un ejemplo comentado en `appsettings.Local.example.json`):
+
+        ```json
+        {
+            "Correo": {
+                "ClientId": "<id-de-aplicacion-de-tu-registro>"
+            }
+        }
+        ```
+
+    5. En la app, Ajustes → Correo → «Conectar el correo», abre `microsoft.com/link`, inicia sesión y escribe el código. El token se guarda cifrado para tu usuario de Windows en `%LOCALAPPDATA%\RadarEmpleo\correo` (nunca en la base de datos ni en el repositorio); «Desconectar» lo borra.
+
+    Mientras `Correo:SoloACuentaConectada` sea `true` (el valor por defecto), la app solo envía a tu propia dirección: es el modo prueba.
+
 ## Tests
 
 ```bash
@@ -161,7 +180,7 @@ El diseño completo y sus salvaguardas están en [docs/PLAN-AMPLIACION.md](docs/
 
 ## Estado
 
-En desarrollo, por fases. Hechas: tablero y fichas, importación del registro, documentos, rastreos, perfil, la pantalla Inicio con recordatorios, estadísticas, ajustes y las dos primeras tareas con Claude (analizar el encaje y leer el texto libre del registro). Lo siguiente es lanzar el rastreo de ofertas desde la app y, después, que prepare el CV adaptado a cada oferta y ayude a enviarla (ver [Preparar y enviar](#preparar-y-enviar-en-desarrollo)). El plan completo está en [docs/PLAN.md](docs/PLAN.md) y [docs/PLAN-AMPLIACION.md](docs/PLAN-AMPLIACION.md).
+En desarrollo, por fases. Hechas: tablero y fichas, importación del registro, documentos, rastreos, perfil, la pantalla Inicio con recordatorios, estadísticas, ajustes, las tareas con Claude (analizar el encaje, leer el texto libre del registro, lanzar el rastreo, preparar el CV y la carta y mejorar el perfil) y el envío por correo con vista previa (el código está terminado; falta la prueba real con Outlook y, hasta entonces, solo envía a la propia cuenta). Lo siguiente es enviar por los portales (ver [Preparar y enviar](#preparar-y-enviar-en-desarrollo)). El plan completo está en [docs/PLAN.md](docs/PLAN.md) y [docs/PLAN-AMPLIACION.md](docs/PLAN-AMPLIACION.md).
 
 ## Autor
 
