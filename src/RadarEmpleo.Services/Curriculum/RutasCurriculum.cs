@@ -87,4 +87,15 @@ public sealed class RutasCurriculum
 
     /// <summary>Carpeta de los informes de la tarea de los lunes («rastreos\rastreo_AAAA-MM-DD.md»).</summary>
     public const string CarpetaInformesRastreo = "rastreos";
+
+    /// <summary>
+    /// Crea una subcarpeta de la Curriculum (con las de en medio), pero solo si la Curriculum ya existe: la app nunca vuelve
+    /// a crear la raíz. La demo cambia su Curriculum por otra con dos renombrados, y una raíz creada entre medias lo rompería.
+    /// </summary>
+    /// <exception cref="DirectoryNotFoundException">No hay carpeta configurada o no existe.</exception>
+    public void CrearSubcarpeta(string carpeta)
+    {
+        if (!HayCarpeta) throw new DirectoryNotFoundException(MensajeSinCarpeta);
+        Directory.CreateDirectory(carpeta);
+    }
 }
