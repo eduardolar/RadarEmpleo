@@ -91,11 +91,27 @@ describe('convertirErrorApi', () => {
     });
   });
 
-  it('sin extensiones (o con tipos raros) no añade codigo ni preparacionActivaId', () => {
-    const error = convertirErrorApi(respuesta(409, { codigo: 3, preparacionActivaId: '4' }));
+  it('transporta el ejecucionId del 409 de «ya se está mejorando el perfil»', () => {
+    const error = convertirErrorApi(
+      respuesta(409, {
+        detail: 'Ya está en marcha.',
+        codigo: 'MejoraPerfilEnMarcha',
+        ejecucionId: 9,
+      }),
+    );
+
+    expect(error.codigo).toBe('MejoraPerfilEnMarcha');
+    expect(error.ejecucionId).toBe(9);
+  });
+
+  it('sin extensiones (o con tipos raros) no añade codigo, preparacionActivaId ni ejecucionId', () => {
+    const error = convertirErrorApi(
+      respuesta(409, { codigo: 3, preparacionActivaId: '4', ejecucionId: 1.5 }),
+    );
 
     expect('codigo' in error).toBe(false);
     expect('preparacionActivaId' in error).toBe(false);
+    expect('ejecucionId' in error).toBe(false);
   });
 
   it('transporta envioActivoId del 409 EnvioActivo, solo si es un entero', () => {

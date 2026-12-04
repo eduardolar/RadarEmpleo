@@ -224,6 +224,43 @@ describe('AgentesService', () => {
       peticion.flush(crearEjecucion({ tarea: 'ExtraerRegistro', candidaturaId: null }));
     });
 
+    it('mejorar el perfil: POST con {}; el 409 de «ya en marcha» llega con su ejecucionId', () => {
+      const ejecucion = crearEjecucion({
+        id: 5,
+        tarea: 'MejorarPerfil',
+        candidaturaId: null,
+        candidatura: null,
+      });
+      service.lanzarMejoraPerfil().subscribe();
+      const peticion = http.expectOne('/api/agentes/mejorar-perfil');
+      expect(peticion.request.method).toBe('POST');
+      expect(peticion.request.body).toEqual({});
+      peticion.flush(ejecucion, { status: 202, statusText: 'Accepted' });
+      expect(service.ejecuciones().get(5)).toEqual(ejecucion);
+
+      let error: ErrorApi | undefined;
+      service.lanzarMejoraPerfil().subscribe({ error: (e: ErrorApi) => (error = e) });
+      http
+        .expectOne('/api/agentes/mejorar-perfil')
+        .flush(
+          { detail: 'Ya se está mejorando.', codigo: 'MejoraPerfilEnMarcha', ejecucionId: 5 },
+          { status: 409, statusText: 'Conflict' },
+        );
+      expect(error).toMatchObject({ codigo: 'MejoraPerfilEnMarcha', ejecucionId: 5 });
+    });
+
+    it('obtener una por su id: GET, la registra y, sin terminar, la sigue', () => {
+      let obtenida: EjecucionAgente | undefined;
+      service.obtener(5).subscribe((e) => (obtenida = e));
+      const ejecucion = crearEjecucion({ id: 5, tarea: 'MejorarPerfil', estado: 'EnCurso' });
+      http.expectOne(`${URL_EJECUCIONES}/5`).flush(ejecucion);
+
+      expect(obtenida).toEqual(ejecucion);
+      expect(service.ejecuciones().get(5)).toEqual(ejecucion);
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      seguimiento(5).flush({ ...ejecucion, estado: 'Ok' });
+    });
+
     it('lanzar un rastreo: POST con {}, la registra y la sigue', () => {
       const ejecucion = crearEjecucion({
         id: 9,

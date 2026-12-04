@@ -206,6 +206,14 @@ export class AgentesService {
     return this.enviar('rastreo', `${URL_AGENTES}/rastreo`);
   }
 
+  /**
+   * Busca mejoras para el perfil de búsqueda. Si ya hay una en marcha, la API da 409 con el código
+   * «MejoraPerfilEnMarcha» y su `ejecucionId`
+   */
+  lanzarMejoraPerfil(): Observable<EjecucionAgente> {
+    return this.enviar('mejorar-perfil', `${URL_AGENTES}/mejorar-perfil`);
+  }
+
   /** En curso, la ejecución que vuelve sigue En curso (sin poder cancelar) hasta que la API corta */
   cancelar(ejecucion: EjecucionAgente): Observable<EjecucionAgente> {
     return this.enviar(
@@ -247,6 +255,23 @@ export class AgentesService {
             this.registrar(ejecucion);
           }
         }),
+        conErrorApi(),
+        tap({ error: (error: ErrorApi) => this.siRechazados(error) }),
+      );
+    });
+  }
+
+  /**
+   * Una ejecución por su id (la del 409 de «ya hay una en marcha»): la registra y, si no ha terminado,
+   * la sigue. Sin agentes disponibles acaba sin emitir
+   */
+  obtener(id: number): Observable<EjecucionAgente> {
+    return defer(() => {
+      if (!this.disponibles()) {
+        return EMPTY;
+      }
+      return this.http.get<EjecucionAgente>(`${URL_AGENTES}/ejecuciones/${id}`).pipe(
+        tap((ejecucion) => this.registrar(ejecucion)),
         conErrorApi(),
         tap({ error: (error: ErrorApi) => this.siRechazados(error) }),
       );

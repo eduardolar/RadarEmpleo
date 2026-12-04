@@ -54,6 +54,10 @@ export function convertirErrorApi(error: unknown): ErrorApi {
   if (envioActivo !== null) {
     convertido.envioActivoId = envioActivo;
   }
+  const ejecucion = idEntero(problema['ejecucionId']);
+  if (ejecucion !== null) {
+    convertido.ejecucionId = ejecucion;
+  }
   return convertido;
 }
 

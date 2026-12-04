@@ -1,0 +1,138 @@
+@if (errorGuardar(); as mensaje) {
+  <!-- Sin role="alert": tras el fallo el foco viene aquí y el lector lo lee -->
+  <p
+    id="revision-propuestas-error"
+    tabindex="-1"
+    class="w-full rounded-md bg-error-container p-3 text-sm text-on-error-container focus:outline-none"
+  >
+    {{ mensaje }}
+  </p>
+}
+
+@if (tanda(); as t) {
+  <div class="flex w-full flex-col gap-3">
+    <p
+      id="revision-propuestas-inicio"
+      tabindex="-1"
+      class="text-sm text-on-surface focus:outline-none"
+    >
+      @switch (t.propuestas.length) {
+        @case (0) {
+          El {{ t.fecha | fechaMadrid: 'dia-hora' }} Claude no encontró nada que mejorar.
+        }
+        @case (1) {
+          Claude propuso 1 cambio el {{ t.fecha | fechaMadrid: 'dia-hora' }}.
+        }
+        @default {
+          Claude propuso {{ t.propuestas.length }} cambios el
+          {{ t.fecha | fechaMadrid: 'dia-hora' }}.
+        }
+      }
+      @if (t.aplicables && t.propuestas.length > 0) {
+        Marca los que quieras guardar.
+      }
+    </p>
+
+    @if (!t.aplicables) {
+      <p
+        id="revision-propuestas-motivo"
+        tabindex="-1"
+        class="rounded-md bg-fosforito-suave p-3 text-sm text-on-surface focus:outline-none"
+      >
+        @if (t.motivoNoAplicables; as motivo) {
+          {{ motivo }}
+        } @else {
+          Estos cambios ya no se pueden guardar. Puedes pedir otras.
+        }
+      </p>
+    }
+
+    @for (grupo of grupos(); track grupo.seccion) {
+      <fieldset class="flex flex-col gap-2">
+        <legend class="mb-2 text-sm font-semibold text-on-surface">{{ grupo.seccion }}</legend>
+        @for (propuesta of grupo.propuestas; track propuesta.id) {
+          <app-propuesta-perfil
+            [propuesta]="propuesta"
+            [marcada]="marcadas().has(propuesta.id)"
+            [elegible]="t.aplicables"
+            [bloqueada]="guardando()"
+            (cambio)="marcar(propuesta.id, $event)"
+          />
+        }
+      </fieldset>
+    }
+
+    @if (t.descartadas.length > 0) {
+      <app-seccion-plegable
+        aspecto="suave"
+        [titulo]="
+          t.descartadas.length === 1
+            ? 'Claude propuso 1 cambio más que no se puede guardar'
+            : 'Claude propuso ' + t.descartadas.length + ' cambios más que no se pueden guardar'
+        "
+      >
+        <ul class="flex flex-col gap-1 px-4 pb-3 text-sm text-on-surface-variant">
+          @for (d of t.descartadas; track $index) {
+            <li>{{ d.motivo }}</li>
+          }
+        </ul>
+      </app-seccion-plegable>
+    }
+
+    @if (t.propuestas.length > 0) {
+      <div class="flex flex-wrap items-center gap-2">
+        @if (t.aplicables) {
+          <button
+            mat-flat-button
+            type="button"
+            class="min-h-12"
+            disabledInteractive
+            [disabled]="marcadas().size === 0 || guardando() || seccionEnEdicion() !== null"
+            [attr.aria-describedby]="
+              seccionEnEdicion() !== null || marcadas().size === 0
+                ? 'revision-propuestas-pista'
+                : null
+            "
+            (click)="guardar()"
+          >
+            @if (guardando()) {
+              Guardando…
+            } @else if (marcadas().size === 1) {
+              Guardar 1 cambio en el perfil
+            } @else if (marcadas().size > 1) {
+              Guardar {{ marcadas().size }} cambios en el perfil
+            } @else {
+              Guardar en el perfil
+            }
+          </button>
+        }
+        <button
+          mat-button
+          type="button"
+          class="[--mat-button-text-container-height:48px]"
+          disabledInteractive
+          [disabled]="guardando()"
+          (click)="descartar()"
+        >
+          Descartar todas
+        </button>
+      </div>
+      @if (t.aplicables) {
+        @if (seccionEnEdicion() !== null) {
+          <!-- Una sección puede no tener título: entonces no se nombra -->
+          <p id="revision-propuestas-pista" class="-mt-1 text-sm text-on-surface-variant">
+            @if (seccionEnEdicion()) {
+              Antes guarda o cancela «{{ seccionEnEdicion() }}».
+            } @else {
+              Antes guarda o cancela la sección que estás editando.
+            }
+          </p>
+        } @else if (marcadas().size === 0) {
+          <p id="revision-propuestas-pista" class="-mt-1 text-sm text-on-surface-variant">
+            Marca al menos un cambio para guardarlo.
+          </p>
+        }
+      }
+    }
+  </div>
+}
