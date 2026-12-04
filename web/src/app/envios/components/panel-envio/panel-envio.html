@@ -18,18 +18,20 @@
       <h3 class="etiqueta text-on-surface-variant">Correo</h3>
     </div>
 
-    @if (envio(); as e) {
-      <!-- La frase del estado se anuncia al cambiar (Enviando → Enviada, Sí/No salió) -->
-      <p
-        class="panel-envio__estado mt-2 text-sm font-medium text-on-surface [overflow-wrap:anywhere]"
-        role="status"
-      >
+    <!-- Siempre en el DOM (vacía sin correo): una región recién insertada no siempre se anuncia -->
+    <p
+      class="panel-envio__estado text-sm font-medium text-on-surface [overflow-wrap:anywhere]"
+      [class.mt-2]="envio() !== null"
+      role="status"
+    >
+      @if (envio(); as e) {
         @switch (v) {
           @case ('borrador') {
-            Borrador sin enviar{{ e.para ? ' para ' + e.para : '' }}.
-          }
-          @case ('rechazado') {
-            No ha salido: {{ e.error }}
+            @if (e.para) {
+              El correo para {{ e.para }} está guardado, pero aún no ha salido.
+            } @else {
+              El correo está guardado, pero aún no ha salido.
+            }
           }
           @case ('enviando') {
             Enviando el correo a {{ e.para }}…
@@ -39,17 +41,20 @@
             {{ e.fechaEnvio ?? e.fechaEstado | fechaMadrid: 'dia-hora' }}.
           }
           @case ('sin-confirmar') {
-            {{ e.error ? e.error + ' ' : '' }}No se sabe si el correo a {{ e.para }} ha salido.
+            {{ e.error ? e.error + ' ' : '' }}No sabemos si el correo a {{ e.para }} ha salido.
           }
-          @case ('fallido') {
-            {{ e.error ?? 'El correo no salió.' }}
-          }
-          @default {
+          @case ('otro') {
             {{ etiqueta() }}.
           }
+          @default {
+            <!-- rechazado y fallido, igual -->
+            {{ e.error ? 'No ha salido: ' + e.error : 'No ha salido.' }}
+          }
         }
-      </p>
+      }
+    </p>
 
+    @if (envio(); as e) {
       @if (v === 'enviando') {
         <mat-progress-bar
           class="mt-3 [--mat-progress-bar-active-indicator-height:2px] [--mat-progress-bar-track-height:2px] motion-reduce:hidden!"
@@ -58,6 +63,10 @@
         />
       }
       @if (v === 'enviada') {
+        <!-- Salió, pero la API avisa de algo (no se pudo anotar en la ficha) -->
+        @if (e.error) {
+          <p class="panel-envio__aviso mt-2 text-sm font-medium text-error">{{ e.error }}</p>
+        }
         <dl class="mt-2 space-y-1 text-sm text-on-surface">
           <div>
             <dt class="inline text-on-surface-variant">Asunto:</dt>
@@ -75,17 +84,28 @@
           }
         </dl>
       }
-      @if (v === 'sin-confirmar' && !soloLectura()) {
-        <p class="mt-2 text-sm text-on-surface">{{ textoSinConfirmar }}</p>
+      @if (v === 'sin-confirmar') {
+        <p class="mt-2 text-sm text-on-surface">
+          {{ soloLectura() ? textoSinConfirmarMovil : textoSinConfirmar }}
+        </p>
+      }
+      @if (v === 'fallido' && !soloLectura() && !puedeReintentarFallido()) {
+        <p class="panel-envio__sin-reintentar mt-2 text-sm text-on-surface-variant">
+          {{ textoSinReintentar }}
+        </p>
       }
     } @else if (!soloLectura()) {
       <p class="mt-2 text-sm text-on-surface">
-        El CV y la carta están listos: revisa el correo y envíalo desde tu Outlook.
+        {{ conCarta() ? 'Tu CV y tu carta están listos.' : 'Tu CV está listo.' }}
+        Pulsa «Revisar y enviar por correo»: verás el correo antes de que salga desde tu cuenta de
+        Outlook.
       </p>
     }
 
     @if (soloLectura()) {
-      <p class="panel-envio__solo-pc mt-2 text-sm text-on-surface-variant">{{ textoDesdeElPc }}</p>
+      <p class="panel-envio__solo-pc mt-2 text-sm text-on-surface-variant">
+        {{ envio() ? textoSoloPc : textoSoloPcNuevo }}
+      </p>
     }
 
     @if (errorAccion(); as error) {
@@ -109,7 +129,7 @@
               [disabled]="ocupado()"
               (click)="abrir()"
             >
-              Enviar por correo
+              Revisar y enviar por correo
             </button>
           </div>
         }
@@ -138,7 +158,7 @@
               [disabled]="ocupado()"
               (click)="abrir()"
             >
-              Volver a intentarlo
+              Revisar y volver a enviar
             </button>
           </div>
         }

@@ -19,7 +19,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { filter, Observable } from 'rxjs';
+import { catchError, EMPTY, filter, Observable, switchMap, take, timer } from 'rxjs';
 import { CandidaturaDetalle } from '../../../candidaturas/interfaces/candidatura.interface';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
 import { SistemaService } from '../../../core/services/sistema.service';
@@ -29,37 +29,26 @@ import {
 } from '../../../shared/components/dialogo-confirmacion/dialogo-confirmacion';
 import { FechaMadridPipe } from '../../../shared/pipes/fecha-madrid.pipe';
 import { AvisosService } from '../../../shared/services/avisos.service';
-import { Envio, EstadoEnvio } from '../../interfaces/envio.interface';
+import { CODIGOS_ENVIO, Envio } from '../../interfaces/envio.interface';
 import { EnviosService } from '../../services/envios.service';
-import { ETIQUETA_ESTADO_ENVIO, textoErrorEnvio } from '../../utils/textos-envio';
+import { ETIQUETA_ESTADO_ENVIO, TEXTO_SOLO_PC, textoErrorEnvio } from '../../utils/textos-envio';
+import { envioQueSeVe, VistaEnvio, vistaEnvio } from '../../utils/vista-envio';
 import { abrirDialogoEnviarCorreo } from '../dialogo-enviar-correo/dialogo-enviar-correo';
 
-export const TEXTO_DESDE_EL_PC =
-  'Los correos se envían y se confirman desde el ordenador: abre esta ficha en el PC.';
+export const TEXTO_SOLO_PC_NUEVO =
+  'Desde el móvil solo se puede ver. Para enviar la candidatura por correo, abre esta ficha en el ordenador.';
 export const TEXTO_PANEL_SIN_CONFIRMAR =
-  'No se sabe si ha salido. Míralo en la carpeta Enviados de Outlook y dinos qué ha pasado. No lo vuelvas a enviar hasta comprobarlo.';
-export const TEXTO_SALIO = 'Anotado: el correo salió. La candidatura pasa a «Enviada».';
-export const TEXTO_NO_SALIO = 'Anotado: el correo no salió. Puedes preparar otro.';
+  'Busca el correo en la carpeta Enviados de Outlook y pulsa «Sí, salió» o «No salió». No lo vuelvas a enviar hasta comprobarlo.';
+export const TEXTO_SIN_CONFIRMAR_MOVIL = 'Puedes mirar ya si está en Enviados de Outlook.';
+export const TEXTO_NO_SALIO =
+  'Anotado: el correo no salió. Pulsa «Volver a intentarlo» para enviarlo otra vez.';
 export const TEXTO_YA_NO_EXISTE = 'Este correo ya no existe.';
+export const TEXTO_SIN_REINTENTAR =
+  'Para volver a enviarlo, la candidatura tiene que estar en «Preparada» y con el CV listo.';
 
-/** Lo que enseña el panel; null si no hay nada que enseñar */
-export type VistaEnvio =
-  | 'nuevo'
-  | 'borrador'
-  | 'rechazado'
-  | 'enviando'
-  | 'enviada'
-  | 'sin-confirmar'
-  | 'fallido'
-  | 'otro';
-
-const VISTA_ESTADO: Partial<Record<EstadoEnvio, VistaEnvio>> = {
-  EsperaTuOk: 'borrador',
-  Enviando: 'enviando',
-  Enviada: 'enviada',
-  SinConfirmar: 'sin-confirmar',
-  Fallido: 'fallido',
-};
+/** Cada cuánto y hasta cuándo se relee un correo que se está enviando (otra pestaña, una respuesta perdida) */
+export const INTERVALO_ENVIANDO_MS = 5000;
+export const MAXIMO_ENVIANDO_MS = 2 * 60_000;
 
 const COLOR_INSIGNIA: Record<VistaEnvio, string> = {
   nuevo: '',
@@ -76,26 +65,29 @@ type Accion = 'ya-enviada' | 'no-salio';
 
 const CONFIRMACION: Record<Accion, DatosConfirmacion> = {
   'ya-enviada': {
-    titulo: '¿El correo salió?',
+    titulo: '¿Está en Enviados de Outlook?',
     mensaje:
-      'Solo si lo has visto en Enviados de Outlook. La candidatura pasará a «Enviada» con su seguimiento y no se puede deshacer.',
-    confirmar: 'Sí, salió',
+      'Si lo ves en Enviados, el correo ha llegado a la empresa. La candidatura pasará a «Enviada» y te recordaremos hacer el seguimiento en 7 días. Esto no se puede deshacer.',
+    confirmar: 'Sí, está en Enviados',
     cancelar: 'Volver',
   },
   'no-salio': {
-    titulo: '¿El correo no salió?',
+    titulo: '¿Lo has buscado en Enviados y no está?',
     mensaje:
-      'Solo si no está en Enviados de Outlook. Quedará como «No salió» y podrás preparar otro. No se puede deshacer.',
-    confirmar: 'No salió',
+      'Lo anotaremos como no enviado y podrás volver a enviarlo. Si en realidad salió, la empresa recibirá dos correos. Esto no se puede deshacer.',
+    confirmar: 'No está en Enviados',
     cancelar: 'Volver',
   },
 };
 
 /**
- * El correo de la candidatura en la ficha: «Enviar por correo» (Preparada con su preparación Lista) o
- * el último envío según su estado, con lo que se puede hacer desde aquí. Las acciones salen de los
- * `puede…` del envío (la API los pone a false fuera del PC); desde el móvil solo se ve y se explica que
- * se hace en el ordenador. Tras enviarse no hay «Deshacer»: el correo ya ha salido.
+ * El correo de la candidatura en la ficha: «Revisar y enviar por correo» (Preparada con su preparación
+ * Lista) o el último envío según su estado, con lo que se puede hacer desde aquí. Las acciones salen de
+ * los `puede…` del envío (la API los pone a false fuera del PC); desde el móvil solo se ve y se explica
+ * que se hace en el ordenador. Tras enviarse no hay «Deshacer»: el correo ya ha salido.
+ *
+ * Sigue el envío: mientras está Enviando lo relee, y cuando el mismo envío pasa a Enviada (desde el
+ * diálogo, con «Sí, salió» o desde otra pestaña) avisa con `enviada`.
  *
  * El foco: si el botón que lo tiene desaparece al cambiar de estado, vuelve al marco del panel
  */
@@ -125,34 +117,23 @@ export class PanelEnvio {
   readonly candidatura = input.required<CandidaturaDetalle>();
   /** La última preparación está Lista (y la API la encuentra): sus PDF son los que se adjuntan */
   readonly preparacionLista = input(false);
-  /** Ha salido (desde el diálogo o con «Sí, salió»): la ficha vuelve a leer la candidatura */
+  /** Si la preparación lleva carta, para decir qué está listo */
+  readonly conCarta = input(false);
+  /** El envío ha salido: la ficha vuelve a leer la candidatura */
   readonly enviada = output<Envio>();
 
   private readonly id = computed(() => this.candidatura().id);
   protected readonly desdeElPc = computed(() => this.sistema.info()?.desdeElPc !== false);
-  protected readonly etiquetas = ETIQUETA_ESTADO_ENVIO;
-  protected readonly textoDesdeElPc = TEXTO_DESDE_EL_PC;
+  protected readonly textoSoloPc = TEXTO_SOLO_PC;
+  protected readonly textoSoloPcNuevo = TEXTO_SOLO_PC_NUEVO;
   protected readonly textoSinConfirmar = TEXTO_PANEL_SIN_CONFIRMAR;
+  protected readonly textoSinConfirmarMovil = TEXTO_SIN_CONFIRMAR_MOVIL;
+  protected readonly textoSinReintentar = TEXTO_SIN_REINTENTAR;
 
-  /** El último de la candidatura; uno descartado no se enseña */
-  protected readonly envio = computed(() => {
-    const envio = this.envios.ultimoDe(this.id());
-    return envio && envio.estado !== 'Cancelada' ? envio : null;
-  });
-  /** Se puede preparar un correo nuevo: Preparada, con la preparación Lista y sin otro que ocupe */
-  protected readonly puedeCrear = computed(
-    () => this.candidatura().estado === 'Preparada' && this.preparacionLista(),
+  protected readonly envio = computed(() => envioQueSeVe(this.envios.ultimoDe(this.id())));
+  protected readonly vista = computed(() =>
+    vistaEnvio(this.envio(), this.candidatura().estado, this.preparacionLista(), this.desdeElPc()),
   );
-  protected readonly vista = computed<VistaEnvio | null>(() => {
-    const envio = this.envio();
-    if (!envio) {
-      return this.puedeCrear() ? 'nuevo' : null;
-    }
-    if (envio.estado === 'EsperaTuOk' && envio.error) {
-      return 'rechazado';
-    }
-    return VISTA_ESTADO[envio.estado] ?? 'otro';
-  });
   protected readonly etiqueta = computed(() => {
     const envio = this.envio();
     if (!envio) {
@@ -160,7 +141,7 @@ export class PanelEnvio {
     }
     return this.vista() === 'rechazado'
       ? ETIQUETA_ESTADO_ENVIO.Fallido
-      : this.etiquetas[envio.estado];
+      : ETIQUETA_ESTADO_ENVIO[envio.estado];
   });
   protected readonly colorInsignia = computed(() => COLOR_INSIGNIA[this.vista() ?? 'otro']);
   protected readonly creando = computed(() => this.envios.creando(this.id()));
@@ -186,19 +167,38 @@ export class PanelEnvio {
         return false;
     }
   });
-  /** Tras «No salió» se puede preparar otro, si la candidatura sigue lista para enviarse */
+  /** Tras «No salió» se puede escribir otro, si la candidatura sigue lista para enviarse */
   protected readonly puedeReintentarFallido = computed(
-    () => this.vista() === 'fallido' && this.puedeCrear() && this.desdeElPc(),
+    () =>
+      this.vista() === 'fallido' &&
+      this.candidatura().estado === 'Preparada' &&
+      this.preparacionLista() &&
+      this.desdeElPc(),
   );
   protected readonly nombre = computed(
-    () => `Correo de la candidatura · ${this.candidatura().empresa}`,
+    () => `Correo de la candidatura de ${this.candidatura().empresa}`,
   );
 
-  /** El error de «Sí, salió» o «No salió»: se olvida al pasar a otro envío */
-  protected readonly errorAccion = linkedSignal<number | null, string | null>({
-    source: () => this.envio()?.id ?? null,
+  /**
+   * Con un computed: linkedSignal se recalcula cada vez que cambia lo que lee su `source` (llega otro
+   * objeto igual al releer), no solo cuando cambia el valor
+   */
+  private readonly idYEstado = computed(() => {
+    const envio = this.envio();
+    return envio ? `${envio.id}:${envio.estado}` : '';
+  });
+  /** El error de «Sí, salió» o «No salió»: se olvida al pasar a otro envío o a otro estado */
+  protected readonly errorAccion = linkedSignal<string, string | null>({
+    source: this.idYEstado,
     computation: () => null,
   });
+
+  /** El envío que se está enviando, para releerlo; null si no hay ninguno */
+  private readonly idEnviando = computed(() => {
+    const envio = this.envio();
+    return envio?.estado === 'Enviando' ? envio.id : null;
+  });
+  private visto: Pick<Envio, 'id' | 'estado'> | null = null;
 
   /** El foco está en el panel: si el botón pulsado desaparece, vuelve al marco y no a <body> */
   protected focoDentro = false;
@@ -214,6 +214,32 @@ export class PanelEnvio {
           // Sin la lista se puede crear igual: un 409 EnvioActivo trae el que haya
           .subscribe({ error: () => undefined }),
       );
+    });
+
+    // Mientras Outlook no contesta, se relee cada 5 s durante 2 min como mucho
+    effect((alLimpiar) => {
+      const id = this.idEnviando();
+      if (id === null) {
+        return;
+      }
+      const relectura = timer(INTERVALO_ENVIANDO_MS, INTERVALO_ENVIANDO_MS)
+        .pipe(
+          take(MAXIMO_ENVIANDO_MS / INTERVALO_ENVIANDO_MS),
+          switchMap(() => this.envios.obtener(id).pipe(catchError(() => EMPTY))),
+          takeUntilDestroyed(this.destroyRef),
+        )
+        .subscribe();
+      alLimpiar(() => relectura.unsubscribe());
+    });
+
+    // El mismo envío ha pasado a Enviada, venga de donde venga el cambio
+    effect(() => {
+      const envio = this.envio();
+      const antes = this.visto;
+      this.visto = envio ? { id: envio.id, estado: envio.estado } : null;
+      if (envio?.estado === 'Enviada' && antes?.id === envio.id && antes.estado !== 'Enviada') {
+        untracked(() => this.enviada.emit(envio));
+      }
     });
 
     afterRenderEffect(() => {
@@ -242,26 +268,25 @@ export class PanelEnvio {
     });
   }
 
-  /** «Enviar por correo», «Abrir» o «Volver a intentarlo»: el diálogo crea o abre el que toque */
+  /**
+   * «Revisar y enviar por correo», «Abrir» o «Revisar y volver a enviar». Un borrador se abre por su id;
+   * si no hay (o no salió), el diálogo escribe uno nuevo
+   */
   protected abrir(): void {
     if (this.ocupado()) {
       return;
     }
     const c = this.candidatura();
+    const envio = this.envio();
     abrirDialogoEnviarCorreo(this.dialog, {
       candidaturaId: c.id,
       empresa: c.empresa,
       puesto: c.puesto,
+      envioId: envio?.estado === 'EsperaTuOk' ? envio.id : undefined,
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((envio) => {
-        // Sin otro aviso: «Correo enviado a…» ya lo da el diálogo
-        if (envio) {
-          this.enviada.emit(envio);
-        }
-        // El diálogo devuelve el foco al botón que lo abrió, que puede ya no estar
-        this.recolocarFoco();
-      });
+      // El diálogo devuelve el foco al botón que lo abrió, que puede ya no estar
+      .subscribe(() => this.recolocarFoco());
   }
 
   protected yaEnviada(): void {
@@ -272,19 +297,28 @@ export class PanelEnvio {
     this.preguntarYHacer('no-salio', (envio) => this.envios.noSalio(envio));
   }
 
-  /** No se puede deshacer: se pregunta antes y se hace con el envío de ahora, no el de antes */
+  /**
+   * No se puede deshacer: se pregunta antes y se hace solo si sigue siendo el mismo envío, sin
+   * confirmar, que se vio al pulsar
+   */
   private preguntarYHacer(accion: Accion, pedir: (envio: Envio) => Observable<Envio>): void {
-    if (this.ocupado()) {
+    const visto = this.envio();
+    if (this.ocupado() || !visto) {
       return;
     }
     confirmar(this.dialog, CONFIRMACION[accion])
       .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         const envio = this.envio();
-        if (!envio || envio.estado !== 'SinConfirmar' || !envio.puedeMarcarEnviada) {
+        if (
+          !envio ||
+          envio.id !== visto.id ||
+          envio.estado !== 'SinConfirmar' ||
+          !envio.puedeMarcarEnviada
+        ) {
           this.errorAccion.set(
             textoErrorEnvio(
-              { estado: 409, mensaje: '', errores: {}, codigo: 'EnvioNoConfirmable' },
+              { estado: 409, mensaje: '', errores: {}, codigo: CODIGOS_ENVIO.noConfirmable },
               accion,
             ),
           );
@@ -292,13 +326,11 @@ export class PanelEnvio {
           return;
         }
         this.errorAccion.set(null);
-        // Sin cancelar al destruirse: lo pedido se hace aunque se salga de la ficha
+        // Sin cancelar al destruirse: lo pedido se hace aunque se salga de la ficha. El paso a Enviada
+        // lo anuncia la frase del estado (y avisa a la ficha el effect que sigue el envío)
         pedir(envio).subscribe({
-          next: (final) => {
-            if (accion === 'ya-enviada') {
-              this.avisos.exito(TEXTO_SALIO);
-              this.enviada.emit(final);
-            } else {
+          next: () => {
+            if (accion === 'no-salio') {
               this.avisos.exito(TEXTO_NO_SALIO);
             }
           },
@@ -306,7 +338,7 @@ export class PanelEnvio {
             // Con un 404 el servicio lo olvida y el panel cambia: el motivo, en un aviso
             if (error.estado === 404) {
               this.avisos.error(TEXTO_YA_NO_EXISTE);
-            } else {
+            } else if (!this.destroyRef.destroyed) {
               this.errorAccion.set(textoErrorEnvio(error, accion));
             }
           },
@@ -315,6 +347,9 @@ export class PanelEnvio {
   }
 
   private recolocarFoco(): void {
+    if (this.destroyRef.destroyed) {
+      return;
+    }
     afterNextRender(
       () => {
         const activo = this.documento.activeElement;

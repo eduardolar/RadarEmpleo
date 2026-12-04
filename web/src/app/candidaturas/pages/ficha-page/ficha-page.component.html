@@ -242,7 +242,8 @@
                     type="button"
                     [class.boton-peligro-borde]="accion.destino === 'Descartada'"
                     disabledInteractive
-                    [disabled]="bloqueado()"
+                    [disabled]="bloqueado() || !!accion.motivo"
+                    [attr.aria-describedby]="accion.motivo ? 'motivo-marcar-enviada' : null"
                     (click)="cambiarEstado(accion.destino)"
                   >
                     @if (accion.destino === 'Enviada') {
@@ -278,6 +279,13 @@
                 </mat-menu>
               }
             </div>
+            @for (accion of accionesALaVista(); track accion.destino) {
+              @if (accion.motivo) {
+                <p id="motivo-marcar-enviada" class="mt-2 text-sm text-on-surface-variant">
+                  {{ accion.motivo }}
+                </p>
+              }
+            }
           </div>
         }
       </div>
@@ -286,6 +294,7 @@
     <app-panel-envio
       [candidatura]="c"
       [preparacionLista]="preparacionLista()"
+      [conCarta]="preparacion()?.conCarta ?? false"
       (enviada)="alEnviarse()"
     />
 
@@ -498,6 +507,7 @@
                     [perdida]="p === preparacionPerdida()"
                     [empresa]="c.empresa"
                     [protegerDobleToque]="true"
+                    [pasoEnvio]="pasoEnvio()"
                   />
                 }
                 @if (verBotonAnalizar() || verBotonPreparar()) {
