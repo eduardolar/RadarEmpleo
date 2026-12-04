@@ -922,9 +922,25 @@ public class ReglasCandidaturaTests
     [InlineData("Me dirijo a Olmedo Digital por la vacante.", "Olmedo Digital")]
     [InlineData("Me dirijo a OLMEDO por la vacante.", "Olmedo Digital")] // una palabra que la distingue
     [InlineData("Me dirijo a NTT por la vacante.", "NTT Data, S.L.")] // de tres letras también
+    [InlineData("Me dirijo a Mercedes-Benz por la vacante.", "Mercedes-Benz.io")] // partido por lo que no es letra ni número
+    [InlineData("Me dirijo a Hewlett-Packard por la vacante.", "Hewlett Packard")]
+    [InlineData("Me dirijo a Hewlett Packard por la vacante.", "Hewlett-Packard")]
+    [InlineData("Me dirijo a BBVA por la vacante.", "Banco Bilbao Vizcaya Argentaria, S.A.")] // sus iniciales
+    [InlineData("Me dirijo a la CAM por la vacante.", "Caja de Ahorros del Mediterráneo")] // sin las palabras de enlace
+    [InlineData("Me dirijo a El Corte Inglés por la vacante.", "El Corte Inglés")]
     public void Comprobar_LaCartaNombraLaEmpresaDeDestino_NoFalla(string texto, string destino)
     {
         Assert.Empty(ConCarta(texto, destino));
+    }
+
+    [Theory]
+    [InlineData("Trabajo a diario en inglés con clientes.", "El Corte Inglés")] // un idioma no la nombra
+    [InlineData("Me dirijo a ustedes por la vacante en español.", "Banco Español de Crédito")]
+    [InlineData("Me dirijo a HP por la vacante.", "Hewlett Packard")] // con dos palabras no hay iniciales
+    public void Comprobar_LaCartaSoloNombraUnaPalabraQueNoLaDistingue_Falla(string texto, string destino)
+    {
+        Assert.Equal(new FalloCandidatura(TipoDocumento.Carta, null, "", $"La carta no nombra a la empresa a la que va dirigida ({destino}).",
+            $"Nombra a {destino} en alguno de los tramos que puedes cambiar."), ElUnico(ConCarta(texto, destino)));
     }
 
     [Theory]

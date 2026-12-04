@@ -124,6 +124,15 @@ public static partial class ReglasCandidatura
         ["russian"] = "ruso", ["polaco"] = "polaco", ["rumano"] = "rumano",
     };
 
+    // El español, que no está en ClavesIdioma: tampoco nombra por sí solo una empresa («Banco Español de Crédito»).
+    private static readonly HashSet<string> OtrosIdiomas = new(StringComparer.Ordinal) { "español", "espanol", "castellano", "spanish" };
+
+    // Palabras de enlace de un nombre, que no cuentan para sus iniciales: «Caja de Ahorros del Mediterráneo» es «CAM».
+    private static readonly HashSet<string> PalabrasDeEnlace = new(StringComparer.Ordinal)
+    {
+        "el", "la", "los", "las", "de", "del", "y", "e", "the", "and", "of", "for",
+    };
+
     private const string NoPegado = @"(?<![\p{L}\p{Nd}])";
     private const string NoSigue = @"(?![\p{L}\p{Nd}])";
     private const string Del1Al9 = "un[oa]?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve";
@@ -262,7 +271,7 @@ public static partial class ReglasCandidatura
         var otras = NombresDeOtras(datos);
         // La carta tiene que nombrar la empresa a la que se dirige.
         var destino = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaDestino ?? ""));
-        var formasDestino = destino.Length == 0 ? null : FormasDelNombre(destino, 3).ToList();
+        var formasDestino = destino.Length == 0 ? null : FormasDelDestino(destino);
 
         // En el CV solo vale lo que ya decía el CV de partida; en la carta, además, lo que ya decía la carta de partida.
         // Las cifras del nombre de la empresa a la que se escribe valen en los dos. Se sacan dentro del tope de tiempo de
@@ -603,22 +612,42 @@ public static partial class ReglasCandidatura
         var destino = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaDestino ?? ""));
         if (partida.Length == 0 || partida == destino) return [];
 
-        var deDestino = destino.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var deDestino = PalabrasDelNombre(destino);
         var cvBase = Texto.De(textoCvBase).Plegado;
         return FormasDelNombre(partida, 4)
             .Where(resto => !deDestino.Contains(resto) && IndiceDePalabra(cvBase, resto) < 0)
             .ToList();
     }
 
-    // Las formas que nombran una empresa (su nombre ya normalizado): entero, sin espacios (como en el nombre del archivo)
-    // y cada palabra que la distingue (de «minimo» letras o más y que no sea genérica).
+    // Las formas que nombran una empresa (su nombre ya normalizado): entero, con sus palabras separadas por un espacio
+    // («mercedes benz io» en «mercedes-benz.io») y sin nada entre ellas (como en el nombre del archivo), y cada palabra que
+    // la distingue (de «minimo» letras o más y que no sea genérica).
     private static IEnumerable<string> FormasDelNombre(string normalizado, int minimo)
     {
-        var palabras = normalizado.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return new[] { normalizado, string.Concat(palabras) }
+        var palabras = PalabrasDelNombre(normalizado);
+        return new[] { normalizado, string.Join(' ', palabras), string.Concat(palabras) }
             .Concat(palabras.Where(p => p.Length >= minimo && !PalabrasGenericas.Contains(p)))
+            .Where(f => f.Length > 0)
             .Distinct(StringComparer.Ordinal);
     }
+
+    // Las formas que, en la carta, nombran la empresa de destino: las de FormasDelNombre sin los idiomas («inglés» no
+    // nombra a «El Corte Inglés») y, si tiene tres palabras o más sin contar las de enlace, sus iniciales («BBVA»).
+    private static List<string> FormasDelDestino(string normalizado)
+    {
+        var significativas = PalabrasDelNombre(normalizado).Where(p => !PalabrasDeEnlace.Contains(p)).ToList();
+        return FormasDelNombre(normalizado, 3)
+            .Where(f => !ClavesIdioma.ContainsKey(f) && !OtrosIdiomas.Contains(f))
+            .Concat(significativas.Count >= 3 ? [string.Concat(significativas.Select(p => p[0]))] : [])
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
+
+    // Las palabras de un nombre: lo que queda entre lo que no es letra ni número («Mercedes-Benz.io», «Hewlett-Packard»).
+    private static string[] PalabrasDelNombre(string normalizado) => NoAlfanumerico().Split(normalizado).Where(p => p.Length > 0).ToArray();
+
+    [GeneratedRegex(@"[^\p{L}\p{Nd}]+", Opciones, TopeMs)]
+    private static partial Regex NoAlfanumerico();
 
     /// <summary>
     /// El nombre de otra empresa, plegado, y si es de una sola palabra, cómo se escribe: entonces solo cuenta con sus
