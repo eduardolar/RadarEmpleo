@@ -37,7 +37,7 @@ public sealed class PropuestasPerfilService(IDbContextFactory<AppDbContext> fact
     public const string MensajeIlegibles = "No se pueden leer las propuestas de esta tarea de Claude.";
     public const string MensajeYaAplicadas = "Estas propuestas ya se han guardado en el perfil.";
     public const string MensajePerfilCambiado =
-        "Has cambiado el perfil desde que Claude lo leyó, así que estas propuestas ya no sirven. Pide otras.";
+        "El perfil ha cambiado desde que Claude lo leyó, así que estas propuestas ya no sirven. Pide otras.";
 
     /// <summary>Un id que no es de esta tanda (sin nombrarlo: el id es interno).</summary>
     public const string MensajeNoExiste =
