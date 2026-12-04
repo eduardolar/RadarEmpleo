@@ -336,10 +336,11 @@ export default class FichaPageComponent {
     const libre = e === null || (esTerminal(e) && !e.puedeReintentar);
     return this.puedeAnalizar() && libre && !this.proponerDescartar() && !this.faltaCopiar();
   });
+  private readonly yaAnalizada = computed(
+    () => this.candidatura()?.encaje !== 'SinValorar' || this.analisisActual()?.estado === 'Ok',
+  );
   protected readonly textoAnalizar = computed(() =>
-    this.candidatura()?.encaje !== 'SinValorar' || this.analisisActual()?.estado === 'Ok'
-      ? 'Volver a analizar el encaje'
-      : 'Analizar encaje con Claude',
+    this.yaAnalizada() ? 'Volver a analizar el encaje' : 'Analizar encaje con Claude',
   );
   protected readonly avisoGasto = AVISO_GASTO;
   protected readonly avisoGastoPreparar = AVISO_GASTO_PREPARAR;
@@ -641,6 +642,30 @@ export default class FichaPageComponent {
       // Cancelada: el panel desaparece y conviene decir por qué (el foco no se mueve por esto)
       this.avisos.exito('Preparación cancelada.');
     }
+  }
+
+  /**
+   * El análisis usa el texto pegado: si se puede analizar, el aviso lo sugiere y lleva al botón (sin
+   * lanzar nada, que gasta)
+   */
+  protected alGuardarTextoOferta(): void {
+    if (!this.verBotonAnalizar()) {
+      this.avisos.exito('Texto de la oferta guardado.');
+      return;
+    }
+    this.avisos.exito(
+      this.yaAnalizada()
+        ? 'Texto de la oferta guardado. Vuelve a analizar el encaje para que lo tenga en cuenta.'
+        : 'Texto de la oferta guardado. Ya puedes analizar el encaje.',
+      { texto: 'Ir al análisis', alPulsar: () => this.irAlAnalisis() },
+    );
+  }
+
+  private irAlAnalisis(): void {
+    const boton = this.destroyRef.destroyed ? undefined : this.botonAnalizar()?.nativeElement;
+    // jsdom no implementa scrollIntoView
+    boton?.scrollIntoView?.({ block: 'center' });
+    boton?.focus({ preventScroll: true });
   }
 
   /** Ha salido el correo: la candidatura ya está en Enviada (el aviso ya lo ha dado quien lo envió) */

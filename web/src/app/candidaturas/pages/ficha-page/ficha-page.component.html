@@ -633,7 +633,11 @@
       </section>
     </div>
 
-    <app-panel-texto-oferta [candidatura]="c" />
+    <app-panel-texto-oferta
+      [candidatura]="c"
+      [fueraDelProceso]="fueraDelProceso()"
+      (guardado)="alGuardarTextoOferta()"
+    />
 
     <section
       aria-labelledby="titulo-historial"

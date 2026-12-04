@@ -121,6 +121,24 @@ describe('FichaPageComponent', () => {
     return elemento().querySelector<HTMLElement>('header [tabindex="-1"]')!;
   }
 
+  /** Pega un texto en el bloque «Texto de la oferta» y lo guarda (con relojes falsos, si los hay) */
+  async function guardarTextoOferta(relojFalso = false): Promise<void> {
+    const esperar = () => (relojFalso ? pasan(MARGEN_PINTADO_MS) : fixture.whenStable());
+    const boton = (texto: string) =>
+      [...elemento().querySelectorAll('button')].find((b) => b.textContent?.trim() === texto)!;
+    boton('Pegar el texto de la oferta').click();
+    await esperar();
+    const campo = elemento().querySelector<HTMLTextAreaElement>('[formcontrolname="textoOferta"]')!;
+    campo.value = 'Buscamos Angular';
+    campo.dispatchEvent(new Event('input'));
+    boton('Guardar el texto').click();
+    http.expectOne('/api/candidaturas/1/texto-oferta').flush({
+      ...TestBed.inject(CandidaturasService).detalle()!,
+      textoOferta: 'Buscamos Angular',
+    });
+    await esperar();
+  }
+
   function campoNota(): HTMLTextAreaElement {
     return elemento().querySelector<HTMLTextAreaElement>('[formcontrolname="texto"]')!;
   }
@@ -574,6 +592,22 @@ describe('FichaPageComponent', () => {
         'Buscamos Angular',
       );
     });
+
+    it('descartada y sin texto pegado, el bloque «Texto de la oferta» no sale; con texto, sí', async () => {
+      await crear({ estado: 'Descartada', motivoDescarte: 'Ingles' });
+      expect(elemento().querySelector('#titulo-texto-oferta')).toBeNull();
+
+      TestBed.resetTestingModule();
+      await crear({ estado: 'Descartada', motivoDescarte: 'Ingles', textoOferta: 'Oferta' });
+      expect(elemento().querySelector('#titulo-texto-oferta')).not.toBeNull();
+    });
+
+    it('sin poder analizar, al guardar el texto pegado el aviso no sugiere analizar', async () => {
+      await crear({});
+      await guardarTextoOferta();
+
+      expect(avisos.exito).toHaveBeenCalledWith('Texto de la oferta guardado.');
+    });
   });
 
   describe('notas', () => {
@@ -984,6 +1018,37 @@ describe('FichaPageComponent', () => {
       }
       await pasan(MARGEN_PINTADO_MS);
     }
+
+    describe('al guardar el texto pegado de la oferta', () => {
+      it.each([
+        ['SinValorar', 'Texto de la oferta guardado. Ya puedes analizar el encaje.'],
+        [
+          'Alto',
+          'Texto de la oferta guardado. Vuelve a analizar el encaje para que lo tenga en cuenta.',
+        ],
+      ] as const)('con encaje %s el aviso lo sugiere', async (encaje, mensaje) => {
+        await crear({ estado: 'Enviada', encaje }, true);
+        await conAgentes();
+
+        await guardarTextoOferta(true);
+
+        expect(avisos.exito).toHaveBeenCalledWith(mensaje, {
+          texto: 'Ir al análisis',
+          alPulsar: expect.any(Function),
+        });
+      });
+
+      it('«Ir al análisis» lleva el foco al botón de analizar sin lanzar nada', async () => {
+        await crear({ estado: 'Enviada' }, true);
+        await conAgentes();
+        await guardarTextoOferta(true);
+
+        (avisos.exito.mock.calls[0][1] as AccionAviso).alPulsar();
+
+        expect(document.activeElement).toBe(botonAnalizar());
+        http.expectNone('/api/agentes/analizar/1');
+      });
+    });
 
     it('sin agentes disponibles no sale; con ellos va con borde y el único relleno es el del estado', async () => {
       await crear({ estado: 'Enviada', encaje: 'SinValorar' }, true);
