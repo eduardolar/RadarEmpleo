@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -142,12 +143,33 @@ public static partial class PlantillaPrompt
         // y los «tag»: servirían para esconder texto que Claude lee y Eduardo no ve, o un «<<<» partido en dos.
         texto = QuitarInvisibles(texto);
         // NFKC convierte los homoglifos de ancho completo («＞＞＞») en los normales, que se neutralizan abajo.
-        texto = texto.Normalize(NormalizationForm.FormKC).Trim();
+        texto = Nfkc(texto).Trim();
         if (!neutralizar) return texto;
         // Sin delimitadores: ni «<<<», ni «>>>», ni marcadores que parezcan de la plantilla.
         return texto.Replace("<<<", "‹‹‹", StringComparison.Ordinal)
                     .Replace(">>>", "›››", StringComparison.Ordinal)
                     .Replace("{{", "{ {", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// La tipografía corriente de un CV que NFKC estropearía y no esconde nada: «1.º», «1.ª» y «…» (que pasarían a «1.o»,
+    /// «1.a» y «...»). <see cref="Nfkc"/> la deja tal cual.
+    /// </summary>
+    internal static readonly SearchValues<char> Conservados = SearchValues.Create("ºª…");
+
+    /// <summary>NFKC, salvo los <see cref="Conservados"/>, que se quedan como están.</summary>
+    /// <exception cref="ArgumentException">Un sustituto suelto (como <see cref="string.Normalize(NormalizationForm)"/>).</exception>
+    internal static string Nfkc(string texto)
+    {
+        var resto = texto.AsSpan();
+        if (resto.IndexOfAny(Conservados) < 0) return texto.Normalize(NormalizationForm.FormKC);
+        var limpio = new StringBuilder(texto.Length);
+        for (var i = resto.IndexOfAny(Conservados); i >= 0; i = resto.IndexOfAny(Conservados))
+        {
+            limpio.Append(resto[..i].ToString().Normalize(NormalizationForm.FormKC)).Append(resto[i]);
+            resto = resto[(i + 1)..];
+        }
+        return limpio.Append(resto.ToString().Normalize(NormalizationForm.FormKC)).ToString();
     }
 
     /// <summary>Los saltos de línea de cualquier tipo (también U+2028, U+2029, NEL…) pasan a un espacio.</summary>

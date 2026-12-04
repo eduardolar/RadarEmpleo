@@ -282,6 +282,18 @@ public class PromptRedactarTests
     }
 
     [Fact]
+    public void Tramos_LaTipografiaCorrienteDeUnCv_SeEnseñaTalCualYSeOfrece()
+    {
+        // NFKC pasaría «1.º» a «1.o» y «…» a «...»: Claude leería otra cosa y el tramo saldría FIJO.
+        TramoRedactar[] cv = [new("p1.t1", "1.º de DAM"), new("p2.t1", "1.ª promoción…")];
+
+        var tramos = PromptRedactar.Tramos(cv);
+
+        Assert.Equal("[p1.t1] 1.º de DAM\n[p2.t1] 1.ª promoción…", tramos.Partida);
+        Assert.Equal(["p1.t1", "p2.t1"], tramos.Ofrecidos.Order());
+    }
+
+    [Fact]
     public void Tramos_UnTramoQueClaudeVacioEnLaVersionAnterior_SeEnseñaVacioYSeSigueOfreciendo()
     {
         // Para poder devolverlo copiando el texto del de partida. También si es el último del bloque.

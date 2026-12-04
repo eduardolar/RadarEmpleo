@@ -74,9 +74,11 @@ public static class SalidaRedactar
     }
 
     /// <summary>
-    /// Lo que va a quedar escrito en cada documento y lo que falla. Los textos nuevos se escriben en NFKC («…» como «...»,
-    /// el espacio duro como espacio) y sin los espacios de los bordes (los pone el documento: <see cref="ReglasTramo.ConBordes"/>).
-    /// Si aun así el prompt de la siguiente vuelta no lo enseñaría tal cual (<see cref="PromptRedactar.SeVeTalCual"/>:
+    /// Lo que va a quedar escrito en cada documento y lo que falla. En los textos nuevos, los espacios duros (U+00A0, U+202F,
+    /// U+2007) pasan a espacio normal y se quitan los de los bordes (los pone el documento: <see cref="ReglasTramo.ConBordes"/>).
+    /// Lo que NFKC cambiaría (ancho completo, «½», «™», superíndices…; salvo <see cref="PlantillaPrompt.Conservados"/>) no se
+    /// convierte en silencio: es un fallo que nombra el carácter (<see cref="ProblemaCaracteres"/>). Si el prompt de la
+    /// siguiente vuelta no lo enseñaría tal cual (<see cref="PromptRedactar.SeVeTalCual"/>:
     /// tabuladores, saltos de línea, invisibles, demasiado largo), dejaría el tramo como FIJO y ya no se podría corregir: es
     /// un fallo (<see cref="ProblemaFijo"/>) y no se aplica. También fallan, en el documento como va a quedar, vaciar lo
     /// único con texto de un párrafo (<see cref="ProblemaLineaVacia"/>) y vaciar más de <see cref="MaximoVaciados"/>
@@ -85,8 +87,10 @@ public static class SalidaRedactar
     /// (se comprueba el documento como va a quedar).
     /// </summary>
     /// <param name="carta">Null si no se pide carta.</param>
+    /// <param name="textoCvBase">Lo que dice de verdad la experiencia de la persona (el PERFIL): el nombre de la empresa del
+    /// CV de partida que aparezca ahí no es un resto (<see cref="DatosReglasCandidatura.TextoCvBase"/>).</param>
     public static RedaccionComprobada Comprobar(DocumentoRedactar cv, DocumentoRedactar? carta, PropuestaRedactar propuesta,
-        string? empresaDestino, string? empresaCvPartida)
+        string? empresaDestino, string? empresaCvPartida, string? textoCvBase = null)
     {
         var fallos = new List<FalloCandidatura>();
         var (paraReglasCv, cvQueda) = Documento(TipoDocumento.CV, cv, propuesta.Cv, fallos);
@@ -98,7 +102,8 @@ public static class SalidaRedactar
             Carta = carta is null ? [] : ComoFijos(carta),
             CambiosCarta = paraReglasCarta,
             EmpresaDestino = empresaDestino,
-            EmpresaCvPartida = empresaCvPartida
+            EmpresaCvPartida = empresaCvPartida,
+            TextoCvBase = textoCvBase
         }));
         return new RedaccionComprobada(cvQueda, cartaQueda, fallos);
     }
@@ -110,9 +115,10 @@ public static class SalidaRedactar
         foreach (var nuevo in nuevos)
         {
             var texto = Normalizado(nuevo.Texto);
-            if (PromptRedactar.SeVeTalCual(texto)) aplicables.Add(nuevo with { Texto = texto });
-            else fallos.Add(new FalloCandidatura(tipo, nuevo.Tramo,
-                Textos.Recortar(SalidaRevisar.Comparable(texto), ReglasCandidatura.LargoMaximoCampo).Trim(), ProblemaFijo, ArregloFijo));
+            var cita = Textos.Recortar(SalidaRevisar.Comparable(texto), ReglasCandidatura.LargoMaximoCampo).Trim();
+            if (ProblemaCaracteres(texto) is { } problema) fallos.Add(new FalloCandidatura(tipo, nuevo.Tramo, cita, problema, ArregloFijo));
+            else if (PromptRedactar.SeVeTalCual(texto)) aplicables.Add(nuevo with { Texto = texto });
+            else fallos.Add(new FalloCandidatura(tipo, nuevo.Tramo, cita, ProblemaFijo, ArregloFijo));
         }
         var tocados = aplicables.Select(c => c.Tramo).ToHashSet(StringComparer.Ordinal);
         var paraReglas = documento.Anteriores.Where(a => !tocados.Contains(a.Tramo)).Concat(aplicables).ToList();
@@ -132,7 +138,7 @@ public static class SalidaRedactar
         {
             var parrafo = Parrafo(vaciado);
             var conTexto = partida.Any(t => t.Id != vaciado && Parrafo(t.Id) == parrafo
-                && (finales.TryGetValue(t.Id, out var final) ? final : t.Nucleo).Length > 0);
+                && TieneTexto(finales.TryGetValue(t.Id, out var final) ? final : t.Nucleo));
             if (!conTexto) fallos.Add(new FalloCandidatura(tipo, vaciado, "", ProblemaLineaVacia, ArregloLineaVacia));
         }
         if (vaciados.Count > MaximoVaciados) fallos.Add(new FalloCandidatura(tipo, null, "", ProblemaVaciados(vaciados.Count), ArregloVaciados));
@@ -141,16 +147,37 @@ public static class SalidaRedactar
     /// <summary>«p12» de «p12.t2».</summary>
     private static string Parrafo(string id) => id[..Math.Max(0, id.IndexOf('.', StringComparison.Ordinal))];
 
-    /// <summary>En NFKC y sin los espacios de los bordes; un texto que NFKC no admite (un sustituto suelto) se deja como está.</summary>
-    private static string Normalizado(string texto)
+    /// <summary>Tiene alguna letra o cifra que se vea: un guion, una viñeta suelta o un invisible no cuentan como texto.</summary>
+    private static bool TieneTexto(string texto) => Textos.QuitarInvisibles(texto).Any(char.IsLetterOrDigit);
+
+    /// <summary>Con los espacios duros como espacios normales y sin los de los bordes.</summary>
+    private static string Normalizado(string texto) =>
+        texto.Replace((char)0x00A0, ' ').Replace((char)0x202F, ' ').Replace((char)0x2007, ' ').Trim();
+
+    /// <summary>
+    /// «Lleva "½", que no se escribe tal cual: usa "1/2".», con los caracteres que <see cref="PlantillaPrompt.Nfkc"/>
+    /// cambiaría (tres como mucho), o null si no hay ninguno.
+    /// </summary>
+    public static string? ProblemaCaracteres(string texto)
+    {
+        var raros = texto.EnumerateRunes().Select(r => r.ToString()).Distinct(StringComparer.Ordinal)
+            .Select(r => (Original: r, Corriente: Corriente(r))).Where(r => r.Corriente != r.Original).Take(3).ToList();
+        if (raros.Count == 0) return null;
+        string Lista(IEnumerable<string> textos) => string.Join(" y ", textos.Select(t => $"\"{t}\""));
+        return $"Lleva {Lista(raros.Select(r => r.Original))}, que no se {(raros.Count == 1 ? "escribe" : "escriben")} tal cual: "
+            + $"usa {Lista(raros.Select(r => r.Corriente))}.";
+    }
+
+    // Lo que pondría NFKC, con la barra de fracción («1⁄2») como barra normal; un sustituto suelto se queda como está.
+    private static string Corriente(string caracter)
     {
         try
         {
-            return texto.Normalize(System.Text.NormalizationForm.FormKC).Trim();
+            return PlantillaPrompt.Nfkc(caracter).Replace((char)0x2044, '/');
         }
         catch (ArgumentException)
         {
-            return texto.Trim();
+            return caracter;
         }
     }
 

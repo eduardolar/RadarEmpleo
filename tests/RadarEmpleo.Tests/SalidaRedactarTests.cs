@@ -113,16 +113,56 @@ public class SalidaRedactarTests
     }
 
     [Theory]
-    [InlineData("Ｐrogramador", "Programador")]
-    [InlineData("1.º de DAM", "1.o de DAM")]
-    [InlineData("Programando…", "Programando...")]
-    [InlineData("Programador senior", "Programador senior")]
-    public void Comprobar_LoQueNfkcArreglaSeEscribeNormalizado_SinFallo(string texto, string escrito)
+    [InlineData("1.º de DAM")]
+    [InlineData("1.ª edición del curso")]
+    [InlineData("Programando…")]
+    public void Comprobar_LaTipografiaCorrienteDeUnCv_SeEscribeTalCual(string texto)
     {
         var redaccion = SalidaRedactar.Comprobar(Documento, null, Propuesta(new CambioTramo("p1.t1", texto)), "Acme", null);
 
         Assert.Empty(redaccion.Fallos);
-        Assert.Equal([new CambioTramo("p1.t1", escrito)], redaccion.Cv);
+        Assert.Equal([new CambioTramo("p1.t1", texto)], redaccion.Cv);
+        Assert.True(PromptRedactar.SeVeTalCual(texto));
+    }
+
+    [Theory]
+    [InlineData(0x00A0)]
+    [InlineData(0x202F)]
+    [InlineData(0x2007)]
+    public void Comprobar_UnEspacioDuro_PasaAEspacioNormal(int espacio)
+    {
+        var redaccion = SalidaRedactar.Comprobar(Documento, null, Propuesta(new CambioTramo("p1.t1", $"Programador{(char)espacio}senior")), "Acme", null);
+
+        Assert.Empty(redaccion.Fallos);
+        Assert.Equal([new CambioTramo("p1.t1", "Programador senior")], redaccion.Cv);
+    }
+
+    [Theory]
+    [InlineData("Media jornada (½)", "Lleva \"½\", que no se escribe tal cual: usa \"1/2\".")]
+    [InlineData("Marca™ de la casa", "Lleva \"™\", que no se escribe tal cual: usa \"TM\".")]
+    [InlineData("10³ peticiones", "Lleva \"³\", que no se escribe tal cual: usa \"3\".")]
+    [InlineData("Ｐrogramador ½", "Lleva \"Ｐ\" y \"½\", que no se escriben tal cual: usa \"P\" y \"1/2\".")]
+    public void Comprobar_LoQueNfkcCambiaria_NoSeConvierteEnSilencioYEsUnFallo(string texto, string problema)
+    {
+        var redaccion = SalidaRedactar.Comprobar(Documento, null, Propuesta(new CambioTramo("p1.t1", texto)), "Acme", null);
+
+        var fallo = Assert.Single(redaccion.Fallos);
+        Assert.Equal((TipoDocumento.CV, "p1.t1", problema, SalidaRedactar.ArregloFijo, true),
+            (fallo.Documento, fallo.Tramo, fallo.Problema, fallo.Arreglo, fallo.Corregible));
+        Assert.Empty(redaccion.Cv);
+    }
+
+    [Fact]
+    public void Comprobar_UnaLineaQueSoloConservaUnGuionOInvisibles_CuentaComoVacia()
+    {
+        // «Desarrollador» se vacía y en su párrafo solo queda «–» (sin letras ni cifras): la línea se queda sin texto.
+        var partida = new List<Tramo> { new("p1.t1", "Desarrollador", false), new("p1.t2", "–", false), new("p2.t1", "Otra", false) };
+        var documento = new DocumentoRedactar(partida, partida.Select(t => t.Id).ToHashSet(StringComparer.Ordinal), []);
+
+        var redaccion = SalidaRedactar.Comprobar(documento, null, Propuesta(new CambioTramo("p1.t1", "")), "Acme", null);
+
+        Assert.Equal([new FalloCandidatura(TipoDocumento.CV, "p1.t1", "", SalidaRedactar.ProblemaLineaVacia, SalidaRedactar.ArregloLineaVacia)],
+            redaccion.Fallos);
     }
 
     [Fact]

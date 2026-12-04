@@ -262,7 +262,7 @@ public static partial class PromptRedactar
     /// espacios en los bordes, invisibles, formas que NFKC convierte) o si pasa de <see cref="LargoTramo"/>: un tramo así
     /// se enseña con <see cref="MarcaFijo"/> y ya no se ofrece.
     /// </summary>
-    internal static bool SeVeTalCual(string texto) =>
+    public static bool SeVeTalCual(string texto) =>
         !texto.Contains('\t') && texto.Length <= LargoTramo && string.Equals(Mostrado(texto), texto, StringComparison.Ordinal);
 
     /// <summary>El texto de un tramo tal como entra en el prompt (sin recortar): en una línea, sin invisibles y con NFKC.</summary>
