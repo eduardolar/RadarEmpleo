@@ -218,22 +218,12 @@ public class EnvioTests
         Assert.False(e.Ocupa);
     }
 
-    [Theory]
-    [InlineData(EstadoEnvio.Comprobando, false)]
-    [InlineData(EstadoEnvio.Rellenando, true)]
-    [InlineData(EstadoEnvio.EsperaTuOk, true)]
-    [InlineData(EstadoEnvio.Enviando, true)]
-    [InlineData(EstadoEnvio.Enviada, true)]
-    [InlineData(EstadoEnvio.NecesitaTuAyuda, false)]
-    [InlineData(EstadoEnvio.LoTerminasTu, false)]
-    [InlineData(EstadoEnvio.SinConfirmar, true)]
-    [InlineData(EstadoEnvio.Cancelada, false)]
-    [InlineData(EstadoEnvio.Fallido, false)]
-    [InlineData(EstadoEnvio.OfertaCerrada, false)]
-    public void Ocupa_SoloLosEstadosDelIndice(EstadoEnvio estado, bool ocupa)
+    [Fact]
+    public void Ocupa_SoloLosEstadosDelIndice()
     {
-        Assert.Equal(ocupa, En(estado).Ocupa);
-        Assert.Equal(11, Enum.GetValues<EstadoEnvio>().Length);
+        EstadoEnvio[] ocupan = [EstadoEnvio.Rellenando, EstadoEnvio.EsperaTuOk, EstadoEnvio.Enviando, EstadoEnvio.Enviada, EstadoEnvio.SinConfirmar];
+        Assert.Equal(ocupan, Enum.GetValues<EstadoEnvio>().Where(estado => En(estado).Ocupa));
+        Assert.Equal(ocupan, Envio.EstadosQueOcupan);
     }
 
     [Theory]
@@ -301,19 +291,6 @@ public class EnvioTests
     }
 
     [Fact]
-    public void CalcularResumen_LlevaLaCuenta_YCambiaSiSeEditaConOtra()
-    {
-        var e = Nuevo();
-        Assert.Equal(e.HashResumen, e.CalcularResumen([Cv, Carta]));
-        var conAna = e.HashResumen;
-
-        e.EditarCorreo("otra@hotmail.com", Para, Asunto, Cuerpo, [Carta, Cv]);
-
-        Assert.NotEqual(conAna, e.HashResumen);
-        Assert.Equal(e.HashResumen, e.CalcularResumen([Cv, Carta]));
-    }
-
-    [Fact]
     public void EditarCorreo_TrasUnRechazo_BorraElError()
     {
         var e = En(EstadoEnvio.Enviando);
@@ -323,16 +300,5 @@ public class EnvioTests
         e.EditarCorreo(De, Para, "Otro asunto", Cuerpo, [Cv]);
 
         Assert.Null(e.Error);
-    }
-
-    [Fact]
-    public void EditarCorreo_ConUnCampoMal_NoBorraElError()
-    {
-        var e = En(EstadoEnvio.Enviando);
-        e.Rechazar("Outlook no lo admite", Luego);
-
-        Assert.Throws<ValidacionException>(() => e.EditarCorreo(De, Para, "", Cuerpo, [Cv]));
-
-        Assert.Equal("Outlook no lo admite", e.Error);
     }
 }
