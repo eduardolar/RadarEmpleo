@@ -46,6 +46,7 @@ public sealed partial class ManejadorAnalizarEncaje(IDbContextFactory<AppDbConte
 
     private ComprobacionOferta _oferta = new(EstadoOferta.NoSeSabe, "No se ha comprobado la oferta.");
     private bool _ofertaLeida;
+    private bool _ofertaPegada;
 
     public DefinicionTarea Definicion => DefinicionesTareas.AnalizarEncaje;
 
@@ -76,6 +77,7 @@ public sealed partial class ManejadorAnalizarEncaje(IDbContextFactory<AppDbConte
         _oferta = comprobacion;
         // Un muro de inicio de sesión, una portada u otra web no son la oferta: se analiza con la ficha.
         _ofertaLeida = comprobacion.TextoDeLaOferta && !string.IsNullOrWhiteSpace(pagina.Texto);
+        _ofertaPegada = pegada;
         if (comprobacion.Estado == EstadoOferta.Cerrada)
             return PreparacionTarea.Terminada(new ResultadoTarea(MensajeOfertaCerrada, Guardado(null)));
 
@@ -169,6 +171,7 @@ public sealed partial class ManejadorAnalizarEncaje(IDbContextFactory<AppDbConte
             _ => "No encaja."
         };
         var aviso = !_ofertaLeida ? $" {MensajeOfertaSinLeer}"
+            : _ofertaPegada && _oferta.Estado == EstadoOferta.NoSeSabe ? $" {ComprobadorOfertaAbierta.MensajeTextoPegado}"
             : _oferta.Estado == EstadoOferta.NoSeSabe ? " No se sabe si sigue abierta." : "";
         var pega = string.Join(' ', r.Pega.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         var texto = $"{encaje}{aviso} " + (pega.Length > 0 ? $"Pega: {pega}" : "Sin pega.");
