@@ -31,16 +31,18 @@ import { confirmar } from '../../../shared/components/dialogo-confirmacion/dialo
 import { EstadoPreparacion, Preparacion } from '../../interfaces/preparacion.interface';
 import { PreparacionesService } from '../../services/preparaciones.service';
 import {
-  AVISO_GASTO_PREPARAR,
   documentosDe,
   ETIQUETA_ESTADO_PREPARACION,
   relojPreparacion,
+  TEXTO_DURACION_PREPARACION,
   TEXTO_PERDIDA_PREPARACION,
   TEXTO_SIN_USAR_IGUALMENTE,
   textoErrorPreparacion,
+  textoGastoReintentar,
   textoEstadoPreparacion,
   textoLista,
   textoReintentar,
+  textoSiguientePaso,
   textoVuelta,
 } from '../../utils/textos-preparacion';
 
@@ -49,7 +51,7 @@ type Accion = 'cancelar' | 'reintentar' | 'usar-igualmente';
 const NO_SE_HA_PODIDO: Record<Accion, string> = {
   cancelar: 'No se ha podido cancelar',
   reintentar: 'No se ha podido reintentar',
-  'usar-igualmente': 'No se ha podido usarla igualmente',
+  'usar-igualmente': 'No se ha podido darla por buena',
 };
 
 /** El color acompaña siempre al texto de la insignia */
@@ -66,11 +68,18 @@ const COLOR_INSIGNIA: Record<EstadoPreparacion, string> = {
 
 const PASOS = ['Redactando', 'Revisando', 'Corrigiendo'] as const;
 
+/** Lo que hace cada paso, en infinitivo: los estados ya salen en la frase de arriba */
+const TEXTO_PASO: Record<(typeof PASOS)[number], string> = {
+  Redactando: 'Redactar',
+  Revisando: 'Revisar',
+  Corrigiendo: 'Corregir (si hace falta)',
+};
+
 export type SituacionPaso = 'hecho' | 'actual' | 'pendiente';
 
 /**
  * La preparación de la ficha: mientras trabaja, sus pasos y «Cancelar»; al acabar, los PDF y lo que ha
- * cambiado (Lista), los fallos con «Pedir que lo corrija otra vez» y «Usarla igualmente» (ConFallos) o
+ * cambiado (Lista), los fallos con «Corregir otra vez» y «Quedármela así» (ConFallos) o
  * el motivo y «Reintentar» (Error). Si la API ya no la encuentra (`perdida`), lo dice. Pinta la versión
  * de la entrada: la ficha le pasa la del servicio, que ya la sigue.
  *
@@ -161,7 +170,7 @@ export class PanelPreparacion {
           : (actual > i && actual >= 0) || (paso === 'Corrigiendo' && p.vuelta > 0)
             ? 'hecho'
             : 'pendiente';
-      const texto = paso === 'Corrigiendo' && vuelta ? `${paso} (${vuelta})` : paso;
+      const texto = paso === 'Corrigiendo' && vuelta ? `Corregir (${vuelta})` : TEXTO_PASO[paso];
       return { paso, texto, situacion };
     });
   });
@@ -196,28 +205,40 @@ export class PanelPreparacion {
   protected readonly lista = computed(
     () => !this.perdida() && this.preparacion().estado === 'Lista',
   );
-  /** Los PDF que ha dejado en la ficha y siguen en su sitio */
-  protected readonly pdfs = computed(() =>
-    this.preparacion()
+  protected readonly conFallos = computed(
+    () => !this.perdida() && this.preparacion().estado === 'ConFallos',
+  );
+  /** Los PDF que siguen en su sitio: los de la Lista o, con fallos, el borrador si la API lo da */
+  protected readonly pdfs = computed(() => {
+    if (!this.lista() && !this.conFallos()) {
+      return [];
+    }
+    const borrador = this.conFallos();
+    return this.preparacion()
       .documentos.filter((d) => d.extension === 'pdf' && d.encontrado)
       .map((d) => ({
         id: d.id,
         url: urlArchivo(d.id),
-        texto: `Abrir ${TIPO_DOCUMENTO_CON_ARTICULO[d.tipo]}`,
-      })),
-  );
+        texto: borrador
+          ? `Abrir el borrador ${d.tipo === 'Carta' ? 'de la carta' : 'del CV'}`
+          : `Abrir ${TIPO_DOCUMENTO_CON_ARTICULO[d.tipo]}`,
+      }));
+  });
+  protected readonly siguientePaso = computed(() => textoSiguientePaso(this.preparacion()));
   /** Hay PDF en la ficha pero ninguno sigue en su sitio */
   protected readonly pdfsNoEncontrados = computed(
     () =>
+      this.lista() &&
       this.pdfs().length === 0 &&
       this.preparacion().documentos.some((d) => d.extension === 'pdf' && !d.encontrado),
   );
   protected readonly secciones = computed(() => {
     const p = this.preparacion();
+    // Las dudas primero: son lo único que pide algo antes de enviar
     return [
+      { titulo: 'Dudas para ti', frases: p.dudas },
       { titulo: 'Lo que ha cambiado', frases: p.cambios },
       { titulo: 'Qué decir en la entrevista', frases: p.puentes },
-      { titulo: 'Dudas para ti', frases: p.dudas },
       { titulo: 'Sugerencias del revisor', frases: p.sugerencias },
     ].filter((seccion) => seccion.frases.length > 0);
   });
@@ -236,7 +257,13 @@ export class PanelPreparacion {
   );
   protected readonly usarIgualmenteDisponible = this.preparaciones.usarIgualmenteDisponible;
   protected readonly textoSinUsarIgualmente = TEXTO_SIN_USAR_IGUALMENTE;
-  protected readonly avisoGasto = AVISO_GASTO_PREPARAR;
+  protected readonly gastoReintentar = computed(() =>
+    textoGastoReintentar(
+      this.preparacion(),
+      this.puedeUsarIgualmente() && this.usarIgualmenteDisponible(),
+    ),
+  );
+  protected readonly textoDuracion = TEXTO_DURACION_PREPARACION;
 
   /** El foco está en el panel: si el botón pulsado desaparece, vuelve al marco y no a <body> */
   protected focoDentro = false;

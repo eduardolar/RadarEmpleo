@@ -14,6 +14,7 @@ import { crearPreparacion } from '../../utils/preparacion-de-prueba';
 import {
   TEXTO_PERDIDA_PREPARACION,
   TEXTO_SIN_USAR_IGUALMENTE,
+  textoErrorPreparacion,
 } from '../../utils/textos-preparacion';
 import { PanelPreparacion } from './panel-preparacion';
 
@@ -90,7 +91,13 @@ describe('PanelPreparacion', () => {
         'hecho',
         'actual',
       ]);
-      expect(pasos[2].textContent).toContain('Corrigiendo (vuelta 1 de 2)');
+      expect(pasos.map((li) => li.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+        'Redactar (hecho)',
+        'Revisar (hecho)',
+        'Corregir (vuelta 1 de 2)',
+      ]);
+      expect(elemento().textContent).toContain('Suele tardar unos minutos.');
+      expect(elemento().querySelector('.panel-preparacion__insignia')).toBeNull();
       expect(pasos[2].getAttribute('aria-current')).toBe('step');
       expect(pasos[0].getAttribute('aria-current')).toBeNull();
       expect(anuncio()).toBe('Corrigiendo los fallos (vuelta 1 de 2)…');
@@ -234,10 +241,16 @@ describe('PanelPreparacion', () => {
       ]);
       expect(enlaces[0].getAttribute('target')).toBe('_blank');
       expect(elemento().textContent).toContain('«Semana 2026-11-30 (30 nov - 6 dic)»');
+      expect(elemento().querySelector('.panel-preparacion__siguiente')?.textContent?.trim()).toBe(
+        'Siguiente paso: resuelve las dudas de abajo, repasa el CV y la carta y envía la candidatura.',
+      );
+      expect(elemento().querySelector('.panel-preparacion__insignia')?.textContent?.trim()).toBe(
+        'Lista',
+      );
       expect([...elemento().querySelectorAll('h4')].map((h) => h.textContent!.trim())).toEqual([
+        'Dudas para ti',
         'Lo que ha cambiado',
         'Qué decir en la entrevista',
-        'Dudas para ti',
       ]);
       expect(elemento().textContent).toContain('Habla del proyecto de pagos');
       expect(botones()).toEqual([]);
@@ -284,31 +297,48 @@ describe('PanelPreparacion', () => {
       const fallo = elemento().querySelector('.panel-preparacion__fallos li')!.textContent!;
       expect(fallo).toContain('En la carta: Exagera');
       expect(fallo).toContain('«Soy experto en todo»');
-      expect(fallo).toContain('Arreglo: Concreta con un proyecto');
-      expect(botones()).toEqual(['Pedir que lo corrija otra vez', 'Usarla igualmente']);
+      expect(fallo).toContain('Cómo arreglarlo: Concreta con un proyecto');
+      expect(botones()).toEqual(['Corregir otra vez', 'Quedármela así']);
     });
 
-    it('«Pedir que lo corrija otra vez» manda a reintentar', () => {
+    it('el gasto compara las dos salidas y enseña el borrador si la API lo da', () => {
+      crear({
+        estado: 'ConFallos',
+        vuelta: 2,
+        fallos: [FALLO],
+        documentos: [crearDocumento({ id: 40, tipo: 'CV', extension: 'pdf' })],
+      });
+
+      expect(elemento().querySelector('[id^="gasto-reintentar-"]')?.textContent?.trim()).toBe(
+        'Corregir otra vez usa parte de tu tope diario de Claude; quedártela así no gasta nada.',
+      );
+      expect([...elemento().querySelectorAll('a')].map((a) => a.textContent!.trim())).toEqual([
+        'Abrir el borrador del CV (PDF)',
+      ]);
+      expect(elemento().textContent).not.toContain('Siguiente paso');
+    });
+
+    it('«Corregir otra vez» manda a reintentar', () => {
       crear({ estado: 'ConFallos', vuelta: 2, fallos: [FALLO] });
 
-      boton('Pedir que lo corrija otra vez').click();
+      boton('Corregir otra vez').click();
 
       http
         .expectOne('/api/preparaciones/1/reintentar')
         .flush(crearPreparacion({ estado: 'Corrigiendo', vuelta: 3, vueltasMaximas: 3 }));
     });
 
-    it('con fallos de las reglas no ofrece usarla igualmente', () => {
+    it('con fallos de las reglas no ofrece quedársela así', () => {
       crear({ estado: 'ConFallos', vuelta: 2, fallosDeReglas: true, fallos: [FALLO] });
 
       expect(elemento().textContent).toContain('Lo que no cumple las reglas de la app');
-      expect(botones()).toEqual(['Pedir que lo corrija otra vez']);
+      expect(botones()).toEqual(['Corregir otra vez']);
     });
 
-    it('«Usarla igualmente» manda a usar-igualmente', () => {
+    it('«Quedármela así» manda a usar-igualmente', () => {
       crear({ estado: 'ConFallos', vuelta: 2, fallos: [FALLO] });
 
-      boton('Usarla igualmente').click();
+      boton('Quedármela así').click();
 
       http
         .expectOne('/api/preparaciones/1/usar-igualmente')
@@ -318,7 +348,7 @@ describe('PanelPreparacion', () => {
     it('si usar-igualmente da 404 y la preparación sigue ahí, lo explica y quita el botón', () => {
       crear({ estado: 'ConFallos', vuelta: 2, fallos: [FALLO] });
 
-      boton('Usarla igualmente').click();
+      boton('Quedármela así').click();
       http
         .expectOne('/api/preparaciones/1/usar-igualmente')
         .flush(null, { status: 404, statusText: 'Not Found' });
@@ -327,7 +357,7 @@ describe('PanelPreparacion', () => {
         .flush(crearPreparacion({ estado: 'ConFallos', vuelta: 2, fallos: [FALLO] }));
       fixture.detectChanges();
 
-      expect(botones()).toEqual(['Pedir que lo corrija otra vez']);
+      expect(botones()).toEqual(['Corregir otra vez']);
       expect(elemento().textContent).toContain(TEXTO_SIN_USAR_IGUALMENTE);
       expect(alerta()).toBeUndefined();
     });
@@ -348,19 +378,14 @@ describe('PanelPreparacion', () => {
     });
 
     it.each([
-      ['TopePreparacion', 'Se ha llegado al tope de gasto de esta preparación.'],
-      ['TopeDiario', 'Se ha llegado al tope de uso de Claude de hoy. Podrás seguir mañana.'],
-      [
-        'PreparacionNoReintentable',
-        'Solo se puede reintentar una preparación que no ha salido o se ha quedado con fallos.',
-      ],
-      ['PreparacionCambiada', 'La preparación ha cambiado mientras tanto: ya ves cómo está ahora.'],
-      [
-        'CandidaturaNoDetectada',
-        'La candidatura ya no está en Detectada: solo se preparan las detectadas.',
-      ],
-      ['OfertaCerrada', 'La oferta ya está cerrada: no se prepara nada para ella.'],
-    ])('un 409 %s se explica con su texto y se vuelve a pedir la preparación', (codigo, texto) => {
+      'TopePreparacion',
+      'TopeDiario',
+      'PreparacionNoReintentable',
+      'PreparacionCambiada',
+      'CandidaturaNoDetectada',
+      'OfertaCerrada',
+    ])('un 409 %s se explica con su texto y se vuelve a pedir la preparación', (codigo) => {
+      const texto = textoErrorPreparacion({ estado: 409, mensaje: '', errores: {}, codigo });
       crear({ estado: 'Error', error: 'Falló' });
 
       boton('Reintentar').click();
@@ -412,7 +437,7 @@ describe('PanelPreparacion', () => {
         .flush({ codigo: 'PreparacionNoActiva' }, { status: 409, statusText: 'Conflict' });
       fixture.detectChanges();
 
-      expect(alerta()).toBe('No se ha podido cancelar. Esta preparación ya ha terminado.');
+      expect(alerta()).toBe('No se ha podido cancelar. Esta preparación ya había terminado.');
       http.expectOne('/api/preparaciones/1').flush(crearPreparacion({ estado: 'Lista' }));
     });
   });

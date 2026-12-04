@@ -25,24 +25,25 @@ export const TEXTO_PERDIDA_PREPARACION =
   'Ya no se encuentra esta preparación: no se puede saber cómo acabó. Si la necesitas, tendrás que pedirla de nuevo.';
 
 /** El 404 de «usar-igualmente» con la preparación aún en su sitio: la API todavía no tiene ese endpoint */
-export const TEXTO_SIN_USAR_IGUALMENTE =
-  'Esta versión de la app todavía no deja usarla igualmente: de momento, pide que lo corrija otra vez.';
+export const TEXTO_SIN_USAR_IGUALMENTE = 'Esta versión de la app todavía no deja quedártela así.';
+
+/** Mientras trabaja, junto al reloj */
+export const TEXTO_DURACION_PREPARACION = 'Suele tardar unos minutos.';
 
 /**
  * Los 409 de la API por su `codigo` (CodigosPreparacion), sin cifras en USD. Los demás (falta la carpeta
  * Curriculum, CV ilegibles…) ya traen en `detail` qué hacer; PreparacionActiva la retoma el diálogo
  */
 const TEXTO_CONFLICTO: Record<string, string> = {
-  TopePreparacion: 'Se ha llegado al tope de gasto de esta preparación.',
-  TopeDiario: 'Se ha llegado al tope de uso de Claude de hoy. Podrás seguir mañana.',
-  PreparacionNoReintentable:
-    'Solo se puede reintentar una preparación que no ha salido o se ha quedado con fallos.',
-  PreparacionNoActiva: 'Esta preparación ya ha terminado.',
-  PreparacionCambiada: 'La preparación ha cambiado mientras tanto: ya ves cómo está ahora.',
+  TopePreparacion: 'Esta preparación ya ha llegado a su tope de uso: no se puede corregir más.',
+  TopeDiario: 'Hoy ya has llegado al tope de uso de Claude. Podrás seguir mañana.',
+  PreparacionNoReintentable: 'Ahora mismo no hay nada que repetir en esta preparación.',
+  PreparacionNoActiva: 'Esta preparación ya había terminado.',
+  PreparacionCambiada: 'La preparación ha cambiado mientras tanto. Ahora ves cómo está.',
   CandidaturaNoDetectada:
-    'La candidatura ya no está en Detectada: solo se preparan las detectadas.',
-  OfertaCerrada: 'La oferta ya está cerrada: no se prepara nada para ella.',
-  SinAnalisisEncaje: 'Primero hay que analizar el encaje de esta candidatura.',
+    'Esta candidatura ya no está en Detectada, y solo se preparan las que lo están.',
+  OfertaCerrada: 'La oferta ya está cerrada, así que no se prepara nada para ella.',
+  SinAnalisisEncaje: 'Antes hay que analizar el encaje de esta candidatura.',
 };
 
 /** El texto de un error al pedir, cancelar o reintentar: el de su código si es un 409 conocido */
@@ -129,21 +130,47 @@ export function textoVuelta(
 
 /** El texto del botón que manda a /reintentar: en ConFallos pide una corrección más */
 export function textoReintentar(preparacion: Pick<Preparacion, 'estado'>): string {
-  return preparacion.estado === 'ConFallos' ? 'Pedir que lo corrija otra vez' : 'Reintentar';
+  return preparacion.estado === 'ConFallos' ? 'Corregir otra vez' : 'Reintentar';
 }
 
 /**
- * Cuánto lleva en el paso de trabajo actual («1 min 20 s»), para pintarlo aparte de la frase (no se
- * anuncia cada segundo). null en cola, en reposo o con una fecha inválida
+ * Lo que cuesta cada salida, sin empujar a ninguna: corregir gasta, quedártela así (si se puede) no.
+ * `sePuedeQuedar`: «Quedármela así» está a la vista
+ */
+export function textoGastoReintentar(
+  preparacion: Pick<Preparacion, 'estado'>,
+  sePuedeQuedar: boolean,
+): string {
+  if (preparacion.estado !== 'ConFallos') {
+    return 'Reintentar usa parte de tu tope diario de Claude.';
+  }
+  return sePuedeQuedar
+    ? 'Corregir otra vez usa parte de tu tope diario de Claude; quedártela así no gasta nada.'
+    : 'Corregir otra vez usa parte de tu tope diario de Claude.';
+}
+
+/** La línea de «siguiente paso» de una Lista: las dudas primero, si las hay */
+export function textoSiguientePaso(preparacion: Pick<Preparacion, 'dudas' | 'conCarta'>): string {
+  const repasa = `repasa ${documentosDe(preparacion)} y envía la candidatura`;
+  return preparacion.dudas.length > 0
+    ? `Siguiente paso: resuelve las dudas de abajo, ${repasa}.`
+    : `Siguiente paso: ${repasa}.`;
+}
+
+/**
+ * Cuánto lleva trabajando desde que empezó («1 min 20 s»; si aún no consta el inicio, desde que entró en
+ * su estado), para pintarlo aparte de la frase (no se anuncia cada segundo). null en cola, en reposo o
+ * con una fecha inválida
  */
 export function relojPreparacion(
-  preparacion: Pick<Preparacion, 'estado' | 'activa' | 'fechaEstado'>,
+  preparacion: Pick<Preparacion, 'estado' | 'activa' | 'fechaEstado' | 'inicio'>,
   ahora: Date,
 ): string | null {
   if (!preparacion.activa || preparacion.estado === 'EnCola') {
     return null;
   }
-  return duracion((ahora.getTime() - Date.parse(preparacion.fechaEstado)) / 1000);
+  const desde = preparacion.inicio ?? preparacion.fechaEstado;
+  return duracion((ahora.getTime() - Date.parse(desde)) / 1000);
 }
 
 /**
@@ -192,7 +219,7 @@ function textoConFallos(preparacion: DatosPreparacion): string {
   }
   const cuantos = preparacion.fallos.length;
   const fallos = cuantos === 1 ? 'un fallo' : cuantos > 1 ? `${cuantos} fallos` : 'fallos';
-  return `${tras}, el revisor sigue viendo ${fallos}. Puedes pedir que lo corrija otra vez o usarla igualmente.`;
+  return `${tras}, el revisor sigue viendo ${fallos}. Puedes pedir que lo corrija otra vez o quedártela así.`;
 }
 
 function textoError(preparacion: DatosPreparacion): string {

@@ -14,7 +14,9 @@ import {
   textoEstadoPreparacion,
   textoLista,
   textoListaPara,
+  textoGastoReintentar,
   textoReintentar,
+  textoSiguientePaso,
   textoVuelta,
 } from './textos-preparacion';
 
@@ -82,13 +84,22 @@ describe('documentosDe, textoVuelta y textoReintentar', () => {
   });
 
   it('en ConFallos reintentar es pedir otra corrección', () => {
-    expect(textoReintentar({ estado: 'ConFallos' })).toBe('Pedir que lo corrija otra vez');
+    expect(textoReintentar({ estado: 'ConFallos' })).toBe('Corregir otra vez');
     expect(textoReintentar({ estado: 'Error' })).toBe('Reintentar');
   });
 });
 
 describe('relojPreparacion', () => {
-  it('lo que lleva en el paso de trabajo, con espacio de no separación', () => {
+  it('lo que lleva desde que empezó, con espacio de no separación', () => {
+    expect(
+      relojPreparacion(
+        crearPreparacion({ estado: 'Revisando', inicio: '2026-12-01T09:59:00Z' }),
+        AHORA,
+      ),
+    ).toBe(`2${NBSP}min 20${NBSP}s`);
+  });
+
+  it('sin el inicio, desde que entró en su estado', () => {
     expect(relojPreparacion(crearPreparacion({ estado: 'Revisando' }), AHORA)).toBe(
       `1${NBSP}min 20${NBSP}s`,
     );
@@ -150,10 +161,10 @@ describe('textoEstadoPreparacion', () => {
 
   it('con fallos del revisor: cuántos y qué se puede hacer', () => {
     expect(texto({ estado: 'ConFallos', vuelta: 2, fallos: [FALLO] })).toBe(
-      'Tras 2 correcciones, el revisor sigue viendo un fallo. Puedes pedir que lo corrija otra vez o usarla igualmente.',
+      'Tras 2 correcciones, el revisor sigue viendo un fallo. Puedes pedir que lo corrija otra vez o quedártela así.',
     );
     expect(texto({ estado: 'ConFallos', vuelta: 3, fallos: [FALLO, FALLO] })).toBe(
-      'Tras 3 correcciones, el revisor sigue viendo 2 fallos. Puedes pedir que lo corrija otra vez o usarla igualmente.',
+      'Tras 3 correcciones, el revisor sigue viendo 2 fallos. Puedes pedir que lo corrija otra vez o quedártela así.',
     );
   });
 
@@ -193,20 +204,20 @@ describe('textoErrorPreparacion', () => {
   });
 
   it.each([
-    ['TopePreparacion', 'Se ha llegado al tope de gasto de esta preparación.'],
-    ['TopeDiario', 'Se ha llegado al tope de uso de Claude de hoy. Podrás seguir mañana.'],
     [
-      'PreparacionNoReintentable',
-      'Solo se puede reintentar una preparación que no ha salido o se ha quedado con fallos.',
+      'TopePreparacion',
+      'Esta preparación ya ha llegado a su tope de uso: no se puede corregir más.',
     ],
-    ['PreparacionNoActiva', 'Esta preparación ya ha terminado.'],
-    ['PreparacionCambiada', 'La preparación ha cambiado mientras tanto: ya ves cómo está ahora.'],
+    ['TopeDiario', 'Hoy ya has llegado al tope de uso de Claude. Podrás seguir mañana.'],
+    ['PreparacionNoReintentable', 'Ahora mismo no hay nada que repetir en esta preparación.'],
+    ['PreparacionNoActiva', 'Esta preparación ya había terminado.'],
+    ['PreparacionCambiada', 'La preparación ha cambiado mientras tanto. Ahora ves cómo está.'],
     [
       'CandidaturaNoDetectada',
-      'La candidatura ya no está en Detectada: solo se preparan las detectadas.',
+      'Esta candidatura ya no está en Detectada, y solo se preparan las que lo están.',
     ],
-    ['OfertaCerrada', 'La oferta ya está cerrada: no se prepara nada para ella.'],
-    ['SinAnalisisEncaje', 'Primero hay que analizar el encaje de esta candidatura.'],
+    ['OfertaCerrada', 'La oferta ya está cerrada, así que no se prepara nada para ella.'],
+    ['SinAnalisisEncaje', 'Antes hay que analizar el encaje de esta candidatura.'],
   ])('un 409 %s tiene su texto, sin cifras en USD', (codigo, texto) => {
     expect(textoErrorPreparacion(conflicto(codigo))).toBe(texto);
     expect(texto).not.toMatch(/USD|\$/);
@@ -249,6 +260,29 @@ describe('textoLista y textoAvisoTerminada', () => {
     ).toBe('La preparación del CV para Acme se ha quedado con fallos.');
     expect(textoAvisoTerminada(crearPreparacion({ estado: 'Error' }), null)).toBe(
       'No ha salido la preparación del CV y la carta.',
+    );
+  });
+});
+
+describe('textoGastoReintentar y textoSiguientePaso', () => {
+  it('el gasto compara las salidas sin empujar a ninguna', () => {
+    expect(textoGastoReintentar({ estado: 'ConFallos' }, true)).toBe(
+      'Corregir otra vez usa parte de tu tope diario de Claude; quedártela así no gasta nada.',
+    );
+    expect(textoGastoReintentar({ estado: 'ConFallos' }, false)).toBe(
+      'Corregir otra vez usa parte de tu tope diario de Claude.',
+    );
+    expect(textoGastoReintentar({ estado: 'Error' }, false)).toBe(
+      'Reintentar usa parte de tu tope diario de Claude.',
+    );
+  });
+
+  it('el siguiente paso empieza por las dudas si las hay', () => {
+    expect(textoSiguientePaso({ dudas: ['¿C1?'], conCarta: true })).toBe(
+      'Siguiente paso: resuelve las dudas de abajo, repasa el CV y la carta y envía la candidatura.',
+    );
+    expect(textoSiguientePaso({ dudas: [], conCarta: false })).toBe(
+      'Siguiente paso: repasa el CV y envía la candidatura.',
     );
   });
 });

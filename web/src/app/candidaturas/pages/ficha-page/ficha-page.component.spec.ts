@@ -1538,6 +1538,21 @@ describe('FichaPageComponent', () => {
         expect(botonPreparar()).toBeDefined();
       });
 
+      it('si se queda con fallos, avisa en tono neutro (no como error)', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes();
+        const cierre = conDialogo();
+        botonPreparar()!.click();
+        await prepararDesdeElDialogo(cierre);
+
+        await queda({ estado: 'ConFallos', vuelta: 2, fallos: [] });
+
+        expect(avisos.exito).toHaveBeenCalledWith(
+          'Tras 2 correcciones, el revisor sigue viendo fallos. Puedes pedir que lo corrija otra vez o quedártela así.',
+        );
+        expect(avisos.error).not.toHaveBeenCalled();
+      });
+
       it('si la API ya no la encuentra, el panel lo dice en vez de desaparecer y vuelve el botón', async () => {
         await crear({ estado: 'Detectada' }, true);
         await conAgentes();

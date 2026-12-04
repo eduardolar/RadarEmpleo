@@ -9,9 +9,12 @@
   [attr.data-estado]="perdida() ? 'Perdida' : preparacion().estado"
 >
   <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-    <span class="panel-preparacion__insignia insignia" [class]="colorInsignia()">
-      <span class="insignia-texto">{{ etiqueta() }}</span>
-    </span>
+    <!-- Mientras trabaja, sin insignia: los pasos ya dicen dónde va -->
+    @if (!trabajando()) {
+      <span class="panel-preparacion__insignia insignia" [class]="colorInsignia()">
+        <span class="insignia-texto">{{ etiqueta() }}</span>
+      </span>
+    }
     <h3 class="etiqueta text-on-surface-variant">{{ titulo() }}</h3>
   </div>
 
@@ -31,6 +34,7 @@
   </p>
 
   @if (trabajando()) {
+    <p class="mt-1 text-xs text-on-surface-variant">{{ textoDuracion }}</p>
     <ol class="panel-preparacion__pasos mt-3 flex flex-wrap gap-2 text-sm" aria-label="Pasos">
       @for (paso of pasos(); track paso.paso) {
         <li
@@ -64,7 +68,7 @@
         </li>
       }
     </ol>
-    <!-- Sin movimiento con el movimiento reducido: la insignia y los pasos ya dicen que trabaja -->
+    <!-- Sin movimiento con el movimiento reducido: los pasos ya dicen que trabaja -->
     <mat-progress-bar
       class="mt-3 [--mat-progress-bar-active-indicator-height:2px] [--mat-progress-bar-track-height:2px] motion-reduce:hidden!"
       mode="indeterminate"
@@ -73,22 +77,27 @@
   }
 
   @if (lista()) {
-    @if (pdfs().length > 0) {
-      <div class="mt-3 flex flex-wrap gap-2">
-        @for (pdf of pdfs(); track pdf.id) {
-          <a
-            mat-stroked-button
-            class="min-h-12"
-            [href]="pdf.url"
-            target="_blank"
-            rel="noopener noreferrer"
-            [attr.aria-label]="pdf.texto + ' (PDF) en otra pestaña: ' + empresa()"
-          >
-            {{ pdf.texto }} (PDF)
-          </a>
-        }
-      </div>
-    }
+    <p class="panel-preparacion__siguiente mt-2 text-sm text-on-surface">{{ siguientePaso() }}</p>
+  }
+
+  @if (pdfs().length > 0) {
+    <div class="mt-3 flex flex-wrap gap-2">
+      @for (pdf of pdfs(); track pdf.id) {
+        <a
+          mat-stroked-button
+          class="min-h-12"
+          [href]="pdf.url"
+          target="_blank"
+          rel="noopener noreferrer"
+          [attr.aria-label]="pdf.texto + ' (PDF) en otra pestaña: ' + empresa()"
+        >
+          {{ pdf.texto }} (PDF)
+        </a>
+      }
+    </div>
+  }
+
+  @if (lista()) {
     <p class="mt-2 text-sm text-on-surface-variant [overflow-wrap:anywhere]">
       @if (pdfsNoEncontrados()) {
         Los PDF no están en la carpeta «{{ preparacion().carpetaSemana }}» de Curriculum: puede que
@@ -120,7 +129,9 @@
               «{{ fallo.cita }}»
             </blockquote>
           }
-          <p class="mt-1 text-on-surface [overflow-wrap:anywhere]">Arreglo: {{ fallo.arreglo }}</p>
+          <p class="mt-1 text-on-surface [overflow-wrap:anywhere]">
+            Cómo arreglarlo: {{ fallo.arreglo }}
+          </p>
         </li>
       }
     </ul>
@@ -171,16 +182,19 @@
           class="min-h-12"
           disabledInteractive
           [disabled]="ocupada()"
-          [attr.aria-label]="'Usarla igualmente: ' + nombre()"
+          [attr.aria-label]="'Quedármela así: ' + nombre()"
+          [attr.aria-describedby]="
+            puedeReintentar() ? 'gasto-reintentar-' + preparacion().id : null
+          "
           (click)="usarIgualmente()"
         >
-          Usarla igualmente
+          Quedármela así
         </button>
       }
     </div>
     @if (puedeReintentar()) {
       <p [id]="'gasto-reintentar-' + preparacion().id" class="mt-2 text-xs text-on-surface-variant">
-        {{ avisoGasto }}
+        {{ gastoReintentar() }}
       </p>
     }
     @if (puedeUsarIgualmente() && !usarIgualmenteDisponible()) {

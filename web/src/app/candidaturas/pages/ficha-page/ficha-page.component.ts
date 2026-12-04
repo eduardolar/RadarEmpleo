@@ -571,7 +571,10 @@ export default class FichaPageComponent {
     if (p.estado === 'Lista') {
       this.avisos.exito(textoListaPara(p, this.candidatura()?.empresa ?? ''));
       this.candidaturasService.cargarDetalle(p.candidaturaId);
-    } else if (p.estado !== 'Cancelada') {
+    } else if (p.estado === 'ConFallos') {
+      // Tono neutro: no ha fallado nada, hay que decidir qué hacer con lo que ha visto el revisor
+      this.avisos.exito(textoEstadoPreparacion(p, null));
+    } else if (p.estado === 'Error') {
       this.avisos.error(textoEstadoPreparacion(p, null));
     }
   }
