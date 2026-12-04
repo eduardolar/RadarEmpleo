@@ -173,7 +173,9 @@ using (var scope = app.Services.CreateScope())
         app.Logger.LogWarning("No se han podido limpiar los temporales del radar y del perfil ({Fallo}).", DatosEnLog.Fallo(error));
     }
 
-    // Los correos que se estaban enviando cuando se cerró la API quedan sin confirmar: Eduardo mira si salieron.
+    // Los correos que se estaban enviando cuando se cerró la API quedan sin confirmar: Eduardo mira si salieron. Toma ya
+    // la exclusión de la BD (la de la cola de agentes, que el procesador volverá a pedir y ya tendrá); si la lleva otra
+    // API, no toca nada.
     try
     {
         await scope.ServiceProvider.GetRequiredService<EnviosService>().RecuperarAsync();

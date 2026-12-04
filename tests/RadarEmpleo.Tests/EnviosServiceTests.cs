@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services;
+using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Correo;
 using RadarEmpleo.Services.Curriculum;
@@ -71,9 +72,10 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
         }
     }
 
-    private EnviosService Servicio(TestDbContextFactory? factory = null) =>
+    /// <param name="guardiaCola">Por defecto, sin exclusión: esta API lleva siempre la BD.</param>
+    private EnviosService Servicio(TestDbContextFactory? factory = null, GuardiaCola? guardiaCola = null) =>
         new(factory ?? Factory, Reloj, _conexion, new LectorAdjuntos(new RutasCurriculum(_carpeta), _opciones), _opciones,
-            _enviador, _guardia, Exportador, _log);
+            _enviador, _guardia, Exportador, guardiaCola ?? new GuardiaCola(new OpcionesEjecutor("claude", [], _base, 5m, "")), _log);
 
     /// <summary>Lo que se crea en el disco y en la ficha para una candidatura con su preparación Lista.</summary>
     private sealed record Preparada(int CandidaturaId, int PreparacionId, int CvId, int? CartaId, int EmpresaId);

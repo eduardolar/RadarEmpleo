@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services;
+using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Correo;
 
@@ -256,6 +257,47 @@ public sealed partial class EnviosServiceTests
         Assert.Equal((EstadoEnvio.SinConfirmar, EnviosService.MotivoDesconocido), (dto.Estado, dto.Error));
     }
 
+    [Fact]
+    public async Task Confirmar_SiOtraApiLoDaPorCortadoMientrasSale_ConElAceptadoQuedaEnviadaConLaFicha()
+    {
+        var (p, borrador) = await BorradorListoAsync();
+        var soltar = new TaskCompletionSource();
+        _enviador.Barrera = soltar.Task;
+        var envio = Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen);
+        await Esperar.HastaAsync(() => _enviador.Mensajes.Count == 1, "No ha llegado a enviar");
+
+        Assert.Equal(1, await Servicio().RecuperarAsync()); // la otra API, al arrancar
+        soltar.SetResult();
+        var dto = (await envio)!;
+
+        Assert.Equal((EstadoEnvio.Enviada, Envio.TextoAceptado, (DateTime?)AhoraInicial, (string?)null),
+            (dto.Estado, dto.TextoConfirmacion, dto.FechaEnvio, dto.Error));
+        var candidatura = await CandidaturaAsync(p.CandidaturaId);
+        Assert.Equal(EstadoCandidatura.Enviada, candidatura.Estado);
+        Assert.StartsWith("Correo enviado desde RadarEmpleo. Outlook aceptó el correo.\nPara: ", Assert.Single(candidatura.Notas).Texto);
+        Assert.Equal(2, Exportador.Llamadas);
+    }
+
+    [Fact]
+    public async Task Confirmar_SiMientrasSalePasaAOtroEstado_NoLoTocaYElLogLoDice()
+    {
+        var (p, borrador) = await BorradorListoAsync();
+        var soltar = new TaskCompletionSource();
+        _enviador.Barrera = soltar.Task;
+        var envio = Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen);
+        await Esperar.HastaAsync(() => _enviador.Mensajes.Count == 1, "No ha llegado a enviar");
+
+        await using (var db = CreateContext())
+            await db.Envios.ExecuteUpdateAsync(x => x.SetProperty(e => e.Estado, EstadoEnvio.SinConfirmar).SetProperty(e => e.Error, "Otro motivo."));
+        soltar.SetResult();
+        var dto = (await envio)!;
+
+        Assert.Equal((EstadoEnvio.SinConfirmar, "Otro motivo."), (dto.Estado, dto.Error));
+        Assert.Empty((await CandidaturaAsync(p.CandidaturaId)).Notas);
+        Assert.Equal(0, Exportador.Llamadas);
+        Assert.Contains($"Envío {borrador.Id}: ha pasado a SinConfirmar mientras se enviaba; se deja como está.", _log.Mensajes);
+    }
+
     // ---------------------------------------------------------------- lo que no deja enviar
 
     [Fact]
@@ -427,5 +469,22 @@ public sealed partial class EnviosServiceTests
         Assert.Equal(1, Exportador.Llamadas);
         Assert.Equal(0, await Servicio().RecuperarAsync());
         Assert.Equal(1, Exportador.Llamadas);
+    }
+
+    [Fact]
+    public async Task Recuperar_SiOtraApiLlevaLaMismaBd_NoTocaNada()
+    {
+        var (_, borrador) = await BorradorListoAsync();
+        await PasarAEnviandoAsync(borrador.Id);
+        var bd = Path.Combine(_base, "radar.db");
+        using var otraApi = ExclusionBaseDatos.Intentar(bd, out _);
+        Assert.NotNull(otraApi);
+        using var guardiaCola = new GuardiaCola(new OpcionesEjecutor("claude", [], _base, 5m, "") { RutaExclusion = bd });
+
+        Assert.Equal(0, await Servicio(guardiaCola: guardiaCola).RecuperarAsync());
+
+        Assert.Equal(EstadoEnvio.Enviando, Assert.Single(await EnviosAsync()).Estado);
+        Assert.Equal(0, Exportador.Llamadas);
+        Assert.Equal([$"No se revisan los correos a medias: {MensajesEjecucion.OtraCopiaLlevaLaCola}"], _log.Mensajes);
     }
 }

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
+using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Correo;
 using RadarEmpleo.Services.Curriculum;
@@ -18,7 +19,7 @@ namespace RadarEmpleo.Services;
 /// </summary>
 public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, IClock reloj, IConexionCorreo conexion,
     LectorAdjuntos lector, OpcionesCorreo opciones, IEnviadorCorreo enviador, GuardiaEnvios guardia, IExportadorRadar exportador,
-    ILogger<EnviosService> log)
+    GuardiaCola guardiaCola, ILogger<EnviosService> log)
 {
     public const string CampoCanal = "canal";
 
@@ -230,7 +231,18 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     private Task<EnvioDto?> GuardarDesenlaceAsync(int id, ResultadoEnvioCorreo resultado) =>
         GuardarCambioAsync(id, async (db, envio, ahora) =>
         {
-            if (envio.Estado != EstadoEnvio.Enviando) return false; // otra API lo ha dado por cortado al arrancar
+            if (resultado.Desenlace == DesenlaceEnvio.Aceptado && envio is { Estado: EstadoEnvio.SinConfirmar, Error: Envio.MensajeInterrumpido })
+            {
+                // Otra API con la misma BD lo ha dado por cortado al arrancar mientras salía: Outlook dice que salió.
+                envio.ConfirmarQueSalio(ahora, Envio.TextoAceptado);
+                await AnotarEnviadaAsync(db, envio, ahora);
+                return true;
+            }
+            if (envio.Estado != EstadoEnvio.Enviando)
+            {
+                log.LogWarning("Envío {EnvioId}: ha pasado a {Estado} mientras se enviaba; se deja como está.", id, envio.Estado);
+                return false;
+            }
             switch (resultado.Desenlace)
             {
                 case DesenlaceEnvio.Aceptado:
@@ -298,10 +310,17 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
 
     /// <summary>
     /// Al arrancar la API: los que se estaban enviando cuando se cerró quedan sin confirmar
-    /// (<see cref="Envio.MensajeInterrumpido"/>), y si hay alguno se regenera el radar. Devuelve cuántos.
+    /// (<see cref="Envio.MensajeInterrumpido"/>), y si hay alguno se regenera el radar. Devuelve cuántos. Solo si esta API
+    /// lleva la BD (<see cref="GuardiaCola"/>, la exclusión que también toma la cola de agentes): si otra está en marcha
+    /// con la misma, lo suyo puede estar saliendo ahora y no se toca nada.
     /// </summary>
     public async Task<int> RecuperarAsync(CancellationToken cancelacion = default)
     {
+        if (!guardiaCola.Intentar())
+        {
+            log.LogWarning("No se revisan los correos a medias: {Motivo}", guardiaCola.Motivo);
+            return 0;
+        }
         await using var db = await factory.CreateDbContextAsync(cancelacion);
         var cortados = await db.Envios.Where(e => e.Estado == EstadoEnvio.Enviando).ToListAsync(cancelacion);
         if (cortados.Count == 0) return 0;
