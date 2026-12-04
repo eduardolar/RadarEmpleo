@@ -312,7 +312,7 @@ public sealed class RastreoApiTests : IDisposable
         // de un informe de la app.
         var (escaneo, ofertas) = await BuscarAsync();
         if (caso == InformeMalo.Enorme)
-            Assert.Contains($"No he leído «{InformeDeHoy}» porque ocupa más de 200 KB.", escaneo.Avisos);
+            Assert.Contains($"No se ha leído «{InformeDeHoy}» porque ocupa más de 200 KB.", escaneo.Avisos);
         Assert.DoesNotContain(ofertas, o => o.Rastreo.Origen == OrigenRastreo.App && o.Oferta.Estado == EstadoOfertaRastreo.Pendiente);
         Assert.DoesNotContain(ofertas, o => o.Rastreo.RutaInforme == $"rastreos/{InformeDeHoy}");
     }

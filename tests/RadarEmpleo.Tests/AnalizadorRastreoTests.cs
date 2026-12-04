@@ -469,7 +469,7 @@ public class AnalizadorRastreoTests
         var analisis = AnalizadorRastreo.AnalizarRegistro("## Rastreo de la semana\n- **A — B** https://ejemplo.com/o/1\n", Hoy);
 
         Assert.Empty(analisis.Rastreos);
-        Assert.Equal("No entiendo la fecha del rastreo «Rastreo de la semana»: no lo he leído.", Assert.Single(analisis.Avisos));
+        Assert.Equal("No se entiende la fecha del rastreo «Rastreo de la semana»: se ha dejado sin leer.", Assert.Single(analisis.Avisos));
     }
 
     [Fact]
@@ -555,7 +555,7 @@ public class AnalizadorRastreoTests
         var analisis = AnalizadorRastreo.AnalizarInforme(ruta, "- **A — B** https://ejemplo.com/o/1");
 
         Assert.Empty(analisis.Rastreos);
-        Assert.Equal($"No entiendo la fecha del informe «{ruta[(ruta.LastIndexOf('/') + 1)..]}»: no lo he leído.",
+        Assert.Equal($"No se entiende la fecha del informe «{ruta[(ruta.LastIndexOf('/') + 1)..]}»: se ha dejado sin leer.",
             Assert.Single(analisis.Avisos));
     }
 }

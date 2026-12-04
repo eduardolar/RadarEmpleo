@@ -213,7 +213,7 @@ describe('PerfilService', () => {
           detail: 'Mal.',
           errors: {
             markdown: [
-              'La línea 2 («## Otra») empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».',
+              'La línea 2 («## Otra») empieza como un título de sección: una línea dentro de la sección no puede empezar así. Quita los signos del principio.',
             ],
           },
         },
@@ -222,7 +222,7 @@ describe('PerfilService', () => {
 
       expect(resultado.error?.errores).toEqual({
         markdown: [
-          'La línea 2 («## Otra») empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».',
+          'La línea 2 («## Otra») empieza como un título de sección: una línea dentro de la sección no puede empezar así. Quita los signos del principio.',
         ],
       });
     });

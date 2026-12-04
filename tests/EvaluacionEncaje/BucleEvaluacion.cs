@@ -75,7 +75,7 @@ public static class BucleEvaluacion
                 {
                     // No ha llegado a lanzarse: esta oferta no gasta.
                     enCurso = null;
-                    parada = "No encuentro claude.exe (usa --ruta-claude)." + (resultados.Count == 0 ? " No he lanzado nada." : "");
+                    parada = "No se encuentra claude.exe (usa --ruta-claude)." + (resultados.Count == 0 ? " No se ha lanzado nada." : "");
                     errores.WriteLine(parada);
                     codigo = CodigoNoInstalado;
                     break;
@@ -115,7 +115,7 @@ public static class BucleEvaluacion
             }
             catch (Exception e)
             {
-                errores.WriteLine($"No he podido escribir el resumen en {entrada.Salida}: {e}");
+                errores.WriteLine($"No se ha podido escribir el resumen en {entrada.Salida}: {e}");
                 if (codigo == CodigoBien) codigo = CodigoError;
             }
         }

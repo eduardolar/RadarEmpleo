@@ -104,16 +104,16 @@ public sealed class RastreosService
             if (!ReglasInformeRastreo.CabeEnElTamano(informe.Texto))
             {
                 // Un informe así no es un informe de rastreo: ni se analiza ni se guarda.
-                avisos.Add($"No he leído «{Nombre(informe.RutaRelativa)}» porque ocupa más de {ReglasInformeRastreo.TamanoMaximoBytes / 1024} KB.");
+                avisos.Add($"No se ha leído «{Nombre(informe.RutaRelativa)}» porque ocupa más de {ReglasInformeRastreo.TamanoMaximoBytes / 1024} KB.");
                 continue;
             }
             var analisis = AnalizadorRastreo.AnalizarInforme(informe.RutaRelativa, informe.Texto);
             leidos.AddRange(analisis.Rastreos);
             avisos.AddRange(analisis.Avisos);
         }
-        avisos.AddRange(informes.Json.Select(r => $"Todavía no sé leer «{Nombre(r)}»: lo he dejado sin leer."));
-        avisos.AddRange(informes.NoLeidos.Select(r => $"No he podido abrir «{Nombre(r)}». Vuelve a buscar en un momento."));
-        avisos.AddRange(informes.NoUtf8.Select(r => $"No he leído «{Nombre(r)}» porque no está guardado en UTF-8: guárdalo con esa codificación y vuelve a buscar."));
+        avisos.AddRange(informes.Json.Select(r => $"La app todavía no sabe leer «{Nombre(r)}»: se ha dejado sin leer."));
+        avisos.AddRange(informes.NoLeidos.Select(r => $"No se ha podido abrir «{Nombre(r)}». Vuelve a buscar en un momento."));
+        avisos.AddRange(informes.NoUtf8.Select(r => $"No se ha leído «{Nombre(r)}» porque no está guardado en UTF-8: guárdalo con esa codificación y vuelve a buscar."));
 
         await Cerrojo.WaitAsync();
         try
@@ -194,7 +194,7 @@ public sealed class RastreosService
         var rastreo = await db.Rastreos.FirstOrDefaultAsync(r => r.Clave == clave);
         if (rastreo is null) return null;
         if (!await db.EjecucionesAgente.AnyAsync(e => e.Id == ejecucionId))
-            throw new ReglaNegocioException("La ejecución de este rastreo ya no existe: no lo he marcado como lanzado desde la app.");
+            throw new ReglaNegocioException("La ejecución de este rastreo ya no existe: no se ha marcado como lanzado desde la app.");
 
         rastreo.Origen = OrigenRastreo.App;
         rastreo.EjecucionAgenteId = ejecucionId;

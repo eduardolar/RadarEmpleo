@@ -12,7 +12,7 @@ namespace RadarEmpleo.Tests;
 public class AplicadorPropuestasPerfilTests
 {
     private const string Raya =
-        "es una raya («===» o «---») justo debajo de un texto, y eso lo convierte en título. Deja una línea en blanco antes o usa «###».";
+        "es una raya justo debajo de un texto, y eso convierte ese texto en un título. Deja una línea en blanco antes de la raya.";
 
     /// <summary>Una propuesta como las guarda el manejador (aquí el «antes», la sección y el porqué no cuentan).</summary>
     private static PropuestaPerfil P(int id, TipoPropuestaPerfil tipo, int linea, string despues = "") =>

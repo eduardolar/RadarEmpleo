@@ -10,6 +10,8 @@ import { Documento, TipoDocumento } from '../../documentos/interfaces/documento.
 //   `preparacionActivaId` (el diálogo solo retoma con ellas; otro 409 se enseña con su `detail`). El canal
 //   de envío no va en esta petición.
 // - GET /api/preparaciones/{id} → `Preparacion`; 404 si ya no existe.
+// - GET /api/preparaciones?activas=true → `Preparacion[]` con las que están en cola o trabajando, de todas
+//   las candidaturas (para retomarlas al arrancar); 400 sin `activas=true`.
 // - GET /api/candidaturas/{id}/preparaciones → `Preparacion[]`, de la más nueva a la más vieja.
 // - GET /api/candidaturas/{id}/preparaciones/opciones → `OpcionesPreparacion` (forma propuesta aquí).
 // - POST /api/preparaciones/{id}/cancelar | reintentar | usar-igualmente con cuerpo `{}` → la misma

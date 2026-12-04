@@ -152,7 +152,7 @@ public sealed class DocumentosApiTests : IDisposable
 
         var problema = await ProblemaAsync(await VincularAsync(id, Semana + "/CV_No_Existe.pdf"), HttpStatusCode.Conflict);
 
-        Assert.Equal("No encuentro el archivo. Puede que se haya movido.", problema.GetProperty("detail").GetString());
+        Assert.Equal("No se encuentra el archivo. Puede que se haya movido.", problema.GetProperty("detail").GetString());
     }
 
     [Fact]

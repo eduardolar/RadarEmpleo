@@ -148,7 +148,7 @@ describe('DialogoSugeridos', () => {
     http
       .expectOne('/api/candidaturas/1/documentos')
       .flush(
-        { detail: 'No encuentro el archivo. Puede que se haya movido.' },
+        { detail: 'No se encuentra el archivo. Puede que se haya movido.' },
         { status: 409, statusText: 'Conflict' },
       );
     peticionSugeridos().flush([]);
@@ -156,7 +156,7 @@ describe('DialogoSugeridos', () => {
 
     expect(cerrar).not.toHaveBeenCalled();
     expect(elemento().querySelector('[role="alert"]')!.textContent).toContain(
-      'No encuentro el archivo. Puede que se haya movido.',
+      'No se encuentra el archivo. Puede que se haya movido.',
     );
   });
 
@@ -170,9 +170,7 @@ describe('DialogoSugeridos', () => {
   it('sin resultados, lo dice', async () => {
     await crear([]);
 
-    expect(elemento().textContent).toContain(
-      'No he encontrado ningún CV con el nombre de esta empresa.',
-    );
+    expect(elemento().textContent).toContain('No hay ningún CV con el nombre de esta empresa.');
   });
 
   it('si solo hay de su semana, avisa de que ninguno lleva el nombre de la empresa', async () => {

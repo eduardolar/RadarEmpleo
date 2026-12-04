@@ -6,6 +6,7 @@ import { Title } from '@angular/platform-browser';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { of } from 'rxjs';
+import { INTERVALO_SEGUIMIENTO_MS } from './agentes/services/agentes.service';
 import { crearEstadoAgentes } from './agentes/utils/ejecucion-de-prueba';
 import { routes } from './app.routes';
 import { CARGAR_AVISOS_PREPARACION } from './layout/utils/cargar-avisos-preparacion';
@@ -14,7 +15,9 @@ import { crearSistemaInfo } from './core/utils/sistema-de-prueba';
 import { crearEstadoCorreo } from './correo/utils/estado-correo-de-prueba';
 import { crearVista } from './importacion/utils/importacion-de-prueba';
 import { crearPerfil } from './perfil/utils/perfil-de-prueba';
+import { crearPreparacion } from './preparaciones/utils/preparacion-de-prueba';
 import { crearPanel } from './recordatorios/utils/recordatorio-de-prueba';
+import { AvisosService } from './shared/services/avisos.service';
 
 describe('Navegación', () => {
   let http: HttpTestingController;
@@ -307,5 +310,61 @@ describe('Navegación', () => {
     expect(
       harness.routeNativeElement!.querySelector('a[aria-current="page"]')?.getAttribute('href'),
     ).toBe('/tablero');
+  });
+});
+
+describe('Navegación con el aviso de las preparaciones de verdad', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(routes, withComponentInputBinding()),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    http.verify();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('al arrancar retoma las activas de todas las candidaturas y avisa con la empresa al terminar', async () => {
+    const suelto = vi.spyOn(TestBed.inject(AvisosService), 'suelto').mockImplementation(() => {});
+    const harness = await RouterTestingHarness.create('/mas');
+    // Más y el aviso preguntan a la vez si hay agentes: con uno basta
+    http
+      .match('/api/sistema/info')
+      .forEach((p) => p.flush(crearSistemaInfo({ agentesDisponibles: true })));
+
+    await vi
+      .waitFor(() => http.expectOne('/api/preparaciones?activas=true'), { timeout: 5000 })
+      .then((peticion) =>
+        peticion.flush([crearPreparacion({ id: 4, candidaturaId: 12, estado: 'Revisando' })]),
+      );
+    http.expectOne('/api/candidaturas/12').flush(crearDetalle({ id: 12, empresa: 'Acme' }));
+    vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+    http.expectOne('/api/preparaciones/4').flush(
+      crearPreparacion({
+        id: 4,
+        candidaturaId: 12,
+        estado: 'Lista',
+        fechaEstado: '2026-12-01T10:05:00Z',
+      }),
+    );
+    await harness.fixture.whenStable();
+
+    expect(suelto).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        clave: 'preparacion:12',
+        mensaje: 'El CV y la carta para Acme están listos y revisados sin fallos.',
+        tono: 'neutro',
+      }),
+    );
   });
 });

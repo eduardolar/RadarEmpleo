@@ -43,15 +43,15 @@ public static partial class ConsolaEvaluacion
         {
             if (args[i] is "--confirmo-gasto" or "--falso") opciones[args[i]] = "";
             else if (args[i] is "--tope-usd" or "--salida" or "--ruta-claude" && i + 1 < args.Count) opciones[args[i]] = args[++i];
-            else return new(null, $"No entiendo «{args[i]}».", 2);
+            else return new(null, $"No se entiende «{args[i]}».", 2);
         }
         if (!opciones.ContainsKey("--confirmo-gasto") || !opciones.TryGetValue("--tope-usd", out var textoTope))
-            return new(null, "Falta --confirmo-gasto o --tope-usd: no he lanzado nada.", 1);
+            return new(null, "Falta --confirmo-gasto o --tope-usd: no se ha lanzado nada.", 1);
         var minimo = TopeMinimo(presupuesto);
         if (!decimal.TryParse(textoTope.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var tope)
             || tope < minimo || tope > TopeMaximoUsd)
             return new(null, string.Create(CultureInfo.GetCultureInfo("es-ES"),
-                $"El tope tiene que ser un número entre {minimo:0.00} y {TopeMaximoUsd:0}: no he lanzado nada."), 2);
+                $"El tope tiene que ser un número entre {minimo:0.00} y {TopeMaximoUsd:0}: no se ha lanzado nada."), 2);
         return new(new OpcionesEvaluacion(tope, Vacia(opciones.GetValueOrDefault("--salida")), Vacia(opciones.GetValueOrDefault("--ruta-claude")),
             opciones.ContainsKey("--falso")), null, 0);
 

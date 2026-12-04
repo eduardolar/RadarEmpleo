@@ -33,7 +33,7 @@ describe('problemaSeccion', () => {
   });
 
   const FIN_TITULO =
-    ' empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».';
+    ' empieza como un título de sección: una línea dentro de la sección no puede empezar así. Quita los signos del principio.';
   const FIN_INVISIBLE =
     ' tiene un carácter invisible, de los que se cuelan al copiar de una web o un PDF. Borra esa línea y escríbela a mano.';
 
@@ -61,7 +61,7 @@ describe('problemaSeccion', () => {
     ['- elemento\n-', '-', 2],
   ])('en %j la línea %j (la %i) es una raya bajo un texto', (markdown, principio, linea) => {
     expect(problemaSeccion(markdown)).toBe(
-      `La línea ${linea} («${principio}») es una raya («===» o «---») justo debajo de un texto, y eso lo convierte en título. Deja una línea en blanco antes o usa «###».`,
+      `La línea ${linea} («${principio}») es una raya justo debajo de un texto, y eso convierte ese texto en un título. Deja una línea en blanco antes de la raya.`,
     );
   });
 
@@ -113,7 +113,8 @@ describe('validarSeccionPerfil', () => {
   it('deja el mensaje en el error, como espera mensajeError', () => {
     expect(validarSeccionPerfil(new FormControl('- Remoto'))).toBeNull();
     expect(validarSeccionPerfil(new FormControl('## Mal'))).toEqual({
-      seccionPerfil: expect.stringContaining('La línea 1 («## Mal») empieza por «#»'),
+      seccionPerfil:
+        'La línea 1 («## Mal») empieza como un título de sección: una línea dentro de la sección no puede empezar así. Quita los signos del principio.',
     });
   });
 });

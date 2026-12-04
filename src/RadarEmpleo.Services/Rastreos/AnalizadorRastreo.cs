@@ -171,7 +171,7 @@ public static partial class AnalizadorRastreo
             }
             else
             {
-                avisos.Add($"No entiendo la fecha del rastreo «{titulo}»: no lo he leído.");
+                avisos.Add($"No se entiende la fecha del rastreo «{titulo}»: se ha dejado sin leer.");
             }
         }
         return new AnalisisRastreos(rastreos, avisos);
@@ -255,7 +255,7 @@ public static partial class AnalizadorRastreo
     {
         var nombre = rutaRelativa[(rutaRelativa.LastIndexOf('/') + 1)..];
         if (NombreInformeRastreo.Fecha(nombre) is not { } fecha)
-            return new AnalisisRastreos([], [$"No entiendo la fecha del informe «{nombre}»: no lo he leído."]);
+            return new AnalisisRastreos([], [$"No se entiende la fecha del informe «{nombre}»: se ha dejado sin leer."]);
 
         var lineas = Lineas(texto);
         var primera = Array.FindIndex(lineas, l => l.Trim().Length > 0);

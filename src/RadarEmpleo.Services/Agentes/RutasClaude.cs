@@ -19,7 +19,7 @@ public static class RutasClaude
     {
         if (string.IsNullOrWhiteSpace(carpetaAppData) || !Path.IsPathFullyQualified(carpetaAppData))
             throw new InvalidOperationException(
-                "No sé dónde está la carpeta %APPDATA%, y sin ella no encuentro claude.exe: configura su ruta completa (Agentes:RutaClaude o --ruta-claude).");
+                "No se sabe dónde está la carpeta %APPDATA%, y sin ella no se encuentra claude.exe: configura su ruta completa (Agentes:RutaClaude o --ruta-claude).");
         return Path.Combine(carpetaAppData, "npm", "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe");
     }
 

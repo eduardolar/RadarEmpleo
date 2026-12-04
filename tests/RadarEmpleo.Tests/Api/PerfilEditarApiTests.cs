@@ -274,8 +274,8 @@ public sealed class PerfilEditarApiTests
     // --- PUT: 400 ---
 
     [Theory]
-    [InlineData("- Uno\n## Otra sección", "La línea 2 («## Otra sección») empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».")]
-    [InlineData("# Otro título", "La línea 1 («# Otro título») empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».")]
+    [InlineData("- Uno\n## Otra sección", "La línea 2 («## Otra sección») empieza como un título de sección: una línea dentro de la sección no puede empezar así. Quita los signos del principio.")]
+    [InlineData("# Otro título", "La línea 1 («# Otro título») empieza como un título de sección: una línea dentro de la sección no puede empezar así. Quita los signos del principio.")]
     [InlineData("Málaga​", "La línea 1 («Málaga») tiene un carácter invisible, de los que se cuelan al copiar de una web o un PDF. Borra esa línea y escríbela a mano.")]
     public async Task GuardarSeccion_MarkdownQueNoVale_Da400ConElCampo_YNoTocaNada(string markdown, string mensaje)
     {

@@ -122,7 +122,7 @@ describe('EditorSeccion', () => {
     await escribir('- Remoto\n  ## Otra');
 
     expect(elemento().querySelector('mat-error')?.textContent).toContain(
-      'La línea 2 («## Otra») empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».',
+      'La línea 2 («## Otra») empieza como un título de sección: una línea dentro de la sección no puede empezar así. Quita los signos del principio.',
     );
     await pulsar('Guardar');
     http.expectNone('/api/perfil/secciones/1');
@@ -627,7 +627,7 @@ describe('EditorSeccion', () => {
     await escribir('- Remoto\n## Una sección con un título muy largo de verdad');
 
     expect(elemento().querySelector('mat-error')?.textContent?.trim()).toBe(
-      'La línea 2 («## Una sección con un título m…») empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».',
+      'La línea 2 («## Una sección con un título m…») empieza como un título de sección: una línea dentro de la sección no puede empezar así. Quita los signos del principio.',
     );
     // El contador sigue a la vista con el error
     expect(elemento().textContent).toContain('de 20.000 caracteres');

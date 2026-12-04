@@ -300,7 +300,7 @@ public class DocumentoPerfilTests
         Assert.Equal(texto, documento.Recomponer());
     }
 
-    private const string FinTitulo = " empieza por «#» o «##», que en el perfil son títulos. Para un apartado dentro de la sección usa «###».";
+    private const string FinTitulo = " empieza como un título de sección: una línea dentro de la sección no puede empezar así. Quita los signos del principio.";
     private const string FinInvisible =
         " tiene un carácter invisible, de los que se cuelan al copiar de una web o un PDF. Borra esa línea y escríbela a mano.";
 
@@ -334,12 +334,12 @@ public class DocumentoPerfilTests
     [InlineData("T\u00EDtulo\n---", "---", 2)]
     [InlineData("uno\r\nT\u00EDtulo\r\n   -- ", "--", 3)]
     [InlineData("- elemento\n-", "-", 2)]
-    public void ValidarSeccion_RayaDebajoDeUnTexto_PideUnaLineaEnBlancoOTresAlmohadillas(string markdown, string principio, int linea)
+    public void ValidarSeccion_RayaDebajoDeUnTexto_PideUnaLineaEnBlancoAntes(string markdown, string principio, int linea)
     {
         var error = Assert.Throws<ValidacionException>(() => DocumentoPerfil.ValidarSeccion(markdown));
 
         Assert.Equal(
-            $"La l\u00EDnea {linea} (\u00AB{principio}\u00BB) es una raya (\u00AB===\u00BB o \u00AB---\u00BB) justo debajo de un texto, y eso lo convierte en t\u00EDtulo. Deja una l\u00EDnea en blanco antes o usa \u00AB###\u00BB.",
+            $"La l\u00EDnea {linea} (\u00AB{principio}\u00BB) es una raya justo debajo de un texto, y eso convierte ese texto en un t\u00EDtulo. Deja una l\u00EDnea en blanco antes de la raya.",
             error.Message);
         Assert.Equal("markdown", error.Campo);
     }

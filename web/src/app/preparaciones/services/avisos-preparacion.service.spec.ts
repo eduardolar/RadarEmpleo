@@ -25,7 +25,7 @@ describe('AvisosPreparacionService', () => {
   let avisos: { suelto: ReturnType<typeof vi.fn>; descartar: ReturnType<typeof vi.fn> };
   let refrescar: ReturnType<typeof vi.fn>;
   let retomarActivas: ReturnType<typeof vi.fn<() => Observable<void>>>;
-  /** La empresa que sabe PreparacionesService por las ejecuciones retomadas */
+  /** La empresa que sabe PreparacionesService de las preparaciones retomadas al arrancar */
   let empresaRetomada: string | null;
   let cargarInfoSiFalta: ReturnType<typeof vi.fn>;
   const disponibles = signal(false);
