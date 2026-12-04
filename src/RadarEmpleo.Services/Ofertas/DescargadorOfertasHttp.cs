@@ -139,16 +139,28 @@ public sealed class DescargadorOfertasHttp : IDescargadorOfertas, IDisposable
         return new DescargaOferta(null, codigo, url, ATexto(tipo, tipoContenido, texto), recortada);
     }
 
-    /// <summary>Si se admite ese tipo de contenido: JSON solo para los listados (decisión 4 de la F7b).</summary>
-    internal static bool Admite(TipoDescarga tipo, string? tipoContenido) =>
-        tipo == TipoDescarga.ListadoJson ? tipoContenido == "application/json" : tipoContenido is "text/html" or "text/plain";
+    /// <summary>Si se admite ese tipo de contenido: JSON solo para los listados (decisión 4 de la F7b) y la ficha de LinkedIn, solo HTML.</summary>
+    internal static bool Admite(TipoDescarga tipo, string? tipoContenido) => tipo switch
+    {
+        TipoDescarga.ListadoJson => tipoContenido == "application/json",
+        TipoDescarga.FichaLinkedIn => tipoContenido == "text/html",
+        _ => tipoContenido is "text/html" or "text/plain"
+    };
 
-    /// <summary>Un listado, solo de los hosts fijos de <see cref="ListadosPublicos"/>; una página, de cualquiera.</summary>
-    internal static bool HostAdmitido(TipoDescarga tipo, Uri url) => tipo != TipoDescarga.ListadoJson || ListadosPublicos.EsDeUnListado(url);
+    /// <summary>
+    /// Un listado, solo de los hosts fijos de <see cref="ListadosPublicos"/>; la ficha de LinkedIn, solo de
+    /// <see cref="LinkedIn.HostInvitado"/>; una página, de cualquiera.
+    /// </summary>
+    internal static bool HostAdmitido(TipoDescarga tipo, Uri url) => tipo switch
+    {
+        TipoDescarga.ListadoJson => ListadosPublicos.EsDeUnListado(url),
+        TipoDescarga.FichaLinkedIn => LinkedIn.EsDelHostInvitado(url),
+        _ => true
+    };
 
-    /// <summary>Una página, a texto plano; un listado, tal cual.</summary>
+    /// <summary>Una página, a texto plano; un listado y la ficha de LinkedIn, tal cual.</summary>
     internal static string ATexto(TipoDescarga tipo, string? tipoContenido, string cuerpo) =>
-        tipo == TipoDescarga.ListadoJson ? cuerpo
+        tipo != TipoDescarga.Pagina ? cuerpo
         : tipoContenido == "text/html" ? HtmlATexto.Convertir(cuerpo) : HtmlATexto.NormalizarEspacios(cuerpo);
 
     /// <summary>Quita la compresión que diga el servidor; null si es una que no se admite (o más de una).</summary>

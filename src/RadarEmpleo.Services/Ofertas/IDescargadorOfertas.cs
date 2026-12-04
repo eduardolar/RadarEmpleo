@@ -1,3 +1,5 @@
+using RadarEmpleo.Domain;
+
 namespace RadarEmpleo.Services.Ofertas;
 
 /// <summary>Qué se descarga, que decide los tipos de contenido que se admiten.</summary>
@@ -6,7 +8,12 @@ public enum TipoDescarga
     /// <summary>La página de una oferta: <c>text/html</c> o <c>text/plain</c>, pasada a texto plano.</summary>
     Pagina,
     /// <summary>El listado público de un sistema de selección (decisión 4 de la F7b): solo <c>application/json</c>, tal cual.</summary>
-    ListadoJson
+    ListadoJson,
+    /// <summary>
+    /// La versión para invitados de una oferta de LinkedIn: solo <c>text/html</c> y solo de <see cref="LinkedIn.HostInvitado"/>
+    /// (también tras cada redirección), tal cual, para sacar de ella la descripción (<see cref="OfertasLinkedIn"/>).
+    /// </summary>
+    FichaLinkedIn
 }
 
 /// <summary>Por qué no se ha podido descargar.</summary>
@@ -31,7 +38,7 @@ public enum FalloDescarga
 /// <param name="Fallo">Null si ha ido bien.</param>
 /// <param name="Codigo">El código HTTP de la última respuesta (null si no llegó ninguna).</param>
 /// <param name="UrlFinal">La dirección de la última petición, tras las redirecciones.</param>
-/// <param name="Texto">Página: el texto plano. Listado: el JSON tal cual. Null si ha fallado.</param>
+/// <param name="Texto">Página: el texto plano. Listado: el JSON tal cual. Ficha de LinkedIn: el HTML tal cual. Null si ha fallado.</param>
 /// <param name="Recortada">La página pasaba del tope y solo se ha leído el principio.</param>
 public sealed record DescargaOferta(FalloDescarga? Fallo, int? Codigo, Uri? UrlFinal, string? Texto, bool Recortada = false)
 {
