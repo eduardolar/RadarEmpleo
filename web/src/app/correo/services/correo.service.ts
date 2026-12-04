@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { DestroyRef, DOCUMENT, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { defer, EMPTY, finalize, fromEvent, Observable, Subscription, tap } from 'rxjs';
+import { defer, EMPTY, finalize, fromEvent, Observable, Subscription, switchMap, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ErrorApi } from '../../core/interfaces/error-api.interface';
 import { conErrorApi, convertirErrorApi } from '../../core/utils/error-api';
@@ -106,30 +106,48 @@ export class CorreoService {
 
   /** Pide un código para conectar la cuenta. Si ya hay uno en marcha, la API devuelve el mismo */
   conectar(): Observable<EstadoCorreo> {
-    return this.operar('conectar', 'conectar');
+    return this.operar('conectar', () => this.enviar('conectar'));
+  }
+
+  /**
+   * Con un código caducado que la API aún da por bueno, conectar devolvería el mismo: se cancela y se
+   * pide otro, como una sola operación
+   */
+  pedirOtroCodigo(): Observable<EstadoCorreo> {
+    return this.operar('conectar', () =>
+      this.enviar('cancelar-conexion').pipe(switchMap(() => this.enviar('conectar'))),
+    );
   }
 
   cancelar(): Observable<EstadoCorreo> {
-    return this.operar('cancelar', 'cancelar-conexion');
+    return this.operar('cancelar', () => this.enviar('cancelar-conexion'));
   }
 
   desconectar(): Observable<EstadoCorreo> {
-    return this.operar('desconectar', 'desconectar');
+    return this.operar('desconectar', () => this.enviar('desconectar'));
+  }
+
+  private enviar(ruta: string): Observable<EstadoCorreo> {
+    return this.http
+      .post<EstadoCorreo>(`${URL_CORREO}/${ruta}`, {})
+      .pipe(tap((estado) => this.registrar(estado)));
   }
 
   /**
    * El error llega a quien se suscribe ya convertido. Con un 409 o un 403 se vuelve a pedir el estado
    * para enseñar cómo está de verdad (desde el móvil, sin botones)
    */
-  private operar(operacion: OperacionCorreo, ruta: string): Observable<EstadoCorreo> {
+  private operar(
+    operacion: OperacionCorreo,
+    peticion: () => Observable<EstadoCorreo>,
+  ): Observable<EstadoCorreo> {
     return defer(() => {
       if (this._operando() !== null) {
         return EMPTY;
       }
       this._operando.set(operacion);
       this.pararSondeo();
-      return this.http.post<EstadoCorreo>(`${URL_CORREO}/${ruta}`, {}).pipe(
-        tap((estado) => this.registrar(estado)),
+      return peticion().pipe(
         conErrorApi(),
         tap({
           error: (error: ErrorApi) => {

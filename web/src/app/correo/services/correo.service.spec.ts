@@ -296,4 +296,23 @@ describe('CorreoService', () => {
     vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS);
     http.expectOne(URL_ESTADO).flush(crearConectado());
   });
+
+  it('«pedir otro código» cancela y vuelve a conectar como una sola operación', () => {
+    const caducado = crearConectando(AHORA, { expiraEn: AHORA.toISOString() });
+    cargar(caducado);
+
+    service.pedirOtroCodigo().subscribe();
+    expect(service.operando()).toBe('conectar');
+    http.expectOne('/api/correo/cancelar-conexion').flush(crearEstadoCorreo());
+    expect(service.operando()).toBe('conectar');
+    http.expectOne('/api/correo/conectar').flush(crearConectando(AHORA, { codigo: 'WXYZ-9876' }), {
+      status: 202,
+      statusText: 'Accepted',
+    });
+
+    expect(service.estado()?.codigo).toBe('WXYZ-9876');
+    expect(service.operando()).toBeNull();
+    vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS);
+    http.expectOne(URL_ESTADO).flush(crearConectado());
+  });
 });
