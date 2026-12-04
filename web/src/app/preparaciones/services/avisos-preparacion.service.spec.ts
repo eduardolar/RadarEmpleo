@@ -8,6 +8,7 @@ import {
 } from '../../candidaturas/interfaces/candidatura.interface';
 import { CandidaturasService } from '../../candidaturas/services/candidaturas.service';
 import { crearDetalle } from '../../candidaturas/utils/candidatura-de-prueba';
+import { SistemaService } from '../../core/services/sistema.service';
 import { AvisoSueltoPedido, AvisosService } from '../../shared/services/avisos.service';
 import { Preparacion } from '../interfaces/preparacion.interface';
 import { crearPreparacion } from '../utils/preparacion-de-prueba';
@@ -21,6 +22,9 @@ describe('AvisosPreparacionService', () => {
   let terminada: Subject<Preparacion>;
   let avisos: { suelto: ReturnType<typeof vi.fn> };
   let refrescar: ReturnType<typeof vi.fn>;
+  let retomarActivas: ReturnType<typeof vi.fn>;
+  let cargarInfoSiFalta: ReturnType<typeof vi.fn>;
+  const disponibles = signal(false);
   /** Lo que devuelve `ultimaDe`: por defecto, la que acaba de terminar */
   let ultima: Preparacion | null | undefined;
   const detalle = signal<CandidaturaDetalle | null>(null);
@@ -30,6 +34,9 @@ describe('AvisosPreparacionService', () => {
     terminada = new Subject();
     avisos = { suelto: vi.fn() };
     refrescar = vi.fn();
+    retomarActivas = vi.fn();
+    cargarInfoSiFalta = vi.fn();
+    disponibles.set(false);
     ultima = undefined;
     detalle.set(null);
     candidaturas.set([]);
@@ -40,11 +47,17 @@ describe('AvisosPreparacionService', () => {
           provide: PreparacionesService,
           useValue: {
             terminada$: terminada,
+            disponibles,
+            retomarActivas,
             ultimaDe: () => ultima,
           },
         },
+        { provide: SistemaService, useValue: { cargarInfoSiFalta } },
         { provide: AvisosService, useValue: avisos },
-        { provide: CandidaturasService, useValue: { detalle, candidaturas, refrescar } },
+        {
+          provide: CandidaturasService,
+          useValue: { detalle, candidaturas, refrescar },
+        },
       ],
     });
     TestBed.inject(AvisosPreparacionService);
@@ -56,7 +69,11 @@ describe('AvisosPreparacionService', () => {
 
   /** Como la de verdad, `ultimaDe` ya la tiene cuando sale por terminada$ */
   function terminar(cambios: Partial<Preparacion>): Preparacion {
-    const p = crearPreparacion({ candidaturaId: 12, activa: false, ...cambios });
+    const p = crearPreparacion({
+      candidaturaId: 12,
+      activa: false,
+      ...cambios,
+    });
     ultima = p;
     terminada.next(p);
     return p;
@@ -163,10 +180,34 @@ describe('AvisosPreparacionService', () => {
     await ir('/tablero');
     const p = terminar({ estado: 'ConFallos' });
 
-    ultima = { ...p, estado: 'Redactando', activa: true, fechaEstado: '2026-12-04T10:00:00Z' };
+    ultima = {
+      ...p,
+      estado: 'Redactando',
+      activa: true,
+      fechaEstado: '2026-12-04T10:00:00Z',
+    };
     expect(pedido().vigente()).toBe(false);
 
-    ultima = crearPreparacion({ id: p.id + 1, candidaturaId: 12, estado: 'Lista' });
+    ultima = crearPreparacion({
+      id: p.id + 1,
+      candidaturaId: 12,
+      estado: 'Lista',
+    });
     expect(pedido().vigente()).toBe(false);
+  });
+
+  it('al arrancar pregunta si hay agentes y, en cuanto los hay, retoma las activas una sola vez', () => {
+    expect(cargarInfoSiFalta).toHaveBeenCalledTimes(1);
+    TestBed.tick();
+    expect(retomarActivas).not.toHaveBeenCalled();
+
+    disponibles.set(true);
+    TestBed.tick();
+    disponibles.set(false);
+    TestBed.tick();
+    disponibles.set(true);
+    TestBed.tick();
+
+    expect(retomarActivas).toHaveBeenCalledTimes(1);
   });
 });

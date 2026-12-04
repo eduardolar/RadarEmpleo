@@ -1,7 +1,8 @@
-import { inject, Injectable } from '@angular/core';
+import { effect, inject, Injectable, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { CandidaturasService } from '../../candidaturas/services/candidaturas.service';
+import { SistemaService } from '../../core/services/sistema.service';
 import { AvisosService } from '../../shared/services/avisos.service';
 import { Preparacion } from '../interfaces/preparacion.interface';
 import { soloFaltaCopiar, textoAvisoTerminada } from '../utils/textos-preparacion';
@@ -10,7 +11,8 @@ import { PreparacionesService } from './preparaciones.service';
 /**
  * El aviso de una preparación que termina mientras se está en otra pantalla, con «Ver ficha». En la ficha
  * de esa candidatura avisa la propia ficha (con la empresa y moviendo el foco): aquí no se repite. Una
- * sola suscripción para toda la app: lo crea el layout al arrancar
+ * sola suscripción para toda la app: lo crea el layout al arrancar, y entonces retoma las que estaban
+ * trabajando (si no, solo avisarían las que se siguen desde su ficha)
  */
 @Injectable({ providedIn: 'root' })
 export class AvisosPreparacionService {
@@ -20,6 +22,15 @@ export class AvisosPreparacionService {
   private readonly preparaciones = inject(PreparacionesService);
 
   constructor() {
+    inject(SistemaService).cargarInfoSiFalta();
+    let retomadas = false;
+    effect(() => {
+      if (this.preparaciones.disponibles() && !retomadas) {
+        retomadas = true;
+        untracked(() => this.preparaciones.retomarActivas());
+      }
+    });
+
     this.preparaciones.terminada$.pipe(takeUntilDestroyed()).subscribe((p) => {
       // Lista pasa la candidatura a Preparada: el tablero, si se ha cargado, tiene que verlo
       if (p.estado === 'Lista') {

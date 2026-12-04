@@ -68,6 +68,14 @@ describe('SistemaService', () => {
     expect(service.estado()).toBe('conectada');
   });
 
+  it('cargarInfoSiFalta no repite la petición mientras la anterior no ha contestado', () => {
+    service.cargarInfoSiFalta();
+    service.cargarInfoSiFalta();
+
+    http.expectOne('/api/sistema/info').flush(INFO_LOCAL);
+    expect(service.estado()).toBe('conectada');
+  });
+
   it('cargarInfoSiFalta vuelve a preguntar si la última vez no hubo conexión', () => {
     service.cargarInfoSiFalta();
     http.expectOne('/api/sistema/info').error(new ProgressEvent('error'));

@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { computed, DestroyRef, DOCUMENT, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
@@ -15,6 +15,7 @@ import {
   tap,
 } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { EjecucionAgente } from '../../agentes/interfaces/ejecucion.interface';
 import { INTERVALO_SEGUIMIENTO_MS } from '../../agentes/services/agentes.service';
 import { ErrorApi } from '../../core/interfaces/error-api.interface';
 import { SistemaService } from '../../core/services/sistema.service';
@@ -27,6 +28,10 @@ import {
 
 const URL_PREPARACIONES = `${environment.apiUrl}/api/preparaciones`;
 const URL_CANDIDATURAS = `${environment.apiUrl}/api/candidaturas`;
+const URL_EJECUCIONES = `${environment.apiUrl}/api/agentes/ejecuciones`;
+
+/** Ejecuciones recientes que se miran al arrancar: de sobra para las pocas preparaciones a la vez */
+export const LIMITE_RETOMAR = 20;
 
 /**
  * Preparaciones de CV y carta (F8): pedirlas, seguirlas mientras trabajan y cancelar, reintentar o
@@ -147,6 +152,42 @@ export class PreparacionesService {
           tap({ error: (error: ErrorApi) => this.siRechazados(error) }),
         );
     });
+  }
+
+  /**
+   * Al arrancar, sigue las que estaban trabajando aunque no se abra su ficha, para que avisen al
+   * terminar. La API no lista las preparaciones activas: se sacan de las ejecuciones en marcha de
+   * Redactar y Revisar (cada paso de una preparación es una) y se cargan las de esas candidaturas
+   */
+  retomarActivas(): void {
+    if (!this.disponibles()) {
+      return;
+    }
+    const params = new HttpParams().set('limite', LIMITE_RETOMAR);
+    this.refrescos.add(
+      this.http
+        .get<EjecucionAgente[]>(URL_EJECUCIONES, { params })
+        .pipe(conErrorApi())
+        .subscribe({
+          next: (ejecuciones) => {
+            const candidaturas = new Set(
+              ejecuciones
+                .filter(
+                  (e) =>
+                    (e.tarea === 'Redactar' || e.tarea === 'Revisar') &&
+                    (e.estado === 'EnCola' || e.estado === 'EnCurso') &&
+                    e.candidaturaId !== null,
+                )
+                .map((e) => e.candidaturaId!),
+            );
+            // Sin aviso si falla: es un extra; al abrir la ficha se vuelve a mirar
+            candidaturas.forEach((id) =>
+              this.refrescos.add(this.cargarDeCandidatura(id).subscribe({ error: () => {} })),
+            );
+          },
+          error: (error: ErrorApi) => this.siRechazados(error),
+        }),
+    );
   }
 
   /** La más nueva que se conoce de esa candidatura (lee la signal: vale dentro de un computed) */
