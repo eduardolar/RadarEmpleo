@@ -150,10 +150,14 @@ public sealed class AgentesService
 
     /// <summary>
     /// El <c>ofertaLeida</c> que AnalizarEncaje deja en su <c>ResultadoJson</c> (<see cref="AnalisisEncajeGuardado"/>): si el
-    /// texto de la oferta llegó al prompt. Null en otras tareas, si no lo hay o si no se entiende.
+    /// texto de la oferta llegó al prompt. Null en otras tareas, si no lo hay o si no se entiende, y si no se llegó a analizar
+    /// (la oferta estaba cerrada o no hay encaje): pegar la oferta y volver a analizar no serviría de nada.
     /// </summary>
     internal static bool? OfertaLeidaDe(EjecucionAgente e) =>
-        DelAnalisis<bool>(e, "ofertaLeida", leida => leida.ValueKind is JsonValueKind.True or JsonValueKind.False ? leida.GetBoolean() : null);
+        EstadoOfertaDe(e) == EstadoOferta.Cerrada
+        || DelAnalisis<bool>(e, "encaje", encaje => encaje.ValueKind == JsonValueKind.String ? true : null) is null
+            ? null
+            : DelAnalisis<bool>(e, "ofertaLeida", leida => leida.ValueKind is JsonValueKind.True or JsonValueKind.False ? leida.GetBoolean() : null);
 
     /// <summary>La propiedad <paramref name="nombre"/> del <c>ResultadoJson</c> de un AnalizarEncaje, leída con <paramref name="leer"/>; null si no está.</summary>
     private static T? DelAnalisis<T>(EjecucionAgente e, string nombre, Func<JsonElement, T?> leer) where T : struct

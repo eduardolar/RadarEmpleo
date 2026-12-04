@@ -232,6 +232,20 @@ public sealed class ManejadorAnalizarEncajeTests : IDisposable
     }
 
     [Theory]
+    // «Encaje medio. Pega: » son 20 caracteres y caben 92 antes de «…» y el aviso corto: con 71 «x», el emoji ocupa el 92 y el
+    // 93 y se queda fuera entero; con 70, ocupa el 91 y el 92 y cabe.
+    [InlineData(71, "")]
+    [InlineData(70, "😀")]
+    public async Task OfertaQueNoSePuedeLeer_ConUnEmojiEnElCorteDeLaPega_NoLoParte(int equis, string emojiQueQueda)
+    {
+        ProgramarClaude(Salida(pega: new string('x', equis) + "😀😀" + new string('x', 100)));
+
+        var ejecucion = await AnalizarAsync(Sembrar());
+
+        Assert.Equal("Encaje medio. Pega: " + new string('x', equis) + emojiQueQueda + "… No se pudo leer la oferta.", ejecucion.Resumen);
+    }
+
+    [Theory]
     [InlineData("<p>Inicia sesión para ver esta oferta</p>", null)]
     [InlineData("<h1>Bienvenido a Otra Web</h1>", "https://otra.ejemplo.es/empleo/1")]
     [InlineData("<h1>Todas nuestras ofertas</h1>", "https://empleo.ejemplo.es/")]
