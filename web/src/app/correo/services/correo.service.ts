@@ -134,7 +134,8 @@ export class CorreoService {
         tap({
           error: (error: ErrorApi) => {
             this._operando.set(null);
-            if (error.estado === 409 || error.estado === 403) {
+            // Sin estado (un Conectando viejo olvidado) tampoco: si no, se quedaría en «Comprobando…»
+            if (error.estado === 409 || error.estado === 403 || this._estado() === null) {
               this.cargar();
             }
           },
@@ -167,7 +168,6 @@ export class CorreoService {
       )
       .subscribe({
         next: (estado) => {
-          this.fallosSeguidos = 0;
           this._rechazado.set(false);
           this._errorCarga.set(null);
           this.registrar(estado);
@@ -186,6 +186,7 @@ export class CorreoService {
   }
 
   private registrar(estado: EstadoCorreo): void {
+    this.fallosSeguidos = 0;
     this._estado.set(estado);
   }
 

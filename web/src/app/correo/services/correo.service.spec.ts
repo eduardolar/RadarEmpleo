@@ -263,4 +263,37 @@ describe('CorreoService', () => {
       .flush(crearEstadoCorreo({ estado: 'SinConfigurar', configurado: false }));
     expect(service.estado()?.estado).toBe('SinConfigurar');
   });
+
+  it('si falla una operación sin estado a la vista (se salió y se volvió mientras tanto), lo vuelve a pedir', () => {
+    // Se cancela, se sale de Ajustes y se vuelve antes de que conteste
+    const fin = cargar();
+    let error: ErrorApi | undefined;
+    service.cancelar().subscribe({ error: (e: ErrorApi) => (error = e) });
+    fin();
+    service.seguir();
+    expect(service.estado()).toBeNull();
+    http.expectNone(URL_ESTADO);
+
+    http
+      .expectOne('/api/correo/cancelar-conexion')
+      .flush({ title: 'Fallo' }, { status: 500, statusText: 'Error' });
+
+    expect(error?.estado).toBe(500);
+    http.expectOne(URL_ESTADO).flush(crearEstadoCorreo());
+    expect(service.estado()?.estado).toBe('Desconectado');
+  });
+
+  it('una operación que contesta bien también pone a cero los fallos del sondeo', () => {
+    cargar(crearConectando(AHORA, { expiraEn: null }));
+    for (let i = 0; i < 3; i++) {
+      vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS);
+      http.expectOne(URL_ESTADO).error(new ProgressEvent('error'));
+    }
+
+    service.conectar().subscribe();
+    http.expectOne('/api/correo/conectar').flush(crearConectando(AHORA, { expiraEn: null }));
+
+    vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS);
+    http.expectOne(URL_ESTADO).flush(crearConectado());
+  });
 });
