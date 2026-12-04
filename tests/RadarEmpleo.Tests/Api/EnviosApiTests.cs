@@ -252,7 +252,7 @@ public sealed class EnviosApiTests
     [InlineData(CasoCrear.SinPreparacionLista, CodigosEnvio.SinPreparacionLista, ReglasEnvio.MensajeSinPreparacionLista)]
     [InlineData(CasoCrear.PreparacionActiva, CodigosEnvio.PreparacionActiva, ReglasEnvio.MensajePreparacionActiva)]
     [InlineData(CasoCrear.SinAdjuntos, CodigosEnvio.SinAdjuntos,
-        "No he podido leer «" + NombreCv + "»: puede que esté abierto en otro programa o que se haya movido o borrado. " +
+        "No se ha podido leer «" + NombreCv + "»: puede que esté abierto en otro programa o que se haya movido o borrado. " +
         "Ciérralo o déjalo en su sitio y vuelve a intentarlo.")]
     [InlineData(CasoCrear.AdjuntoCambiado, CodigosEnvio.AdjuntoCambiado,
         "«" + NombreCv + "» ha cambiado desde que se revisó: no se envía un PDF distinto del revisado. Vuelve a dejarlo como " +
