@@ -209,4 +209,50 @@ public class ValidacionCorreoTests
             Assert.Equal(ValidacionCorreo.MensajeCuerpoNoValido, Assert.Throws<ValidacionException>(() => ValidacionCorreo.Cuerpo(malo)).Message);
         }
     }
+
+    private static string Texto(int[] codigos) => string.Concat(codigos.Select(char.ConvertFromUtf32));
+
+    /// <summary>Uniones y selectores fuera de un emoji: con ellos se podrían esconder datos, uno por carácter.</summary>
+    [Theory]
+    [InlineData(0x61, 0x200D, 0x62)]                          // ZWJ entre letras
+    [InlineData(0x48, 0x6F, 0x200D, 0x200D, 0x6C, 0x61)]      // dos ZWJ seguidos
+    [InlineData(0x1F600, 0x200D)]                             // ZWJ al final
+    [InlineData(0x200D, 0x1F600)]                             // ZWJ al principio
+    [InlineData(0x1F600, 0x200D, 0x61)]                       // ZWJ entre un emoji y una letra
+    [InlineData(0x2B, 0x200D, 0x2B)]                          // ZWJ entre símbolos ASCII
+    [InlineData(0x61, 0xFE0F)]                                // selector detrás de una letra
+    [InlineData(0x31, 0xFE0F)]                                // selector detrás de una cifra
+    [InlineData(0xFE0F, 0x61)]                                // selector al principio
+    [InlineData(0x2764, 0xFE0F, 0xFE0F)]                      // dos selectores seguidos
+    [InlineData(0x2764, 0xFE0E, 0xFE0F)]                      // de texto y de emoji seguidos
+    [InlineData(0x2764, 0xFE01)]                              // selector U+FE00-FE0D
+    [InlineData(0x48, 0x6F, 0x6C, 0x61, 0xE0100)]             // selector suplementario
+    [InlineData(0x1F600, 0xE01EF)]                            // selector suplementario tras un emoji
+    [InlineData(0x1F3F4, 0xE0067, 0xE007F)]                   // «tag»
+    public void Cuerpo_YAsunto_ConUnionesOSelectoresFueraDeUnEmoji_Da400(params int[] codigos)
+    {
+        var texto = Texto(codigos);
+
+        var asunto = Assert.Throws<ValidacionException>(() => ValidacionCorreo.Asunto(texto));
+        Assert.Equal((ValidacionCorreo.MensajeAsuntoNoValido, "asunto"), (asunto.Message, asunto.Campo));
+        var cuerpo = Assert.Throws<ValidacionException>(() => ValidacionCorreo.Cuerpo(texto));
+        Assert.Equal((ValidacionCorreo.MensajeCuerpoNoValido, "cuerpo"), (cuerpo.Message, cuerpo.Campo));
+    }
+
+    /// <summary>Los emojis compuestos de verdad siguen pasando enteros.</summary>
+    [Theory]
+    [InlineData(0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467)]           // familia
+    [InlineData(0x2764, 0xFE0F)]                                       // corazón rojo
+    [InlineData(0x2764, 0xFE0E)]                                       // corazón de texto
+    [InlineData(0x1F469, 0x1F3FD, 0x200D, 0x1F4BB)]                    // tecnóloga con tono de piel
+    [InlineData(0x1F468, 0x200D, 0x2764, 0xFE0F, 0x200D, 0x1F468)]     // pareja (ZWJ tras el selector)
+    [InlineData(0x1F3F3, 0xFE0F, 0x200D, 0x1F308)]                     // bandera arcoíris
+    [InlineData(0x00A9, 0xFE0F, 0x20, 0x61)]                           // © con selector
+    public void Cuerpo_YAsunto_AdmitenEmojisCompuestosDeVerdad(params int[] codigos)
+    {
+        var texto = "Hola " + Texto(codigos) + " fin";
+
+        Assert.Equal(texto, ValidacionCorreo.Asunto(texto));
+        Assert.Equal(texto, ValidacionCorreo.Cuerpo(texto));
+    }
 }
