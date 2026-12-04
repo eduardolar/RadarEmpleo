@@ -291,6 +291,38 @@ describe('DialogoEnviarCorreo', () => {
 
     expect(texto()).toContain('El correo ha cambiado mientras tanto');
     expect(campo('asunto').value).toBe('Otro asunto');
+
+    await pulsar('Enviar correo');
+    const confirmar = http.expectOne('/api/envios/5/confirmar');
+    expect(confirmar.request.body).toEqual({ hashResumen: HASH_NUEVO });
+    confirmar.flush(crearEnvio({ estado: 'Enviada', hashResumen: HASH_NUEVO }));
+  });
+
+  it('una relectura con el mismo hash no borra lo que se está escribiendo', async () => {
+    await abrir();
+    await escribir('asunto', 'Mi asunto');
+    TestBed.inject(EnviosService).obtener(5).subscribe();
+    http.expectOne('/api/envios/5').flush(crearEnvio({ fechaEstado: '2026-12-04T10:01:00Z' }));
+    await fixture.whenStable();
+
+    expect(campo('asunto').value).toBe('Mi asunto');
+  });
+
+  it('un doble clic en «Enviar correo» lo pide una sola vez', async () => {
+    await abrir();
+    boton('Enviar correo')!.click();
+    boton('Enviar correo')!.click();
+    await fixture.whenStable();
+
+    http.expectOne('/api/envios/5/confirmar').flush(crearEnvio({ estado: 'Enviada' }));
+  });
+
+  it('un CV cuyo nombre empieza por «Carta_» sigue siendo el CV', async () => {
+    const cv = { ...crearEnvio().adjuntos[0], nombre: 'Carta_Presentacion_raro.pdf' };
+    await abrir(crearEnvio({ adjuntos: [cv], adjuntosDisponibles: [cv] }));
+
+    expect(elemento().querySelector('mat-checkbox')).toBeNull();
+    expect(texto()).toContain('Carta_Presentacion_raro.pdf');
   });
 
   it('con CuentaCambiada pide volver a guardar la vista previa antes de enviar, y el foco sigue al botón', async () => {
