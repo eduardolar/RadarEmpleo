@@ -24,6 +24,8 @@ public static class ConfiguracionDemo
     /// <summary>Por qué no arranca la demo con el endpoint <paramref name="nombre"/> encendido.</summary>
     public static string MensajeEndpoint(string nombre) =>
         $"En la demo solo puede escuchar el endpoint «{EndpointPublico}»: deja vacía Kestrel:Endpoints:{nombre}:Url («Local» es el PC y «Remoto», el móvil).";
+    public const string MensajeEntorno =
+        "La demo solo se arranca en el entorno Production (ASPNETCORE_ENVIRONMENT=Production), nunca en Development.";
     public const string MensajeAgentes = "En la demo, Agentes:Habilitado tiene que ser false.";
 
     /// <summary>
@@ -67,14 +69,16 @@ public static class ConfiguracionDemo
     }
 
     /// <summary>
-    /// Al arrancar en la demo, antes de abrir la BD: una BD propia (nunca la de por defecto ni otra ruta a la misma, por
+    /// Al arrancar en la demo, antes de abrir la BD: el entorno Production (en Development se enseñan los errores y la
+    /// documentación), una BD propia (nunca la de por defecto ni otra ruta a la misma, por
     /// <see cref="ConfiguracionAgentes.EsLaDeVerdad"/>), una Curriculum propia (<see cref="CurriculumDeLaDemo"/>), sin
     /// más endpoint que «Publico» (ni el del PC ni el del móvil) y con los agentes apagados. En Local no mira nada.
     /// </summary>
     /// <exception cref="InvalidOperationException">La demo no puede arrancar así.</exception>
-    public static void ExigirArranqueSeguro(OpcionesRadar radar, OpcionesAgentes agentes, IConfiguration configuracion)
+    public static void ExigirArranqueSeguro(OpcionesRadar radar, OpcionesAgentes agentes, IConfiguration configuracion, string entorno)
     {
         if (radar.Modo == ModoEjecucion.Local) return;
+        if (entorno != Environments.Production) throw new InvalidOperationException(MensajeEntorno);
         if (string.IsNullOrWhiteSpace(radar.RutaBaseDatos)
             || ConfiguracionAgentes.CarpetasDatosPosibles().Any(carpeta => ConfiguracionAgentes.EsLaDeVerdad(radar.RutaBaseDatosEfectiva(), carpeta)))
             throw new InvalidOperationException(MensajeBaseDatos);

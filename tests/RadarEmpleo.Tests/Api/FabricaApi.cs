@@ -117,7 +117,8 @@ public sealed class FabricaApi : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Development");
+        // La demo solo arranca en Production; en Local, Development, como con «dotnet run».
+        builder.UseEnvironment(_modo == "Local" ? "Development" : "Production");
         var configuracion = new Dictionary<string, string?>
         {
             ["RadarEmpleo:RutaBaseDatos"] = _rutaBd,

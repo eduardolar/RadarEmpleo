@@ -156,17 +156,32 @@ public sealed class DemoSeguridadApiTests
         Assert.False(Directory.Exists(fabrica.CarpetaToken));
     }
 
-    /// <summary>En la demo no hay documentación aunque el entorno sea Development y la petición diga ser del PC.</summary>
+    /// <summary>En la demo no hay documentación, aunque la petición diga ser del PC.</summary>
     [Fact]
-    public async Task EnDemoYDevelopment_OpenApiYScalar_Dan404()
+    public async Task EnDemo_OpenApiYScalar_Dan404()
     {
         using var fabrica = new FabricaApi("Demo");
-        using var desarrollo = fabrica.WithWebHostBuilder(b => b.UseEnvironment("Development"));
-        using var http = desarrollo.CreateClient();
+        using var http = fabrica.CreateClient();
 
         foreach (var url in new[] { "/openapi/v1.json", "/scalar", "/scalar/", "/scalar/v1" })
             Assert.Equal((url, HttpStatusCode.NotFound), (url, (await http.GetAsync(url)).StatusCode));
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health")).StatusCode);
+    }
+
+    /// <summary>La demo nunca corre en Development (ni en otro entorno que no sea Production): ni arranca ni crea la BD.</summary>
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Staging")]
+    public void EnDemo_FueraDeProduction_NoArrancaNiCreaLaBd(string entorno)
+    {
+        var bd = Path.Combine(Path.GetTempPath(), $"radar-demo-{Guid.NewGuid():N}.db");
+        using var fabrica = new FabricaApi("Demo", configuracion: new Dictionary<string, string?> { ["RadarEmpleo:RutaBaseDatos"] = bd });
+        using var conEntorno = fabrica.WithWebHostBuilder(b => b.UseEnvironment(entorno));
+
+        var error = Assert.Throws<InvalidOperationException>(() => conEntorno.Services);
+
+        Assert.Equal(ConfiguracionDemo.MensajeEntorno, error.Message);
+        Assert.False(File.Exists(bd));
     }
 
     /// <summary>El canal público, también en Local, no es el PC: ni documentación, ni agentes, ni «desde el PC».</summary>
@@ -303,6 +318,7 @@ public sealed class DemoSeguridadApiTests
 public sealed class ArranqueDemoTests
 {
     private static readonly OpcionesAgentes SinAgentes = new();
+    private const string Produccion = "Production";
     private static readonly IConfiguration SinLocal =
         new ConfigurationBuilder().Build();
 
@@ -321,7 +337,7 @@ public sealed class ArranqueDemoTests
     {
         var radar = new OpcionesRadar { Modo = ModoEjecucion.Demo, RutaBaseDatos = ruta };
 
-        var error = Assert.Throws<InvalidOperationException>(() => ConfiguracionDemo.ExigirArranqueSeguro(radar, SinAgentes, SinLocal));
+        var error = Assert.Throws<InvalidOperationException>(() => ConfiguracionDemo.ExigirArranqueSeguro(radar, SinAgentes, SinLocal, Produccion));
 
         Assert.Equal(ConfiguracionDemo.MensajeBaseDatos, error.Message);
     }
@@ -339,7 +355,7 @@ public sealed class ArranqueDemoTests
             [$"Kestrel:Endpoints:{endpoint}:Url"] = "http://0.0.0.0:6199"
         }).Build();
 
-        var error = Assert.Throws<InvalidOperationException>(() => ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, configuracion));
+        var error = Assert.Throws<InvalidOperationException>(() => ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, configuracion, Produccion));
 
         Assert.Equal(ConfiguracionDemo.MensajeEndpoint(endpoint), error.Message);
     }
@@ -354,7 +370,7 @@ public sealed class ArranqueDemoTests
             ["Kestrel:Endpoints:Remoto:Url"] = " "
         }).Build();
 
-        ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, configuracion);
+        ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, configuracion, Produccion);
     }
 
     /// <summary>En la demo se quitan los endpoints vacíos (Kestrel no los admite) y se deja todo lo demás; en Local, nada.</summary>
@@ -387,14 +403,22 @@ public sealed class ArranqueDemoTests
     public void EnDemo_ConLosAgentesHabilitados_NoArranca()
     {
         var error = Assert.Throws<InvalidOperationException>(() =>
-            ConfiguracionDemo.ExigirArranqueSeguro(Demo(), new OpcionesAgentes { Habilitado = true }, SinLocal));
+            ConfiguracionDemo.ExigirArranqueSeguro(Demo(), new OpcionesAgentes { Habilitado = true }, SinLocal, Produccion));
 
         Assert.Equal(ConfiguracionDemo.MensajeAgentes, error.Message);
     }
 
     [Fact]
     public void EnDemo_ConSuBdYSinLocalNiAgentes_Arranca() =>
-        ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, SinLocal);
+        ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, SinLocal, Produccion);
+
+    [Fact]
+    public void EnDemo_FueraDeProduction_NoArranca()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, SinLocal, "Development"));
+
+        Assert.Equal(ConfiguracionDemo.MensajeEntorno, error.Message);
+    }
 
     /// <summary>En Local no se mira nada de esto: la BD por defecto, el endpoint «Local» y los agentes son lo normal.</summary>
     [Fact]
@@ -403,7 +427,7 @@ public sealed class ArranqueDemoTests
         var conLocal = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Kestrel:Endpoints:Local:Url"] = "http://localhost:6199" }).Build();
 
-        ConfiguracionDemo.ExigirArranqueSeguro(new OpcionesRadar(), new OpcionesAgentes { Habilitado = true }, conLocal);
+        ConfiguracionDemo.ExigirArranqueSeguro(new OpcionesRadar(), new OpcionesAgentes { Habilitado = true }, conLocal, "Development");
     }
 
     private static OpcionesRadar Demo() => new()
@@ -446,7 +470,7 @@ public sealed class ArranqueDemoTests
         radar.CarpetaCurriculum = curriculum;
         if (bd is not null) radar.RutaBaseDatos = bd;
 
-        var error = Assert.Throws<InvalidOperationException>(() => ConfiguracionDemo.ExigirArranqueSeguro(radar, SinAgentes, SinLocal));
+        var error = Assert.Throws<InvalidOperationException>(() => ConfiguracionDemo.ExigirArranqueSeguro(radar, SinAgentes, SinLocal, Produccion));
 
         Assert.Equal(ConfiguracionDemo.MensajeCurriculum, error.Message);
     }
@@ -455,14 +479,14 @@ public sealed class ArranqueDemoTests
     [Fact]
     public void EnDemo_ConUnaCurriculumTemporalOJuntoASuBd_Arranca()
     {
-        ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, SinLocal);
+        ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, SinLocal, Produccion);
         var fuera = FueraDelPerfil;
         ConfiguracionDemo.ExigirArranqueSeguro(new OpcionesRadar
         {
             Modo = ModoEjecucion.Demo,
             RutaBaseDatos = Path.Combine(fuera, "radar-demo.db"),
             CarpetaCurriculum = Path.Combine(fuera, "Curriculum")
-        }, SinAgentes, SinLocal);
+        }, SinAgentes, SinLocal, Produccion);
     }
 
     /// <summary>Un enlace en %TEMP% que lleva al perfil (aquí, a una carpeta que no existe) no cuenta como temporal.</summary>
@@ -478,7 +502,7 @@ public sealed class ArranqueDemoTests
             radar.RutaBaseDatos = Path.Combine(carpeta, "radar-demo.db");
             radar.CarpetaCurriculum = enlace;
 
-            var error = Assert.Throws<InvalidOperationException>(() => ConfiguracionDemo.ExigirArranqueSeguro(radar, SinAgentes, SinLocal));
+            var error = Assert.Throws<InvalidOperationException>(() => ConfiguracionDemo.ExigirArranqueSeguro(radar, SinAgentes, SinLocal, Produccion));
 
             Assert.Equal(ConfiguracionDemo.MensajeCurriculum, error.Message);
         }
