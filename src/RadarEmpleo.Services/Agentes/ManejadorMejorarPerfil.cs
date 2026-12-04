@@ -24,8 +24,8 @@ public sealed class ManejadorMejorarPerfil(IDbContextFactory<AppDbContext> facto
         "El perfil no tiene ninguna sección «## »: la app solo puede cambiar el cuerpo de las secciones, así que no hay nada que proponer.";
     public const string MensajeDemasiadoLargo = "El perfil tiene demasiadas líneas para mandarlo a Claude.";
     public const string MensajeSinCandidaturas = "Todavía no hay candidaturas: no hay nada en qué apoyar las propuestas.";
-    public const string MensajePerfilCambiado =
-        "El perfil ha cambiado mientras Claude lo leía: sus propuestas ya no casan con el archivo y no se han guardado. Vuelve a pedirlas.";
+    /// <summary>El mismo texto que al ver o aceptar unas propuestas de un perfil que ya ha cambiado.</summary>
+    public const string MensajePerfilCambiado = PropuestasPerfilService.MensajePerfilCambiado;
 
     private static readonly JsonSerializerOptions Guardado = new(JsonSerializerDefaults.Web)
     {

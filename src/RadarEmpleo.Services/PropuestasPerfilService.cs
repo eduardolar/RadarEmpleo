@@ -37,13 +37,14 @@ public sealed class PropuestasPerfilService(IDbContextFactory<AppDbContext> fact
     public const string MensajeIlegibles = "No se pueden leer las propuestas de esta tarea de Claude.";
     public const string MensajeYaAplicadas = "Estas propuestas ya se han guardado en el perfil.";
     public const string MensajePerfilCambiado =
-        "El perfil ha cambiado desde que Claude lo leyó: estas propuestas ya no casan con él. Pide otras.";
+        "Has cambiado el perfil desde que Claude lo leyó, así que estas propuestas ya no sirven. Pide otras.";
 
-    /// <summary>«La propuesta 7 no está entre las de esta mejora.»</summary>
-    public static string MensajeNoExiste(int id) => $"La propuesta {id} no está entre las de esta mejora.";
+    /// <summary>Un id que no es de esta tanda (sin nombrarlo: el id es interno).</summary>
+    public const string MensajeNoExiste =
+        "Alguna de las propuestas marcadas ya no está entre las de Claude. Vuelve a abrir las propuestas y márcalas otra vez.";
 
-    /// <summary>«La propuesta 3 está repetida.»</summary>
-    public static string MensajeRepetida(int id) => $"La propuesta {id} está repetida.";
+    /// <summary>Un id que viene dos veces (sin nombrarlo: el id es interno).</summary>
+    public const string MensajeRepetida = "Has marcado la misma propuesta dos veces. Vuelve a abrir las propuestas y márcalas otra vez.";
 
     /// <summary>
     /// Las propuestas de la ejecución <paramref name="ejecucionId"/> o, si es null, las de la última MejorarPerfil que terminó
@@ -134,8 +135,8 @@ public sealed class PropuestasPerfilService(IDbContextFactory<AppDbContext> fact
         var vistas = new HashSet<int>();
         foreach (var id in ids)
         {
-            if (!guardadas.Propuestas.Any(p => p.Id == id)) throw new ValidacionException(MensajeNoExiste(id), "ids");
-            if (!vistas.Add(id)) throw new ValidacionException(MensajeRepetida(id), "ids");
+            if (!guardadas.Propuestas.Any(p => p.Id == id)) throw new ValidacionException(MensajeNoExiste, "ids");
+            if (!vistas.Add(id)) throw new ValidacionException(MensajeRepetida, "ids");
         }
         return guardadas.Propuestas.Where(p => vistas.Contains(p.Id)).ToList();
     }

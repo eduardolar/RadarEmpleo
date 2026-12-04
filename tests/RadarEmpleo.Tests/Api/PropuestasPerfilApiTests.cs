@@ -291,9 +291,11 @@ public sealed class PropuestasPerfilApiTests
     // --- POST aplicar: 400 ---
 
     [Theory]
-    [InlineData(new[] { 1, 9 }, "La propuesta 9 no está entre las de esta mejora.")]
-    [InlineData(new[] { 0 }, "La propuesta 0 no está entre las de esta mejora.")]
-    [InlineData(new[] { 2, 1, 2 }, "La propuesta 2 está repetida.")]
+    [InlineData(new[] { 1, 9 },
+        "Alguna de las propuestas marcadas ya no está entre las de Claude. Vuelve a abrir las propuestas y márcalas otra vez.")]
+    [InlineData(new[] { 0 },
+        "Alguna de las propuestas marcadas ya no está entre las de Claude. Vuelve a abrir las propuestas y márcalas otra vez.")]
+    [InlineData(new[] { 2, 1, 2 }, "Has marcado la misma propuesta dos veces. Vuelve a abrir las propuestas y márcalas otra vez.")]
     public async Task Aplicar_IdsQueNoSonDeEstaMejoraORepetidos_Da400_YNoTocaNada(int[] ids, string mensaje)
     {
         using var fabrica = Fabrica();
