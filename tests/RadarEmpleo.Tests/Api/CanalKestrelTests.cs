@@ -212,6 +212,30 @@ public sealed class CanalKestrelTests : IDisposable
             (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
     }
 
+    /// <summary>Los de los envíos del correo no leen más de lo suyo: lo que pase da 413 y no hace nada.</summary>
+    [Theory]
+    [InlineData("POST", "/api/candidaturas/1/envios", CrearEnvioRequest.TamanoMaximo)]
+    [InlineData("PUT", "/api/envios/1/correo", EditarCorreoEnvioRequest.TamanoMaximo)]
+    [InlineData("POST", "/api/envios/1/confirmar", ConfirmarEnvioRequest.TamanoMaximo)]
+    [InlineData("POST", "/api/envios/1/ya-enviada", PeticionVacia.TamanoMaximo)]
+    [InlineData("POST", "/api/envios/1/no-salio", PeticionVacia.TamanoMaximo)]
+    [InlineData("POST", "/api/envios/1/cancelar", PeticionVacia.TamanoMaximo)]
+    public async Task LosDeLosEnvios_ConUnCuerpoDemasiadoGrande_Da413(string metodo, string url, int maximo)
+    {
+        using var http = ClienteQueEspera(_puertoLocal);
+        using var peticion = new HttpRequestMessage(new HttpMethod(metodo), url)
+        {
+            Content = new StringContent($$"""{"relleno":"{{new string('x', maximo)}}"}""", Encoding.UTF8, "application/json")
+        };
+        peticion.Headers.ExpectContinue = true;
+
+        var respuesta = await http.SendAsync(peticion);
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, respuesta.StatusCode);
+        Assert.Equal(ManejadorExcepciones.MensajeDemasiadoGrande,
+            (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+    }
+
     [Fact]
     public async Task ElOrigen_SaleDelEndpoint()
     {

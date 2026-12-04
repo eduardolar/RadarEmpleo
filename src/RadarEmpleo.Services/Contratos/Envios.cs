@@ -4,7 +4,11 @@ using RadarEmpleo.Domain;
 namespace RadarEmpleo.Services.Contratos;
 
 /// <summary>Preparar el envío de una candidatura: <c>POST /api/candidaturas/{id}/envios</c>. En la F9 solo <c>Correo</c>.</summary>
-public sealed record CrearEnvioRequest([Required(ErrorMessage = "Falta el canal del envío.")] CanalEnvio? Canal);
+public sealed record CrearEnvioRequest([Required(ErrorMessage = "Falta el canal del envío.")] CanalEnvio? Canal)
+{
+    /// <summary>Lo más que puede ocupar el cuerpo (<c>{"canal":"Correo"}</c>): lo que pase de aquí da 413 sin leerse.</summary>
+    public const int TamanoMaximo = 1024;
+}
 
 /// <summary>
 /// Cambiar el borrador de un correo: <c>PUT /api/envios/{id}/correo</c>. El cliente nunca manda rutas ni la cuenta «De»
@@ -19,7 +23,23 @@ public sealed record EditarCorreoEnvioRequest(
     string? Asunto,
     string? Cuerpo,
     [Required(ErrorMessage = "Faltan los adjuntos.")] IReadOnlyList<int>? AdjuntosIds,
-    [Required(ErrorMessage = "Falta el resumen del correo que estabas viendo.")] string? HashResumen);
+    [Required(ErrorMessage = "Falta el resumen del correo que estabas viendo.")] string? HashResumen)
+{
+    /// <summary>
+    /// Lo más que puede ocupar el cuerpo: el del correo (5.000 caracteres) aunque llegue todo escapado en el JSON, más lo
+    /// demás. Lo que pase de aquí da 413 sin leerse.
+    /// </summary>
+    public const int TamanoMaximo = 64 * 1024;
+}
+
+/// <summary>«Enviar correo»: <c>POST /api/envios/{id}/confirmar</c>. Solo el resumen de lo que se vio, nada más del correo.</summary>
+/// <param name="HashResumen">El <see cref="EnvioDto.HashResumen"/> de la vista previa que se estaba viendo.</param>
+public sealed record ConfirmarEnvioRequest(
+    [Required(ErrorMessage = "Falta el resumen del correo que estabas viendo.")] string? HashResumen)
+{
+    /// <summary>Lo más que puede ocupar el cuerpo: lo que pase de aquí da 413 sin leerse.</summary>
+    public const int TamanoMaximo = 1024;
+}
 
 /// <summary>Qué es un adjunto: el front sabe cuál es la carta sin mirar el nombre.</summary>
 public enum TipoAdjunto
@@ -52,4 +72,9 @@ public sealed record EnvioDto(
     IReadOnlyList<AdjuntoEnvioDto> AdjuntosDisponibles, string HashResumen,
     IReadOnlyList<string> Avisos, string? Error, string? CuentaRemitente,
     DateTime FechaAlta, DateTime FechaEstado, DateTime? ConfirmadoEn, DateTime? FechaEnvio, string? TextoConfirmacion,
-    bool PuedeEditar, bool PuedeConfirmar, bool PuedeCancelar, bool PuedeMarcarEnviada);
+    bool PuedeEditar, bool PuedeConfirmar, bool PuedeCancelar, bool PuedeMarcarEnviada)
+{
+    /// <summary>El mismo envío sin ninguna acción: como lo ve quien no puede cambiarlo (el móvil, la demo, otra web).</summary>
+    public EnvioDto SoloLectura() =>
+        this with { PuedeEditar = false, PuedeConfirmar = false, PuedeCancelar = false, PuedeMarcarEnviada = false };
+}
