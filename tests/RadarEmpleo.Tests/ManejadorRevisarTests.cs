@@ -205,8 +205,8 @@ public sealed class ManejadorRevisarTests : IDisposable
     private static RespuestaClaude Respuesta(object salida) =>
         new(true, "success", 0.20m, 1, "sesion", null, JsonSerializer.SerializeToElement(salida), null, null);
 
-    private static object Revision(string veredicto, object[]? fallos = null, string[]? sugerencias = null) =>
-        new { veredicto, fallos = fallos ?? [], sugerencias = sugerencias ?? [] };
+    private static object Revision(string veredicto, object[]? fallos = null, string[]? sugerencias = null, object[]? revisarAMano = null) =>
+        new { veredicto, fallos = fallos ?? [], sugerencias = sugerencias ?? [], revisarAMano = revisarAMano ?? [] };
 
     private static object Fallo(string cita, string? tramo = null, string documento = "CV") =>
         new { documento, tramo, cita, problema = "No lo dice el CV de partida.", arreglo = "Quítalo." };
@@ -260,6 +260,41 @@ public sealed class ManejadorRevisarTests : IDisposable
             await RedactarAsync(id, [Cambio("p1.t1", "Programador")], [Cambio("p2.t1", "Me interesa mucho el puesto en Acme.")]);
         }
         Assert.Equal(EstadoPreparacion.ConFallos, (await LeerAsync(id)).Estado);
+    }
+
+    [Fact]
+    public async Task Lista_ConAlgoQueRevisarAMano_QuedaListaConAvisos_YLosGuardaEnElInforme()
+    {
+        var id = await RedactadaAsync();
+
+        var (_, resultado) = await RevisarAsync(id, Revision("Lista",
+            sugerencias: ["Nombrar el proyecto de APIs.", "CV p1.t2 (FIJO): «Java» no es lo que dice el perfil."],
+            revisarAMano: [new { documento = "CV", tramo = "p1.t2", texto = "Pon «metodologías ágiles» en vez de «Scrum»." }]));
+
+        Assert.Equal(new ResultadoTarea("Revisión sin fallos: el CV y la carta en la carpeta de la semana y la candidatura pasa a Preparada."
+            + " Hay 2 cosas que revisar a mano antes de enviar.", null), resultado);
+        var p = await LeerAsync(id);
+        // No gasta otra vuelta: queda Lista y publicada, pero el informe lleva lo que hay que mirar a mano.
+        Assert.Equal((EstadoPreparacion.Lista, VeredictoRevision.Lista, 0), (p.Estado, p.Veredicto, p.Vuelta));
+        var informe = InformePreparacion.Leer(p.InformeRevisorJson)!;
+        Assert.Empty(informe.Fallos);
+        Assert.Equal(["Nombrar el proyecto de APIs."], informe.Sugerencias);
+        Assert.Equal(
+        [
+            new AvisoAMano(TipoDocumento.CV, "p1.t2", "Pon «metodologías ágiles» en vez de «Scrum»."),
+            new AvisoAMano(null, null, "CV p1.t2 (FIJO): «Java» no es lo que dice el perfil.")
+        ], informe.RevisarAMano);
+        Assert.Equal(Juego(), EnLaSemana());
+    }
+
+    [Fact]
+    public void Informe_DeAntesSinRevisarAMano_SeLeeConLaListaVacia()
+    {
+        var informe = InformePreparacion.Leer("""{"fallos":[],"sugerencias":["Una."]}""")!;
+
+        Assert.Equal(["Una."], informe.Sugerencias);
+        Assert.Empty(informe.RevisarAMano);
+        Assert.Empty(InformePreparacion.Leer("""{"fallos":[],"sugerencias":[],"revisarAMano":null}""")!.RevisarAMano);
     }
 
     [Fact]

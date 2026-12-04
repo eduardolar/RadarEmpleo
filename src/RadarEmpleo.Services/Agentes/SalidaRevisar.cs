@@ -14,8 +14,20 @@ namespace RadarEmpleo.Services.Agentes;
 /// una cita demasiado corta o que no está). <see cref="SalidaRevisar"/> no escribe en ningún sitio: quien la usa (el
 /// manejador de Revisar, D3) tiene que escribirlos en el log de la ejecución. No llevan la cita ni nada del CV: solo el
 /// documento y el tramo.</param>
+/// <param name="RevisarAMano">Lo que el revisor ve mal en un tramo fijo, que el redactor no puede arreglar: no tumba la
+/// revisión, pero la persona lo tiene que ver antes de enviar.</param>
 public sealed record RevisionValidada(VeredictoRevision Veredicto, IReadOnlyList<FalloCandidatura> Fallos, IReadOnlyList<string> Sugerencias,
-    IReadOnlyList<string> Avisos);
+    IReadOnlyList<string> Avisos, IReadOnlyList<AvisoAMano> RevisarAMano);
+
+/// <summary>
+/// Algo que hay que revisar a mano antes de enviar: lo que el revisor ve mal en un tramo fijo, que ni el redactor ni la
+/// app pueden cambiar (<c>revisarAMano</c> en la salida de Revisar).
+/// </summary>
+/// <param name="Documento">El documento, o null si sale de una sugerencia que habla de un tramo FIJO (el revisor no
+/// siempre usa su campo).</param>
+/// <param name="Tramo">El tramo, o null si no es de uno concreto o no está en su documento.</param>
+/// <param name="Texto">Lo que dice el revisor, limpio como los demás textos (<see cref="SalidaRevisar.Texto"/>).</param>
+public sealed record AvisoAMano(TipoDocumento? Documento, string? Tramo, string Texto);
 
 /// <summary>
 /// Comprueba la salida de Revisar contra su esquema (<c>prompts/revisar.schema.json</c>) y contra los documentos revisados,
@@ -25,6 +37,9 @@ public sealed record RevisionValidada(VeredictoRevision Veredicto, IReadOnlyList
 /// (en caracteres Unicode, como el esquema).</item>
 /// <item>Con <c>Lista</c> no puede haber fallos; con <c>Corregir</c>, al menos uno que no se descarte.</item>
 /// </list>
+/// Lo de <c>revisarAMano</c> nunca se pierde: uno de una carta que no se pide se descarta con su aviso, y uno con un tramo
+/// que no está en su documento se queda sin tramo. Una sugerencia que habla de un tramo «FIJO» también pasa a
+/// <see cref="RevisionValidada.RevisarAMano"/>, por si el revisor no usa su campo.
 /// Se descarta con un aviso, sin tumbar la salida, un fallo de una carta que no se pide, de un <c>tramo</c> que no está en
 /// su documento, con una <c>cita</c> de menos de <see cref="LargoMinimoCita"/> caracteres o con una cita que no está en el
 /// documento (en su tramo, si lo da). La cita se busca letra a letra tras dejar el texto como se enseña en el prompt (en
@@ -35,22 +50,23 @@ public sealed record RevisionValidada(VeredictoRevision Veredicto, IReadOnlyList
 public static partial class SalidaRevisar
 {
     /// <summary>Los topes del esquema.</summary>
-    public const int MaximoFallos = 15, MaximoSugerencias = 8, LargoCampo = PromptRedactar.LargoCampoFallo;
+    public const int MaximoFallos = 15, MaximoSugerencias = 8, MaximoAMano = 8, LargoCampo = PromptRedactar.LargoCampoFallo;
 
     /// <summary>Una cita más corta («a», «.») está en cualquier documento: no prueba nada.</summary>
     public const int LargoMinimoCita = 3;
 
     public const string Lista = "Lista", Corregir = "Corregir";
 
-    private static readonly string[] CamposSalida = ["veredicto", "fallos", "sugerencias"];
+    private static readonly string[] CamposSalida = ["veredicto", "fallos", "sugerencias", "revisarAMano"];
     private static readonly string[] CamposFallo = ["documento", "tramo", "cita", "problema", "arreglo"];
+    private static readonly string[] CamposAMano = ["documento", "tramo", "texto"];
 
     /// <exception cref="ReglaNegocioException">La salida no vale (véase la clase).</exception>
     /// <exception cref="ArgumentException">Los tramos de <paramref name="datos"/> no valen (<see cref="PromptRevisar.Tramos"/>).</exception>
     public static RevisionValidada Validar(JsonElement? salida, DatosRevisar datos)
     {
         var (tramosCv, tramosCarta) = PromptRevisar.Tramos(datos);
-        var (veredicto, fallos, sugerencias) = Leer(salida) ?? throw NoValida();
+        var (veredicto, fallos, sugerencias, leidosAMano) = Leer(salida) ?? throw NoValida();
         if (veredicto == VeredictoRevision.Lista ? fallos.Count > 0 : fallos.Count == 0) throw NoValida();
 
         var validos = new List<FalloCandidatura>();
@@ -90,8 +106,25 @@ public static partial class SalidaRevisar
             });
         }
         if (veredicto == VeredictoRevision.Corregir && validos.Count == 0) throw NoValida();
-        return new RevisionValidada(veredicto, validos, sugerencias, avisos);
+
+        var aMano = new List<AvisoAMano>();
+        foreach (var aviso in leidosAMano)
+        {
+            var documento = aviso.Documento == TipoDocumento.CV ? datos.Cv : datos.Carta;
+            if (documento is null)
+            {
+                avisos.Add("Se descarta un aviso para revisar a mano del revisor: es de la carta y no se pide carta.");
+                continue;
+            }
+            aMano.Add(documento.Any(t => t.Id == aviso.Tramo) ? aviso : aviso with { Tramo = null });
+        }
+        // Si el revisor deja en las sugerencias algo de un tramo fijo, tampoco se puede quedar en una sugerencia más.
+        aMano.AddRange(sugerencias.Where(DeUnTramoFijo).Select(s => new AvisoAMano(null, null, s)));
+        return new RevisionValidada(veredicto, validos, [.. sugerencias.Where(s => !DeUnTramoFijo(s))], avisos, aMano);
     }
+
+    /// <summary>¿Habla de un tramo fijo? Lleva «FIJO» en mayúsculas, como lo marca el prompt.</summary>
+    private static bool DeUnTramoFijo(string sugerencia) => Fijo().IsMatch(sugerencia);
 
     /// <summary>
     /// El texto como se compara una cita: como se enseña en el prompt (en una línea, sin invisibles, en NFKC salvo «º», «ª» y
@@ -141,7 +174,7 @@ public static partial class SalidaRevisar
         return donde;
     }
 
-    private static (VeredictoRevision Veredicto, List<FalloCandidatura> Fallos, List<string> Sugerencias)? Leer(JsonElement? salida)
+    private static (VeredictoRevision Veredicto, List<FalloCandidatura> Fallos, List<string> Sugerencias, List<AvisoAMano> AMano)? Leer(JsonElement? salida)
     {
         if (salida is not { ValueKind: JsonValueKind.Object } objeto || Campos(objeto, CamposSalida) is not { } campos) return null;
         if (campos["veredicto"] is not { ValueKind: JsonValueKind.String } textoVeredicto) return null;
@@ -169,25 +202,47 @@ public static partial class SalidaRevisar
             if (Texto(elemento) is not { } sugerencia) return null;
             sugerencias.Add(sugerencia);
         }
-        return (veredicto, fallos, sugerencias);
+
+        if (campos["revisarAMano"] is not { ValueKind: JsonValueKind.Array } listaAMano || listaAMano.GetArrayLength() > MaximoAMano) return null;
+        var aMano = new List<AvisoAMano>();
+        foreach (var elemento in listaAMano.EnumerateArray())
+        {
+            if (AMano(elemento) is not { } aviso) return null;
+            aMano.Add(aviso);
+        }
+        return (veredicto, fallos, sugerencias, aMano);
+    }
+
+    private static AvisoAMano? AMano(JsonElement elemento)
+    {
+        if (elemento.ValueKind != JsonValueKind.Object || Campos(elemento, CamposAMano) is not { } campos
+            || Documento(campos["documento"]) is not { } documento || !Tramo(campos["tramo"], out var tramo)
+            || Texto(campos["texto"]) is not { } texto)
+            return null;
+        return new AvisoAMano(documento, tramo, texto);
+    }
+
+    /// <summary>«CV» o «Carta»; null si es otra cosa.</summary>
+    private static TipoDocumento? Documento(JsonElement elemento) =>
+        (elemento.ValueKind == JsonValueKind.String ? elemento.GetString() : null) switch
+        {
+            PromptRedactar.DocumentoCv => TipoDocumento.CV,
+            PromptRedactar.DocumentoCarta => TipoDocumento.Carta,
+            _ => null
+        };
+
+    /// <summary>Un tramo del esquema: null o un identificador que vale (<see cref="PromptRedactar.EsIdTramo"/>).</summary>
+    private static bool Tramo(JsonElement elemento, out string? tramo)
+    {
+        tramo = elemento.ValueKind == JsonValueKind.String ? elemento.GetString() : null;
+        return elemento.ValueKind == JsonValueKind.Null || PromptRedactar.EsIdTramo(tramo);
     }
 
     private static FalloCandidatura? Fallo(JsonElement elemento)
     {
-        if (elemento.ValueKind != JsonValueKind.Object || Campos(elemento, CamposFallo) is not { } campos) return null;
-        TipoDocumento documento;
-        switch (campos["documento"] is { ValueKind: JsonValueKind.String } d ? d.GetString() : null)
-        {
-            case PromptRedactar.DocumentoCv: documento = TipoDocumento.CV; break;
-            case PromptRedactar.DocumentoCarta: documento = TipoDocumento.Carta; break;
-            default: return null;
-        }
-        string? tramo = null;
-        if (campos["tramo"].ValueKind != JsonValueKind.Null)
-        {
-            if (campos["tramo"].ValueKind != JsonValueKind.String || !PromptRedactar.EsIdTramo(campos["tramo"].GetString())) return null;
-            tramo = campos["tramo"].GetString();
-        }
+        if (elemento.ValueKind != JsonValueKind.Object || Campos(elemento, CamposFallo) is not { } campos
+            || Documento(campos["documento"]) is not { } documento || !Tramo(campos["tramo"], out var tramo))
+            return null;
         // Una cita que se queda vacía al limpiarla no tumba la salida: el fallo se descarta con su aviso.
         if (Texto(campos["cita"], puedeQuedarVacio: true) is not { } cita || Texto(campos["problema"]) is not { } problema
             || Texto(campos["arreglo"]) is not { } arreglo)
@@ -246,4 +301,7 @@ public static partial class SalidaRevisar
 
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
     private static partial Regex Espacios();
+
+    [GeneratedRegex(@"(?<![\p{L}\p{N}])FIJO(?![\p{L}\p{N}])", RegexOptions.CultureInvariant)]
+    private static partial Regex Fijo();
 }

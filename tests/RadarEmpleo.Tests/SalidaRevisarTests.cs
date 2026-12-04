@@ -16,8 +16,8 @@ public class SalidaRevisarTests
 
     private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
 
-    private static string Salida(string veredicto, string fallos = "", string sugerencias = "") =>
-        $$"""{"veredicto":"{{veredicto}}","fallos":[{{fallos}}],"sugerencias":[{{sugerencias}}]}""";
+    private static string Salida(string veredicto, string fallos = "", string sugerencias = "", string aMano = "") =>
+        $$"""{"veredicto":"{{veredicto}}","fallos":[{{fallos}}],"sugerencias":[{{sugerencias}}],"revisarAMano":[{{aMano}}]}""";
 
     private static string Fallo(string documento = "CV", string? tramo = "p3.t1", string cita = "API con .NET y Azure",
         string problema = "Azure no está en el perfil.", string arreglo = "Quitar Azure.") =>
@@ -37,6 +37,9 @@ public class SalidaRevisarTests
         Assert.Equal(SalidaRevisar.MaximoFallos, esquema.GetProperty("fallos").GetProperty("maxItems").GetInt32());
         Assert.Equal(SalidaRevisar.MaximoSugerencias, esquema.GetProperty("sugerencias").GetProperty("maxItems").GetInt32());
         Assert.Equal(SalidaRevisar.LargoCampo, esquema.GetProperty("sugerencias").GetProperty("items").GetProperty("maxLength").GetInt32());
+        Assert.Equal(SalidaRevisar.MaximoAMano, esquema.GetProperty("revisarAMano").GetProperty("maxItems").GetInt32());
+        Assert.Equal(SalidaRevisar.LargoCampo,
+            esquema.GetProperty("revisarAMano").GetProperty("items").GetProperty("properties").GetProperty("texto").GetProperty("maxLength").GetInt32());
         Assert.Equal(SalidaRevisar.LargoCampo, ReglasCandidatura.LargoMaximoCampo);
     }
 
@@ -49,6 +52,62 @@ public class SalidaRevisarTests
         Assert.Empty(revision.Fallos);
         Assert.Equal(["Se podría nombrar Angular en el titular."], revision.Sugerencias);
         Assert.Empty(revision.Avisos);
+        Assert.Empty(revision.RevisarAMano);
+    }
+
+    private static string AMano(string documento = "CV", string? tramo = "p2.t1", string texto = "El teléfono no es el del perfil.") =>
+        JsonSerializer.Serialize(new { documento, tramo, texto });
+
+    [Fact]
+    public void Lista_ConAlgoQueRevisarAMano_LoDevuelveConSuDocumentoYSuTramo()
+    {
+        var revision = Validar(Salida("Lista", aMano: string.Join(',',
+            AMano(),
+            AMano("Carta", "p1.t1", "La fecha  es de\nhace un mes."),
+            AMano(tramo: null, texto: "Falta el nivel de inglés."))));
+
+        Assert.Equal(VeredictoRevision.Lista, revision.Veredicto);
+        Assert.Equal(
+        [
+            new AvisoAMano(TipoDocumento.CV, "p2.t1", "El teléfono no es el del perfil."),
+            // Limpio como los demás textos: en una línea y sin espacios de más.
+            new AvisoAMano(TipoDocumento.Carta, "p1.t1", "La fecha es de hace un mes."),
+            new AvisoAMano(TipoDocumento.CV, null, "Falta el nivel de inglés.")
+        ], revision.RevisarAMano);
+        Assert.Empty(revision.Sugerencias);
+        Assert.Empty(revision.Avisos);
+    }
+
+    [Fact]
+    public void RevisarAMano_ConUnTramoQueNoEstaEnSuDocumento_SeQuedaSinTramoYNoSePierde()
+    {
+        var revision = Validar(Salida("Lista", aMano: AMano(tramo: "p9.t1")));
+
+        Assert.Equal([new AvisoAMano(TipoDocumento.CV, null, "El teléfono no es el del perfil.")], revision.RevisarAMano);
+        Assert.Empty(revision.Avisos);
+    }
+
+    [Fact]
+    public void RevisarAMano_DeUnaCartaQueNoSePide_SeDescartaConSuAviso()
+    {
+        var revision = Validar(Salida("Lista", aMano: AMano("Carta", "p1.t1")), PromptRevisarTests.Datos(conCarta: false));
+
+        Assert.Empty(revision.RevisarAMano);
+        Assert.Equal(["Se descarta un aviso para revisar a mano del revisor: es de la carta y no se pide carta."], revision.Avisos);
+    }
+
+    [Fact]
+    public void Sugerencia_QueHablaDeUnTramoFijo_PasaARevisarAManoParaQueNoSeQuedeEnUnaSugerenciaMas()
+    {
+        // Como en la prueba real: el revisor lo dejó en las sugerencias y la preparación quedó Lista sin que nadie lo viera.
+        const string DeFijo = "Carta p7.t1 (FIJO): la fecha es de hace un mes. Al ser FIJO, no es corregible en esta revisión.";
+        var revision = Validar(Salida("Lista", sugerencias: string.Join(',', Json2(DeFijo), Json2("Nombrar Angular en el titular."),
+            Json2("Un tramo fijo, en minúsculas, no cuenta; ni FIJOS."))));
+
+        Assert.Equal(["Nombrar Angular en el titular.", "Un tramo fijo, en minúsculas, no cuenta; ni FIJOS."], revision.Sugerencias);
+        Assert.Equal([new AvisoAMano(null, null, DeFijo)], revision.RevisarAMano);
+
+        static string Json2(string texto) => JsonSerializer.Serialize(texto);
     }
 
     [Fact]
@@ -329,21 +388,32 @@ public class SalidaRevisarTests
                 "[]",
                 "\"Lista\"",
                 """{"veredicto":"Lista","fallos":[]}""",
-                """{"veredicto":"Lista","fallos":[],"sugerencias":[],"otro":1}""",
-                """{"veredicto":"Lista","fallos":[],"sugerencias":[],"veredicto":"Lista"}""",
-                """{"Veredicto":"Lista","fallos":[],"sugerencias":[]}""",
-                """{"veredicto":"lista","fallos":[],"sugerencias":[]}""",
-                """{"veredicto":" Lista","fallos":[],"sugerencias":[]}""",
-                """{"veredicto":"Lista, Corregir","fallos":[],"sugerencias":[]}""",
-                """{"veredicto":0,"fallos":[],"sugerencias":[]}""",
-                """{"veredicto":null,"fallos":[],"sugerencias":[]}""",
-                """{"veredicto":"Lista","fallos":null,"sugerencias":[]}""",
-                """{"veredicto":"Lista","fallos":[],"sugerencias":null}""",
-                """{"veredicto":"Lista","fallos":[],"sugerencias":[""]}""",
-                """{"veredicto":"Lista","fallos":[],"sugerencias":["   "]}""",
-                """{"veredicto":"Lista","fallos":[],"sugerencias":["\u200B"]}""",
-                """{"veredicto":"Lista","fallos":[],"sugerencias":[1]}""",
-                """{"veredicto":"Lista","fallos":[],"sugerencias":[null]}""",
+                """{"veredicto":"Lista","fallos":[],"sugerencias":[]}""",
+                """{"veredicto":"Lista","fallos":[],"sugerencias":[],"revisarAMano":null}""",
+                """{"veredicto":"Lista","fallos":[],"sugerencias":[],"revisarAMano":["Un texto"]}""",
+                Salida("Lista", aMano: string.Join(',', Enumerable.Repeat(AMano(), 9))),
+                Salida("Lista", aMano: AMano(documento: "Correo")),
+                Salida("Lista", aMano: AMano(tramo: "[p2.t1]")),
+                Salida("Lista", aMano: AMano(texto: "")),
+                Salida("Lista", aMano: AMano(texto: new string('x', 301))),
+                Salida("Lista", aMano: AMano().Replace("}", ",\"otro\":1}", StringComparison.Ordinal)),
+                Salida("Lista", aMano: JsonSerializer.Serialize(new { documento = "CV", tramo = "p2.t1" })),
+                Salida("Lista", aMano: AMano().Replace("\"texto\"", "\"Texto\"", StringComparison.Ordinal)),
+                """{"veredicto":"Lista","fallos":[],"sugerencias":[],"revisarAMano":[],"otro":1}""",
+                """{"veredicto":"Lista","fallos":[],"sugerencias":[],"revisarAMano":[],"veredicto":"Lista"}""",
+                """{"Veredicto":"Lista","fallos":[],"sugerencias":[],"revisarAMano":[]}""",
+                """{"veredicto":"lista","fallos":[],"sugerencias":[],"revisarAMano":[]}""",
+                """{"veredicto":" Lista","fallos":[],"sugerencias":[],"revisarAMano":[]}""",
+                """{"veredicto":"Lista, Corregir","fallos":[],"sugerencias":[],"revisarAMano":[]}""",
+                """{"veredicto":0,"fallos":[],"sugerencias":[],"revisarAMano":[]}""",
+                """{"veredicto":null,"fallos":[],"sugerencias":[],"revisarAMano":[]}""",
+                """{"veredicto":"Lista","fallos":null,"sugerencias":[],"revisarAMano":[]}""",
+                """{"veredicto":"Lista","fallos":[],"sugerencias":null,"revisarAMano":[]}""",
+                """{"veredicto":"Lista","fallos":[],"sugerencias":[""],"revisarAMano":[]}""",
+                """{"veredicto":"Lista","fallos":[],"sugerencias":["   "],"revisarAMano":[]}""",
+                """{"veredicto":"Lista","fallos":[],"sugerencias":["\u200B"],"revisarAMano":[]}""",
+                """{"veredicto":"Lista","fallos":[],"sugerencias":[1],"revisarAMano":[]}""",
+                """{"veredicto":"Lista","fallos":[],"sugerencias":[null],"revisarAMano":[]}""",
                 Salida("Lista", sugerencias: Json(new string('x', 301))),
                 Salida("Lista", sugerencias: string.Join(',', Enumerable.Repeat("\"Una.\"", 9))),
                 Salida("Corregir", string.Join(',', Enumerable.Repeat(fallo, 16))),
