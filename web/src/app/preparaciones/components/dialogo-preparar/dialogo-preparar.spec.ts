@@ -41,6 +41,7 @@ function conDosCv(cambios: Partial<OpcionesPreparacion> = {}): OpcionesPreparaci
         nombreArchivo: 'CV_Ejemplo_Persona_Angular_Beta.docx',
         carpeta: 'Candidaturas/Semana 2026-11-16 (16-22 nov)',
         fechaModificacion: '2026-11-17T09:00:00Z',
+        tieneCarta: true,
       },
     ],
     ...cambios,

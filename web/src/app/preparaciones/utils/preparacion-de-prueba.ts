@@ -59,6 +59,7 @@ export function crearOpciones(cambios: Partial<OpcionesPreparacion> = {}): Opcio
         nombreArchivo: 'CV_Ejemplo_Persona_NET_Acme.docx',
         carpeta: 'Candidaturas/Semana 2026-11-23 (23-29 nov)',
         fechaModificacion: '2026-11-24T09:00:00Z',
+        tieneCarta: true,
       },
     ],
     rutaCvSugerida: ruta,

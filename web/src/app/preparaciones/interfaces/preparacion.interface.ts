@@ -107,6 +107,8 @@ export interface CvPartida {
   nombreArchivo: string;
   carpeta: string;
   fechaModificacion: string;
+  /** Su carta está en la misma carpeta: sin ella no se puede pedir con carta (400 en `conCarta`) */
+  tieneCarta: boolean;
 }
 
 /** Cómo se llamarán los archivos si se prepara ahora (propuesta para la D4) */
@@ -119,7 +121,7 @@ export interface NombresPrevistos {
    * «Carta_Presentacion_<Persona>_<Empresa>», sin extensión: la API la da siempre, aunque no se sugiera carta. Con
    * el CV, lleva el sufijo «_2», «_3»… si ya hay archivos con esos nombres en la carpeta de la semana
    */
-  carta: string | null;
+  carta: string;
 }
 
 /**
