@@ -157,7 +157,7 @@ public sealed class TextoOfertaApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
         var problema = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("El texto pegado es demasiado largo: pega solo el de la oferta (máximo 20 000 caracteres).",
+        Assert.Equal("El texto es demasiado largo: pega solo el anuncio, sin el resto de la página (máximo 20 000 caracteres).",
             problema.GetProperty("errors").GetProperty("textoOferta")[0].GetString());
         var ficha = await FichaAsync(id);
         Assert.Equal((JsonValueKind.Null, version), (ficha.GetProperty("textoOferta").ValueKind, ficha.GetProperty("fechaUltimoCambio").GetString()));
