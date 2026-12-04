@@ -183,13 +183,13 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
         Assert.Equal(0, await db.Candidaturas.CountAsync());
     }
 
-    /// <summary>Una Curriculum de la demo copiada o movida lleva la marca con la ruta de la otra: no se borra.</summary>
+    /// <summary>Una Curriculum de la demo copiada o movida lleva la marca con la huella de la otra: no se borra.</summary>
     [Fact]
     public async Task UnaMarcaConLaRutaDeOtraCarpeta_NoSePisa()
     {
         Directory.CreateDirectory(Curriculum);
         File.WriteAllText(Path.Combine(Curriculum, RutasCurriculum.ArchivoPerfil), "mi perfil");
-        File.WriteAllText(Path.Combine(Curriculum, PreparadorCarpetaDemo.Marca), $"Carpeta de la demo. Su ruta:\n{Path.Combine(_raiz, "Otra")}\n");
+        File.WriteAllText(Path.Combine(Curriculum, PreparadorCarpetaDemo.Marca), $"Carpeta de la demo. Huella de su ruta:\n{new string('0', 64)}\n");
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Sembrador().SembrarAsync());
 
@@ -261,12 +261,16 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
         }
     }
 
-    /// <summary>Una Curriculum que es ella misma un enlace (aunque lleve a una carpeta de la demo) no es de la demo.</summary>
+    /// <summary>Una Curriculum que es ella misma un enlace (aunque lleve a una carpeta con su marca buena) no es de la demo.</summary>
     [FactConEnlacesSimbolicos]
     public async Task UnaCurriculumQueEsUnEnlace_NoSeToca()
     {
-        var fuera = Directory.CreateDirectory(Path.Combine(_raiz, "fuera")).FullName;
-        File.WriteAllText(Path.Combine(fuera, PreparadorCarpetaDemo.Marca), $"Su ruta:\n{RadarEmpleo.Services.RutasProtegidas.RutaReal(Curriculum)}\n");
+        // Una demo de verdad (su marca lleva la huella de la ruta de la Curriculum), movida fuera y enlazada en su sitio.
+        await Sembrador().SembrarAsync();
+        var fuera = Path.Combine(_raiz, "fuera");
+        Directory.Move(Curriculum, fuera);
+        foreach (var carpeta in Directory.GetDirectories(fuera)) Directory.Delete(carpeta, recursive: true);
+        foreach (var archivo in Directory.GetFiles(fuera).Where(a => Path.GetFileName(a) != PreparadorCarpetaDemo.Marca)) File.Delete(archivo);
         File.WriteAllText(Path.Combine(fuera, "dato.md"), "dato de fuera");
         Directory.CreateSymbolicLink(Curriculum, fuera);
         try

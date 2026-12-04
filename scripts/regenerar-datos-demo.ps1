@@ -21,13 +21,16 @@ if (-not (Test-Path -LiteralPath $comprobador)) {
     exit 2
 }
 
-# Con un array: asi "--" y la ruta llegan tal cual a dotnet tambien en Windows PowerShell 5.1.
+# Con un array: asi "--" y la ruta llegan tal cual a dotnet tambien en Windows PowerShell 5.1. Con 'Continue': en 5.1, con
+# 'Stop', lo que la consola escribe en stderr pararia el script antes de mirar su codigo de salida.
+$ErrorActionPreference = 'Continue'
 $argumentos = @('run', '--project', (Join-Path $raiz 'tools/RadarEmpleo.Demo'), '--', 'generar', '--salida', $Salida)
 & dotnet @argumentos
 if ($LASTEXITCODE -ne 0) {
     [Console]::Error.WriteLine('No se ha podido generar la demo: no se ha comprobado nada.')
     exit 2
 }
+$ErrorActionPreference = 'Stop'
 
 # La excepcion de permitidos.json solo vale para el CV inventado de datos-ejemplo: todos los PDF de la salida tienen que
 # ser copias exactas suyas.
