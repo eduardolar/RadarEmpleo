@@ -1,4 +1,4 @@
-import { borradorConCambios, seccionDelBorrador } from './seccion-del-borrador';
+import { borradorConCambios, seccionDelBorrador, seccionRepetida } from './seccion-del-borrador';
 
 describe('seccionDelBorrador', () => {
   const SECCIONES = [
@@ -24,6 +24,26 @@ describe('seccionDelBorrador', () => {
       }),
     ).toBeNull();
     expect(seccionDelBorrador(SECCIONES, { titulo: 'Otra', markdown: '' })).toBeNull();
+  });
+});
+
+describe('seccionDelBorrador con secciones idénticas', () => {
+  const IGUAL = { titulo: 'Notas', markdown: '- Igual' };
+
+  it('entre varias idénticas se queda en la de la posición actual', () => {
+    expect(seccionDelBorrador([IGUAL, IGUAL], IGUAL, { indiceActual: 1 })).toBe(1);
+    expect(seccionDelBorrador([IGUAL, IGUAL], IGUAL)).toBeNull();
+  });
+
+  it('si ya era ambigua al empezar, solo vale su posición (no salta a la otra)', () => {
+    const otra = { titulo: 'Notas', markdown: '- Cambiada' };
+    expect(seccionDelBorrador([IGUAL, otra], IGUAL, { indiceActual: 1, ambigua: true })).toBe(1);
+    expect(seccionDelBorrador([IGUAL], IGUAL, { indiceActual: 1, ambigua: true })).toBeNull();
+  });
+
+  it('seccionRepetida dice si hay otra idéntica', () => {
+    expect(seccionRepetida([IGUAL, IGUAL], IGUAL)).toBe(true);
+    expect(seccionRepetida([IGUAL, { ...IGUAL, markdown: '- Otra' }], IGUAL)).toBe(false);
   });
 });
 
