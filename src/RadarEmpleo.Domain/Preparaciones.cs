@@ -85,8 +85,9 @@ public static class CodigosPreparacion
 /// EnCola → Redactando → Revisando → (Corrigiendo → Revisando)×2 → Lista | ConFallos
 /// Redactando | Corrigiendo → Corrigiendo | ConFallos   (las reglas de la app fallan: no llega al revisor)
 /// EnCola | Redactando | Revisando | Corrigiendo → Error | Cancelada
+/// Revisando → Error (FallarAlPublicar: el revisor la aprueba, pero sus documentos no se pueden dejar en la semana)
 /// ConFallos → Lista (UsarIgualmente, solo si los fallos son del revisor) | Corrigiendo (Reintentar, con una corrección más)
-/// Error → el estado en el que falló (Reintentar)
+/// Error → el estado en el que falló (Reintentar) | Lista (ReintentarPublicacion, si falló al publicar)
 /// </code>
 /// Cualquier otra transición lanza <see cref="ReglaNegocioException"/> con su <see cref="CodigosPreparacion"/>. Sin BD ni reloj: la hora llega de fuera, en UTC.
 /// </summary>
@@ -295,13 +296,17 @@ public class Preparacion
 
     /// <summary>
     /// Desde Error, vuelve al estado en el que falló para repetir ese paso (la vuelta no cambia). Desde ConFallos, pasa a
-    /// Corrigiendo con una corrección más de las automáticas («Pedir que lo corrija otra vez»).
+    /// Corrigiendo con una corrección más de las automáticas («Pedir que lo corrija otra vez»). Si falló al publicar, no
+    /// hay paso que repetir: eso es <see cref="ReintentarPublicacion"/>.
     /// </summary>
-    /// <exception cref="ReglaNegocioException">No está en Error ni en ConFallos.</exception>
+    /// <exception cref="ReglaNegocioException">No está en Error ni en ConFallos, o falló al publicar
+    /// (<see cref="CodigosPreparacion.Cambiada"/>: quien la reintenta la ha leído antes de que fallara así).</exception>
     public void Reintentar(DateTime ahoraUtc)
     {
         switch (Estado)
         {
+            case EstadoPreparacion.Error when FalloAlPublicar:
+                throw new ReglaNegocioException(MensajeOtroPaso, CodigosPreparacion.Cambiada);
             case EstadoPreparacion.Error:
                 var vuelve = EstadoAlFallar ?? EstadoPreparacion.EnCola;
                 Error = null;
@@ -325,6 +330,37 @@ public class Preparacion
             default:
                 throw new ReglaNegocioException(MensajeNoReintentable, CodigosPreparacion.NoReintentable);
         }
+    }
+
+    /// <summary>
+    /// Revisando → Error: el revisor la da por buena (como <see cref="Aprobar"/>: el veredicto Lista y su informe quedan
+    /// guardados), pero sus documentos no se han podido publicar. <see cref="EstadoAlFallar"/> queda en Lista: lo que falta
+    /// es solo publicarlos (<see cref="ReintentarPublicacion"/>), sin volver a revisar.
+    /// </summary>
+    public void FallarAlPublicar(DateTime ahoraUtc, string? informeJson, string error)
+    {
+        Exigir(EstadoPreparacion.Revisando);
+        Veredicto = VeredictoRevision.Lista;
+        InformeRevisorJson = informeJson;
+        FallosDeReglas = false;
+        EstadoAlFallar = EstadoPreparacion.Lista;
+        Error = Textos.Recortar(error, LargoError);
+        Reposar(EstadoPreparacion.Error, ahoraUtc);
+    }
+
+    /// <summary>Falló al publicar los documentos de una revisión aprobada (<see cref="FallarAlPublicar"/>).</summary>
+    public bool FalloAlPublicar => Estado == EstadoPreparacion.Error && EstadoAlFallar == EstadoPreparacion.Lista;
+
+    /// <summary>
+    /// Error (al publicar) → Lista: sus documentos ya se han podido publicar. No es un paso: no cambia el paso ni la vuelta.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">No ha fallado al publicar (<see cref="CodigosPreparacion.NoReintentable"/>).</exception>
+    public void ReintentarPublicacion(DateTime ahoraUtc)
+    {
+        if (!FalloAlPublicar) throw new ReglaNegocioException(MensajeNoReintentable, CodigosPreparacion.NoReintentable);
+        Error = null;
+        EstadoAlFallar = null;
+        Reposar(EstadoPreparacion.Lista, ahoraUtc);
     }
 
     /// <summary>Cualquier estado de trabajo → Error, con el mensaje para Eduardo. Recuerda en qué estado falló.</summary>
