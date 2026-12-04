@@ -54,7 +54,7 @@ public static class CodigosCorreo
 /// <summary>
 /// La conexión con la cuenta de Outlook.com (una sola, del PC de Eduardo): el código de dispositivo para conectarla, su
 /// estado y el token para enviar. Es un singleton; <see cref="ConexionCorreo"/> es la única implementación, con
-/// <c>IdentidadCorreoMsal</c> de verdad o <see cref="IdentidadCorreoFalsa"/> en los tests.
+/// <see cref="IdentidadCorreoMsal"/> de verdad o <see cref="IdentidadCorreoFalsa"/> en los tests.
 /// </summary>
 public interface IConexionCorreo
 {
@@ -95,7 +95,7 @@ public sealed class ConexionCorreoException(string mensaje) : Exception(mensaje)
 /// <summary>
 /// Lo que <see cref="ConexionCorreo"/> necesita de Microsoft, sin estado propio de la conexión: así la máquina de
 /// estados se prueba con <see cref="IdentidadCorreoFalsa"/> y lo único que habla con Microsoft es
-/// <c>IdentidadCorreoMsal</c>.
+/// <see cref="IdentidadCorreoMsal"/>.
 /// </summary>
 public interface IIdentidadCorreo
 {
