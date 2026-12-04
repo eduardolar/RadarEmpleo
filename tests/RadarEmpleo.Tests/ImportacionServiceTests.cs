@@ -551,6 +551,57 @@ public class ImportacionServiceTests : ArnesSqliteTests
         Assert.DoesNotContain(ficha.Historial, h => h.A == EstadoCandidatura.Entrevista);
     }
 
+    /// <summary>Un borrador de correo de la app (EsperaTuOk) para la candidatura <paramref name="candidaturaId"/>.</summary>
+    private async Task CrearBorradorCorreoAsync(int candidaturaId)
+    {
+        await using var db = CreateContext();
+        var preparacion = Preparacion.Nueva(candidaturaId, "CV.docx", "NET", false, "Semana", Reloj.AhoraUtc);
+        db.Preparaciones.Add(preparacion);
+        await db.SaveChangesAsync();
+        db.Envios.Add(Envio.Nuevo(candidaturaId, preparacion.Id, "persona@example.com", "rrhh@example.com", "Asunto", "Cuerpo",
+            [new AdjuntoEnvio(1, "CV.pdf", 100, new string('a', 64))], Reloj.AhoraUtc));
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task Previsualizar_AEnviadaConUnBorradorDeCorreo_EsConflictoYAplicarNoLaToca()
+    {
+        UsarFilas("| 2026-10-25 | Acme | Backend | Remoto | Preparada | — |");
+        await AplicarTodoAsync();
+        await CrearBorradorCorreoAsync((await FichaAsync("Backend")).Id);
+        UsarFilas("| 2026-10-25 | Acme | Backend | Remoto | Enviada | — |");
+
+        var fila = Assert.Single((await _importacion.PrevisualizarTablaAsync()).Filas);
+        var resultado = await AplicarTodoAsync();
+
+        Assert.Equal((ResultadoFila.Conflicto, ReglasImportacion.MotivoCorreoEnMarcha), (fila.Resultado, fila.Motivo));
+        Assert.Equal(new ResultadoAplicacionDto(0, 0, 0, 1, true), resultado);
+        Assert.Equal(EstadoCandidatura.Preparada, (await FichaAsync("Backend")).Estado);
+    }
+
+    [Fact]
+    public async Task Aplicar_SiElBorradorDeCorreoSeCreaEntreCompararYAvanzar_Da409CorreoEnMarchaSinTocarNada()
+    {
+        UsarFilas("| 2026-10-25 | Acme | Backend | Remoto | Preparada | — |");
+        await AplicarTodoAsync();
+        UsarFilas("| 2026-10-25 | Acme | Backend | Remoto | Enviada | — |");
+        var vista = await _importacion.PrevisualizarTablaAsync();
+        var fila = Assert.Single(vista.Filas);
+        Assert.Equal(ResultadoFila.AvanzaEstado, fila.Resultado);
+        var exportados = Exportador.Llamadas;
+        // El borrador llega cuando la comparación ya está hecha, justo antes de leer la candidatura para avanzarla.
+        var lenta = new ImportacionService(FactoryAntesDeConsultar("Recordatorios", () => CrearBorradorCorreoAsync(fila.CandidaturaId!.Value)),
+            _lector, Exportador, Reloj);
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => lenta.AplicarAsync(Peticion(vista, [fila.Clave])));
+
+        Assert.Equal((CodigosEnvio.CorreoEnMarcha, ReglasEnvio.MensajeBorradorSinEnviar), (error.Codigo, error.Message));
+        var ficha = await FichaAsync("Backend");
+        Assert.Equal((EstadoCandidatura.Preparada, (DateTime?)null), (ficha.Estado, ficha.FechaEnvio));
+        Assert.Empty(ficha.Recordatorios);
+        Assert.Equal(exportados, Exportador.Llamadas);
+    }
+
     [Fact]
     public async Task Aplicar_OtraPeticionBorraLaQueCambiaDeEstado_Da409YNo500()
     {

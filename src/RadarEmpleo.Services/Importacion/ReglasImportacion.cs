@@ -5,7 +5,10 @@ using RadarEmpleo.Services.Contratos;
 namespace RadarEmpleo.Services.Importacion;
 
 /// <summary>Lo que hace falta saber de una candidatura guardada para compararla con el registro.</summary>
-public sealed record CandidaturaExistente(int Id, string? ClaveImportacion, string EmpresaNormalizada, string Puesto, EstadoCandidatura Estado);
+/// <param name="CorreoEnMarcha">Tiene un correo de la app a medias (<see cref="ReglasEnvio.EstadosCorreoAMedias"/>): no se
+/// pasa a Enviada desde el registro.</param>
+public sealed record CandidaturaExistente(int Id, string? ClaveImportacion, string EmpresaNormalizada, string Puesto, EstadoCandidatura Estado,
+    bool CorreoEnMarcha = false);
 
 /// <summary>
 /// Reglas de deduplicación (funciones puras): la clave de cada fila y qué pasaría al aplicarla. Nunca
@@ -21,6 +24,8 @@ public static class ReglasImportacion
     public const string AvisoEstadoDeducido = "Estado deducido del texto: compruébalo.";
     public const string AvisoEmpresaNoEnLaLinea = "Revisa la empresa: Claude no la ve escrita en esa línea. Si está mal, corrígela en tu archivo antes de añadir.";
     public const string AvisoEstadoDeClaude = "Estado leído por Claude: compruébalo en tu archivo.";
+    public const string MotivoCorreoEnMarcha =
+        "Tiene un correo de la app sin enviar o sin confirmar: envíalo, descártalo o di si salió en la ficha antes de marcarla enviada.";
 
     /// <summary>Conflicto de una fila del texto libre que cambiaría el estado sin que su línea lo respalde.</summary>
     public static string MotivoEstadoSinRespaldo(EstadoCandidatura estado) =>
@@ -109,6 +114,8 @@ public static class ReglasImportacion
 
         if (!ReglasEstado.PuedePasar(misma.Estado, fila.Estado))
             return Fila(fila, clave, ResultadoFila.YaExiste, misma, null);
+        if (fila.Estado == EstadoCandidatura.Enviada && misma.CorreoEnMarcha)
+            return Fila(fila, clave, ResultadoFila.Conflicto, misma, MotivoCorreoEnMarcha);
 
         // Lo del texto libre lo ha leído Claude: un cambio que su línea no respalda, o a Entrevista, Oferta, Descartada o Cerrada, no
         // se aplica con el botón general. Las filas de la tabla (sin sección) no pasan por aquí.

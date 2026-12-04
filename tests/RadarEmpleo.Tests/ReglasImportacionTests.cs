@@ -175,6 +175,19 @@ public class ReglasImportacionTests
     }
 
     [Fact]
+    public void Comparar_AEnviadaConElCorreoDeLaAppAMedias_Conflicto_YAOtroEstadoAvanza()
+    {
+        var conCorreo = Existente(EstadoCandidatura.Preparada) with { CorreoEnMarcha = true };
+
+        var aEnviada = Comparar(Fila(), conCorreo);
+        var aEntrevista = Comparar(Fila(estado: EstadoCandidatura.Entrevista), conCorreo);
+
+        Assert.Equal((ResultadoFila.Conflicto, ReglasImportacion.MotivoCorreoEnMarcha, (int?)7), (aEnviada.Resultado, aEnviada.Motivo, aEnviada.CandidaturaId));
+        Assert.Equal((ResultadoFila.AvanzaEstado, (string?)null), (aEntrevista.Resultado, aEntrevista.Motivo));
+        Assert.Equal(ResultadoFila.AvanzaEstado, Comparar(Fila(), Existente(EstadoCandidatura.Preparada)).Resultado);
+    }
+
+    [Fact]
     public void Comparar_FechaAproximada_LlevaAviso()
     {
         Assert.Equal([ReglasImportacion.AvisoFechaAproximada], Comparar(Fila(aproximada: true)).Avisos);
