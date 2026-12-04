@@ -26,7 +26,7 @@ public sealed partial class ManejadorAnalizarEncaje(IDbContextFactory<AppDbConte
     public const string MensajeCandidaturaBorrada = "La candidatura ya no existe: no se ha guardado nada.";
     public const string MensajeOfertaCerrada = "La oferta ya no está publicada: no se ha analizado.";
     /// <summary>El aviso del resumen cuando no se ha podido leer la oferta ni hay texto pegado: cómo arreglarlo.</summary>
-    public const string MensajeOfertaSinLeer = "No se ha podido leer la oferta: pega su texto en la ficha y vuelve a analizar.";
+    public const string MensajeOfertaSinLeer = "No se ha podido leer la oferta: pégala en «Texto de la oferta», en esta ficha, y vuelve a analizar.";
     public const string MensajeCandidaturaFinal = "La candidatura está descartada o cerrada: no hace falta analizar su encaje.";
     public const string MensajeCandidaturaFinalSinGuardar =
         "La candidatura se ha descartado o cerrado mientras se analizaba: no se ha guardado el análisis.";
