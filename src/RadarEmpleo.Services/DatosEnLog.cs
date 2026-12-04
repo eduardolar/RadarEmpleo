@@ -27,6 +27,16 @@ public static partial class DatosEnLog
         RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex RutaAbsoluta();
 
+    /// <summary>
+    /// Una dirección de correo para el log sin enseñarla entera: la primera letra y el dominio («e***@dominio.es»). Sin
+    /// arroba o vacía, «***».
+    /// </summary>
+    public static string Correo(string? direccion)
+    {
+        var arroba = direccion?.LastIndexOf('@') ?? -1;
+        return arroba <= 0 ? "***" : $"{direccion![0]}***{direccion[arroba..]}";
+    }
+
     /// <summary>El tipo y el código de un error, sin su mensaje (el de un IOException lleva la ruta): «IOException, 0x80070020».</summary>
     public static string Fallo(Exception error) =>
         string.Create(CultureInfo.InvariantCulture, $"{error.GetType().Name}, 0x{error.HResult:X8}");

@@ -271,12 +271,15 @@ public class Envio
     }
 
     /// <summary>SinConfirmar → Enviada: Eduardo lo ha visto en Enviados. Salió cuando se intentó (<see cref="ConfirmadoEn"/>).</summary>
+    /// <param name="texto">Quién lo sabe: Eduardo (<see cref="TextoSalioSegunEduardo"/>) u Outlook, si su respuesta llega
+    /// después de que otra API lo diera por cortado (<see cref="TextoAceptado"/>).</param>
     /// <exception cref="ReglaNegocioException">No está en SinConfirmar (<see cref="CodigosEnvio.NoConfirmable"/>).</exception>
-    public void ConfirmarQueSalio(DateTime ahoraUtc)
+    public void ConfirmarQueSalio(DateTime ahoraUtc, string texto = TextoSalioSegunEduardo)
     {
         ExigirSinConfirmar();
+        ArgumentException.ThrowIfNullOrWhiteSpace(texto);
         FechaEnvio = ConfirmadoEn ?? ahoraUtc;
-        TextoConfirmacion = TextoSalioSegunEduardo;
+        TextoConfirmacion = texto;
         Error = null;
         Pasar(EstadoEnvio.Enviada, ahoraUtc);
     }

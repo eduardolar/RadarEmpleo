@@ -91,8 +91,10 @@ public sealed class PreparacionesApiTests
                     s.AddSingleton(lector);
                 }
             });
-        // Sin el procesador nadie toma la cola: se toma aquí, como al arrancar.
+        // Sin el procesador, la cola solo la toma Program.cs al revisar los correos a medias: se suelta para probar «los
+        // agentes todavía no están listos», o se asegura, como al arrancar.
         if (tomarCola) Assert.True(fabrica.Services.GetRequiredService<GuardiaCola>().Intentar());
+        else fabrica.Services.GetRequiredService<GuardiaCola>().Dispose();
         if (cvs && Directory.Exists(fabrica.CarpetaCurriculum))
         {
             Escribir(fabrica, CvNet, Ahora.AddDays(-5));

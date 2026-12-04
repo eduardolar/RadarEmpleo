@@ -1,31 +1,47 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
+using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Correo;
+using RadarEmpleo.Services.Curriculum;
 
 namespace RadarEmpleo.Services;
 
 /// <summary>
 /// Envíos de candidaturas por correo (F9, apartado 2.4 del plan): crear el borrador con la vista previa, cambiarlo,
-/// descartarlo y verlo. Enviarlo (<c>ConfirmarAsync</c>) llega aparte. Los métodos devuelven null si la candidatura o el
-/// envío no existen (404); los datos que no valen lanzan <see cref="ValidacionException"/> (400) y lo que no se puede,
+/// descartarlo, verlo, enviarlo (<see cref="ConfirmarAsync"/>) y, si no se sabe si salió, decirlo. Los métodos devuelven
+/// null si la candidatura o el envío no existen (404); los datos que no valen lanzan <see cref="ValidacionException"/> (400) y lo que no se puede,
 /// <see cref="ReglaNegocioException"/> con su <see cref="CodigosEnvio"/> (409). La cuenta «De» la pone siempre el servidor:
 /// la conectada al crear o al editar, o "" si no hay ninguna.
 /// </summary>
 public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, IClock reloj, IConexionCorreo conexion,
-    LectorAdjuntos lector, OpcionesCorreo opciones)
+    LectorAdjuntos lector, OpcionesCorreo opciones, IEnviadorCorreo enviador, GuardiaEnvios guardia, IExportadorRadar exportador,
+    GuardiaCola guardiaCola, ILogger<EnviosService> log)
 {
     public const string CampoCanal = "canal";
 
     /// <summary>Veces que se intenta descartar si otra petición cambia el envío entre medias.</summary>
     private const int IntentosCancelar = 3;
 
+    /// <summary>Veces que se intenta guardar cómo ha acabado un envío si otra petición cambia la candidatura entre medias.</summary>
+    private const int IntentosGuardar = 3;
+
     public const string MensajeSoloCorreo = "De momento las candidaturas solo se pueden enviar por correo.";
     public const string MensajeResumenCambiado =
         "El correo ha cambiado desde que abriste la vista previa (en otra pestaña o un PDF en el disco): vuelve a cargarla.";
     public const string AvisoSoloACuentaConectada =
         "Modo prueba: de momento solo se puede enviar a tu propia cuenta de correo.";
+    public const string MensajeDestinoNoPermitido =
+        "Modo prueba: de momento solo se puede enviar a tu propia cuenta de correo, y este correo va a otra dirección.";
+    public const string MotivoRechazado = "Outlook no ha aceptado el correo: no ha salido.";
+    public const string MotivoDesconocido = "No se sabe si el correo ha salido: míralo en Enviados de Outlook antes de volver a enviarlo.";
+    public const string MotivoAceptadoSinAnotar =
+        "Outlook aceptó el correo, pero no se ha podido anotar en la ficha: compruébalo en Enviados de Outlook y pulsa «Sí, salió».";
+    /// <summary>El comentario del paso a Enviada en el historial de la candidatura.</summary>
+    public const string ComentarioEnviada = "Enviada por correo desde RadarEmpleo";
 
     /// <summary>
     /// Crea el borrador del correo en EsperaTuOk: los PDF de la última preparación Lista, el destino del último envío a la
@@ -127,6 +143,195 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         }
     }
 
+    /// <summary>
+    /// «Enviar correo»: manda el borrador por la cuenta conectada, uno a la vez en todo el proceso (<see cref="GuardiaEnvios"/>).
+    /// Repetir con el mismo resumen uno que ya se está enviando, salió o quedó sin confirmar (doble clic, reintento del
+    /// navegador) devuelve su estado sin mandar nada. Antes de tocar el estado relee los PDF y comprueba el resumen, el
+    /// destino y el token. Según conteste Outlook: Enviada (con la candidatura en Enviada, su seguimiento y una nota),
+    /// otra vez EsperaTuOk con el <see cref="Envio.Error"/> (seguro que no salió) o SinConfirmar. Null si no existe.
+    /// </summary>
+    /// <exception cref="ValidacionException">Sin destino (campo <c>para</c>).</exception>
+    /// <exception cref="ReglaNegocioException"><see cref="CodigosEnvio.NoConfirmable"/>, <see cref="CodigosEnvio.ResumenCambiado"/>,
+    /// <see cref="CodigosEnvio.AdjuntoCambiado"/> y los demás de <see cref="LectorAdjuntos.Leer"/>,
+    /// <see cref="CodigosEnvio.SinPreparacionLista"/>, <see cref="CodigosEnvio.DestinoNoPermitido"/>,
+    /// <see cref="CodigosCorreo.NoConectado"/> o <see cref="CodigosEnvio.CuentaCambiada"/>: en todos sigue como estaba.</exception>
+    public async Task<EnvioDto?> ConfirmarAsync(int id, string? hashResumen, CancellationToken cancelacion = default)
+    {
+        using var turno = await guardia.EntrarAsync(cancelacion);
+        MensajeCorreo mensaje;
+        TokenCorreo token;
+        await using (var db = await factory.CreateDbContextAsync(cancelacion))
+        {
+            if (await db.Envios.FirstOrDefaultAsync(e => e.Id == id, cancelacion) is not { } envio) return null;
+            if (envio.EsConfirmacionRepetida(hashResumen)) return await ADtoAsync(db, envio, cancelacion);
+            if (!envio.PuedeConfirmar) throw new ReglaNegocioException(Envio.MensajeNoConfirmable, CodigosEnvio.NoConfirmable);
+            if (!string.Equals(envio.HashResumen, hashResumen, StringComparison.OrdinalIgnoreCase))
+                throw new ReglaNegocioException(MensajeResumenCambiado, CodigosEnvio.ResumenCambiado);
+
+            var adjuntos = await ReleerAdjuntosAsync(db, envio, cancelacion);
+            ValidacionCorreo.Destino(envio.Destino, obligatoria: true);
+            // Tras EmpezarEnvio la cuenta del token es CuentaRemitente: comparar con ella basta. Sin cuenta en la vista previa,
+            // lo dice el paso siguiente (CorreoNoConectado o CuentaCambiada).
+            if (opciones.SoloACuentaConectada && envio.CuentaRemitente.Length > 0 && envio.Destino != envio.CuentaRemitente)
+                throw new ReglaNegocioException(MensajeDestinoNoPermitido, CodigosEnvio.DestinoNoPermitido);
+
+            token = await conexion.TokenAsync(cancelacion);
+            envio.EmpezarEnvio(token.Cuenta, reloj.AhoraUtc);
+            try
+            {
+                await db.SaveChangesAsync(cancelacion);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Otra API (o una edición en otra pestaña) lo ha cambiado entre medias: no se manda nada.
+                db.ChangeTracker.Clear();
+                var actual = await db.Envios.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, cancelacion);
+                if (actual is null) return null;
+                if (actual.EsConfirmacionRepetida(hashResumen)) return await ADtoAsync(db, actual, cancelacion);
+                if (actual.PuedeConfirmar) throw new ReglaNegocioException(MensajeResumenCambiado, CodigosEnvio.ResumenCambiado);
+                throw new ReglaNegocioException(Envio.MensajeNoConfirmable, CodigosEnvio.NoConfirmable);
+            }
+            mensaje = new MensajeCorreo(envio.Id, envio.Destino, envio.Asunto, envio.Cuerpo,
+                adjuntos.Select(a => new AdjuntoCorreo(a.Adjunto.Nombre, a.Contenido)).ToList());
+            log.LogInformation("Envío {EnvioId}: enviando a {Destino} con {Adjuntos} adjuntos.", id, DatosEnLog.Correo(envio.Destino),
+                adjuntos.Count);
+        }
+
+        // Desde aquí, aunque el navegador se vaya, se termina: el enviador tiene su propio tiempo máximo.
+        ResultadoEnvioCorreo resultado;
+        try
+        {
+            resultado = await enviador.EnviarAsync(mensaje, token.TokenAcceso, CancellationToken.None);
+        }
+        catch (Exception error)
+        {
+            log.LogError("Envío {EnvioId}: fallo inesperado al enviar ({Fallo}).", id, DatosEnLog.Fallo(error));
+            resultado = ResultadoEnvioCorreo.Desconocido(MotivoDesconocido);
+        }
+
+        // Antes de guardar: si el guardado falla, el log dice igualmente cómo acabó.
+        log.LogInformation("Envío {EnvioId}: Outlook ha contestado {Desenlace} (HTTP {Codigo}, request-id {IdPeticion}).", id,
+            resultado.Desenlace, resultado.CodigoHttp, resultado.IdPeticion);
+        EnvioDto? dto;
+        try
+        {
+            dto = await GuardarDesenlaceAsync(id, resultado);
+        }
+        catch (Exception error) when (resultado.Desenlace == DesenlaceEnvio.Aceptado && error is DbUpdateException or DbException)
+        {
+            log.LogError("Envío {EnvioId}: Outlook lo aceptó, pero no se ha podido anotar en la ficha ({Fallo}): se guarda solo el envío.",
+                id, DatosEnLog.Fallo(error));
+            dto = await GuardarAceptadoSinFichaAsync(id);
+        }
+        log.LogInformation("Envío {EnvioId}: queda {Estado}.", id, dto?.Estado);
+        return dto;
+    }
+
+    /// <summary>Lo que ha contestado Outlook, en el envío y, si salió, en la ficha.</summary>
+    private Task<EnvioDto?> GuardarDesenlaceAsync(int id, ResultadoEnvioCorreo resultado) =>
+        GuardarCambioAsync(id, async (db, envio, ahora) =>
+        {
+            if (resultado.Desenlace == DesenlaceEnvio.Aceptado && envio is { Estado: EstadoEnvio.SinConfirmar, Error: Envio.MensajeInterrumpido })
+            {
+                // Otra API con la misma BD lo ha dado por cortado al arrancar mientras salía: Outlook dice que salió.
+                envio.ConfirmarQueSalio(ahora, Envio.TextoAceptado);
+                await AnotarEnviadaAsync(db, envio, ahora);
+                return true;
+            }
+            if (envio.Estado != EstadoEnvio.Enviando)
+            {
+                log.LogWarning("Envío {EnvioId}: ha pasado a {Estado} mientras se enviaba; se deja como está.", id, envio.Estado);
+                return false;
+            }
+            switch (resultado.Desenlace)
+            {
+                case DesenlaceEnvio.Aceptado:
+                    envio.MarcarEnviada(ahora);
+                    await AnotarEnviadaAsync(db, envio, ahora);
+                    break;
+                case DesenlaceEnvio.Rechazado:
+                    envio.Rechazar(resultado.Motivo ?? MotivoRechazado, ahora);
+                    break;
+                default:
+                    envio.DejarSinConfirmar(resultado.Motivo ?? MotivoDesconocido, ahora);
+                    break;
+            }
+            return true;
+        }, exportar: resultado.Desenlace != DesenlaceEnvio.Rechazado, CancellationToken.None);
+
+    /// <summary>
+    /// Outlook lo aceptó pero no se ha podido guardar con la ficha: se guarda solo el envío como Enviada y, si tampoco se
+    /// puede, sin confirmar con <see cref="MotivoAceptadoSinAnotar"/>. Nunca se queda en Enviando: al arrancar diría «la app
+    /// se cerró» y un «No salió» dejaría mandarlo otra vez.
+    /// </summary>
+    private async Task<EnvioDto?> GuardarAceptadoSinFichaAsync(int id)
+    {
+        try
+        {
+            return await GuardarSoloElEnvioAsync(id, (envio, ahora) => envio.MarcarEnviada(ahora));
+        }
+        catch (Exception error) when (error is DbUpdateException or DbException)
+        {
+            log.LogError("Envío {EnvioId}: tampoco se ha podido marcar como enviado ({Fallo}): queda sin confirmar.", id,
+                DatosEnLog.Fallo(error));
+            return await GuardarSoloElEnvioAsync(id, (envio, ahora) => envio.DejarSinConfirmar(MotivoAceptadoSinAnotar, ahora));
+        }
+    }
+
+    private Task<EnvioDto?> GuardarSoloElEnvioAsync(int id, Action<Envio, DateTime> cambio) =>
+        GuardarCambioAsync(id, (_, envio, ahora) =>
+        {
+            if (envio.Estado != EstadoEnvio.Enviando) return Task.FromResult(false);
+            cambio(envio, ahora);
+            return Task.FromResult(true);
+        }, exportar: true, CancellationToken.None);
+
+    /// <summary>
+    /// «Sí, salió» de uno sin confirmar: pasa a Enviada, con la candidatura en Enviada, su seguimiento y la nota, como si
+    /// Outlook lo hubiera aceptado. Null si no existe.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">No está sin confirmar (<see cref="CodigosEnvio.NoConfirmable"/>), sin tocar nada.</exception>
+    public Task<EnvioDto?> YaEnviadaAsync(int id, CancellationToken cancelacion = default) =>
+        GuardarCambioAsync(id, async (db, envio, ahora) =>
+        {
+            envio.ConfirmarQueSalio(ahora);
+            await AnotarEnviadaAsync(db, envio, ahora);
+            return true;
+        }, exportar: true, cancelacion);
+
+    /// <summary>«No salió» de uno sin confirmar: pasa a Fallido y deja preparar otro. Null si no existe.</summary>
+    /// <exception cref="ReglaNegocioException">No está sin confirmar (<see cref="CodigosEnvio.NoConfirmable"/>), sin tocar nada.</exception>
+    public Task<EnvioDto?> NoSalioAsync(int id, CancellationToken cancelacion = default) =>
+        GuardarCambioAsync(id, (_, envio, ahora) =>
+        {
+            envio.ConfirmarQueNoSalio(ahora);
+            return Task.FromResult(true);
+        }, exportar: true, cancelacion);
+
+    /// <summary>
+    /// Al arrancar la API: los que se estaban enviando cuando se cerró quedan sin confirmar
+    /// (<see cref="Envio.MensajeInterrumpido"/>), y si hay alguno se regenera el radar. Devuelve cuántos. Solo si esta API
+    /// lleva la BD (<see cref="GuardiaCola"/>, la exclusión que también toma la cola de agentes): si otra está en marcha
+    /// con la misma, lo suyo puede estar saliendo ahora y no se toca nada.
+    /// </summary>
+    public async Task<int> RecuperarAsync(CancellationToken cancelacion = default)
+    {
+        if (!guardiaCola.Intentar())
+        {
+            log.LogWarning("No se revisan los correos a medias: {Motivo}", guardiaCola.Motivo);
+            return 0;
+        }
+        await using var db = await factory.CreateDbContextAsync(cancelacion);
+        var cortados = await db.Envios.Where(e => e.Estado == EstadoEnvio.Enviando).ToListAsync(cancelacion);
+        if (cortados.Count == 0) return 0;
+        var ahora = reloj.AhoraUtc;
+        foreach (var envio in cortados) envio.DejarSinConfirmar(Envio.MensajeInterrumpido, ahora);
+        await db.SaveChangesAsync(cancelacion);
+        log.LogWarning("Al arrancar han quedado sin confirmar {Numero} correos que se estaban enviando.", cortados.Count);
+        await exportador.ExportarAsync();
+        return cortados.Count;
+    }
+
     public async Task<EnvioDto?> ObtenerAsync(int id, CancellationToken cancelacion = default)
     {
         await using var db = await factory.CreateDbContextAsync(cancelacion);
@@ -157,6 +362,79 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
             .FirstOrDefaultAsync(p => p.Id == envio.PreparacionId && p.CandidaturaId == envio.CandidaturaId
                                       && p.Estado == EstadoPreparacion.Lista, cancelacion)
         ?? throw new ReglaNegocioException(ReglasEnvio.MensajeSinPreparacionLista, CodigosEnvio.SinPreparacionLista);
+
+    /// <summary>
+    /// Los PDF de <paramref name="envio"/> releídos del disco, comprobando que con ellos el resumen sigue siendo el guardado.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException"><see cref="CodigosEnvio.ResumenCambiado"/> (un adjunto ya no se puede adjuntar o
+    /// el resumen no cuadra), <see cref="CodigosEnvio.SinPreparacionLista"/> o los de <see cref="LectorAdjuntos.Leer"/>.</exception>
+    private async Task<IReadOnlyList<AdjuntoLeido>> ReleerAdjuntosAsync(AppDbContext db, Envio envio, CancellationToken cancelacion)
+    {
+        var preparacion = await PreparacionDelEnvioAsync(db, envio, cancelacion);
+        var documentos = await db.Documentos.AsNoTracking().Where(d => d.CandidaturaId == envio.CandidaturaId).ToListAsync(cancelacion);
+        IReadOnlyList<AdjuntoLeido> adjuntos;
+        try
+        {
+            adjuntos = lector.Leer(preparacion, documentos, envio.LeerAdjuntos().Select(a => a.DocumentoId).ToList());
+        }
+        catch (ValidacionException)
+        {
+            // Un adjunto guardado ya no es de los que se pueden adjuntar (se ha desvinculado): la vista previa está vieja.
+            throw new ReglaNegocioException(MensajeResumenCambiado, CodigosEnvio.ResumenCambiado);
+        }
+        if (envio.CalcularResumen(adjuntos.Select(a => a.Adjunto)) != envio.HashResumen)
+            throw new ReglaNegocioException(MensajeResumenCambiado, CodigosEnvio.ResumenCambiado);
+        return adjuntos;
+    }
+
+    /// <summary>
+    /// Lo que pasa en la ficha cuando un correo sale: la candidatura pasa a Enviada en la fecha en que salió
+    /// (<see cref="Envio.FechaEnvio"/>, con el seguimiento a <see cref="ReglasEstado.DiasSeguimiento"/> días de ella, si no
+    /// hay otro) si todavía puede, y una nota de ahora con el destino, el asunto y los adjuntos. Se guarda con el envío, en
+    /// el mismo <c>SaveChanges</c> (una sola transacción).
+    /// </summary>
+    private async Task AnotarEnviadaAsync(AppDbContext db, Envio envio, DateTime ahora)
+    {
+        var candidatura = await db.Candidaturas.Include(c => c.Recordatorios).SingleAsync(c => c.Id == envio.CandidaturaId);
+        if (candidatura.PuedePasarA(EstadoCandidatura.Enviada))
+            candidatura.CambiarEstado(EstadoCandidatura.Enviada, envio.FechaEnvio ?? ahora, Origen.Agente, comentario: ComentarioEnviada);
+        else
+            log.LogWarning("Envío {EnvioId}: la candidatura {CandidaturaId} ya estaba en {Estado}; se deja como está.",
+                envio.Id, candidatura.Id, candidatura.Estado);
+        db.Notas.Add(new Nota { CandidaturaId = candidatura.Id, Texto = NotaEnviada(envio), Fecha = ahora, Origen = Origen.Agente });
+    }
+
+    /// <summary>«Correo enviado desde RadarEmpleo. Outlook aceptó el correo.» con el destino, el asunto y los adjuntos.</summary>
+    public static string NotaEnviada(Envio envio) =>
+        $"Correo enviado desde RadarEmpleo. {envio.TextoConfirmacion}\nPara: {envio.Destino}\nAsunto: {envio.Asunto}\n" +
+        $"Adjuntos: {string.Join(", ", envio.LeerAdjuntos().Select(a => a.Nombre))}";
+
+    /// <summary>
+    /// Lee el envío, le aplica <paramref name="cambio"/> (que devuelve false si no hay nada que guardar) y lo guarda con lo
+    /// que toque de la candidatura en un solo <c>SaveChanges</c>, que es una transacción. Si otra petición cambia el envío o
+    /// la candidatura entre medias, vuelve a leer y lo intenta otra vez. Después, fuera de la transacción y si
+    /// <paramref name="exportar"/>, regenera el radar (<c>envios.md</c> enseña las Enviada y las SinConfirmar). Null si no existe.
+    /// </summary>
+    private async Task<EnvioDto?> GuardarCambioAsync(int id, Func<AppDbContext, Envio, DateTime, Task<bool>> cambio, bool exportar,
+        CancellationToken cancelacion)
+    {
+        for (var intento = 1; ; intento++)
+        {
+            await using var db = await factory.CreateDbContextAsync(cancelacion);
+            if (await db.Envios.FirstOrDefaultAsync(e => e.Id == id, cancelacion) is not { } envio) return null;
+            if (!await cambio(db, envio, reloj.AhoraUtc)) return await ADtoAsync(db, envio, cancelacion);
+            try
+            {
+                await db.SaveChangesAsync(cancelacion);
+            }
+            catch (DbUpdateConcurrencyException) when (intento < IntentosGuardar)
+            {
+                continue;
+            }
+            if (exportar) await exportador.ExportarAsync();
+            return await ADtoAsync(db, envio, cancelacion);
+        }
+    }
 
     /// <summary>La cuenta conectada ahora y su nombre; "" y null si no hay ninguna (también si ha caducado).</summary>
     private (string Cuenta, string? Nombre) CuentaConectada() =>

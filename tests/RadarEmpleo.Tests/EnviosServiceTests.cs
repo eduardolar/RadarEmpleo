@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services;
+using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Correo;
 using RadarEmpleo.Services.Curriculum;
@@ -12,10 +13,11 @@ using RadarEmpleo.Services.Curriculum;
 namespace RadarEmpleo.Tests;
 
 /// <summary>
-/// <see cref="EnviosService"/> (crear, editar y descartar el borrador del correo) y <see cref="LectorAdjuntos"/> sobre
-/// SQLite en memoria, una carpeta Curriculum temporal y una conexión de correo de mentira: nunca se envía nada.
+/// <see cref="EnviosService"/> (crear, editar y descartar el borrador del correo; enviarlo, en
+/// <c>EnviosServiceTests.Confirmar.cs</c>) y <see cref="LectorAdjuntos"/> sobre SQLite en memoria, una carpeta Curriculum
+/// temporal, una conexión de correo de mentira y el <see cref="EnviadorCorreoFalso"/>: nunca se envía nada de verdad.
 /// </summary>
-public sealed class EnviosServiceTests : ArnesSqliteTests, IDisposable
+public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
 {
     private const string Cuenta = "ana.ejemplo@outlook.com";
     private const string NombreCv = "CV_Ana_Ejemplo_NET_Inditec.pdf", NombreCarta = "Carta_Presentacion_Ana_Ejemplo_Inditec.pdf";
@@ -28,6 +30,9 @@ public sealed class EnviosServiceTests : ArnesSqliteTests, IDisposable
     private readonly string _carpeta;
     private readonly OpcionesCorreo _opciones = new() { ClientId = "id-de-prueba" };
     private readonly ConexionFija _conexion = new();
+    private readonly EnviadorCorreoFalso _enviador = new();
+    private readonly GuardiaEnvios _guardia = new();
+    private readonly RegistroEnMemoria<EnviosService> _log = new();
 
     public EnviosServiceTests()
     {
@@ -39,22 +44,38 @@ public sealed class EnviosServiceTests : ArnesSqliteTests, IDisposable
     void IDisposable.Dispose()
     {
         Directory.Delete(_base, recursive: true);
+        _guardia.Dispose();
         Dispose();
     }
 
-    /// <summary>Solo el estado: el borrador nunca pide el token.</summary>
+    /// <summary>
+    /// El estado que diga el test y, si está conectado, un token de <see cref="EstadoCorreo.Cuenta"/>; con
+    /// <see cref="TokenCaducado"/>, como si Microsoft pidiera iniciar sesión otra vez.
+    /// </summary>
     private sealed class ConexionFija : IConexionCorreo
     {
+        public const string Token = "token-de-prueba";
         public EstadoCorreo Actual { get; set; } = EstadoCorreo.Desconectado;
+        public bool TokenCaducado { get; set; }
+        public int PedidosToken { get; private set; }
         public EstadoCorreo Estado() => Actual;
         public Task<EstadoCorreo> EmpezarAsync(CancellationToken cancelacion) => throw new NotSupportedException();
         public EstadoCorreo Cancelar() => throw new NotSupportedException();
         public Task<EstadoCorreo> DesconectarAsync(CancellationToken cancelacion) => throw new NotSupportedException();
-        public Task<TokenCorreo> TokenAsync(CancellationToken cancelacion) => throw new NotSupportedException();
+
+        public Task<TokenCorreo> TokenAsync(CancellationToken cancelacion)
+        {
+            PedidosToken++;
+            return !TokenCaducado && Actual is { Estado: EstadoConexionCorreo.Conectado, Cuenta: { } cuenta }
+                ? Task.FromResult(new TokenCorreo(Token, cuenta))
+                : throw new ReglaNegocioException(ConexionCorreo.MensajeNoConectado, CodigosCorreo.NoConectado);
+        }
     }
 
-    private EnviosService Servicio(TestDbContextFactory? factory = null) =>
-        new(factory ?? Factory, Reloj, _conexion, new LectorAdjuntos(new RutasCurriculum(_carpeta), _opciones), _opciones);
+    /// <param name="guardiaCola">Por defecto, sin exclusión: esta API lleva siempre la BD.</param>
+    private EnviosService Servicio(TestDbContextFactory? factory = null, GuardiaCola? guardiaCola = null) =>
+        new(factory ?? Factory, Reloj, _conexion, new LectorAdjuntos(new RutasCurriculum(_carpeta), _opciones), _opciones,
+            _enviador, _guardia, Exportador, guardiaCola ?? new GuardiaCola(new OpcionesEjecutor("claude", [], _base, 5m, "")), _log);
 
     /// <summary>Lo que se crea en el disco y en la ficha para una candidatura con su preparación Lista.</summary>
     private sealed record Preparada(int CandidaturaId, int PreparacionId, int CvId, int? CartaId, int EmpresaId);
