@@ -107,6 +107,29 @@ public class AplicadorPropuestasPerfilTests
         Assert.Equal([AplicadorPropuestasPerfil.ClaveEnConflicto], error.Extensiones!.Keys);
     }
 
+    /// <summary>
+    /// Los bordes de la sección «A»: la añadida tras su título (línea LineaTitulo + 1) y la de su última línea (Fin) son
+    /// suyas; la de la última línea de «B», justo encima del título, no.
+    /// </summary>
+    [Fact]
+    public void Aplicar_SiJuntasRompenUnaSeccion_LasDeSusBordesCuentanYLaDeLaAnteriorNo()
+    {
+        var perfil = "## B\nUno\n## A\n" + new string('x', 19_600);
+        var tramo = DocumentoPerfil.Partir(perfil).Secciones[1];
+        var aceptadas = new[]
+        {
+            P(1, TipoPropuestaPerfil.Anadir, tramo.LineaTitulo + 1, new string('b', 300)),
+            P(2, TipoPropuestaPerfil.Anadir, tramo.Fin, new string('c', 300)),
+            P(3, TipoPropuestaPerfil.Anadir, tramo.LineaTitulo, "- Dos")
+        };
+
+        var error = Assert.Throws<ValidacionException>(() => Aplicar(perfil, aceptadas));
+
+        Assert.Equal("Esas propuestas juntas no se pueden guardar: en la sección «A», la sección no puede pasar de 20.000 caracteres.",
+            error.Message);
+        Assert.Equal([1, 2], EnConflicto(error));
+    }
+
     /// <summary>Si en la sección que queda mal solo hay una, el mensaje no habla de juntarlas ni de desmarcar «alguna».</summary>
     [Fact]
     public void Aplicar_SiSoloUnaRompeSuSeccion_ElMensajeHablaDeEsaPropuesta()
