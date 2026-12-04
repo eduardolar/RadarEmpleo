@@ -90,7 +90,10 @@ public sealed record FalloPreparacionDto(TipoDocumento Documento, string? Tramo,
 /// <param name="Cambios">«Lo que ha cambiado» respecto al CV de partida.</param>
 /// <param name="Puentes">«Qué decir en la entrevista» de lo que la oferta pide y no se tiene.</param>
 /// <param name="Dudas">«Dudas para ti»: lo que el redactor no ha sabido decidir.</param>
-/// <param name="Documentos">Los PDF que ha vinculado a la ficha (CV y, si la hay, carta). Vacía hasta que está <c>Lista</c>.</param>
+/// <param name="Documentos">Los PDF que ha vinculado a la ficha (CV y, si la hay, carta), en el orden en que se vincularon.
+/// Vacía hasta que está <c>Lista</c>. Para el visor, <c>GET /api/documentos/{Id}/archivo</c>; <c>RutaRelativa</c> es dónde
+/// están en Curriculum (<c>Candidaturas/&lt;CarpetaSemana&gt;/…pdf</c>, con el .docx del mismo nombre al lado). Si en la
+/// carpeta ya había otros con ese nombre, llevan el sufijo «_2», «_3»…</param>
 /// <param name="CosteUsd">Lo gastado en todos sus pasos.</param>
 /// <param name="Error">Mensaje en español de por qué ha fallado; solo en <c>Error</c>.</param>
 /// <param name="EstadoAlFallar">En qué paso falló (<c>EnCola</c>, <c>Redactando</c>, <c>Revisando</c> o

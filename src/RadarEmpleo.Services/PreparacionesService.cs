@@ -21,7 +21,7 @@ public sealed record OpcionesPreparacion(string? NombreArchivos);
 /// (400) y lo que no se puede, <see cref="ReglaNegocioException"/> con su código de <see cref="CodigosPreparacion"/> (409).
 /// </summary>
 public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext> factory, IClock reloj, OrquestadorPreparacion orquestador,
-    ILectorCurriculum lector, RutasCurriculum rutas, OpcionesPreparacion opciones)
+    ILectorCurriculum lector, RutasCurriculum rutas, OpcionesPreparacion opciones, PublicadorPreparacion publicador)
 {
     public const string CampoRutaCvPartida = "rutaCvPartida", CampoConCarta = "conCarta";
 
@@ -164,6 +164,26 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
         {
             throw ConCodigo(error);
         }
+        return await ObtenerAsync(db, id, cancelacion);
+    }
+
+    /// <summary>
+    /// «Usarla igualmente»: Eduardo da por buena una preparación con fallos del revisor (<see cref="Preparacion.UsarIgualmente"/>).
+    /// Queda Lista y sus documentos se publican como con el veredicto Lista (<see cref="PublicadorPreparacion"/>). Null si no existe.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">No está en ConFallos (<see cref="CodigosPreparacion.NoUsableIgualmente"/>), sus
+    /// fallos son de las reglas de la app (<see cref="CodigosPreparacion.FallosDeReglas"/>), no se pueden dejar los documentos
+    /// (<see cref="CodigosPreparacion.NoPublicada"/>, <see cref="CodigosPreparacion.SinCarpetaCurriculum"/>,
+    /// <see cref="CodigosPreparacion.SinNombreArchivos"/>) o ha cambiado entre medias (<see cref="CodigosPreparacion.Cambiada"/>).</exception>
+    public async Task<PreparacionDto?> UsarIgualmenteAsync(int id, CancellationToken cancelacion = default)
+    {
+        if (await publicador.PublicarAsync(id, p =>
+            {
+                p.UsarIgualmente(reloj.AhoraUtc);
+                return true;
+            }, cancelacion) is null)
+            return null;
+        await using var db = await factory.CreateDbContextAsync(cancelacion);
         return await ObtenerAsync(db, id, cancelacion);
     }
 
