@@ -372,7 +372,7 @@ describe('DialogoCandidatura', () => {
 
       expect(avisos.exito).not.toHaveBeenCalled();
       expect(avisos.neutroLargo).toHaveBeenCalledWith(
-        'Cambios guardados. Al cambiar el enlace se ha quitado el texto pegado de la oferta anterior.',
+        'Cambios guardados. Como el enlace es otro, se ha quitado el texto de la oferta que pegaste: si hace falta, pega el de la nueva.',
       );
     });
 

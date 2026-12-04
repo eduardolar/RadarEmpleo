@@ -96,7 +96,7 @@ export class DialogoCandidatura {
           // La API borra el texto pegado si cambia el enlace (era el de la otra oferta). Largo: hay que leerlo
           if (this.candidatura.textoOferta !== null && detalle.textoOferta === null) {
             this.avisos.neutroLargo(
-              'Cambios guardados. Al cambiar el enlace se ha quitado el texto pegado de la oferta anterior.',
+              'Cambios guardados. Como el enlace es otro, se ha quitado el texto de la oferta que pegaste: si hace falta, pega el de la nueva.',
             );
           } else {
             this.avisos.exito('Cambios guardados.');

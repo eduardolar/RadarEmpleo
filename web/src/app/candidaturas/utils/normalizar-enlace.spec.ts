@@ -1,5 +1,5 @@
 import { FormControl } from '@angular/forms';
-import { enlaceWeb, normalizarEnlace } from './normalizar-enlace';
+import { enlaceWeb, mismaOferta, normalizarEnlace } from './normalizar-enlace';
 
 describe('normalizarEnlace', () => {
   it('deja como está lo que ya es una dirección web', () => {
@@ -48,5 +48,30 @@ describe('enlaceWeb', () => {
     expect(enlaceWeb(new FormControl('mailto:a@b.example'))).toEqual({ enlaceWeb: true });
     expect(enlaceWeb(new FormControl('www.acme.com'))).toBeNull();
     expect(enlaceWeb(new FormControl(''))).toBeNull();
+  });
+});
+
+describe('mismaOferta', () => {
+  it('compara como la API: sin esquema, sin la barra final y sin mayúsculas', () => {
+    expect(mismaOferta('https://acme.com/oferta/1', 'acme.com/Oferta/1/')).toBe(true);
+    expect(mismaOferta('http://acme.com/oferta/1', 'https://acme.com/oferta/1')).toBe(true);
+    expect(mismaOferta('https://acme.com/oferta/1', 'https://acme.com/oferta/2')).toBe(false);
+    expect(mismaOferta(null, '')).toBe(true);
+    expect(mismaOferta('https://acme.com/oferta/1', '')).toBe(false);
+  });
+
+  it('dos enlaces de LinkedIn con el mismo número de oferta son la misma', () => {
+    expect(
+      mismaOferta(
+        'https://www.linkedin.com/jobs/view/dev-angular-at-acme-4012345678/?trk=abc',
+        'https://es.linkedin.com/jobs/search/?currentJobId=4012345678',
+      ),
+    ).toBe(true);
+    expect(
+      mismaOferta(
+        'https://www.linkedin.com/jobs/view/4012345678',
+        'https://www.linkedin.com/jobs/view/4099999999',
+      ),
+    ).toBe(false);
   });
 });
