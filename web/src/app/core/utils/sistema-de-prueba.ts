@@ -9,6 +9,7 @@ export function crearSistemaInfo(cambios: Partial<SistemaInfo> = {}): SistemaInf
     version: '0.1.0',
     agentesDisponibles: false,
     desdeElPc: true,
+    correoDisponible: false,
     ...cambios,
   };
 }
