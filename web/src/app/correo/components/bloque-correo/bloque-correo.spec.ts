@@ -7,7 +7,11 @@ import { SistemaInfo } from '../../../core/interfaces/sistema-info.interface';
 import { SistemaService } from '../../../core/services/sistema.service';
 import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { EstadoCorreo } from '../../interfaces/estado-correo.interface';
-import { CorreoService, INTERVALO_SONDEO_CORREO_MS } from '../../services/correo.service';
+import {
+  CorreoService,
+  INTERVALO_SONDEO_CORREO_MS,
+  MARGEN_TRAS_CADUCAR_MS,
+} from '../../services/correo.service';
 import {
   crearCaducado,
   crearConectado,
@@ -141,11 +145,12 @@ describe('BloqueCorreo', () => {
     expect(avisoCopia()).toBe('');
 
     boton(COPIAR_Y_ABRIR).click();
-    await Promise.resolve();
-    fixture.detectChanges();
-
+    // Antes de esperar nada: abrir la pestaña tras un await lo bloquearía el navegador
     expect(escribir).toHaveBeenCalledWith('ABCD-1234');
     expect(abrir).toHaveBeenCalledWith('https://microsoft.com/link', '_blank', 'noopener');
+
+    await Promise.resolve();
+    fixture.detectChanges();
     expect(avisoCopia()).toBe(
       'Código copiado. Pégalo en la pestaña de Microsoft que se acaba de abrir.',
     );
@@ -199,6 +204,33 @@ describe('BloqueCorreo', () => {
     expect(texto()).not.toContain('quedan');
     vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS);
     responder(crearConError());
+  });
+
+  it('si pasa el margen sin saber si se escribió, lo dice y «Pedir otro código» cancela y pide uno', () => {
+    const conectando = crearConectando(AHORA, { expiraEn: AHORA.toISOString() });
+    pintar(conectando);
+    // El sondeo pregunta hasta que pasa el margen y la API sigue sin cambiar
+    for (let pasado = 0; pasado < MARGEN_TRAS_CADUCAR_MS; pasado += INTERVALO_SONDEO_CORREO_MS) {
+      vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS);
+      http.match(URL_ESTADO).forEach((peticion) => peticion.flush(conectando));
+    }
+    fixture.detectChanges();
+
+    expect(texto()).toContain('No se ha podido comprobar si se llegó a escribir el código.');
+    expect(texto()).not.toContain('Comprobando si se llegó a escribir');
+    boton('Pedir otro código').click();
+    fixture.detectChanges();
+    expect(boton('Pidiendo el código…')).toBeDefined();
+    http.expectOne('/api/correo/cancelar-conexion').flush(crearEstadoCorreo());
+    http
+      .expectOne('/api/correo/conectar')
+      .flush(crearConectando(new Date(), { codigo: 'WXYZ-9876' }));
+    fixture.detectChanges();
+
+    expect(elemento().querySelector('.font-mono')!.textContent!.trim()).toBe('WXYZ-9876');
+    expect(texto()).toContain('(quedan 15 min)');
+    vi.advanceTimersByTime(INTERVALO_SONDEO_CORREO_MS);
+    responder(crearConectado());
   });
 
   it('«Cancelar» corta la conexión, vuelve a ofrecer conectar y lleva el foco al título', () => {
@@ -371,7 +403,7 @@ describe('BloqueCorreo', () => {
     expect(botones()).toEqual([]);
   });
 
-  it('si falla la consulta, lo avisa y «Reintentar» vuelve a preguntar', () => {
+  it('si falla la consulta, lo avisa y «Reintentar» vuelve a preguntar y lleva el foco al título', () => {
     pintar(null);
     http.expectOne(URL_ESTADO).flush({ title: 'Fallo' }, { status: 500, statusText: 'Error' });
     fixture.detectChanges();
@@ -379,11 +411,29 @@ describe('BloqueCorreo', () => {
     expect(elemento().querySelector('[role="alert"]')!.textContent).toContain(
       'No se ha podido comprobar la conexión del correo.',
     );
-    boton('Reintentar').click();
+    const reintentar = boton('Reintentar');
+    reintentar.focus();
+    reintentar.click();
     responder(crearEstadoCorreo());
 
     expect(elemento().querySelector('[role="alert"]')).toBeNull();
     expect(estadoVisible()).toContain('Sin conectar');
+    expect(document.activeElement).toBe(titulo());
+  });
+
+  it('si «Reintentar» da 403, pasa a «Solo desde el PC» con el foco en el título', () => {
+    pintar(null);
+    http.expectOne(URL_ESTADO).flush({ title: 'Fallo' }, { status: 500, statusText: 'Error' });
+    fixture.detectChanges();
+
+    const reintentar = boton('Reintentar');
+    reintentar.focus();
+    reintentar.click();
+    http.expectOne(URL_ESTADO).flush(null, { status: 403, statusText: 'Forbidden' });
+    fixture.detectChanges();
+
+    expect(estadoVisible()).toContain('Solo desde el PC');
+    expect(document.activeElement).toBe(titulo());
   });
 
   it('en la demo no pregunta nada', () => {

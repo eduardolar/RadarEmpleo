@@ -19,7 +19,7 @@ import { SistemaService } from '../../../core/services/sistema.service';
 import { confirmar } from '../../../shared/components/dialogo-confirmacion/dialogo-confirmacion';
 import { horaMadrid } from '../../../shared/utils/fechas-madrid';
 import { EstadoCorreo } from '../../interfaces/estado-correo.interface';
-import { CorreoService } from '../../services/correo.service';
+import { CorreoService, MARGEN_TRAS_CADUCAR_MS } from '../../services/correo.service';
 import {
   cuentaAtras,
   describirCorreo,
@@ -111,6 +111,8 @@ export class BloqueCorreo {
       hora: horaMadrid(new Date(expira)),
       quedan: cuentaAtras(quedan),
       caducado: quedan <= 0,
+      // El sondeo ya no pregunta más: la pantalla no puede saber si se escribió
+      sinComprobar: quedan <= -MARGEN_TRAS_CADUCAR_MS,
     };
   });
 
@@ -122,7 +124,14 @@ export class BloqueCorreo {
   private readonly botonCodigo = viewChild('botonCodigo', { read: ElementRef<HTMLElement> });
   /** El foco estaba en el bloque (también si estaba en un botón que ya no existe) */
   private focoDentro = false;
-  private estadoPintado: string | null = null;
+  /** Lo que enseña el bloque: undefined hasta el primer pintado */
+  private vistaPintada: string | undefined;
+  private readonly vista = computed(() => {
+    if (this.rechazado()) {
+      return 'rechazado';
+    }
+    return this.estado()?.estado ?? (this.errorCarga() ? 'error' : 'comprobando');
+  });
 
   constructor() {
     // En la demo no hay correo que conectar: ni se pregunta
@@ -141,15 +150,15 @@ export class BloqueCorreo {
       alLimpiar(() => clearInterval(reloj));
     });
 
-    // Al cambiar de estado (por un botón o por el sondeo), si el foco estaba en el bloque (el botón
-    // pulsado puede haber desaparecido) va al botón del código o, si no lo hay, al título. Si se está
-    // en otro sitio de la página, no se mueve
+    // Al cambiar lo que se enseña (por un botón, el sondeo o «Reintentar»), si el foco estaba en el
+    // bloque (el botón pulsado puede haber desaparecido) va al botón del código o, si no lo hay, al
+    // título. Si se está en otro sitio de la página, no se mueve
     afterRenderEffect(() => {
-      const actual = this.estado()?.estado ?? null;
+      const actual = this.vista();
       untracked(() => {
-        const anterior = this.estadoPintado;
-        this.estadoPintado = actual;
-        if (anterior === null || actual === null || anterior === actual) {
+        const anterior = this.vistaPintada;
+        this.vistaPintada = actual;
+        if (anterior === undefined || anterior === actual) {
           return;
         }
         this.copiado.set(null);
@@ -187,6 +196,10 @@ export class BloqueCorreo {
 
   protected conectar(): void {
     this.lanzar(this.correo.conectar());
+  }
+
+  protected pedirOtroCodigo(): void {
+    this.lanzar(this.correo.pedirOtroCodigo());
   }
 
   protected cancelar(): void {

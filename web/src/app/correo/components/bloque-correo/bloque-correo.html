@@ -101,7 +101,24 @@
           }
           @if (caducidad(); as cad) {
             <!-- Sin aviso en vivo: leer la cuenta atrás cada segundo sería un estorbo -->
-            @if (cad.caducado) {
+            @if (cad.sinComprobar) {
+              <p class="text-sm text-on-surface-variant">
+                No se ha podido comprobar si se llegó a escribir el código. Pide otro y escríbelo en
+                {{ direccionMicrosoft }}.
+              </p>
+              @if (e.puedeCancelar) {
+                <button
+                  mat-stroked-button
+                  type="button"
+                  class="min-h-12 self-start [--mat-button-outlined-container-height:48px]"
+                  disabledInteractive
+                  [disabled]="operando() !== null"
+                  (click)="pedirOtroCodigo()"
+                >
+                  {{ operando() === 'conectar' ? 'Pidiendo el código…' : 'Pedir otro código' }}
+                </button>
+              }
+            } @else if (cad.caducado) {
               <p class="text-sm text-on-surface-variant">
                 El código ha caducado. Comprobando si se llegó a escribir…
               </p>
