@@ -43,7 +43,7 @@ import {
 import { OpcionesPreparacion } from '../../interfaces/preparacion.interface';
 import { PreparacionesService } from '../../services/preparaciones.service';
 import { limpiarStack, nombresElegidos, stackValido } from '../../utils/nombres-preparacion';
-import { AVISO_GASTO_PREPARAR } from '../../utils/textos-preparacion';
+import { AVISO_GASTO_PREPARAR, textoErrorPreparacion } from '../../utils/textos-preparacion';
 
 export interface DatosDialogoPreparar {
   candidaturaId: number;
@@ -353,7 +353,8 @@ export class DialogoPreparar {
   private alFallarPreparar(error: ErrorApi): void {
     this.preparando.set(false);
     this.habilitar();
-    // Solo el 409 de «ya hay una en marcha»: otro (la oferta ha cambiado de estado…) se enseña tal cual
+    // Solo el 409 de «ya hay una en marcha»: otro (la oferta ha cambiado de estado…) se enseña con el
+    // texto de su código
     if (
       error.estado === 409 &&
       (error.preparacionActivaId != null || error.codigo === 'PreparacionActiva')
@@ -368,7 +369,7 @@ export class DialogoPreparar {
     }
     const sueltos = aplicarErroresServidor(this.formulario, error.errores);
     if (Object.keys(error.errores).length === 0 || sueltos.length > 0) {
-      this.errorEnvio.set(sueltos.length > 0 ? sueltos.join(' ') : error.mensaje);
+      this.errorEnvio.set(sueltos.length > 0 ? sueltos.join(' ') : textoErrorPreparacion(error));
     }
   }
 
