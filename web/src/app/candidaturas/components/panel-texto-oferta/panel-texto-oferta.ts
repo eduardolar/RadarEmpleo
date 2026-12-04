@@ -138,7 +138,7 @@ export class PanelTextoOferta {
     return e !== null && e.version === this.candidatura().fechaUltimoCambio ? e.al : null;
   });
 
-  // Al abrir con texto guardado, vaciarlo no lo borra: se explica cómo hacerlo
+  // Con texto guardado, vaciar el campo no lo borra: se explica cómo hacerlo (si ya no hay, no)
   private conTextoGuardado = false;
   private readonly noVacio: ValidatorFn = (control) =>
     String(control.value ?? '').trim() === ''
@@ -185,13 +185,16 @@ export class PanelTextoOferta {
   protected abrir(): void {
     const texto = this.texto();
     this.textoAlAbrir.set(texto);
-    this.conTextoGuardado = texto !== null;
     this.formulario.reset({ textoOferta: texto ?? '' });
     this.abierto.set(true);
     this.despues(() => this.campo()?.nativeElement.focus());
   }
 
   protected cancelar(): void {
+    // El aviso de un 409 al guardar pide volver a pulsar «Guardar el texto», que ya no está
+    if (this.enConflicto()?.al === 'guardar') {
+      this.enConflicto.set(null);
+    }
     this.abierto.set(false);
     this.vaciar();
     this.despues(() =>
@@ -203,6 +206,9 @@ export class PanelTextoOferta {
     if (this.ocupado() || this.conflicto()) {
       return;
     }
+    // El mensaje de vacío depende de si aún hay texto guardado, que puede haber cambiado
+    this.conTextoGuardado = this.texto() !== null;
+    this.formulario.controls.textoOferta.updateValueAndValidity({ emitEvent: false });
     if (this.formulario.invalid) {
       this.formulario.markAllAsTouched();
       this.campo()?.nativeElement.focus();
@@ -290,7 +296,11 @@ export class PanelTextoOferta {
         },
         error: (error: ErrorApi) => {
           this.guardando.set(false);
-          this.avisos.error(error.mensaje);
+          this.avisos.error(
+            error.estado === 409
+              ? 'No se ha podido deshacer: la candidatura ha cambiado después de quitarlo.'
+              : error.mensaje,
+          );
         },
       });
     return true;
