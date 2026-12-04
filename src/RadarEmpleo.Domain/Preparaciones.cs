@@ -106,7 +106,7 @@ public class Preparacion
     public const string MensajeOtroPaso = "Esta preparación no está en el paso adecuado para eso.";
     public const string MensajeNoReintentable = "Solo se puede reintentar una preparación que ha fallado o ha quedado con fallos.";
     public const string MensajeNoUsableIgualmente = "Solo se puede usar igualmente una preparación que ha quedado con fallos.";
-    public const string MensajeFallosDeReglas = "La última corrección no dejó un CV válido: pide que lo corrija otra vez.";
+    public const string MensajeFallosDeReglas = "La última corrección no dejó un CV válido: pulsa «Corregir otra vez».";
 
     public int Id { get; set; }
     public int CandidaturaId { get; set; }
@@ -123,7 +123,7 @@ public class Preparacion
     /// <c>vuelta-n</c>) y no pasa de <see cref="VueltasMaximas"/>.
     /// </summary>
     public int Vuelta { get; private set; }
-    /// <summary>Correcciones de más que ha pedido Eduardo desde ConFallos («Pedir que lo corrija otra vez»).</summary>
+    /// <summary>Correcciones de más que ha pedido Eduardo desde ConFallos («Corregir otra vez»).</summary>
     public int CorreccionesExtra { get; private set; }
     /// <summary>CV del que se parte, como ruta dentro de Curriculum, con «/».</summary>
     public string CvPartidaRuta { get; set; } = "";
@@ -296,7 +296,7 @@ public class Preparacion
 
     /// <summary>
     /// Desde Error, vuelve al estado en el que falló para repetir ese paso (la vuelta no cambia). Desde ConFallos, pasa a
-    /// Corrigiendo con una corrección más de las automáticas («Pedir que lo corrija otra vez»). Si falló al publicar, no
+    /// Corrigiendo con una corrección más de las automáticas («Corregir otra vez»). Si falló al publicar, no
     /// hay paso que repetir: eso es <see cref="ReintentarPublicacion"/>.
     /// </summary>
     /// <exception cref="ReglaNegocioException">No está en Error ni en ConFallos, o falló al publicar

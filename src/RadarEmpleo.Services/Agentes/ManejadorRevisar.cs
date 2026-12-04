@@ -36,7 +36,7 @@ public sealed class ManejadorRevisar(IDbContextFactory<AppDbContext> factory, IC
     /// <summary>El error de una preparación aprobada cuyos documentos no se han podido publicar.</summary>
     public const string MensajeNoPublicada =
         "El revisor ha dado por buenos los documentos, pero no se han podido dejar en la carpeta de la semana. Siguen aprobados: " +
-        "«Reintentar» solo vuelve a copiarlos, sin revisarlos otra vez ni gastar nada.";
+        "«Volver a copiarlos» no los revisa otra vez ni gasta nada.";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
