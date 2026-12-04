@@ -37,6 +37,8 @@ public sealed class ManejadorRedactarTests : IDisposable
     private readonly TestDbContextFactory _factory;
     private readonly CancelarAlGuardar _cancelarAlGuardar;
     private readonly ConversorPdfFalso _conversor = new();
+    /// <summary>Si no es null, las páginas que dice la conversión de la carta (las del CV, las de <see cref="_conversor"/>).</summary>
+    private int? _paginasCarta;
     private readonly OpcionesEjecutor _opciones;
     private readonly int _candidatura;
 
@@ -119,7 +121,18 @@ public sealed class ManejadorRedactarTests : IDisposable
 
     private ManejadorRedactar Manejador() =>
         new(_factory, _reloj, new LectorCurriculum(new RutasCurriculum(_curriculum)),
-            new ComprobadorOfertaAbierta(new DescargadorOfertasFalso()), _conversor, _opciones, NullLogger<ManejadorRedactar>.Instance);
+            new ComprobadorOfertaAbierta(new DescargadorOfertasFalso()), new ConversorConCarta(this), _opciones,
+            NullLogger<ManejadorRedactar>.Instance);
+
+    /// <summary>El conversor falso, con las páginas de la carta aparte (<see cref="_paginasCarta"/>).</summary>
+    private sealed class ConversorConCarta(ManejadorRedactarTests test) : IConversorPdf
+    {
+        public async Task<ResultadoConversionPdf> ConvertirAsync(string rutaDocx, string rutaPdf, CancellationToken cancelacion)
+        {
+            var resultado = await test._conversor.ConvertirAsync(rutaDocx, rutaPdf, cancelacion);
+            return test._paginasCarta is { } paginas && Path.GetFileName(rutaPdf) == "carta.pdf" ? new(paginas, paginas) : resultado;
+        }
+    }
 
     private static object Salida(object[]? cv = null, object[]? carta = null) => new
     {
@@ -162,6 +175,7 @@ public sealed class ManejadorRedactarTests : IDisposable
     public async Task PrimeraRedaccion_EscribeCvYCartaEnLaVuelta0_ConSusBordes_YPasaARevisar()
     {
         var hashCv = SHA256.HashData(File.ReadAllBytes(Path.Combine(_curriculum, RutaCv)));
+        var hashCarta = SHA256.HashData(File.ReadAllBytes(Path.Combine(_curriculum, RutaCarta)));
         var id = await NuevaAsync();
 
         var (prompt, resultado) = await RedactarAsync(id,
@@ -190,6 +204,8 @@ public sealed class ManejadorRedactarTests : IDisposable
         // El original de Curriculum no se toca; la copia de partida queda en la carpeta de la preparación.
         Assert.Equal(hashCv, SHA256.HashData(File.ReadAllBytes(Path.Combine(_curriculum, RutaCv))));
         Assert.Equal(hashCv, SHA256.HashData(File.ReadAllBytes(carpeta.Partida(TipoDocumento.CV))));
+        Assert.Equal(hashCarta, SHA256.HashData(File.ReadAllBytes(Path.Combine(_curriculum, RutaCarta))));
+        Assert.Equal(hashCarta, SHA256.HashData(File.ReadAllBytes(carpeta.Partida(TipoDocumento.Carta))));
         var propuesta = carpeta.LeerPropuesta(0)!;
         Assert.Equal([new CambioTramo("p1.t1", "Programador"), new CambioTramo("p2.t1", "APIs REST con bases de datos.")], propuesta.Cv);
         Assert.Equal([new CambioTramo("p2.t1", "Me interesa mucho el puesto.")], propuesta.Carta);
@@ -248,6 +264,61 @@ public sealed class ManejadorRedactarTests : IDisposable
             "Acorta los tramos que has cambiado hasta que quepa en una página."), Assert.Single(InformePreparacion.Leer(p.InformeRevisorJson)!.Fallos));
         Assert.Equal(new PasoPreparacion(id, 2), resultado.Siguiente);
         Assert.True(File.Exists(Carpeta(id).Pdf(0, TipoDocumento.CV)));
+    }
+
+    [Fact]
+    public async Task ConLaCartaEnDosPaginas_PasaACorregirConElFalloDeLaCarta()
+    {
+        var id = await NuevaAsync();
+        _paginasCarta = 2;
+
+        await RedactarAsync(id, Salida([Cambio("p1.t1", "Programador")], [Cambio("p2.t1", "Me interesa mucho el puesto.")]));
+
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.Corrigiendo, true), (p.Estado, p.FallosDeReglas));
+        Assert.Equal(new FalloCandidatura(TipoDocumento.Carta, null, "", "La carta ocupa 2 páginas y tiene que caber en una.",
+            "Acorta los tramos que has cambiado hasta que quepa en una página."), Assert.Single(InformePreparacion.Leer(p.InformeRevisorJson)!.Fallos));
+    }
+
+    [Fact]
+    public async Task ConElNombreDeLaEmpresaAnteriorEnUnTramoFijo_FallaAntesDeLlamarAClaude()
+    {
+        // El CV de partida se hizo para «Previa Consultores» (vinculado a su candidatura) y su nombre va con unas fechas.
+        Guardar(RutaCv, P(R("Desarrollador")) + P(R("Previa Consultores, 2019 - 2024")));
+        await using (var db = _factory.CreateDbContext())
+        {
+            var previa = Candidatura.Nueva(new Empresa { Nombre = "Previa Consultores", NombreNormalizado = "previa consultores" },
+                "Programador", Ahora, Origen.Manual);
+            previa.Documentos.Add(new Documento { Tipo = TipoDocumento.CV, NombreArchivo = "CV.docx", RutaRelativa = RutaCv, FechaAlta = Ahora });
+            db.Candidaturas.Add(previa);
+            await db.SaveChangesAsync();
+        }
+        var id = await NuevaAsync(conCarta: false);
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => PrepararAsync(id));
+
+        Assert.Equal("El CV de partida lleva el nombre de otra empresa en una parte que no se puede cambiar: elige otro CV de partida.",
+            error.Message);
+    }
+
+    [Fact]
+    public async Task UnaCarpetaDeOtraPreparacionConElMismoId_SeDescartaYSeVuelveACopiar()
+    {
+        var id = await NuevaAsync();
+        await PrepararAsync(id);
+        // Como con una BD nueva: el mismo id es otra preparación, de otra fecha y con otro CV en el disco.
+        await using (var db = _factory.CreateDbContext())
+        {
+            (await db.Preparaciones.SingleAsync(p => p.Id == id)).FechaAlta = Ahora.AddDays(1);
+            await db.SaveChangesAsync();
+        }
+        Guardar(RutaCv, P(R("Analista")));
+
+        var (prompt, _, _) = await PrepararAsync(id);
+
+        Assert.Contains("[p1.t1] Analista", prompt);
+        var origen = JsonSerializer.Deserialize<OrigenPartida>(File.ReadAllText(Carpeta(id).Origen), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        Assert.Equal((RutaCv, RutaCarta, Ahora.AddDays(1)), (origen.Cv, origen.Carta, origen.FechaAlta));
     }
 
     [Fact]

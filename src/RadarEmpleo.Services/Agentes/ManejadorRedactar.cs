@@ -36,6 +36,11 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         "No encuentro la carta de partida: tiene que estar junto al CV de partida, como «Carta_Presentacion_…» de la misma empresa.";
     public const string MensajeSinVueltaAnterior = "Falta lo que escribió la vuelta anterior: no se puede corregir. Empieza otra preparación.";
     public const string MensajeNoSeEscribe = "No he podido escribir los documentos. Empieza otra preparación.";
+    public const string MensajeCarpetaCv = "No he podido mirar la carpeta del CV de partida para buscar la carta.";
+    public const string MensajeCvSinRemedio =
+        "El CV de partida lleva el nombre de otra empresa en una parte que no se puede cambiar: elige otro CV de partida.";
+    public const string MensajeCartaSinRemedio =
+        "La carta de partida lleva el nombre de otra empresa en una parte que no se puede cambiar: elige otro CV de partida.";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -66,8 +71,11 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         }
 
         var carpeta = Carpeta(preparacion.Id);
+        string? rutaCarta = null;
+        EnLaCarpeta(() => carpeta.DescartarSiNoEsDe(preparacion.CvPartidaRuta, preparacion.FechaAlta));
         var cv = Partida(carpeta, TipoDocumento.CV, () => preparacion.CvPartidaRuta);
-        var carta = preparacion.ConCarta ? Partida(carpeta, TipoDocumento.Carta, () => RutaCarta(preparacion.CvPartidaRuta)) : null;
+        var carta = preparacion.ConCarta ? Partida(carpeta, TipoDocumento.Carta, () => rutaCarta = RutaCarta(preparacion.CvPartidaRuta)) : null;
+        EnLaCarpeta(() => carpeta.GuardarOrigen(new OrigenPartida(preparacion.CvPartidaRuta, rutaCarta, preparacion.FechaAlta)));
 
         // En una corrección: lo que dejó la vuelta anterior y los fallos que hay que arreglar.
         PropuestaGuardada? anterior = null;
@@ -93,9 +101,16 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
             pagina.Recortada);
         var prompt = PromptRedactar.Montar(datos);
         var (ofrecidosCv, ofrecidosCarta) = PromptRedactar.Ofrecidos(datos);
+        var documentoCv = new DocumentoRedactar(cv, ofrecidosCv, []);
+        var documentoCarta = carta is null ? null : new DocumentoRedactar(carta, ofrecidosCarta, []);
+        // Antes de pagar nada: lo que no se arregla cambiando tramos (el nombre de otra empresa en uno fijo) no merece Claude.
+        var sinRemedio = SalidaRedactar.Comprobar(documentoCv, documentoCarta, new PropuestaRedactar([], [], [], [], []),
+            candidatura.Empresa.Nombre, empresaCvPartida).Fallos.FirstOrDefault(f => !f.Corregible);
+        if (sinRemedio is not null)
+            throw new ReglaNegocioException(sinRemedio.Documento == TipoDocumento.CV ? MensajeCvSinRemedio : MensajeCartaSinRemedio);
         _estado = new Estado(preparacion.Id, preparacion.Vuelta,
-            new DocumentoRedactar(cv, ofrecidosCv, anterior?.Cv ?? []),
-            carta is null ? null : new DocumentoRedactar(carta, ofrecidosCarta, anterior?.Carta ?? []),
+            documentoCv with { Anteriores = anterior?.Cv ?? [] },
+            documentoCarta is null ? null : documentoCarta with { Anteriores = anterior?.Carta ?? [] },
             candidatura.Empresa.Nombre, empresaCvPartida);
 
         var argumentos = ConstructorArgumentos.Construir(Definicion, Prompts.Esquema(Definicion), new ValoresArgumentos(contexto.CarpetaDatos));
@@ -152,11 +167,14 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         }
         else
         {
-            var queda = preparacion.AnotarFallos(ahora, new InformePreparacion(fallos, []).Serializar());
+            // Un fallo que no se arregla cambiando tramos no gasta otra vuelta: queda en ConFallos.
+            var corregibles = fallos.All(f => f.Corregible);
+            var queda = preparacion.AnotarFallos(ahora, new InformePreparacion(fallos, []).Serializar(), corregibles);
             var cuantos = fallos.Count == 1 ? "1 fallo" : $"{fallos.Count} fallos";
             resumen = queda == EstadoPreparacion.Corrigiendo
                 ? $"Las reglas de la app encuentran {cuantos}: se corrige (vuelta {preparacion.Vuelta} de {preparacion.VueltasMaximas})."
-                : $"Las reglas de la app encuentran {cuantos} y no quedan correcciones.";
+                : corregibles ? $"Las reglas de la app encuentran {cuantos} y no quedan correcciones."
+                : $"Las reglas de la app encuentran {cuantos}, y alguno no se puede corregir cambiando textos.";
         }
         try
         {
@@ -260,12 +278,35 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
     {
         var barra = rutaCv.LastIndexOf('/');
         var (carpeta, nombreCv) = barra < 0 ? ("", rutaCv) : (rutaCv[..barra], rutaCv[(barra + 1)..]);
-        var nombres = lector.LeerDocumentosDisponibles().Where(a => a.Carpeta == carpeta).Select(a => a.NombreArchivo);
+        List<string> nombres;
+        try
+        {
+            nombres = [.. lector.LeerDocumentosDisponibles().Where(a => a.Carpeta == carpeta).Select(a => a.NombreArchivo)];
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            log.LogWarning(error, "No se ha podido listar la carpeta del CV de partida.");
+            throw new ReglaNegocioException(MensajeCarpetaCv);
+        }
         var carta = NombresCandidatura.CartaDe(nombreCv, nombres) ?? throw new ReglaNegocioException(MensajeSinCarta);
         return carpeta.Length == 0 ? carta : $"{carpeta}/{carta}";
     }
 
     private CarpetaPreparacion Carpeta(int preparacionId) => new(opciones.CarpetaPreparaciones, preparacionId);
+
+    /// <summary>Un cambio en la carpeta de la preparación; si el disco no deja, el mensaje de siempre.</summary>
+    private void EnLaCarpeta(Action cambio)
+    {
+        try
+        {
+            cambio();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            log.LogError(error, "No se ha podido preparar la carpeta de una preparación.");
+            throw new ReglaNegocioException(MensajeNoSeEscribe);
+        }
+    }
 
     /// <summary>La preparación sigue en el paso de esta ejecución (redactando o corrigiendo).</summary>
     private static bool EnSuPaso(Preparacion preparacion, EjecucionAgente ejecucion) =>
