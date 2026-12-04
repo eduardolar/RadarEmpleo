@@ -10,20 +10,27 @@ Busca datos personales en el árbol de git (`arbol`: lo que hay en el índice, l
 
 ## En el CI
 
-El trabajo «Datos personales» de `.github/workflows/ci.yml` corre en cada PR y en cada push a `main` (nunca con `pull_request_target`):
+El trabajo «Datos personales» de `.github/workflows/ci.yml` corre en cada PR (al abrirlo, con cada push y al editar su título o su descripción) y en cada push a `main`, nunca con `pull_request_target`:
 
 - Compila el comprobador y lee `patrones.json` y `permitidos.json` **de la rama base** (`--config`); el PR solo aporta lo que se revisa (`--repo`). Avisa si el PR cambia el comprobador o sus reglas.
-- Revisa `arbol` (los archivos), `historial --rango <base>..<head>` (cada commit del PR y su mensaje) y el título y la descripción del PR (`carpeta`, pasados por `env:` a un archivo temporal).
+- Revisa `arbol` (los archivos) y `historial --rango` con los commits nuevos y sus mensajes: los del PR (`<base>..<head>`) o los del push a `main` (`<before>..<sha>`; si es una rama nueva, sin commit anterior, se salta con un aviso). En un PR, también su título y su descripción (`carpeta`, pasados por `env:` a un archivo temporal).
 - Falla si hay submódulos, punteros de Git LFS o un `.gitattributes` con `working-tree-encoding`, `filter` o `ident`.
-- La lista privada sale del secreto `DATOS_PERSONALES_PRIVADOS`, solo en el `env:` del paso que la usa. Sin él (un PR desde un fork) avisa de que **no** se ha revisado con la lista: hay que revisarlo a mano con `--privados` antes de fusionar.
+- Mientras corre el comprobador, los comandos de workflow están parados (`::stop-commands::` con un testigo aleatorio): una ruta o un mensaje con «::error::» o «::add-mask::» no hace nada.
+- La lista privada sale del secreto `DATOS_PERSONALES_PRIVADOS`, solo en el `env:` del paso que la usa.
 - La salida va tapada y nunca se sube a artefactos ni a comentarios.
+
+**Forks y Dependabot (riesgo aceptado):** no reciben el secreto. Su revisión se hace solo con los patrones genéricos, **sale en verde** y avisa de que **no** se ha revisado con la lista privada. Antes de fusionar uno de esos PR, revísalo a mano con `--privados` (`arbol` e `historial --rango`).
 
 ### Configuración en GitHub (la hace Eduardo)
 
-1. **El secreto:** Settings → Environments → New environment `datos-personales` → Environment secrets → `DATOS_PERSONALES_PRIVADOS`, una entrada por línea (3 caracteres o más; las de solo cifras, 6 o más). También vale como *repository secret* (Settings → Secrets and variables → Actions). **Nunca como variable**: las variables se leen en claro.
-2. **Revisor del Environment (opcional):** con «Required reviewers» en `datos-personales`, cada ejecución con el secreto espera a que la apruebes; así una rama del propio repositorio con otro `ci.yml` no puede sacarlo. Sin revisor, funciona igual pero sin esa barrera.
+1. **El secreto, solo en el Environment:** Settings → Environments → New environment `datos-personales` → Environment secrets → `DATOS_PERSONALES_PRIVADOS`, una entrada por línea (3 caracteres o más; las de solo cifras, 6 o más). **Solo ahí:** si existe como *repository secret* (Settings → Secrets and variables → Actions), bórralo, porque cualquier trabajo podría leerlo sin pasar por el revisor. **Nunca como variable**: las variables se leen en claro.
+2. **En ese Environment:**
+   - «Required reviewers», **obligatorio**, contigo. Cada ejecución del trabajo espera a que la apruebes; así una rama del propio repositorio con otro `ci.yml` no saca el secreto sin que lo veas.
+   - **No** marques «Prevent self-review»: tienes que poder aprobar tus propias ejecuciones.
+   - «Deployment branches and tags»: **No restriction**. Con una restricción se rechazan los PR, que corren en `refs/pull/N/merge`.
+   - **Antes de aprobar** la ejecución de un PR que toque `.github/`, mira el diff del workflow: es el `ci.yml` del PR el que recibiría el secreto.
 3. **Forks:** Settings → Actions → General → «Require approval for all external contributors». No actives «Send secrets to workflows from fork pull requests».
-4. **Ruleset de `main`:** exigir PR y los tres checks («Backend (.NET)», «Web (Angular)» y «Datos personales»).
+4. **Ruleset de `main`:** exigir PR y los tres checks («Backend (.NET)», «Web (Angular)» y «Datos personales»), con **«Repository admin» en la bypass list**: hace falta para fusionar un PR que añade una excepción (ver «Añadir una excepción»).
 5. **CODEOWNERS:** **no** marques «Require review from Code Owners» mientras seas el único colaborador: GitHub no deja aprobar tu propio PR y bloquearía los tuyos. `.github/CODEOWNERS` queda preparado para cuando haya terceros.
 
 ## Añadir una excepción
