@@ -323,7 +323,7 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
 
     /// <summary>
     /// Los «CV_*.docx» que se pueden vincular (ya validados por <see cref="RutaSegura"/>), del más nuevo al más viejo, con su
-    /// carta si está al lado (<see cref="CartaDe"/>). Con la persona, el stack es la palabra que sigue a «CV_&lt;Persona&gt;_».
+    /// carta si está al lado (<see cref="NombresCandidatura.CartaDe"/>). Con la persona, el stack es la palabra que sigue a «CV_&lt;Persona&gt;_».
     /// </summary>
     private static List<CvOfrecido> CvsPartida(IReadOnlyList<ArchivoDisponible> archivos, string? persona)
     {
@@ -343,37 +343,10 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
                         && resto[0].Length <= NombresCandidatura.LargoStack)
                         stack = resto[0];
                 }
-                var tieneCarta = CartaDe(a.NombreArchivo, porCarpeta[a.Carpeta]) is not null;
+                var tieneCarta = NombresCandidatura.CartaDe(a.NombreArchivo, porCarpeta[a.Carpeta]) is not null;
                 return new CvOfrecido(new CvPartidaDto(a.RutaRelativa, a.NombreArchivo, a.Carpeta, a.FechaModificacion, tieneCarta), stack);
             })
             .ToList();
-    }
-
-    /// <summary>
-    /// La carta de un CV (<c>CV_&lt;Persona&gt;_&lt;Stack&gt;_&lt;Empresa&gt;[_n].docx</c>) entre <paramref name="nombres"/> (los
-    /// archivos de su carpeta): la <c>Carta_Presentacion_…docx</c> con las mismas palabras que el CV quitando una que no sea
-    /// la primera (el stack). Mayúsculas y minúsculas cuentan igual. Null si no hay ninguna o si hay más de una.
-    /// </summary>
-    /// <remarks>
-    /// TODO: es la misma regla que <c>NombresCandidatura.CartaDe</c> de D2a (rama f8-9a-salida-redactar): cuando esté en main,
-    /// cambiar este método por esa llamada.
-    /// </remarks>
-    private static string? CartaDe(string nombreCv, IEnumerable<string> nombres)
-    {
-        const string PrefijoCv = "CV_", PrefijoCarta = "Carta_Presentacion_", Docx = ".docx";
-        static string[]? PalabrasDe(string nombre, string prefijo) =>
-            nombre.StartsWith(prefijo, StringComparison.OrdinalIgnoreCase) && nombre.EndsWith(Docx, StringComparison.OrdinalIgnoreCase)
-                ? nombre[prefijo.Length..^Docx.Length].Split('_')
-                : null;
-
-        if (PalabrasDe(nombreCv, PrefijoCv) is not { Length: >= 2 } cv) return null;
-        var candidatas = nombres
-            .Where(n => PalabrasDe(n, PrefijoCarta) is { } carta && carta.Length == cv.Length - 1
-                && Enumerable.Range(1, cv.Length - 1).Any(quitada =>
-                    cv.Where((_, i) => i != quitada).SequenceEqual(carta, StringComparer.OrdinalIgnoreCase)))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        return candidatas.Count == 1 ? candidatas[0] : null;
     }
 
     /// <summary>El stack de algún CV que sale como palabra en el puesto («NET» en «Desarrollador .NET»); el del más nuevo.</summary>

@@ -204,6 +204,23 @@ public sealed class PreparacionesApiTests
     }
 
     [Fact]
+    public async Task Opciones_UnCvConElStackDeDosPalabras_TieneSuCarta()
+    {
+        using var fabrica = Fabrica(cvs: false);
+        using var http = fabrica.CreateClient();
+        var id = await CandidaturaAsync(fabrica);
+        const string Cv = SemanaPasada + "/CV_Ejemplo_Persona_Java_Angular_Viejo.docx";
+        Escribir(fabrica, Cv, Ahora.AddDays(-5));
+        Escribir(fabrica, SemanaPasada + "/Carta_Presentacion_Ejemplo_Persona_Viejo.docx", Ahora.AddDays(-5));
+
+        var o = await LeerAsync(await http.GetAsync($"/api/candidaturas/{id}/preparaciones/opciones"), HttpStatusCode.OK);
+
+        Assert.Equal([(Cv, true)], o.GetProperty("cvsPartida").EnumerateArray()
+            .Select(c => (c.GetProperty("rutaRelativa").GetString(), c.GetProperty("tieneCarta").GetBoolean())));
+        Assert.True(o.GetProperty("conCartaSugerida").GetBoolean());
+    }
+
+    [Fact]
     public async Task Opciones_SinAnalisisNiStackEnElPuesto_NoDejaYPoneElMarcadorDelStack()
     {
         using var fabrica = Fabrica();

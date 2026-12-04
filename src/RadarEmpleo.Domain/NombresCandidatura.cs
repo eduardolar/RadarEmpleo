@@ -119,26 +119,48 @@ public static partial class NombresCandidatura
     /// <summary>
     /// La carta que va con un CV (<c>CV_&lt;Persona&gt;_&lt;Stack&gt;_&lt;Empresa&gt;[_n].docx</c>): de
     /// <paramref name="nombres"/> (los archivos de su misma carpeta), la <c>Carta_Presentacion_&lt;Persona&gt;_&lt;Empresa&gt;[_n].docx</c>,
-    /// es decir, la que tiene las mismas palabras que el CV quitando una (el stack) que no sea la primera. Sin saber la
-    /// persona configurada: sirve para cualquier CV de la carpeta. Mayúsculas y minúsculas cuentan igual. Null si no hay
-    /// ninguna, o si hay más de una y no se sabe cuál.
+    /// es decir, la que tiene las mismas palabras que el CV quitando unas seguidas (el stack, que puede tener varias:
+    /// «Java_Angular») que no sean la primera. Sin saber la persona configurada: sirve para cualquier CV de la carpeta.
+    /// Mayúsculas y minúsculas cuentan igual.
     /// </summary>
+    /// <remarks>
+    /// El stack no puede ser lo último del nombre salvo que sea una sola palabra (un CV sin empresa, «CV_Ana_NET»): si no,
+    /// «CV_Ana_NET_Otra» se emparejaría con la carta de «Ana» sin empresa. Gana la carta a la que le falten menos palabras
+    /// del CV; null si no hay ninguna, o si hay más de una con las mismas y no se sabe cuál.
+    /// </remarks>
     public static string? CartaDe(string nombreCv, IEnumerable<string> nombres)
     {
         const string PrefijoCv = "CV_", PrefijoCarta = "Carta_Presentacion_", Docx = ".docx";
-        static string[]? Palabras(string nombre, string prefijo) =>
+        static string[]? PalabrasDe(string nombre, string prefijo) =>
             nombre.StartsWith(prefijo, StringComparison.OrdinalIgnoreCase) && nombre.EndsWith(Docx, StringComparison.OrdinalIgnoreCase)
                 ? nombre[prefijo.Length..^Docx.Length].Split('_')
                 : null;
 
-        if (Palabras(nombreCv, PrefijoCv) is not { Length: >= 2 } cv) return null;
+        if (PalabrasDe(nombreCv, PrefijoCv) is not { Length: >= 2 } cv) return null;
         var candidatas = nombres
-            .Where(n => Palabras(n, PrefijoCarta) is { } carta && carta.Length == cv.Length - 1
-                && Enumerable.Range(1, cv.Length - 1).Any(quitada =>
-                    cv.Where((_, i) => i != quitada).SequenceEqual(carta, StringComparer.OrdinalIgnoreCase)))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        return candidatas.Count == 1 ? candidatas[0] : null;
+            .Select(n => (Nombre: n, Palabras: PalabrasDe(n, PrefijoCarta)))
+            .Where(c => c.Palabras is { } carta && SinStack(cv, carta))
+            .GroupBy(c => c.Palabras!.Length)
+            .OrderByDescending(g => g.Key)
+            .Select(g => g.Select(c => c.Nombre).Distinct(StringComparer.OrdinalIgnoreCase).ToList())
+            .FirstOrDefault();
+        return candidatas is [var unica] ? unica : null;
+    }
+
+    /// <summary>
+    /// ¿<paramref name="carta"/> son las palabras de <paramref name="cv"/> sin unas cuantas seguidas que no incluyen la primera
+    /// (y que solo llegan al final si es una)?
+    /// </summary>
+    private static bool SinStack(string[] cv, string[] carta)
+    {
+        var quitadas = cv.Length - carta.Length;
+        if (quitadas < 1) return false;
+        for (var desde = 1; desde + quitadas <= cv.Length; desde++)
+        {
+            if (desde + quitadas == cv.Length && quitadas > 1) continue;
+            if (cv.Take(desde).Concat(cv.Skip(desde + quitadas)).SequenceEqual(carta, StringComparer.OrdinalIgnoreCase)) return true;
+        }
+        return false;
     }
 
     /// <summary>

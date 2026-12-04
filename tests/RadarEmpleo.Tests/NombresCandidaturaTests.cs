@@ -57,6 +57,36 @@ public class NombresCandidaturaTests
         Assert.Equal(esperada, NombresCandidatura.CartaDe(cv, carpeta));
     }
 
+    [Theory]
+    [InlineData("CV_Persona_Inventada_Tecnico_Programador_Acme.docx", "Carta_Presentacion_Persona_Inventada_Acme.docx")]
+    [InlineData("CV_Persona_Inventada_Java_Angular_Acme.docx", "Carta_Presentacion_Persona_Inventada_Acme.docx")]
+    [InlineData("CV_Persona_Inventada_Java_Angular_Spring_Acme.docx", "Carta_Presentacion_Persona_Inventada_Acme.docx")]
+    [InlineData("CV_Persona_Inventada_Java_Angular_Acme_2.docx", "Carta_Presentacion_Persona_Inventada_Acme_2.docx")]
+    [InlineData("CV_Persona_Inventada_Java_Angular_BetaSoft.docx", "Carta_Presentacion_Persona_Inventada_BetaSoft.docx")]
+    [InlineData("CV_Persona_Inventada_NET_BetaSoft.docx", "Carta_Presentacion_Persona_Inventada_BetaSoft.docx")]
+    // Sin empresa, un stack de varias palabras al final no se quita: podría ser «Java» y la empresa «Angular».
+    [InlineData("CV_Persona_Inventada_Java_Angular.docx", null)]
+    [InlineData("CV_Persona_Inventada_Java_Angular_Otra.docx", null)]
+    public void CartaDe_ConStackDeVariasPalabras(string cv, string? esperada)
+    {
+        string[] carpeta =
+        [
+            cv, "Carta_Presentacion_Persona_Inventada_Acme.docx", "Carta_Presentacion_Persona_Inventada_Acme_2.docx",
+            "Carta_Presentacion_Persona_Inventada_BetaSoft.docx", "Carta_Presentacion_Persona_Inventada.docx",
+            "Carta_Presentacion_Persona_Acme.docx", "Carta_Presentacion_Persona_BetaSoft.docx"
+        ];
+
+        Assert.Equal(esperada, NombresCandidatura.CartaDe(cv, carpeta));
+    }
+
+    [Fact]
+    public void CartaDe_GanaLaQueQuitaMenosPalabras()
+    {
+        // «Persona_Acme» también sale quitando «Inventada_Java», pero «Persona_Inventada_Acme» solo quita el stack.
+        Assert.Equal("Carta_Presentacion_Persona_Inventada_Acme.docx", NombresCandidatura.CartaDe("CV_Persona_Inventada_Java_Acme.docx",
+            ["Carta_Presentacion_Persona_Acme.docx", "Carta_Presentacion_Persona_Inventada_Acme.docx"]));
+    }
+
     [Fact]
     public void CartaDe_ConDosQueValen_NoElige()
     {
