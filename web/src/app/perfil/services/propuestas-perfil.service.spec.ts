@@ -6,7 +6,11 @@ import { Perfil } from '../interfaces/perfil.interface';
 import { crearPerfil } from '../utils/perfil-de-prueba';
 import { crearPropuesta, crearPropuestas } from '../utils/propuestas-de-prueba';
 import { PerfilService } from './perfil.service';
-import { CLAVE_DESCARTADAS, PropuestasPerfilService } from './propuestas-perfil.service';
+import {
+  CLAVE_DESCARTADAS,
+  MOTIVO_PERFIL_CAMBIADO,
+  PropuestasPerfilService,
+} from './propuestas-perfil.service';
 
 const URL = '/api/perfil/propuestas';
 const URL_APLICAR = `${URL}/7/aplicar`;
@@ -96,6 +100,44 @@ describe('PropuestasPerfilService', () => {
       expect(service.propuestas()).toBeNull();
     });
 
+    it('al entrar no se enseña una tanda vacía; recién terminada, sí', () => {
+      const vacia = crearPropuestas({ propuestas: [] });
+      service.cargarUltimas();
+      http.expectOne(URL).flush(vacia);
+      expect(service.propuestas()).toBeNull();
+
+      service.cargar(7);
+      http.expectOne(`${URL}/7`).flush(vacia);
+      expect(service.propuestas()).toEqual(vacia);
+    });
+
+    it('avisa cuando llegan las de una ejecución, y no si fallan', () => {
+      const alLeer = vi.fn();
+      service.cargar(7, alLeer);
+      http.expectOne(`${URL}/7`).flush(tanda);
+      expect(alLeer).toHaveBeenCalledWith(tanda);
+
+      service.cargar(8, alLeer);
+      conflicto(`${URL}/8`, 'SinPropuestas', 'No.');
+      expect(alLeer).toHaveBeenCalledTimes(1);
+    });
+
+    it('si el perfil se guarda en la página después de leerlas, dejan de poder guardarse', () => {
+      perfilService.ponerGuardado(crearPerfil({ editable: true, hash: 'hash-1' }));
+      conTanda(1);
+      expect(service.propuestas()?.aplicables).toBe(true);
+
+      perfilService.ponerGuardado(crearPerfil({ editable: true, hash: 'hash-9' }));
+
+      expect(service.propuestas()).toMatchObject({
+        aplicables: false,
+        perfilCambiado: true,
+        motivoNoAplicables: MOTIVO_PERFIL_CAMBIADO,
+      });
+      guardar();
+      http.expectNone(URL_APLICAR);
+    });
+
     it('recién terminada se enseña aunque el perfil haya cambiado (con el porqué)', () => {
       const cambiado = crearPropuestas({
         perfilCambiado: true,
@@ -155,6 +197,28 @@ describe('PropuestasPerfilService', () => {
       service.cargarUltimas();
       http.expectOne(URL).flush(tanda);
       expect(service.propuestas()).toBeNull();
+    });
+
+    it('deshacer el descarte las repone con lo marcado y las vuelve a enseñar al entrar', () => {
+      conTanda(1, 3);
+      service.descartar();
+      service.recuperarDescartadas();
+
+      expect(service.propuestas()).toEqual(tanda);
+      expect([...service.marcadas()]).toEqual([1, 3]);
+      expect(localStorage.getItem(CLAVE_DESCARTADAS)).toBeNull();
+      // Solo una vez
+      service.olvidar();
+      service.recuperarDescartadas();
+      expect(service.propuestas()).toBeNull();
+    });
+
+    it('marcar quita el error del último intento de guardar', () => {
+      conTanda(1);
+      guardar();
+      conflicto(URL_APLICAR, 'PerfilOcupado', 'Ocupado.');
+      service.marcar(2, true);
+      expect(service.errorGuardar()).toBeNull();
     });
   });
 
@@ -280,6 +344,17 @@ describe('PropuestasPerfilService', () => {
         expect(service.propuestas()).toEqual(tanda);
         expect([...service.marcadas()]).toEqual([1]);
       }
+    });
+
+    it('un 404 (la ejecución ya no existe) quita la tanda', () => {
+      conTanda(1);
+      guardar();
+      http
+        .expectOne(URL_APLICAR)
+        .flush({ detail: 'Ya no se encuentran.' }, { status: 404, statusText: 'Not Found' });
+
+      expect(service.propuestas()).toBeNull();
+      expect(service.errorGuardar()).toBe('Ya no se encuentran.');
     });
 
     it('al volver a guardar se quita el error anterior', () => {
