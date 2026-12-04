@@ -45,7 +45,7 @@ public sealed class PublicadorPreparacion(IDbContextFactory<AppDbContext> factor
     private const int Intentos = 3;
 
     public const string MensajeSinDocumentos =
-        "No encuentro los documentos de la última vuelta de esta preparación: pide que lo corrija otra vez o empieza otra.";
+        "No están los documentos de la última vuelta de esta preparación: pulsa «Corregir otra vez» o empieza otra.";
     public const string MensajeNoSeCopia =
         "No he podido dejar el CV y la carta en la carpeta de la semana: puede que esté abierta o bloqueada. Vuelve a intentarlo.";
     public const string ComentarioPreparada = "CV y carta preparados por la app.";

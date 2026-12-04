@@ -76,7 +76,7 @@ public sealed record FalloPreparacionDto(TipoDocumento Documento, string? Tramo,
 /// <param name="Paso">Número del paso en marcha, desde 1 (0 en cola). Solo crece: sirve para saber que algo ha avanzado.</param>
 /// <param name="Vuelta">Correcciones empezadas: 0 en la primera redacción; en <c>Corrigiendo</c> se enseña «vuelta
 /// <paramref name="Vuelta"/> de <paramref name="VueltasMaximas"/>».</param>
-/// <param name="VueltasMaximas">2, más una por cada «Pedir que lo corrija otra vez».</param>
+/// <param name="VueltasMaximas">2, más una por cada «Corregir otra vez».</param>
 /// <param name="CvPartidaRuta">CV del que se partió, como ruta dentro de Curriculum, con «/».</param>
 /// <param name="CarpetaSemana">Nombre de la carpeta de la semana en la que se dejan los documentos.</param>
 /// <param name="Veredicto">El de la última revisión: <c>Lista</c> o <c>Corregir</c>; null si todavía no se ha revisado.</param>
@@ -85,7 +85,7 @@ public sealed record FalloPreparacionDto(TipoDocumento Documento, string? Tramo,
 /// <param name="Fallos">Los de la última revisión (vacía si el veredicto es <c>Lista</c>).</param>
 /// <param name="FallosDeReglas">Los <paramref name="Fallos"/> no son del revisor, sino de las reglas de la app (2 páginas,
 /// un dato fijo cambiado…): la última vuelta no dejó documentos válidos y por eso <paramref name="PuedeUsarIgualmente"/>
-/// es false aunque esté en <c>ConFallos</c>; solo cabe «Pedir que lo corrija otra vez».</param>
+/// es false aunque esté en <c>ConFallos</c>; solo cabe «Corregir otra vez».</param>
 /// <param name="Sugerencias">Mejoras opcionales que propone el revisor: no impiden que esté lista.</param>
 /// <param name="Cambios">«Lo que ha cambiado» respecto al CV de partida.</param>
 /// <param name="Puentes">«Qué decir en la entrevista» de lo que la oferta pide y no se tiene.</param>
@@ -103,7 +103,7 @@ public sealed record FalloPreparacionDto(TipoDocumento Documento, string? Tramo,
 /// <param name="FechaEstado">Cuándo entró en su estado actual (para «Revisando desde hace 2 min»).</param>
 /// <param name="Fin">Cuándo quedó en reposo; null mientras trabaja.</param>
 /// <param name="PuedeCancelar">Se enseña «Cancelar» (<c>POST /api/preparaciones/{id}/cancelar</c>).</param>
-/// <param name="PuedeReintentar">Se enseña «Reintentar» (en <c>Error</c>) o «Pedir que lo corrija otra vez» (en
+/// <param name="PuedeReintentar">Se enseña «Reintentar» (en <c>Error</c>) o «Corregir otra vez» (en
 /// <c>ConFallos</c>): los dos son <c>POST /api/preparaciones/{id}/reintentar</c>.</param>
 /// <param name="PuedeUsarIgualmente">Se enseña «Usarla igualmente» (<c>POST /api/preparaciones/{id}/usar-igualmente</c>):
 /// en <c>ConFallos</c> y sin <paramref name="FallosDeReglas"/>.</param>

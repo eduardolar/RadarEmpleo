@@ -252,7 +252,7 @@ public class PreparacionTests
 
         var error = Assert.Throws<ReglaNegocioException>(() => p.UsarIgualmente(Luego));
 
-        Assert.Equal(("La última corrección no dejó un CV válido: pide que lo corrija otra vez.", CodigosPreparacion.FallosDeReglas),
+        Assert.Equal(("La última corrección no dejó un CV válido: pulsa «Corregir otra vez».", CodigosPreparacion.FallosDeReglas),
             (error.Message, error.Codigo));
         Assert.Equal(EstadoPreparacion.ConFallos, p.Estado);
         Assert.False(p.AceptadaPorEduardo);
