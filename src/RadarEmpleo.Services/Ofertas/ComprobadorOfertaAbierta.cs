@@ -39,7 +39,7 @@ public sealed class ComprobadorOfertaAbierta(IDescargadorOfertas descargador)
         if (!Uri.TryCreate(normalizado, UriKind.Absolute, out var url)) return SinDescarga(MensajeEnlaceNoValido);
 
         if (LinkedIn.IdOferta(normalizado) is { } id
-            && OfertasLinkedIn.Decidir(await descargador.DescargarAsync(LinkedIn.UrlInvitado(id), TipoDescarga.FichaLinkedIn, cancelacion)) is { } invitado)
+            && OfertasLinkedIn.Decidir(await descargador.DescargarAsync(LinkedIn.UrlInvitado(id), TipoDescarga.FichaLinkedIn, cancelacion), id) is { } invitado)
             return invitado;
 
         var pagina = await descargador.DescargarAsync(normalizado, TipoDescarga.Pagina, cancelacion);
