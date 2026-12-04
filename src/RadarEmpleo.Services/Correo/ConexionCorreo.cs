@@ -7,7 +7,8 @@ namespace RadarEmpleo.Services.Correo;
 /// <summary>
 /// La máquina de estados de la conexión del correo (apartado 2.3 del plan de la F9). Lo que habla con Microsoft es
 /// <see cref="IIdentidadCorreo"/>; aquí solo se decide el estado, que se recuerda entre arranques con
-/// <c>cuenta.json</c> (dirección, nombre e id de la cuenta en MSAL, nunca el token) junto a la caché del token. Nunca
+/// <c>cuenta.json</c> (dirección, nombre e id de la cuenta en MSAL, nunca el token; sin el id si ha caducado) junto a la
+/// caché del token. Nunca
 /// escribe en el log el token ni el código.
 /// </summary>
 public sealed class ConexionCorreo : IConexionCorreo, IDisposable
@@ -61,7 +62,8 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
         }
         _cuenta = LeerCuenta();
         _estado = _cuenta is null ? EstadoCorreo.Desconectado
-            // Un cuenta.json sin el id de MSAL (de antes) no dice qué cuenta de la caché usar: hay que volver a conectar.
+            // Un cuenta.json sin el id de MSAL (de antes, o caducado: GuardarCaducada) no dice qué cuenta de la caché usar:
+            // hay que volver a conectar.
             : string.IsNullOrWhiteSpace(_cuenta.IdCuenta) ? Conectado(_cuenta) with { Estado = EstadoConexionCorreo.Caducado, Motivo = MotivoCaducado }
             : Conectado(_cuenta);
     }
@@ -274,7 +276,25 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
         {
             if (_estado.Estado != EstadoConexionCorreo.Conectado || _sesion != sesion) return false;
             _estado = _estado with { Estado = EstadoConexionCorreo.Caducado, Motivo = MotivoCaducado };
+            GuardarCaducada();
             return true;
+        }
+    }
+
+    /// <summary>
+    /// Apunta en <c>cuenta.json</c> la cuenta sin su id de MSAL: así, al reiniciar, sale Caducado (como en el constructor)
+    /// y no «Conectado» hasta el siguiente 401. Si no se puede escribir, solo lo dice el log: en memoria ya está Caducado.
+    /// </summary>
+    private void GuardarCaducada()
+    {
+        if (_cuenta is null) return;
+        try
+        {
+            GuardarCuenta(_cuenta with { IdCuenta = null });
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            _log.LogWarning("No se ha podido apuntar en {Archivo} que el correo ha caducado ({Tipo}).", ArchivoCuenta, error.GetType().Name);
         }
     }
 

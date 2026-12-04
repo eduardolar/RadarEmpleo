@@ -38,6 +38,8 @@ public sealed class ConexionCorreoTests : IDisposable
 
     private static readonly EstadoCorreo Conectado = new(EstadoConexionCorreo.Conectado, Cuenta: "persona.ejemplo@outlook.com", Nombre: "Persona Ejemplo");
 
+    private static readonly EstadoCorreo Caducado = Conectado with { Estado = EstadoConexionCorreo.Caducado, Motivo = ConexionCorreo.MotivoCaducado };
+
     private static Task EsperarEstado(ConexionCorreo conexion, EstadoConexionCorreo estado) =>
         Esperar.HastaAsync(() => conexion.Estado().Estado == estado, $"La conexión no ha llegado a {estado}.");
 
@@ -225,8 +227,9 @@ public sealed class ConexionCorreoTests : IDisposable
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => conexion.TokenAsync(CancellationToken.None));
 
         Assert.Equal((ConexionCorreo.MensajeNoConectado, CodigosCorreo.NoConectado), (error.Message, error.Codigo));
-        Assert.Equal(Conectado with { Estado = EstadoConexionCorreo.Caducado, Motivo = ConexionCorreo.MotivoCaducado }, conexion.Estado());
+        Assert.Equal(Caducado, conexion.Estado());
         await Assert.ThrowsAsync<ReglaNegocioException>(() => conexion.TokenAsync(CancellationToken.None));
+        Assert.Equal(Caducado, Conexion().Estado());
 
         _identidad.Caducada = false;
         Assert.Equal(Conectando, await conexion.EmpezarAsync(CancellationToken.None));
@@ -242,12 +245,16 @@ public sealed class ConexionCorreoTests : IDisposable
 
         conexion.Caducar(token);
 
-        Assert.Equal(Conectado with { Estado = EstadoConexionCorreo.Caducado, Motivo = ConexionCorreo.MotivoCaducado }, conexion.Estado());
+        Assert.Equal(Caducado, conexion.Estado());
+        // Queda apuntado en el disco sin el id de MSAL: tras reiniciar sigue Caducado, sin esperar a otro 401.
+        Assert.Equal("""{"direccion":"persona.ejemplo@outlook.com","nombre":"Persona Ejemplo","idCuenta":null}""", File.ReadAllText(RutaCuenta));
+        Assert.Equal(Caducado, Conexion().Estado());
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => conexion.TokenAsync(CancellationToken.None));
         Assert.Equal((ConexionCorreo.MensajeNoConectado, CodigosCorreo.NoConectado), (error.Message, error.Codigo));
         Assert.Single(_identidad.PedidosToken);
         Assert.Equal(Conectando, await conexion.EmpezarAsync(CancellationToken.None));
         await EsperarEstado(conexion, EstadoConexionCorreo.Conectado);
+        Assert.Equal(Conectado, Conexion().Estado());
     }
 
     /// <summary>El 401 de un token de antes de desconectar y volver a conectar la MISMA cuenta no caduca la conexión nueva.</summary>
