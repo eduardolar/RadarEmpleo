@@ -310,7 +310,7 @@ public static partial class ReglasCandidatura
     /// empresa <paramref name="destino"/>).</param>
     private static void ComprobarDocumento(TipoDocumento documento, IReadOnlyList<Tramo> tramos, IReadOnlyList<CambioTramo> cambios,
         int? paginas, int largoMaximo, Func<Hechos> hechosDePartida, IReadOnlyList<string> restos, IReadOnlyList<FormaDeNombre> otras,
-        string? destino, IReadOnlyList<string>? formasDestino, List<FalloCandidatura> fallos)
+        string? destino, IReadOnlyList<FormaDeNombre>? formasDestino, List<FalloCandidatura> fallos)
     {
         void Apuntar(string? tramo, string cita, string problema, string arreglo, bool corregible)
         {
@@ -421,7 +421,7 @@ public static partial class ReglasCandidatura
             }
         }
 
-        if (formasDestino is not null && !comoQueda.Any(q => formasDestino.Any(f => IndiceDePalabra(q.Texto.Plegado, f) >= 0)))
+        if (formasDestino is not null && !comoQueda.Any(q => formasDestino.Any(f => f.Indice(q.Texto) >= 0)))
             Apuntar(null, "", $"La carta no nombra a la empresa a la que va dirigida ({destino}).",
                 $"Nombra a {destino} en alguno de los tramos que puedes cambiar.", true);
     }
@@ -661,14 +661,16 @@ public static partial class ReglasCandidatura
     }
 
     // Las formas que, en la carta, nombran la empresa de destino: las de FormasDelNombre sin los idiomas («inglés» no
-    // nombra a «El Corte Inglés») y, si tiene tres palabras o más sin contar las de enlace, sus iniciales («BBVA»).
-    private static List<string> FormasDelDestino(string normalizado)
+    // nombra a «El Corte Inglés») y, si tiene tres palabras o más sin contar las de enlace, sus iniciales («BBVA»), que
+    // solo cuentan en mayúsculas: «Compañía Operadora Nacional» no se nombra con «trabajaré con su equipo».
+    private static List<FormaDeNombre> FormasDelDestino(string normalizado)
     {
         var significativas = PalabrasDelNombre(normalizado).Where(p => !PalabrasDeEnlace.Contains(p)).ToList();
+        var iniciales = string.Concat(significativas.Select(p => p[0]));
         return FormasDelNombre(normalizado, 3)
-            .Where(f => !ClavesIdioma.ContainsKey(f) && !OtrosIdiomas.Contains(f))
-            .Concat(significativas.Count >= 3 ? [string.Concat(significativas.Select(p => p[0]))] : [])
-            .Distinct(StringComparer.Ordinal)
+            .Where(f => !ClavesIdioma.ContainsKey(f) && !OtrosIdiomas.Contains(f) && (significativas.Count < 3 || f != iniciales))
+            .Select(f => new FormaDeNombre(f, null))
+            .Concat(significativas.Count >= 3 ? [new FormaDeNombre(iniciales, iniciales.ToUpperInvariant())] : [])
             .ToList();
     }
 
