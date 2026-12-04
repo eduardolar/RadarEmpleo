@@ -332,23 +332,23 @@ public sealed class AgentesApiTests
     }
 
     /// <summary>
-    /// F14b: MejorarPerfil ya tiene definición, pero hasta que llegue su manejador la app no la lanza: con los manejadores
-    /// que registra la API, la cola responde que todavía no se puede y no crea nada.
+    /// F14b: la API registra el manejador de MejorarPerfil, así que ya se encola. Sin candidaturas termina sin llamar a Claude
+    /// (ni al falso); el resto, con el falso, en ManejadorMejorarPerfilTests.
     /// </summary>
     [Fact]
-    public async Task MejorarPerfil_SinManejadorTodavia_NoSeEncolaNiCreaNada()
+    public async Task MejorarPerfil_ConSuManejador_SeEncolaYSinCandidaturasTerminaSinClaude()
     {
         using var fabrica = Fabrica(manejadorDePrueba: false);
+        using var http = fabrica.CreateClient();
         using (var ambito = fabrica.Services.CreateScope())
-            Assert.DoesNotContain(ambito.ServiceProvider.GetServices<IManejadorTarea>(), m => m.Definicion.Tarea == TareaAgente.MejorarPerfil);
-        Assert.NotNull(DefinicionesTareas.De(TareaAgente.MejorarPerfil));
+            Assert.IsType<ManejadorMejorarPerfil>(Assert.Single(ambito.ServiceProvider.GetServices<IManejadorTarea>(),
+                m => m.Definicion.Tarea == TareaAgente.MejorarPerfil));
+        var cola = fabrica.Services.GetRequiredService<ColaEjecuciones>();
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(
-            () => fabrica.Services.GetRequiredService<ColaEjecuciones>().EncolarAsync(TareaAgente.MejorarPerfil));
-
-        Assert.Equal("Esta tarea todavía no se puede lanzar desde la app.", error.Message);
-        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
-        Assert.Equal(0, await db.EjecucionesAgente.CountAsync());
+        var sinCandidaturas = (await cola.EncolarAsync(TareaAgente.MejorarPerfil))!.Value.Ejecucion.Id;
+        var vacia = await EsperarAsync(http, sinCandidaturas, "Ok");
+        Assert.Equal(ManejadorMejorarPerfil.MensajeSinCandidaturas, vacia.GetProperty("resumen").GetString());
+        Assert.Empty(Falso(fabrica).Peticiones);
     }
 
     [Fact]
