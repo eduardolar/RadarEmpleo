@@ -1,6 +1,31 @@
 {
   "_leeme": "Excepciones del comprobador de datos personales: el texto exacto que se permite en esos archivos (globs con «/», «*» y «**»). Cada una necesita su motivo: sin él, el comprobador falla. Nunca pongas aquí datos reales: un dato real se quita, no se permite.",
   "permitidos": [
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "600 000 000", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "600 000 001", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "600 000 099", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "+34 600000000", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "0034-600-00-00-00", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "91 000 00 00", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "12345678Z", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "12345678z", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "00000000-t", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "00000000-T", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "X0000000T", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "Y0000000Z", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "Z0000000M", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "ES00 0000 0000 0000 0000 0000", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "persona.inventada@correo.invent", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "C:\\Users\\PersonaInventada\\", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "C:\\\\Users\\\\PersonaInventada\\", "motivo": "Dato inventado de los tests del comprobador, escrito como en JSON."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "/home/personainventada/", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "Desktop\\Curriculum", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "%LOCALAPPDATA%\\RadarEmpleo\\radar.db", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "linkedin.com/in/persona-inventada", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "linkedin.com/in/p******-*******da", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "ClientId: 11111111-2222-3333-4444-555555555555", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "Bearer abcdefgh12345678ijkl", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonalesTests.cs", "texto": "eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
     {"archivo": "tools/ComprobarDatosPersonales/Buscador.cs", "texto": "600 000 045", "motivo": "Teléfono inventado del ejemplo de cómo se tapa un dato."}
   ]
 }

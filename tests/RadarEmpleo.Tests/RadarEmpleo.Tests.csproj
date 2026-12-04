@@ -22,6 +22,8 @@
   <ItemGroup>
     <!-- Registro inventado: los tests nunca usan el real. -->
     <None Include="..\..\datos-ejemplo\**\*" LinkBase="datos-ejemplo" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Los patrones y excepciones reales del comprobador de datos personales. -->
+    <None Include="..\..\scripts\datos-personales\*.json" LinkBase="datos-personales" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
@@ -34,6 +36,8 @@
     <!-- Las reglas puras del evaluador del encaje (ConsolaEvaluacion): los tests nunca lo ejecutan. Con alias, porque
          su Program chocaría con el de la API. -->
     <ProjectReference Include="..\EvaluacionEncaje\EvaluacionEncaje.csproj" Aliases="evaluador" />
+    <!-- El comprobador de datos personales (F13): con alias por lo mismo. -->
+    <ProjectReference Include="..\..\tools\ComprobarDatosPersonales\ComprobarDatosPersonales.csproj" Aliases="comprobador" />
   </ItemGroup>
 
 </Project>
