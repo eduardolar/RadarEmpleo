@@ -4,13 +4,10 @@ import { defer, EMPTY, finalize, Observable, Subscription, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ErrorApi } from '../../core/interfaces/error-api.interface';
 import { conErrorApi } from '../../core/utils/error-api';
-import { CODIGOS_ENVIO, CorreoEnvio, Envio } from '../interfaces/envio.interface';
+import { CODIGOS_ENVIO, CorreoEnvio, Envio, OperacionEnvio } from '../interfaces/envio.interface';
 
 const URL_ENVIOS = `${environment.apiUrl}/api/envios`;
 const URL_CANDIDATURAS = `${environment.apiUrl}/api/candidaturas`;
-
-export type OperacionEnvio =
-  'crear' | 'editar' | 'confirmar' | 'ya-enviada' | 'cancelar' | 'no-salio';
 
 /**
  * Los envíos de las candidaturas por correo (F9): crear el borrador, editarlo, confirmarlo («Enviar

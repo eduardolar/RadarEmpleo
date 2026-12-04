@@ -22,12 +22,22 @@ describe('textos-envio', () => {
 
   it('con un código conocido da su mensaje en vez del de la API', () => {
     expect(textoErrorEnvio(error409('ResumenCambiado'))).toBe(
-      'El correo ha cambiado desde que lo abriste. Ya ves cómo está ahora: revísalo y vuelve a pulsar «Enviar correo».',
+      'El correo ha cambiado mientras tanto: revisa cómo está ahora y vuelve a enviarlo.',
     );
     expect(textoErrorEnvio(error409('CorreoNoConectado'))).toBe(
       'Tu correo no está conectado. Conéctalo en Ajustes y vuelve a probar.',
     );
     expect(textoErrorEnvio(error409('CuentaCambiada'))).toContain('revísala otra vez');
+  });
+
+  it('con «Sí, salió» o «No salió», EnvioNoConfirmable dice que tiene que estar sin confirmar', () => {
+    const sinConfirmar = 'Solo se puede decir si salió de un correo que está sin confirmar.';
+
+    expect(textoErrorEnvio(error409('EnvioNoConfirmable'), 'ya-enviada')).toBe(sinConfirmar);
+    expect(textoErrorEnvio(error409('EnvioNoConfirmable'), 'no-salio')).toBe(sinConfirmar);
+    expect(textoErrorEnvio(error409('EnvioNoConfirmable'), 'confirmar')).toBe(
+      'Este correo ya no espera tu OK: se ha enviado, se está enviando o se ha descartado.',
+    );
   });
 
   it('sin código, o con uno que no conoce, da el mensaje de la API', () => {
