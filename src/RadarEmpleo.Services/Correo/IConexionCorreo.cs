@@ -85,11 +85,8 @@ public interface IConexionCorreo
 /// <summary>El código que da Microsoft para el flujo de dispositivo.</summary>
 public sealed record CodigoDispositivo(string Codigo, string Url, DateTimeOffset ExpiraEnUtc);
 
-/// <summary>La cuenta conectada: su dirección y su nombre visible (el de <c>GET /me</c>).</summary>
-/// <param name="IdCuenta">
-/// El de la cuenta en la caché de MSAL (<c>HomeAccountId.Identifier</c>): el token se pide siempre para esa, nunca para
-/// «la primera». Null en un <c>cuenta.json</c> de antes: hay que volver a conectar.
-/// </param>
+/// <summary>La cuenta conectada: su dirección, su nombre visible (el de <c>GET /me</c>) y su id en la caché de MSAL.</summary>
+/// <param name="IdCuenta"><c>HomeAccountId.Identifier</c>: el token se pide para esa, nunca para «la primera».</param>
 public sealed record CuentaCorreo(string Direccion, string? Nombre, string? IdCuenta);
 
 /// <summary>Un fallo de Microsoft al conectar o al renovar el token. El mensaje se puede enseñar.</summary>
