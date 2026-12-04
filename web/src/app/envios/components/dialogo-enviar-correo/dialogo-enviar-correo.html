@@ -175,7 +175,14 @@
       }
     }
     <!-- Siempre en el DOM: un aviso que aparece junto con su contenedor no siempre se lee -->
-    <p role="status" class="mt-2 text-sm text-on-surface empty:hidden">{{ anuncio() }}</p>
+    <p
+      role="status"
+      class="text-sm text-on-surface"
+      [class.mt-2]="anuncio()"
+      [class.sr-only]="!anuncioVisible()"
+    >
+      {{ anuncio() }}
+    </p>
   </mat-dialog-content>
   @if (operacion() === 'enviar') {
     <mat-progress-bar mode="indeterminate" aria-hidden="true" />

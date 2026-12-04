@@ -15,7 +15,9 @@ import {
   TEXTO_DESCARTADO,
   TEXTO_ENVIANDO,
   TEXTO_ESPERA,
+  TEXTO_LISTO,
   TEXTO_RESUMEN_CAMBIADO,
+  TEXTO_RESUMEN_CAMBIADO_SIN_CAMBIOS,
   TEXTO_SOLO_PC,
   TEXTO_SIN_CONFIRMAR,
   textoCuentaGuardada,
@@ -157,6 +159,7 @@ describe('DialogoEnviarCorreo', () => {
     http.expectOne('/api/envios/9').flush(crearEnvio({ id: 9 }));
     await fixture.whenStable();
     expect(campo('para').value).toBe('rrhh@acme.example');
+    expect(elemento().querySelector('[role="status"]')!.textContent).toContain(TEXTO_LISTO);
   });
 
   it('si no se puede crear lo dice; solo ofrece reintentar si no es una regla', async () => {
@@ -298,7 +301,10 @@ describe('DialogoEnviarCorreo', () => {
 
     expect(cerrar).not.toHaveBeenCalled();
     expect(elemento().querySelector('h2')!.textContent).toContain('Correo sin confirmar');
-    expect(elemento().querySelector('[role="status"]')!.textContent).toContain(TEXTO_SIN_CONFIRMAR);
+    const anuncio = elemento().querySelector('[role="status"]')!;
+    expect(anuncio.textContent).toContain(TEXTO_SIN_CONFIRMAR);
+    // Ya está en pantalla: el anuncio se lee pero no se ve otra vez
+    expect(anuncio.classList).toContain('sr-only');
     expect(document.activeElement).toBe(elemento().querySelector('h2'));
   });
 
@@ -333,6 +339,29 @@ describe('DialogoEnviarCorreo', () => {
     const confirmar = http.expectOne('/api/envios/5/confirmar');
     expect(confirmar.request.body).toEqual({ hashResumen: HASH_NUEVO });
     confirmar.flush(crearEnvio({ estado: 'Enviada', hashResumen: HASH_NUEVO }));
+  });
+
+  it('con ResumenCambiado sin cambios hechos aquí no dice que se haya perdido nada', async () => {
+    await abrir();
+    await pulsar('Enviar correo');
+    http.expectOne('/api/envios/5/confirmar').flush(...conflicto('ResumenCambiado'));
+    http.expectOne('/api/envios/5').flush(crearEnvio({ hashResumen: HASH_NUEVO }));
+    await fixture.whenStable();
+
+    expect(texto()).toContain(TEXTO_RESUMEN_CAMBIADO_SIN_CAMBIOS);
+  });
+
+  it('si no salió, anuncia el motivo', async () => {
+    await abrir();
+    await pulsar('Enviar correo');
+    http
+      .expectOne('/api/envios/5/confirmar')
+      .flush(crearEnvio({ estado: 'Fallido', error: 'Outlook dijo que no.' }));
+    await fixture.whenStable();
+
+    expect(elemento().querySelector('[role="status"]')!.textContent).toContain(
+      'Outlook dijo que no.',
+    );
   });
 
   it('una relectura con el mismo hash no borra lo que se está escribiendo', async () => {

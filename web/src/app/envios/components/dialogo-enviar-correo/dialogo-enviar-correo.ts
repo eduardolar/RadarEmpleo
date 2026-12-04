@@ -75,7 +75,9 @@ export const TEXTO_SOLO_PC =
 /** Solo en el diálogo: aquí se sabe que lo que se acaba de cambiar no se ha guardado */
 export const TEXTO_RESUMEN_CAMBIADO =
   'Este correo se ha cambiado desde otra ventana. Ahora ves cómo quedó guardado; lo que cambiaste aquí no se ha guardado. Revísalo y vuelve a pulsar «Enviar correo».';
-export const TEXTO_ESPERA = 'Espera a que termine de enviarse.';
+export const TEXTO_RESUMEN_CAMBIADO_SIN_CAMBIOS =
+  'Este correo se ha cambiado desde otra ventana. Ahora ves cómo quedó guardado: revísalo y vuelve a pulsar «Enviar correo».';
+export const TEXTO_ESPERA = 'Espera a que termine.';
 export const TEXTO_DESCARTADO = 'Borrador descartado.';
 export function textoCuentaGuardada(cuenta: string | null): string {
   return `Listo: ahora sale desde ${cuenta ?? 'la cuenta conectada'}. Revísalo y pulsa «Enviar correo».`;
@@ -161,6 +163,8 @@ export class DialogoEnviarCorreo {
   /** Un error al enviar, guardar o descartar que no es de un campo */
   protected readonly errorEnvio = signal<string | null>(null);
   protected readonly anuncio = signal('');
+  /** Solo se ve si no está ya en pantalla; si no, se lee sin verse (no sale dos veces) */
+  protected readonly anuncioVisible = signal(false);
 
   protected readonly envio = computed(() => {
     const id = this.envioId();
@@ -310,19 +314,20 @@ export class DialogoEnviarCorreo {
       return;
     }
     this.errorEnvio.set(null);
-    this.anuncio.set(TEXTO_ENVIANDO);
+    this.anunciar(TEXTO_ENVIANDO);
+    const cambios = this.cambios(envio);
     // Sin cancelar al destruirse: el servicio sigue el envío aunque el diálogo ya no esté
-    this.envios.enviar(envio, this.cambios(envio)).subscribe({
+    this.envios.enviar(envio, cambios).subscribe({
       next: (final) => {
         if (final.estado === 'Enviada') {
           this.avisos.exito(`Correo enviado a ${final.para}.`);
           this.dialogRef.close(final);
         } else {
           // El aviso del resultado aparece junto con su contenedor: así se lee seguro
-          this.anuncio.set(final.estado === 'SinConfirmar' ? TEXTO_SIN_CONFIRMAR : '');
+          this.anunciar(this.textoResultado(final));
         }
       },
-      error: (error: ErrorApi) => this.alFallar(error, 'enviar'),
+      error: (error: ErrorApi) => this.alFallar(error, 'enviar', cambios !== null),
     });
   }
 
@@ -334,9 +339,10 @@ export class DialogoEnviarCorreo {
       return;
     }
     this.errorEnvio.set(null);
+    const habiaCambios = this.cambios(envio) !== null;
     this.envios.editar(envio, this.correoActual()).subscribe({
-      next: (guardado) => this.anuncio.set(textoCuentaGuardada(guardado.cuentaRemitente)),
-      error: (error: ErrorApi) => this.alFallar(error, 'editar'),
+      next: (guardado) => this.anunciar(textoCuentaGuardada(guardado.cuentaRemitente), true),
+      error: (error: ErrorApi) => this.alFallar(error, 'editar', habiaCambios),
     });
   }
 
@@ -390,7 +396,7 @@ export class DialogoEnviarCorreo {
   /** Mientras espera a la API no se cierra; con cambios sin guardar, pregunta antes */
   private salir(accion: () => void): void {
     if (this.ocupado()) {
-      this.anuncio.set(TEXTO_ESPERA);
+      this.anunciar(TEXTO_ESPERA, true);
       return;
     }
     const envio = this.envio();
@@ -419,7 +425,7 @@ export class DialogoEnviarCorreo {
         next: (envio) => {
           recibido = true;
           this.envioId.set(envio.id);
-          this.anuncio.set(TEXTO_LISTO);
+          this.anunciar(TEXTO_LISTO);
         },
         error: (error: ErrorApi) => {
           if (error.codigo === CODIGOS_ENVIO.activo && error.envioActivoId !== undefined) {
@@ -447,11 +453,22 @@ export class DialogoEnviarCorreo {
     this.envios
       .obtener(id)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ error: (error: ErrorApi) => this.errorCarga.set(error) });
+      .subscribe({
+        next: (envio) => {
+          if (envio.estado === 'EsperaTuOk' && envio.puedeEditar) {
+            this.anunciar(TEXTO_LISTO);
+          }
+        },
+        error: (error: ErrorApi) => this.errorCarga.set(error),
+      });
   }
 
-  private alFallar(error: ErrorApi, operacion: 'enviar' | 'editar' | 'cancelar'): void {
-    this.anuncio.set('');
+  private alFallar(
+    error: ErrorApi,
+    operacion: 'enviar' | 'editar' | 'cancelar',
+    habiaCambios = false,
+  ): void {
+    this.anunciar('');
     if (error.estado === 404) {
       // El servicio lo ha olvidado: sin esto el diálogo volvería a «Preparando el borrador…»
       this.errorCarga.set(error);
@@ -471,15 +488,33 @@ export class DialogoEnviarCorreo {
     }
     // Con un 409 o sin respuesta, el servicio vuelve a pedir el envío: lo que cambie se verá solo
     this.errorEnvio.set(
-      error.codigo === CODIGOS_ENVIO.resumenCambiado
-        ? TEXTO_RESUMEN_CAMBIADO
-        : textoErrorEnvio(error, operacion),
+      error.codigo !== CODIGOS_ENVIO.resumenCambiado
+        ? textoErrorEnvio(error, operacion)
+        : habiaCambios
+          ? TEXTO_RESUMEN_CAMBIADO
+          : TEXTO_RESUMEN_CAMBIADO_SIN_CAMBIOS,
     );
     if (error.codigo === CODIGOS_ENVIO.cuentaCambiada) {
       this.cuentaCambiada.set(true);
       // Para que «→ ahora:» enseñe la cuenta conectada de verdad
       this.correo.cargar();
     }
+  }
+
+  private anunciar(texto: string, visible = false): void {
+    this.anuncio.set(texto);
+    this.anuncioVisible.set(visible);
+  }
+
+  /** Lo que se lee al acabar sin enviarse: sin confirmar, o por qué no salió */
+  private textoResultado(envio: Envio): string {
+    if (envio.estado === 'SinConfirmar') {
+      return TEXTO_SIN_CONFIRMAR;
+    }
+    if (envio.estado === 'Fallido') {
+      return envio.error ?? ETIQUETA_ESTADO_ENVIO.Fallido;
+    }
+    return '';
   }
 
   private cambios(envio: Envio): CorreoEnvio | null {
