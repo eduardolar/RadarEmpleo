@@ -107,12 +107,15 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
     public async Task Exportar_TextosConSaltosYBarras_UnaSolaLineaPorCandidatura()
     {
         var candidatura = Nueva("Acme\r\nSoftware", "Backend\n\n  y | Frontend", AhoraInicial);
+        // Una barra invertida suelta y otra delante de una barra: «\|» sin escapar la «\» partiría la celda.
+        candidatura.Enlace = @"C:\ofertas\acme";
+        candidatura.CambiarEstado(EstadoCandidatura.Descartada, AhoraInicial, Origen.Manual, MotivoDescarte.Otro, @"piden C# \| Java");
         await SembrarAsync(candidatura);
 
         await _exportador.ExportarAsync();
 
         var fila = Assert.Single(Filas(await File.ReadAllTextAsync(Radar)));
-        Assert.Contains(@"| Acme Software | Backend y \| Frontend |", fila);
+        Assert.Equal(@"| 2026-10-27 | Descartada | Acme Software | Backend y \| Frontend | piden C# \\\| Java | C:\\ofertas\\acme |", fila);
     }
 
     [Theory]
