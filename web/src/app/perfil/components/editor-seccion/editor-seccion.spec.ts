@@ -2,8 +2,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { AvisosService } from '../../../shared/services/avisos.service';
+import { PerfilService } from '../../services/perfil.service';
 import { crearPerfil } from '../../utils/perfil-de-prueba';
 import { EditorSeccion } from './editor-seccion';
 
@@ -69,6 +70,26 @@ describe('EditorSeccion', () => {
     return http.expectOne((r) => r.method === 'PUT' && r.url === '/api/perfil/secciones/1');
   }
 
+  function servicio(): PerfilService {
+    return TestBed.inject(PerfilService);
+  }
+
+  function botonGuardar(): HTMLButtonElement {
+    return elemento().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  }
+
+  /** Otro editor en el mismo sitio (como al volver a abrir la sección) */
+  async function crear(seccion: typeof SECCION | null): Promise<void> {
+    (fixture.nativeElement as HTMLElement).remove();
+    fixture = TestBed.createComponent(EditorSeccion);
+    fixture.componentRef.setInput('indice', 1);
+    fixture.componentRef.setInput('seccion', seccion);
+    fixture.componentRef.setInput('hash', 'hash-1');
+    fixture.componentInstance.cerrar.subscribe(() => cerrado++);
+    document.body.appendChild(fixture.nativeElement as HTMLElement);
+    await fixture.whenStable();
+  }
+
   async function conflicto(codigo: string, detail: string): Promise<void> {
     guardado().flush({ detail, codigo }, { status: 409, statusText: 'Conflict' });
     await fixture.whenStable();
@@ -125,8 +146,9 @@ describe('EditorSeccion', () => {
       titulo: 'Filtros de búsqueda',
       markdown: '- Híbrido',
     });
-    expect(elemento().textContent).toContain('Guardando...');
-    expect(fixture.componentInstance.hayCambiosSinGuardar()).toBe(false);
+    expect(botonGuardar().textContent?.trim()).toBe('Guardando…');
+    // Mientras guarda también cuenta: si falla, lo escrito se perdería
+    expect(fixture.componentInstance.hayCambiosSinGuardar()).toBe(true);
     peticion.flush(crearPerfil({ hash: 'hash-2' }));
     await fixture.whenStable();
 
@@ -240,7 +262,8 @@ describe('EditorSeccion', () => {
     expect(abrirDialogo.mock.lastCall![1].data).toEqual({
       titulo: '¿Descartar los cambios?',
       mensaje: 'Lo que has cambiado en «Filtros de búsqueda» se perderá.',
-      confirmar: 'Descartar',
+      confirmar: 'Descartar cambios',
+      cancelar: 'Seguir editando',
     });
     expect(cerrado).toBe(0);
 
@@ -262,19 +285,23 @@ describe('EditorSeccion', () => {
 
     fixture.componentRef.setInput('seccion', { titulo: 'Experiencia', markdown: '- Acme' });
     await fixture.whenStable();
-    expect(elemento().querySelector('p[role="alert"]')?.textContent).toContain(
-      'en este sitio ya hay otra sección',
+    expect(elemento().querySelector('div[role="alert"]')?.textContent).toContain(
+      'esta sección ya no está en el mismo sitio, así que no se puede guardar aquí.',
     );
+    // La etiqueta sigue diciendo qué sección se estaba editando
+    expect(elemento().querySelector('mat-label')?.textContent).toContain('Filtros de búsqueda');
     await pulsar('Guardar');
     http.expectNone('/api/perfil/secciones/1');
     expect(cuadro().value).toBe('- Híbrido');
   });
 
-  it('si se destruye mientras guarda, el guardado sigue y un error sale como aviso', async () => {
+  it('si se destruye mientras guarda, el guardado sigue; si falla, lo avisa y guarda el borrador', async () => {
     await escribir('- Híbrido');
     await pulsar('Guardar');
 
     fixture.destroy();
+    // La página lo descarta al salir aceptando perderlo
+    servicio().descartarBorrador();
     const peticion = guardado();
     expect(peticion.cancelled).toBe(false);
     peticion.flush(
@@ -285,6 +312,153 @@ describe('EditorSeccion', () => {
       },
     );
 
-    expect(avisos.error).toHaveBeenCalledWith('Claude está trabajando.');
+    expect(avisos.error).toHaveBeenCalledWith(
+      'No se ha guardado el cambio en «Filtros de búsqueda». Al volver a editar esa sección recuperarás lo que escribiste.',
+    );
+    expect(servicio().borrador()).toEqual({
+      indice: 1,
+      titulo: 'Filtros de búsqueda',
+      original: '- Remoto',
+      markdown: '- Híbrido',
+    });
+  });
+
+  it('si se destruye mientras guarda y se guarda bien, no queda borrador', async () => {
+    await escribir('- Híbrido');
+    await pulsar('Guardar');
+
+    fixture.destroy();
+    guardado().flush(crearPerfil());
+
+    expect(servicio().borrador()).toBeNull();
+    expect(avisos.exito).toHaveBeenCalledWith('Sección guardada.');
+  });
+
+  it('lo escrito va al borrador; al abrir otra vez la sección se recupera', async () => {
+    await escribir('- Híbrido');
+    expect(servicio().borrador()?.markdown).toBe('- Híbrido');
+
+    fixture.destroy();
+    await crear(SECCION);
+
+    expect(cuadro().value).toBe('- Híbrido');
+    expect(fixture.componentInstance.hayCambiosSinGuardar()).toBe(true);
+  });
+
+  it('el borrador de otra sección, o sin cambios, no se usa; sin cambios se borra al cerrar', async () => {
+    servicio().guardarBorrador({ indice: 0, titulo: 'Otra', original: 'a', markdown: 'b' });
+    fixture.destroy();
+    await crear(SECCION);
+    expect(cuadro().value).toBe('- Remoto');
+
+    fixture.destroy();
+    expect(servicio().borrador()).toBeNull();
+  });
+
+  it('sin sección en su sitio (el perfil tiene menos), sigue con el borrador y no deja guardar', async () => {
+    await escribir('- Híbrido');
+    fixture.destroy();
+    await crear(null);
+
+    expect(cuadro().value).toBe('- Híbrido');
+    expect(elemento().querySelector('div[role="alert"]')).not.toBeNull();
+    await pulsar('Guardar');
+    http.expectNone('/api/perfil/secciones/1');
+  });
+
+  it('«Copiar mi texto» lo copia y dice qué hacer después', async () => {
+    const escribirPortapapeles = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: escribirPortapapeles },
+      configurable: true,
+    });
+    await escribir('- Híbrido');
+    fixture.componentRef.setInput('seccion', { titulo: 'Experiencia', markdown: '- Acme' });
+    await fixture.whenStable();
+
+    await pulsar('Copiar mi texto');
+    await fixture.whenStable();
+
+    expect(escribirPortapapeles).toHaveBeenCalledWith('- Híbrido');
+    expect(elemento().querySelector('[role="status"]')?.textContent).toContain(
+      'Texto copiado. Ahora pulsa «Cancelar» y pégalo en la sección que toca.',
+    );
+  });
+
+  it('perfil cambiado con la sección igual: su propio texto y «Actualizando…» mientras lee', async () => {
+    await escribir('- Híbrido');
+    await pulsar('Guardar');
+    await conflicto(
+      'PerfilCambiado',
+      'El perfil ha cambiado desde que lo abriste. Vuelvo a leerlo.',
+    );
+
+    expect(botonGuardar().textContent?.trim()).toBe('Actualizando…');
+    http.expectOne('/api/perfil').flush(crearPerfil({ hash: 'hash-2' }));
+    await fixture.whenStable();
+
+    expect(botonGuardar().textContent?.trim()).toBe('Guardar');
+    expect(elemento().querySelector('[data-error-guardar]')?.textContent).toContain(
+      'Mientras escribías, el perfil ha cambiado fuera de la app. Ya tienes la versión nueva y tu texto sigue aquí: pulsa «Guardar» otra vez.',
+    );
+  });
+
+  it('el error del texto dice también cómo empieza la línea', async () => {
+    await escribir('- Remoto\n## Una sección con un título muy largo de verdad');
+
+    expect(elemento().querySelector('mat-error')?.textContent).toContain(
+      'Empieza por «## Una sección con un título m…»',
+    );
+    // El contador sigue a la vista con el error
+    expect(elemento().textContent).toContain('de 20.000 caracteres');
+  });
+
+  it('guardar la sección vacía pregunta antes', async () => {
+    await escribir('   ');
+    await pulsar('Guardar');
+
+    expect(abrirDialogo.mock.lastCall![1].data).toEqual({
+      titulo: '¿Dejar «Filtros de búsqueda» vacía?',
+      mensaje: 'La sección se quedará sin texto en el perfil.',
+      confirmar: 'Dejar vacía',
+      cancelar: 'Seguir editando',
+    });
+    http.expectNone('/api/perfil/secciones/1');
+
+    abrirDialogo.mockReturnValue({ afterClosed: () => of(true) });
+    await pulsar('Guardar');
+    expect(guardado().request.body.markdown).toBe('   ');
+  });
+
+  it('Ctrl+Intro y Ctrl+S guardan sin que el navegador haga lo suyo', async () => {
+    await escribir('- Híbrido');
+    const ctrlS = new KeyboardEvent('keydown', {
+      key: 's',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    cuadro().dispatchEvent(ctrlS);
+    await fixture.whenStable();
+
+    expect(ctrlS.defaultPrevented).toBe(true);
+    guardado().flush({}, { status: 409, statusText: 'Conflict' });
+    await fixture.whenStable();
+
+    cuadro().dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }),
+    );
+    await fixture.whenStable();
+    guardado().flush(crearPerfil());
+  });
+
+  it('no abre dos diálogos de descartar a la vez', async () => {
+    abrirDialogo.mockReturnValue({ afterClosed: () => new Subject<boolean>() });
+    await escribir('- Híbrido');
+
+    await pulsar('Cancelar');
+    cuadro().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    expect(abrirDialogo).toHaveBeenCalledTimes(1);
   });
 });

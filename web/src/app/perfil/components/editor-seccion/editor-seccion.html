@@ -1,33 +1,60 @@
 <form [formGroup]="formulario" (ngSubmit)="guardar()" class="flex flex-col gap-3">
   @if (fueraDeSitio()) {
-    <p role="alert" class="rounded-md bg-error-container p-3 text-sm text-on-error-container">
-      El perfil ha cambiado y en este sitio ya hay otra sección. Si quieres conservar lo que has
-      escrito, cópialo y pulsa «Cancelar».
-    </p>
-  } @else if (cambiadaFuera()) {
-    <p role="status" class="rounded-md bg-fosforito-suave p-3 text-sm text-on-surface">
-      Esta sección ha cambiado fuera de la app mientras la editabas. Si guardas, tu texto sustituye
-      al que hay ahora.
-    </p>
+    <div role="alert" class="rounded-md bg-error-container p-3 text-sm text-on-error-container">
+      <p>
+        El perfil ha cambiado y esta sección ya no está en el mismo sitio, así que no se puede
+        guardar aquí. Copia tu texto con el botón, pulsa «Cancelar» y pégalo al editar la sección
+        que toca.
+      </p>
+      <button mat-stroked-button type="button" class="mt-2" (click)="copiar()">
+        Copiar mi texto
+      </button>
+    </div>
   }
+  <!-- Siempre en la página: los lectores de pantalla solo anuncian regiones que ya existían. Vacía,
+       el margen anula el hueco -->
+  <div role="status" class="empty:-mt-3">
+    @if (fueraDeSitio() && copiado()) {
+      <p class="text-sm text-on-surface">{{ copiado() }}</p>
+    } @else if (cambiadaFuera()) {
+      <p class="rounded-md bg-fosforito-suave p-3 text-sm text-on-surface">
+        Esta sección ha cambiado fuera de la app mientras la editabas. Si guardas, tu texto
+        sustituye al que hay ahora.
+      </p>
+    }
+  </div>
 
-  <mat-form-field floatLabel="always" appearance="outline" class="w-full">
-    <mat-label>Texto de «{{ seccion().titulo }}»</mat-label>
-    <textarea
-      matInput
-      formControlName="markdown"
-      rows="12"
-      spellcheck="true"
-      class="font-mono text-sm"
-      [readonly]="guardando()"
-      [errorStateMatcher]="errorAlEscribir"
-    ></textarea>
-    <mat-hint>Para un apartado dentro de la sección, usa «###».</mat-hint>
-    <mat-hint align="end">{{ caracteres() }} de {{ maximo }}</mat-hint>
-    <mat-error>{{ mensajeError(formulario.controls.markdown.errors, campo) }}</mat-error>
-  </mat-form-field>
+  <div>
+    <mat-form-field floatLabel="always" appearance="outline" class="w-full">
+      <mat-label>Texto de «{{ inicio().titulo }}»</mat-label>
+      <textarea
+        matInput
+        formControlName="markdown"
+        cdkTextareaAutosize
+        cdkAutosizeMinRows="6"
+        cdkAutosizeMaxRows="30"
+        spellcheck="true"
+        [readonly]="guardando()"
+        [errorStateMatcher]="errorAlEscribir"
+      ></textarea>
+      <mat-hint>
+        Escribe con normalidad. Para un subtítulo, empieza la línea con «### ». Abajo ves cómo
+        quedará.
+      </mat-hint>
+      <mat-error>
+        {{ mensajeError(formulario.controls.markdown.errors, campo) }}
+        @if (principioLineaMala(); as principio) {
+          <span class="block">Empieza por «{{ principio }}»</span>
+        }
+      </mat-error>
+    </mat-form-field>
+    <!-- Fuera del campo para que se vea también con un error -->
+    <p class="text-end text-xs text-on-surface-variant" aria-live="polite">
+      {{ caracteres() }} de {{ maximo }} caracteres
+    </p>
+  </div>
 
-  @if (error(); as mensaje) {
+  @if (mensajeGuardar(); as mensaje) {
     <!-- Se lleva el foco aquí al fallar: así se lee y se sigue desde el sitio -->
     <p
       data-error-guardar
@@ -50,7 +77,7 @@
       Cancelar
     </button>
     <button mat-flat-button type="submit" disabledInteractive [disabled]="ocupado()">
-      {{ guardando() ? 'Guardando...' : 'Guardar' }}
+      {{ textoGuardar() }}
     </button>
   </div>
 
