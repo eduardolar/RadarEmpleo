@@ -129,6 +129,20 @@ describe('AvisosService', () => {
 
         expect(open.mock.calls[0][0]).toBe('');
       });
+
+      it('con acción: su botón sustituye a «Cerrar» y solo se ejecuta al pulsarlo', () => {
+        const alPulsar = vi.fn();
+        service.error('No ha salido la preparación.', { texto: 'Ver ficha', alPulsar });
+
+        expect(open).toHaveBeenCalledExactlyOnceWith('No ha salido la preparación.', 'Ver ficha', {
+          duration: 8000,
+          panelClass: 'aviso-error',
+          politeness: 'assertive',
+        });
+        expect(alPulsar).not.toHaveBeenCalled();
+        acciones[0].next();
+        expect(alPulsar).toHaveBeenCalledTimes(1);
+      });
     });
 
     describe('deshacible', () => {

@@ -44,12 +44,18 @@ export class AvisosService {
     this.snackBar.open(mensaje, 'Cerrar', { duration: 8000 });
   }
 
-  /** Los errores se quedan más tiempo y se pueden cerrar: suelen ser largos */
-  error(mensaje: string): void {
-    this.snackBar.open(mensaje, 'Cerrar', {
+  /**
+   * Los errores se quedan más tiempo y se pueden cerrar: suelen ser largos. Con acción («Ver ficha»), su
+   * botón sustituye a «Cerrar»
+   */
+  error(mensaje: string, accion?: AccionAviso): void {
+    const aviso = this.snackBar.open(mensaje, accion?.texto ?? 'Cerrar', {
       duration: 8000,
       panelClass: 'aviso-error',
       politeness: 'assertive',
     });
+    if (accion) {
+      aviso.onAction().subscribe(() => accion.alPulsar());
+    }
   }
 }
