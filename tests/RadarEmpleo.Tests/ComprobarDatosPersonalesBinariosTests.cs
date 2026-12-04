@@ -148,4 +148,36 @@ public sealed partial class ComprobarDatosPersonalesTests
         Assert.Equal(1, codigo);
         Assert.Equal([Aviso, "x.zip!fotos/6** *** *00.png:(nombre) · teléfono · 6** *** *00", "1 posibles datos personales."], lineas);
     }
+
+    [Fact]
+    public void Historial_UnTextoMarcadoComoBinarioQueLuegoSeRenombra_SeSigueLeyendo()
+    {
+        var repo = Repo();
+        Escribir(repo, ".gitattributes", "*.dat -diff\n");
+        Escribir(repo, "a.dat", "nada\n600 000 000\n");
+        var primero = Commit(repo, "Uno");
+        var blob = Git(repo, "rev-parse", "--short=7", $"{primero}:a.dat").Trim();
+        Git(repo, "mv", "a.dat", "b.dat");
+        Commit(repo, "Renombra");
+
+        // El mismo blob, que rev-list ve primero con la ruta nueva.
+        Assert.Equal([Aviso, $"{blob}:b.dat:2 · teléfono · 6** *** *00", "1 posibles datos personales.", Consola.FinHistorial], Historial(repo));
+    }
+
+    [Fact]
+    public void Historial_UnTextoMarcadoComoBinarioQueSeRenombraConOtroCambio_LeeLosDosBlobs()
+    {
+        var repo = Repo();
+        Escribir(repo, ".gitattributes", "*.dat -diff\n");
+        Escribir(repo, "a.dat", "nada\n600 000 000\n");
+        var primero = Commit(repo, "Uno");
+        Git(repo, "mv", "a.dat", "b.dat");
+        Escribir(repo, "b.dat", "nada\n600 000 000\notra línea\n");
+        var segundo = Commit(repo, "Renombra y cambia");
+        var viejo = Git(repo, "rev-parse", "--short=7", $"{primero}:a.dat").Trim();
+        var nuevo = Git(repo, "rev-parse", "--short=7", $"{segundo}:b.dat").Trim();
+
+        Assert.Equal(new[] { $"{viejo}:a.dat:2 · teléfono · 6** *** *00", $"{nuevo}:b.dat:2 · teléfono · 6** *** *00" }.Order(),
+            Historial(repo)[1..^2].Order());
+    }
 }

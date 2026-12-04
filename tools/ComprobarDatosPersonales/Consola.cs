@@ -29,9 +29,9 @@ public static partial class Consola
     [GeneratedRegex(@"^(?<arrobas>@{2,}) (?:-[0-9,]+ )+\+(?<linea>[0-9]+)")]
     private static partial Regex CabeceraTrozo();
 
-    // «Binary files a/x and b/x differ» (o «/dev/null and b/x» si es nuevo): git no enseña su texto.
-    [GeneratedRegex(@"^Binary files (?:a/.*|/dev/null) and b/(?<ruta>.*) differ$")]
-    private static partial Regex BinarioDelDiff();
+    // «index <viejo>..<nuevo>» (o «index <a>,<b>..<nuevo>» en una fusión, con --cc): el blob nuevo del archivo.
+    [GeneratedRegex(@"^index [0-9a-f]+(?:,[0-9a-f]+)*\.\.(?<nuevo>[0-9a-f]+)")]
+    private static partial Regex IndiceDelDiff();
 
     private enum Parte { Mensaje, Cabecera, Trozo }
 
@@ -110,8 +110,8 @@ public static partial class Consola
     /// <summary>Una revisión: los hallazgos de cada modo y los archivos que no se han podido leer.</summary>
     private sealed class Revision(Buscador buscador)
     {
-        // Las rutas que el diff del historial ha dado como binarias (también un texto marcado con -diff o binary en
-        // .gitattributes): sus blobs se leen aparte aunque sean texto.
+        // Los blobs que el diff del historial ha dado como binarios (también un texto marcado con -diff o binary en
+        // .gitattributes): se leen aparte aunque sean texto. Por su hash y no por su ruta: si luego se renombra, sigue igual.
         private readonly HashSet<string> _binariosDelDiff = [];
 
         public List<string> Errores { get; } = [];
@@ -183,7 +183,7 @@ public static partial class Consola
                 var ruta = rutas[objeto];
                 var origen = $"{objeto[..7]}:{ruta}";
                 if (contenido is null) yield return new Hallazgo($"{objeto[..7]}:{buscador.TaparRuta(ruta)}", 0, Lector.AvisoIncompleto, "", objeto);
-                else if (!Lector.LoDaElDiff(contenido) || _binariosDelDiff.Contains(ruta))
+                else if (!Lector.LoDaElDiff(contenido) || _binariosDelDiff.Contains(objeto))
                     foreach (var h in Textos(ruta, Lector.Contenido(origen, contenido))) yield return h;
             }
         }
@@ -197,20 +197,20 @@ public static partial class Consola
 
         private IEnumerable<Hallazgo> Diffs(string repo)
         {
-            string commit = "", archivo = "", origen = "";
+            string commit = "", archivo = "", origen = "", blob = "";
             int linea = 0, lineaMensaje = 0, padres = 1;
             var parte = Parte.Mensaje;
             // Los mensajes van sangrados un espacio (%w): así ninguna de sus líneas se confunde con un «diff ».
-            foreach (var l in Git.Lineas(repo, ["log", "-p", "--cc", "--all", "--no-color", "--no-ext-diff", "--no-textconv",
+            foreach (var l in Git.Lineas(repo, ["log", "-p", "--cc", "--full-index", "--all", "--no-color", "--no-ext-diff", "--no-textconv",
                          "--src-prefix=a/", "--dst-prefix=b/", "--format=%x01commit %h%n%w(0,1,1)%B"], sensible: Sensible))
             {
                 IEnumerable<Hallazgo> encontrados = [];
                 // El marcador va con \x01 y no con \0: git corta en el \0 lo que formatea con %w.
                 if (l.StartsWith("\u0001commit ")) (commit, lineaMensaje, parte) = (l[8..], 0, Parte.Mensaje);
-                else if (l.StartsWith("diff ")) parte = Parte.Cabecera;
+                else if (l.StartsWith("diff ")) (parte, blob) = (Parte.Cabecera, "");
                 else if (parte == Parte.Mensaje) encontrados = buscador.BuscarLinea("", $"{commit}:(mensaje)", l.StartsWith(' ') ? l[1..] : l, ++lineaMensaje);
-                else if (parte == Parte.Cabecera && BinarioDelDiff().Match(l) is { Success: true } binario)
-                    _binariosDelDiff.Add(binario.Groups["ruta"].Value);
+                else if (parte == Parte.Cabecera && IndiceDelDiff().Match(l) is { Success: true } indice) blob = indice.Groups["nuevo"].Value;
+                else if (parte == Parte.Cabecera && l.StartsWith("Binary files ") && blob.Length > 0) _binariosDelDiff.Add(blob);
                 else if (CabeceraTrozo().Match(l) is { Success: true } trozo)
                 {
                     (padres, linea, parte) = (trozo.Groups["arrobas"].Length - 1, int.Parse(trozo.Groups["linea"].Value), Parte.Trozo);
