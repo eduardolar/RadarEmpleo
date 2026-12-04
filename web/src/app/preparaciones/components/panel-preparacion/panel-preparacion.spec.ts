@@ -267,7 +267,7 @@ describe('PanelPreparacion', () => {
       expect(botones()).toEqual([]);
     });
 
-    it('con algo que revisar a mano: insignia «Lista, con avisos» y los avisos a la vista', () => {
+    it('con algo que revisar a mano: insignia «Lista: revisa 2 cosas» y los avisos a la vista', () => {
       crear({
         estado: 'Lista',
         veredicto: 'Lista',
@@ -287,18 +287,18 @@ describe('PanelPreparacion', () => {
         'El CV está listo, pero tienes que revisar algo a mano antes de enviarlo.',
       );
       expect(elemento().querySelector('.panel-preparacion__insignia')?.textContent?.trim()).toBe(
-        'Lista, con avisos',
+        'Lista: revisa 2 cosas',
       );
       expect(elemento().querySelector('.panel-preparacion__siguiente')?.textContent?.trim()).toBe(
-        'Siguiente paso: corrige a mano lo que se indica abajo, repasa el CV y envía la candidatura.',
+        'Siguiente paso: corrige lo que se indica abajo, repasa el CV y envía la candidatura.',
       );
       const aMano = elemento().querySelector('.panel-preparacion__a-mano')!;
       expect(aMano.querySelector('h4')?.textContent?.trim()).toBe('Revisa a mano antes de enviar');
       expect(aMano.querySelector('p')?.textContent?.trim()).toBe(
-        'El revisor ha visto esto en partes que la app no cambia (fechas, datos de contacto, titulaciones…). Corrígelo tú en el documento antes de enviarlo.',
+        'La app no cambia fechas, datos de contacto ni titulaciones, así que esto tienes que corregirlo tú. El Word está en Curriculum, carpeta «Semana 2026-11-30 (30 nov - 6 dic)».',
       );
       expect([...aMano.querySelectorAll('li')].map((li) => li.textContent!.trim())).toEqual([
-        'En el CV: Pon «metodologías ágiles» en vez de «Scrum».',
+        'En el CV, pon «metodologías ágiles» en vez de «Scrum».',
         'La fecha de la carta es de hace un mes.',
       ]);
       // Va antes que lo demás y aparte de las sugerencias, que siguen en su sitio
@@ -306,6 +306,24 @@ describe('PanelPreparacion', () => {
         'Revisa a mano antes de enviar',
         'Sugerencias del revisor',
       ]);
+    });
+
+    it('ya enviada, el bloque sigue, pero sin «antes de enviar»', () => {
+      crear({
+        estado: 'Lista',
+        revisarAMano: [{ documento: 'CV', tramo: null, texto: 'Pon «metodologías ágiles».' }],
+      });
+      fixture.componentRef.setInput('pasoEnvio', 'hecho');
+      fixture.detectChanges();
+
+      const aMano = elemento().querySelector('.panel-preparacion__a-mano')!;
+      expect(aMano.querySelector('h4')?.textContent?.trim()).toBe(
+        'Lo que el revisor vio en partes que la app no cambia',
+      );
+      expect(aMano.querySelector('p')).toBeNull();
+      expect(aMano.querySelector('li')?.textContent?.trim()).toBe(
+        'En el CV, pon «metodologías ágiles».',
+      );
     });
 
     it('sin nada que revisar a mano no enseña el bloque', () => {
@@ -387,7 +405,7 @@ describe('PanelPreparacion', () => {
       expect(elemento().textContent).not.toContain('Siguiente paso');
     });
 
-    it('también enseña lo que hay que revisar a mano, por si te la quedas así', () => {
+    it('también enseña lo que hay que revisar a mano, detrás de los fallos, por si te la quedas así', () => {
       crear({
         estado: 'ConFallos',
         fallos: [FALLO],
@@ -398,7 +416,11 @@ describe('PanelPreparacion', () => {
         [...elemento().querySelectorAll('.panel-preparacion__a-mano li')].map((li) =>
           li.textContent!.trim(),
         ),
-      ).toEqual(['En la carta: La fecha es vieja.']);
+      ).toEqual(['En la carta, la fecha es vieja.']);
+      expect([...elemento().querySelectorAll('h4')].map((h) => h.textContent!.trim())).toEqual([
+        'Lo que ha visto el revisor',
+        'Además, revisa a mano antes de enviar',
+      ]);
       expect(elemento().querySelector('.panel-preparacion__insignia')?.textContent?.trim()).toBe(
         'Con fallos',
       );

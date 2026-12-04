@@ -1,6 +1,6 @@
 import { conPunto, duracion } from '../../agentes/utils/textos-ejecucion';
 import { ErrorApi } from '../../core/interfaces/error-api.interface';
-import { EstadoPreparacion, Preparacion } from '../interfaces/preparacion.interface';
+import { AvisoAMano, EstadoPreparacion, Preparacion } from '../interfaces/preparacion.interface';
 
 // Como en los agentes, en pantalla no sale ninguna cifra en USD: el coste solo es para la API.
 
@@ -99,15 +99,49 @@ export function hayQueRevisarAMano(
   return (preparacion.revisarAMano?.length ?? 0) > 0;
 }
 
-/** La insignia de una Lista con algo que revisar a mano */
-export const ETIQUETA_LISTA_CON_AVISOS = 'Lista, con avisos';
+/** La insignia de una Lista con algo que revisar a mano: «Lista: revisa 1 cosa», «Lista: revisa 3 cosas» */
+export function etiquetaListaConAvisos(preparacion: Pick<Preparacion, 'revisarAMano'>): string {
+  const cuantas = preparacion.revisarAMano.length;
+  return cuantas === 1 ? 'Lista: revisa 1 cosa' : `Lista: revisa ${cuantas} cosas`;
+}
 
-/** El título de lo que hay que revisar a mano */
-export const TITULO_REVISAR_A_MANO = 'Revisa a mano antes de enviar';
+/**
+ * El título de lo que hay que revisar a mano: con fallos va detrás de ellos («Además…»); ya enviada (o con el correo
+ * en marcha), ya no es «antes de enviar»
+ */
+export function tituloRevisarAMano(
+  preparacion: Pick<Preparacion, 'estado'>,
+  paso: PasoEnvio = 'otro',
+): string {
+  if (paso === 'hecho') {
+    return 'Lo que el revisor vio en partes que la app no cambia';
+  }
+  return preparacion.estado === 'ConFallos'
+    ? 'Además, revisa a mano antes de enviar'
+    : 'Revisa a mano antes de enviar';
+}
 
-/** Por qué no lo ha arreglado la app, sin jerga */
-export const TEXTO_REVISAR_A_MANO =
-  'El revisor ha visto esto en partes que la app no cambia (fechas, datos de contacto, titulaciones…). Corrígelo tú en el documento antes de enviarlo.';
+/**
+ * Por qué no lo ha arreglado la app y dónde está el Word, sin jerga. null si ya no toca enviarla. No dice que se
+ * vuelva a guardar el PDF: el correo de la app solo adjunta el PDF revisado (si cambia, no lo envía)
+ */
+export function textoRevisarAMano(
+  preparacion: Pick<Preparacion, 'carpetaSemana'>,
+  paso: PasoEnvio = 'otro',
+): string | null {
+  return paso === 'hecho'
+    ? null
+    : `La app no cambia fechas, datos de contacto ni titulaciones, así que esto tienes que corregirlo tú. El Word está en Curriculum, carpeta «${preparacion.carpetaSemana}».`;
+}
+
+/** Cada aviso para leerlo en el panel: «En el CV, pon…» (con la primera letra del texto en minúscula) */
+export function fraseRevisarAMano(aviso: AvisoAMano): string {
+  if (!aviso.documento) {
+    return aviso.texto;
+  }
+  const texto = aviso.texto.charAt(0).toLowerCase() + aviso.texto.slice(1);
+  return `En ${aviso.documento === 'CV' ? 'el CV' : 'la carta'}, ${texto}`;
+}
 
 /** «antes de enviarlos» o «antes de enviarlo» */
 function antesDeEnviar(preparacion: Pick<Preparacion, 'conCarta'>): string {
@@ -229,7 +263,7 @@ export function textoSiguientePaso(
       ? 'envíala con «Revisar y enviar por correo», arriba'
       : 'envía la candidatura';
   const antes = [
-    ...(hayQueRevisarAMano(preparacion) ? ['corrige a mano lo que se indica abajo'] : []),
+    ...(hayQueRevisarAMano(preparacion) ? ['corrige lo que se indica abajo'] : []),
     ...(preparacion.dudas.length > 0
       ? [hayQueRevisarAMano(preparacion) ? 'resuelve las dudas' : 'resuelve las dudas de abajo']
       : []),

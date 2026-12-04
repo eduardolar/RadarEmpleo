@@ -17,6 +17,10 @@ import {
   textoListaPara,
   textoGastoReintentar,
   textoReintentar,
+  textoRevisarAMano,
+  tituloRevisarAMano,
+  etiquetaListaConAvisos,
+  fraseRevisarAMano,
   textoSiguientePaso,
   textoVuelta,
 } from './textos-preparacion';
@@ -354,10 +358,10 @@ describe('textoGastoReintentar y textoSiguientePaso', () => {
 
   it('lo que hay que revisar a mano va antes que todo', () => {
     expect(textoSiguientePaso({ dudas: [], conCarta: true, revisarAMano: A_MANO })).toBe(
-      'Siguiente paso: corrige a mano lo que se indica abajo, repasa el CV y la carta y envía la candidatura.',
+      'Siguiente paso: corrige lo que se indica abajo, repasa el CV y la carta y envía la candidatura.',
     );
     expect(textoSiguientePaso({ dudas: ['¿C1?'], conCarta: false, revisarAMano: A_MANO })).toBe(
-      'Siguiente paso: corrige a mano lo que se indica abajo, resuelve las dudas, repasa el CV y envía la candidatura.',
+      'Siguiente paso: corrige lo que se indica abajo, resuelve las dudas, repasa el CV y envía la candidatura.',
     );
   });
 
@@ -366,5 +370,43 @@ describe('textoGastoReintentar y textoSiguientePaso', () => {
       'Siguiente paso: repasa el CV y la carta y envíala con «Revisar y enviar por correo», arriba.',
     );
     expect(textoSiguientePaso({ dudas: [], conCarta: true }, 'hecho')).toBeNull();
+  });
+});
+
+describe('lo que hay que revisar a mano', () => {
+  it('la insignia cuenta las cosas', () => {
+    expect(etiquetaListaConAvisos({ revisarAMano: A_MANO })).toBe('Lista: revisa 1 cosa');
+    expect(etiquetaListaConAvisos({ revisarAMano: [...A_MANO, ...A_MANO, ...A_MANO] })).toBe(
+      'Lista: revisa 3 cosas',
+    );
+  });
+
+  it('el título depende de si hay fallos y de si ya se ha enviado', () => {
+    expect(tituloRevisarAMano({ estado: 'Lista' })).toBe('Revisa a mano antes de enviar');
+    expect(tituloRevisarAMano({ estado: 'ConFallos' })).toBe(
+      'Además, revisa a mano antes de enviar',
+    );
+    expect(tituloRevisarAMano({ estado: 'Lista' }, 'hecho')).toBe(
+      'Lo que el revisor vio en partes que la app no cambia',
+    );
+  });
+
+  it('el texto dice dónde está el Word; ya enviada, no dice nada', () => {
+    expect(textoRevisarAMano({ carpetaSemana: 'Semana 2026-11-30 (30 nov - 6 dic)' })).toBe(
+      'La app no cambia fechas, datos de contacto ni titulaciones, así que esto tienes que corregirlo tú. El Word está en Curriculum, carpeta «Semana 2026-11-30 (30 nov - 6 dic)».',
+    );
+    expect(textoRevisarAMano({ carpetaSemana: 'S' }, 'hecho')).toBeNull();
+  });
+
+  it('cada aviso con su documento y la primera letra en minúscula', () => {
+    expect(fraseRevisarAMano(A_MANO[0])).toBe(
+      'En el CV, pon «metodologías ágiles» en vez de «Scrum».',
+    );
+    expect(fraseRevisarAMano({ documento: 'Carta', tramo: null, texto: 'La fecha.' })).toBe(
+      'En la carta, la fecha.',
+    );
+    expect(fraseRevisarAMano({ documento: null, tramo: null, texto: 'La fecha.' })).toBe(
+      'La fecha.',
+    );
   });
 });

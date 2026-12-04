@@ -18,6 +18,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { NgTemplateOutlet } from '@angular/common';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { fromEvent, Observable } from 'rxjs';
 import {
@@ -34,13 +35,14 @@ import { PreparacionesService } from '../../services/preparaciones.service';
 import {
   documentosDe,
   ETIQUETA_ESTADO_PREPARACION,
-  ETIQUETA_LISTA_CON_AVISOS,
+  etiquetaListaConAvisos,
+  fraseRevisarAMano,
   hayQueRevisarAMano,
   relojPreparacion,
   soloFaltaCopiar,
   TEXTO_DURACION_PREPARACION,
   TEXTO_PERDIDA_PREPARACION,
-  TEXTO_REVISAR_A_MANO,
+  textoRevisarAMano,
   TEXTO_SIN_USAR_IGUALMENTE,
   textoErrorPreparacion,
   textoGastoReintentar,
@@ -49,7 +51,7 @@ import {
   textoReintentar,
   textoSiguientePaso,
   textoVuelta,
-  TITULO_REVISAR_A_MANO,
+  tituloRevisarAMano,
   PasoEnvio,
 } from '../../utils/textos-preparacion';
 
@@ -97,7 +99,7 @@ export type SituacionPaso = 'hecho' | 'actual' | 'pendiente';
  * lo quita a quien está en otra parte de la ficha
  */
 @Component({
-  imports: [MatButtonModule, MatProgressBarModule],
+  imports: [MatButtonModule, MatProgressBarModule, NgTemplateOutlet],
   selector: 'app-panel-preparacion',
   templateUrl: './panel-preparacion.html',
   host: { class: 'block', '(focusin)': 'focoDentro = true', '(focusout)': 'alSalirFoco($event)' },
@@ -173,7 +175,7 @@ export class PanelPreparacion {
       return 'Falta copiarlos';
     }
     return p.estado === 'Lista' && hayQueRevisarAMano(p)
-      ? ETIQUETA_LISTA_CON_AVISOS
+      ? etiquetaListaConAvisos(p)
       : ETIQUETA_ESTADO_PREPARACION[p.estado];
   });
   protected readonly colorInsignia = computed(() => {
@@ -181,7 +183,8 @@ export class PanelPreparacion {
     if (this.perdida() || soloFaltaCopiar(p)) {
       return COLOR_INSIGNIA.Cancelada;
     }
-    // Con algo que revisar a mano no se enseña en verde: no está lista para enviar sin más
+    // Con algo que revisar a mano no se enseña en verde: no está lista para enviar sin más. El tema no tiene un tono de
+    // aviso aparte, así que va con el de «Con fallos»
     return p.estado === 'Lista' && hayQueRevisarAMano(p)
       ? COLOR_INSIGNIA.ConFallos
       : COLOR_INSIGNIA[p.estado];
@@ -287,20 +290,18 @@ export class PanelPreparacion {
       this.preparacion().documentos.some((d) => d.extension === 'pdf' && !d.encontrado),
   );
   /**
-   * Lo que el revisor ha visto en lo que la app no cambia: en una Lista y con fallos (por si se la queda así), y
-   * siempre a la vista, porque hay que arreglarlo a mano antes de enviar
+   * Lo que el revisor ha visto en lo que la app no cambia: en una Lista (arriba) y con fallos (detrás de ellos, por si
+   * se la queda así), y siempre a la vista, porque hay que arreglarlo a mano antes de enviar
    */
   protected readonly revisarAMano = computed(() =>
-    this.lista() || this.conFallos()
-      ? this.preparacion().revisarAMano.map((aviso) =>
-          aviso.documento
-            ? `En ${TIPO_DOCUMENTO_CON_ARTICULO[aviso.documento]}: ${aviso.texto}`
-            : aviso.texto,
-        )
-      : [],
+    this.lista() || this.conFallos() ? this.preparacion().revisarAMano.map(fraseRevisarAMano) : [],
   );
-  protected readonly tituloRevisarAMano = TITULO_REVISAR_A_MANO;
-  protected readonly textoRevisarAMano = TEXTO_REVISAR_A_MANO;
+  protected readonly tituloRevisarAMano = computed(() =>
+    tituloRevisarAMano(this.preparacion(), this.pasoEnvio()),
+  );
+  protected readonly textoRevisarAMano = computed(() =>
+    textoRevisarAMano(this.preparacion(), this.pasoEnvio()),
+  );
   protected readonly secciones = computed(() => {
     const p = this.preparacion();
     // Las dudas primero: son lo único que pide algo antes de enviar
