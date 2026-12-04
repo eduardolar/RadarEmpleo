@@ -50,14 +50,37 @@ public sealed class PropuestasPerfilApiTests
         }
     });
 
-    private static FabricaApi Fabrica(CanalPeticion canal = CanalPeticion.Local, bool editarPerfil = true, bool agentes = false) =>
+    /// <param name="alGuardar">Si no es null, el escritor de verdad con esto antes y después (otro programa que se cruza).</param>
+    private static FabricaApi Fabrica(CanalPeticion canal = CanalPeticion.Local, bool editarPerfil = true, bool agentes = false,
+        (Action<IServiceProvider> Antes, Action<IServiceProvider> Despues)? alGuardar = null) =>
         new(canal: canal, agentes: agentes,
             configuracion: new Dictionary<string, string?> { ["RadarEmpleo:EditarPerfil"] = editarPerfil ? "true" : "false" },
             servicios: s =>
             {
                 s.RemoveAll<IClock>();
                 s.AddSingleton<IClock>(new RelojFijo(Ahora));
+                if (alGuardar is not (var antes, var despues)) return;
+                s.RemoveAll<IEscritorPerfil>();
+                s.AddSingleton<IEscritorPerfil>(sp => new EscritorCruzado(ActivatorUtilities.CreateInstance<EscritorPerfil>(sp),
+                    () => antes(sp), () => despues(sp)));
             });
+
+    private sealed class EscritorCruzado(IEscritorPerfil real, Action antes, Action despues) : IEscritorPerfil
+    {
+        public async Task<PerfilGuardado> GuardarAsync(string hashLeido, Func<string, string> transformar)
+        {
+            antes();
+            var guardado = await real.GuardarAsync(hashLeido, transformar);
+            despues();
+            return guardado;
+        }
+
+        public int LimpiarTemporalesHuerfanos() => real.LimpiarTemporalesHuerfanos();
+    }
+
+    private static readonly Action<IServiceProvider> Nada = _ => { };
+
+    private static string RutaPerfil(IServiceProvider sp) => sp.GetRequiredService<RutasCurriculum>().Perfil!;
 
     private static string RutaPerfil(FabricaApi fabrica) => Path.Combine(fabrica.CarpetaCurriculum, RutasCurriculum.ArchivoPerfil);
 
@@ -254,6 +277,9 @@ public sealed class PropuestasPerfilApiTests
 
         var perfil = await LeerAsync(await AplicarAsync(http, id, guardadas.HashPerfil), HttpStatusCode.OK);
 
+        var url = $"/api/perfil/propuestas/{id}/aplicar";
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await http.PostAsync(url, new StringContent("{}", Encoding.UTF8, "text/plain"))).StatusCode);
+
         Assert.Equal(guardadas.HashPerfil, perfil.GetProperty("hash").GetString());
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
         Assert.Empty(Copias(fabrica));
@@ -369,5 +395,62 @@ public sealed class PropuestasPerfilApiTests
         Assert.Equal(despues, File.ReadAllBytes(RutaPerfil(fabrica)));
         Assert.Single(Copias(fabrica));
         Assert.Equal([1], Ids(await http.GetFromJsonAsync<JsonElement>($"/api/perfil/propuestas/{id}")));
+    }
+
+    [Fact]
+    public async Task Aplicar_GuardadoPeroSinPoderReleerlo_Da409GuardadoSinComprobar_YQuedanApuntadas()
+    {
+        using var fabrica = Fabrica(alGuardar: (Nada, sp => File.Delete(RutaPerfil(sp))));
+        var guardadas = Propuestas(fabrica);
+        var id = await SembrarAsync(fabrica, guardadas);
+        using var http = fabrica.CreateClient();
+
+        var respuesta = await AplicarAsync(http, id, guardadas.HashPerfil, 1);
+
+        await AssertProblema(respuesta, HttpStatusCode.Conflict,
+            EscritorPerfil.MensajeGuardadoSinPoderLeerlo(Path.GetFileName(Assert.Single(Copias(fabrica)))), CodigosPerfil.GuardadoSinComprobar);
+        Assert.Equal([1], Ids(await http.GetFromJsonAsync<JsonElement>($"/api/perfil/propuestas/{id}")));
+    }
+
+    [Fact]
+    public async Task Aplicar_SiNoSePuedenApuntarDespuesDeGuardar_Da200ConElPerfilGuardado()
+    {
+        // La ejecución desaparece justo después de guardar: apuntarlas falla, pero el perfil ya está escrito.
+        using var fabrica = Fabrica(alGuardar: (Nada, sp =>
+        {
+            using var db = sp.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContext();
+            db.EjecucionesAgente.ExecuteDelete();
+        }));
+        var guardadas = Propuestas(fabrica);
+        var id = await SembrarAsync(fabrica, guardadas);
+        using var http = fabrica.CreateClient();
+
+        var perfil = await LeerAsync(await AplicarAsync(http, id, guardadas.HashPerfil, 2), HttpStatusCode.OK);
+
+        Assert.Equal(Original.Replace("- Salario mínimo: 22.000 € brutos al año.\n", ""), File.ReadAllText(RutaPerfil(fabrica)));
+        Assert.Equal(HashDelArchivo(fabrica), perfil.GetProperty("hash").GetString());
+    }
+
+    [Fact]
+    public async Task Aplicar_DosALaVez_LaQueLlegaTardeDa409YaAplicadas()
+    {
+        // Mientras esta espera turno, otra petición guarda la propuesta 3 y la apunta.
+        PropuestasPerfilGuardadas? guardadas = null;
+        using var fabrica = Fabrica(alGuardar: (sp =>
+        {
+            File.AppendAllText(RutaPerfil(sp), "- Lo de la otra petición.\n");
+            using var db = sp.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContext();
+            db.EjecucionesAgente.Single().CambiarResultado(ManejadorMejorarPerfil.Guardar(guardadas! with { Aplicadas = [3] }));
+            db.SaveChanges();
+        }, Nada));
+        guardadas = Propuestas(fabrica);
+        var id = await SembrarAsync(fabrica, guardadas);
+        using var http = fabrica.CreateClient();
+
+        await AssertProblema(await AplicarAsync(http, id, guardadas.HashPerfil, 1), HttpStatusCode.Conflict,
+            PropuestasPerfilService.MensajeYaAplicadas, CodigosPropuestasPerfil.YaAplicadas);
+
+        Assert.Equal(Original + "- Lo de la otra petición.\n", File.ReadAllText(RutaPerfil(fabrica)));
+        Assert.Empty(Copias(fabrica));
     }
 }

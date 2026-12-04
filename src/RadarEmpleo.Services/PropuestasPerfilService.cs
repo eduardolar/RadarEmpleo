@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Agentes;
@@ -28,7 +29,8 @@ public static class CodigosPropuestasPerfil
 /// Las propuestas de MejorarPerfil (F14b) que guarda su ejecución (<see cref="PropuestasPerfilGuardadas"/>): verlas, con si
 /// todavía se pueden aplicar, y guardar en el perfil las que Eduardo acepta, todas a la vez y una sola vez.
 /// </summary>
-public sealed class PropuestasPerfilService(IDbContextFactory<AppDbContext> factory, ILectorCurriculum lector, PerfilService perfil, IClock reloj)
+public sealed class PropuestasPerfilService(IDbContextFactory<AppDbContext> factory, ILectorCurriculum lector, PerfilService perfil, IClock reloj,
+    ILogger<PropuestasPerfilService> log)
 {
     public const string MensajeEnCurso = "Claude todavía está leyendo el perfil: las propuestas saldrán cuando termine.";
     public const string MensajeTerminoMal = "Esta tarea de Claude no terminó bien, así que no tiene propuestas.";
@@ -99,6 +101,11 @@ public sealed class PropuestasPerfilService(IDbContextFactory<AppDbContext> fact
         }
         catch (ReglaNegocioException error) when (error.Codigo == CodigosPerfil.Cambiado)
         {
+            // Con dos «aplicar» a la vez, el segundo ve el perfil ya cambiado por el primero: eso es «ya guardadas».
+            await using var db = await factory.CreateDbContextAsync();
+            if (await BuscarAsync(db, ejecucionId, default) is { } ejecucion
+                && ManejadorMejorarPerfil.LeerGuardado(ejecucion.ResultadoJson)?.Aplicadas is not null)
+                throw new ReglaNegocioException(MensajeYaAplicadas, CodigosPropuestasPerfil.YaAplicadas);
             throw new ReglaNegocioException(MensajePerfilCambiado, CodigosPerfil.Cambiado);
         }
         catch (ReglaNegocioException error) when (error.Codigo == CodigosPerfil.GuardadoSinComprobar)
@@ -133,12 +140,25 @@ public sealed class PropuestasPerfilService(IDbContextFactory<AppDbContext> fact
         return guardadas.Propuestas.Where(p => vistas.Contains(p.Id)).ToList();
     }
 
+    /// <summary>
+    /// Apunta en la ejecución las que se han guardado. Es lo último y el perfil ya está escrito: si falla, solo se registra
+    /// (sin nada del perfil) y la respuesta sigue siendo la del guardado. Aplicarlas otra vez daría 409 por el hash.
+    /// </summary>
     private async Task ApuntarAsync(int ejecucionId, PropuestasPerfilGuardadas guardadas, List<PropuestaPerfil> aceptadas)
     {
-        await using var db = await factory.CreateDbContextAsync();
-        var ejecucion = await db.EjecucionesAgente.SingleAsync(e => e.Id == ejecucionId);
-        ejecucion.CambiarResultado(ManejadorMejorarPerfil.Guardar(
-            guardadas with { Aplicadas = aceptadas.Select(p => p.Id).ToList(), FechaAplicadas = reloj.AhoraUtc }));
-        await db.SaveChangesAsync();
+        try
+        {
+            await using var db = await factory.CreateDbContextAsync();
+            var ejecucion = await db.EjecucionesAgente.SingleAsync(e => e.Id == ejecucionId);
+            ejecucion.CambiarResultado(ManejadorMejorarPerfil.Guardar(
+                guardadas with { Aplicadas = aceptadas.Select(p => p.Id).ToList(), FechaAplicadas = reloj.AhoraUtc }));
+            await db.SaveChangesAsync();
+        }
+        catch (Exception error) when (error is DbUpdateException or InvalidOperationException)
+        {
+            // ReglaNegocioException hereda de InvalidOperationException: también entra aquí.
+            log.LogError(error, "Propuestas {Ids} de la ejecución {Ejecucion} guardadas en el perfil, pero sin poder apuntarlas.",
+                string.Join(",", aceptadas.Select(p => p.Id)), ejecucionId);
+        }
     }
 }
