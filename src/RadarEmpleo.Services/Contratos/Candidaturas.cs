@@ -43,6 +43,8 @@ public sealed record CandidaturaResumenDto(
 /// estado, no al editar datos.</param>
 /// <param name="FechaUltimoCambio">Última modificación de cualquier tipo (también editar datos). NO sirve
 /// para los «días en el estado».</param>
+/// <param name="TextoOferta">El texto de la oferta pegado en la ficha (null si no hay): el análisis de encaje y la
+/// redacción lo usan en vez de descargar la oferta. Se cambia con <c>PUT /candidaturas/{id}/texto-oferta</c>.</param>
 /// <param name="HayCarpetaCurriculum">Si la carpeta Curriculum está ahora en su sitio. Sin ella no se
 /// encuentra ningún documento, y la ficha lo dice una vez en vez de en cada uno.</param>
 public sealed record CandidaturaDetalleDto(
@@ -59,6 +61,7 @@ public sealed record CandidaturaDetalleDto(
     string? Pega,
     string? Analisis,
     string? Salario,
+    string? TextoOferta,
     EstadoCandidatura Estado,
     DateTime FechaDeteccion,
     DateTime? FechaEnvio,
@@ -116,6 +119,21 @@ public sealed record GuardarCandidaturaRequest(
     /// con análisis más largos (las detectadas en un rastreo), y el formulario lo manda entero aunque se toque otro campo.
     /// </summary>
     public const int LargoAnalisis = 20_000;
+}
+
+/// <summary>
+/// El texto de la oferta pegado en la ficha, cuando la app no puede leerla (LinkedIn con sesión, una web que no responde).
+/// Vacío o null lo borra. Se guarda normalizado y como mucho con <see cref="Candidatura.LargoTextoOferta"/> caracteres (lo
+/// que pase se recorta): la ficha que devuelve trae el texto tal como ha quedado.
+/// </summary>
+/// <param name="FechaUltimoCambioLeida">Como al editar: la <c>FechaUltimoCambio</c> de la ficha que se tenía abierta. La API
+/// la exige (400 si falta) y da 409 si la candidatura ha cambiado desde entonces.</param>
+public sealed record GuardarTextoOfertaRequest(
+    [MaxLength(GuardarTextoOfertaRequest.LargoPegado, ErrorMessage = "El texto pegado es demasiado largo: pega solo el de la oferta.")] string? TextoOferta,
+    DateTime? FechaUltimoCambioLeida = null)
+{
+    /// <summary>Lo más largo que se acepta antes de normalizar y recortar: una página entera pegada sin querer no pasa.</summary>
+    public const int LargoPegado = 200_000;
 }
 
 /// <summary>

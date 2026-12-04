@@ -1,0 +1,133 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using RadarEmpleo.Api.Controllers;
+using RadarEmpleo.Api.Errores;
+using RadarEmpleo.Services.Contratos;
+
+namespace RadarEmpleo.Tests.Api;
+
+/// <summary>
+/// <c>PUT /api/candidaturas/{id}/texto-oferta</c> por HTTP contra la API real: guarda el texto de la oferta pegado en la
+/// ficha con la versión que se leyó, como el <c>PUT</c> de la ficha. Cada test estrena API y BD. Datos inventados.
+/// </summary>
+public sealed class TextoOfertaApiTests : IDisposable
+{
+    private readonly FabricaApi _fabrica = new();
+    private readonly HttpClient _http;
+
+    public TextoOfertaApiTests() => _http = _fabrica.CreateClient();
+
+    public void Dispose()
+    {
+        _http.Dispose();
+        _fabrica.Dispose();
+    }
+
+    private async Task<(int Id, string Version)> CrearAsync()
+    {
+        var respuesta = await _http.PostAsJsonAsync("/api/candidaturas",
+            new GuardarCandidaturaRequest("Acme Software S.L.", "Desarrollador .NET", Enlace: "https://www.linkedin.com/jobs/view/1000000001"), FabricaApi.Json);
+        Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
+        var ficha = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        return (ficha.GetProperty("id").GetInt32(), ficha.GetProperty("fechaUltimoCambio").GetString()!);
+    }
+
+    private Task<HttpResponseMessage> GuardarAsync(int id, string? texto, string? version) =>
+        _http.PutAsJsonAsync($"/api/candidaturas/{id}/texto-oferta", new { textoOferta = texto, fechaUltimoCambioLeida = version });
+
+    private async Task<JsonElement> FichaAsync(int id) => await _http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}");
+
+    [Fact]
+    public async Task ConLaVersion_LoGuardaNormalizadoYLaFichaLoTrae()
+    {
+        var (id, version) = await CrearAsync();
+
+        var respuesta = await GuardarAsync(id, "  Buscamos SQL.\r\n\r\n\r\nHíbrido.  ", version);
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        var guardada = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Buscamos SQL.\n\nHíbrido.", guardada.GetProperty("textoOferta").GetString());
+        Assert.NotEqual(version, guardada.GetProperty("fechaUltimoCambio").GetString());
+        var ficha = await FichaAsync(id);
+        Assert.Equal("Buscamos SQL.\n\nHíbrido.", ficha.GetProperty("textoOferta").GetString());
+        Assert.Equal(guardada.GetProperty("fechaUltimoCambio").GetString(), ficha.GetProperty("fechaUltimoCambio").GetString());
+    }
+
+    [Fact]
+    public async Task UnaFichaSinTextoPegado_LoTraeANull()
+    {
+        var (id, _) = await CrearAsync();
+
+        Assert.Equal(JsonValueKind.Null, (await FichaAsync(id)).GetProperty("textoOferta").ValueKind);
+    }
+
+    [Fact]
+    public async Task SinVersion_Da400YNoGuardaNada()
+    {
+        var (id, version) = await CrearAsync();
+
+        var respuesta = await GuardarAsync(id, "Buscamos SQL.", null);
+
+        Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
+        var problema = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(CandidaturasController.MensajeFaltaVersion, problema.GetProperty("errors").GetProperty("fechaUltimoCambioLeida")[0].GetString());
+        var ficha = await FichaAsync(id);
+        Assert.Equal((JsonValueKind.Null, version), (ficha.GetProperty("textoOferta").ValueKind, ficha.GetProperty("fechaUltimoCambio").GetString()));
+    }
+
+    [Fact]
+    public async Task DemasiadoLargo_Da400ConElCampoYNoGuardaNada()
+    {
+        var (id, version) = await CrearAsync();
+
+        var respuesta = await GuardarAsync(id, new string('a', GuardarTextoOfertaRequest.LargoPegado + 1), version);
+
+        Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
+        var problema = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("El texto pegado es demasiado largo: pega solo el de la oferta.",
+            problema.GetProperty("errors").GetProperty("textoOferta")[0].GetString());
+        Assert.Equal(JsonValueKind.Null, (await FichaAsync(id)).GetProperty("textoOferta").ValueKind);
+    }
+
+    [Fact]
+    public async Task MasLargoQueElTopeDeLaFicha_SeGuardaRecortado()
+    {
+        var (id, version) = await CrearAsync();
+
+        var respuesta = await GuardarAsync(id, new string('a', 25_000), version);
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        Assert.Equal(new string('a', 20_000), (await FichaAsync(id)).GetProperty("textoOferta").GetString());
+    }
+
+    [Fact]
+    public async Task ConUnaVersionVieja_Da409YNoGuardaNada()
+    {
+        var (id, version) = await CrearAsync();
+        Assert.Equal(HttpStatusCode.OK, (await GuardarAsync(id, "Primera pestaña.", version)).StatusCode);
+
+        var respuesta = await GuardarAsync(id, "Segunda pestaña.", version);
+
+        Assert.Equal(HttpStatusCode.Conflict, respuesta.StatusCode);
+        Assert.Equal(ManejadorExcepciones.MensajeCambiadaEnOtraPestana,
+            (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+        Assert.Equal("Primera pestaña.", (await FichaAsync(id)).GetProperty("textoOferta").GetString());
+    }
+
+    [Fact]
+    public async Task UnaCandidaturaQueNoExiste_Da404()
+    {
+        Assert.Equal(HttpStatusCode.NotFound, (await GuardarAsync(999, "Buscamos SQL.", "2026-12-04T10:00:00Z")).StatusCode);
+    }
+
+    [Fact]
+    public async Task SinCuerpoJson_Da415()
+    {
+        var (id, _) = await CrearAsync();
+
+        var respuesta = await _http.PutAsync($"/api/candidaturas/{id}/texto-oferta", new StringContent("texto", System.Text.Encoding.UTF8, "text/plain"));
+
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, respuesta.StatusCode);
+    }
+}
