@@ -25,7 +25,8 @@ public static class ConfiguracionAgentes
             ModeloRastreo = SinEspaciosONull(agentes.ModeloRastreo),
             ModeloRedactar = SinEspaciosONull(agentes.ModeloRedactar),
             ModeloRevisar = SinEspaciosONull(agentes.ModeloRevisar),
-            ModeloMejorarPerfil = SinEspaciosONull(agentes.ModeloMejorarPerfil)
+            ModeloMejorarPerfil = SinEspaciosONull(agentes.ModeloMejorarPerfil),
+            EditarPerfil = radar.EditarPerfil
         };
     }
 

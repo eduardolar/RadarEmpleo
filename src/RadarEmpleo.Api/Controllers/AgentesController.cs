@@ -83,6 +83,23 @@ public class AgentesController(AgentesService agentes, DisponibilidadAgentes dis
     public async Task<ActionResult<EjecucionAgenteDto>> Rastreo(PeticionVacia cuerpo, CancellationToken cancelacion) =>
         Encolada(await agentes.EncolarAsync(TareaAgente.Rastreo, cancelacion: cancelacion));
 
+    /// <summary>
+    /// Pide a Claude propuestas para mejorar el perfil de búsqueda a partir de las candidaturas: 202 con la ejecución y su
+    /// <c>Location</c>. No toca el perfil: las propuestas se ven en <c>GET /api/perfil/propuestas/{id}</c> y se guardan
+    /// desde ahí. 403 también con editar el perfil desactivado; 409 si ya hay una en marcha (con <c>codigo</c>
+    /// «MejoraPerfilEnMarcha» y su <c>ejecucionId</c>), sin carpeta Curriculum o perfil, o con el tope de hoy. Si el
+    /// equipo /empleo está usando el perfil, espera en cola a que termine.
+    /// </summary>
+    [HttpPost("mejorar-perfil")]
+    [EditarPerfilActivado]
+    [RequestSizeLimit(PeticionVacia.TamanoMaximo)]
+    [ProducesResponseType<EjecucionAgenteDto>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
+    public async Task<ActionResult<EjecucionAgenteDto>> MejorarPerfil(PeticionVacia cuerpo, CancellationToken cancelacion) =>
+        Encolada((await agentes.EncolarMejorarPerfilAsync(cancelacion), true));
+
     /// <summary>Las últimas ejecuciones, de la más reciente a la más antigua. <paramref name="limite"/> va de 1 a 200 (si no, 400).</summary>
     [HttpGet("ejecuciones")]
     [ProducesResponseType<List<EjecucionAgenteDto>>(StatusCodes.Status200OK)]
@@ -116,7 +133,8 @@ public class AgentesController(AgentesService agentes, DisponibilidadAgentes dis
 
     /// <summary>
     /// Lanza otra vez la misma tarea con los mismos parámetros (revalidados): 202 con la ejecución nueva y su
-    /// <c>Location</c>, o 200 con la que ya estaba activa. 409 si todavía no ha terminado o ya no se puede.
+    /// <c>Location</c>, o 200 con la que ya estaba activa. 409 si todavía no ha terminado o ya no se puede. 403 si es una
+    /// MejorarPerfil con editar el perfil desactivado.
     /// </summary>
     [HttpPost("ejecuciones/{id:int}/reintentar")]
     [RequestSizeLimit(PeticionVacia.TamanoMaximo)]
@@ -126,8 +144,14 @@ public class AgentesController(AgentesService agentes, DisponibilidadAgentes dis
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
-    public async Task<ActionResult<EjecucionAgenteDto>> Reintentar(int id, PeticionVacia cuerpo, CancellationToken cancelacion) =>
-        await agentes.ReintentarAsync(id, cancelacion) is { } encolada ? Encolada(encolada) : EjecucionNoEncontrada();
+    public async Task<ActionResult<EjecucionAgenteDto>> Reintentar(int id, PeticionVacia cuerpo, CancellationToken cancelacion)
+    {
+        // Como al lanzarla: con editar el perfil apagado, MejorarPerfil tampoco se reintenta (403, sin crear nada).
+        if (await agentes.ObtenerAsync(id, cancelacion) is { Tarea: TareaAgente.MejorarPerfil }
+            && disponibilidad.MotivoEditarPerfil(HttpContext) is { } motivo)
+            return SoloPcConAgentesAttribute.Prohibido(motivo);
+        return await agentes.ReintentarAsync(id, cancelacion) is { } encolada ? Encolada(encolada) : EjecucionNoEncontrada();
+    }
 
     private static ActionResult EjecucionNoEncontrada() => RespuestasValidacion.NoEncontrado(MensajeEjecucionNoEncontrada);
 

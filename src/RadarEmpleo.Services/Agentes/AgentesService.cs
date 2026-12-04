@@ -42,6 +42,26 @@ public sealed class AgentesService
         return encolada is { } e ? ((await ObtenerAsync(e.Ejecucion.Id, cancelacion))!, e.Nueva) : null;
     }
 
+    /// <summary>El 409 de pedir otra mejora del perfil con una en marcha.</summary>
+    public const string MensajeMejoraEnMarcha = "Claude ya está mejorando el perfil: espera a que termine para pedir otra mejora.";
+
+    /// <summary>
+    /// Encola una MejorarPerfil. A diferencia de las demás tareas, si ya hay una en cola o en curso no la devuelve: 409 con
+    /// <see cref="CodigosPropuestasPerfil.EnMarcha"/> y su <c>ejecucionId</c>, para no pagar dos veces lo mismo.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">Ya hay una en marcha, o no se puede encolar (sin carpeta o perfil, el tope…).</exception>
+    public async Task<EjecucionAgenteDto> EncolarMejorarPerfilAsync(CancellationToken cancelacion = default)
+    {
+        // Su ValidarAsync no devuelve false nunca: o lanza o se puede.
+        var (ejecucion, nueva) = (await EncolarAsync(TareaAgente.MejorarPerfil, cancelacion: cancelacion))!.Value;
+        if (!nueva)
+            throw new ReglaNegocioException(MensajeMejoraEnMarcha, CodigosPropuestasPerfil.EnMarcha)
+            {
+                Extensiones = new Dictionary<string, object?> { ["ejecucionId"] = ejecucion.Id }
+            };
+        return ejecucion;
+    }
+
     /// <summary>Cancela una ejecución; null si no existe.</summary>
     /// <exception cref="ReglaNegocioException">Ya ha terminado.</exception>
     public async Task<EjecucionAgenteDto?> CancelarAsync(int id, CancellationToken cancelacion = default) =>
@@ -154,6 +174,8 @@ public sealed class AgentesService
             EstadoOfertaDe(e),
             PuedeCancelar: e.Estado == EstadoEjecucion.EnCola || (e.Estado == EstadoEjecucion.EnCurso && !e.CancelacionPedida),
             // Un paso de una preparación se reintenta desde la preparación, no suelto (ColaEjecuciones.ReintentarAsync lo rechaza).
-            PuedeReintentar: e.Estado is EstadoEjecucion.Error or EstadoEjecucion.Cancelada && conManejador[e.Tarea] && e.PreparacionId is null)).ToList();
+            // MejorarPerfil, tampoco con editar el perfil apagado (no se podrían guardar sus propuestas).
+            PuedeReintentar: e.Estado is EstadoEjecucion.Error or EstadoEjecucion.Cancelada && conManejador[e.Tarea] && e.PreparacionId is null
+                && (e.Tarea != TareaAgente.MejorarPerfil || _opciones.EditarPerfil))).ToList();
     }
 }

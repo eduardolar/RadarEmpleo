@@ -48,6 +48,7 @@ builder.Services.AddScoped<EmpresasService>();
 builder.Services.AddScoped<ImportacionService>();
 builder.Services.AddScoped<DocumentosService>();
 builder.Services.AddScoped<PerfilService>();
+builder.Services.AddScoped<PropuestasPerfilService>();
 builder.Services.AddScoped<RastreosService>();
 builder.Services.AddScoped<EstadisticasService>();
 builder.Services.AddScoped<RecordatoriosService>();

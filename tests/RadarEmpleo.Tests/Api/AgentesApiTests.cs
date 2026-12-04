@@ -76,6 +76,7 @@ public sealed class AgentesApiTests
         { "POST", "/api/agentes/analizar/1" },
         { "POST", "/api/agentes/extraer-registro" },
         { "POST", "/api/agentes/rastreo" },
+        { "POST", "/api/agentes/mejorar-perfil" },
     };
 
     private static Task<HttpResponseMessage> Enviar(HttpClient http, string metodo, string url, string tipo = "application/json") =>
@@ -109,6 +110,7 @@ public sealed class AgentesApiTests
     [InlineData("/api/agentes/analizar/1")]
     [InlineData("/api/agentes/extraer-registro")]
     [InlineData("/api/agentes/rastreo")]
+    [InlineData("/api/agentes/mejorar-perfil")]
     public async Task PorElRemotoConTextPlain_Da403Antes415(string url)
     {
         using var fabrica = Fabrica(CanalPeticion.Remoto);
@@ -349,6 +351,73 @@ public sealed class AgentesApiTests
         var vacia = await EsperarAsync(http, sinCandidaturas, "Ok");
         Assert.Equal(ManejadorMejorarPerfil.MensajeSinCandidaturas, vacia.GetProperty("resumen").GetString());
         Assert.Empty(Falso(fabrica).Peticiones);
+    }
+
+    [Fact]
+    public async Task MejorarPerfil_Da202ConLocation_YConUnaEnMarchaDa409ConSuCodigoYSuId()
+    {
+        using var fabrica = Fabrica(manejadorDePrueba: false);
+        using var http = fabrica.CreateClient();
+        Falso(fabrica).Programar(TareaAgente.MejorarPerfil, new RespuestaFalsa(ModoFalso.NoResponde));
+        await SembrarCandidaturaAsync(fabrica);
+
+        var respuesta = await PostJson(http, "/api/agentes/mejorar-perfil", """{"prompt":"x"}""");
+        var nueva = await LeerAsync(respuesta, HttpStatusCode.Accepted);
+        var id = nueva.GetProperty("id").GetInt32();
+        Assert.EndsWith($"/api/agentes/ejecuciones/{id}", respuesta.Headers.Location!.ToString());
+        Assert.Equal("MejorarPerfil", nueva.GetProperty("tarea").GetString());
+        Assert.Equal(1.00m, nueva.GetProperty("presupuestoUsd").GetDecimal());
+
+        await EsperarAsync(http, id, "EnCurso");
+        var repetida = await LeerAsync(await PostJson(http, "/api/agentes/mejorar-perfil"), HttpStatusCode.Conflict);
+        Assert.Equal(AgentesService.MensajeMejoraEnMarcha, repetida.GetProperty("detail").GetString());
+        Assert.Equal(CodigosPropuestasPerfil.EnMarcha, repetida.GetProperty("codigo").GetString());
+        Assert.Equal(id, repetida.GetProperty("ejecucionId").GetInt32());
+
+        await PostJson(http, $"/api/agentes/ejecuciones/{id}/cancelar");
+        await EsperarAsync(http, id, "Cancelada");
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        Assert.Equal(1, await db.EjecucionesAgente.CountAsync());
+    }
+
+    [Fact]
+    public async Task MejorarPerfil_ConEditarPerfilApagado_Da403YNoCreaNada()
+    {
+        using var fabrica = new FabricaApi(agentes: true,
+            configuracion: new Dictionary<string, string?> { ["RadarEmpleo:EditarPerfil"] = "false" });
+        using var http = fabrica.CreateClient();
+
+        var problema = await LeerAsync(await PostJson(http, "/api/agentes/mejorar-perfil"), HttpStatusCode.Forbidden);
+
+        Assert.Equal(DisponibilidadAgentes.MensajeEditarPerfilApagado, problema.GetProperty("detail").GetString());
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        Assert.Empty(db.EjecucionesAgente);
+    }
+
+    [Fact]
+    public async Task MejorarPerfil_ConEditarPerfilApagado_NoSePuedeReintentar_NiEncolarPorOtroCamino()
+    {
+        using var fabrica = new FabricaApi(agentes: true,
+            configuracion: new Dictionary<string, string?> { ["RadarEmpleo:EditarPerfil"] = "false" });
+        using var http = fabrica.CreateClient();
+        var fallida = EjecucionAgente.Nueva(TareaAgente.MejorarPerfil, "{}", 1.00m, 600, null, DateTime.UtcNow);
+        fallida.Fallar(DateTime.UtcNow, "Claude ha fallado.");
+        await using (var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
+        {
+            db.EjecucionesAgente.Add(fallida);
+            await db.SaveChangesAsync();
+        }
+
+        var ejecucion = await LeerAsync(await http.GetAsync($"/api/agentes/ejecuciones/{fallida.Id}"), HttpStatusCode.OK);
+        var problema = await LeerAsync(await PostJson(http, $"/api/agentes/ejecuciones/{fallida.Id}/reintentar"), HttpStatusCode.Forbidden);
+        var otroCamino = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
+            fabrica.Services.GetRequiredService<ColaEjecuciones>().EncolarAsync(TareaAgente.MejorarPerfil));
+
+        Assert.False(ejecucion.GetProperty("puedeReintentar").GetBoolean());
+        Assert.Equal(DisponibilidadAgentes.MensajeEditarPerfilApagado, problema.GetProperty("detail").GetString());
+        Assert.Equal(PerfilService.MensajeEditarPerfilApagado, otroCamino.Message);
+        await using var leer = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        Assert.Equal(1, await leer.EjecucionesAgente.CountAsync());
     }
 
     [Fact]

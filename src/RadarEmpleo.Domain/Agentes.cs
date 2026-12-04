@@ -180,6 +180,16 @@ public class EjecucionAgente
         AnotarHashesDespues(hashRegistro, hashPerfil);
     }
 
+    /// <summary>
+    /// Cambia el resultado de una que ya terminó bien: MejorarPerfil apunta en él qué propuestas se han guardado en el perfil,
+    /// para no guardarlas dos veces.
+    /// </summary>
+    public void CambiarResultado(string resultadoJson)
+    {
+        Exigir(EstadoEjecucion.Ok);
+        ResultadoJson = resultadoJson;
+    }
+
     /// <summary>EnCola o EnCurso → Error, con el mensaje para Eduardo.</summary>
     public void Fallar(DateTime ahoraUtc, string error, decimal? coste = null, string? hashRegistro = null, string? hashPerfil = null)
     {

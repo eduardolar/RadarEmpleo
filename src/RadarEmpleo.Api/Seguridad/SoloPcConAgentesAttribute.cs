@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.Options;
 using RadarEmpleo.Api.Configuracion;
+using RadarEmpleo.Services;
 
 namespace RadarEmpleo.Api.Seguridad;
 
@@ -17,8 +18,7 @@ public sealed class DisponibilidadAgentes(IClasificadorCanal clasificador, IOpti
     /// <summary>Lo que no es de Claude pero tampoco se puede hacer desde el móvil (editar el perfil).</summary>
     public const string MensajeSoloElPc = "Esto solo se puede hacer desde el PC donde está instalada la app.";
     public const string MensajeDemo = "Esto no se puede hacer en la demo.";
-    public const string MensajeEditarPerfilApagado =
-        "Editar el perfil desde la app está desactivado en la configuración. Para cambiar el perfil, díselo al equipo /empleo.";
+    public const string MensajeEditarPerfilApagado = PerfilService.MensajeEditarPerfilApagado;
 
     /// <summary>Por qué no se puede editar el perfil, en la página del perfil (<see cref="MotivoEditarPerfil"/>).</summary>
     public const string MensajePerfilDesdeElMovil = "Desde el móvil solo se puede leer. Para cambiarlo, abre la app en el ordenador.";

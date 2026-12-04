@@ -47,6 +47,8 @@ public sealed class ManejadorMejorarPerfil(IDbContextFactory<AppDbContext> facto
     public Task<bool> ValidarAsync(int? candidaturaId, CancellationToken cancelacion)
     {
         if (candidaturaId is not null) throw new ValidacionException("Esta tarea no va con una candidatura.", "candidaturaId");
+        // La API ya da 403 al lanzar y al reintentar; esto cubre cualquier otro camino de encolar.
+        if (!opciones.EditarPerfil) throw new ReglaNegocioException(PerfilService.MensajeEditarPerfilApagado);
         if (!rutas.HayCarpeta) throw new ReglaNegocioException(RutasCurriculum.MensajeSinCarpeta);
         if (!File.Exists(rutas.Perfil)) throw new ReglaNegocioException(RutasCurriculum.MensajeSinPerfil);
         return Task.FromResult(true);
@@ -100,7 +102,8 @@ public sealed class ManejadorMejorarPerfil(IDbContextFactory<AppDbContext> facto
         + (v.Descartadas.Count switch { 0 => "", 1 => " 1 se ha descartado por no cumplir las reglas.",
             var n => $" {n} se han descartado por no cumplir las reglas." });
 
-    private static string Guardar(PropuestasPerfilGuardadas guardadas) => JsonSerializer.Serialize(guardadas, Guardado);
+    /// <summary>Lo que se guarda en <c>ResultadoJson</c> (también al apuntar las aplicadas), para leerlo con <see cref="LeerGuardado"/>.</summary>
+    public static string Guardar(PropuestasPerfilGuardadas guardadas) => JsonSerializer.Serialize(guardadas, Guardado);
 
     /// <summary>Lo que se ha guardado en <c>ResultadoJson</c>, con las mismas opciones, o null si falta o no se puede leer.</summary>
     public static PropuestasPerfilGuardadas? LeerGuardado(string? json)
