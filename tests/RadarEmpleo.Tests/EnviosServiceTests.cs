@@ -452,15 +452,13 @@ public sealed class EnviosServiceTests : ArnesSqliteTests, IDisposable
     {
         var p = await PreparadaAsync();
         var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        await PasarAEnviandoAsync(creado.Id);
         await using (var db = CreateContext())
         {
             var envio = await db.Envios.SingleAsync();
-            envio.EditarCorreo(Cuenta, Cuenta, envio.Asunto, envio.Cuerpo, envio.LeerAdjuntos());
-            envio.EmpezarEnvio(Cuenta, AhoraInicial);
             envio.DejarSinConfirmar("Outlook no ha contestado.", AhoraInicial);
             await db.SaveChangesAsync();
         }
-
         Reloj.Avanzar(TimeSpan.FromMinutes(5));
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().CancelarAsync(creado.Id));
@@ -468,5 +466,34 @@ public sealed class EnviosServiceTests : ArnesSqliteTests, IDisposable
         Es409(error, CodigosEnvio.NoEditable, Envio.MensajeNoEditable);
         var guardado = Assert.Single(await EnviosAsync());
         Assert.Equal((EstadoEnvio.SinConfirmar, "Outlook no ha contestado.", AhoraInicial), (guardado.Estado, guardado.Error, guardado.FechaEstado));
+    }
+
+    [Fact]
+    public async Task Cancelar_SiOtraPestanaLoEditaEntreMedias_SeDescartaIgual()
+    {
+        var p = await PreparadaAsync();
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var servicio = Servicio(FactoryAntesDeGuardar(() => Servicio().EditarAsync(creado.Id,
+            new EditarCorreoEnvioRequest("rrhh@inditec.es", "Asunto", "Cuerpo", [p.CvId], creado.HashResumen))));
+
+        var dto = (await servicio.CancelarAsync(creado.Id))!;
+
+        Assert.Equal((EstadoEnvio.Cancelada, "rrhh@inditec.es"), (dto.Estado, dto.Para));
+        Assert.Equal(EstadoEnvio.Cancelada, Assert.Single(await EnviosAsync()).Estado);
+    }
+
+    [Fact]
+    public async Task Cancelar_SiEmpiezaAEnviarseEntreMedias_Da409EnvioNoEditableSinTocarlo()
+    {
+        var p = await PreparadaAsync();
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var servicio = Servicio(FactoryAntesDeGuardar(() => PasarAEnviandoAsync(creado.Id)));
+        Reloj.Avanzar(TimeSpan.FromMinutes(5));
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.CancelarAsync(creado.Id));
+
+        Es409(error, CodigosEnvio.NoEditable, Envio.MensajeNoEditable);
+        var guardado = Assert.Single(await EnviosAsync());
+        Assert.Equal((EstadoEnvio.Enviando, AhoraInicial), (guardado.Estado, guardado.FechaEstado));
     }
 }
