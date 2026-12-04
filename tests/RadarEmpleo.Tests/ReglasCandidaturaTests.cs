@@ -513,6 +513,10 @@ public class ReglasCandidaturaTests
     [InlineData("Mi trabajo: evil. org/x", "evil. org/x")]
     [InlineData("Mi trabajo: microsoft.evil.com/x", "microsoft.evil.com/x")] // parece un espacio de nombres, pero acaba en «.com»
     [InlineData("Mi trabajo: microsoft.com/x", "microsoft.com/x")]
+    [InlineData("Mi trabajo: microsoft.evil.top/x", "microsoft.evil.top/x")] // el segundo trozo no es de .NET
+    [InlineData("Mi trabajo: System.Evil.Zip/x", "System.Evil.Zip/x")]
+    [InlineData("Mi trabajo: system.ru/x", "system.ru/x")]
+    [InlineData("Mi trabajo: microsoft.net.com/x", "microsoft.net.com/x")] // de .NET, pero acaba en un dominio corriente
     [InlineData("Mi trabajo: evil . dev / x", "evil . dev / x")] // con espacios a los dos lados, cualquier dominio
     public void Comprobar_DireccionWebQueNoEstabaEnElCv_Falla(string texto, string cita)
     {

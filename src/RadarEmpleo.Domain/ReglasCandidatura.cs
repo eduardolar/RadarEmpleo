@@ -255,12 +255,21 @@ public static partial class ReglasCandidatura
     // lo es. Uno de ellos con barra detrás («ASP.NET/Core») no es una dirección web, esté o no en el CV de partida.
     private static readonly HashSet<string> Tecnologias = new(StringComparer.Ordinal)
     {
-        "asp.net", "ado.net", "vb.net", "ml.net", "socket.io", "system.io", "system.net",
+        "asp.net", "ado.net", "vb.net", "ml.net", "socket.io",
     };
 
-    // Los espacios de nombres de .NET («System.Text.Json», «Microsoft.Extensions.Logging») también son tecnologías, si no
-    // acaban en un dominio corriente: «microsoft.evil.com/x» sí es una dirección.
-    private static readonly string[] EspaciosDeNombres = ["system.", "microsoft."];
+    // Los espacios de nombres de .NET («System.Text.Json», «Microsoft.Extensions.Logging», «System.IO») también son
+    // tecnologías: empiezan por «system» o «microsoft», el segundo trozo es uno de estos y, si hay más, no acaban en un
+    // dominio corriente. «microsoft.evil.top/x», «System.Evil.Zip/x», «system.ru/x» y «microsoft.net.com/x» sí son direcciones.
+    private static readonly HashSet<string> RaicesDeEspaciosDeNombres = new(StringComparer.Ordinal) { "system", "microsoft" };
+
+    private static readonly HashSet<string> EspaciosDeNombres = new(StringComparer.Ordinal)
+    {
+        "text", "net", "io", "linq", "collections", "threading", "data", "extensions", "aspnetcore", "entityframeworkcore",
+        "identity", "azure", "runtime", "security", "diagnostics", "componentmodel", "reflection", "xml", "web", "windows",
+        "buffers", "memory", "globalization", "numerics", "configuration", "codeanalysis", "servicemodel", "visualstudio",
+        "maui", "ml", "build", "graph", "resources", "drawing", "transactions",
+    };
 
     [GeneratedRegex(@"^((https?|ftps?)://)?(www\.)?", Opciones, TopeMs)]
     private static partial Regex PrefijoWeb();
@@ -606,9 +615,12 @@ public static partial class ReglasCandidatura
     {
         var nombre = SinEspacios(dominio.Groups["nombre"].Value);
         var tld = dominio.Groups["tld"].Value;
-        return tld == "js" || Tecnologias.Contains(nombre)
-            || (EspaciosDeNombres.Any(e => nombre.StartsWith(e, StringComparison.Ordinal)) && !DominiosCorrientes.Contains(tld));
+        return tld == "js" || Tecnologias.Contains(nombre) || EsEspacioDeNombres(nombre.Split('.'), tld);
     }
+
+    private static bool EsEspacioDeNombres(string[] trozos, string tld) =>
+        trozos.Length >= 2 && RaicesDeEspaciosDeNombres.Contains(trozos[0]) && EspaciosDeNombres.Contains(trozos[1])
+        && (trozos.Length == 2 || !DominiosCorrientes.Contains(tld));
 
     // Sin espacios y con las barras invertidas como barras: «evil . com \ x» y «evil.com/x» son la misma dirección.
     private static string ClaveWeb(string direccion) =>
