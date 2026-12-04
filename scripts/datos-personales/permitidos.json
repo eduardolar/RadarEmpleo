@@ -82,6 +82,8 @@
     {"archivo": "tests/RadarEmpleo.Tests/ReglasTramoTests.cs", "texto": "linkedin.com/in/persona-ejemplo", "motivo": "Perfil inventado: el tramo de contacto tiene que reconocerlo."},
     {"archivo": "tests/RadarEmpleo.Tests/ReglasInformeRastreoTests.cs", "texto": "usuario@jobs.lever.co", "motivo": "Enlace con usuario en la URL que se rechaza: el dominio tiene que ser el del portal."},
     {"archivo": "tests/RadarEmpleo.Tests/ReglasInformeRastreoTests.cs", "texto": "clave@www.infojobs.net", "motivo": "Enlace con usuario y clave en la URL que se rechaza: el dominio tiene que ser el del portal."},
+    {"archivo": "tests/RadarEmpleo.Tests/LinkedInTests.cs", "texto": "linkedin.com/in/persona-ficticia", "motivo": "Perfil inventado: un enlace a un perfil no es una oferta."},
+    {"archivo": "tests/RadarEmpleo.Tests/LinkedInTests.cs", "texto": "yo@www.linkedin.com", "motivo": "Enlace con usuario en la URL que no es una oferta: el dominio tiene que ser el de LinkedIn."},
     {"archivo": "tests/RadarEmpleo.Tests/SistemasSeleccionTests.cs", "texto": "yo@jobs.lever.co", "motivo": "Enlace con usuario en la URL: el dominio tiene que ser el del portal."},
     {"archivo": "web/src/app/correo/utils/textos-correo.spec.ts", "texto": "alguien@microsoft.com", "motivo": "Enlace con usuario en la URL que se rechaza: el dominio tiene que ser el de Microsoft."},
     {"archivo": "web/src/app/correo/utils/textos-correo.spec.ts", "texto": "clave@microsoft.com", "motivo": "Enlace con usuario y clave en la URL que se rechaza: el dominio tiene que ser el de Microsoft."}
