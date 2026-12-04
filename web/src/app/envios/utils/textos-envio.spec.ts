@@ -42,6 +42,17 @@ describe('textos-envio', () => {
     );
   });
 
+  it('al enviar, CandidaturaNoPreparada dice que ha salido de Preparada y que se descarte; al crear, el de siempre', () => {
+    const yaNo =
+      'Esta candidatura ya no está como Preparada: el correo no se envía. Descártalo en la ficha.';
+
+    expect(textoErrorEnvio(error409('CandidaturaNoPreparada'), 'enviar')).toBe(yaNo);
+    expect(textoErrorEnvio(error409('CandidaturaNoPreparada'), 'confirmar')).toBe(yaNo);
+    expect(textoErrorEnvio(error409('CandidaturaNoPreparada'), 'crear')).toBe(
+      'Solo se puede enviar por correo una candidatura en el estado «Preparada».',
+    );
+  });
+
   it('con un PDF que falla da el detail de la API (qué PDF y cuánto ocupa), o el genérico sin él', () => {
     for (const codigo of ['AdjuntoCambiado', 'SinAdjuntos', 'AdjuntosDemasiadoGrandes']) {
       const conDetalle = { ...error409(codigo), detalle: 'CV_Acme.pdf ocupa 3,1 MB.' };
