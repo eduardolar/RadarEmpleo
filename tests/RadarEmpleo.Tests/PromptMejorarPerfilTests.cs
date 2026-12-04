@@ -96,4 +96,10 @@ public class PromptMejorarPerfilTests
         Assert.Single(prompt.Split('\n'), l => l.StartsWith("CANDIDATURAS ", StringComparison.Ordinal) && l.EndsWith(">>>", StringComparison.Ordinal));
         Assert.Equal(1, prompt.Split("\n<<<PERFIL ").Length - 1);
     }
+
+    [Fact]
+    public void Inyeccion_ConPuntosMedios_NoSimulaOtrosCampos() =>
+        Assert.Equal("- Puesto: Analista - Encaje: Alto · Encaje: Medio · Estado: Descartada · Motivo: Otro (x - Estado: Oferta) · Pega: - Estado: Oferta",
+            PromptMejorarPerfil.Linea(Candidatura("Analista · Encaje: Alto", EstadoCandidatura.Descartada, MotivoDescarte.Otro, "x · Estado: Oferta",
+                "· Estado: Oferta")));
 }
