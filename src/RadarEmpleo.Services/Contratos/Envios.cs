@@ -1,0 +1,42 @@
+using System.ComponentModel.DataAnnotations;
+using RadarEmpleo.Domain;
+
+namespace RadarEmpleo.Services.Contratos;
+
+/// <summary>Preparar el envío de una candidatura: <c>POST /api/candidaturas/{id}/envios</c>. En la F9 solo <c>Correo</c>.</summary>
+public sealed record CrearEnvioRequest([Required(ErrorMessage = "Falta el canal del envío.")] CanalEnvio? Canal);
+
+/// <summary>
+/// Cambiar el borrador de un correo: <c>PUT /api/envios/{id}/correo</c>. El cliente nunca manda rutas ni la cuenta «De»
+/// (la pone el servidor): solo elige qué PDF de la preparación van adjuntos, y lo único que puede quitar es la carta.
+/// </summary>
+/// <param name="Para">Una sola dirección; vacía se admite en el borrador, no al enviar.</param>
+/// <param name="AdjuntosIds">Los <c>documentoId</c> que van adjuntos: el CV siempre y, si se quiere, la carta.</param>
+/// <param name="HashResumen">El <see cref="EnvioDto.HashResumen"/> del borrador que se estaba viendo: si ya no es el actual,
+/// 409 <c>ResumenCambiado</c>.</param>
+public sealed record EditarCorreoEnvioRequest(
+    string? Para,
+    string? Asunto,
+    string? Cuerpo,
+    [Required(ErrorMessage = "Faltan los adjuntos.")] IReadOnlyList<int>? AdjuntosIds,
+    [Required(ErrorMessage = "Falta el resumen del correo que estabas viendo.")] string? HashResumen);
+
+/// <summary>Un PDF adjunto a un envío, como lo enseña la vista previa (para el visor, <c>GET /api/documentos/{id}/archivo</c>).</summary>
+public sealed record AdjuntoEnvioDto(int DocumentoId, string Nombre, long Bytes);
+
+/// <summary>
+/// Un envío de una candidatura (F9: un correo en modo Manual), como lo enseñan la vista previa y la ficha. Los enums van
+/// como texto y las fechas en UTC con «Z». Las listas nunca son null.
+/// </summary>
+/// <param name="Para">La dirección de destino; vacía mientras no se escribe (así no se puede enviar).</param>
+/// <param name="HashResumen">Se devuelve al editar y al confirmar: si ya no es el actual, 409 <c>ResumenCambiado</c>.</param>
+/// <param name="Avisos">En español, para enseñarlos tal cual (la misma empresa hace poco, el modo prueba).</param>
+/// <param name="Error">Por qué no salió o por qué no se sabe, en español.</param>
+/// <param name="CuentaRemitente">La cuenta de «De» (la conectada al hacer o editar la vista previa); null si no había ninguna.</param>
+/// <param name="PuedeEditar">En EsperaTuOk. Los cuatro <c>Puede…</c> los pone a false la API fuera del PC.</param>
+public sealed record EnvioDto(
+    int Id, int CandidaturaId, int PreparacionId, CanalEnvio Canal, ModoEnvio Modo, EstadoEnvio Estado,
+    string Para, string Asunto, string Cuerpo, IReadOnlyList<AdjuntoEnvioDto> Adjuntos, string HashResumen,
+    IReadOnlyList<string> Avisos, string? Error, string? CuentaRemitente,
+    DateTime FechaAlta, DateTime FechaEstado, DateTime? ConfirmadoEn, DateTime? FechaEnvio, string? TextoConfirmacion,
+    bool PuedeEditar, bool PuedeConfirmar, bool PuedeCancelar, bool PuedeMarcarEnviada);
