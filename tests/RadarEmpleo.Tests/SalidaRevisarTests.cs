@@ -95,6 +95,18 @@ public class SalidaRevisarTests
         Assert.Equal("API con .NET y Azure", Assert.Single(revision.Fallos).Cita);
     }
 
+    [Fact]
+    public void Cita_ConLaTipografiaCorrienteDeUnCv_SeEncuentraYSeGuardaTalCual()
+    {
+        // «º» y «…» se conservan como en el prompt (NFKC los cambiaría por «o» y «...»).
+        TramoRedactar[] cv = [PromptRevisarTests.Cv[0], PromptRevisarTests.Cv[1], new("p3.t1", "Cursando 1.º de DAM…")];
+
+        var revision = Validar(Salida("Corregir", Fallo(cita: "1.º de DAM…")), PromptRevisarTests.Datos(cv: cv));
+
+        Assert.Equal(("p3.t1", "1.º de DAM…"), (Assert.Single(revision.Fallos).Tramo, revision.Fallos[0].Cita));
+        Assert.Equal("1.º de DAM…", SalidaRevisar.Comparable("  1.º  de DAM… "));
+    }
+
     [Theory]
     [InlineData("api con .net y azure", "p3.t1")]
     [InlineData("API con .NET y Kubernetes", "p3.t1")]

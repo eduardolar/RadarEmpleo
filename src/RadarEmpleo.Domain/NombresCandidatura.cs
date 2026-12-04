@@ -116,6 +116,31 @@ public static partial class NombresCandidatura
         return texto.Length <= LargoEmpresa ? texto : texto[..LargoEmpresa];
     }
 
+    /// <summary>
+    /// La carta que va con un CV (<c>CV_&lt;Persona&gt;_&lt;Stack&gt;_&lt;Empresa&gt;[_n].docx</c>): de
+    /// <paramref name="nombres"/> (los archivos de su misma carpeta), la <c>Carta_Presentacion_&lt;Persona&gt;_&lt;Empresa&gt;[_n].docx</c>,
+    /// es decir, la que tiene las mismas palabras que el CV quitando una (el stack) que no sea la primera. Sin saber la
+    /// persona configurada: sirve para cualquier CV de la carpeta. Mayúsculas y minúsculas cuentan igual. Null si no hay
+    /// ninguna, o si hay más de una y no se sabe cuál.
+    /// </summary>
+    public static string? CartaDe(string nombreCv, IEnumerable<string> nombres)
+    {
+        const string PrefijoCv = "CV_", PrefijoCarta = "Carta_Presentacion_", Docx = ".docx";
+        static string[]? Palabras(string nombre, string prefijo) =>
+            nombre.StartsWith(prefijo, StringComparison.OrdinalIgnoreCase) && nombre.EndsWith(Docx, StringComparison.OrdinalIgnoreCase)
+                ? nombre[prefijo.Length..^Docx.Length].Split('_')
+                : null;
+
+        if (Palabras(nombreCv, PrefijoCv) is not { Length: >= 2 } cv) return null;
+        var candidatas = nombres
+            .Where(n => Palabras(n, PrefijoCarta) is { } carta && carta.Length == cv.Length - 1
+                && Enumerable.Range(1, cv.Length - 1).Any(quitada =>
+                    cv.Where((_, i) => i != quitada).SequenceEqual(carta, StringComparer.OrdinalIgnoreCase)))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return candidatas.Count == 1 ? candidatas[0] : null;
+    }
+
     /// <summary>Palabras de letras y números ASCII, sin tildes («ñ» pasa a «n»).</summary>
     private static List<string> PalabrasAscii(string? texto)
     {

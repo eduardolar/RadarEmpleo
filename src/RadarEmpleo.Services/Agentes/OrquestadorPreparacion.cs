@@ -178,6 +178,39 @@ public sealed class OrquestadorPreparacion(IDbContextFactory<AppDbContext> facto
     }
 
     /// <summary>
+    /// El último recurso del procesador cuando cerrar <paramref name="cerrada"/> (ya guardada como terminada) choca una y
+    /// otra vez con su preparación: lo que haría <see cref="AlCerrarAsync"/>, pero con UPDATE directos, sin tokens de
+    /// concurrencia y sin encadenar nada. Suma su coste a la preparación y, si sigue activa y sin otra ejecución viva, la
+    /// deja Cancelada (si se canceló la ejecución) o en Error con el mensaje de la ejecución o
+    /// <see cref="MensajesEjecucion.Inesperado"/>, recordando el estado en el que falló (como
+    /// <see cref="Preparacion.Fallar"/> y <see cref="Preparacion.Cancelar"/>). Devuelve si la ha dejado en reposo.
+    /// </summary>
+    internal static async Task<bool> CerrarSinTokensAsync(AppDbContext db, EjecucionAgente cerrada, DateTime ahoraUtc,
+        CancellationToken cancelacion)
+    {
+        if (cerrada.PreparacionId is not { } id) return false;
+        var suya = db.Preparaciones.Where(p => p.Id == id);
+        var gasto = ReglasGasto.GastoComputable(cerrada);
+        if (gasto > 0) await suya.ExecuteUpdateAsync(s => s.SetProperty(p => p.CosteUsd, p => p.CosteUsd + gasto), cancelacion);
+
+        var activa = suya.Where(p => Preparacion.EstadosActivos.Contains(p.Estado) && !db.EjecucionesAgente.Any(e => e.PreparacionId == id
+            && e.Id != cerrada.Id && (e.Estado == EstadoEjecucion.EnCola || e.Estado == EstadoEjecucion.EnCurso)));
+        if (cerrada.Estado == EstadoEjecucion.Cancelada || cerrada.CancelacionPedida)
+            return await activa.ExecuteUpdateAsync(s => s
+                .SetProperty(p => p.Estado, EstadoPreparacion.Cancelada)
+                .SetProperty(p => p.FechaEstado, ahoraUtc)
+                .SetProperty(p => p.Fin, ahoraUtc), cancelacion) > 0;
+        var error = Textos.Recortar(cerrada.Error ?? MensajesEjecucion.Inesperado, Preparacion.LargoError);
+        // En un UPDATE, «EstadoAlFallar = Estado» toma el estado de antes del cambio.
+        return await activa.ExecuteUpdateAsync(s => s
+            .SetProperty(p => p.EstadoAlFallar, p => (EstadoPreparacion?)p.Estado)
+            .SetProperty(p => p.Estado, EstadoPreparacion.Error)
+            .SetProperty(p => p.Error, error)
+            .SetProperty(p => p.FechaEstado, ahoraUtc)
+            .SetProperty(p => p.Fin, ahoraUtc), cancelacion) > 0;
+    }
+
+    /// <summary>
     /// Al arrancar la API, en el mismo contexto en el que el procesador acaba de cerrar <paramref name="interrumpidas"/> (sin
     /// guardar): suma su coste a sus preparaciones y deja en Error, con <see cref="Preparacion.MensajeInterrumpida"/>, todas
     /// las preparaciones activas (tras un reinicio ninguna tiene ya una ejecución viva). Devuelve cuántas.

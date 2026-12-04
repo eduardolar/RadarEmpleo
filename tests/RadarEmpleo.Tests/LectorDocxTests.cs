@@ -378,6 +378,24 @@ public sealed class LectorDocxTests
     }
 
     [Fact]
+    public void Un_docx_sin_su_parte_principal_se_rechaza_con_el_mismo_mensaje()
+    {
+        using var completo = Crear(P(R("Visible")));
+        using var sinParte = new MemoryStream();
+        sinParte.Write(completo.ToArray());
+        using (var zip = new ZipArchive(sinParte, ZipArchiveMode.Update, leaveOpen: true))
+            zip.GetEntry("word/document.xml")!.Delete();
+        // Con la parte pero vacía: el paquete la nombra y no trae nada que leer.
+        using var vacia = DocxDePrueba.ConArchivo(completo, "word/document.xml", []);
+
+        foreach (var flujo in new[] { sinParte, vacia })
+        {
+            var ex = Assert.Throws<ValidacionException>(() => LectorDocx.Tramos(flujo));
+            Assert.Equal("El archivo no es un documento de Word (.docx) válido.", ex.Message);
+        }
+    }
+
+    [Fact]
     public void Leer_no_cambia_el_archivo_y_deja_el_flujo_abierto()
     {
         using var docx = Crear(P(R("Visible")) + P(R(Inyeccion, "<w:vanish/>")));

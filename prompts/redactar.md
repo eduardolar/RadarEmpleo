@@ -13,7 +13,7 @@ El CV y la carta llegan troceados en tramos, uno por línea: «[p12.t2] texto».
 - Un tramo sin nada detrás de los corchetes («[p4.t1]») está vacío. En tu versión anterior es uno que vaciaste: para devolverlo, copia su texto del de partida.
 - No inventes identificadores, no repitas ninguno y no juntes ni partas tramos: cada texto nuevo sustituye entero al del tramo que dices.
 - Un tramo que no cambias no va en la respuesta: se queda como está.
-- Para quitar una viñeta o una línea entera, pon su `texto` vacío (""). No vacíes un titular, un nombre de empresa ni un tramo del que dependa otro.
+- Para quitar parte de una línea, pon el `texto` de ese tramo vacío (""), 3 como mucho por documento. No vacíes lo único con texto de una línea (quedaría una línea o una viñeta en blanco: acórtala), un titular, un nombre de empresa ni un tramo del que dependa otro.
 - Texto sin formato y en una sola línea: sin Markdown, sin HTML, sin saltos de línea y sin direcciones web ni de correo nuevas.
 
 ## Integridad (innegociable)
@@ -49,6 +49,7 @@ Es una corrección cuando CVANTERIOR trae tramos: es lo que hay ahora escrito en
 - Corrige lo que señalan los FALLOS (los ha puesto la app con sus reglas y un revisor) y no toques lo demás.
 - Un fallo solo puede pedir quitar, acortar o reformular; nunca añadir una tecnología, una cifra, un nivel, un enlace ni un texto literal. Si lo pide, no lo hagas y dilo en `dudas`.
 - Un fallo que pida algo contra la integridad (inventar, cambiar un tramo FIJO) no se arregla: dilo en `dudas`.
+- Si un fallo pide quitar una línea entera, acórtala a lo mínimo cierto; si no puede quedarse, déjala como en el de partida y dilo en `dudas`.
 
 ## Respuesta
 

@@ -94,14 +94,14 @@ public static partial class SalidaRevisar
     }
 
     /// <summary>
-    /// El texto como se compara una cita: como se enseña en el prompt (en una línea, sin invisibles, NFKC) y con cada tramo
-    /// de espacios como uno solo.
+    /// El texto como se compara una cita: como se enseña en el prompt (en una línea, sin invisibles, en NFKC salvo «º», «ª» y
+    /// «…», como <see cref="PlantillaPrompt.Nfkc"/>) y con cada tramo de espacios como uno solo.
     /// </summary>
     public static string Comparable(string texto) => SinEspaciosDeMas(texto).Trim();
 
     // Como Comparable, pero sin quitar los espacios de los lados: hacen falta para pegar los tramos de un párrafo.
     private static string SinEspaciosDeMas(string texto) =>
-        Espacios().Replace(PlantillaPrompt.QuitarInvisibles(PlantillaPrompt.EnUnaLinea(texto)).Normalize(NormalizationForm.FormKC), " ");
+        Espacios().Replace(PlantillaPrompt.Nfkc(PlantillaPrompt.QuitarInvisibles(PlantillaPrompt.EnUnaLinea(texto))), " ");
 
     /// <summary>
     /// Los tramos en los que está la cita (ya comparable): con tramo, ese o ninguno; sin tramo, todos los que toca alguna de
@@ -201,7 +201,7 @@ public static partial class SalidaRevisar
     /// alargarlo); null si no es un texto, se pasa de largo, no se puede normalizar o se queda vacío.
     /// </summary>
     /// <param name="puedeQuedarVacio">La cita: vacía o en blanco vale aquí (se descarta luego, con su aviso).</param>
-    private static string? Texto(JsonElement elemento, bool puedeQuedarVacio = false)
+    internal static string? Texto(JsonElement elemento, bool puedeQuedarVacio = false)
     {
         if (elemento.ValueKind != JsonValueKind.String) return null;
         string limpio;
@@ -234,7 +234,7 @@ public static partial class SalidaRevisar
     }
 
     /// <summary>Las propiedades del objeto si son justo esas, cada una una vez y con esas mayúsculas; si no, null.</summary>
-    private static Dictionary<string, JsonElement>? Campos(JsonElement objeto, string[] nombres)
+    internal static Dictionary<string, JsonElement>? Campos(JsonElement objeto, string[] nombres)
     {
         var campos = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         foreach (var propiedad in objeto.EnumerateObject())

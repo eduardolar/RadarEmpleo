@@ -369,7 +369,7 @@ public class PromptsTests
         Assert.Contains("sin direcciones web ni de correo nuevas", plantilla);
         Assert.Contains("y también los tramos que la app no puede enseñarte letra a letra (demasiado largos, vacíos, con saltos de línea, con espacios al principio o al final o con caracteres que no se ven)", plantilla);
         // Quitar una viñeta sí se puede: el texto vacío (el esquema no pide un largo mínimo y las reglas de la app lo admiten).
-        Assert.Contains("- Para quitar una viñeta o una línea entera, pon su `texto` vacío (\"\"). No vacíes un titular, un nombre de empresa ni un tramo del que dependa otro.", plantilla);
+        Assert.Contains("- Para quitar parte de una línea, pon el `texto` de ese tramo vacío (\"\"), 3 como mucho por documento. No vacíes lo único con texto de una línea (quedaría una línea o una viñeta en blanco: acórtala), un titular, un nombre de empresa ni un tramo del que dependa otro.", plantilla);
         Assert.Contains("`texto` (como mucho 600 caracteres). Como mucho 25.", plantilla);
         Assert.Contains("`carta`: null si el bloque CARTA no trae tramos.", plantilla);
         Assert.Contains("`texto` (como mucho 1200 caracteres). Como mucho 10.", plantilla);
@@ -393,6 +393,7 @@ public class PromptsTests
         Assert.Contains("- Un fallo solo puede pedir quitar, acortar o reformular; nunca añadir una tecnología, una cifra, un nivel, un enlace ni un texto literal. "
             + "Si lo pide, no lo hagas y dilo en `dudas`.", plantilla);
         Assert.Contains("- Un fallo que pida algo contra la integridad (inventar, cambiar un tramo FIJO) no se arregla: dilo en `dudas`.", plantilla);
+        Assert.Contains("- Si un fallo pide quitar una línea entera, acórtala a lo mínimo cierto; si no puede quedarse, déjala como en el de partida y dilo en `dudas`.", plantilla);
         // Los títulos de los bloques dicen cuál es cuál.
         Assert.Contains("<<<CV\nTramos del CV de partida (", plantilla);
         Assert.Contains("<<<CVANTERIOR\nTu versión anterior del CV (", plantilla);
@@ -493,6 +494,7 @@ public class PromptsTests
         // Lo de un tramo fijo no lo puede arreglar el redactor: no tumba la candidatura.
         Assert.Contains("Si algo falla en uno de ellos, ya estaba en el de partida y el redactor no lo puede arreglar: no es un fallo, dilo en `sugerencias`.", plantilla);
         Assert.Contains("El arreglo solo puede pedir quitar, acortar o reformular con lo que ya está en el PERFIL o en el CVPARTIDA", plantilla);
+        Assert.Contains("Si lo que sobra es una línea entera, pide acortarla, no quitarla: una línea vacía deja un hueco o una viñeta en blanco.", plantilla);
         Assert.Contains("Las páginas las cuenta la app: no las mires.", plantilla);
         Assert.All(new[] { "B1", "B2", "Trinity", "Ciudad Real", "Tomelloso", "Eduardo", "11-13" }, dato => Assert.DoesNotContain(dato, plantilla));
     }

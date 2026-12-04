@@ -485,7 +485,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task AlCerrarUnPaso_SiChocaSiempre_LaEjecucionNoSeQuedaEnCurso_YNoEncadena()
+    public async Task AlCerrarUnPaso_SiChocaSiempre_LaEjecucionTerminaComoTerminoYLaPreparacionQuedaEnErrorConSuCoste()
     {
         var id = await NuevaAsync();
         ChocarAlCerrarRedactar(int.MaxValue);
@@ -493,16 +493,39 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
 
         Assert.Equal(1, await ProcesarTodoAsync());
 
-        // 3 intentos y el cierre de emergencia con la preparación; el último guardado ya no la toca.
-        Assert.Equal(4, _choques.Provocados);
+        // Los 3 intentos; el cierre de emergencia va con UPDATE directos, que no pasan por los tokens.
+        Assert.Equal(3, _choques.Provocados);
         var ejecucion = Assert.Single(await EjecucionesAsync(id));
-        Assert.Equal((EstadoEjecucion.Error, MensajesEjecucion.Inesperado, 0.01m), (ejecucion.Estado, ejecucion.Error, ejecucion.CosteUsd));
-        // La preparación se queda como la dejó el manejador, sin ejecución: la recoge la recuperación al arrancar.
-        Assert.Equal(EstadoPreparacion.Revisando, (await LeerAsync(id)).Estado);
-        Assert.Equal(
-            [$"La preparación de la ejecución {ejecucion.Id} ha cambiado entre medias 3 veces al cerrarla.",
-             $"La ejecución {ejecucion.Id} se cierra sin apuntarlo en su preparación, que sigue cambiando."],
-            _log.Errores);
+        Assert.Equal((EstadoEjecucion.Ok, "Hecho Redactar.", null, 0.01m),
+            (ejecucion.Estado, ejecucion.Resumen, ejecucion.Error, ejecucion.CosteUsd));
+        // No se encadena Revisar: la preparación queda en Error y «Reintentar» lo repite.
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.Error, EstadoPreparacion.Revisando, MensajesEjecucion.Inesperado, 0.01m, Ahora, Ahora),
+            (p.Estado, p.EstadoAlFallar, p.Error, p.CosteUsd, p.FechaEstado, p.Fin));
+        Assert.Equal([$"La preparación de la ejecución {ejecucion.Id} ha cambiado entre medias 3 veces al cerrarla."], _log.Errores);
+    }
+
+    [Fact]
+    public async Task AlCerrarUnPaso_SiChocaSiempreConLaPreparacionYaCancelada_SoloLeSumaElCoste()
+    {
+        var id = await NuevaAsync();
+        ChocarAlCerrarRedactar(int.MaxValue);
+        // Eduardo la cancela en el hueco entre el guardado del manejador y el cierre de la ejecución.
+        _alAplicar = async _ =>
+        {
+            await using var db = _factory.CreateDbContext();
+            (await db.Preparaciones.SingleAsync(x => x.Id == id)).Cancelar(_reloj.AhoraUtc);
+            await db.SaveChangesAsync();
+            return new ResultadoTarea("Hecho Redactar.", null);
+        };
+        await _orquestador.EmpezarAsync(id);
+
+        Assert.Equal(1, await ProcesarTodoAsync());
+
+        Assert.Equal(3, _choques.Provocados);
+        Assert.Equal(EstadoEjecucion.Ok, Assert.Single(await EjecucionesAsync(id)).Estado);
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.Cancelada, null, null, 0.01m), (p.Estado, p.EstadoAlFallar, p.Error, p.CosteUsd));
     }
 
     [Fact]
