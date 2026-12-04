@@ -77,4 +77,65 @@ public class ComprobadorOfertaAbiertaTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             new ComprobadorOfertaAbierta(_descargador).ComprobarAsync("https://empleo.ejemplo.es/ofertas/analista-datos-1234", new CancellationToken(true)));
     }
+
+    private const string LinkedInEjemplo = "https://www.linkedin.com/jobs/view/1000000001";
+    private const string InvitadoEjemplo = "https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/1000000001";
+
+    [Theory]
+    [InlineData(LinkedInEjemplo)]
+    [InlineData("https://es.linkedin.com/jobs/view/desarrollador-net-at-empresa-ficticia-1000000001?refId=x")]
+    [InlineData("https://www.linkedin.com/jobs/search/?currentJobId=1000000001&keywords=net")]
+    public async Task Comprobar_UnaOfertaDeLinkedInConFichaParaInvitados_AbiertaConLaDescripcionYSinPedirLaPagina(string enlace)
+    {
+        _descargador.Programar(InvitadoEjemplo, new RespuestaDescargaFalsa(Cuerpo: OfertasLinkedInTests.Ficha("abierta.html")));
+
+        var comprobada = await new ComprobadorOfertaAbierta(_descargador).ComprobarAsync(enlace, CancellationToken.None);
+
+        Assert.Equal(new ComprobacionOferta(EstadoOferta.Abierta, OfertasLinkedIn.MotivoAbierta, true), comprobada.Comprobacion);
+        Assert.Equal(OfertasLinkedInTests.TextoAbierta, comprobada.Pagina.Texto);
+        Assert.Equal([(InvitadoEjemplo, TipoDescarga.FichaLinkedIn)], _descargador.Peticiones);
+    }
+
+    [Theory]
+    [InlineData("cerrada-en.html")]
+    [InlineData("cerrada-es.html")]
+    public async Task Comprobar_UnaOfertaDeLinkedInQueYaNoAdmiteSolicitudes_Cerrada(string ficha)
+    {
+        _descargador.Programar(InvitadoEjemplo, new RespuestaDescargaFalsa(Cuerpo: OfertasLinkedInTests.Ficha(ficha)));
+
+        var comprobada = await new ComprobadorOfertaAbierta(_descargador).ComprobarAsync(LinkedInEjemplo, CancellationToken.None);
+
+        Assert.Equal(new ComprobacionOferta(EstadoOferta.Cerrada, OfertasLinkedIn.MotivoCerrada), comprobada.Comprobacion);
+        Assert.Single(_descargador.Peticiones);
+    }
+
+    /// <summary>Un 404, un 429, el muro de inicio de sesión o sin red: se sigue como hasta ahora con la página de la oferta.</summary>
+    [Theory]
+    [InlineData(404, "text/html", "login.html")]
+    [InlineData(429, "text/html", "login.html")]
+    [InlineData(200, "text/html", "login.html")]
+    [InlineData(200, "text/plain", "abierta.html")]
+    [InlineData(0, "text/html", "abierta.html")]
+    public async Task Comprobar_SinFichaParaInvitados_SigueConLaPaginaComoAntes(int codigo, string tipo, string ficha)
+    {
+        if (codigo > 0)
+            _descargador.Programar(InvitadoEjemplo, new RespuestaDescargaFalsa(codigo, tipo, OfertasLinkedInTests.Ficha(ficha)));
+
+        var comprobada = await new ComprobadorOfertaAbierta(_descargador).ComprobarAsync(LinkedInEjemplo, CancellationToken.None);
+
+        Assert.Equal(new ComprobacionOferta(EstadoOferta.NoSeSabe, "La página pide iniciar sesión: no sé si sigue abierta."), comprobada.Comprobacion);
+        Assert.Equal([(InvitadoEjemplo, TipoDescarga.FichaLinkedIn), (LinkedInEjemplo, TipoDescarga.Pagina)], _descargador.Peticiones);
+    }
+
+    [Fact]
+    public async Task Comprobar_UnaFichaParaInvitadosQueRedirigeAOtroHost_NoSeUsa()
+    {
+        _descargador.Programar(InvitadoEjemplo, new RespuestaDescargaFalsa(Cuerpo: OfertasLinkedInTests.Ficha("abierta.html"),
+            UrlFinal: "https://linkedin.ejemplo.es/jobs-guest/jobs/api/jobPosting/1000000001"));
+
+        var comprobada = await new ComprobadorOfertaAbierta(_descargador).ComprobarAsync(LinkedInEjemplo, CancellationToken.None);
+
+        Assert.Equal(EstadoOferta.NoSeSabe, comprobada.Comprobacion.Estado);
+        Assert.False(comprobada.Comprobacion.TextoDeLaOferta);
+    }
 }

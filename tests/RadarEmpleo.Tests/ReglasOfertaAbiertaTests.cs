@@ -157,6 +157,7 @@ public class ReglasOfertaAbiertaTests
     [InlineData("Data analyst\nThis job is no longer available")]
     [InlineData("We are no longer accepting applications for this role.")]
     [InlineData("This position has been filled.")]
+    [InlineData("Desarrollador .NET\nYa no se aceptan solicitudes")]
     public void Decidir_LaPaginaDiceQueEstaCerrada_EnEspanolOIngles(string texto)
     {
         var resultado = Decidir(null, Pagina(texto), null);

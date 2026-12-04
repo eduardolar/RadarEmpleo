@@ -8,7 +8,8 @@ public sealed record OfertaComprobada(ComprobacionOferta Comprobacion, DescargaO
 /// <summary>
 /// Comprueba si la oferta sigue publicada antes de lanzar AnalizarEncaje: descarga la página <b>una sola vez</b> (se
 /// reutiliza para el prompt) y, si el enlace es de un sistema de selección, su listado público; decide
-/// <see cref="ReglasOfertaAbierta"/>.
+/// <see cref="ReglasOfertaAbierta"/>. Una oferta de LinkedIn se pide antes en su versión para invitados
+/// (<see cref="OfertasLinkedIn"/>); si no trae la oferta, se sigue igual que con cualquier otra.
 /// </summary>
 public sealed class ComprobadorOfertaAbierta(IDescargadorOfertas descargador)
 {
@@ -24,6 +25,10 @@ public sealed class ComprobadorOfertaAbierta(IDescargadorOfertas descargador)
         if (normalizado is null) return SinDescarga(MensajeEnlaceNoValido);
 
         if (!Uri.TryCreate(normalizado, UriKind.Absolute, out var url)) return SinDescarga(MensajeEnlaceNoValido);
+
+        if (LinkedIn.IdOferta(normalizado) is { } id
+            && OfertasLinkedIn.Decidir(await descargador.DescargarAsync(LinkedIn.UrlInvitado(id), TipoDescarga.FichaLinkedIn, cancelacion)) is { } invitado)
+            return invitado;
 
         var pagina = await descargador.DescargarAsync(normalizado, TipoDescarga.Pagina, cancelacion);
         var sistema = SistemasSeleccion.Detectar(normalizado);

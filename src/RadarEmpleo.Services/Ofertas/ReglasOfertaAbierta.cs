@@ -25,12 +25,20 @@ public static class ReglasOfertaAbierta
             "esta oferta ya no esta disponible", "la oferta ya no esta disponible", "esta oferta ya no esta activa",
             "esta oferta ha caducado", "la oferta ha caducado", "esta oferta ha expirado", "oferta cerrada",
             "ya no se aceptan candidaturas", "ya no acepta candidaturas", "ya no admite candidaturas",
+            "ya no se aceptan solicitudes", "ya no acepta solicitudes",
             "esta vacante ya no esta disponible", "el proceso de seleccion ha finalizado",
             "no longer accepting applications", "this job is no longer available", "this job is no longer open",
             "this position is no longer available", "this position has been filled", "the job you are looking for is no longer",
             "this job has expired", "job posting has expired", "this posting is closed", "this job is closed"
         }.Select(TextoComparable.Normalizar)
     ];
+
+    /// <summary>Si el texto dice que la oferta ya no admite candidaturas (en español o en inglés).</summary>
+    internal static bool DiceCerrada(string? texto)
+    {
+        var comparable = TextoComparable.Normalizar(texto);
+        return FrasesCerrada.Any(comparable.Contains);
+    }
 
     private static readonly string[] FrasesSesion =
         [.. new[] { "inicia sesion para ver", "sign in to view", "log in to view", "sign in to apply" }.Select(TextoComparable.Normalizar)];
