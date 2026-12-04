@@ -1,3 +1,4 @@
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -25,17 +26,26 @@ describe('PanelPreparacion', () => {
   let fixture: ComponentFixture<PanelPreparacion>;
   let http: HttpTestingController;
   let abrirDialogo: ReturnType<typeof vi.fn>;
+  let escritorio: boolean;
 
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(AHORA);
     abrirDialogo = vi.fn(() => ({ afterClosed: () => of(true) }));
+    escritorio = true;
     TestBed.configureTestingModule({
       imports: [PanelPreparacion],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: MatDialog, useValue: { open: abrirDialogo } },
+        {
+          provide: BreakpointObserver,
+          useValue: {
+            isMatched: () => escritorio,
+            observe: () => of({ matches: escritorio, breakpoints: {} }),
+          },
+        },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -267,6 +277,14 @@ describe('PanelPreparacion', () => {
       expect(elemento().textContent).toContain(
         'Los PDF no están en la carpeta «Semana 2026-11-30 (30 nov - 6 dic)» de Curriculum',
       );
+    });
+
+    it('en el móvil no ofrece abrir los PDF, como «CV y carta»; sí dice dónde están', () => {
+      escritorio = false;
+      crear({ estado: 'Lista', documentos: [crearDocumento({ id: 31, extension: 'pdf' })] });
+
+      expect(elemento().querySelectorAll('a')).toHaveLength(0);
+      expect(elemento().textContent).toContain('Los archivos están en Curriculum');
     });
 
     it('dada por buena con fallos: lo dice y los enseña', () => {
