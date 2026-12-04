@@ -34,6 +34,7 @@ import {
   documentosDe,
   ETIQUETA_ESTADO_PREPARACION,
   relojPreparacion,
+  soloFaltaCopiar,
   TEXTO_DURACION_PREPARACION,
   TEXTO_PERDIDA_PREPARACION,
   TEXTO_SIN_USAR_IGUALMENTE,
@@ -51,7 +52,7 @@ type Accion = 'cancelar' | 'reintentar' | 'usar-igualmente';
 const NO_SE_HA_PODIDO: Record<Accion, string> = {
   cancelar: 'No se ha podido cancelar',
   reintentar: 'No se ha podido reintentar',
-  'usar-igualmente': 'No se ha podido darla por buena',
+  'usar-igualmente': 'No se ha podido dejarla así',
 };
 
 /** El color acompaña siempre al texto de la insignia */
@@ -112,15 +113,20 @@ export class PanelPreparacion {
    */
   readonly protegerDobleToque = input(false);
 
+  /**
+   * Con un computed: linkedSignal se recalcula cada vez que cambia lo que lee su `source` (llega otro
+   * objeto con el mismo id al refrescar), no solo cuando cambia el valor
+   */
+  private readonly idPreparacion = computed(() => this.preparacion().id);
   /** Al pasar a otra preparación, la respuesta de lo que estaba en vuelo ya no cuenta */
   private readonly enVuelo = linkedSignal<number, Accion | null>({
-    source: () => this.preparacion().id,
+    source: this.idPreparacion,
     computation: () => null,
   });
   protected readonly ocupada = computed(() => this.enVuelo() !== null);
   /** No se borra al cambiar de estado: con «ha cambiado mientras tanto» el cambio es justo lo que explica */
   protected readonly errorAccion = linkedSignal<number, string | null>({
-    source: () => this.preparacion().id,
+    source: this.idPreparacion,
     computation: () => null,
   });
 
@@ -133,12 +139,19 @@ export class PanelPreparacion {
   });
   protected readonly nombre = computed(() => `${this.titulo()} · ${this.empresa()}`);
 
-  protected readonly etiqueta = computed(() =>
-    this.perdida() ? 'No se encuentra' : ETIQUETA_ESTADO_PREPARACION[this.preparacion().estado],
-  );
-  protected readonly colorInsignia = computed(() =>
-    this.perdida() ? COLOR_INSIGNIA.Cancelada : COLOR_INSIGNIA[this.preparacion().estado],
-  );
+  protected readonly etiqueta = computed(() => {
+    if (this.perdida()) {
+      return 'No se encuentra';
+    }
+    const p = this.preparacion();
+    return soloFaltaCopiar(p) ? 'Falta copiarlos' : ETIQUETA_ESTADO_PREPARACION[p.estado];
+  });
+  protected readonly colorInsignia = computed(() => {
+    const p = this.preparacion();
+    return this.perdida() || soloFaltaCopiar(p)
+      ? COLOR_INSIGNIA.Cancelada
+      : COLOR_INSIGNIA[p.estado];
+  });
 
   /** Lo que se anuncia: sin el reloj, para que el lector de pantalla no lo repita cada segundo */
   protected readonly anuncio = computed(() => {

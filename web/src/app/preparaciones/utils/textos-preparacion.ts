@@ -61,8 +61,8 @@ const AL_FALLAR: Record<EstadoPreparacion, string> = {
   Redactando: 'al redactar',
   Revisando: 'al revisar',
   Corrigiendo: 'al corregir',
-  // El revisor la aprobó, pero no se pudieron dejar en la carpeta de la semana (D3)
-  Lista: 'al dejarlos en la carpeta',
+  // Sin titular de fallo: ver TEXTO_FALTA_COPIAR
+  Lista: '',
   ConFallos: '',
   Error: '',
   Cancelada: '',
@@ -106,10 +106,17 @@ export function textoLista(preparacion: Pick<Preparacion, 'conCarta'>): string {
     : 'El CV está listo y revisado.';
 }
 
+/** Los documentos están aprobados y solo falta copiarlos: no es un fallo de la preparación */
+export const TEXTO_FALTA_COPIAR =
+  'Los documentos están aprobados, pero falta dejarlos en la carpeta de la semana. «Volver a copiarlos» no los revisa otra vez ni gasta nada.';
+
 /** El aviso al terminar si no se está en su ficha: sin la empresa si no se conoce */
 export function textoAvisoTerminada(preparacion: Preparacion, empresa: string | null): string {
   const para = empresa ? ` para ${empresa}` : '';
   const de = preparacion.conCarta ? 'del CV y la carta' : 'del CV';
+  if (soloFaltaCopiar(preparacion)) {
+    return `Los documentos${para} están aprobados, pero falta dejarlos en la carpeta de la semana.`;
+  }
   switch (preparacion.estado) {
     case 'Lista':
       return empresa ? textoListaPara(preparacion, empresa) : textoLista(preparacion);
@@ -242,6 +249,10 @@ function textoConFallos(preparacion: DatosPreparacion): string {
 }
 
 function textoError(preparacion: DatosPreparacion): string {
+  // El `error` de la API repetiría lo mismo
+  if (soloFaltaCopiar(preparacion)) {
+    return TEXTO_FALTA_COPIAR;
+  }
   const paso = preparacion.estadoAlFallar ? AL_FALLAR[preparacion.estadoAlFallar] : '';
   const titular = paso ? `No ha salido ${paso}.` : 'No ha salido.';
   const motivo = preparacion.error?.trim() ? conPunto(preparacion.error) : null;

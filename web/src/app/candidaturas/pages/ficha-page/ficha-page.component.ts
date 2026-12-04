@@ -45,6 +45,7 @@ import { Preparacion } from '../../../preparaciones/interfaces/preparacion.inter
 import { PreparacionesService } from '../../../preparaciones/services/preparaciones.service';
 import {
   AVISO_GASTO_PREPARAR,
+  soloFaltaCopiar,
   textoEstadoPreparacion,
   textoListaPara,
 } from '../../../preparaciones/utils/textos-preparacion';
@@ -571,11 +572,15 @@ export default class FichaPageComponent {
     if (p.estado === 'Lista') {
       this.avisos.exito(textoListaPara(p, this.candidatura()?.empresa ?? ''));
       this.candidaturasService.cargarDetalle(p.candidaturaId);
-    } else if (p.estado === 'ConFallos') {
-      // Tono neutro: no ha fallado nada, hay que decidir qué hacer con lo que ha visto el revisor
+    } else if (p.estado === 'ConFallos' || soloFaltaCopiar(p)) {
+      // Tono neutro: no ha fallado nada (hay que decidir qué hacer con lo que ha visto el revisor, o
+      // volver a copiar unos documentos ya aprobados)
       this.avisos.exito(textoEstadoPreparacion(p, null));
     } else if (p.estado === 'Error') {
       this.avisos.error(textoEstadoPreparacion(p, null));
+    } else {
+      // Cancelada: el panel desaparece y conviene decir por qué (el foco no se mueve por esto)
+      this.avisos.exito('Preparación cancelada.');
     }
   }
 

@@ -13,6 +13,7 @@ import { PreparacionesService } from '../../services/preparaciones.service';
 import { crearPreparacion } from '../../utils/preparacion-de-prueba';
 import {
   TEXTO_PERDIDA_PREPARACION,
+  TEXTO_FALTA_COPIAR,
   TEXTO_SIN_USAR_IGUALMENTE,
   textoErrorPreparacion,
 } from '../../utils/textos-preparacion';
@@ -383,10 +384,14 @@ describe('PanelPreparacion', () => {
         estadoAlFallar: 'Lista',
         veredicto: 'Lista',
         error:
-          'El revisor ha dado por buenos los documentos, pero no se han podido dejar en la carpeta de la semana. Siguen aprobados: «Reintentar» solo vuelve a copiarlos, sin revisarlos otra vez ni gastar nada.',
+          'El revisor ha dado por buenos los documentos, pero no se han podido dejar en la carpeta de la semana. Siguen aprobados: «Volver a copiarlos» no los revisa otra vez ni gasta nada.',
       });
 
-      expect(anuncio()).toContain('No ha salido al dejarlos en la carpeta.');
+      expect(anuncio()).toBe(TEXTO_FALTA_COPIAR);
+      expect(elemento().querySelector('.panel-preparacion__insignia')?.textContent?.trim()).toBe(
+        'Falta copiarlos',
+      );
+      expect(elemento().textContent).not.toContain('No ha salido');
       const boton = elemento().querySelector('button')!;
       expect(boton.textContent!.trim()).toBe('Volver a copiarlos');
       expect(boton.getAttribute('aria-describedby')).toBeNull();
@@ -449,6 +454,28 @@ describe('PanelPreparacion', () => {
 
       expect(alerta()).toBeUndefined();
       expect(anuncio()).toBe(TEXTO_PERDIDA_PREPARACION);
+    });
+
+    it('el error de un 409 sigue a la vista cuando vuelve el refresco con la misma preparación', () => {
+      crear({ estado: 'ConFallos', vuelta: 2, fallos: [] });
+
+      boton('Quedármela así').click();
+      http
+        .expectOne('/api/preparaciones/1/usar-igualmente')
+        .flush(
+          { detail: 'No se han podido dejar.', codigo: 'PreparacionNoPublicada' },
+          { status: 409, statusText: 'Conflict' },
+        );
+      fixture.detectChanges();
+      expect(alerta()).toBe('No se ha podido dejarla así. No se han podido dejar.');
+
+      // El refresco trae otro objeto con el mismo id, como hace la ficha con la versión del servicio
+      http
+        .expectOne('/api/preparaciones/1')
+        .flush(crearPreparacion({ estado: 'ConFallos', vuelta: 2, fallos: [] }));
+      cambiar({ estado: 'ConFallos', vuelta: 2, fallos: [], fechaEstado: '2026-12-01T10:03:00Z' });
+
+      expect(alerta()).toBe('No se ha podido dejarla así. No se han podido dejar.');
     });
 
     it('un 409 PreparacionNoActiva al cancelar', () => {

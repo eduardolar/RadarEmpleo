@@ -1538,6 +1538,21 @@ describe('FichaPageComponent', () => {
         expect(botonPreparar()).toBeDefined();
       });
 
+      it('si solo falta copiar los documentos aprobados, avisa en tono neutro', async () => {
+        await crear({ estado: 'Detectada' }, true);
+        await conAgentes();
+        const cierre = conDialogo();
+        botonPreparar()!.click();
+        await prepararDesdeElDialogo(cierre);
+
+        await queda({ estado: 'Error', estadoAlFallar: 'Lista', veredicto: 'Lista' });
+
+        expect(avisos.exito).toHaveBeenCalledWith(
+          expect.stringContaining('Los documentos están aprobados'),
+        );
+        expect(avisos.error).not.toHaveBeenCalled();
+      });
+
       it('si se queda con fallos, avisa en tono neutro (no como error)', async () => {
         await crear({ estado: 'Detectada' }, true);
         await conAgentes();
@@ -1612,6 +1627,7 @@ describe('FichaPageComponent', () => {
 
         expect(bloque()).toBeNull();
         expect(document.activeElement).toBe(botonPreparar());
+        expect(avisos.exito).toHaveBeenCalledWith('Preparación cancelada.');
         expect(avisos.error).not.toHaveBeenCalled();
       });
     });

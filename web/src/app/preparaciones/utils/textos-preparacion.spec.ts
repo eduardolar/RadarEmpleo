@@ -251,6 +251,20 @@ describe('textoLista y textoAvisoTerminada', () => {
     expect(textoLista({ conCarta: false })).toBe('El CV está listo y revisado.');
   });
 
+  it('si solo falta copiarlos, ni el aviso ni la frase hablan de un fallo', () => {
+    const copia = crearPreparacion({
+      estado: 'Error',
+      estadoAlFallar: 'Lista',
+      error: 'Lo que sea',
+    });
+    expect(textoAvisoTerminada(copia, 'Acme')).toBe(
+      'Los documentos para Acme están aprobados, pero falta dejarlos en la carpeta de la semana.',
+    );
+    expect(textoEstadoPreparacion(copia, null)).toBe(
+      'Los documentos están aprobados, pero falta dejarlos en la carpeta de la semana. «Volver a copiarlos» no los revisa otra vez ni gasta nada.',
+    );
+  });
+
   it('el aviso nombra la empresa si se sabe', () => {
     const lista = crearPreparacion({ estado: 'Lista' });
     expect(textoAvisoTerminada(lista, 'Acme')).toBe(
