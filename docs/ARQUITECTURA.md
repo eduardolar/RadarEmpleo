@@ -353,3 +353,66 @@ Con un 403 deja de seguir y de ofrecer nada, y las respuestas que aún estaban e
   También hay `AntesDeCadaGuardado`, para choques que se repiten en cada reintento, y `AntesDeConsultar`, que actúa antes de una consulta concreta.
 - **Dobles sin efectos.** [`EjecutorClaudeFalso`](../src/RadarEmpleo.Services/Agentes/EjecutorClaudeFalso.cs) responde lo programado sin lanzar ningún proceso. [`ConversorPdfFalso`](../src/RadarEmpleo.Services/Pdf/ConversorPdfFalso.cs) deja un PDF en blanco con las páginas que diga el test. La descarga de ofertas también tiene su versión falsa. Los dos primeros solo escriben bajo la carpeta temporal del sistema, nunca en Curriculum. Para probar el lanzador de verdad hay un programa que simula a `claude`.
 - **Sin falsos verdes.** Lo que solo tiene sentido en Windows usa `FactSoloWindows` y sale como omitido con su motivo. Los tests con Word real solo corren con `RADAR_PRUEBA_WORD=1`. Los tiempos se comparan en proporción (el doble de entrada, más o menos el doble de tiempo) en vez de con un tope fijo, que fallaba con la máquina cargada.
+
+### 12. La demo cerrada por construcción
+
+**Qué resuelve.** Que la demo pública no pueda enseñar ni tocar nada real aunque se configure mal. La revisión de la F13 encontró que, con `appsettings.Local.json` junto a la app, la demo cargaba las rutas de verdad ([D40](DECISIONES.md#d40)).
+
+**Cómo funciona.** Lo primero que hace [`Program.cs`](../src/RadarEmpleo.Api/Program.cs) tras crear la app, antes de leer ninguna opción, es quitar ese archivo si el modo no es Local. [`ConfiguracionLocal.QuitarEnDemo`](../src/RadarEmpleo.Api/Configuracion/ConfiguracionLocal.cs) lo busca entre las fuentes de configuración y, si al quitarlo el modo pasa a ser Local, es que era el archivo el que ponía la demo, y no arranca:
+
+```csharp
+var locales = fuentes.Where(fuente => fuente is FileConfigurationSource { Path: Archivo }).ToList();
+foreach (var fuente in locales) fuentes.Remove(fuente);
+if (locales.Count > 0 && EsModoLocal(configuracion)) throw new InvalidOperationException(MensajeModoEnLocal);
+```
+
+Después, [`ConfiguracionDemo`](../src/RadarEmpleo.Api/Configuracion/ConfiguracionDemo.cs) hace dos cosas. Cambia el registro de cada servicio peligroso (Claude, Word, la descarga de ofertas y el correo) por uno que, en la demo, da la versión apagada sin llegar a crear la de verdad:
+
+```csharp
+servicios.Remove(original);
+servicios.AddSingleton(sp => EsDemo(sp) ? apagado() : (T)fabrica(sp));
+```
+
+Y `ExigirArranqueSeguro` corta el arranque, antes de abrir la BD, ante cualquier cosa dudosa: otro entorno que no sea Production, la BD por defecto (también a través de un enlace), una BD en la raíz de una unidad, una carpeta Curriculum que no sea la de la demo, otro endpoint que no sea «Publico», `urls` o `http_ports` puestos desde fuera, o los agentes encendidos. Con el servidor ya escuchando, `ComprobacionEscuchaDemo` mira las direcciones reales por si algo se coló.
+
+**Por qué así.** Ninguna de estas comprobaciones arregla nada: solo se niegan. Un error de configuración deja la demo parada con un mensaje que dice qué falta, nunca abierta.
+
+### 13. Enviar un correo una sola vez
+
+**Qué resuelve.** Un correo enviado no tiene «Deshacer». Un doble clic, dos pestañas o un reintento del navegador no pueden mandar dos, y lo que sale tiene que ser exactamente lo que se vio en la vista previa ([D32](DECISIONES.md#d32), [D36](DECISIONES.md#d36)).
+
+**Cómo funciona.** [`EnviosService.ConfirmarAsync`](../src/RadarEmpleo.Services/EnviosService.cs) empieza pidiendo turno a [`GuardiaEnvios`](../src/RadarEmpleo.Services/Correo/GuardiaEnvios.cs), un `SemaphoreSlim(1, 1)` único en el proceso. El segundo que llega espera y, al entrar, ve que el correo ya salió o se está enviando:
+
+```csharp
+using var turno = await guardia.EntrarAsync(cancelacion);
+// ...
+if (envio.EsConfirmacionRepetida(hashResumen)) return await ADtoAsync(db, envio, cancelacion);
+if (!envio.PuedeConfirmar) throw new ReglaNegocioException(Envio.MensajeNoConfirmable, CodigosEnvio.NoConfirmable);
+if (!string.Equals(envio.HashResumen, hashResumen, StringComparison.OrdinalIgnoreCase))
+    throw new ReglaNegocioException(MensajeResumenCambiado, CodigosEnvio.ResumenCambiado);
+```
+
+Antes de tocar el estado comprueba que la candidatura sigue en Preparada, relee los PDF del disco y pide el token. Solo entonces guarda «Enviando», con el estado y el hash como tokens de concurrencia: si otra API o una edición en otra pestaña lo ha cambiado entre medias, salta `DbUpdateConcurrencyException` y no se manda nada.
+
+El envío a Outlook va con `CancellationToken.None`: si el navegador se va a mitad, el correo se termina igual. Lo que contesta Outlook queda en el log antes de guardarlo, por si el guardado falla. Si Outlook lo aceptó pero no se puede anotar en la ficha, se guarda al menos el envío, para que nunca quede colgado en «Enviando».
+
+### 14. El comprobador de datos personales
+
+**Qué resuelve.** Buscar datos personales antes de publicar nada, sin que el propio comprobador los enseñe ni los guarde en el repo ([D41](DECISIONES.md#d41)).
+
+**Cómo funciona.** Es una consola aparte, [`tools/ComprobarDatosPersonales`](../tools/ComprobarDatosPersonales/README.md), que se lanza con [`scripts/comprobar-datos-personales.ps1`](../scripts/comprobar-datos-personales.ps1) en modo `arbol`, `carpeta <ruta>` o `historial`. Los patrones genéricos están en [`patrones.json`](../scripts/datos-personales/patrones.json) y las excepciones, cada una con su motivo, en [`permitidos.json`](../scripts/datos-personales/permitidos.json). La lista privada llega por la variable `DATOS_PERSONALES_PRIVADOS` o por `--privados`, nunca desde el repo.
+
+Todo lo que escribe pasa por [`Buscador.Tapar`](../tools/ComprobarDatosPersonales/Buscador.cs), que deja la primera y las dos últimas letras o cifras (si hay más de cuatro) y los separadores, y corta lo muy largo:
+
+```csharp
+foreach (var c in dato)
+{
+    if (!char.IsLetterOrDigit(c)) { sb.Append(c); continue; }
+    vistas++;
+    sb.Append(total > 4 && (vistas == 1 || vistas > total - 2) ? c : '*');
+}
+```
+
+Las rutas pasan por `TaparRuta`, y los hallazgos de la lista privada ni siquiera tapados: solo dicen dónde. Abre los .docx y otros zips por su firma, también uno dentro de otro, y lee el texto de los PDF, con topes para que un archivo preparado para inflarse no lo tumbe. En el historial lee también los blobs binarios por su hash, aunque luego se renombraran. Sale con 0 si no encuentra nada, 1 si encuentra algo y 2 si no ha podido revisarlo todo.
+
+**Lo que no ve.** El [README](../tools/ComprobarDatosPersonales/README.md) lo enumera: letras de otros alfabetos que se parecen a las latinas, base64, datos partidos entre archivos, lo que se ve dentro de una imagen. Pasarlo no es una garantía.
