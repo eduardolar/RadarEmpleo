@@ -113,7 +113,8 @@ describe('validarSeccionPerfil', () => {
   it('deja el mensaje en el error, como espera mensajeError', () => {
     expect(validarSeccionPerfil(new FormControl('- Remoto'))).toBeNull();
     expect(validarSeccionPerfil(new FormControl('## Mal'))).toEqual({
-      seccionPerfil: expect.stringContaining('La línea 1 («## Mal») empieza por «#»'),
+      seccionPerfil:
+        'La línea 1 («## Mal») empieza como un título de sección: una línea dentro de la sección no puede empezar así. Quita los signos del principio.',
     });
   });
 });
