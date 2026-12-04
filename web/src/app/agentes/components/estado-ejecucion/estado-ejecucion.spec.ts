@@ -146,9 +146,9 @@ describe('EstadoEjecucion', () => {
       ],
       [
         'no ha salido, con el error',
-        { estado: 'Error', error: 'Ha tardado más de 5 min y la he parado.' },
+        { estado: 'Error', error: 'Ha tardado más de 5 min y se ha parado.' },
         'No ha salido',
-        'No ha salido. Ha tardado más de 5 min y la he parado.',
+        'No ha salido. Ha tardado más de 5 min y se ha parado.',
       ],
       [
         'cancelada antes de empezar',

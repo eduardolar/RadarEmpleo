@@ -419,7 +419,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
 
         var final = await LeerAsync(ejecucion.Id);
         Assert.Equal(EstadoEjecucion.Error, final.Estado);
-        Assert.Equal("Ha tardado más de 5 min y la he parado. Reinténtala; si se repite, prueba más tarde.", final.Error);
+        Assert.Equal("Ha tardado más de 5 min y se ha parado. Reinténtala; si se repite, prueba más tarde.", final.Error);
         Assert.Null(final.CosteUsd);
     }
 
@@ -1505,7 +1505,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
 
         var final = await LeerAsync(ejecucion.Id);
         Assert.Equal(EstadoEjecucion.Error, final.Estado);
-        Assert.Equal("Ha tardado más de 1 min 40 s y la he parado. Reinténtala; si se repite, prueba más tarde.", final.Error);
+        Assert.Equal("Ha tardado más de 1 min 40 s y se ha parado. Reinténtala; si se repite, prueba más tarde.", final.Error);
         Assert.Null(final.CosteUsd);
         Assert.Equal(3, _falso.Peticiones.Count);
     }

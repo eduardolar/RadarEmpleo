@@ -22,14 +22,14 @@ public class MensajesEjecucionTests
     [Fact]
     public void De_PresupuestoAgotado_DiceElTopeDeUsoDeLaTareaYQueReintentarPuedeGastarLoMismo()
     {
-        Assert.Equal("Ha llegado al tope de uso de esta tarea y la he parado. Si la reintentas, puede usar otra vez lo mismo de tu tope.",
+        Assert.Equal("Ha llegado al tope de uso de esta tarea y se ha parado. Si la reintentas, puede usar otra vez lo mismo de tu tope.",
             MensajesEjecucion.De(FalloClaude.PresupuestoAgotado, TimeSpan.FromMinutes(5)));
     }
 
     /// <summary>El front los pinta tras «No ha salido.»: cada uno dice qué ha pasado y qué hacer.</summary>
     [Theory]
     [InlineData(FalloClaude.ErrorDeClaude, "Claude ha devuelto un error. Prueba a reintentarla en un rato.")]
-    [InlineData(FalloClaude.SalidaNoValida, "Claude ha respondido en un formato que no entiendo. Reintentarla suele bastar.")]
+    [InlineData(FalloClaude.SalidaNoValida, "Claude ha respondido en un formato que la app no entiende. Reintentarla suele bastar.")]
     [InlineData(FalloClaude.NoInstalado, "No se encuentra Claude Code en este PC. Instálalo o abre la app en el PC donde lo tengas.")]
     public void De_DiceQueHacer(FalloClaude fallo, string esperado)
     {
@@ -90,9 +90,9 @@ public class MensajesEjecucionTests
     }
 
     [Theory]
-    [InlineData(5 * 60, "Ha tardado más de 5 min y la he parado. Reinténtala; si se repite, prueba más tarde.")]
-    [InlineData(90, "Ha tardado más de 1 min 30 s y la he parado. Reinténtala; si se repite, prueba más tarde.")]
-    [InlineData(30 * 60, "Ha tardado más de 30 min y la he parado. Reinténtala; si se repite, prueba más tarde.")]
+    [InlineData(5 * 60, "Ha tardado más de 5 min y se ha parado. Reinténtala; si se repite, prueba más tarde.")]
+    [InlineData(90, "Ha tardado más de 1 min 30 s y se ha parado. Reinténtala; si se repite, prueba más tarde.")]
+    [InlineData(30 * 60, "Ha tardado más de 30 min y se ha parado. Reinténtala; si se repite, prueba más tarde.")]
     public void De_TiempoAgotado_DiceElTiempoMaximo(int segundos, string esperado)
     {
         Assert.Equal(esperado, MensajesEjecucion.De(FalloClaude.TiempoAgotado, TimeSpan.FromSeconds(segundos)));
