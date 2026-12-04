@@ -134,6 +134,32 @@ describe('PropuestasPerfilService', () => {
       expect(service.propuestas()).toEqual(vacia);
     });
 
+    it('al entrar, una última ilegible (409 «SinPropuestas») no da error', () => {
+      service.cargarUltimas();
+      conflicto(URL, 'SinPropuestas', 'No se pueden leer las propuestas.');
+
+      expect(service.error()).toBeNull();
+      expect(service.propuestas()).toBeNull();
+    });
+
+    it('la de una ejecución recién terminada se enseña aunque su id estuviera descartado', () => {
+      localStorage.setItem(CLAVE_DESCARTADAS, '7');
+      service.cargar(7);
+      http.expectOne(`${URL}/7`).flush(tanda);
+
+      expect(service.propuestas()).toEqual(tanda);
+    });
+
+    it('no avisa de una tanda que no queda a la vista (ya guardada)', () => {
+      const alLeer = vi.fn();
+      service.cargar(7, alLeer);
+      http
+        .expectOne(`${URL}/7`)
+        .flush(crearPropuestas({ aplicadas: [1], fechaAplicadas: '2026-12-04T11:00:00Z' }));
+
+      expect(alLeer).not.toHaveBeenCalled();
+    });
+
     it('avisa cuando llegan las de una ejecución, y no si fallan', () => {
       const alLeer = vi.fn();
       service.cargar(7, alLeer);
@@ -231,6 +257,19 @@ describe('PropuestasPerfilService', () => {
       expect([...service.marcadas()]).toEqual([1, 3]);
       expect(localStorage.getItem(CLAVE_DESCARTADAS)).toBeNull();
       // Solo una vez
+      service.olvidar();
+      service.recuperarDescartadas();
+      expect(service.propuestas()).toBeNull();
+    });
+
+    it('al volver a la página, «Deshacer» sigue funcionando si se olvida conservando lo descartado', () => {
+      conTanda(1);
+      service.descartar();
+      service.olvidar(true);
+      service.recuperarDescartadas();
+      expect(service.propuestas()).toEqual(tanda);
+
+      service.descartar();
       service.olvidar();
       service.recuperarDescartadas();
       expect(service.propuestas()).toBeNull();

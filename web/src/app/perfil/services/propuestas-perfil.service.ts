@@ -96,7 +96,7 @@ export class PropuestasPerfilService {
       URL_PROPUESTAS,
       (p) => p.propuestas.length === 0 || p.ejecucionId === leerDescartada(),
       (p) => {
-        if (p.perfilCambiado && this._propuestas() === p) {
+        if (p.perfilCambiado) {
           apuntarDescartada(p.ejecucionId);
         }
       },
@@ -108,21 +108,21 @@ export class PropuestasPerfilService {
    * cuando llegan (para anunciarlo); si fallan, no se llama
    */
   cargar(ejecucionId: number, alLeer?: (propuestas: PropuestasPerfil) => void): void {
-    this.pedir(
-      `${URL_PROPUESTAS}/${ejecucionId}`,
-      (p) => p.ejecucionId === leerDescartada(),
-      alLeer,
-    );
+    // Aunque se hubiera descartado antes (con su id): la ha pedido quien la está mirando
+    this.pedir(`${URL_PROPUESTAS}/${ejecucionId}`, () => false, alLeer);
   }
 
   /** Al pedir otras: lo de la tanda anterior deja de contar */
-  olvidar(): void {
+  olvidar(conservarDescartada = false): void {
     this.peticion?.unsubscribe();
     this._cargando.set(false);
     this._propuestas.set(null);
     this._error.set(null);
     this._errorGuardar.set(null);
-    this.descartada = null;
+    // Al volver a la página, el «Deshacer» del aviso aún abierto tiene que seguir funcionando
+    if (!conservarDescartada) {
+      this.descartada = null;
+    }
   }
 
   /** Al cambiar lo marcado, el error del último intento de guardar ya no viene a cuento */
@@ -245,14 +245,19 @@ export class PropuestasPerfilService {
         if (vista?.aplicables && hash !== null && hash !== vista.hashPerfil) {
           this.perfilService.cargar();
         }
-        alLeer?.(propuestas);
+        // Solo se avisa de lo que queda a la vista: una tanda escondida no se anuncia
+        if (this._propuestas() === propuestas) {
+          alLeer?.(propuestas);
+        }
       },
       error: (respuesta: unknown) => {
         this._cargando.set(false);
         this._propuestas.set(null);
         const error = convertirErrorApi(respuesta);
-        // Sin ninguna tanda todavía no hay nada que decir
-        if (error.estado !== 404 || url !== URL_PROPUESTAS) {
+        // Al entrar, sin ninguna tanda (404) o con la última ilegible (409) no hay nada que decir
+        const alEntrar = url === URL_PROPUESTAS;
+        const sinNada = error.estado === 404 || error.codigo === CODIGOS_PROPUESTAS.sinPropuestas;
+        if (!alEntrar || !sinNada) {
           this._error.set(error.mensaje);
         }
       },
