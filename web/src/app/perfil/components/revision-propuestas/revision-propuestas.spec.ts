@@ -180,6 +180,17 @@ describe('RevisionPropuestas', () => {
     http.expectNone(URL_APLICAR);
   });
 
+  it('con una sección sin título en el editor tampoco deja guardar, sin nombrarla', async () => {
+    await abrir();
+    fixture.componentRef.setInput('seccionEnEdicion', '');
+    await pulsar(casilla('Quitar'));
+
+    expect(boton('Guardar 1 cambio en el perfil')!.getAttribute('aria-disabled')).toBe('true');
+    expect(elemento().querySelector('#revision-propuestas-pista')?.textContent?.trim()).toBe(
+      'Antes guarda o cancela la sección que estás editando.',
+    );
+  });
+
   it('guarda solo las marcadas, pone el perfil nuevo y dice qué secciones ha cambiado', async () => {
     await abrir();
     await pulsar(casilla('Quitar'));
@@ -317,6 +328,22 @@ describe('RevisionPropuestas', () => {
     expect(texto()).toContain('Estos cambios ya no se pueden guardar. Puedes pedir otras.');
     expect(casillas()).toHaveLength(0);
     expect(boton('Descartar todas')).toBeDefined();
+  });
+
+  it('salir de la página mientras guarda y que falle no da error ni avisa a nadie', async () => {
+    await abrir();
+    await pulsar(casilla('Quitar'));
+    await pulsar(boton('Guardar 1 cambio')!);
+    fixture.destroy();
+
+    http
+      .expectOne(URL_APLICAR)
+      .flush(
+        { detail: 'Ocupado.', codigo: 'PerfilOcupado' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    expect(fallos).toBe(0);
+    expect(TestBed.inject(PropuestasPerfilService).errorGuardar()).toBe('Ocupado.');
   });
 
   it('salir de la página mientras guarda no da error al terminar', async () => {

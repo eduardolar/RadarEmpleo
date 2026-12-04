@@ -118,9 +118,14 @@
         </button>
       </div>
       @if (t.aplicables) {
-        @if (seccionEnEdicion(); as titulo) {
+        @if (seccionEnEdicion() !== null) {
+          <!-- Una sección puede no tener título: entonces no se nombra -->
           <p id="revision-propuestas-pista" class="-mt-1 text-sm text-on-surface-variant">
-            Antes guarda o cancela «{{ titulo }}».
+            @if (seccionEnEdicion()) {
+              Antes guarda o cancela «{{ seccionEnEdicion() }}».
+            } @else {
+              Antes guarda o cancela la sección que estás editando.
+            }
           </p>
         } @else if (marcadas().size === 0) {
           <p id="revision-propuestas-pista" class="-mt-1 text-sm text-on-surface-variant">
