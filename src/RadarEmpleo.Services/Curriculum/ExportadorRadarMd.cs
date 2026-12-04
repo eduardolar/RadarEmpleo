@@ -52,19 +52,30 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
         await _turno.WaitAsync();
         try
         {
-            await EscribirAsync(_rutas.Radar!, await GenerarAsync());
-            await EscribirAsync(_rutas.RadarEnvios!, await GenerarEnviosAsync());
+            // Por separado: si uno no se puede escribir, el otro sí se actualiza.
+            var candidaturas = await IntentarAsync("candidaturas", _rutas.Radar!, GenerarAsync);
+            var envios = await IntentarAsync("envíos", _rutas.RadarEnvios!, GenerarEnviosAsync);
+            return candidaturas && envios;
+        }
+        finally
+        {
+            _turno.Release();
+        }
+    }
+
+    /// <summary>Genera y escribe un archivo del radar. Nunca lanza: si falla, lo dice en el log (sin la ruta) y da false.</summary>
+    private async Task<bool> IntentarAsync(string nombre, string destino, Func<Task<string>> generar)
+    {
+        try
+        {
+            await EscribirAsync(destino, await generar());
             return true;
         }
         catch (Exception error)
         {
             // Lo que ha pedido el usuario ya está guardado: el radar no puede convertirlo en un error.
-            _registro.LogError("No se ha podido escribir el radar de candidaturas o de envíos ({Fallo}).", DatosEnLog.Fallo(error));
+            _registro.LogError("No se ha podido escribir el radar de {Archivo} ({Fallo}).", nombre, DatosEnLog.Fallo(error));
             return false;
-        }
-        finally
-        {
-            _turno.Release();
         }
     }
 

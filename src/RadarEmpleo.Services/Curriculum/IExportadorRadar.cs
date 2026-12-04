@@ -7,8 +7,11 @@ namespace RadarEmpleo.Services.Curriculum;
 /// </summary>
 public interface IExportadorRadar
 {
-    /// <summary>Reescribe el radar con lo que hay en la BD. Nunca lanza por un error de disco.</summary>
-    /// <returns>True si el archivo ha quedado actualizado. False si no hay carpeta o ha habido un error.</returns>
+    /// <summary>
+    /// Reescribe los dos archivos del radar con lo que hay en la BD, cada uno por su lado: si uno falla, el otro se
+    /// escribe igual. Nunca lanza por un error de disco.
+    /// </summary>
+    /// <returns>True si los dos han quedado actualizados. False si no hay carpeta o ha fallado cualquiera.</returns>
     Task<bool> ExportarAsync();
 
     /// <summary>

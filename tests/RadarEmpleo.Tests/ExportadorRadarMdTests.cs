@@ -255,7 +255,8 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
 
         Assert.False(await _exportador.ExportarAsync());
 
-        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(Radar)!));
+        // Solo queda envios.md, que sí se ha podido escribir: ningún temporal.
+        Assert.Equal([_rutas.RadarEnvios!], Directory.GetFiles(Path.GetDirectoryName(Radar)!));
     }
 
     [Fact]
@@ -299,18 +300,26 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
         Assert.Single(Filas(await File.ReadAllTextAsync(Radar)));
     }
 
-    [Fact]
-    public async Task Exportar_SiNoSePuedeEscribir_AvisaSinLaRuta()
+    [Theory]
+    [InlineData(true, "candidaturas")]
+    [InlineData(false, "envíos")]
+    public async Task Exportar_SiUnoNoSePuedeEscribir_ElOtroSiYAvisaDeCualSinLaRuta(bool fallaCandidaturas, string nombre)
     {
+        await SembrarAsync(Nueva("Acme", "Backend", AhoraInicial));
         var log = new RegistroEnMemoria<ExportadorRadarMd>();
-        // Una carpeta donde va el radar: no se puede poner el archivo en su sitio.
-        Directory.CreateDirectory(Radar);
+        // Una carpeta donde va uno de los dos: no se puede poner el archivo en su sitio.
+        var falla = fallaCandidaturas ? Radar : _rutas.RadarEnvios!;
+        var otro = fallaCandidaturas ? _rutas.RadarEnvios! : Radar;
+        Directory.CreateDirectory(falla);
 
         Assert.False(await new ExportadorRadarMd(Factory, _rutas, Reloj, log).ExportarAsync());
 
         var linea = Assert.Single(log.Mensajes);
-        Assert.Matches(@"^No se ha podido escribir el radar de candidaturas o de envíos \((UnauthorizedAccessException|IOException), 0x[0-9A-F]{8}\)\.$", linea);
-        Assert.Equal([Radar], Directory.GetFileSystemEntries(CarpetaRadar));
+        Assert.Matches($@"^No se ha podido escribir el radar de {nombre} \((UnauthorizedAccessException|IOException), 0x[0-9A-F]{{8}}\)\.$", linea);
+        Assert.Equal(new[] { falla, otro }.Order(StringComparer.Ordinal), Directory.GetFileSystemEntries(CarpetaRadar).Order(StringComparer.Ordinal));
+        Assert.True(Directory.Exists(falla));
+        Assert.StartsWith(fallaCandidaturas ? "# Envíos\n" : "# Candidaturas\n", await File.ReadAllTextAsync(otro));
+        if (!fallaCandidaturas) Assert.Single(Filas(await File.ReadAllTextAsync(otro)));
     }
 
     // ---------------------------------------------------------------- temporales huérfanos
