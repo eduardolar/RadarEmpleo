@@ -2,23 +2,34 @@ import { carpetaLegible, nombreLegible } from './nombre-legible';
 
 describe('nombreLegible', () => {
   it.each([
-    ['CV_Eduardo_Lara_Navarro_NET_MarcoTalento.pdf', 'CV · NET · MarcoTalento'],
+    ['CV_Ejemplo_Persona_NET_MarcoTalento.pdf', 'CV · NET · MarcoTalento'],
     [
-      'CV_Eduardo_Lara_Navarro_Java_Angular_ClubIbericoLibro.docx',
+      'CV_Ejemplo_Persona_Java_Angular_ClubIbericoLibro.docx',
       'CV · Java · Angular · ClubIbericoLibro',
     ],
-    ['Carta_Presentacion_Eduardo_Lara_Navarro_ABM.pdf', 'Carta · ABM'],
-    ['Carta_Motivacion_Eduardo_Lara_Navarro_nomadix.pdf', 'Carta de motivación · nomadix'],
-    ['Dosier_Competencias_NovaIT_Eduardo_Lara_Navarro.pdf', 'Dosier · Competencias · NovaIT'],
+    ['Carta_Presentacion_Ejemplo_Persona_ABM.pdf', 'Carta · ABM'],
+    ['Carta_Motivacion_Ejemplo_Persona_nomadix.pdf', 'Carta de motivación · nomadix'],
+    ['Dosier_Competencias_NovaIT_Ejemplo_Persona.pdf', 'Dosier · Competencias · NovaIT'],
     // El de la raíz de Curriculum, que no es para ninguna oferta
-    ['CV_Eduardo_Lara_Navarro.pdf', 'CV general'],
-    ['CV_Eduardo_Lara_Navarro.docx', 'CV general'],
-    ['Carta_Presentacion_Eduardo_Lara_Navarro.pdf', 'Carta general'],
-    ['CV_Eduardo_Lara_Navarro_BASE.docx', 'CV · BASE'],
+    ['CV_Ejemplo_Persona.pdf', 'CV general'],
+    ['CV_Ejemplo_Persona.docx', 'CV general'],
+    ['Carta_Presentacion_Ejemplo_Persona.pdf', 'Carta general'],
+    ['CV_Ejemplo_Persona_BASE.docx', 'CV · BASE'],
     ['CV Eduardo 2025.pdf', 'CV Eduardo 2025'],
-    ['CV_Ejemplo_Persona_NET_EmpresaEjemplo.pdf', 'CV · Ejemplo · Persona · NET · EmpresaEjemplo'],
+    ['CV_Otra_Persona_NET_EmpresaEjemplo.pdf', 'CV · Otra · Persona · NET · EmpresaEjemplo'],
   ])('%s → %s', (archivo, esperado) => {
-    expect(nombreLegible(archivo)).toBe(esperado);
+    expect(nombreLegible(archivo, 'Ejemplo_Persona')).toBe(esperado);
+  });
+
+  it('sin la persona configurada no quita nada', () => {
+    expect(nombreLegible('CV_Ejemplo_Persona_NET_EmpresaEjemplo.pdf', null)).toBe(
+      'CV · Ejemplo · Persona · NET · EmpresaEjemplo',
+    );
+  });
+
+  it('la persona se busca tal cual, no como expresión regular', () => {
+    expect(nombreLegible('CV_a.b_NET.pdf', 'a.b')).toBe('CV · NET');
+    expect(nombreLegible('CV_axb_NET.pdf', 'a.b')).toBe('CV · axb · NET');
   });
 
   it('si no queda nada, devuelve el nombre tal cual', () => {
