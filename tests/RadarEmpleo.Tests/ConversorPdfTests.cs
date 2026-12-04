@@ -371,7 +371,8 @@ public sealed class ConversorPdfTests : IDisposable
 
         Assert.Equal(FalloConversionPdf.ErrorDeWord, error.Fallo);
         Assert.Equal("Word no ha podido pasar el documento a PDF.", error.Message);
-        Assert.Equal(@"Código 1: El archivo C:\x\CV.docx está dañado", error.Detalle);
+        // La ruta no llega al log: lleva el usuario de Windows y el nombre de la persona.
+        Assert.Equal("Código 1: El archivo <ruta> está dañado", error.Detalle);
     }
 
     [Fact]

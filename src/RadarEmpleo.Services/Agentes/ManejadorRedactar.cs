@@ -180,7 +180,8 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            log.LogError(error, "No se ha podido preparar la carpeta de la vuelta {Vuelta} de la preparación {Id}.", estado.Vuelta, estado.PreparacionId);
+            log.LogError("No se ha podido preparar la carpeta de la vuelta {Vuelta} de la preparación {Id} ({Fallo}).", estado.Vuelta, estado.PreparacionId,
+                DatosEnLog.Fallo(error));
             throw new ReglaNegocioException(MensajeNoSeEscribe);
         }
         if (fallos.Count == 0)
@@ -242,7 +243,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         catch (Exception error) when (error is ValidacionException or ReglaNegocioException or IOException or UnauthorizedAccessException)
         {
             // Las reglas ya han dejado fuera lo que el editor rechaza: si pasa, es un fallo nuestro.
-            log.LogError(error, "No se ha podido escribir {Documento} de la vuelta {Vuelta}.", tipo, vuelta);
+            log.LogError("No se ha podido escribir {Documento} de la vuelta {Vuelta} ({Fallo}).", tipo, vuelta, DatosEnLog.Fallo(error));
             throw new ReglaNegocioException(MensajeNoSeEscribe);
         }
         try
@@ -288,7 +289,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            log.LogWarning(error, "No se ha podido leer {Documento}.", nombre);
+            log.LogWarning("No se ha podido leer {Documento} ({Fallo}).", nombre, DatosEnLog.Fallo(error));
             throw new ReglaNegocioException($"No he podido leer {nombre}: puede que esté abierto en otro programa.");
         }
 
@@ -309,7 +310,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            log.LogError(error, "No se ha podido guardar la copia de {Documento}.", nombre);
+            log.LogError("No se ha podido guardar la copia de {Documento} ({Fallo}).", nombre, DatosEnLog.Fallo(error));
             throw new ReglaNegocioException(MensajeNoSeEscribe);
         }
         return [.. lectura.Tramos.Select(t => t with { Documento = tipo })];
@@ -327,7 +328,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            log.LogWarning(error, "No se ha podido listar la carpeta del CV de partida.");
+            log.LogWarning("No se ha podido listar la carpeta del CV de partida ({Fallo}).", DatosEnLog.Fallo(error));
             throw new ReglaNegocioException(MensajeCarpetaCv);
         }
         var carta = NombresCandidatura.CartaDe(nombreCv, nombres) ?? throw new ReglaNegocioException(MensajeSinCarta);
@@ -345,7 +346,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            log.LogError(error, "No se ha podido preparar la carpeta de una preparación.");
+            log.LogError("No se ha podido preparar la carpeta de una preparación ({Fallo}).", DatosEnLog.Fallo(error));
             throw new ReglaNegocioException(MensajeNoSeEscribe);
         }
     }

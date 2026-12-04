@@ -25,8 +25,11 @@ public sealed class ConversionPdfException(FalloConversionPdf fallo, string mens
 {
     public FalloConversionPdf Fallo { get; } = fallo;
 
-    /// <summary>Lo técnico (lo que ha dicho Word, el código de salida): nunca se enseña.</summary>
-    public string? Detalle { get; } = detalle;
+    /// <summary>
+    /// Lo técnico (lo que ha dicho Word, el código de salida): nunca se enseña. Va al log, así que sin rutas
+    /// (<see cref="DatosEnLog.SinRutas"/>): llevan el usuario de Windows y el nombre de la persona.
+    /// </summary>
+    public string? Detalle { get; } = DatosEnLog.SinRutas(detalle);
 }
 
 /// <summary>

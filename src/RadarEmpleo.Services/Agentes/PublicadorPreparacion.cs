@@ -150,7 +150,8 @@ public sealed class PublicadorPreparacion(IDbContextFactory<AppDbContext> factor
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ValidacionException)
         {
-            log.LogError(error, "No se han podido copiar los documentos de la preparación {Id} a la carpeta de la semana.", preparacion.Id);
+            log.LogError("No se han podido copiar los documentos de la preparación {Id} a la carpeta de la semana ({Fallo}).", preparacion.Id,
+                DatosEnLog.Fallo(error));
             throw new ReglaNegocioException(MensajeNoSeCopia, CodigosPreparacion.NoPublicada);
         }
 
