@@ -1456,6 +1456,25 @@ describe('FichaPageComponent', () => {
         expect(enfocados.some((e) => e.textContent?.includes('Preparar CV y carta'))).toBe(false);
       });
 
+      it('si queda Lista con algo que revisar a mano, avisa en tono neutro y largo', async () => {
+        await crear({ estado: 'Detectada', empresa: 'Acme' }, true);
+        await conAgentes();
+        const cierre = conDialogo();
+        botonPreparar()!.click();
+        await prepararDesdeElDialogo(cierre, false);
+
+        await queda({
+          estado: 'Lista',
+          revisarAMano: [{ documento: 'CV', tramo: 'p3.t1', texto: 'Pon «metodologías ágiles».' }],
+        });
+        await preparada();
+
+        expect(avisos.neutroLargo).toHaveBeenCalledWith(
+          'El CV y la carta para Acme están listos, pero tienes que revisar algo a mano antes de enviarlos.',
+        );
+        expect(avisos.exito).not.toHaveBeenCalled();
+      });
+
       it('si queda Lista mientras se escribe una nota, el foco sigue en la nota', async () => {
         await crear({ estado: 'Detectada', empresa: 'Acme' }, true);
         await conAgentes();

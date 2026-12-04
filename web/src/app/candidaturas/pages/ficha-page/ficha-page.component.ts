@@ -51,6 +51,7 @@ import {
   soloFaltaCopiar,
   textoEstadoPreparacion,
   textoListaPara,
+  hayQueRevisarAMano,
 } from '../../../preparaciones/utils/textos-preparacion';
 import { TarjetaRecordatorio } from '../../../recordatorios/components/tarjeta-recordatorio/tarjeta-recordatorio';
 import { AccionesRecordatorioService } from '../../../recordatorios/services/acciones-recordatorio.service';
@@ -620,7 +621,13 @@ export default class FichaPageComponent {
       );
     }
     if (p.estado === 'Lista') {
-      this.avisos.exito(textoListaPara(p, this.candidatura()?.empresa ?? ''));
+      const texto = textoListaPara(p, this.candidatura()?.empresa ?? '');
+      // Con algo que revisar a mano, tono neutro y largo: hay que leerlo antes de enviar
+      if (hayQueRevisarAMano(p)) {
+        this.avisos.neutroLargo(texto);
+      } else {
+        this.avisos.exito(texto);
+      }
       this.candidaturasService.cargarDetalle(p.candidaturaId);
     } else if (p.estado === 'ConFallos' || soloFaltaCopiar(p)) {
       // Tono neutro: no ha fallado nada (hay que decidir qué hacer con lo que ha visto el revisor, o
