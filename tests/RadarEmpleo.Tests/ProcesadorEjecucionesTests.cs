@@ -1208,6 +1208,60 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         Assert.False(Directory.Exists(Path.Combine(_opciones.CarpetaPreparaciones, cancelada)));
     }
 
+    [FactSoloWindows("la junction se crea con mklink")]
+    public async Task AlArrancar_UnaJunctionDentroDeUnaPreparacionQueSeBorra_NoBorraSuDestino()
+    {
+        var cancelada = await PreparacionAsync(p => p.Cancelar(_reloj.AhoraUtc.AddDays(-61)));
+        var destino = Directory.CreateDirectory(Path.Combine(_raiz, "fuera"));
+        File.WriteAllText(Path.Combine(destino.FullName, "importante.docx"), "x");
+        var vuelta = Directory.CreateDirectory(Path.Combine(_opciones.CarpetaPreparaciones, cancelada, "vuelta-0"));
+        var enlace = Path.Combine(vuelta.FullName, "enlace");
+        RutaSeguraTests.Mklink("/J", enlace, destino.FullName);
+        try
+        {
+            Assert.True(await _procesador.RecuperarAsync());
+
+            // Sin permisos de administrador, .NET quita la junction pero avisa de un acceso denegado y la carpeta de la
+            // preparación se queda hasta el siguiente arranque: lo que importa es que no ha entrado en el destino.
+            Assert.False(Directory.Exists(enlace));
+            Assert.Equal(["importante.docx"], Directory.GetFiles(destino.FullName).Select(Path.GetFileName));
+        }
+        finally
+        {
+            QuitarEnlace(enlace);
+        }
+    }
+
+    [FactSoloWindows("la junction se crea con mklink")]
+    public async Task AlArrancar_SiLaCarpetaDePreparacionesEsUnEnlace_NoBorraNada()
+    {
+        var cancelada = await PreparacionAsync(p => p.Cancelar(_reloj.AhoraUtc.AddDays(-61)));
+        var fuera = Path.Combine(_raiz, "fuera");
+        var destino = Directory.CreateDirectory(Path.Combine(fuera, cancelada));
+        File.WriteAllText(Path.Combine(destino.FullName, "importante.docx"), "x");
+        Directory.CreateDirectory(Path.GetDirectoryName(_opciones.CarpetaPreparaciones)!);
+        RutaSeguraTests.Mklink("/J", _opciones.CarpetaPreparaciones, fuera);
+        try
+        {
+            Assert.True(await _procesador.RecuperarAsync());
+
+            Assert.Equal(["importante.docx"], Directory.GetFiles(destino.FullName).Select(Path.GetFileName));
+        }
+        finally
+        {
+            QuitarEnlace(_opciones.CarpetaPreparaciones);
+        }
+    }
+
+    /// <summary>
+    /// Quita la junction sin entrar en ella: el borrado recursivo de la carpeta del test daría acceso denegado sin
+    /// permisos de administrador.
+    /// </summary>
+    private static void QuitarEnlace(string enlace)
+    {
+        if (Directory.Exists(enlace)) Directory.Delete(enlace, recursive: false);
+    }
+
     /// <summary>Una preparación que empieza a redactar y luego pasa por <paramref name="llevar"/>; devuelve su id como texto.</summary>
     private async Task<string> PreparacionAsync(Action<Preparacion> llevar, int? candidaturaId = null)
     {

@@ -638,7 +638,8 @@ public sealed class ProcesadorEjecuciones : BackgroundService
     /// más de <see cref="OpcionesEjecutor.Retencion"/> en reposo: Lista, Cancelada, ConFallos o Error. Se quedan las activas
     /// y las que fallaron al publicar (<see cref="Preparacion.FalloAlPublicar"/>): sus documentos aprobados aún no están en
     /// la carpeta de la semana. Una carpeta sin preparación en la BD (de una BD anterior) se borra si lleva ese tiempo sin
-    /// cambiar. Lo que no se llama como un id, o es un enlace, no se toca. Justo antes de borrar cada carpeta se vuelve a leer su preparación: si entre medias la han
+    /// cambiar. Lo que no se llama como un id, o es un enlace, no se toca; si la carpeta de las preparaciones es un enlace,
+    /// no se toca nada. Justo antes de borrar cada carpeta se vuelve a leer su preparación: si entre medias la han
     /// reintentado (esta API puede coger la cola con la web ya abierta), se queda.
     /// </summary>
     /// <param name="foto">Las preparaciones de la BD al arrancar.</param>
@@ -650,7 +651,7 @@ public sealed class ProcesadorEjecuciones : BackgroundService
         try
         {
             var raiz = new DirectoryInfo(_opciones.CarpetaPreparaciones);
-            if (!raiz.Exists) return;
+            if (!raiz.Exists || (raiz.Attributes & FileAttributes.ReparsePoint) != 0) return;
             carpetas = raiz.EnumerateDirectories().ToList();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
