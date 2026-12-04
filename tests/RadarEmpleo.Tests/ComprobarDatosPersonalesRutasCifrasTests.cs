@@ -64,6 +64,13 @@ public sealed partial class ComprobarDatosPersonalesTests
     public void ListaPrivada_ConUnPrefijoPegadoEnElTexto_LaEncuentra(string texto, bool sale) =>
         Assert.Equal(sale ? ["a.md:1 · lista privada"] : [], Buscar("a.md", texto, "123456789"));
 
+    [Theory]
+    [InlineData("34-280015")]
+    [InlineData("0034.280015")]
+    [InlineData("+34-280015")]
+    public void ListaPrivada_PrefijoPegadoAUnaEntradaQueNoEsTelefono_NoCuentaComoLimite(string texto) =>
+        Assert.Equal([], Buscar("a.md", texto, "280015"));
+
     [Fact]
     public void Historial_UnTextoMarcadoComoBinario_TambienSeLee()
     {

@@ -27,6 +27,9 @@ public sealed class Buscador
     // Un separador débil une dos grupos de cifras («3.28.001»); cualquier otra cosa que no sea una cifra los separa.
     private const string SeparadoresDebiles = ".,-/:";
 
+    // Las cifras de un teléfono español sin el prefijo: solo a ellas se les puede pegar un «34» delante.
+    private const int CifrasTelefono = 9;
+
     private const string LetrasDni = "TRWAGMYFPDXBNJZSQVHLCKE";
     private const string SeparadoresCifras = " \t\r.-()/+\u00A0\u202F";
     private static readonly string[] DominiosReservados = ["example", "ejemplo"];
@@ -126,7 +129,7 @@ public sealed class Buscador
             {
                 // Tiene que empezar y acabar donde empieza y acaba un grupo de cifras: «280012» no está en «12800121» ni en
                 // «3.280.012». Y cada grupo, de dos cifras o más: en un SVG («M2 8 0 0 1 2») no hay ningún dato.
-                if (!Limite(texto, posiciones[i] - 1, -1) && !TrasPrefijo(texto, posiciones[i])
+                if (!Limite(texto, posiciones[i] - 1, -1) && !(privado.Length == CifrasTelefono && TrasPrefijo(texto, posiciones[i]))
                     || !Limite(texto, posiciones[i + privado.Length - 1] + 1, 1)
                     || !GruposDeDosOMas(posiciones, i, privado.Length)) continue;
                 yield return new Hallazgo(origen, Linea(saltosCifras, i, primeraLinea), TipoPrivado, "", "");
@@ -148,7 +151,7 @@ public sealed class Buscador
     }
 
     // Un prefijo de país pegado delante también es un límite: «+34-612…», «0034.612…» o «+34612…» (con un «+», un
-    // separador o nada antes del prefijo).
+    // separador o nada antes del prefijo). Solo para un teléfono (9 cifras): con otra entrada, «34» delante es otra cifra.
     private static bool TrasPrefijo(string texto, int inicio)
     {
         var fin = inicio - 1;

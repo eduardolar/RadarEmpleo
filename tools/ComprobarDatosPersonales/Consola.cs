@@ -10,6 +10,9 @@ public static partial class Consola
 {
     public const string VariablePrivados = "DATOS_PERSONALES_PRIVADOS";
 
+    /// <summary>Dónde está <c>permitidos.json</c> dentro del repositorio.</summary>
+    public const string PermitidosDelRepo = "scripts/datos-personales/permitidos.json";
+
     public const string Uso = """
         Comprobador de datos personales.
           arbol                 los archivos de git ls-files (sale con 1 si encuentra algo)
@@ -64,8 +67,11 @@ public static partial class Consola
                 salida.WriteLine($"Aviso: sin lista privada ({VariablePrivados} o --privados): solo se buscan los patrones genéricos.");
 
             var raiz = modo == "carpeta" ? Path.GetFullPath(carpeta!) : repo;
-            var permitidos = Path.GetRelativePath(raiz, Path.Combine(carpetaConfig, "permitidos.json")).Replace('\\', '/');
-            var buscador = new Buscador(configuracion, privados, permitidos.StartsWith("../") || Path.IsPathRooted(permitidos) ? null : permitidos);
+            // El permitidos.json en uso, si está dentro de lo que se revisa. Con la configuración de fuera (en el CI, la de
+            // la rama base), el del repositorio: ahí sus textos solo valen si también están en la configuración en uso.
+            string? permitidos = Path.GetRelativePath(raiz, Path.Combine(carpetaConfig, "permitidos.json")).Replace('\\', '/');
+            if (permitidos.StartsWith("../") || Path.IsPathRooted(permitidos)) permitidos = modo == "carpeta" ? null : PermitidosDelRepo;
+            var buscador = new Buscador(configuracion, privados, permitidos);
             if (buscador.PrivadosCortos > 0)
                 salida.WriteLine($"Aviso: {buscador.PrivadosCortos} entradas de la lista privada son solo cifras y tienen menos de {Buscador.MinimoCifras}: no se buscan.");
             var revision = new Revision(buscador);
