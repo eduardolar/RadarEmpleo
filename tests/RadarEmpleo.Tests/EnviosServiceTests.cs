@@ -236,6 +236,36 @@ public sealed class EnviosServiceTests : ArnesSqliteTests, IDisposable
         Assert.Empty(await EnviosAsync());
     }
 
+    [Fact]
+    public async Task Crear_SiLaCartaHaCambiado_BorradorSoloConElCvYUnAvisoQueLoDice()
+    {
+        var p = await PreparadaAsync();
+        var carta = $"Carta_Presentacion_Ana_Ejemplo_Inditec_{p.CandidaturaId}.pdf";
+        Escribir($"{CarpetaSemana}/{carta}", Pdf("carta retocada"));
+
+        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+
+        Assert.Equal([p.CvId], dto.Adjuntos.Select(a => a.DocumentoId));
+        Assert.Equal([p.CvId, p.CartaId!.Value], dto.AdjuntosDisponibles.Select(a => a.DocumentoId));
+        Assert.Equal([$"La carta no va adjunta: «{carta}» ha cambiado desde que se revisó: no se envía un PDF distinto del revisado. " +
+                      "Vuelve a dejarlo como estaba o prepara la candidatura otra vez.", EnviosService.AvisoSoloACuentaConectada], dto.Avisos);
+        Assert.EndsWith("Adjunto mi CV.\n\nQuedo a vuestra disposición.\n\nUn saludo,\nAna Ejemplo", dto.Cuerpo);
+    }
+
+    [Fact]
+    public async Task Crear_SiConLaCartaSePasaDelMaximo_BorradorSoloConElCvYUnAviso()
+    {
+        _opciones.MaximoAdjuntosBytes = 30;
+        var p = await PreparadaAsync();
+
+        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+
+        Assert.Equal([p.CvId], dto.Adjuntos.Select(a => a.DocumentoId));
+        Assert.Equal(["La carta no va adjunta: con ella los adjuntos ocuparían 0 MB y el máximo son 0 MB.", EnviosService.AvisoSoloACuentaConectada],
+            dto.Avisos);
+        Assert.Equal([p.CvId], Assert.Single(await EnviosAsync()).LeerAdjuntos().Select(a => a.DocumentoId));
+    }
+
     // ---------------------------------------------------------------- editar
 
     [Fact]

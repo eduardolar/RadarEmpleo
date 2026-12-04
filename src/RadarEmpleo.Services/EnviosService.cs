@@ -29,12 +29,13 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
 
     /// <summary>
     /// Crea el borrador del correo en EsperaTuOk: los PDF de la última preparación Lista, el destino del último envío a la
-    /// misma empresa (o el de la preparación, o vacío) y el asunto y el cuerpo de <see cref="PlantillaCorreo"/>. Null si la
-    /// candidatura no existe.
+    /// misma empresa (o el de la preparación, o vacío) y el asunto y el cuerpo de <see cref="PlantillaCorreo"/>. Si solo
+    /// falla la carta, va el CV y la respuesta lleva un aviso de por qué (<see cref="LectorAdjuntos.LeerParaBorrador"/>).
+    /// Null si la candidatura no existe.
     /// </summary>
     /// <exception cref="ValidacionException">El canal no es <c>Correo</c>.</exception>
     /// <exception cref="ReglaNegocioException">Los de <see cref="ReglasEnvio.Comprobar"/> (<see cref="CodigosEnvio.Activo"/>
-    /// con <c>envioActivoId</c>…) y los de <see cref="LectorAdjuntos.Leer"/>.</exception>
+    /// con <c>envioActivoId</c>…) y lo que falle con el CV (<see cref="LectorAdjuntos.Leer"/>).</exception>
     public async Task<EnvioDto?> CrearAsync(int candidaturaId, CrearEnvioRequest peticion, CancellationToken cancelacion = default)
     {
         if (peticion.Canal != CanalEnvio.Correo) throw new ValidacionException(MensajeSoloCorreo, CampoCanal);
@@ -46,7 +47,7 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         var preparaciones = await db.Preparaciones.AsNoTracking().Where(p => p.CandidaturaId == candidaturaId).ToListAsync(cancelacion);
         var envios = await db.Envios.AsNoTracking().Where(e => e.CandidaturaId == candidaturaId).ToListAsync(cancelacion);
         var preparacion = ReglasEnvio.Comprobar(candidatura, preparaciones, envios);
-        var adjuntos = lector.Leer(preparacion, candidatura.Documentos);
+        var (adjuntos, avisoCarta) = lector.LeerParaBorrador(preparacion, candidatura.Documentos);
 
         var (de, nombre) = CuentaConectada();
         var correo = PlantillaCorreo.Proponer(candidatura.Puesto, candidatura.Empresa.Nombre, nombre,
@@ -66,7 +67,7 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
             ReglasEnvio.Comprobar(candidatura, preparaciones, otros);
             throw;
         }
-        return await ADtoAsync(db, envio, cancelacion);
+        return await ADtoAsync(db, envio, cancelacion, avisoCarta);
     }
 
     /// <summary>
@@ -199,9 +200,11 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         }
     }
 
-    private async Task<EnvioDto> ADtoAsync(AppDbContext db, Envio e, CancellationToken cancelacion)
+    /// <param name="avisoCarta">El de un borrador recién creado sin la carta (solo sale en esa respuesta).</param>
+    private async Task<EnvioDto> ADtoAsync(AppDbContext db, Envio e, CancellationToken cancelacion, string? avisoCarta = null)
     {
         var avisos = new List<string>();
+        if (avisoCarta is not null) avisos.Add(avisoCarta);
         var candidatura = await db.Candidaturas.AsNoTracking().Include(c => c.Empresa).FirstAsync(c => c.Id == e.CandidaturaId, cancelacion);
         var deLaEmpresa = await db.Candidaturas.AsNoTracking().Where(c => c.EmpresaId == candidatura.EmpresaId).ToListAsync(cancelacion);
         var ids = deLaEmpresa.Select(c => c.Id).ToList();
