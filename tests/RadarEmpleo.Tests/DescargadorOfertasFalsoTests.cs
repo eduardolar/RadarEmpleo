@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using RadarEmpleo.Services.Demo;
 using RadarEmpleo.Services.Ofertas;
 using RadarEmpleo.Tests.Api;
 
@@ -6,7 +7,7 @@ namespace RadarEmpleo.Tests;
 
 /// <summary>
 /// <see cref="DescargadorOfertasFalso"/> con <c>datos-ejemplo/agentes/descargas.json</c>, y que la API lo usa con el ejecutor
-/// falso (decisión 9 de la F7b) y el de verdad con el Cli.
+/// falso (decisión 9 de la F7b), el de verdad con el Cli y el apagado en la demo.
 /// </summary>
 public class DescargadorOfertasFalsoTests
 {
@@ -67,10 +68,10 @@ public class DescargadorOfertasFalsoTests
 
     [Theory]
     [InlineData("Local", typeof(DescargadorOfertasFalso))]
-    [InlineData("Demo", typeof(DescargadorOfertasHttp))]
+    [InlineData("Demo", typeof(DescargadorOfertasApagado))]
     public void Api_ConElEjecutorFalso_UsaLaDescargaFalsa(string modo, Type esperado)
     {
-        // FabricaApi pone el ejecutor falso en modo Local y el Cli en la demo.
+        // FabricaApi pone el ejecutor falso en modo Local y el Cli en la demo, donde se resuelve el apagado.
         using var fabrica = new FabricaApi(modo);
 
         Assert.IsType(esperado, fabrica.Services.GetRequiredService<IDescargadorOfertas>());

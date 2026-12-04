@@ -89,7 +89,8 @@ builder.Services.AddSingleton<OrquestadorPreparacion>();
 builder.Services.AddScoped<AgentesService>();
 builder.Services.AddSingleton(sp => new OpcionesPreparacion(sp.GetRequiredService<IConfiguration>()["Preparacion:NombreArchivos"]));
 builder.Services.AddScoped<PreparacionesService>();
-builder.Services.AddHostedService<ProcesadorEjecuciones>();
+// La cola solo en Local: en la demo no se construye.
+builder.Services.AddSingleton<IHostedService>(ConfiguracionDemo.ColaDeAgentes);
 builder.Services.AddSingleton<IClasificadorCanal, ClasificadorCanalKestrel>();
 builder.Services.AddScoped<DisponibilidadAgentes>();
 
@@ -100,6 +101,9 @@ builder.Services.AddSingleton<LectorAdjuntos>();
 // Un solo «Enviar correo» a la vez en todo el proceso.
 builder.Services.AddSingleton<GuardiaEnvios>();
 builder.Services.AddScoped<EnviosService>();
+
+// En la demo, Claude, Word, la descarga de ofertas, MSAL y Graph se resuelven apagados (después de registrarlos).
+ConfiguracionDemo.ApagarServiciosPeligrosos(builder.Services);
 
 // --- Canal por el NOMBRE del endpoint: cada conexión de «Local» o «Remoto» lleva su marca ---
 builder.WebHost.ConfigureKestrel((contexto, kestrel) => kestrel
