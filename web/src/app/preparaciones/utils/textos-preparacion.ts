@@ -122,8 +122,8 @@ export function tituloRevisarAMano(
 }
 
 /**
- * Por qué no lo ha arreglado la app y dónde está el Word, sin jerga. null si ya no toca enviarla. No dice que se
- * vuelva a guardar el PDF: el correo de la app solo adjunta el PDF revisado (si cambia, no lo envía)
+ * Por qué no lo ha arreglado la app, dónde está el Word y qué pasa con el correo si se corrige, sin jerga. null si ya
+ * no toca enviarla. El correo de la app solo adjunta el PDF revisado: uno cambiado no lo envía
  */
 export function textoRevisarAMano(
   preparacion: Pick<Preparacion, 'carpetaSemana'>,
@@ -131,7 +131,7 @@ export function textoRevisarAMano(
 ): string | null {
   return paso === 'hecho'
     ? null
-    : `La app no cambia fechas, datos de contacto ni titulaciones, así que esto tienes que corregirlo tú. El Word está en Curriculum, carpeta «${preparacion.carpetaSemana}».`;
+    : `La app no cambia fechas, datos de contacto ni titulaciones, así que esto tienes que corregirlo tú en el Word, que está en Curriculum, carpeta «${preparacion.carpetaSemana}». Si lo corriges, el correo de la app ya no podrá adjuntar ese PDF: envía la candidatura por tu cuenta.`;
 }
 
 /** Cada aviso para leerlo en el panel: «En el CV, pon…» (con la primera letra del texto en minúscula) */

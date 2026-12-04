@@ -194,8 +194,9 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
 
         var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
 
-        Assert.Equal(["Antes de enviar, corrige a mano: en el CV, pon «metodologías ágiles» en vez de «Scrum».",
-            "Antes de enviar, corrige a mano: revisa la fecha."], dto.Avisos);
+        const string Despues = " Si lo corriges, envía la candidatura por tu cuenta, porque este correo solo adjunta el PDF revisado.";
+        Assert.Equal(["El revisor ha visto esto en partes que la app no cambia: en el CV, pon «metodologías ágiles» en vez de «Scrum»." + Despues,
+            "El revisor ha visto esto en partes que la app no cambia: revisa la fecha." + Despues], dto.Avisos);
     }
 
     [Theory]

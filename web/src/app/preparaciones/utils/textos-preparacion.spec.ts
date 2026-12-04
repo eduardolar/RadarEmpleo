@@ -393,7 +393,7 @@ describe('lo que hay que revisar a mano', () => {
 
   it('el texto dice dónde está el Word; ya enviada, no dice nada', () => {
     expect(textoRevisarAMano({ carpetaSemana: 'Semana 2026-11-30 (30 nov - 6 dic)' })).toBe(
-      'La app no cambia fechas, datos de contacto ni titulaciones, así que esto tienes que corregirlo tú. El Word está en Curriculum, carpeta «Semana 2026-11-30 (30 nov - 6 dic)».',
+      'La app no cambia fechas, datos de contacto ni titulaciones, así que esto tienes que corregirlo tú en el Word, que está en Curriculum, carpeta «Semana 2026-11-30 (30 nov - 6 dic)». Si lo corriges, el correo de la app ya no podrá adjuntar ese PDF: envía la candidatura por tu cuenta.',
     );
     expect(textoRevisarAMano({ carpetaSemana: 'S' }, 'hecho')).toBeNull();
   });

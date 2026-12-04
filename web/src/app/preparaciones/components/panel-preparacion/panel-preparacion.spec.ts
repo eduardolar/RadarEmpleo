@@ -295,7 +295,7 @@ describe('PanelPreparacion', () => {
       const aMano = elemento().querySelector('.panel-preparacion__a-mano')!;
       expect(aMano.querySelector('h4')?.textContent?.trim()).toBe('Revisa a mano antes de enviar');
       expect(aMano.querySelector('p')?.textContent?.trim()).toBe(
-        'La app no cambia fechas, datos de contacto ni titulaciones, así que esto tienes que corregirlo tú. El Word está en Curriculum, carpeta «Semana 2026-11-30 (30 nov - 6 dic)».',
+        'La app no cambia fechas, datos de contacto ni titulaciones, así que esto tienes que corregirlo tú en el Word, que está en Curriculum, carpeta «Semana 2026-11-30 (30 nov - 6 dic)». Si lo corriges, el correo de la app ya no podrá adjuntar ese PDF: envía la candidatura por tu cuenta.',
       );
       expect([...aMano.querySelectorAll('li')].map((li) => li.textContent!.trim())).toEqual([
         'En el CV, pon «metodologías ágiles» en vez de «Scrum».',
