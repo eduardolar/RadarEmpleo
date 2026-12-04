@@ -13,7 +13,7 @@ namespace RadarEmpleo.Tests;
 /// 600 000 000, DNI con la letra bien pero de nadie y dominios que no existen. Sus textos exactos están en
 /// <c>permitidos.json</c>.
 /// </summary>
-public sealed class ComprobarDatosPersonalesTests : IDisposable
+public sealed partial class ComprobarDatosPersonalesTests : IDisposable
 {
     private const string Aviso = "Aviso: sin lista privada (DATOS_PERSONALES_PRIVADOS o --privados): solo se buscan los patrones genéricos.";
     private const string Telefono = "600 000 000";
@@ -28,7 +28,7 @@ public sealed class ComprobarDatosPersonalesTests : IDisposable
         // Git deja de solo lectura sus objetos: en Windows hay que quitárselo para poder borrar.
         foreach (var archivo in Directory.EnumerateFiles(_temporal, "*", SearchOption.AllDirectories))
             File.SetAttributes(archivo, FileAttributes.Normal);
-        try { Directory.Delete(_temporal, recursive: true); } catch (IOException) { /* temporal */ }
+        try { Directory.Delete(_temporal, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* temporal */ }
     }
 
     private static string[] Buscar(string archivo, string texto, params string[] privados) =>
@@ -81,12 +81,17 @@ public sealed class ComprobarDatosPersonalesTests : IDisposable
     public void Permitidos_SeCitanASiMismosSinDarPositivo()
     {
         const string Archivo = "scripts/datos-personales/permitidos.json";
-        var buscador = new Buscador(Configuracion.Cargar(ConfigConPermitido("""{ "archivo": "a.cs", "texto": "600 000 000", "motivo": "Inventado." }""")), []);
-        string[] Hallazgos(string texto) => [.. buscador.Buscar(Archivo, Archivo, texto, false).Select(h => h.ToString())];
+        var config = Configuracion.Cargar(ConfigConPermitido("""
+            { "archivo": "a.cs", "texto": "600 000 000", "motivo": "Inventado." },
+            { "archivo": "a.cs", "texto": "C:\\Users\\PersonaInventada", "motivo": "Inventado." }
+            """));
+        var buscador = new Buscador(config, [], rutaPermitidos: Archivo);
+        string[] Hallazgos(string archivo, string texto) => [.. buscador.Buscar(archivo, archivo, texto, false).Select(h => h.ToString())];
 
-        Assert.Empty(Buscar(Archivo, """{ "texto": "C:\\Users\\PersonaInventada\\" }"""));
-        Assert.Empty(Hallazgos("""{ "texto": "600 000 000" }"""));
-        Assert.Equal([$"{Archivo}:1 · teléfono · 6** *** *01"], Hallazgos("600 000 001"));
+        // Solo en el permitidos.json en uso, y aunque esté escapado como en JSON.
+        Assert.Empty(Hallazgos(Archivo, """{ "texto": "600 000 000" }, { "texto": "C:\\Users\\PersonaInventada" }"""));
+        Assert.Equal([$"{Archivo}:1 · teléfono · 6** *** *01"], Hallazgos(Archivo, "600 000 001"));
+        Assert.Equal(["otra/datos-personales/permitidos.json:1 · teléfono · 6** *** *00"], Hallazgos("otra/datos-personales/permitidos.json", Telefono));
     }
 
     [Theory]
@@ -109,7 +114,7 @@ public sealed class ComprobarDatosPersonalesTests : IDisposable
     [Fact]
     public void ListaPrivada_SinTildesNiMayusculasYSoloPalabrasEnteras()
     {
-        Assert.Equal(["cv.md:2 · lista privada · J*** ********EZ"], Buscar("cv.md", "Hola\nFirma: JOSE INVENTADEZ.", "José Inventádez"));
+        Assert.Equal(["cv.md:2 · lista privada"], Buscar("cv.md", "Hola\nFirma: JOSE INVENTADEZ.", "José Inventádez"));
         Assert.Empty(Buscar("cv.md", "joseinventadez y xjosé inventádez", "José Inventádez"));
     }
 
@@ -217,11 +222,11 @@ public sealed class ComprobarDatosPersonalesTests : IDisposable
         Assert.Equal(new[]
         {
             "carta.pdf:binario · DNI o NIE · 1******8Z",
-            "carta.pdf:binario · lista privada · P****** *******da",
-            "cv.docx!docProps/core.xml:binario · lista privada · P****** *******da",
+            "carta.pdf:binario · lista privada",
+            "cv.docx!docProps/core.xml:binario · lista privada",
             "cv.docx!word/document.xml:binario · teléfono · 6** *** *00",
             "foto.png:binario · correo · p******.*********@******.****nt",
-            "foto.png:binario · lista privada · P****** *******da",
+            "foto.png:binario · lista privada",
             "radar-demo.db:binario · IBAN · E*** **** **** **** **** **00"
         }.Order(), lineas[..^1].Order());
     }

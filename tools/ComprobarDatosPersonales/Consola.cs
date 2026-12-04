@@ -19,7 +19,7 @@ public static partial class Consola
           --repo <ruta>         el repositorio (por defecto, la carpeta actual)
           --config <carpeta>    patrones.json y permitidos.json (por defecto, <repo>/scripts/datos-personales)
           --privados <archivo>  la lista privada, una entrada por línea (también en la variable DATOS_PERSONALES_PRIVADOS)
-        Sale con 2 si la configuración o las opciones están mal.
+        Sale con 2 si la configuración o las opciones están mal, o si algún archivo no se ha podido revisar.
         """;
 
     // «@@ -1,2 +3,4 @@»: la línea nueva donde empieza el trozo.
@@ -39,11 +39,12 @@ public static partial class Consola
             else return Error(salida, $"No se entiende «{args[i]}».\n{Uso}");
         }
         if (modo is null) return Error(salida, Uso);
-        repo = Path.GetFullPath(repo ?? Directory.GetCurrentDirectory());
 
         try
         {
-            var configuracion = Configuracion.Cargar(config ?? Path.Combine(repo, "scripts", "datos-personales"));
+            repo = Path.GetFullPath(repo ?? Directory.GetCurrentDirectory());
+            var carpetaConfig = Path.GetFullPath(config ?? Path.Combine(repo, "scripts", "datos-personales"));
+            var configuracion = Configuracion.Cargar(carpetaConfig);
             var privados = Entradas(privadosEntorno);
             if (archivoPrivados is not null)
             {
@@ -53,22 +54,34 @@ public static partial class Consola
             if (privados.Count == 0)
                 salida.WriteLine($"Aviso: sin lista privada ({VariablePrivados} o --privados): solo se buscan los patrones genéricos.");
 
-            var buscador = new Buscador(configuracion, privados);
+            var raiz = modo == "carpeta" ? Path.GetFullPath(carpeta!) : repo;
+            var permitidos = Path.GetRelativePath(raiz, Path.Combine(carpetaConfig, "permitidos.json")).Replace('\\', '/');
+            var revision = new Revision(new Buscador(configuracion, privados, permitidos.StartsWith("../") || Path.IsPathRooted(permitidos) ? null : permitidos));
             var hallazgos = (modo switch
             {
-                "arbol" => Arbol(buscador, repo),
-                "carpeta" => Carpeta(buscador, Path.GetFullPath(carpeta!)),
-                _ => Historial(buscador, repo)
+                "arbol" => revision.Arbol(repo),
+                "carpeta" => revision.Carpeta(raiz),
+                _ => revision.Historial(repo)
             }).Distinct().ToList();
 
             foreach (var h in hallazgos) salida.WriteLine(h);
+            foreach (var e in revision.Errores) salida.WriteLine(e);
             salida.WriteLine(hallazgos.Count == 0 ? "Sin datos personales." : $"{hallazgos.Count} posibles datos personales.");
             if (modo == "historial") salida.WriteLine("Historial: solo es un informe; no se ha cambiado nada.");
-            return modo != "historial" && hallazgos.Count > 0 ? 1 : 0;
+            return revision.Errores.Count > 0 ? 2 : modo != "historial" && hallazgos.Count > 0 ? 1 : 0;
         }
         catch (ErrorConfiguracion e)
         {
             return Error(salida, e.Message);
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or DirectoryNotFoundException)
+        {
+            return Error(salida, "No se puede leer una de las carpetas que hay que revisar: no se ha terminado la revisión.");
+        }
+        catch (Exception e)
+        {
+            // Nunca el mensaje: puede llevar una ruta o un trozo del archivo.
+            return Error(salida, $"Error inesperado ({e.GetType().Name}): no se ha terminado la revisión.");
         }
     }
 
@@ -76,51 +89,71 @@ public static partial class Consola
     public static List<string> Entradas(string? texto) =>
         [.. (texto ?? "").Split('\n').Select(l => l.Trim()).Where(l => l.Length >= 3 && !l.StartsWith('#'))];
 
-    private static IEnumerable<Hallazgo> Arbol(Buscador buscador, string repo) =>
-        Git.Lineas(repo, "ls-files", "-z")
-            .SelectMany(l => l.Split('\0', StringSplitOptions.RemoveEmptyEntries)).ToList()
-            .SelectMany(relativa => Archivo(buscador, Path.Combine(repo, relativa), relativa));
-
-    private static IEnumerable<Hallazgo> Carpeta(Buscador buscador, string raiz)
-    {
-        if (!Directory.Exists(raiz)) throw new ErrorConfiguracion("No existe la carpeta que hay que revisar.");
-        return Directory.EnumerateFiles(raiz, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
-            .SelectMany(ruta => Archivo(buscador, ruta, Path.GetRelativePath(raiz, ruta).Replace('\\', '/')));
-    }
-
-    // Los enlaces simbólicos no se siguen: podrían sacar la búsqueda del repositorio.
-    private static IEnumerable<Hallazgo> Archivo(Buscador buscador, string ruta, string relativa) =>
-        !File.Exists(ruta) || File.GetAttributes(ruta).HasFlag(FileAttributes.ReparsePoint)
-            ? []
-            : Lector.Leer(ruta, relativa).SelectMany(t => buscador.Buscar(relativa, t.Origen, t.Texto, t.Binario));
-
-    /// <summary>
-    /// Lo añadido en cada commit (las líneas «+» del diff, con su línea en el archivo nuevo) y los mensajes. Lo borrado
-    /// también se añadió alguna vez, así que no hace falta mirarlo. Los binarios del historial no se leen.
-    /// </summary>
-    private static IEnumerable<Hallazgo> Historial(Buscador buscador, string repo)
-    {
-        string commit = "", archivo = "";
-        int linea = 0, lineaMensaje = 0;
-        var enMensaje = false;
-        foreach (var l in Git.Lineas(repo, "log", "-p", "--all", "--no-color", "--no-ext-diff", "--no-textconv",
-                     "--src-prefix=a/", "--dst-prefix=b/", "--format=%x00commit %h%n%B"))
-        {
-            IEnumerable<Hallazgo> encontrados = [];
-            if (l.StartsWith("\0commit ")) (commit, enMensaje, lineaMensaje) = (l[8..], true, 0);
-            else if (l.StartsWith("diff --git ")) enMensaje = false;
-            else if (enMensaje) encontrados = buscador.BuscarLinea("", $"{commit}:(mensaje)", l, ++lineaMensaje);
-            else if (l.StartsWith("+++ ")) archivo = l.StartsWith("+++ b/") ? l[6..] : "";
-            else if (CabeceraTrozo().Match(l) is { Success: true } trozo) linea = int.Parse(trozo.Groups["linea"].Value);
-            else if (l.StartsWith('+')) encontrados = buscador.BuscarLinea(archivo, $"{commit}:{archivo}", l[1..], linea++);
-            else if (l.StartsWith(' ')) linea++;
-            foreach (var h in encontrados) yield return h;
-        }
-    }
-
     private static int Error(TextWriter salida, string mensaje)
     {
         salida.WriteLine(mensaje);
         return 2;
+    }
+
+    /// <summary>Una revisión: los hallazgos de cada modo y los archivos que no se han podido leer.</summary>
+    private sealed class Revision(Buscador buscador)
+    {
+        public List<string> Errores { get; } = [];
+
+        private bool Sensible(string linea) => buscador.BuscarLinea("", "", linea, 1).Any();
+
+        public IEnumerable<Hallazgo> Arbol(string repo) =>
+            Git.Lineas(repo, ["ls-files", "-z"], '\0', Sensible).Where(l => l.Length > 0).ToList()
+                .SelectMany(relativa => Archivo(Path.Combine(repo, relativa), relativa));
+
+        public IEnumerable<Hallazgo> Carpeta(string raiz)
+        {
+            if (!Directory.Exists(raiz)) throw new ErrorConfiguracion("No existe la carpeta que hay que revisar.");
+            var opciones = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
+            return Directory.EnumerateFiles(raiz, "*", opciones)
+                .SelectMany(ruta => Archivo(ruta, Path.GetRelativePath(raiz, ruta).Replace('\\', '/')));
+        }
+
+        // Los enlaces simbólicos no se siguen: podrían sacar la búsqueda del repositorio. Un archivo que no se puede leer
+        // no se salta en silencio: es un error (salida 2).
+        private List<Hallazgo> Archivo(string ruta, string relativa)
+        {
+            try
+            {
+                if (!File.Exists(ruta) || File.GetAttributes(ruta).HasFlag(FileAttributes.ReparsePoint)) return [];
+                return [.. Lector.Leer(ruta, relativa).SelectMany(t => t.Aviso is { } aviso
+                    ? [new Hallazgo(t.Origen, 0, aviso, "", "")]
+                    : buscador.Buscar(relativa, t.Origen, t.Texto, t.Binario))];
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or RegexMatchTimeoutException)
+            {
+                Errores.Add($"No se puede revisar {relativa}.");
+                return [];
+            }
+        }
+
+        /// <summary>
+        /// Lo añadido en cada commit (las líneas «+» del diff, con su línea en el archivo nuevo) y los mensajes. Lo borrado
+        /// también se añadió alguna vez, así que no hace falta mirarlo. Los binarios del historial no se leen.
+        /// </summary>
+        public IEnumerable<Hallazgo> Historial(string repo)
+        {
+            string commit = "", archivo = "";
+            int linea = 0, lineaMensaje = 0;
+            var enMensaje = false;
+            foreach (var l in Git.Lineas(repo, ["log", "-p", "--all", "--no-color", "--no-ext-diff", "--no-textconv",
+                         "--src-prefix=a/", "--dst-prefix=b/", "--format=%x00commit %h%n%B"], sensible: Sensible))
+            {
+                IEnumerable<Hallazgo> encontrados = [];
+                if (l.StartsWith("\0commit ")) (commit, enMensaje, lineaMensaje) = (l[8..], true, 0);
+                else if (l.StartsWith("diff --git ")) enMensaje = false;
+                else if (enMensaje) encontrados = buscador.BuscarLinea("", $"{commit}:(mensaje)", l, ++lineaMensaje);
+                else if (l.StartsWith("+++ ")) archivo = l.StartsWith("+++ b/") ? l[6..] : "";
+                else if (CabeceraTrozo().Match(l) is { Success: true } trozo) linea = int.Parse(trozo.Groups["linea"].Value);
+                else if (l.StartsWith('+')) encontrados = buscador.BuscarLinea(archivo, $"{commit}:{archivo}", l[1..], linea++);
+                else if (l.StartsWith(' ')) linea++;
+                foreach (var h in encontrados) yield return h;
+            }
+        }
     }
 }

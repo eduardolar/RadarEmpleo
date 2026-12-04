@@ -3,13 +3,20 @@ using System.Text;
 
 namespace RadarEmpleo.ComprobarDatosPersonales;
 
-/// <summary>Lanza git (oculto, con argumentos sueltos y un tiempo máximo) y lee lo que escribe, línea a línea.</summary>
+/// <summary>Lanza git (oculto, con argumentos sueltos y un tiempo máximo) y lee lo que escribe, trozo a trozo.</summary>
 public static class Git
 {
     public static readonly TimeSpan TiempoMaximo = TimeSpan.FromMinutes(10);
 
-    /// <summary>Las líneas de <c>git <paramref name="orden"/> …</c>, con las rutas sin escapar (core.quotepath).</summary>
-    public static IEnumerable<string> Lineas(string repo, string orden, params string[] argumentos)
+    public const string LineaTapada = "(línea tapada: puede llevar un dato personal)";
+
+    /// <summary>
+    /// Los trozos de <c>git -c core.quotepath=false <paramref name="argumentos"/></c>, partidos solo por
+    /// <paramref name="separador"/> (un «\r» suelto no parte). Si git falla, el error lleva lo que ha escrito en stderr,
+    /// salvo las líneas en las que <paramref name="sensible"/> vea un dato.
+    /// </summary>
+    public static IEnumerable<string> Lineas(string repo, IReadOnlyList<string> argumentos, char separador = '\n',
+        Func<string, bool>? sensible = null, TimeSpan? tiempoMaximo = null)
     {
         var inicio = new ProcessStartInfo("git")
         {
@@ -21,26 +28,50 @@ public static class Git
             StandardOutputEncoding = new UTF8Encoding(false),
             StandardErrorEncoding = new UTF8Encoding(false)
         };
-        foreach (var a in (string[])["-c", "core.quotepath=false", orden, .. argumentos]) inicio.ArgumentList.Add(a);
+        foreach (var a in (string[])["-c", "core.quotepath=false", .. argumentos]) inicio.ArgumentList.Add(a);
+        var orden = Orden(argumentos);
         using var proceso = Lanzar(inicio);
         var errores = new StringBuilder();
-        proceso.ErrorDataReceived += (_, e) => { lock (errores) errores.AppendLine(e.Data); };
+        proceso.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data is { } l) lock (errores) errores.AppendLine(sensible?.Invoke(l) == true ? LineaTapada : l);
+        };
         proceso.BeginErrorReadLine();
         // Pasado el tiempo máximo se cierra git con todo su árbol, aunque no escriba nada.
-        var cortado = false;
-        using var temporizador = new Timer(_ => { cortado = true; Cerrar(proceso); }, null, TiempoMaximo, Timeout.InfiniteTimeSpan);
+        using var corte = new CancellationTokenSource(tiempoMaximo ?? TiempoMaximo);
+        using var registro = corte.Token.Register(() => Cerrar(proceso));
         try
         {
-            while (proceso.StandardOutput.ReadLine() is { } linea) yield return linea;
+            var buffer = new char[8192];
+            var trozo = new StringBuilder();
+            int leidos;
+            while ((leidos = proceso.StandardOutput.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                for (var i = 0; i < leidos; i++)
+                {
+                    if (buffer[i] != separador) { trozo.Append(buffer[i]); continue; }
+                    yield return trozo.ToString();
+                    trozo.Clear();
+                }
+            }
+            if (trozo.Length > 0) yield return trozo.ToString();
             proceso.WaitForExit();
-            if (cortado) throw new ErrorConfiguracion($"git {orden} tarda demasiado: se ha cortado.");
+            if (corte.IsCancellationRequested) throw new ErrorConfiguracion($"git {orden} tarda demasiado: se ha cortado.");
             if (proceso.ExitCode != 0)
-                throw new ErrorConfiguracion($"git {orden} ha fallado (código {proceso.ExitCode}): {errores.ToString().Trim()}");
+                lock (errores) throw new ErrorConfiguracion($"git {orden} ha fallado (código {proceso.ExitCode}): {errores.ToString().Trim()}");
         }
         finally
         {
             Cerrar(proceso);
         }
+    }
+
+    // La orden de git, saltando los «-c clave=valor».
+    private static string Orden(IReadOnlyList<string> argumentos)
+    {
+        var i = 0;
+        while (i < argumentos.Count - 1 && argumentos[i] == "-c") i += 2;
+        return i < argumentos.Count ? argumentos[i] : "";
     }
 
     private static void Cerrar(Process proceso)

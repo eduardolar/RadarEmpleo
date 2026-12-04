@@ -51,6 +51,8 @@ public sealed record Configuracion(IReadOnlyList<PatronCompilado> Patrones, IRea
             {
                 throw new ErrorConfiguracion($"patrones.json: la expresión del patrón «{p.Tipo}» no es válida.");
             }
+            if ((p.PermitidoEn ?? []).Any(GlobAmplio))
+                throw new ErrorConfiguracion($"patrones.json: el patrón «{p.Tipo}» tiene un permitidoEn que lo cubre todo.");
             return new PatronCompilado(p, expresion, [.. (p.PermitidoEn ?? []).Select(Glob)],
                 new HashSet<string>(p.Ignorar ?? [], StringComparer.OrdinalIgnoreCase));
         }).ToList();
@@ -61,9 +63,18 @@ public sealed record Configuracion(IReadOnlyList<PatronCompilado> Patrones, IRea
                 ? throw new ErrorConfiguracion($"permitidos.json: a la excepción {i + 1} le falta el archivo o el texto.")
                 : string.IsNullOrWhiteSpace(p.Motivo)
                     ? throw new ErrorConfiguracion($"permitidos.json: la excepción {i + 1} («{p.Archivo}») no tiene motivo.")
-                    : (Glob(p.Archivo), p)).ToList();
+                    : GlobAmplio(p.Archivo)
+                        ? throw new ErrorConfiguracion($"permitidos.json: la excepción {i + 1} tiene un archivo que lo cubre todo.")
+                        : (Glob(p.Archivo), p)).ToList();
         return new Configuracion(compilados, excepciones);
     }
+
+    /// <summary>
+    /// Un glob que no nombra ninguna carpeta ni archivo (<c>*</c>, <c>**</c>, <c>**/*</c>, <c>**/*.*</c>, <c>*.cs</c>…):
+    /// una excepción así lo taparía todo.
+    /// </summary>
+    public static bool GlobAmplio(string glob) =>
+        !Regex.Replace(glob.Replace('\\', '/'), @"\*\.[^/]*$", "").Any(char.IsLetterOrDigit);
 
     /// <summary>Un glob de rutas con «/» (<c>*</c>, <c>**</c> y <c>?</c>) como expresión anclada.</summary>
     public static Regex Glob(string glob)
@@ -83,7 +94,7 @@ public sealed record Configuracion(IReadOnlyList<PatronCompilado> Patrones, IRea
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            throw new ErrorConfiguracion($"No se puede leer {nombre} en {carpeta}.");
+            throw new ErrorConfiguracion($"No se puede leer {nombre} en la carpeta de configuración.");
         }
         catch (JsonException e)
         {

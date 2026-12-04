@@ -15,12 +15,22 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $raiz = Split-Path -Parent $PSScriptRoot
-$argumentos = @('run', '--project', (Join-Path $raiz 'tools/ComprobarDatosPersonales'), '--', $Modo)
-if ($Modo -eq 'carpeta') {
-    if (-not $Ruta) { Write-Error 'Falta la carpeta: comprobar-datos-personales.ps1 carpeta <ruta>'; exit 2 }
-    $argumentos += (Resolve-Path -LiteralPath $Ruta).Path
+$proyecto = Join-Path $raiz 'tools/ComprobarDatosPersonales'
+# Un 1 es "ha encontrado algo": todo lo que no deja revisar (rutas, compilacion) sale con 2.
+try {
+    $argumentos = @('run', '--no-build', '--project', $proyecto, '--', $Modo)
+    if ($Modo -eq 'carpeta') {
+        if (-not $Ruta) { throw 'Falta la carpeta: comprobar-datos-personales.ps1 carpeta <ruta>' }
+        $argumentos += (Resolve-Path -LiteralPath $Ruta).Path
+    }
+    $argumentos += @('--repo', $raiz)
+    if ($Privados) { $argumentos += @('--privados', (Resolve-Path -LiteralPath $Privados).Path) }
 }
-$argumentos += @('--repo', $raiz)
-if ($Privados) { $argumentos += @('--privados', (Resolve-Path -LiteralPath $Privados).Path) }
+catch {
+    [Console]::Error.WriteLine("No se puede revisar: $($_.Exception.Message)")
+    exit 2
+}
+& dotnet build $proyecto --nologo -v q | Out-Null
+if ($LASTEXITCODE -ne 0) { [Console]::Error.WriteLine('No compila el comprobador: no se ha revisado nada.'); exit 2 }
 & dotnet @argumentos
 exit $LASTEXITCODE
