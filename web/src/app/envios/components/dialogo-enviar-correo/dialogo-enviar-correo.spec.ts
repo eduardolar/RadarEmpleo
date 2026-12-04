@@ -1,0 +1,302 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
+import { provideRouter } from '@angular/router';
+import { of, Subject } from 'rxjs';
+import { crearConectado, crearEstadoCorreo } from '../../../correo/utils/estado-correo-de-prueba';
+import { EstadoCorreo } from '../../../correo/interfaces/estado-correo.interface';
+import { AvisosService } from '../../../shared/services/avisos.service';
+import { Envio } from '../../interfaces/envio.interface';
+import { crearEnvio } from '../../utils/envio-de-prueba';
+import {
+  DialogoEnviarCorreo,
+  TEXTO_DESCARTADO,
+  TEXTO_SIN_CONFIRMAR,
+  TEXTO_VISTA_GUARDADA,
+} from './dialogo-enviar-correo';
+
+const URL_CREAR = '/api/candidaturas/12/envios';
+const HASH_NUEVO = 'b'.repeat(64);
+
+describe('DialogoEnviarCorreo', () => {
+  let fixture: ComponentFixture<DialogoEnviarCorreo>;
+  let http: HttpTestingController;
+  let cerrar: ReturnType<typeof vi.fn>;
+  let abrirConfirmacion: ReturnType<typeof vi.fn>;
+  let avisos: Record<'exito' | 'error', ReturnType<typeof vi.fn>>;
+
+  async function crear(correo: EstadoCorreo = crearConectado()): Promise<void> {
+    cerrar = vi.fn();
+    avisos = { exito: vi.fn(), error: vi.fn() };
+    abrirConfirmacion = vi.fn(() => ({ afterClosed: () => of(true) }));
+    TestBed.configureTestingModule({
+      imports: [DialogoEnviarCorreo],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        {
+          provide: MAT_DIALOG_DATA,
+          useValue: { candidaturaId: 12, empresa: 'Acme', puesto: 'Desarrollador .NET' },
+        },
+        {
+          provide: MatDialogRef,
+          useValue: {
+            close: cerrar,
+            keydownEvents: () => new Subject(),
+            backdropClick: () => new Subject(),
+          },
+        },
+        { provide: AvisosService, useValue: avisos },
+      ],
+    });
+    // overrideProvider: MatDialogModule, importado por el componente, trae su propio MatDialog
+    TestBed.overrideProvider(MatDialog, { useValue: { open: abrirConfirmacion } });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(DialogoEnviarCorreo);
+    await fixture.whenStable();
+    http.expectOne('/api/correo/estado').flush(correo);
+  }
+
+  /** Abre el diálogo con el borrador recién creado */
+  async function abrir(envio: Envio = crearEnvio(), correo?: EstadoCorreo): Promise<void> {
+    await crear(correo);
+    http.expectOne({ method: 'POST', url: URL_CREAR }).flush(envio);
+    await fixture.whenStable();
+  }
+
+  afterEach(() => {
+    http.verify();
+    vi.restoreAllMocks();
+  });
+
+  function elemento(): HTMLElement {
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  function texto(): string {
+    return elemento().textContent!.replace(/\s+/g, ' ');
+  }
+
+  function boton(nombre: string): HTMLButtonElement | undefined {
+    return [...elemento().querySelectorAll('button')].find((b) => b.textContent?.trim() === nombre);
+  }
+
+  function campo(nombre: string): HTMLInputElement {
+    return elemento().querySelector<HTMLInputElement>(`[formcontrolname="${nombre}"]`)!;
+  }
+
+  async function escribir(nombre: string, valor: string): Promise<void> {
+    campo(nombre).value = valor;
+    campo(nombre).dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+  }
+
+  async function pulsar(nombre: string): Promise<void> {
+    boton(nombre)!.click();
+    await fixture.whenStable();
+  }
+
+  function conflicto(codigo: string, extra: object = {}) {
+    return [
+      { detail: 'Mensaje de la API.', codigo, ...extra },
+      { status: 409, statusText: 'Conflict' },
+    ] as const;
+  }
+
+  it('crea el borrador y lo enseña: de quién, para quién, adjuntos con su tamaño y avisos', async () => {
+    await abrir(crearEnvio({ avisos: ['Ya escribiste a Acme hace 12 días.'] }));
+    expect(texto()).toContain('De:persona.ejemplo@hotmail.com');
+    expect(campo('para').value).toBe('rrhh@acme.example');
+    expect(campo('asunto').value).toBe('Candidatura: Desarrollador .NET');
+    expect(campo('cuerpo').value).toContain('Os adjunto mi CV');
+    expect(texto()).toContain('Ya escribiste a Acme hace 12 días.');
+    expect(elemento().querySelector('a[href="/api/documentos/32/archivo"]')).not.toBeNull();
+    expect(texto()).toContain('178 KB');
+    expect(elemento().querySelector<HTMLInputElement>('mat-checkbox input')!.checked).toBe(true);
+    expect(boton('Enviar correo')!.disabled).toBe(false);
+  });
+
+  it('si la candidatura ya tiene un correo, abre ese', async () => {
+    await crear();
+    http.expectOne(URL_CREAR).flush(...conflicto('EnvioActivo', { envioActivoId: 9 }));
+    await fixture.whenStable();
+    expect(texto()).toContain('Esta candidatura ya tiene un correo: abriéndolo…');
+
+    http
+      .expectOne('/api/envios/9')
+      .flush(crearEnvio({ id: 9, estado: 'SinConfirmar', error: 'Outlook no contestó.' }));
+    await fixture.whenStable();
+
+    expect(texto()).toContain(TEXTO_SIN_CONFIRMAR);
+    expect(texto()).toContain('Outlook no contestó.');
+    expect(campo('para')).toBeNull();
+    expect(boton('Enviar correo')).toBeUndefined();
+  });
+
+  it('si no se puede crear lo dice; solo ofrece reintentar si no es una regla', async () => {
+    await crear();
+    http.expectOne(URL_CREAR).flush(...conflicto('SinPreparacionLista'));
+    await fixture.whenStable();
+    expect(elemento().querySelector('[role="alert"]')!.textContent).toContain(
+      'El CV todavía no está preparado',
+    );
+    expect(boton('Reintentar')).toBeUndefined();
+
+    TestBed.resetTestingModule();
+    await crear();
+    http.expectOne(URL_CREAR).error(new ProgressEvent('error'));
+    await fixture.whenStable();
+    await pulsar('Reintentar');
+    http.expectOne(URL_CREAR).flush(crearEnvio());
+    await fixture.whenStable();
+    expect(campo('para').value).toBe('rrhh@acme.example');
+  });
+
+  it('sin correo conectado avisa con enlace a Ajustes y no deja enviar', async () => {
+    await abrir(crearEnvio({ cuentaRemitente: null }), crearEstadoCorreo());
+
+    expect(texto()).toContain('Tu correo no está conectado');
+    expect(elemento().querySelector('a[href="/ajustes"]')).not.toBeNull();
+    const enviar = boton('Enviar correo')!;
+    expect(enviar.getAttribute('aria-disabled')).toBe('true');
+    expect(enviar.getAttribute('aria-describedby')).toBe('sin-correo');
+  });
+
+  it('sin cambios confirma lo que se ve; mientras, «Enviando…»; al salir se cierra con el envío', async () => {
+    await abrir();
+    await pulsar('Enviar correo');
+
+    const confirmar = http.expectOne({ method: 'POST', url: '/api/envios/5/confirmar' });
+    expect(confirmar.request.body).toEqual({ hashResumen: 'a'.repeat(64) });
+    await fixture.whenStable();
+    expect(boton('Enviando…')!.getAttribute('aria-disabled')).toBe('true');
+
+    const enviado = crearEnvio({ estado: 'Enviada', fechaEnvio: '2026-12-04T10:05:00Z' });
+    confirmar.flush(enviado);
+    expect(cerrar).toHaveBeenCalledWith(enviado);
+  });
+
+  it('con cambios los guarda (sin la carta si se quita) y confirma con el hash nuevo', async () => {
+    await abrir();
+    await escribir('para', ' yo@hotmail.com ');
+    elemento().querySelector<HTMLInputElement>('mat-checkbox input')!.click();
+    await fixture.whenStable();
+    expect(elemento().querySelectorAll('a[target="_blank"]').length).toBe(1);
+
+    await pulsar('Enviar correo');
+    const guardar = http.expectOne({ method: 'PUT', url: '/api/envios/5/correo' });
+    expect(guardar.request.body).toMatchObject({
+      para: 'yo@hotmail.com',
+      adjuntosIds: [31],
+      hashResumen: 'a'.repeat(64),
+    });
+    guardar.flush(
+      crearEnvio({
+        para: 'yo@hotmail.com',
+        adjuntos: [crearEnvio().adjuntos[0]],
+        hashResumen: HASH_NUEVO,
+      }),
+    );
+
+    const confirmar = http.expectOne('/api/envios/5/confirmar');
+    expect(confirmar.request.body).toEqual({ hashResumen: HASH_NUEVO });
+    confirmar.flush(crearEnvio({ estado: 'Enviada' }));
+    expect(cerrar).toHaveBeenCalled();
+  });
+
+  it('si no se sabe si salió, se queda con el mensaje y el foco va al título', async () => {
+    await abrir();
+    boton('Enviar correo')!.focus();
+    await pulsar('Enviar correo');
+    http.expectOne('/api/envios/5/confirmar').flush(crearEnvio({ estado: 'SinConfirmar' }));
+    await fixture.whenStable();
+
+    expect(cerrar).not.toHaveBeenCalled();
+    expect(elemento().querySelector('[role="status"]')!.textContent).toContain(TEXTO_SIN_CONFIRMAR);
+    expect(document.activeElement).toBe(elemento().querySelector('h2'));
+  });
+
+  it('si Outlook lo rechaza, sigue el borrador con el error', async () => {
+    await abrir();
+    await pulsar('Enviar correo');
+    http
+      .expectOne('/api/envios/5/confirmar')
+      .flush(crearEnvio({ error: 'Outlook rechazó el correo.' }));
+    await fixture.whenStable();
+
+    expect(elemento().querySelector('[role="alert"]')!.textContent).toContain(
+      'Outlook rechazó el correo.',
+    );
+    expect(boton('Enviar correo')).toBeDefined();
+  });
+
+  it('con ResumenCambiado lo explica y recarga los campos con lo guardado', async () => {
+    await abrir();
+    await escribir('asunto', 'Mi asunto');
+    await pulsar('Enviar correo');
+    http.expectOne('/api/envios/5/correo').flush(...conflicto('ResumenCambiado'));
+    http
+      .expectOne('/api/envios/5')
+      .flush(crearEnvio({ asunto: 'Otro asunto', hashResumen: HASH_NUEVO }));
+    await fixture.whenStable();
+
+    expect(texto()).toContain('El correo ha cambiado mientras tanto');
+    expect(campo('asunto').value).toBe('Otro asunto');
+  });
+
+  it('con CuentaCambiada pide volver a guardar la vista previa antes de enviar', async () => {
+    await abrir();
+    await pulsar('Enviar correo');
+    http.expectOne('/api/envios/5/confirmar').flush(...conflicto('CuentaCambiada'));
+    http.expectOne('/api/envios/5').flush(crearEnvio());
+    await fixture.whenStable();
+    expect(texto()).toContain('revísala otra vez');
+    expect(boton('Enviar correo')).toBeUndefined();
+
+    await pulsar('Guardar la vista previa');
+    const guardar = http.expectOne({ method: 'PUT', url: '/api/envios/5/correo' });
+    guardar.flush(crearEnvio({ cuentaRemitente: 'otra@hotmail.com', hashResumen: HASH_NUEVO }));
+    await fixture.whenStable();
+
+    expect(texto()).toContain('De:otra@hotmail.com');
+    expect(texto()).toContain(TEXTO_VISTA_GUARDADA);
+    expect(boton('Enviar correo')).toBeDefined();
+  });
+
+  it('un 400 de un campo sale debajo de ese campo', async () => {
+    await abrir();
+    await escribir('para', 'no-es-correo');
+    await pulsar('Enviar correo');
+    http
+      .expectOne('/api/envios/5/correo')
+      .flush(
+        { errors: { para: ['La dirección no es válida.'] } },
+        { status: 400, statusText: 'Bad Request' },
+      );
+    await fixture.whenStable();
+
+    expect(elemento().querySelector('mat-error')!.textContent).toContain(
+      'La dirección no es válida.',
+    );
+  });
+
+  it('«Descartar borrador» pregunta antes y, si se confirma, lo descarta y cierra', async () => {
+    await abrir();
+    await pulsar('Descartar borrador');
+
+    expect(abrirConfirmacion).toHaveBeenCalled();
+    http
+      .expectOne({ method: 'POST', url: '/api/envios/5/cancelar' })
+      .flush(crearEnvio({ estado: 'Cancelada' }));
+    expect(avisos.exito).toHaveBeenCalledWith(TEXTO_DESCARTADO);
+    expect(cerrar).toHaveBeenCalledWith();
+  });
+
+  it('«Cerrar» deja el borrador como está y cierra sin resultado', async () => {
+    await abrir();
+    await pulsar('Cerrar');
+    expect(cerrar).toHaveBeenCalledWith(undefined);
+  });
+});

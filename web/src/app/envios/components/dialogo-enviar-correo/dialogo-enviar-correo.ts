@@ -1,0 +1,388 @@
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  ElementRef,
+  inject,
+  Injector,
+  linkedSignal,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
+import {
+  MAT_DIALOG_DATA,
+  MatDialog,
+  MatDialogModule,
+  MatDialogRef,
+} from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { RouterLink } from '@angular/router';
+import { filter, Observable } from 'rxjs';
+import { ErrorApi } from '../../../core/interfaces/error-api.interface';
+import { CorreoService } from '../../../correo/services/correo.service';
+import { urlArchivo } from '../../../documentos/utils/url-archivo';
+import {
+  confirmar,
+  intentosDeCerrar,
+} from '../../../shared/components/dialogo-confirmacion/dialogo-confirmacion';
+import { FechaMadridPipe } from '../../../shared/pipes/fecha-madrid.pipe';
+import { AvisosService } from '../../../shared/services/avisos.service';
+import {
+  aplicarErroresServidor,
+  CampoFormulario,
+  mensajeError,
+  obligatorio,
+} from '../../../shared/utils/validadores';
+import { AdjuntoEnvio, CODIGOS_ENVIO, CorreoEnvio, Envio } from '../../interfaces/envio.interface';
+import { EnviosService } from '../../services/envios.service';
+import { ETIQUETA_ESTADO_ENVIO, tamanoAdjunto, textoErrorEnvio } from '../../utils/textos-envio';
+
+export interface DatosDialogoEnviarCorreo {
+  candidaturaId: number;
+  empresa: string;
+  puesto: string;
+}
+
+export const TEXTO_YA_CREANDO = 'Ya se está preparando el correo; espera un momento.';
+export const TEXTO_SIN_CONFIRMAR = 'No sabemos si salió. Míralo en Enviados de Outlook.';
+export const TEXTO_DESCARTADO = 'Borrador descartado.';
+export const TEXTO_VISTA_GUARDADA =
+  'Vista previa guardada con la cuenta conectada. Revísala y pulsa «Enviar correo».';
+
+const CAMPOS: Record<'para' | 'asunto' | 'cuerpo', CampoFormulario> = {
+  para: { nombre: 'La dirección', obligatorio: 'Escribe a quién va el correo.' },
+  asunto: { nombre: 'El asunto', obligatorio: 'Escribe el asunto.' },
+  cuerpo: { nombre: 'El texto', obligatorio: 'Escribe el texto del correo.' },
+};
+
+/** Como Documento.TipoDesdeNombre en el dominio: la carta es el PDF que empieza por «Carta_» */
+function esCarta(adjunto: AdjuntoEnvio): boolean {
+  return adjunto.nombre.toLowerCase().startsWith('carta_');
+}
+
+function nuevoFormulario(envio: Envio | null) {
+  return new FormGroup({
+    para: new FormControl(envio?.para ?? '', { nonNullable: true, validators: [obligatorio] }),
+    asunto: new FormControl(envio?.asunto ?? '', { nonNullable: true, validators: [obligatorio] }),
+    cuerpo: new FormControl(envio?.cuerpo ?? '', { nonNullable: true, validators: [obligatorio] }),
+  });
+}
+
+/**
+ * «Enviar por correo» desde la ficha: crea el borrador (o abre el que ya ocupa la candidatura), lo
+ * enseña para revisarlo y lo envía. El envío que se ve es siempre el de la señal del servicio: si
+ * cambia en la API (otro hash), los campos se rehacen con lo guardado. Se cierra solo al enviarse,
+ * devolviendo el envío; si no se sabe si salió o falla, se queda con el mensaje
+ */
+@Component({
+  imports: [
+    NgTemplateOutlet,
+    ReactiveFormsModule,
+    RouterLink,
+    MatDialogModule,
+    MatButtonModule,
+    MatCheckboxModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatProgressBarModule,
+    FechaMadridPipe,
+  ],
+  selector: 'app-dialogo-enviar-correo',
+  templateUrl: './dialogo-enviar-correo.html',
+})
+export class DialogoEnviarCorreo {
+  private readonly envios = inject(EnviosService);
+  private readonly correo = inject(CorreoService);
+  private readonly avisos = inject(AvisosService);
+  private readonly dialog = inject(MatDialog);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private readonly titulo = viewChild.required<ElementRef<HTMLElement>>('titulo');
+  private readonly dialogRef = inject<MatDialogRef<DialogoEnviarCorreo, Envio>>(MatDialogRef);
+
+  protected readonly datos = inject<DatosDialogoEnviarCorreo>(MAT_DIALOG_DATA);
+  protected readonly tamanoAdjunto = tamanoAdjunto;
+  protected readonly urlArchivo = urlArchivo;
+  protected readonly textoSinConfirmar = TEXTO_SIN_CONFIRMAR;
+  protected readonly etiquetas = ETIQUETA_ESTADO_ENVIO;
+  protected readonly textoErrorEnvio = textoErrorEnvio;
+
+  private readonly envioId = signal<number | null>(null);
+  /** Se ha llegado por un 409 EnvioActivo: el servicio lo está trayendo */
+  protected readonly yaHabia = signal(false);
+  protected readonly errorCarga = signal<ErrorApi | null>(null);
+  /** Un error al enviar, guardar o descartar que no es de un campo */
+  protected readonly errorEnvio = signal<string | null>(null);
+  protected readonly anuncio = signal('');
+
+  protected readonly envio = computed(() => {
+    const id = this.envioId();
+    return id === null ? null : (this.envios.envios().get(id) ?? null);
+  });
+  /** Solo avisa cuando cambia lo guardado (otro hash), no con cada lectura igual */
+  private readonly guardado = computed(() => this.envio(), {
+    equal: (a, b) => a?.id === b?.id && a?.hashResumen === b?.hashResumen,
+  });
+  protected readonly formulario = computed(() => nuevoFormulario(this.guardado()));
+  protected readonly conCarta = linkedSignal(
+    () => this.guardado()?.adjuntos.some(esCarta) ?? false,
+  );
+  /** Tras un 409 CuentaCambiada hay que volver a guardar la vista previa; con otro hash ya no */
+  protected readonly cuentaCambiada = linkedSignal({
+    source: this.guardado,
+    computation: () => false,
+  });
+
+  protected readonly fase = computed(() => {
+    if (this.errorCarga()) {
+      return 'error';
+    }
+    const envio = this.envio();
+    if (!envio) {
+      return 'cargando';
+    }
+    return envio.estado === 'EsperaTuOk' && envio.puedeEditar ? 'borrador' : 'resultado';
+  });
+  protected readonly operacion = computed(() => {
+    const envio = this.envio();
+    return envio ? this.envios.operacionEn(envio.id) : null;
+  });
+  protected readonly ocupado = computed(() => this.operacion() !== null);
+
+  protected readonly carta = computed(
+    () => this.envio()?.adjuntosDisponibles.find(esCarta) ?? null,
+  );
+  /** Los que irán: los del borrador sin la carta, y la carta si está marcada */
+  protected readonly adjuntos = computed(() => {
+    const envio = this.envio();
+    const carta = this.carta();
+    if (!envio) {
+      return [];
+    }
+    const sinCarta = envio.adjuntos.filter((a) => !esCarta(a));
+    return carta && this.conCarta() ? [...sinCarta, carta] : sinCarta;
+  });
+
+  /** La cuenta que sale en «De»: la de la vista previa o, si no tiene, la conectada */
+  protected readonly cuenta = computed(
+    () => this.envio()?.cuentaRemitente ?? this.correo.estado()?.cuenta ?? null,
+  );
+  protected readonly sinCorreo = computed(() => {
+    const estado = this.correo.estado();
+    return estado ? estado.estado !== 'Conectado' : this.envio()?.cuentaRemitente == null;
+  });
+  protected readonly puedeEnviar = computed(
+    () =>
+      this.fase() === 'borrador' &&
+      !this.ocupado() &&
+      !this.sinCorreo() &&
+      !this.cuentaCambiada() &&
+      this.envio()?.puedeConfirmar === true,
+  );
+
+  constructor() {
+    // Se abre con disableClose: Esc y el clic fuera pasan por aquí
+    intentosDeCerrar(this.dialogRef)
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.cerrar());
+    this.correo.cargar();
+    this.crear();
+
+    // Al pasar de borrador a otra cosa (o al revés) cambian los campos y los botones
+    effect(() => {
+      this.fase();
+      untracked(() => this.recuperarFoco());
+    });
+  }
+
+  protected errorCampo(campo: 'para' | 'asunto' | 'cuerpo'): string {
+    return mensajeError(this.formulario().controls[campo].errors, CAMPOS[campo]);
+  }
+
+  /** «Reintentar» desaparece con el error: el foco, al título */
+  protected reintentar(): void {
+    this.crear();
+    this.recuperarFoco();
+  }
+
+  protected enviar(): void {
+    const envio = this.envio();
+    // También con Intro desde un campo: el botón desactivado no basta para cortarlo
+    if (!envio || !this.puedeEnviar()) {
+      return;
+    }
+    const formulario = this.formulario();
+    if (formulario.invalid) {
+      formulario.markAllAsTouched();
+      this.elemento.nativeElement.querySelector<HTMLElement>('.ng-invalid[matInput]')?.focus();
+      return;
+    }
+    this.errorEnvio.set(null);
+    this.anuncio.set('');
+    // Sin cancelar al destruirse: el servicio sigue el envío aunque el diálogo ya no esté
+    this.envios.enviar(envio, this.cambios(envio)).subscribe({
+      next: (final) => {
+        if (final.estado === 'Enviada') {
+          this.dialogRef.close(final);
+        }
+      },
+      error: (error: ErrorApi) => this.alFallar(error, 'enviar'),
+    });
+  }
+
+  /** Tras un CuentaCambiada: guarda lo que se ve con la cuenta conectada ahora, sin enviarlo */
+  protected guardarVistaPrevia(): void {
+    const envio = this.envio();
+    // Sin comprobar los campos: si falta alguno, la API lo dice con un 400 por campo
+    if (!envio || this.ocupado()) {
+      return;
+    }
+    this.errorEnvio.set(null);
+    this.envios.editar(envio, this.correoActual()).subscribe({
+      next: () => this.anuncio.set(TEXTO_VISTA_GUARDADA),
+      error: (error: ErrorApi) => this.alFallar(error, 'editar'),
+    });
+  }
+
+  protected descartar(): void {
+    confirmar(this.dialog, {
+      titulo: '¿Descartar el borrador?',
+      mensaje: 'El correo no se enviará. Si quieres, podrás preparar otro desde la ficha.',
+      confirmar: 'Descartar borrador',
+      cancelar: 'Seguir con el correo',
+    })
+      .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        // El de ahora, no el de antes de preguntar: puede haber cambiado entretanto
+        const envio = this.envio();
+        if (!envio) {
+          return;
+        }
+        this.errorEnvio.set(null);
+        this.envios.cancelar(envio).subscribe({
+          next: () => {
+            this.avisos.exito(TEXTO_DESCARTADO);
+            this.dialogRef.close();
+          },
+          error: (error: ErrorApi) => this.alFallar(error, 'cancelar'),
+        });
+      });
+  }
+
+  protected cerrar(): void {
+    if (this.ocupado()) {
+      return;
+    }
+    const envio = this.envio();
+    this.dialogRef.close(envio?.estado === 'Enviada' ? envio : undefined);
+  }
+
+  private crear(): void {
+    this.errorCarga.set(null);
+    let recibido = false;
+    this.envios
+      .crear(this.datos.candidaturaId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (envio) => {
+          recibido = true;
+          this.envioId.set(envio.id);
+        },
+        error: (error: ErrorApi) => {
+          // El servicio ya trae el que ocupa la candidatura: se enseña en cuanto llegue
+          if (error.codigo === CODIGOS_ENVIO.activo && error.envioActivoId !== undefined) {
+            this.yaHabia.set(true);
+            this.envioId.set(error.envioActivoId);
+          } else {
+            this.errorCarga.set(error);
+          }
+        },
+        complete: () => {
+          if (!recibido) {
+            this.errorCarga.set({ estado: 0, mensaje: TEXTO_YA_CREANDO, errores: {} });
+          }
+        },
+      });
+  }
+
+  private alFallar(error: ErrorApi, operacion: 'enviar' | 'editar' | 'cancelar'): void {
+    if (error.estado === 400) {
+      // Los de un campo salen debajo de él; los demás, juntos al final
+      const sueltos = aplicarErroresServidor(this.formulario(), error.errores);
+      const sinCampo = Object.keys(error.errores).length === 0;
+      this.errorEnvio.set(sinCampo ? error.mensaje : sueltos.join(' ') || null);
+      return;
+    }
+    // Con un 409 o sin respuesta, el servicio vuelve a pedir el envío: lo que cambie se verá solo
+    this.errorEnvio.set(textoErrorEnvio(error, operacion));
+    if (error.codigo === CODIGOS_ENVIO.cuentaCambiada) {
+      this.cuentaCambiada.set(true);
+    }
+  }
+
+  private cambios(envio: Envio): CorreoEnvio | null {
+    const actual = this.correoActual();
+    const ids = (lista: AdjuntoEnvio[]) =>
+      lista
+        .map((a) => a.documentoId)
+        .sort()
+        .join();
+    const iguales =
+      actual.para === envio.para &&
+      actual.asunto === envio.asunto &&
+      actual.cuerpo === envio.cuerpo &&
+      ids(this.adjuntos()) === ids(envio.adjuntos);
+    return iguales ? null : actual;
+  }
+
+  private correoActual(): CorreoEnvio {
+    const { para, asunto, cuerpo } = this.formulario().getRawValue();
+    return {
+      para: para.trim(),
+      asunto: asunto.trim(),
+      cuerpo,
+      adjuntosIds: this.adjuntos().map((a) => a.documentoId),
+    };
+  }
+
+  /** Si el foco estaba en algo que ya no está y ha caído en la página, al título */
+  private recuperarFoco(): void {
+    afterNextRender(
+      () => {
+        const documento = this.elemento.nativeElement.ownerDocument;
+        if (!documento.activeElement || documento.activeElement === documento.body) {
+          this.titulo().nativeElement.focus();
+        }
+      },
+      { injector: this.injector },
+    );
+  }
+}
+
+/** Abre «Enviar por correo». Emite el envío si salió, o undefined si se cierra sin enviarlo */
+export function abrirDialogoEnviarCorreo(
+  dialog: MatDialog,
+  datos: DatosDialogoEnviarCorreo,
+): Observable<Envio | undefined> {
+  return dialog
+    .open<DialogoEnviarCorreo, DatosDialogoEnviarCorreo, Envio>(DialogoEnviarCorreo, {
+      data: datos,
+      // Al título: mientras carga no hay otra cosa y en el móvil un campo con el foco sacaría el teclado
+      autoFocus: 'first-heading',
+      width: '40rem',
+      maxWidth: '95vw',
+      disableClose: true,
+    })
+    .afterClosed();
+}

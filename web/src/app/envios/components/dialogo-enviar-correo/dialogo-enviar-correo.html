@@ -1,0 +1,209 @@
+<!-- tabindex: recibe el foco si desaparece el botón que lo tenía (al enviarse, al recargar) -->
+<h2 #titulo mat-dialog-title tabindex="-1" class="outline-none">Enviar por correo</h2>
+
+<form [formGroup]="formulario()" (ngSubmit)="enviar()">
+  <mat-dialog-content>
+    <p class="mb-4 rounded-md bg-surface-container p-3 text-sm text-on-surface">
+      <span class="font-medium">{{ datos.puesto }}</span> · {{ datos.empresa }}
+    </p>
+
+    @switch (fase()) {
+      @case ('cargando') {
+        <mat-progress-bar mode="indeterminate" aria-hidden="true" />
+        <p role="status" class="mt-3 text-sm text-on-surface-variant">
+          @if (yaHabia()) {
+            Esta candidatura ya tiene un correo: abriéndolo…
+          } @else {
+            Preparando el borrador del correo…
+          }
+        </p>
+      }
+      @case ('error') {
+        @if (errorCarga(); as error) {
+          <div role="alert" class="rounded-md border-2 border-error bg-error-container p-3 text-sm">
+            <p class="text-on-error-container">{{ textoErrorEnvio(error, 'crear') }}</p>
+            @if (error.codigo === undefined) {
+              <button mat-stroked-button type="button" class="mt-2 min-h-11" (click)="reintentar()">
+                Reintentar
+              </button>
+            }
+          </div>
+        }
+      }
+      @default {
+        @if (envio(); as e) {
+          <p class="mb-3 text-sm text-on-surface">
+            <span class="etiqueta mr-1 text-on-surface-variant">De:</span>
+            @if (cuenta(); as c) {
+              <span class="break-all font-medium">{{ c }}</span>
+            } @else {
+              ninguna cuenta
+            }
+          </p>
+          @if (fase() === 'borrador' && sinCorreo()) {
+            <p id="sin-correo" class="mb-3 rounded-md bg-humo-suave p-3 text-sm text-on-surface">
+              Tu correo no está conectado, así que no se puede enviar.
+              <a routerLink="/ajustes" class="font-medium underline" (click)="cerrar()"
+                >Conéctalo en Ajustes</a
+              >
+              y vuelve a abrir esta ventana.
+            </p>
+          }
+          @if (e.avisos.length > 0) {
+            <ul class="mb-3 space-y-1 rounded-md bg-humo-suave p-3 text-sm text-on-surface">
+              @for (aviso of e.avisos; track $index) {
+                <li>{{ aviso }}</li>
+              }
+            </ul>
+          }
+
+          @if (fase() === 'borrador') {
+            <mat-form-field floatLabel="always" appearance="outline" class="w-full">
+              <mat-label>Para</mat-label>
+              <input
+                matInput
+                formControlName="para"
+                type="email"
+                required
+                autocomplete="off"
+                spellcheck="false"
+                [readonly]="ocupado()"
+              />
+              <mat-error>{{ errorCampo('para') }}</mat-error>
+            </mat-form-field>
+            <mat-form-field floatLabel="always" appearance="outline" class="w-full">
+              <mat-label>Asunto</mat-label>
+              <input matInput formControlName="asunto" required [readonly]="ocupado()" />
+              <mat-error>{{ errorCampo('asunto') }}</mat-error>
+            </mat-form-field>
+            <mat-form-field floatLabel="always" appearance="outline" class="w-full">
+              <mat-label>Texto del correo</mat-label>
+              <textarea
+                matInput
+                formControlName="cuerpo"
+                required
+                rows="9"
+                [readonly]="ocupado()"
+              ></textarea>
+              <mat-error>{{ errorCampo('cuerpo') }}</mat-error>
+            </mat-form-field>
+
+            <ng-container
+              [ngTemplateOutlet]="listaAdjuntos"
+              [ngTemplateOutletContext]="{ $implicit: adjuntos() }"
+            />
+            @if (carta()) {
+              <mat-checkbox
+                class="-ml-2 block min-h-12"
+                disabledInteractive
+                [checked]="conCarta()"
+                [disabled]="ocupado()"
+                (change)="conCarta.set($event.checked)"
+              >
+                Adjuntar la carta
+              </mat-checkbox>
+            }
+          } @else {
+            <div role="status" class="mb-3 rounded-md bg-surface-container p-3 text-sm">
+              @switch (e.estado) {
+                @case ('Enviada') {
+                  <p class="font-semibold">
+                    Enviado
+                    @if (e.fechaEnvio) {
+                      el {{ e.fechaEnvio | fechaMadrid: 'dia-hora' }}
+                    }
+                  </p>
+                }
+                @case ('SinConfirmar') {
+                  <p class="font-semibold">{{ textoSinConfirmar }}</p>
+                }
+                @default {
+                  <p class="font-semibold">{{ etiquetas[e.estado] }}</p>
+                }
+              }
+              @if (e.error) {
+                <p class="mt-1">{{ e.error }}</p>
+              }
+            </div>
+            <p class="mb-2 text-sm">
+              <span class="break-all">{{ e.para || '(sin dirección)' }}</span> · {{ e.asunto }}
+            </p>
+            <ng-container
+              [ngTemplateOutlet]="listaAdjuntos"
+              [ngTemplateOutletContext]="{ $implicit: e.adjuntos }"
+            />
+          }
+
+          @if (fase() === 'borrador' && e.error) {
+            <p role="alert" class="mt-3 text-sm text-error">{{ e.error }}</p>
+          }
+          @if (errorEnvio(); as mensaje) {
+            <p role="alert" class="mt-3 text-sm text-error">{{ mensaje }}</p>
+          }
+        }
+      }
+    }
+    <!-- Siempre en el DOM: un aviso que aparece junto con su contenedor no siempre se lee -->
+    <p role="status" class="mt-2 text-sm text-on-surface empty:hidden">{{ anuncio() }}</p>
+  </mat-dialog-content>
+
+  <mat-dialog-actions class="flex-wrap gap-y-2">
+    @if (fase() === 'borrador') {
+      <button
+        mat-button
+        type="button"
+        class="boton-peligro-texto mr-auto"
+        disabledInteractive
+        [disabled]="ocupado()"
+        (click)="descartar()"
+      >
+        Descartar borrador
+      </button>
+      <button mat-button type="button" [disabled]="ocupado()" (click)="cerrar()">Cerrar</button>
+      @if (cuentaCambiada()) {
+        <button
+          mat-flat-button
+          type="button"
+          disabledInteractive
+          [disabled]="ocupado()"
+          (click)="guardarVistaPrevia()"
+        >
+          {{ operacion() === 'editar' ? 'Guardando…' : 'Guardar la vista previa' }}
+        </button>
+      } @else {
+        <button
+          mat-flat-button
+          type="submit"
+          disabledInteractive
+          [disabled]="!puedeEnviar()"
+          [attr.aria-describedby]="sinCorreo() ? 'sin-correo' : null"
+        >
+          {{ operacion() === 'enviar' ? 'Enviando…' : 'Enviar correo' }}
+        </button>
+      }
+    } @else {
+      <button mat-button type="button" class="ml-auto" (click)="cerrar()">Cerrar</button>
+    }
+  </mat-dialog-actions>
+</form>
+
+<ng-template #listaAdjuntos let-lista>
+  <p class="etiqueta mt-1 text-on-surface-variant">Adjuntos</p>
+  <ul class="mb-2 mt-1 space-y-1 text-sm">
+    @for (adjunto of lista; track adjunto.documentoId) {
+      <li class="flex flex-wrap items-baseline gap-x-2">
+        <a
+          class="min-w-0 break-all font-medium underline"
+          [href]="urlArchivo(adjunto.documentoId)"
+          target="_blank"
+          rel="noopener noreferrer"
+          [attr.aria-label]="'Abrir en otra pestaña: ' + adjunto.nombre"
+          >{{ adjunto.nombre }}</a
+        >
+        <span class="text-xs text-on-surface-variant">{{ tamanoAdjunto(adjunto.bytes) }}</span>
+      </li>
+    } @empty {
+      <li class="text-on-surface-variant">Ninguno.</li>
+    }
+  </ul>
+</ng-template>
