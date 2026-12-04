@@ -28,6 +28,7 @@ import {
 import { CambioEstadoService } from '../../services/cambio-estado.service';
 import { CandidaturasService } from '../../services/candidaturas.service';
 import { crearDetalle } from '../../utils/candidatura-de-prueba';
+import { crearEnvio } from '../../../envios/utils/envio-de-prueba';
 import { estadosPosibles } from '../../utils/transiciones-permitidas';
 import FichaPageComponent from './ficha-page.component';
 
@@ -81,6 +82,11 @@ describe('FichaPageComponent', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    // El panel del correo pide los envíos de cada candidatura que enseña: aquí no importan
+    http
+      .match((r) => /^\/api\/candidaturas\/\d+\/envios$/.test(r.url))
+      .filter((r) => !r.cancelled)
+      .forEach((r) => r.flush([]));
     http.verify();
   });
 
@@ -1634,6 +1640,51 @@ describe('FichaPageComponent', () => {
         expect(document.activeElement).toBe(botonPreparar());
         expect(avisos.exito).toHaveBeenCalledWith('Preparación cancelada.');
         expect(avisos.error).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('enviar por correo', () => {
+      const lista = () =>
+        crearPreparacion({ id: 7, candidaturaId: 1, estado: 'Lista', veredicto: 'Lista' });
+      const botonEnviar = () =>
+        elemento().querySelector<HTMLElement>('app-panel-envio')?.querySelector('button');
+
+      async function entrar(estado: EstadoCandidatura, preparaciones: Preparacion[]) {
+        await crear({ estado, empresa: 'Acme', puesto: 'Dev .NET' }, true);
+        await conAgentes(null, 1, preparaciones);
+        http.expectOne('/api/candidaturas/1/envios').flush([]);
+        await pasan(MARGEN_PINTADO_MS);
+      }
+
+      it('en Preparada con la preparación Lista sale «Enviar por correo»', async () => {
+        await entrar('Preparada', [lista()]);
+        expect(botonEnviar()?.textContent?.trim()).toBe('Enviar por correo');
+      });
+
+      it('sin la preparación Lista no sale', async () => {
+        await entrar('Preparada', []);
+        expect(botonEnviar()).toBeFalsy();
+      });
+
+      it('tras enviarse desde el diálogo vuelve a leer la ficha, sin repetir el aviso', async () => {
+        await entrar('Preparada', [lista()]);
+        const envio = crearEnvio({ candidaturaId: 1, estado: 'Enviada' });
+        abrirDialogo.mockReturnValue({ afterClosed: () => of(envio) });
+
+        botonEnviar()!.click();
+        expect(abrirDialogo.mock.calls[0][1].data).toEqual({
+          candidaturaId: 1,
+          empresa: 'Acme',
+          puesto: 'Dev .NET',
+        });
+        http
+          .expectOne('/api/candidaturas/1')
+          .flush(crearDetalle({ id: 1, estado: 'Enviada', fechaEnvio: '2026-11-23T10:02:00Z' }));
+        await pasan(MARGEN_PINTADO_MS);
+
+        expect(estadoActual().textContent).toContain('Enviada');
+        expect(avisos.exito).not.toHaveBeenCalled();
+        expect(avisos.deshacible).not.toHaveBeenCalled();
       });
     });
   });

@@ -39,6 +39,7 @@ import { AVISO_GASTO } from '../../../agentes/utils/textos-ejecucion';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
 import { SistemaService } from '../../../core/services/sistema.service';
 import { PanelDocumentos } from '../../../documentos/components/panel-documentos/panel-documentos';
+import { PanelEnvio } from '../../../envios/components/panel-envio/panel-envio';
 import { abrirDialogoPreparar } from '../../../preparaciones/components/dialogo-preparar/dialogo-preparar';
 import { PanelPreparacion } from '../../../preparaciones/components/panel-preparacion/panel-preparacion';
 import { Preparacion } from '../../../preparaciones/interfaces/preparacion.interface';
@@ -104,6 +105,7 @@ import { esEstadoFinal } from '../../utils/transiciones-permitidas';
     EstadoEjecucion,
     TextoMarkdown,
     PanelPreparacion,
+    PanelEnvio,
   ],
   selector: 'app-ficha-page',
   templateUrl: './ficha-page.component.html',
@@ -227,6 +229,11 @@ export default class FichaPageComponent {
     }
     const p = this.ultimaPreparacion();
     return p && p.estado !== 'Cancelada' ? p : null;
+  });
+  /** Sus PDF son los que se adjuntan al enviarla por correo */
+  protected readonly preparacionLista = computed(() => {
+    const p = this.preparacion();
+    return p?.estado === 'Lista' && p !== this.preparacionPerdida();
   });
   /**
    * Solo en Detectada: la preparación la pasa a Preparada. Con una Lista, no mientras se vuelve a leer la
@@ -591,6 +598,11 @@ export default class FichaPageComponent {
       // Cancelada: el panel desaparece y conviene decir por qué (el foco no se mueve por esto)
       this.avisos.exito('Preparación cancelada.');
     }
+  }
+
+  /** Ha salido el correo: la candidatura ya está en Enviada (el aviso ya lo ha dado quien lo envió) */
+  protected alEnviarse(): void {
+    this.candidaturasService.cargarDetalle(this.id());
   }
 
   /** El foco no está en nada: cayó en <body>. El panel de la preparación cuida del suyo */
