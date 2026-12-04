@@ -5,6 +5,8 @@ export interface ErrorApi {
   mensaje: string;
   /** Campo del JSON («empresa», «puesto»...) → mensajes en español. Vacío si no es un 400 */
   errores: Record<string, string[]>;
+  /** El `detail` del ProblemDetails, si llega: `mensaje` puede ser el título o uno genérico */
+  detalle?: string;
   /**
    * La extensión `codigo` del ProblemDetails, para distinguir conflictos que se tratan distinto
    * («PreparacionActiva»). Sin ella, no viene

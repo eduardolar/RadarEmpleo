@@ -320,4 +320,11 @@ describe('textoGastoReintentar y textoSiguientePaso', () => {
       'Siguiente paso: repasa el CV y envía la candidatura.',
     );
   });
+
+  it('con el correo a mano dice dónde está el botón y, ya enviada, no dice nada', () => {
+    expect(textoSiguientePaso({ dudas: [], conCarta: true }, 'correo')).toBe(
+      'Siguiente paso: repasa el CV y la carta y envíala con «Revisar y enviar por correo», arriba.',
+    );
+    expect(textoSiguientePaso({ dudas: [], conCarta: true }, 'hecho')).toBeNull();
+  });
 });

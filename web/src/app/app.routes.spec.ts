@@ -100,6 +100,8 @@ describe('Navegación', () => {
     // La ficha pregunta si hay agentes, para ofrecer analizar el encaje
     http.expectOne('/api/sistema/info').flush(crearSistemaInfo());
     await harness.fixture.whenStable();
+    // Y los envíos, para el panel del correo
+    http.expectOne('/api/candidaturas/1/envios').flush([]);
 
     const pagina = harness.routeNativeElement!;
     expect(pagina.querySelector('h1')?.textContent).toContain('Dev de la ficha');
@@ -115,6 +117,8 @@ describe('Navegación', () => {
     const harness = await RouterTestingHarness.create('/candidaturas/1');
     http.expectOne('/api/candidaturas/1').flush(crearDetalle({ id: 1 }));
     http.expectOne('/api/sistema/info').flush(crearSistemaInfo());
+    await harness.fixture.whenStable();
+    http.expectOne('/api/candidaturas/1/envios').flush([]);
 
     await harness.navigateByUrl('/rastreos');
     responderRastreos();

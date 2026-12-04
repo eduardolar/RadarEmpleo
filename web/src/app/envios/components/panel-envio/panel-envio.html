@@ -1,0 +1,212 @@
+<!-- Con un marco fino como el panel de la preparación. tabindex -1: si el botón con el foco
+     desaparece al cambiar el estado, el foco vuelve aquí -->
+@if (vista(); as v) {
+  <div
+    #marco
+    tabindex="-1"
+    role="group"
+    class="panel-envio rounded-md border border-borde-fino bg-surface-container-lowest p-3 focus-visible:ring-3 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-container-lowest focus-visible:outline-none sm:p-4"
+    [attr.aria-label]="nombre()"
+    [attr.data-vista]="v"
+  >
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      @if (envio()) {
+        <span class="panel-envio__insignia insignia" [class]="colorInsignia()">
+          <span class="insignia-texto">{{ etiqueta() }}</span>
+        </span>
+      }
+      <h3 class="etiqueta text-on-surface-variant">Correo</h3>
+    </div>
+
+    <!-- Siempre en el DOM (vacía sin correo): una región recién insertada no siempre se anuncia -->
+    <p
+      class="panel-envio__estado text-sm font-medium text-on-surface [overflow-wrap:anywhere]"
+      [class.mt-2]="envio() !== null"
+      role="status"
+    >
+      @if (envio(); as e) {
+        @switch (v) {
+          @case ('borrador') {
+            @if (e.para) {
+              El correo para {{ e.para }} está guardado, pero aún no ha salido.
+            } @else {
+              El correo está guardado, pero aún no ha salido.
+            }
+          }
+          @case ('enviando') {
+            Enviando el correo a {{ e.para }}…
+          }
+          @case ('enviada') {
+            Enviado por correo a {{ e.para }} el
+            {{ e.fechaEnvio ?? e.fechaEstado | fechaMadrid: 'dia-hora' }}.
+          }
+          @case ('sin-confirmar') {
+            {{ e.error ? e.error + ' ' : '' }}No sabemos si el correo a {{ e.para }} ha salido.
+          }
+          @case ('otro') {
+            {{ etiqueta() }}.
+          }
+          @default {
+            <!-- rechazado y fallido, igual -->
+            {{ motivoNoSalio() }}
+          }
+        }
+      }
+    </p>
+
+    @if (envio(); as e) {
+      @if (v === 'enviando' && sinRespuesta()) {
+        <p class="panel-envio__sin-respuesta mt-2 text-sm text-on-surface">
+          {{ textoSinRespuesta }}
+        </p>
+      } @else if (v === 'enviando') {
+        <mat-progress-bar
+          class="mt-3 [--mat-progress-bar-active-indicator-height:2px] [--mat-progress-bar-track-height:2px] motion-reduce:hidden!"
+          mode="indeterminate"
+          aria-hidden="true"
+        />
+      }
+      @if (v === 'enviada') {
+        <!-- Salió, pero la API avisa de algo (no se pudo anotar en la ficha) -->
+        @if (e.error) {
+          <p class="panel-envio__aviso mt-2 text-sm font-medium text-error">{{ e.error }}</p>
+        }
+        <dl class="mt-2 space-y-1 text-sm text-on-surface">
+          <div>
+            <dt class="inline text-on-surface-variant">Asunto:</dt>
+            <dd class="ml-1 inline">{{ e.asunto }}</dd>
+          </div>
+          @if (e.adjuntos.length > 0) {
+            <div>
+              <dt class="inline text-on-surface-variant">Adjuntos:</dt>
+              <dd class="ml-1 inline break-all">
+                @for (adjunto of e.adjuntos; track adjunto.documentoId) {
+                  {{ adjunto.nombre }}{{ $last ? '' : ', ' }}
+                }
+              </dd>
+            </div>
+          }
+        </dl>
+      }
+      @if (v === 'sin-confirmar') {
+        <p class="mt-2 text-sm text-on-surface">
+          {{ soloLectura() ? textoSinConfirmarMovil : textoSinConfirmar }}
+        </p>
+      }
+      @if (v === 'fallido' && !soloLectura() && !puedeReintentarFallido()) {
+        <p class="panel-envio__sin-reintentar mt-2 text-sm text-on-surface-variant">
+          {{ textoSinReintentar }}
+        </p>
+      }
+    } @else if (!soloLectura()) {
+      <p class="mt-2 text-sm text-on-surface">
+        {{ conCarta() ? 'Tu CV y tu carta están listos.' : 'Tu CV está listo.' }}
+        Pulsa «Revisar y enviar por correo»: verás el correo antes de que salga desde tu cuenta de
+        Outlook.
+      </p>
+    }
+
+    @if (soloLectura()) {
+      <p class="panel-envio__solo-pc mt-2 text-sm text-on-surface-variant">
+        {{ envio() ? textoSoloPc : textoSoloPcNuevo }}
+      </p>
+    }
+
+    @if (errorAccion(); as error) {
+      <p
+        class="panel-envio__error mt-3 text-sm font-medium text-error [overflow-wrap:anywhere]"
+        role="alert"
+      >
+        {{ error }}
+      </p>
+    }
+
+    @if (!soloLectura()) {
+      @switch (v) {
+        @case ('nuevo') {
+          <div class="mt-3">
+            <button
+              mat-flat-button
+              type="button"
+              class="boton-enviar min-h-12"
+              disabledInteractive
+              [disabled]="ocupado()"
+              (click)="abrir()"
+            >
+              Revisar y enviar por correo
+            </button>
+          </div>
+        }
+        @case ('borrador') {
+          <div class="mt-3">
+            <button
+              mat-stroked-button
+              type="button"
+              class="min-h-12"
+              disabledInteractive
+              [disabled]="ocupado()"
+              [attr.aria-label]="'Abrir el borrador del correo: ' + candidatura().empresa"
+              (click)="abrir()"
+            >
+              Abrir
+            </button>
+          </div>
+        }
+        @case ('rechazado') {
+          <div class="mt-3">
+            <button
+              mat-stroked-button
+              type="button"
+              class="min-h-12"
+              disabledInteractive
+              [disabled]="ocupado()"
+              (click)="abrir()"
+            >
+              Revisar y volver a enviar
+            </button>
+          </div>
+        }
+        @case ('fallido') {
+          @if (puedeReintentarFallido()) {
+            <div class="mt-3">
+              <button
+                mat-stroked-button
+                type="button"
+                class="min-h-12"
+                disabledInteractive
+                [disabled]="ocupado()"
+                (click)="abrir()"
+              >
+                Volver a intentarlo
+              </button>
+            </div>
+          }
+        }
+        @case ('sin-confirmar') {
+          <div class="mt-3 flex flex-wrap gap-3">
+            <button
+              mat-stroked-button
+              type="button"
+              class="min-h-12"
+              disabledInteractive
+              [disabled]="ocupado()"
+              (click)="yaEnviada()"
+            >
+              {{ operacion() === 'ya-enviada' ? 'Anotando…' : 'Sí, salió' }}
+            </button>
+            <button
+              mat-stroked-button
+              type="button"
+              class="min-h-12"
+              disabledInteractive
+              [disabled]="ocupado()"
+              (click)="noSalio()"
+            >
+              {{ operacion() === 'no-salio' ? 'Anotando…' : 'No salió' }}
+            </button>
+          </div>
+        }
+      }
+    }
+  </div>
+}

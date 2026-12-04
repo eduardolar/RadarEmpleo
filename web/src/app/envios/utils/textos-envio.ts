@@ -6,6 +6,10 @@ import {
   OperacionEnvio,
 } from '../interfaces/envio.interface';
 
+/** Desde el móvil, con un correo: se ve pero se hace en el PC */
+export const TEXTO_SOLO_PC =
+  'Desde el móvil solo se puede ver. Para enviar o confirmar el correo, abre esta ficha en el ordenador.';
+
 /** La insignia de cada estado (en masculino, como «el correo») */
 export const ETIQUETA_ESTADO_ENVIO: Record<EstadoEnvio, string> = {
   Comprobando: 'Comprobando la oferta',
@@ -38,7 +42,7 @@ export const MENSAJE_CODIGO_ENVIO: Record<CodigoEnvio, string> = {
   AdjuntoCambiado:
     'Un PDF ha cambiado en la carpeta desde que se revisó, así que no se envía. Vuelve a preparar la candidatura.',
   AdjuntosDemasiadoGrandes:
-    'Los PDF ocupan más de 2,5 MB, el máximo para un correo. Vuelve a preparar la candidatura o envíalo tú desde Outlook.',
+    'Los PDF ocupan más de lo que cabe en un correo. Vuelve a preparar la candidatura o envíalo tú desde Outlook.',
   ResumenCambiado:
     'El correo ha cambiado mientras tanto: revisa cómo está ahora y vuelve a enviarlo.',
   EnvioNoEditable: 'Este correo ya no es un borrador: no se puede cambiar ni descartar.',
@@ -50,6 +54,13 @@ export const MENSAJE_CODIGO_ENVIO: Record<CodigoEnvio, string> = {
   CorreoNoConectado: 'Tu correo no está conectado. Conéctalo en Ajustes y vuelve a probar.',
   CorreoSinConfigurar: 'Falta registrar la app en Microsoft (Correo:ClientId).',
 };
+
+/** El `detail` de la API de estos dice qué PDF ha fallado y cuánto ocupa: se prefiere al genérico */
+const CON_DETALLE: readonly string[] = [
+  CODIGOS_ENVIO.adjuntoCambiado,
+  CODIGOS_ENVIO.sinAdjuntos,
+  CODIGOS_ENVIO.adjuntosDemasiadoGrandes,
+];
 
 /** Con «Sí, salió» o «No salió», EnvioNoConfirmable no es que ya no espere el OK */
 const NO_SIN_CONFIRMAR = 'Solo se puede decir si salió de un correo que está sin confirmar.';
@@ -65,6 +76,9 @@ export function textoErrorEnvio(error: ErrorApi, operacion?: OperacionEnvio): st
     (operacion === 'ya-enviada' || operacion === 'no-salio')
   ) {
     return NO_SIN_CONFIRMAR;
+  }
+  if (codigo !== undefined && error.detalle && CON_DETALLE.includes(codigo)) {
+    return error.detalle;
   }
   if (codigo !== undefined && Object.hasOwn(MENSAJE_CODIGO_ENVIO, codigo)) {
     return MENSAJE_CODIGO_ENVIO[codigo as CodigoEnvio];

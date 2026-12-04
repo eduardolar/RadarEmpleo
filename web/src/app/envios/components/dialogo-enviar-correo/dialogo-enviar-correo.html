@@ -13,30 +13,32 @@
         <mat-progress-bar mode="indeterminate" aria-hidden="true" />
         <p role="status" class="mt-3 text-sm text-on-surface-variant">
           @if (yaHabia()) {
-            Esta candidatura ya tiene un correo: abriéndolo…
+            @if (datos.envioId !== undefined) {
+              Abriendo el correo…
+            } @else {
+              Esta candidatura ya tiene un correo: abriéndolo…
+            }
           } @else {
             Preparando el borrador del correo…
           }
         </p>
       }
       @case ('error') {
-        @if (errorCarga(); as error) {
-          <div role="alert" class="rounded-md border-2 border-error bg-error-container p-3 text-sm">
-            <p class="text-on-error-container">{{ textoErrorEnvio(error, 'crear') }}</p>
-            @if (error.codigo === undefined) {
-              <button mat-stroked-button type="button" class="mt-2 min-h-11" (click)="reintentar()">
-                Reintentar
-              </button>
-            }
-          </div>
-        }
+        <div role="alert" class="rounded-md border-2 border-error bg-error-container p-3 text-sm">
+          <p class="text-on-error-container">{{ textoErrorCarga() }}</p>
+          @if (puedeReintentar()) {
+            <button mat-stroked-button type="button" class="mt-2 min-h-11" (click)="reintentar()">
+              Reintentar
+            </button>
+          }
+        </div>
       }
       @default {
         @if (envio(); as e) {
           <p class="mb-3 text-sm text-on-surface">
             <span class="etiqueta mr-1 text-on-surface-variant">De:</span>
             @if (fase() === 'borrador' && cuentaCambiada()) {
-              <span class="break-all">{{ e.cuentaRemitente ?? 'sin cuenta' }}</span>
+              <span class="break-all">{{ e.cuentaRemitente || 'sin cuenta' }}</span>
               → ahora: <span class="break-all font-medium">{{ cuentaConectada() }}</span>
             } @else if (cuenta(); as c) {
               <span class="break-all font-medium">{{ c }}</span>
@@ -240,9 +242,11 @@
   <ul class="mb-2 mt-1 space-y-1 text-sm">
     @for (adjunto of lista; track adjunto.documentoId) {
       <li class="flex flex-wrap items-baseline gap-x-2">
-        <span class="insignia bg-surface-container-high text-on-surface">{{
-          adjunto.tipo === 'Carta' ? 'Carta' : 'CV'
-        }}</span>
+        @if (adjunto.tipo) {
+          <span class="insignia bg-surface-container-high text-on-surface">{{
+            adjunto.tipo === 'Carta' ? 'Carta' : 'CV'
+          }}</span>
+        }
         <a
           class="min-w-0 break-all font-medium underline"
           [href]="urlArchivo(adjunto.documentoId)"

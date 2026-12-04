@@ -39,6 +39,9 @@ import { AVISO_GASTO } from '../../../agentes/utils/textos-ejecucion';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
 import { SistemaService } from '../../../core/services/sistema.service';
 import { PanelDocumentos } from '../../../documentos/components/panel-documentos/panel-documentos';
+import { PanelEnvio } from '../../../envios/components/panel-envio/panel-envio';
+import { EnviosService } from '../../../envios/services/envios.service';
+import { correoEnMarcha, envioQueSeVe, vistaEnvio } from '../../../envios/utils/vista-envio';
 import { abrirDialogoPreparar } from '../../../preparaciones/components/dialogo-preparar/dialogo-preparar';
 import { PanelPreparacion } from '../../../preparaciones/components/panel-preparacion/panel-preparacion';
 import { Preparacion } from '../../../preparaciones/interfaces/preparacion.interface';
@@ -75,7 +78,7 @@ import {
 import { CambioEstadoService, ResultadoMovimiento } from '../../services/cambio-estado.service';
 import { CandidaturasService } from '../../services/candidaturas.service';
 import { CAMPO_NOTA, MAXIMO_NOTA } from '../../utils/campos-candidatura';
-import { accionesEstado } from '../../utils/acciones-estado';
+import { AccionEstado, accionesEstado } from '../../utils/acciones-estado';
 import { diasEnEstado, textoDiasEnEstado } from '../../utils/dias-en-estado';
 import {
   ETIQUETAS_ENCAJE,
@@ -104,6 +107,7 @@ import { esEstadoFinal } from '../../utils/transiciones-permitidas';
     EstadoEjecucion,
     TextoMarkdown,
     PanelPreparacion,
+    PanelEnvio,
   ],
   selector: 'app-ficha-page',
   templateUrl: './ficha-page.component.html',
@@ -122,6 +126,7 @@ export default class FichaPageComponent {
   private readonly agentes = inject(AgentesService);
   private readonly preparaciones = inject(PreparacionesService);
   private readonly sistema = inject(SistemaService);
+  private readonly envios = inject(EnviosService);
   private readonly documento = inject(DOCUMENT);
   private readonly inicio = viewChild.required<ElementRef<HTMLElement>>('inicio');
   private readonly estadoActual = viewChild<ElementRef<HTMLElement>>('estadoActual');
@@ -169,7 +174,11 @@ export default class FichaPageComponent {
   });
   /** Botones de cambio de estado: el siguiente paso primero y destacado, luego lo habitual */
   protected readonly accionesALaVista = computed(() =>
-    this.acciones().filter((a) => !a.enMasOpciones),
+    this.acciones()
+      .filter((a) => !a.enMasOpciones)
+      .map((a): AccionEstado & { motivo?: string } =>
+        a.destino === 'Enviada' ? this.marcarEnviada(a) : a,
+      ),
   );
   protected readonly masOpciones = computed(() => this.acciones().filter((a) => a.enMasOpciones));
 
@@ -227,6 +236,38 @@ export default class FichaPageComponent {
     }
     const p = this.ultimaPreparacion();
     return p && p.estado !== 'Cancelada' ? p : null;
+  });
+  /** Sus PDF son los que se adjuntan al enviarla por correo */
+  protected readonly preparacionLista = computed(() => {
+    const p = this.preparacion();
+    return p?.estado === 'Lista' && p !== this.preparacionPerdida();
+  });
+  private readonly desdeElPc = computed(() => this.sistema.info()?.desdeElPc !== false);
+  private readonly correo = computed(() => envioQueSeVe(this.envios.ultimoDe(this.id())));
+  /** El panel del correo ofrece enviarla: «Marcar enviada» deja de ser la acción principal */
+  private readonly ofreceEnviarCorreo = computed(() => {
+    const c = this.candidatura();
+    return (
+      c !== null &&
+      this.desdeElPc() &&
+      vistaEnvio(this.correo(), c.estado, this.preparacionLista(), true) === 'nuevo'
+    );
+  });
+  /** Hay un correo sin acabar: antes de marcarla a mano hay que decir si salió */
+  protected readonly correoEnMarcha = computed(() => correoEnMarcha(this.correo()));
+  /** Por qué no se puede marcar enviada a mano con el correo a medias */
+  private readonly motivoNoMarcarEnviada = computed(() =>
+    this.correo()?.estado === 'EsperaTuOk'
+      ? 'Hay un correo sin enviar: ábrelo y envíalo, o descártalo, en el panel del correo.'
+      : 'Antes, dinos en el panel del correo si salió o no.',
+  );
+  /** Qué dice la preparación Lista de lo siguiente: enviarla con el correo de arriba, o nada si ya va */
+  protected readonly pasoEnvio = computed(() => {
+    const estado = this.candidatura()?.estado;
+    if ((estado !== 'Detectada' && estado !== 'Preparada') || this.correoEnMarcha()) {
+      return 'hecho';
+    }
+    return this.ofreceEnviarCorreo() ? 'correo' : 'otro';
   });
   /**
    * Solo en Detectada: la preparación la pasa a Preparada. Con una Lista, no mientras se vuelve a leer la
@@ -593,6 +634,11 @@ export default class FichaPageComponent {
     }
   }
 
+  /** Ha salido el correo: la candidatura ya está en Enviada (el aviso ya lo ha dado quien lo envió) */
+  protected alEnviarse(): void {
+    this.candidaturasService.cargarDetalle(this.id());
+  }
+
   /** El foco no está en nada: cayó en <body>. El panel de la preparación cuida del suyo */
   private focoSinSitio(): boolean {
     const activo = this.documento.activeElement;
@@ -656,7 +702,21 @@ export default class FichaPageComponent {
     this.inicio().nativeElement.focus({ preventScroll: true });
   }
 
+  /** Con el correo ofrecido o a medias, «Marcar enviada» no es la acción principal (un solo lima) */
+  private marcarEnviada(accion: AccionEstado): AccionEstado & { motivo?: string } {
+    if (this.correoEnMarcha()) {
+      return { ...accion, destacada: false, motivo: this.motivoNoMarcarEnviada() };
+    }
+    if (this.ofreceEnviarCorreo()) {
+      return { ...accion, destacada: false, texto: 'Ya la envié por mi cuenta' };
+    }
+    return accion;
+  }
+
   protected cambiarEstado(destino: EstadoCandidatura): void {
+    if (destino === 'Enviada' && this.correoEnMarcha()) {
+      return;
+    }
     const c = this.candidatura();
     // Los botones siguen recibiendo clics mientras están bloqueados (disabledInteractive, para no
     // perder el foco) y, si la API ya ha respondido, el del paso siguiente sale bajo el mismo cursor

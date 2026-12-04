@@ -28,6 +28,9 @@ import {
 import { CambioEstadoService } from '../../services/cambio-estado.service';
 import { CandidaturasService } from '../../services/candidaturas.service';
 import { crearDetalle } from '../../utils/candidatura-de-prueba';
+import { Envio } from '../../../envios/interfaces/envio.interface';
+import { EnviosService } from '../../../envios/services/envios.service';
+import { crearEnvio } from '../../../envios/utils/envio-de-prueba';
 import { estadosPosibles } from '../../utils/transiciones-permitidas';
 import FichaPageComponent from './ficha-page.component';
 
@@ -81,6 +84,13 @@ describe('FichaPageComponent', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    // El panel del correo pide los envíos de cada candidatura que enseña: aquí no importan
+    // (una por ficha que se ha visto: al cambiar de ficha se cancela la de la anterior)
+    const envios = http
+      .match((r) => /^\/api\/candidaturas\/\d+\/envios$/.test(r.url))
+      .filter((r) => !r.cancelled);
+    expect(envios.length).toBeLessThanOrEqual(1);
+    envios.forEach((r) => r.flush([]));
     http.verify();
   });
 
@@ -1634,6 +1644,146 @@ describe('FichaPageComponent', () => {
         expect(document.activeElement).toBe(botonPreparar());
         expect(avisos.exito).toHaveBeenCalledWith('Preparación cancelada.');
         expect(avisos.error).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('enviar por correo', () => {
+      const lista = () =>
+        crearPreparacion({ id: 7, candidaturaId: 1, estado: 'Lista', veredicto: 'Lista' });
+      const panel = () => elemento().querySelector<HTMLElement>('app-panel-envio');
+      const botonPanel = (texto: string) =>
+        [...(panel()?.querySelectorAll('button') ?? [])].find((b) =>
+          b.textContent?.includes(texto),
+        );
+      const siguientePaso = () =>
+        elemento().querySelector('.panel-preparacion__siguiente')?.textContent ?? null;
+
+      async function entrar(
+        estado: EstadoCandidatura,
+        preparaciones: Preparacion[],
+        envios: Envio[] = [],
+      ) {
+        await crear({ estado, empresa: 'Acme', puesto: 'Dev .NET' }, true);
+        await conAgentes(null, 1, preparaciones);
+        http.expectOne('/api/candidaturas/1/envios').flush(envios);
+        await pasan(MARGEN_PINTADO_MS);
+      }
+
+      /** Como lo deja el diálogo (o una relectura) en el servicio */
+      async function llega(envio: Envio): Promise<void> {
+        TestBed.inject(EnviosService).obtener(envio.id).subscribe();
+        http.expectOne(`/api/envios/${envio.id}`).flush(envio);
+        await pasan(MARGEN_PINTADO_MS);
+      }
+
+      it('en Preparada con la preparación Lista ofrece el correo como única acción lima', async () => {
+        await entrar('Preparada', [lista()]);
+
+        expect(botonPanel('Revisar y enviar por correo')).toBeDefined();
+        expect(destacados()).toEqual(['Revisar y enviar por correo']);
+        const marcar = boton('Ya la envié por mi cuenta');
+        expect(marcar.hasAttribute('mat-stroked-button')).toBe(true);
+        expect(siguientePaso()).toContain('envíala con «Revisar y enviar por correo», arriba');
+      });
+
+      it('sin la preparación Lista no sale y «Marcar enviada» sigue siendo el paso siguiente', async () => {
+        await entrar('Preparada', []);
+        expect(botonPanel('Revisar y enviar por correo')).toBeUndefined();
+        expect(destacados()).toEqual(['Marcar enviada']);
+      });
+
+      /** El texto que describe «Marcar enviada» (su aria-describedby) */
+      function motivoMarcar(marcar: HTMLButtonElement): string | undefined {
+        const id = marcar.getAttribute('aria-describedby');
+        return id ? elemento().querySelector(`#${id}`)?.textContent?.trim() : undefined;
+      }
+
+      it('con un borrador, «Marcar enviada» se desactiva y pide enviarlo o descartarlo', async () => {
+        await entrar('Preparada', [lista()], [crearEnvio({ candidaturaId: 1 })]);
+
+        const marcar = boton('Marcar enviada');
+        expect(marcar.getAttribute('aria-disabled')).toBe('true');
+        expect(motivoMarcar(marcar)).toBe(
+          'Hay un correo sin enviar: ábrelo y envíalo, o descártalo, en el panel del correo.',
+        );
+      });
+
+      it('desde el móvil también se desactiva con un correo a medias', async () => {
+        vi.useRealTimers();
+        await crear({ estado: 'Preparada' }, true);
+        http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ desdeElPc: false }));
+        await fixture.whenStable();
+        http.expectOne('/api/candidaturas/1/envios').flush([
+          {
+            ...crearEnvio({ candidaturaId: 1, estado: 'SinConfirmar' }),
+            puedeMarcarEnviada: false,
+          },
+        ]);
+        await fixture.whenStable();
+
+        const marcar = boton('Marcar enviada');
+        expect(marcar.getAttribute('aria-disabled')).toBe('true');
+        expect(motivoMarcar(marcar)).toBe('Antes, dinos en el panel del correo si salió o no.');
+        expect(elemento().querySelector('app-panel-envio')?.querySelectorAll('button').length).toBe(
+          0,
+        );
+      });
+
+      it('con un correo sin confirmar, «Marcar enviada» se desactiva y dice por qué', async () => {
+        const sinConfirmar = crearEnvio({ candidaturaId: 1, estado: 'SinConfirmar' });
+        await entrar('Preparada', [lista()], [sinConfirmar]);
+
+        const marcar = boton('Marcar enviada');
+        expect(marcar.getAttribute('aria-disabled')).toBe('true');
+        expect(marcar.hasAttribute('mat-stroked-button')).toBe(true);
+        const motivo = elemento().querySelector(`#${marcar.getAttribute('aria-describedby')}`);
+        expect(motivo?.textContent).toContain('Antes, dinos en el panel del correo si salió o no.');
+        marcar.click();
+        await pasan(MARGEN_PINTADO_MS);
+        expect(abrirDialogo).not.toHaveBeenCalled();
+        http.expectNone('/api/candidaturas/1/estado');
+        expect(siguientePaso()).toBeNull();
+      });
+
+      it('cuando el correo sale desde el diálogo vuelve a leer la ficha, sin repetir el aviso', async () => {
+        await entrar('Preparada', [lista()]);
+        botonPanel('Revisar y enviar por correo')!.click();
+        expect(abrirDialogo.mock.calls[0][1].data).toEqual({
+          candidaturaId: 1,
+          empresa: 'Acme',
+          puesto: 'Dev .NET',
+          envioId: undefined,
+        });
+        await llega(crearEnvio({ candidaturaId: 1 }));
+        await llega(crearEnvio({ candidaturaId: 1, estado: 'Enviada' }));
+
+        http
+          .expectOne('/api/candidaturas/1')
+          .flush(crearDetalle({ id: 1, estado: 'Enviada', fechaEnvio: '2026-11-23T10:02:00Z' }));
+        await pasan(MARGEN_PINTADO_MS);
+
+        expect(estadoActual().textContent).toContain('Enviada');
+        expect(avisos.exito).not.toHaveBeenCalled();
+        expect(avisos.deshacible).not.toHaveBeenCalled();
+        expect(siguientePaso()).toBeNull();
+      });
+
+      it('«Sí, salió» vuelve a leer la ficha', async () => {
+        await entrar(
+          'Preparada',
+          [lista()],
+          [crearEnvio({ candidaturaId: 1, estado: 'SinConfirmar' })],
+        );
+        abrirDialogo.mockReturnValue({ afterClosed: () => of(true) });
+        botonPanel('Sí, salió')!.click();
+        http
+          .expectOne('/api/envios/5/ya-enviada')
+          .flush(crearEnvio({ candidaturaId: 1, estado: 'Enviada' }));
+        await pasan(MARGEN_PINTADO_MS);
+
+        http.expectOne('/api/candidaturas/1').flush(crearDetalle({ id: 1, estado: 'Enviada' }));
+        await pasan(MARGEN_PINTADO_MS);
+        expect(estadoActual().textContent).toContain('Enviada');
       });
     });
   });
