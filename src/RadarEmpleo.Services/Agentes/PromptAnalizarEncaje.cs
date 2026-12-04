@@ -2,9 +2,10 @@ namespace RadarEmpleo.Services.Agentes;
 
 /// <summary>Lo que va al prompt de AnalizarEncaje: la ficha, el texto de la oferta y el perfil de búsqueda.</summary>
 /// <param name="Modalidad">Ya en texto («Híbrido (2 días en Madrid)»).</param>
-/// <param name="TextoOferta">El texto descargado por la app, o null si no se ha podido leer.</param>
+/// <param name="TextoOferta">El texto descargado por la app (o el pegado en la ficha), o null si no se ha podido leer.</param>
 /// <param name="OfertaRecortada">La descarga solo trajo el principio de la página.</param>
 /// <param name="AvisoOferta">Lo que la app sabe de la oferta y Claude debe tener en cuenta (por ejemplo, que no sabe si sigue abierta).</param>
+/// <param name="OfertaPegada">El texto no lo ha descargado la app: lo ha pegado la persona en la ficha.</param>
 public sealed record DatosAnalisisEncaje(
     string Empresa,
     string Puesto,
@@ -14,7 +15,8 @@ public sealed record DatosAnalisisEncaje(
     string? TextoOferta,
     string Perfil,
     bool OfertaRecortada = false,
-    string? AvisoOferta = null);
+    string? AvisoOferta = null,
+    bool OfertaPegada = false);
 
 /// <summary>
 /// Monta el prompt de AnalizarEncaje con su plantilla embebida y <see cref="PlantillaPrompt.RellenarPorSecciones"/>: la
@@ -32,8 +34,20 @@ public static class PromptAnalizarEncaje
     public const string OfertaSinLeer = "no se ha podido leer: analiza con los datos de la ficha y dilo";
     public const string OfertaEntera = "descargada por la app";
     public const string OfertaRecortada = "descargada por la app; solo el principio, la página era muy larga";
+    public const string OfertaPegada = "pegada en la ficha por la persona";
+    public const string OfertaPegadaRecortada = "pegada en la ficha por la persona; solo el principio, era muy larga";
     public const string PerfilEntero = "completo";
     public const string PerfilRecortado = "solo el principio: el archivo es más largo de lo que cabe aquí";
+
+    /// <summary>
+    /// Lo que dice el título del bloque de la oferta (el mismo en AnalizarEncaje, Redactar y Revisar): si no se ha podido
+    /// leer, si la ha descargado la app o la ha pegado la persona, y si solo entra el principio.
+    /// </summary>
+    /// <param name="oferta">El texto ya normalizado, tal como entraría.</param>
+    internal static string Lectura(string oferta, bool recortada, bool pegada, string sinLeer) =>
+        oferta.Length == 0 ? sinLeer
+        : recortada || oferta.Length > LargoOferta ? (pegada ? OfertaPegadaRecortada : OfertaRecortada)
+        : pegada ? OfertaPegada : OfertaEntera;
 
     /// <param name="nuevaClave">De dónde salen las claves de los bloques; por defecto, al azar (los tests ponen las suyas).</param>
     public static string Montar(DatosAnalisisEncaje datos, Func<string>? nuevaClave = null)
@@ -43,9 +57,7 @@ public static class PromptAnalizarEncaje
         var oferta = PlantillaPrompt.Normalizar(datos.TextoOferta, unaLinea: false, neutralizar: false);
         var perfil = PlantillaPrompt.Normalizar(datos.Perfil, unaLinea: false, neutralizar: false);
         var leida = oferta.Length > 0;
-        var lectura = !leida ? OfertaSinLeer
-            : datos.OfertaRecortada || oferta.Length > LargoOferta ? OfertaRecortada
-            : OfertaEntera;
+        var lectura = Lectura(oferta, datos.OfertaRecortada, datos.OfertaPegada, OfertaSinLeer);
         if (datos.AvisoOferta is { Length: > 0 } aviso) lectura += $"; aviso de la app: {aviso}";
 
         return PlantillaPrompt.RellenarPorSecciones(Prompts.Plantilla(DefinicionesTareas.AnalizarEncaje), new Dictionary<string, DatoPrompt>

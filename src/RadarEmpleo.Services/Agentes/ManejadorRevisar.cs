@@ -67,7 +67,7 @@ public sealed class ManejadorRevisar(IDbContextFactory<AppDbContext> factory, IC
         var carta = preparacion.ConCarta ? Partida(carpeta, TipoDocumento.Carta) : null;
 
         var candidatura = preparacion.Candidatura;
-        var (comprobacion, pagina) = await comprobador.ComprobarAsync(candidatura.Enlace, cancelacion);
+        var (comprobacion, pagina, pegada) = await comprobador.ComprobarAsync(candidatura.Enlace, candidatura.TextoOferta, cancelacion);
         var oferta = comprobacion.TextoDeLaOferta && !string.IsNullOrWhiteSpace(pagina.Texto) ? pagina.Texto : null;
         var perfil = await lector.LeerPerfilAsync(cancelacion);
         var datos = new DatosRevisar(candidatura.Empresa.Nombre, candidatura.Puesto, candidatura.Enlace, candidatura.Ubicacion,
@@ -75,7 +75,7 @@ public sealed class ManejadorRevisar(IDbContextFactory<AppDbContext> factory, IC
             candidatura.Analisis, perfil.Texto,
             [.. cv.Select(TramoRedactar.De)], ManejadorRedactar.ConCambios(cv, propuesta.Cv),
             carta?.Select(TramoRedactar.De).ToList(), carta is null ? null : ManejadorRedactar.ConCambios(carta, ConFecha(propuesta)),
-            Frases(preparacion.CambiosJson), pagina.Recortada);
+            Frases(preparacion.CambiosJson), pagina.Recortada, pegada);
         var prompt = PromptRevisar.Montar(datos);
         _estado = new Estado(preparacion.Id, datos, contexto.RutaLog);
 

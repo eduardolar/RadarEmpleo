@@ -25,6 +25,8 @@ public sealed partial class ManejadorAnalizarEncaje(IDbContextFactory<AppDbConte
 {
     public const string MensajeCandidaturaBorrada = "La candidatura ya no existe: no se ha guardado nada.";
     public const string MensajeOfertaCerrada = "La oferta ya no está publicada: no se ha analizado.";
+    /// <summary>El aviso del resumen cuando no se ha podido leer la oferta ni hay texto pegado: cómo arreglarlo.</summary>
+    public const string MensajeOfertaSinLeer = "No se ha podido leer la oferta: pega su texto en la ficha y vuelve a analizar.";
     public const string MensajeCandidaturaFinal = "La candidatura está descartada o cerrada: no hace falta analizar su encaje.";
     public const string MensajeCandidaturaFinalSinGuardar =
         "La candidatura se ha descartado o cerrado mientras se analizaba: no se ha guardado el análisis.";
@@ -69,7 +71,8 @@ public sealed partial class ManejadorAnalizarEncaje(IDbContextFactory<AppDbConte
         // Se encoló abierta, pero ha podido descartarse o cerrarse mientras esperaba en la cola: ni se descarga ni se gasta.
         if (ReglasEstado.EsFinal(candidatura.Estado)) return PreparacionTarea.Terminada(new ResultadoTarea(MensajeCandidaturaFinal, null));
 
-        var (comprobacion, pagina) = await comprobador.ComprobarAsync(candidatura.Enlace, cancelacion);
+        // Con el texto pegado en la ficha no se descarga nada: va ese texto, como DATOS, igual que el descargado.
+        var (comprobacion, pagina, pegada) = await comprobador.ComprobarAsync(candidatura.Enlace, candidatura.TextoOferta, cancelacion);
         _oferta = comprobacion;
         // Un muro de inicio de sesión, una portada u otra web no son la oferta: se analiza con la ficha.
         _ofertaLeida = comprobacion.TextoDeLaOferta && !string.IsNullOrWhiteSpace(pagina.Texto);
@@ -79,7 +82,7 @@ public sealed partial class ManejadorAnalizarEncaje(IDbContextFactory<AppDbConte
         var perfil = await lector.LeerPerfilAsync(cancelacion);
         var prompt = PromptAnalizarEncaje.Montar(new DatosAnalisisEncaje(candidatura.Empresa.Nombre, candidatura.Puesto,
             candidatura.Enlace, candidatura.Ubicacion, TextoModalidad(candidatura), _ofertaLeida ? pagina.Texto : null, perfil.Texto,
-            pagina.Recortada, comprobacion.Estado == EstadoOferta.NoSeSabe ? comprobacion.Motivo : null));
+            pagina.Recortada, comprobacion.Estado == EstadoOferta.NoSeSabe ? comprobacion.Motivo : null, pegada));
         var argumentos = ConstructorArgumentos.Construir(Definicion, Prompts.Esquema(Definicion), new ValoresArgumentos(contexto.CarpetaDatos));
         return PreparacionTarea.ConClaude(contexto.Peticion(Definicion, argumentos, prompt));
     }
@@ -165,7 +168,7 @@ public sealed partial class ManejadorAnalizarEncaje(IDbContextFactory<AppDbConte
             Encaje.TiroLargo => "Tiro largo.",
             _ => "No encaja."
         };
-        var aviso = !_ofertaLeida ? " No se ha podido leer la oferta: el análisis usa solo los datos de la ficha."
+        var aviso = !_ofertaLeida ? $" {MensajeOfertaSinLeer}"
             : _oferta.Estado == EstadoOferta.NoSeSabe ? " No se sabe si sigue abierta." : "";
         var pega = string.Join(' ', r.Pega.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         var texto = $"{encaje}{aviso} " + (pega.Length > 0 ? $"Pega: {pega}" : "Sin pega.");

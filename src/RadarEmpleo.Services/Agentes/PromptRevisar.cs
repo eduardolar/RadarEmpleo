@@ -4,7 +4,7 @@ namespace RadarEmpleo.Services.Agentes;
 
 /// <summary>Lo que va al prompt de Revisar. Todo lo da la app: nada sale del cuerpo de una petición.</summary>
 /// <param name="Modalidad">Ya en texto («Híbrido (2 días en Madrid)»).</param>
-/// <param name="TextoOferta">El texto descargado por la app, o null si no se ha podido leer.</param>
+/// <param name="TextoOferta">El texto descargado por la app (o el pegado en la ficha), o null si no se ha podido leer.</param>
 /// <param name="Encaje">El del análisis de encaje, ya en texto («Medio»).</param>
 /// <param name="CvPartida">Los tramos del CV del que partió el redactor, en el orden del documento: con el perfil, lo único
 /// que prueba lo que la persona tiene.</param>
@@ -15,6 +15,7 @@ namespace RadarEmpleo.Services.Agentes;
 /// <param name="Carta">Los de la carta que se va a enviar; null si y solo si <paramref name="CartaPartida"/> lo es.</param>
 /// <param name="Cambios">Lo que el redactor dice que ha cambiado (su lista <c>cambios</c>), o null.</param>
 /// <param name="OfertaRecortada">La descarga solo trajo el principio de la página.</param>
+/// <param name="OfertaPegada">El texto de la oferta lo ha pegado la persona en la ficha.</param>
 public sealed record DatosRevisar(
     string Empresa,
     string Puesto,
@@ -31,7 +32,8 @@ public sealed record DatosRevisar(
     IReadOnlyList<TramoRedactar>? CartaPartida = null,
     IReadOnlyList<TramoRedactar>? Carta = null,
     IReadOnlyList<string>? Cambios = null,
-    bool OfertaRecortada = false);
+    bool OfertaRecortada = false,
+    bool OfertaPegada = false);
 
 /// <summary>
 /// Monta el prompt de Revisar con su plantilla embebida y <see cref="PlantillaPrompt.RellenarPorSecciones"/>: la ficha, la
@@ -64,7 +66,7 @@ public static class PromptRevisar
         var (textoCambios, _) = PromptRedactar.Lineas(cambios, LargoCambios);
 
         var valores = PromptRedactar.DatosCandidatura(datos.Empresa, datos.Puesto, datos.Enlace, datos.Ubicacion, datos.Modalidad,
-            datos.TextoOferta, datos.OfertaRecortada, OfertaSinLeer, datos.Encaje, datos.Pega, datos.Analisis, datos.Perfil);
+            datos.TextoOferta, datos.OfertaRecortada, datos.OfertaPegada, OfertaSinLeer, datos.Encaje, datos.Pega, datos.Analisis, datos.Perfil);
         valores["lecturaCvPartida"] = new(cv.LecturaPartida, 200);
         valores["cvPartida"] = new(cv.Partida, PromptRedactar.LargoDocumento, UnaLinea: false);
         valores["lecturaCv"] = new(cv.LecturaAnterior, 200);

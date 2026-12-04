@@ -144,7 +144,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         }
 
         var candidatura = preparacion.Candidatura;
-        var (comprobacion, pagina) = await comprobador.ComprobarAsync(candidatura.Enlace, cancelacion);
+        var (comprobacion, pagina, pegada) = await comprobador.ComprobarAsync(candidatura.Enlace, candidatura.TextoOferta, cancelacion);
         var oferta = comprobacion.TextoDeLaOferta && !string.IsNullOrWhiteSpace(pagina.Texto) ? pagina.Texto : null;
         var perfil = await lector.LeerPerfilAsync(cancelacion);
         var datos = new DatosRedactar(candidatura.Empresa.Nombre, candidatura.Puesto, candidatura.Enlace, candidatura.Ubicacion,
@@ -155,7 +155,8 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
             anterior is null ? null : ConCambios(cv, anterior.Cv),
             anterior is null || carta is null ? null : ConCambios(carta, anterior.Carta),
             fallos,
-            pagina.Recortada);
+            pagina.Recortada,
+            OfertaPegada: pegada);
         var prompt = PromptRedactar.Montar(datos);
         var (ofrecidosCv, ofrecidosCarta) = PromptRedactar.Ofrecidos(datos);
         var documentoCv = new DocumentoRedactar(cv, ofrecidosCv, []);
