@@ -18,7 +18,7 @@ public class ResumenEnvioTests
     [Fact]
     public void Hash_EsElSha256DelJsonCanonico_ConEsteTextoExacto()
     {
-        const string json = """{"para":"rrhh@inditec.es","asunto":"Candidatura: Dev \u2013 Ana","cuerpo":"Hola:\nAdjunto mi CV.","adjuntos":[{"documentoId":7,"nombre":"CV_Ana_NET.pdf","bytes":120000,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"documentoId":9,"nombre":"Carta_Inditec.pdf","bytes":50000,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}""";
+        const string json = """{"para":"rrhh@inditec.es","asunto":"Candidatura: Dev – Ana","cuerpo":"Hola:\nAdjunto mi CV.","adjuntos":[{"documentoId":7,"nombre":"CV_Ana_NET.pdf","bytes":120000,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"documentoId":9,"nombre":"Carta_Inditec.pdf","bytes":50000,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}""";
 
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json))), Hash());
     }
@@ -27,7 +27,7 @@ public class ResumenEnvioTests
     public void Hash_EsEstable_ConUnValorFijo()
     {
         // Si cambia, los borradores guardados con la versión anterior darán «ResumenCambiado» al confirmar: que sea a propósito.
-        Assert.Equal("71b3b60324eadfae769668548ede728b2094ff8aff39330806e587d44062387d", Hash());
+        Assert.Equal("8a12fc5706a0f45641a0ff27b97cda8b0757463f92adb03266ec28e55ca10089", Hash());
         Assert.Equal(Hash(), Hash());
     }
 
@@ -87,6 +87,12 @@ public class ResumenEnvioTests
         { "CV.docx", false },
         { "CV.pdf.exe", false },
         { "Semana/CV.pdf", false },
+        { "CV:Ana.pdf", false },
+        { "CV*.pdf", false },
+        { "CV?.pdf", false },
+        { "CV<1>.pdf", false },
+        { "CV|Ana.pdf", false },
+        { "CV" + '"' + "Ana.pdf", false },
         { "..\\CV.pdf", false },
         { "CV" + (char)10 + ".pdf", false },
         { "CV" + (char)9 + ".pdf", false },

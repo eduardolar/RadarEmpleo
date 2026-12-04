@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace RadarEmpleo.Domain;
@@ -14,6 +15,10 @@ public sealed record AdjuntoEnvio(int DocumentoId, string Nombre, long Bytes, st
 /// </summary>
 public static class ResumenEnvio
 {
+    // Codificador fijo, para que el resumen no dependa de lo que escape el de por defecto en cada versión de .NET. Escapa
+    // lo mínimo (comillas, barra invertida, controles): no sirve para HTML, pero este JSON nunca se pinta.
+    private static readonly JsonWriterOptions OpcionesJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     /// <summary>
     /// El SHA-256, en hexadecimal en minúsculas, de
     /// <c>{"para":…,"asunto":…,"cuerpo":…,"adjuntos":[{"documentoId":…,"nombre":…,"bytes":…,"sha256":…}]}</c>, siempre
@@ -34,7 +39,7 @@ public static class ResumenEnvio
             throw new ArgumentException("Un documento va adjunto dos veces.", nameof(adjuntos));
 
         using var memoria = new MemoryStream();
-        using (var json = new Utf8JsonWriter(memoria))
+        using (var json = new Utf8JsonWriter(memoria, OpcionesJson))
         {
             json.WriteStartObject();
             json.WriteString("para", destino.Trim().ToLowerInvariant());
@@ -61,12 +66,13 @@ public static class ResumenEnvio
 
     /// <summary>
     /// Un nombre de archivo PDF que se puede mandar tal cual: acaba en <c>.pdf</c>, no pasa de
-    /// <see cref="Documento.LargoNombreArchivo"/>, sin <c>/</c> ni <c>\</c> (nada de carpetas), sin controles ni invisibles.
+    /// <see cref="Documento.LargoNombreArchivo"/>, sin <c>/ \ : * ? " &lt; &gt; |</c> (nada de carpetas ni lo que
+    /// Windows no admite en un nombre), sin controles ni invisibles.
     /// </summary>
     public static bool EsNombrePdf(string? nombre) =>
         nombre is { Length: > 4 and <= Documento.LargoNombreArchivo }
         && nombre.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(nombre[..^4])
-        && nombre.IndexOfAny(['/', '\\']) < 0
+        && nombre.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) < 0
         && !nombre.Any(char.IsControl)
         && Textos.PrimerInvisibleSalvoEmoji(nombre) is null;
 
