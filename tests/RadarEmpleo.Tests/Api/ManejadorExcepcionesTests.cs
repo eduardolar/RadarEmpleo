@@ -61,6 +61,22 @@ public class ManejadorExcepcionesTests
     }
 
     [Theory]
+    [InlineData("codigo")]
+    [InlineData("detail")]
+    [InlineData("Errors")]
+    [InlineData("traceId")]
+    public async Task Extensiones_ConUnaClaveReservada_NoLaPisan(string clave)
+    {
+        var extensiones = new Dictionary<string, object?> { [clave] = 1 };
+        var manejador = new ManejadorExcepciones(new EscritorFalso());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await manejador.TryHandleAsync(new DefaultHttpContext(),
+            new RadarEmpleo.Domain.ValidacionException("Mal.", "ids") { Extensiones = extensiones }, default));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await manejador.TryHandleAsync(new DefaultHttpContext(),
+            new RadarEmpleo.Domain.ReglaNegocioException("No.") { Extensiones = extensiones }, default));
+    }
+
+    [Theory]
     [InlineData(StatusCodes.Status413PayloadTooLarge, StatusCodes.Status413PayloadTooLarge, ManejadorExcepciones.MensajeDemasiadoGrande)]
     [InlineData(StatusCodes.Status400BadRequest, StatusCodes.Status400BadRequest, null)]
     [InlineData(StatusCodes.Status408RequestTimeout, StatusCodes.Status408RequestTimeout, null)]

@@ -90,9 +90,21 @@ public sealed class ManejadorExcepciones(IProblemDetailsService problemDetails) 
         return ConExtensiones(problema, extensiones);
     }
 
+    /// <summary>Las claves del ProblemDetails (y las que añade la API) que una extensión no puede pisar.</summary>
+    private static readonly HashSet<string> ClavesReservadas = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "type", "title", "status", "detail", "instance", "errors", "codigo", "traceId"
+    };
+
+    /// <exception cref="InvalidOperationException">Una extensión usa una clave reservada (es un fallo del código, no del usuario).</exception>
     private static ProblemDetails ConExtensiones(ProblemDetails problema, IReadOnlyDictionary<string, object?>? extensiones)
     {
-        foreach (var (clave, valor) in extensiones ?? new Dictionary<string, object?>()) problema.Extensions[clave] = valor;
+        foreach (var (clave, valor) in extensiones ?? new Dictionary<string, object?>())
+        {
+            if (ClavesReservadas.Contains(clave))
+                throw new InvalidOperationException($"La extensión «{clave}» pisaría una clave reservada del ProblemDetails.");
+            problema.Extensions[clave] = valor;
+        }
         return problema;
     }
 }
