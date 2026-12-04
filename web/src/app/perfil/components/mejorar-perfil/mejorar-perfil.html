@@ -1,0 +1,106 @@
+@if (visible()) {
+  <section
+    aria-labelledby="mejorar-perfil-titulo"
+    class="flex flex-col items-start gap-3 rounded-2xl bg-surface-container-lowest p-4 sm:p-5"
+  >
+    <h2
+      id="mejorar-perfil-titulo"
+      tabindex="-1"
+      class="leading-snug font-semibold text-on-surface focus:outline-none"
+    >
+      Mejorar el perfil con Claude
+    </h2>
+    @if (puedeLanzar()) {
+      <p class="text-sm text-on-surface-variant">
+        Claude repasa tu perfil y tus últimas candidaturas y te sugiere cambios. Tú decides cuáles
+        guardar. Solo usa lo que ya pone tu perfil: no se inventa experiencia.
+      </p>
+    }
+
+    @if (errorPedir(); as mensaje) {
+      <p
+        role="alert"
+        class="w-full rounded-md bg-error-container p-3 text-sm text-on-error-container"
+      >
+        {{ mensaje }}
+      </p>
+    }
+
+    @if (ejecucion(); as e) {
+      @if (puedeLanzar()) {
+        <app-estado-ejecucion
+          class="w-full"
+          [ejecucion]="e"
+          [protegerDobleToque]="true"
+          (terminada)="alTerminar($event)"
+          (reintentada)="guardarEjecucion($event)"
+          (perdida)="alPerder($event)"
+        />
+        @if (enMarcha()) {
+          <p class="-mt-1 text-sm text-on-surface-variant">
+            Tarda unos minutos. Puedes seguir con otra cosa o salir de aquí: al volver, las
+            propuestas estarán esperando.
+          </p>
+        }
+      }
+    }
+
+    @if (cargando()) {
+      <p class="text-sm text-on-surface-variant">Leyendo las propuestas...</p>
+    }
+    @if (errorLeer(); as mensaje) {
+      <div
+        role="alert"
+        class="w-full rounded-md bg-error-container p-3 text-sm text-on-error-container"
+      >
+        <p>{{ mensaje }}</p>
+        <!-- Leer no gasta: se puede volver a probar sin pedir otras -->
+        <button
+          mat-button
+          type="button"
+          class="mt-1 [--mat-button-text-container-height:48px]"
+          (click)="volverALeer()"
+        >
+          Volver a intentarlo
+        </button>
+      </div>
+    }
+
+    <app-revision-propuestas
+      class="w-full"
+      [seccionEnEdicion]="seccionEnEdicion()"
+      (guardadas)="alGuardar($event)"
+      (descartadas)="alDescartar()"
+      (fallo)="anuncio.set('')"
+    />
+
+    <!-- Encima del botón para oírlo antes. Siempre en el DOM: los lectores de pantalla solo anuncian
+         regiones que ya existían; vacío, el margen anula el hueco -->
+    <p
+      id="mejorar-perfil-estado"
+      role="status"
+      tabindex="-1"
+      class="text-sm text-on-surface empty:-mt-3 focus:outline-none"
+    >
+      @if (anuncio()) {
+        {{ anuncio() }}
+      }
+    </p>
+
+    @if (verBoton()) {
+      <button
+        mat-stroked-button
+        type="button"
+        id="mejorar-perfil-boton"
+        class="min-h-12 w-full text-balance sm:w-auto"
+        disabledInteractive
+        [disabled]="lanzando()"
+        (click)="pedir()"
+      >
+        {{ textoBoton() }}
+      </button>
+      <!-- El gasto, junto al botón que gasta -->
+      <p class="-mt-1 text-sm text-on-surface-variant">{{ avisoGasto }}</p>
+    }
+  </section>
+}
