@@ -1,7 +1,9 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { Subject } from 'rxjs';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { firstValueFrom, Observable, of, Subject, throwError } from 'rxjs';
 import {
   CandidaturaDetalle,
   CandidaturaResumen,
@@ -20,9 +22,11 @@ class Pagina {}
 
 describe('AvisosPreparacionService', () => {
   let terminada: Subject<Preparacion>;
-  let avisos: { suelto: ReturnType<typeof vi.fn> };
+  let avisos: { suelto: ReturnType<typeof vi.fn>; descartar: ReturnType<typeof vi.fn> };
   let refrescar: ReturnType<typeof vi.fn>;
-  let retomarActivas: ReturnType<typeof vi.fn>;
+  let retomarActivas: ReturnType<typeof vi.fn<() => Observable<void>>>;
+  /** La empresa que sabe PreparacionesService por las ejecuciones retomadas */
+  let empresaRetomada: string | null;
   let cargarInfoSiFalta: ReturnType<typeof vi.fn>;
   const disponibles = signal(false);
   /** Lo que devuelve `ultimaDe`: por defecto, la que acaba de terminar */
@@ -32,9 +36,10 @@ describe('AvisosPreparacionService', () => {
 
   beforeEach(() => {
     terminada = new Subject();
-    avisos = { suelto: vi.fn() };
+    avisos = { suelto: vi.fn(), descartar: vi.fn() };
     refrescar = vi.fn();
-    retomarActivas = vi.fn();
+    retomarActivas = vi.fn(() => of(undefined));
+    empresaRetomada = null;
     cargarInfoSiFalta = vi.fn();
     disponibles.set(false);
     ultima = undefined;
@@ -50,6 +55,7 @@ describe('AvisosPreparacionService', () => {
             disponibles,
             retomarActivas,
             ultimaDe: () => ultima,
+            empresaDe: () => empresaRetomada,
           },
         },
         { provide: SistemaService, useValue: { cargarInfoSiFalta } },
@@ -209,5 +215,112 @@ describe('AvisosPreparacionService', () => {
     TestBed.tick();
 
     expect(retomarActivas).toHaveBeenCalledTimes(1);
+  });
+
+  it('si no se pudieron retomar, se vuelve a probar al cambiar de pantalla, y ya no más', async () => {
+    retomarActivas.mockReturnValueOnce(throwError(() => new Error('Sin conexión')));
+    disponibles.set(true);
+    TestBed.tick();
+    expect(retomarActivas).toHaveBeenCalledTimes(1);
+
+    await ir('/tablero');
+    expect(retomarActivas).toHaveBeenCalledTimes(2);
+
+    await ir('/inicio');
+    expect(retomarActivas).toHaveBeenCalledTimes(2);
+  });
+
+  it('nombra la empresa aunque el tablero no esté cargado: de una ficha ya cerrada o de las retomadas', async () => {
+    await ir('/candidaturas/12');
+    detalle.set(crearDetalle({ id: 12, empresa: 'Acme' }));
+    TestBed.tick();
+    await ir('/candidaturas/13');
+    detalle.set(crearDetalle({ id: 13, empresa: 'Globex' }));
+    TestBed.tick();
+    terminar({ estado: 'Lista', conCarta: false });
+    expect(pedido().mensaje).toBe('El CV para Acme está listo y revisado sin fallos.');
+
+    empresaRetomada = 'Initech';
+    terminar({ candidaturaId: 14, estado: 'Lista', conCarta: false });
+    expect(pedido(1).mensaje).toBe('El CV para Initech está listo y revisado sin fallos.');
+  });
+
+  it('al entrar en la ficha de una, quita su aviso; si se visita y se vuelve, el que esperaba ya no vale', async () => {
+    await ir('/tablero');
+    terminar({ estado: 'Lista' });
+
+    await ir('/candidaturas/12');
+    expect(avisos.descartar).toHaveBeenCalledWith('preparacion:12');
+    await ir('/tablero');
+    expect(pedido().vigente()).toBe(false);
+
+    // Uno nuevo de esa candidatura vuelve a contar
+    terminar({ estado: 'ConFallos' });
+    expect(pedido(1).vigente()).toBe(true);
+  });
+});
+
+describe('AvisosPreparacionService con los avisos de verdad', () => {
+  let terminada: Subject<Preparacion>;
+  let ultima: Preparacion | null = null;
+
+  beforeEach(() => {
+    terminada = new Subject();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: '**', component: Pagina }]),
+        { provide: MatDialog, useValue: { openDialogs: [] } },
+        {
+          provide: PreparacionesService,
+          useValue: {
+            terminada$: terminada,
+            disponibles: signal(false),
+            retomarActivas: () => of(undefined),
+            ultimaDe: () => ultima,
+            empresaDe: () => null,
+          },
+        },
+        { provide: SistemaService, useValue: { cargarInfoSiFalta: vi.fn() } },
+        {
+          provide: CandidaturasService,
+          useValue: { detalle: signal(null), candidaturas: signal([]), refrescar: vi.fn() },
+        },
+      ],
+    });
+    TestBed.inject(AvisosPreparacionService);
+  });
+
+  afterEach(() => TestBed.inject(MatSnackBar).dismiss());
+
+  it('un aviso que esperaba no sale si entre medias se ha visitado su ficha', async () => {
+    const avisos = TestBed.inject(AvisosService);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/tablero');
+    avisos.exito('Nota añadida.', { texto: 'Ver', alPulsar: vi.fn() });
+    const visible = avisos.abierto!;
+    ultima = crearPreparacion({ candidaturaId: 12, estado: 'Lista', activa: false });
+    terminada.next(ultima);
+
+    await router.navigateByUrl('/candidaturas/12');
+    await router.navigateByUrl('/tablero');
+    visible.dismiss();
+    await firstValueFrom(visible.afterDismissed());
+
+    expect(avisos.abierto).toBeNull();
+  });
+
+  it('si su aviso está a la vista y se entra en su ficha, se cierra', async () => {
+    const avisos = TestBed.inject(AvisosService);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/tablero');
+    ultima = crearPreparacion({ candidaturaId: 12, estado: 'Lista', activa: false });
+    terminada.next(ultima);
+    const visible = avisos.abierto!;
+    expect(visible).not.toBeNull();
+
+    await router.navigateByUrl('/candidaturas/12');
+    await firstValueFrom(visible.afterDismissed());
+
+    expect(avisos.abierto).toBeNull();
   });
 });

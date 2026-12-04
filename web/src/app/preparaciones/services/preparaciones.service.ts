@@ -8,6 +8,7 @@ import {
   finalize,
   forkJoin,
   fromEvent,
+  map,
   Observable,
   of,
   Subject,
@@ -84,6 +85,7 @@ export class PreparacionesService {
   readonly perdida$ = this._perdida.asObservable();
 
   private readonly seguidas = new Set<number>();
+  private readonly empresas = new Map<number, string>();
   private readonly operaciones = new Set<string>();
   private temporizador: ReturnType<typeof setTimeout> | undefined;
   private consultando = false;
@@ -133,6 +135,14 @@ export class PreparacionesService {
    * un 403 sí pregunta (como `cargarEstado` de los agentes): si contesta bien, `disponibles` vuelve a true
    */
   cargarDeCandidatura(candidaturaId: number): Observable<Preparacion[]> {
+    return this.cargar(candidaturaId, false);
+  }
+
+  /**
+   * Con `retomada`, si la más nueva no se conocía y ya ha terminado (acabó mientras se pedía), sale por
+   * `terminada$`: nadie la estaba siguiendo para verla acabar
+   */
+  private cargar(candidaturaId: number, retomada: boolean): Observable<Preparacion[]> {
     return defer(() => {
       if (this.sistema.info()?.agentesDisponibles !== true) {
         return of([]);
@@ -146,7 +156,15 @@ export class PreparacionesService {
               this._rechazados.set(false);
             }
             this.olvidarPerdidas(candidaturaId);
+            const nueva = lista.reduce<Preparacion | undefined>(
+              (mas, p) => (mas && mas.id > p.id ? mas : p),
+              undefined,
+            );
+            const desconocida = nueva !== undefined && !this._preparaciones().has(nueva.id);
             lista.forEach((preparacion) => this.registrar(preparacion));
+            if (retomada && nueva && desconocida && !nueva.activa && nueva.estado !== 'Cancelada') {
+              this._terminada.next(nueva);
+            }
           }),
           conErrorApi(),
           tap({ error: (error: ErrorApi) => this.siRechazados(error) }),
@@ -157,36 +175,46 @@ export class PreparacionesService {
   /**
    * Al arrancar, sigue las que estaban trabajando aunque no se abra su ficha, para que avisen al
    * terminar. La API no lista las preparaciones activas: se sacan de las ejecuciones en marcha de
-   * Redactar y Revisar (cada paso de una preparación es una) y se cargan las de esas candidaturas
+   * Redactar y Revisar (cada paso de una preparación es una) y se cargan las de esas candidaturas. Si
+   * una ha terminado entre medias, sale igualmente por `terminada$`. Da error si no se han podido pedir
+   * las ejecuciones (para volver a probar); sin agentes disponibles acaba sin pedir nada
    */
-  retomarActivas(): void {
-    if (!this.disponibles()) {
-      return;
-    }
-    const params = new HttpParams().set('limite', LIMITE_RETOMAR);
-    this.refrescos.add(
-      this.http
-        .get<EjecucionAgente[]>(URL_EJECUCIONES, { params })
-        .pipe(conErrorApi())
-        .subscribe({
-          next: (ejecuciones) => {
-            const candidaturas = new Set(
-              ejecuciones
-                .filter(
-                  (e) =>
-                    (e.tarea === 'Redactar' || e.tarea === 'Revisar') &&
-                    (e.estado === 'EnCola' || e.estado === 'EnCurso') &&
-                    e.candidaturaId !== null,
-                )
-                .map((e) => e.candidaturaId!),
-            );
-            // Sin aviso si falla: es un extra; al abrir la ficha se vuelve a mirar
-            candidaturas.forEach((id) =>
-              this.refrescos.add(this.cargarDeCandidatura(id).subscribe({ error: () => {} })),
-            );
-          },
+  retomarActivas(): Observable<void> {
+    return defer(() => {
+      if (!this.disponibles()) {
+        return EMPTY;
+      }
+      const params = new HttpParams().set('limite', LIMITE_RETOMAR);
+      return this.http.get<EjecucionAgente[]>(URL_EJECUCIONES, { params }).pipe(
+        conErrorApi(),
+        tap({
+          next: (ejecuciones) => this.retomar(ejecuciones),
           error: (error: ErrorApi) => this.siRechazados(error),
         }),
+        map(() => undefined),
+      );
+    });
+  }
+
+  /** La empresa de una candidatura retomada al arrancar, para los avisos; null si no se sabe */
+  empresaDe(candidaturaId: number): string | null {
+    return this.empresas.get(candidaturaId) ?? null;
+  }
+
+  private retomar(ejecuciones: EjecucionAgente[]): void {
+    const candidaturas = new Set<number>();
+    for (const e of ejecuciones) {
+      const trabajando = e.estado === 'EnCola' || e.estado === 'EnCurso';
+      if ((e.tarea === 'Redactar' || e.tarea === 'Revisar') && trabajando && e.candidaturaId) {
+        candidaturas.add(e.candidaturaId);
+        if (e.candidatura) {
+          this.empresas.set(e.candidaturaId, e.candidatura.empresa);
+        }
+      }
+    }
+    // Sin aviso si falla: es un extra; al abrir la ficha se vuelve a mirar
+    candidaturas.forEach((id) =>
+      this.refrescos.add(this.cargar(id, true).subscribe({ error: () => {} })),
     );
   }
 
