@@ -65,12 +65,30 @@ public static class Git
                 continue;
             }
             var contenido = new byte[tamano];
-            salida.ReadExactly(contenido);
+            if (!LeerEntero(salida, contenido))
+            {
+                // git se ha cerrado a medias: si lo ha cortado el tiempo máximo o ha fallado, ese es el error.
+                git.Comprobar();
+                throw new ErrorConfiguracion("git cat-file --batch se ha cerrado a medias.");
+            }
             salida.ReadByte();
             yield return (partes[0], contenido);
         }
         escritor.Wait();
         git.Comprobar();
+    }
+
+    private static bool LeerEntero(Stream flujo, byte[] destino)
+    {
+        try
+        {
+            flujo.ReadExactly(destino);
+            return true;
+        }
+        catch (EndOfStreamException)
+        {
+            return false;
+        }
     }
 
     private static string? LineaBytes(Stream flujo)
