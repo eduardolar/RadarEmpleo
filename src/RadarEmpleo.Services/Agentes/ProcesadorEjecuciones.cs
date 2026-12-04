@@ -269,7 +269,9 @@ public sealed class ProcesadorEjecuciones : BackgroundService
                         (pid, inicio) => anotar = CambiarAsync(id, e => e.AnotarProceso(pid, inicio)), corte.Token);
                     if (anotar is not null) await anotar;
                     partes.Add((peticion, respuesta));
-                    if (respuesta.Fallo is FalloClaude.Cancelado or FalloClaude.NoInstalado || parada.IsCancellationRequested) break;
+                    // Sin uso no sale ninguna parte más: se paran todas, sin lanzarlas.
+                    if (respuesta.Fallo is FalloClaude.Cancelado or FalloClaude.NoInstalado or FalloClaude.LimiteDeUso
+                        || parada.IsCancellationRequested) break;
                 }
             }
             finally
@@ -300,8 +302,10 @@ public sealed class ProcesadorEjecuciones : BackgroundService
             foreach (var (peticion, respuesta) in partes.Where(p => !p.Respuesta.Correcta))
                 _log.LogInformation("La ejecución {Id}{Parte} no ha salido: {Fallo} ({Detalle}).", id,
                     peticion.Parte is { } cual ? $" (parte {cual})" : "", respuesta.Fallo, respuesta.Detalle);
-            // Las que no se han llegado a lanzar porque no se encuentra Claude, para que el manejador reciba una por petición.
-            partes.AddRange(peticiones.Skip(partes.Count).Select(p => (p, RespuestaClaude.Fallida(FalloClaude.NoInstalado, "No se ha lanzado."))));
+            // Las que no se han llegado a lanzar porque no se encuentra Claude o no queda uso, con ese mismo fallo, para que el
+            // manejador reciba una por petición.
+            var sinLanzar = partes[^1].Respuesta.Fallo == FalloClaude.LimiteDeUso ? FalloClaude.LimiteDeUso : FalloClaude.NoInstalado;
+            partes.AddRange(peticiones.Skip(partes.Count).Select(p => (p, RespuestaClaude.Fallida(sinLanzar, "No se ha lanzado."))));
 
             var buenas = partes.Where(p => p.Respuesta.Correcta).ToList();
             if (buenas.Count == 0)

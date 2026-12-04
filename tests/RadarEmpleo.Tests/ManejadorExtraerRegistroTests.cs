@@ -679,6 +679,38 @@ public sealed class ManejadorExtraerRegistroTests : IDisposable
     }
 
     [Fact]
+    public async Task PorPartes_ConElLimiteDeUso_NoLanzaLasQueQuedan_YLoDice()
+    {
+        TresPartes();
+        _claude.ProgramarSecuencia(TareaAgente.ExtraerRegistro, Leida(1), new RespuestaFalsa(ModoFalso.LimiteDeUso), Leida(3));
+
+        var ejecucion = await ExtraerAsync();
+
+        Assert.Equal(2, _claude.Peticiones.Count);
+        Assert.Equal(EstadoEjecucion.Ok, ejecucion.Estado);
+        var guardado = Guardado(ejecucion);
+        Assert.Equal(2, guardado.PartesPerdidas);
+        Assert.Equal(
+            [
+                "No se ha podido leer la parte 2 de 3 (desde «## Mes 2 de 2026»): se ha llegado al límite de uso de Claude. " + ManejadorExtraerRegistro.QueHacerConParte,
+                "No se ha podido leer la parte 3 de 3 (desde «## Mes 3 de 2026»): se ha llegado al límite de uso de Claude. " + ManejadorExtraerRegistro.QueHacerConParte
+            ],
+            guardado.Dudas.Take(2));
+    }
+
+    [Fact]
+    public async Task PorPartes_SiLaPrimeraLlegaAlLimiteDeUso_NoLanzaMasYDaSuMensaje()
+    {
+        TresPartes();
+        _claude.ProgramarSecuencia(TareaAgente.ExtraerRegistro, new RespuestaFalsa(ModoFalso.LimiteDeUso), Leida(2), Leida(3));
+
+        var ejecucion = await ExtraerAsync();
+
+        Assert.Single(_claude.Peticiones);
+        Assert.Equal((EstadoEjecucion.Error, MensajesEjecucion.LimiteDeUso), (ejecucion.Estado, ejecucion.Error));
+    }
+
+    [Fact]
     public async Task PorPartes_ElResumenCuentaLasPartesPerdidas()
     {
         TresPartes();
