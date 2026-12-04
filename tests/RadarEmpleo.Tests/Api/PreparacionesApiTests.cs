@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using RadarEmpleo.Api.Controllers;
@@ -41,8 +43,34 @@ public sealed class PreparacionesApiTests
             throw new NotSupportedException();
     }
 
+    /// <summary>Hace fallar el guardado que añade una entidad de ese tipo con la excepción que se le dé.</summary>
+    private sealed class FalloAlGuardar<T>(Func<Exception> fallo) : SaveChangesInterceptor where T : class
+    {
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result,
+            CancellationToken cancellationToken = default) =>
+            eventData.Context!.ChangeTracker.Entries<T>().Any(e => e.State == EntityState.Added)
+                ? throw fallo()
+                : base.SavingChangesAsync(eventData, result, cancellationToken);
+    }
+
+    /// <summary>Un lector de Curriculum que no puede leer la carpeta.</summary>
+    private sealed class LectorQueFalla : ILectorCurriculum
+    {
+        public IReadOnlyList<ArchivoDisponible> LeerDocumentosDisponibles() => throw new IOException("Bloqueada.");
+        public Task<string> LeerRegistroAsync(CancellationToken cancelacion = default) => throw new NotSupportedException();
+        public Task<TextoLeido> LeerRegistroConFechaAsync(CancellationToken cancelacion = default) => throw new NotSupportedException();
+        public Task<TextoLeido> LeerPerfilAsync(CancellationToken cancelacion = default) => throw new NotSupportedException();
+        public Task<string?> LeerHashAsync(ArchivoVigilado archivo, CancellationToken cancelacion = default) => throw new NotSupportedException();
+        public DocumentoLeido? LeerDocumento(string rutaRelativa) => throw new NotSupportedException();
+        public Task<InformesRastreo> LeerInformesRastreoAsync(CancellationToken cancelacion = default) => throw new NotSupportedException();
+    }
+
+    /// <param name="cvs">Deja en Curriculum los CV de partida de prueba.</param>
+    /// <param name="tomarCola">Toma la cola como al arrancar; sin ella, los agentes «todavía no están listos».</param>
+    /// <param name="fallo">Un interceptor de la BD, para hacer fallar un guardado.</param>
     private static FabricaApi Fabrica(CanalPeticion canal = CanalPeticion.Local, bool agentes = true, string persona = "Ejemplo_Persona",
-        string? carpeta = null, string topeDiario = "15")
+        string? carpeta = null, string topeDiario = "15", bool cvs = true, bool tomarCola = true, IInterceptor? fallo = null,
+        ILectorCurriculum? lector = null)
     {
         var fabrica = new FabricaApi(carpetaCurriculum: carpeta, canal: canal, agentes: agentes,
             configuracion: new Dictionary<string, string?>
@@ -56,10 +84,16 @@ public sealed class PreparacionesApiTests
                 s.AddScoped<IManejadorTarea, RedactarDePrueba>();
                 s.RemoveAll<IClock>();
                 s.AddSingleton<IClock>(new RelojFijo(Ahora));
+                if (fallo is not null) s.ConfigureDbContext<AppDbContext>((_, o) => o.AddInterceptors(fallo));
+                if (lector is not null)
+                {
+                    s.RemoveAll<ILectorCurriculum>();
+                    s.AddSingleton(lector);
+                }
             });
         // Sin el procesador nadie toma la cola: se toma aquí, como al arrancar.
-        Assert.True(fabrica.Services.GetRequiredService<GuardiaCola>().Intentar());
-        if (Directory.Exists(fabrica.CarpetaCurriculum))
+        if (tomarCola) Assert.True(fabrica.Services.GetRequiredService<GuardiaCola>().Intentar());
+        if (cvs && Directory.Exists(fabrica.CarpetaCurriculum))
         {
             Escribir(fabrica, CvNet, Ahora.AddDays(-5));
             Escribir(fabrica, SemanaPasada + "/Carta_Presentacion_Ejemplo_Persona_Viejo.docx", Ahora.AddDays(-5));
@@ -122,8 +156,9 @@ public sealed class PreparacionesApiTests
     private static Task<HttpResponseMessage> PostJson(HttpClient http, string url, object? cuerpo = null) =>
         http.PostAsync(url, new StringContent(JsonSerializer.Serialize(cuerpo ?? new { }), Encoding.UTF8, "application/json"));
 
-    private static Task<HttpResponseMessage> Preparar(HttpClient http, int candidaturaId, string ruta = CvNet, string stack = "NET") =>
-        PostJson(http, $"/api/candidaturas/{candidaturaId}/preparaciones", new { rutaCvPartida = ruta, stack, conCarta = true });
+    private static Task<HttpResponseMessage> Preparar(HttpClient http, int candidaturaId, string ruta = CvNet, string stack = "NET",
+        bool conCarta = true) =>
+        PostJson(http, $"/api/candidaturas/{candidaturaId}/preparaciones", new { rutaCvPartida = ruta, stack, conCarta });
 
     private static async Task<JsonElement> LeerAsync(HttpResponseMessage respuesta, HttpStatusCode codigo)
     {
@@ -151,7 +186,8 @@ public sealed class PreparacionesApiTests
 
         Assert.True(o.GetProperty("puedePreparar").GetBoolean());
         Assert.Equal(JsonValueKind.Null, o.GetProperty("motivo").ValueKind);
-        Assert.Equal([CvNet, CvAngular], o.GetProperty("cvsPartida").EnumerateArray().Select(c => c.GetProperty("rutaRelativa").GetString()));
+        Assert.Equal([(CvNet, true), (CvAngular, false)], o.GetProperty("cvsPartida").EnumerateArray()
+            .Select(c => (c.GetProperty("rutaRelativa").GetString(), c.GetProperty("tieneCarta").GetBoolean())));
         var primero = o.GetProperty("cvsPartida")[0];
         Assert.Equal(("CV_Ejemplo_Persona_NET_Viejo.docx", SemanaPasada, Ahora.AddDays(-5)),
             (primero.GetProperty("nombreArchivo").GetString(), primero.GetProperty("carpeta").GetString(), primero.GetProperty("fechaModificacion").GetDateTime()));
@@ -233,24 +269,42 @@ public sealed class PreparacionesApiTests
         Assert.Single(db.EjecucionesAgente);
     }
 
-    public static TheoryData<string, string> Impedimentos => new()
+    /// <summary>Lo que impide prepararla y también reintentar.</summary>
+    public static TheoryData<string, string> ImpedimentosDeLaCandidatura => new()
     {
         { CodigosPreparacion.CandidaturaNoDetectada, PreparacionesService.MensajeNoDetectada },
         { CodigosPreparacion.SinAnalisisEncaje, PreparacionesService.MensajeSinAnalisis },
         { CodigosPreparacion.OfertaCerrada, PreparacionesService.MensajeOfertaCerrada },
         { CodigosPreparacion.SinNombreArchivos, NombresCandidatura.MensajeSinPersona },
         { CodigosPreparacion.SinCarpetaCurriculum, RutasCurriculum.MensajeSinCarpeta },
-        { CodigosPreparacion.TopeDiario, MensajesEjecucion.TopeDiario },
     };
 
-    [Theory]
-    [MemberData(nameof(Impedimentos))]
-    public async Task Preparar_SiNoSePuede_Da409ConSuCodigoYNoDejaNada(string codigo, string detalle)
+    public static TheoryData<string, string> Impedimentos
     {
-        using var fabrica = Fabrica(persona: codigo == CodigosPreparacion.SinNombreArchivos ? "" : "Ejemplo_Persona",
-            carpeta: codigo == CodigosPreparacion.SinCarpetaCurriculum ? "" : null,
-            topeDiario: codigo == CodigosPreparacion.TopeDiario ? "0.5" : "15");
-        using var http = fabrica.CreateClient();
+        get
+        {
+            var datos = new TheoryData<string, string>();
+            foreach (var fila in ImpedimentosDeLaCandidatura) datos.Add((string)fila[0], (string)fila[1]);
+            datos.Add(CodigosPreparacion.SinCvPartida, PreparacionesService.MensajeSinCvPartida);
+            datos.Add(CodigosPreparacion.CvsIlegibles, PreparacionesService.MensajeCvsIlegibles);
+            datos.Add(CodigosPreparacion.TopeDiario, MensajesEjecucion.TopeDiario);
+            datos.Add(CodigosPreparacion.AgentesNoDisponibles, MensajesEjecucion.ColaSinArrancar);
+            return datos;
+        }
+    }
+
+    /// <summary>Una API en la que <paramref name="codigo"/> impide preparar.</summary>
+    private static FabricaApi FabricaImpedida(string codigo) => Fabrica(
+        persona: codigo == CodigosPreparacion.SinNombreArchivos ? "" : "Ejemplo_Persona",
+        carpeta: codigo == CodigosPreparacion.SinCarpetaCurriculum ? "" : null,
+        topeDiario: codigo == CodigosPreparacion.TopeDiario ? "0.5" : "15",
+        cvs: codigo != CodigosPreparacion.SinCvPartida,
+        tomarCola: codigo != CodigosPreparacion.AgentesNoDisponibles,
+        lector: codigo == CodigosPreparacion.CvsIlegibles ? new LectorQueFalla() : null);
+
+    /// <summary>Una candidatura a la que <paramref name="codigo"/> impide prepararla.</summary>
+    private static async Task<int> CandidaturaImpedidaAsync(FabricaApi fabrica, string codigo)
+    {
         var id = await CandidaturaAsync(fabrica, analizada: codigo != CodigosPreparacion.SinAnalisisEncaje,
             cambiar: c => { if (codigo == CodigosPreparacion.CandidaturaNoDetectada) c.CambiarEstado(EstadoCandidatura.Enviada, Ahora, Origen.Manual); });
         if (codigo == CodigosPreparacion.OfertaCerrada)
@@ -262,10 +316,20 @@ public sealed class PreparacionesApiTests
             db.EjecucionesAgente.Add(analisis);
             await db.SaveChangesAsync();
         }
+        return id;
+    }
+
+    [Theory]
+    [MemberData(nameof(Impedimentos))]
+    public async Task Preparar_SiNoSePuede_Da409ConSuCodigoYNoDejaNada(string codigo, string detalle)
+    {
+        using var fabrica = FabricaImpedida(codigo);
+        using var http = fabrica.CreateClient();
+        var id = await CandidaturaImpedidaAsync(fabrica, codigo);
 
         await Conflicto(await Preparar(http, id), codigo, detalle);
 
-        if (codigo != CodigosPreparacion.TopeDiario)
+        if (codigo is not (CodigosPreparacion.TopeDiario or CodigosPreparacion.AgentesNoDisponibles))
         {
             var o = await LeerAsync(await http.GetAsync($"/api/candidaturas/{id}/preparaciones/opciones"), HttpStatusCode.OK);
             Assert.Equal((false, detalle), (o.GetProperty("puedePreparar").GetBoolean(), o.GetProperty("motivo").GetString()));
@@ -273,6 +337,107 @@ public sealed class PreparacionesApiTests
         await using var bd = await BdAsync(fabrica);
         Assert.Empty(bd.Preparaciones);
         Assert.Empty(bd.EjecucionesAgente.Where(e => e.Tarea == TareaAgente.Redactar));
+    }
+
+    [Theory]
+    [MemberData(nameof(ImpedimentosDeLaCandidatura))]
+    public async Task Reintentar_SiLaCandidaturaYaNoSePuedePreparar_Da409ConSuCodigoYNoCambiaNada(string codigo, string detalle)
+    {
+        using var fabrica = FabricaImpedida(codigo);
+        using var http = fabrica.CreateClient();
+        var id = await CandidaturaImpedidaAsync(fabrica, codigo);
+        var prep = await PreparacionAsync(fabrica, id, p => p.Fallar(Ahora, "Falló."));
+
+        await Conflicto(await PostJson(http, $"/api/preparaciones/{prep}/reintentar"), codigo, detalle);
+
+        Assert.Equal("Error", (await LeerAsync(await http.GetAsync($"/api/preparaciones/{prep}"), HttpStatusCode.OK)).GetProperty("estado").GetString());
+        await using var db = await BdAsync(fabrica);
+        Assert.Empty(db.EjecucionesAgente.Where(e => e.Tarea == TareaAgente.Redactar));
+    }
+
+    [Fact]
+    public async Task Opciones_ConTodosLosSufijosOcupados_NoDejaPrepararYEnseñaLosNombresSinSufijo()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var id = await CandidaturaAsync(fabrica);
+        for (var n = 2; n <= NombresCandidatura.SufijoMaximo; n++)
+            Escribir(fabrica, $"Candidaturas/{Semana}/CV_Ejemplo_Persona_NET_AcmeSoftware_{n}.pdf", Ahora.AddHours(-1));
+
+        var o = await LeerAsync(await http.GetAsync($"/api/candidaturas/{id}/preparaciones/opciones"), HttpStatusCode.OK);
+
+        Assert.Equal((false, "Ya hay 99 versiones de esta candidatura en la carpeta de la semana. Aparta alguna y vuelve a intentarlo."),
+            (o.GetProperty("puedePreparar").GetBoolean(), o.GetProperty("motivo").GetString()));
+        Assert.Equal("CV_Ejemplo_Persona_NET_AcmeSoftware", o.GetProperty("nombresPrevistos").GetProperty("cv").GetString());
+        await Conflicto(await Preparar(http, id), CodigosPreparacion.SinNombreLibre, o.GetProperty("motivo").GetString()!);
+    }
+
+    [Fact]
+    public async Task Preparar_ConCartaYUnCvSinLaSuya_Da400EnConCartaSinCrearNada()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var id = await CandidaturaAsync(fabrica);
+
+        var problema = await LeerAsync(await Preparar(http, id, CvAngular, "Angular"), HttpStatusCode.BadRequest);
+
+        Assert.Equal([PreparacionesService.MensajeSinCarta],
+            problema.GetProperty("errors").GetProperty(PreparacionesService.CampoConCarta).EnumerateArray().Select(e => e.GetString()));
+        await using (var db = await BdAsync(fabrica))
+            Assert.Empty(db.Preparaciones);
+        // Sin carta, el mismo CV sí vale.
+        await LeerAsync(await Preparar(http, id, CvAngular, "Angular", conCarta: false), HttpStatusCode.Accepted);
+    }
+
+    [Fact]
+    public async Task Preparar_SiFallaAlEncolarPorOtraCosa_NoDejaLaPreparacion()
+    {
+        using var fabrica = Fabrica(fallo: new FalloAlGuardar<EjecucionAgente>(() => new DbUpdateException("Disco lleno.")));
+        using var http = fabrica.CreateClient();
+        var id = await CandidaturaAsync(fabrica);
+
+        var problema = await LeerAsync(await Preparar(http, id), HttpStatusCode.InternalServerError);
+
+        Assert.DoesNotContain("Disco", problema.GetRawText());
+        await using var db = await BdAsync(fabrica);
+        Assert.Empty(db.Preparaciones);
+        Assert.Empty(db.EjecucionesAgente);
+    }
+
+    [Fact]
+    public async Task Preparar_SiChocaConOtraQueYaHaTerminado_Da409DeQueHaCambiado()
+    {
+        // El índice de «una activa» salta, pero al mirar ya no hay ninguna en marcha.
+        using var fabrica = Fabrica(fallo: new FalloAlGuardar<Preparacion>(() =>
+            new DbUpdateException("Choque.", new SqliteException("UNIQUE constraint failed: Preparaciones.CandidaturaId", 19, 2067))));
+        using var http = fabrica.CreateClient();
+        var id = await CandidaturaAsync(fabrica);
+
+        var problema = await Conflicto(await Preparar(http, id), CodigosPreparacion.Cambiada, OrquestadorPreparacion.MensajeCambiada);
+
+        Assert.False(problema.TryGetProperty("preparacionActivaId", out _));
+    }
+
+    [Fact]
+    public async Task Reintentar_ConUnPasoTodaviaEnLaCola_Da409DeQueHaCambiado()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var id = await CandidaturaAsync(fabrica);
+        var prep = await PreparacionAsync(fabrica, id, p => p.Fallar(Ahora, "Falló."));
+        await using (var db = await BdAsync(fabrica))
+        {
+            var viva = EjecucionAgente.Nueva(TareaAgente.Redactar, "{}", 1m, 480, null, Ahora, id);
+            viva.PreparacionId = prep;
+            viva.Paso = 1;
+            db.EjecucionesAgente.Add(viva);
+            await db.SaveChangesAsync();
+        }
+
+        await Conflicto(await PostJson(http, $"/api/preparaciones/{prep}/reintentar"), CodigosPreparacion.Cambiada,
+            OrquestadorPreparacion.MensajePasoEnMarcha);
+
+        Assert.Equal("Error", (await LeerAsync(await http.GetAsync($"/api/preparaciones/{prep}"), HttpStatusCode.OK)).GetProperty("estado").GetString());
     }
 
     [Theory]
@@ -314,19 +479,32 @@ public sealed class PreparacionesApiTests
         Assert.Empty(db.Preparaciones);
     }
 
-    [Fact]
-    public async Task Reintentar_SinSitioEnElTopeDeLaPreparacion_Da409YNoCambiaNada()
+    /// <summary>Lleva una preparación en cola hasta ConFallos: redacta, y el revisor la rechaza tres veces.</summary>
+    private static void HastaConFallos(Preparacion p)
+    {
+        p.EmpezarRedaccion(Ahora);
+        for (var vuelta = 0; vuelta <= Preparacion.CorreccionesAutomaticas; vuelta++)
+        {
+            p.PasarARevision(Ahora, null, null, null);
+            p.AnotarFallos(Ahora, """{"fallos":[],"sugerencias":[]}""");
+        }
+    }
+
+    [Theory]
+    [InlineData("Error")]
+    [InlineData("ConFallos")]
+    public async Task Reintentar_SinSitioEnElTopeDeLaPreparacion_Da409YNoCambiaNada(string estado)
     {
         using var fabrica = Fabrica();
         using var http = fabrica.CreateClient();
         var id = await CandidaturaAsync(fabrica);
         // 4,00 gastados + 1,00 de Redactar > 4,50.
-        var prep = await PreparacionAsync(fabrica, id, p => p.Fallar(Ahora, "Falló."), gastado: 4.00m);
+        var prep = await PreparacionAsync(fabrica, id, estado == "Error" ? p => p.Fallar(Ahora, "Falló.") : HastaConFallos, gastado: 4.00m);
 
         await Conflicto(await PostJson(http, $"/api/preparaciones/{prep}/reintentar"), CodigosPreparacion.TopePreparacion, MensajesEjecucion.TopePreparacion);
 
         var p = await LeerAsync(await http.GetAsync($"/api/preparaciones/{prep}"), HttpStatusCode.OK);
-        Assert.Equal(("Error", true), (p.GetProperty("estado").GetString(), p.GetProperty("puedeReintentar").GetBoolean()));
+        Assert.Equal((estado, true), (p.GetProperty("estado").GetString(), p.GetProperty("puedeReintentar").GetBoolean()));
         await using var db = await BdAsync(fabrica);
         Assert.Single(db.EjecucionesAgente);
     }
@@ -344,7 +522,7 @@ public sealed class PreparacionesApiTests
         Assert.Equal((prep, "EnCola", true), (p.GetProperty("id").GetInt32(), p.GetProperty("estado").GetString(), p.GetProperty("activa").GetBoolean()));
         Assert.Equal(JsonValueKind.Null, p.GetProperty("error").ValueKind);
         // Ya en marcha no se puede reintentar otra vez.
-        await Conflicto(await PostJson(http, $"/api/preparaciones/{prep}/reintentar"), CodigosPreparacion.NoReintentable, PreparacionesService.MensajeNoReintentable);
+        await Conflicto(await PostJson(http, $"/api/preparaciones/{prep}/reintentar"), CodigosPreparacion.NoReintentable, Preparacion.MensajeNoReintentable);
         await using var db = await BdAsync(fabrica);
         Assert.Equal(1, db.EjecucionesAgente.Count(e => e.Estado == EstadoEjecucion.EnCola && e.PreparacionId == prep));
     }
@@ -410,6 +588,25 @@ public sealed class PreparacionesApiTests
                      (await Preparar(http, 999), PreparacionesController.MensajeCandidaturaNoEncontrada)
                  })
             Assert.Equal(detalle, (await LeerAsync(respuesta, HttpStatusCode.NotFound)).GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task DesdeElMovil_ConUnCuerpoQueNoEsJsonNiTieneTipo_Da403AntesQue415()
+    {
+        using var fabrica = Fabrica(CanalPeticion.Remoto);
+        using var http = fabrica.CreateClient();
+        var id = await CandidaturaAsync(fabrica);
+        foreach (var url in new[] { $"/api/candidaturas/{id}/preparaciones", "/api/preparaciones/1/cancelar", "/api/preparaciones/1/reintentar" })
+        {
+            using var cuerpo = new ByteArrayContent("hola"u8.ToArray());
+            Assert.Null(cuerpo.Headers.ContentType);
+
+            var problema = await LeerAsync(await http.PostAsync(url, cuerpo), HttpStatusCode.Forbidden);
+
+            Assert.Equal(DisponibilidadAgentes.MensajeSoloPc, problema.GetProperty("detail").GetString());
+        }
+        await using var db = await BdAsync(fabrica);
+        Assert.Empty(db.Preparaciones);
     }
 
     public static TheoryData<string, string> Endpoints => new()
