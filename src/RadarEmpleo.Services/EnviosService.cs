@@ -215,6 +215,13 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         if (actual.HashResumen != envio.HashResumen) throw new ReglaNegocioException(MensajeResumenCambiado, CodigosEnvio.ResumenCambiado);
     }
 
+    private static TipoAdjunto? Tipo(Documento? documento) => documento?.Tipo switch
+    {
+        TipoDocumento.CV => TipoAdjunto.Cv,
+        TipoDocumento.Carta => TipoAdjunto.Carta,
+        _ => null
+    };
+
     /// <param name="avisoCarta">El de un borrador recién creado sin la carta (solo sale en esa respuesta).</param>
     private async Task<EnvioDto> ADtoAsync(AppDbContext db, Envio e, CancellationToken cancelacion, string? avisoCarta = null)
     {
@@ -227,16 +234,21 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         if (ReglasEnvio.AvisoMismaEmpresa(candidatura, deLaEmpresa, envios, reloj.AhoraUtc) is { } aviso) avisos.Add(aviso);
         if (opciones.SoloACuentaConectada && e.PuedeConfirmar) avisos.Add(AvisoSoloACuentaConectada);
 
-        var adjuntos = e.LeerAdjuntos().Select(a => new AdjuntoEnvioDto(a.DocumentoId, a.Nombre, a.Bytes)).ToList();
-        // Solo los de su candidatura: si la preparación del envío fuera de otra, no sale ninguno.
+        var guardados = e.LeerAdjuntos();
+        var idsAdjuntos = guardados.Select(a => a.DocumentoId).ToList();
+        // Solo documentos de su candidatura: los adjuntos (por su tipo) y los de su preparación.
+        var documentos = await db.Documentos.AsNoTracking()
+            .Where(d => d.CandidaturaId == e.CandidaturaId && (d.PreparacionId == e.PreparacionId || idsAdjuntos.Contains(d.Id)))
+            .ToListAsync(cancelacion);
+        var adjuntos = guardados.Select(a => new AdjuntoEnvioDto(a.DocumentoId, a.Nombre, a.Bytes,
+            Tipo(documentos.FirstOrDefault(d => d.Id == a.DocumentoId)))).ToList();
+        // Si la preparación del envío fuera de otra candidatura, no se ofrece ninguno.
         var semana = await db.Preparaciones.AsNoTracking().Where(p => p.Id == e.PreparacionId && p.CandidaturaId == e.CandidaturaId)
             .Select(p => p.CarpetaSemana).FirstOrDefaultAsync(cancelacion);
-        var documentos = semana is null ? [] : await db.Documentos.AsNoTracking()
-            .Where(d => d.CandidaturaId == e.CandidaturaId && d.PreparacionId == e.PreparacionId).ToListAsync(cancelacion);
-        var disponibles = LectorAdjuntos.Disponibles(e.CandidaturaId, e.PreparacionId, documentos)
+        var disponibles = semana is null ? [] : LectorAdjuntos.Disponibles(e.CandidaturaId, e.PreparacionId, documentos)
             .Where(d => ResumenEnvio.EsNombrePdf(d.NombreArchivo))
             .Select(d => adjuntos.FirstOrDefault(a => a.DocumentoId == d.Id)
-                         ?? new AdjuntoEnvioDto(d.Id, d.NombreArchivo, lector.Tamano(d, semana!) ?? 0))
+                         ?? new AdjuntoEnvioDto(d.Id, d.NombreArchivo, lector.Tamano(d, semana) ?? 0, Tipo(d)))
             .ToList();
 
         return new EnvioDto(e.Id, e.CandidaturaId, e.PreparacionId, e.Canal, e.Modo, e.Estado,

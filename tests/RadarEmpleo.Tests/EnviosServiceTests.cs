@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services;
@@ -141,7 +143,8 @@ public sealed class EnviosServiceTests : ArnesSqliteTests, IDisposable
                               "Adjunto mi CV y mi carta de presentación.\n\nQuedo a vuestra disposición.\n\nUn saludo,\nAna Ejemplo";
         Assert.Equal((EstadoEnvio.EsperaTuOk, CanalEnvio.Correo, ModoEnvio.Manual, p.PreparacionId, "", "Candidatura: Backend .NET – Ana Ejemplo", cuerpo),
             (dto.Estado, dto.Canal, dto.Modo, dto.PreparacionId, dto.Para, dto.Asunto, dto.Cuerpo));
-        Assert.Equal([new AdjuntoEnvioDto(cv.DocumentoId, cv.Nombre, cv.Bytes), new AdjuntoEnvioDto(carta.DocumentoId, carta.Nombre, carta.Bytes)],
+        Assert.Equal([new AdjuntoEnvioDto(cv.DocumentoId, cv.Nombre, cv.Bytes, TipoAdjunto.Cv),
+                new AdjuntoEnvioDto(carta.DocumentoId, carta.Nombre, carta.Bytes, TipoAdjunto.Carta)],
             dto.Adjuntos);
         Assert.Equal(ResumenEnvio.Hash(Cuenta, "", dto.Asunto, cuerpo, [cv, carta]), dto.HashResumen);
         Assert.Equal((Cuenta, (string?)null), (dto.CuentaRemitente, dto.Error));
@@ -306,10 +309,10 @@ public sealed class EnviosServiceTests : ArnesSqliteTests, IDisposable
         var cv = new AdjuntoEnvio(p.CvId, $"CV_Ana_Ejemplo_NET_Inditec_{p.CandidaturaId}.pdf", Pdf("cv").Length, Hash(Pdf("cv")));
         Assert.Equal(("rrhh@inditec.es", "Mi candidatura", "Hola:\nAdjunto mi CV.", "otra.cuenta@outlook.com"),
             (dto.Para, dto.Asunto, dto.Cuerpo, dto.CuentaRemitente));
-        Assert.Equal([new AdjuntoEnvioDto(cv.DocumentoId, cv.Nombre, cv.Bytes)], dto.Adjuntos);
+        Assert.Equal([new AdjuntoEnvioDto(cv.DocumentoId, cv.Nombre, cv.Bytes, TipoAdjunto.Cv)], dto.Adjuntos);
         // La carta ya no va, pero se puede volver a poner.
         Assert.Equal([dto.Adjuntos[0], new AdjuntoEnvioDto(p.CartaId!.Value, $"Carta_Presentacion_Ana_Ejemplo_Inditec_{p.CandidaturaId}.pdf",
-            Pdf("carta").Length)], dto.AdjuntosDisponibles);
+            Pdf("carta").Length, TipoAdjunto.Carta)], dto.AdjuntosDisponibles);
         Assert.Equal(ResumenEnvio.Hash("otra.cuenta@outlook.com", "rrhh@inditec.es", "Mi candidatura", "Hola:\nAdjunto mi CV.", [cv]), dto.HashResumen);
         Assert.Equal((dto.HashResumen, "rrhh@inditec.es"), (Assert.Single(await EnviosAsync()).HashResumen, Assert.Single(await EnviosAsync()).Destino));
 
@@ -318,6 +321,23 @@ public sealed class EnviosServiceTests : ArnesSqliteTests, IDisposable
         var otraVez = (await servicio.EditarAsync(dto.Id, new EditarCorreoEnvioRequest("", "Mi candidatura", "Hola", [p.CartaId!.Value, p.CvId], dto.HashResumen)))!;
         Assert.Equal([p.CvId, p.CartaId.Value], otraVez.Adjuntos.Select(a => a.DocumentoId));
         Assert.Equal(((string?)null, ""), (otraVez.CuentaRemitente, otraVez.Para));
+    }
+
+    [Fact]
+    public async Task Obtener_CadaAdjuntoDiceSiEsElCvOLaCarta_YNullSiElDocumentoYaNoEstaEnLaFicha()
+    {
+        var p = await PreparadaAsync();
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var json = JsonSerializer.Serialize(creado.Adjuntos.Select(a => a.Tipo),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } });
+        await using (var db = CreateContext())
+            await db.Documentos.Where(d => d.Id == p.CartaId).ExecuteDeleteAsync();
+
+        var dto = (await Servicio().ObtenerAsync(creado.Id))!;
+
+        Assert.Equal("""["Cv","Carta"]""", json);
+        Assert.Equal([TipoAdjunto.Cv, null], dto.Adjuntos.Select(a => a.Tipo));
+        Assert.Equal([TipoAdjunto.Cv], dto.AdjuntosDisponibles.Select(a => a.Tipo));
     }
 
     [Theory]

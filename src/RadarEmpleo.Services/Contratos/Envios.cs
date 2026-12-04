@@ -21,8 +21,16 @@ public sealed record EditarCorreoEnvioRequest(
     [Required(ErrorMessage = "Faltan los adjuntos.")] IReadOnlyList<int>? AdjuntosIds,
     [Required(ErrorMessage = "Falta el resumen del correo que estabas viendo.")] string? HashResumen);
 
+/// <summary>Qué es un adjunto: el front sabe cuál es la carta sin mirar el nombre.</summary>
+public enum TipoAdjunto
+{
+    Cv,
+    Carta
+}
+
 /// <summary>Un PDF adjunto a un envío, como lo enseña la vista previa (para el visor, <c>GET /api/documentos/{id}/archivo</c>).</summary>
-public sealed record AdjuntoEnvioDto(int DocumentoId, string Nombre, long Bytes);
+/// <param name="Tipo">El del documento de la ficha; null si ya no está en ella o no es un CV ni una carta.</param>
+public sealed record AdjuntoEnvioDto(int DocumentoId, string Nombre, long Bytes, TipoAdjunto? Tipo);
 
 /// <summary>
 /// Un envío de una candidatura (F9: un correo en modo Manual), como lo enseñan la vista previa y la ficha. Los enums van
