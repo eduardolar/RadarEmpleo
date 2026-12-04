@@ -256,7 +256,7 @@ public sealed partial class EnviosServiceTests
     // ---------------------------------------------------------------- rechazado y desconocido
 
     [Fact]
-    public async Task Confirmar_Rechazado401_VuelveABorradorYDaLaCuentaDelTokenPorCaducada()
+    public async Task Confirmar_Rechazado401_VuelveABorradorYDaElTokenPorCaducado()
     {
         var (_, borrador) = await BorradorListoAsync();
         _enviador.Resultado = ResultadoEnvioCorreo.Rechazado(EnviadorGraph.MotivoCaducado, reconectar: true, codigoHttp: 401);
@@ -264,7 +264,7 @@ public sealed partial class EnviosServiceTests
         var dto = (await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen))!;
 
         Assert.Equal((EstadoEnvio.EsperaTuOk, EnviadorGraph.MotivoCaducado), (dto.Estado, dto.Error));
-        Assert.Equal([Cuenta], _conexion.Caducadas);
+        Assert.Equal([new TokenCorreo(ConexionFija.Token, Cuenta, 7)], _conexion.Caducadas);
     }
 
     [Fact]

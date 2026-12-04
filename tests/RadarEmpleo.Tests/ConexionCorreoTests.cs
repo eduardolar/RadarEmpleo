@@ -82,7 +82,7 @@ public sealed class ConexionCorreoTests : IDisposable
         Assert.Equal(Conectado, conexion.Estado());
         Assert.Equal("""{"direccion":"persona.ejemplo@outlook.com","nombre":"Persona Ejemplo","idCuenta":"id-persona-ejemplo"}""", File.ReadAllText(RutaCuenta));
         var token = await conexion.TokenAsync(CancellationToken.None);
-        Assert.Equal(new TokenCorreo(IdentidadCorreoFalsa.TokenFijo, "persona.ejemplo@outlook.com"), token);
+        Assert.Equal(new TokenCorreo(IdentidadCorreoFalsa.TokenFijo, "persona.ejemplo@outlook.com", 1), token);
         Assert.Equal("TokenCorreo { Cuenta = persona.ejemplo@outlook.com }", token.ToString());
         Assert.Equal([ConexionCorreo.ArchivoCuenta], Directory.GetFiles(_carpeta).Select(Path.GetFileName));
     }
@@ -117,7 +117,7 @@ public sealed class ConexionCorreoTests : IDisposable
 
         var token = await Conexion().TokenAsync(CancellationToken.None);
 
-        Assert.Equal(new TokenCorreo(IdentidadCorreoFalsa.TokenFijo, "segunda@hotmail.com"), token);
+        Assert.Equal(new TokenCorreo(IdentidadCorreoFalsa.TokenFijo, "segunda@hotmail.com", 0), token);
         Assert.Equal(["id-segunda"], _identidad.PedidosToken);
     }
 
@@ -235,29 +235,82 @@ public sealed class ConexionCorreoTests : IDisposable
     }
 
     [Fact]
-    public async Task Caducar_LaCuentaConectada_PasaACaducadoSinPedirTokenYSePuedeVolverAConectar()
+    public async Task Caducar_ConUnTokenDeLaConexionActual_PasaACaducadoYSePuedeVolverAConectar()
     {
         var conexion = await Conectada();
+        var token = await conexion.TokenAsync(CancellationToken.None);
 
-        conexion.Caducar("PERSONA.EJEMPLO@outlook.com");
+        conexion.Caducar(token);
 
         Assert.Equal(Conectado with { Estado = EstadoConexionCorreo.Caducado, Motivo = ConexionCorreo.MotivoCaducado }, conexion.Estado());
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => conexion.TokenAsync(CancellationToken.None));
         Assert.Equal((ConexionCorreo.MensajeNoConectado, CodigosCorreo.NoConectado), (error.Message, error.Codigo));
-        Assert.Empty(_identidad.PedidosToken);
+        Assert.Single(_identidad.PedidosToken);
         Assert.Equal(Conectando, await conexion.EmpezarAsync(CancellationToken.None));
         await EsperarEstado(conexion, EstadoConexionCorreo.Conectado);
     }
 
+    /// <summary>El 401 de un token de antes de desconectar y volver a conectar la MISMA cuenta no caduca la conexión nueva.</summary>
     [Fact]
-    public async Task Caducar_OtraCuenta_NoCambiaNada()
+    public async Task Caducar_ConUnTokenDeAntesDeReconectarLaMismaCuenta_SigueConectado()
     {
         var conexion = await Conectada();
+        var viejo = await conexion.TokenAsync(CancellationToken.None);
+        await conexion.DesconectarAsync(CancellationToken.None);
+        await conexion.EmpezarAsync(CancellationToken.None);
+        await EsperarEstado(conexion, EstadoConexionCorreo.Conectado);
 
-        conexion.Caducar("otra@outlook.com");
+        conexion.Caducar(viejo);
 
         Assert.Equal(Conectado, conexion.Estado());
-        Assert.Equal(IdentidadCorreoFalsa.TokenFijo, (await conexion.TokenAsync(CancellationToken.None)).TokenAcceso);
+        var nuevo = await conexion.TokenAsync(CancellationToken.None);
+        Assert.Equal((viejo.Cuenta, viejo.Sesion + 1), (nuevo.Cuenta, nuevo.Sesion));
+    }
+
+    /// <summary>
+    /// Lo mismo cuando Microsoft dice que el token ha caducado: si mientras se lo pedía se ha vuelto a conectar la misma
+    /// cuenta, la conexión nueva sigue Conectado.
+    /// </summary>
+    [Fact]
+    public async Task Token_QueCaducaDespuesDeReconectarLaMismaCuenta_NoCaducaLaConexionNueva()
+    {
+        var lenta = new IdentidadConTokenLento(_identidad);
+        var conexion = Conexion(identidad: lenta);
+        await conexion.EmpezarAsync(CancellationToken.None);
+        await EsperarEstado(conexion, EstadoConexionCorreo.Conectado);
+        var pedido = conexion.TokenAsync(CancellationToken.None);
+        await Esperar.HastaAsync(() => lenta.Esperando, "No se ha llegado a pedir el token.");
+
+        await conexion.DesconectarAsync(CancellationToken.None);
+        await conexion.EmpezarAsync(CancellationToken.None);
+        await EsperarEstado(conexion, EstadoConexionCorreo.Conectado);
+        lenta.Soltar();
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => pedido);
+        Assert.Equal(CodigosCorreo.NoConectado, error.Codigo);
+        Assert.Equal(Conectado, conexion.Estado());
+    }
+
+    /// <summary>Conecta y quita con la falsa, pero el token no llega hasta <see cref="Soltar"/>, y llega caducado (null).</summary>
+    private sealed class IdentidadConTokenLento(IdentidadCorreoFalsa falsa) : IIdentidadCorreo
+    {
+        private readonly TaskCompletionSource _suelta = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private volatile bool _esperando;
+
+        public bool Esperando => _esperando;
+        public void Soltar() => _suelta.TrySetResult();
+
+        public Task<CuentaCorreo> ConectarAsync(Func<CodigoDispositivo, Task> alTenerCodigo, CancellationToken cancelacion) =>
+            falsa.ConectarAsync(alTenerCodigo, cancelacion);
+
+        public async Task<string?> TokenSilenciosoAsync(string idCuenta, CancellationToken cancelacion)
+        {
+            _esperando = true;
+            await _suelta.Task.WaitAsync(cancelacion);
+            return null;
+        }
+
+        public Task QuitarAsync(CancellationToken cancelacion) => falsa.QuitarAsync(cancelacion);
     }
 
     [Fact]

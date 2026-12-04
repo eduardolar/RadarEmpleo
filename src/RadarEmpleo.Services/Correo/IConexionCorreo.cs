@@ -36,7 +36,9 @@ public sealed record EstadoCorreo(
 }
 
 /// <summary>Un token de acceso a Graph y la cuenta a la que pertenece. Su texto nunca enseña el token.</summary>
-public sealed record TokenCorreo(string TokenAcceso, string Cuenta)
+/// <param name="Sesion">La conexión de la que sale (cambia al volver a conectar, aunque sea la misma cuenta): así un 401
+/// de este token solo caduca esa conexión (<see cref="IConexionCorreo.Caducar"/>).</param>
+public sealed record TokenCorreo(string TokenAcceso, string Cuenta, long Sesion)
 {
     public override string ToString() => $"TokenCorreo {{ Cuenta = {Cuenta} }}";
 }
@@ -82,10 +84,11 @@ public interface IConexionCorreo
     Task<TokenCorreo> TokenAsync(CancellationToken cancelacion);
 
     /// <summary>
-    /// Graph no ha aceptado el token de <paramref name="cuenta"/> (401): si esa cuenta sigue conectada, pasa a
-    /// <see cref="EstadoConexionCorreo.Caducado"/> y hay que volver a conectar. Si ya se ha conectado otra, no cambia nada.
+    /// Graph no ha aceptado <paramref name="token"/> (401): si la conexión de la que salió sigue conectada, pasa a
+    /// <see cref="EstadoConexionCorreo.Caducado"/> y hay que volver a conectar. Si se ha desconectado o vuelto a conectar
+    /// entre medias (aunque sea con la misma cuenta), no cambia nada.
     /// </summary>
-    void Caducar(string cuenta);
+    void Caducar(TokenCorreo token);
 }
 
 /// <summary>El código que da Microsoft para el flujo de dispositivo.</summary>

@@ -209,7 +209,7 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
             resultado = ResultadoEnvioCorreo.Desconocido(MotivoDesconocido);
         }
         // Outlook no acepta el token (401): seguir «Conectado» haría fallar igual el siguiente; Ajustes dice que hay que reconectar.
-        if (resultado.Reconectar) conexion.Caducar(token.Cuenta);
+        if (resultado.Reconectar) conexion.Caducar(token);
 
         // Antes de guardar: si el guardado falla, el log dice igualmente cómo acabó.
         log.LogInformation("Envío {EnvioId}: Outlook ha contestado {Desenlace} (HTTP {Codigo}, request-id {IdPeticion}).", id,
