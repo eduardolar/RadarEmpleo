@@ -38,6 +38,8 @@ export interface GuardarSeccionPerfil {
 
 /** Lo que se está escribiendo en una sección del perfil, para no perderlo si el editor desaparece */
 export interface BorradorSeccion {
+  /** El editor que lo escribe: al cerrarse solo descarta el suyo */
+  editor: number;
   /** Dónde estaba la sección la última vez que se vio */
   indice: number;
   titulo: string;

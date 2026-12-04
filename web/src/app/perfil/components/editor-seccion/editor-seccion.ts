@@ -30,6 +30,7 @@ import { AvisosService } from '../../../shared/services/avisos.service';
 import { aplicarErroresServidor, mensajeError } from '../../../shared/utils/validadores';
 import { BorradorSeccion, CODIGOS_PERFIL, SeccionPerfil } from '../../interfaces/perfil.interface';
 import { PerfilService } from '../../services/perfil.service';
+import { borradorConCambios, seccionDelBorrador } from '../../utils/seccion-del-borrador';
 import {
   MAXIMO_CARACTERES_SECCION,
   principioLineaConProblema,
@@ -54,7 +55,17 @@ const PERFIL_CAMBIADO_SECCION_IGUAL =
 interface ErrorGuardar {
   mensaje: string;
   codigo?: string;
+  /** El hash con el que se intentó guardar: si cambia, ya se tiene la versión nueva */
+  hash: string;
 }
+
+/** Por qué se cierra el editor: tras guardar, el aviso que haya salido es de este guardado */
+export type MotivoCierre = 'guardado' | 'cancelado';
+
+/** A partir de qué parte del máximo se anuncia cuánto queda */
+const AVISAR_DESDE = 0.9;
+
+let siguienteEditor = 0;
 
 /**
  * Edita el cuerpo de una sección del perfil (sin su título) con la vista previa debajo. Guarda con
@@ -94,15 +105,18 @@ export class EditorSeccion implements OnInit {
   /** Posición de la sección en el perfil (desde 0) */
   readonly indice = input.required<number>();
   /**
-   * La sección que hay ahora en esa posición (cambia si se vuelve a leer el perfil mientras se
-   * edita), o null si el perfil ya no tiene tantas secciones
+   * La sección que se edita como está ahora (cambia si se vuelve a leer el perfil mientras se
+   * edita), o null si ya no se sabe dónde está
    */
   readonly seccion = input.required<SeccionPerfil | null>();
   /** El hash del perfil leído, que la API pide para saber que no ha cambiado */
   readonly hash = input.required<string>();
 
   /** Se ha guardado o se ha cancelado: quien lo usa cierra el editor */
-  readonly cerrar = output<void>();
+  readonly cerrar = output<MotivoCierre>();
+
+  /** Para saber de quién es el borrador del servicio */
+  private readonly id = ++siguienteEditor;
 
   protected readonly formulario = new FormGroup({
     markdown: new FormControl('', { nonNullable: true, validators: [validarSeccionPerfil] }),
@@ -119,6 +133,14 @@ export class EditorSeccion implements OnInit {
     initialValue: '',
   });
   protected readonly caracteres = computed(() => conMillares(this.texto().length));
+  /** Solo cerca del máximo: anunciar el contador a cada tecla sería ruido */
+  protected readonly avisoLimite = computed(() => {
+    const longitud = this.texto().length;
+    if (longitud <= MAXIMO_CARACTERES_SECCION * AVISAR_DESDE) {
+      return '';
+    }
+    return `Quedan ${conMillares(Math.max(0, MAXIMO_CARACTERES_SECCION - longitud))} caracteres.`;
+  });
   /** Para encontrar la línea del error sin contar (el texto del error es el mismo que el de la API) */
   protected readonly principioLineaMala = computed(() => principioLineaConProblema(this.texto()));
 
@@ -140,10 +162,10 @@ export class EditorSeccion implements OnInit {
   /** Lo que ha dicho la API al no poder guardar (salvo los errores del propio texto, que van en el campo) */
   protected readonly mensajeGuardar = computed(() => {
     const error = this.error();
-    // Hasta tener la versión nueva vale el de la API («Vuelvo a leerlo»)
+    // Hasta tener la versión nueva (otro hash) vale el de la API («Vuelvo a leerlo»)
     if (
       error?.codigo === CODIGOS_PERFIL.cambiado &&
-      !this.actualizando() &&
+      this.hash() !== error.hash &&
       !this.cambiadaFuera()
     ) {
       return PERFIL_CAMBIADO_SECCION_IGUAL;
@@ -160,12 +182,23 @@ export class EditorSeccion implements OnInit {
   constructor() {
     this.formulario.controls.markdown.valueChanges
       .pipe(takeUntilDestroyed())
-      .subscribe((markdown) => this.perfilService.guardarBorrador(this.borrador(markdown)));
+      .subscribe((markdown) => {
+        // Abrir una sección sin tocarla no pisa lo que quedó sin guardar de otra
+        const actual = this.perfilService.borrador();
+        if (
+          markdown === this.inicio().markdown &&
+          borradorConCambios(actual) &&
+          !this.esMio(actual)
+        ) {
+          return;
+        }
+        this.perfilService.guardarBorrador(this.borrador(markdown));
+      });
     // Sin cambios no hay nada que recuperar: un borrador igual al original devolvería el texto de
     // antes si la sección cambia fuera
     this.destroyRef.onDestroy(() => {
       if (!this.guardando() && !this.tieneCambios()) {
-        this.perfilService.descartarBorrador();
+        this.descartarSiEsMio();
       }
     });
   }
@@ -173,10 +206,14 @@ export class EditorSeccion implements OnInit {
   ngOnInit(): void {
     const seccion = this.seccion();
     const borrador = this.perfilService.borrador();
+    // Con títulos repetidos, solo si se sabe que es esta: por su posición o por su texto de antes
+    const secciones = this.perfilService.perfil()?.secciones ?? [];
     const recuperar =
-      borrador !== null &&
-      borrador.markdown !== borrador.original &&
-      (seccion === null || borrador.titulo === seccion.titulo);
+      borradorConCambios(borrador) &&
+      (seccion === null || borrador.titulo === seccion.titulo) &&
+      (borrador.indice === this.indice() ||
+        seccionDelBorrador(secciones, { titulo: borrador.titulo, markdown: borrador.original }) ===
+          this.indice());
     if (recuperar) {
       this.inicio.set({ titulo: borrador.titulo, markdown: borrador.original });
       this.formulario.controls.markdown.setValue(borrador.markdown);
@@ -197,6 +234,11 @@ export class EditorSeccion implements OnInit {
     return this.inicio().titulo;
   }
 
+  /** La sección como era al empezar a editarla, para encontrarla si cambia de sitio */
+  seccionInicial(): SeccionPerfil {
+    return this.inicio();
+  }
+
   protected guardar(): void {
     if (this.ocupado() || this.confirmando) {
       return;
@@ -208,7 +250,7 @@ export class EditorSeccion implements OnInit {
       return;
     }
     if (!this.tieneCambios()) {
-      this.terminar();
+      this.terminar('cancelado');
       return;
     }
     if (control.value.trim() === '') {
@@ -219,7 +261,12 @@ export class EditorSeccion implements OnInit {
           confirmar: 'Dejar vacía',
           cancelar: 'Seguir editando',
         },
-        () => this.enviar(),
+        // Mientras estaba el diálogo pudo empezar a releerse el perfil (hash viejo)
+        () => {
+          if (!this.ocupado()) {
+            this.enviar();
+          }
+        },
       );
       return;
     }
@@ -231,7 +278,7 @@ export class EditorSeccion implements OnInit {
       return;
     }
     if (!this.tieneCambios()) {
-      this.terminar();
+      this.terminar('cancelado');
       return;
     }
     this.preguntar(
@@ -241,7 +288,7 @@ export class EditorSeccion implements OnInit {
         confirmar: 'Descartar cambios',
         cancelar: 'Seguir editando',
       },
-      () => this.terminar(),
+      () => this.terminar('cancelado'),
     );
   }
 
@@ -280,35 +327,36 @@ export class EditorSeccion implements OnInit {
   }
 
   private enviar(): void {
+    const hash = this.hash();
     const borrador = this.borrador(this.formulario.controls.markdown.value);
     this.guardando.set(true);
     this.error.set(null);
     // Sin cancelar al destruirse: un guardado empezado se termina aunque se salga de la página
     this.perfilService
       .guardarSeccion(this.indice(), {
-        hash: this.hash(),
+        hash,
         titulo: borrador.titulo,
         markdown: borrador.markdown,
       })
       .subscribe({
         next: (perfil) => {
           this.guardando.set(false);
-          this.perfilService.descartarBorrador();
+          this.descartarSiEsMio();
           // Con aviso, ya lo enseña la página: «guardada» a secas lo contradiría
           if (!perfil.aviso) {
             this.avisos.exito('Sección guardada.');
           }
           if (!this.destroyRef.destroyed) {
-            this.cerrar.emit();
+            this.cerrar.emit('guardado');
           }
         },
         error: (error: ErrorApi) => {
           this.guardando.set(false);
           // Sí se ha guardado: el servicio vuelve a leer el perfil y la página enseña el mensaje
           if (error.codigo === CODIGOS_PERFIL.guardadoSinComprobar) {
-            this.perfilService.descartarBorrador();
+            this.descartarSiEsMio();
             if (!this.destroyRef.destroyed) {
-              this.cerrar.emit();
+              this.cerrar.emit('guardado');
             }
             return;
           }
@@ -320,18 +368,22 @@ export class EditorSeccion implements OnInit {
             );
             return;
           }
-          this.alFallar(error);
+          this.alFallar(error, hash);
         },
       });
   }
 
-  private alFallar(error: ErrorApi): void {
+  private alFallar(error: ErrorApi, hash: string): void {
     const sueltos = aplicarErroresServidor(this.formulario, error.errores);
     const enElCampo = Object.keys(error.errores).length > 0 && sueltos.length === 0;
     this.error.set(
       enElCampo
         ? null
-        : { mensaje: sueltos.length > 0 ? sueltos.join(' ') : error.mensaje, codigo: error.codigo },
+        : {
+            mensaje: sueltos.length > 0 ? sueltos.join(' ') : error.mensaje,
+            codigo: error.codigo,
+            hash,
+          },
     );
     afterNextRender(
       () =>
@@ -357,14 +409,31 @@ export class EditorSeccion implements OnInit {
       });
   }
 
-  private terminar(): void {
-    this.perfilService.descartarBorrador();
-    this.cerrar.emit();
+  private terminar(motivo: MotivoCierre): void {
+    this.descartarSiEsMio();
+    this.cerrar.emit(motivo);
   }
 
   private borrador(markdown: string): BorradorSeccion {
     const inicio = this.inicio();
-    return { indice: this.indice(), titulo: inicio.titulo, original: inicio.markdown, markdown };
+    return {
+      editor: this.id,
+      indice: this.indice(),
+      titulo: inicio.titulo,
+      original: inicio.markdown,
+      markdown,
+    };
+  }
+
+  private esMio(borrador: BorradorSeccion | null): boolean {
+    return borrador?.editor === this.id;
+  }
+
+  /** Otro editor (el de la sección que se ha movido) puede haber escrito ya el suyo */
+  private descartarSiEsMio(): void {
+    if (this.esMio(this.perfilService.borrador())) {
+      this.perfilService.descartarBorrador();
+    }
   }
 
   private tieneCambios(): boolean {

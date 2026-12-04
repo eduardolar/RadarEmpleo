@@ -34,6 +34,7 @@
         cdkAutosizeMinRows="6"
         cdkAutosizeMaxRows="30"
         spellcheck="true"
+        aria-describedby="contador-{{ indice() }}"
         [readonly]="guardando()"
         [errorStateMatcher]="errorAlEscribir"
       ></textarea>
@@ -49,9 +50,10 @@
       </mat-error>
     </mat-form-field>
     <!-- Fuera del campo para que se vea también con un error -->
-    <p class="text-end text-xs text-on-surface-variant" aria-live="polite">
+    <p id="contador-{{ indice() }}" class="text-end text-xs text-on-surface-variant">
       {{ caracteres() }} de {{ maximo }} caracteres
     </p>
+    <p class="sr-only" aria-live="polite">{{ avisoLimite() }}</p>
   </div>
 
   @if (mensajeGuardar(); as mensaje) {

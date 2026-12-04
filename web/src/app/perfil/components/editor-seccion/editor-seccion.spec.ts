@@ -315,12 +315,14 @@ describe('EditorSeccion', () => {
     expect(avisos.error).toHaveBeenCalledWith(
       'No se ha guardado el cambio en «Filtros de búsqueda». Al volver a editar esa sección recuperarás lo que escribiste.',
     );
-    expect(servicio().borrador()).toEqual({
-      indice: 1,
-      titulo: 'Filtros de búsqueda',
-      original: '- Remoto',
-      markdown: '- Híbrido',
-    });
+    expect(servicio().borrador()).toEqual(
+      expect.objectContaining({
+        indice: 1,
+        titulo: 'Filtros de búsqueda',
+        original: '- Remoto',
+        markdown: '- Híbrido',
+      }),
+    );
   });
 
   it('si se destruye mientras guarda y se guarda bien, no queda borrador', async () => {
@@ -345,14 +347,72 @@ describe('EditorSeccion', () => {
     expect(fixture.componentInstance.hayCambiosSinGuardar()).toBe(true);
   });
 
-  it('el borrador de otra sección, o sin cambios, no se usa; sin cambios se borra al cerrar', async () => {
-    servicio().guardarBorrador({ indice: 0, titulo: 'Otra', original: 'a', markdown: 'b' });
+  it('el borrador con cambios de otra sección no se usa ni se pisa al abrir esta', async () => {
+    const ajeno = { editor: 999, indice: 0, titulo: 'Otra', original: 'a', markdown: 'b' };
+    servicio().guardarBorrador(ajeno);
     fixture.destroy();
     await crear(SECCION);
     expect(cuadro().value).toBe('- Remoto');
+    expect(servicio().borrador()).toEqual(ajeno);
 
+    // Al cerrar sin cambios, tampoco lo descarta: no es suyo
+    await pulsar('Cancelar');
+    fixture.destroy();
+    expect(servicio().borrador()).toEqual(ajeno);
+  });
+
+  it('sin cambios, su propio borrador se descarta al destruirse; el de otro editor, no', async () => {
+    expect(servicio().borrador()?.markdown).toBe('- Remoto');
     fixture.destroy();
     expect(servicio().borrador()).toBeNull();
+
+    await crear(SECCION);
+    const otro = {
+      editor: 999,
+      indice: 1,
+      titulo: SECCION.titulo,
+      original: '- Remoto',
+      markdown: '- Remoto',
+    };
+    servicio().guardarBorrador(otro);
+    fixture.destroy();
+    expect(servicio().borrador()).toEqual(otro);
+  });
+
+  describe('con dos secciones del mismo título', () => {
+    const REPETIDAS = [
+      { titulo: SECCION.titulo, markdown: '- Uno' },
+      { titulo: SECCION.titulo, markdown: '- Remoto' },
+    ];
+
+    async function conBorrador(original: string, indice: number): Promise<void> {
+      servicio().cargar();
+      http.expectOne('/api/perfil').flush(crearPerfil({ secciones: REPETIDAS }));
+      fixture.destroy();
+      servicio().guardarBorrador({
+        editor: 999,
+        indice,
+        titulo: SECCION.titulo,
+        original,
+        markdown: '- Escrito',
+      });
+      await crear(SECCION);
+    }
+
+    it('recupera el borrador si esta es la única con su texto de antes', async () => {
+      await conBorrador('- Remoto', 0);
+      expect(cuadro().value).toBe('- Escrito');
+    });
+
+    it('recupera el borrador si estaba en esta posición', async () => {
+      await conBorrador('- Otro', 1);
+      expect(cuadro().value).toBe('- Escrito');
+    });
+
+    it('no lo recupera si no se sabe que es de esta', async () => {
+      await conBorrador('- Uno', 0);
+      expect(cuadro().value).toBe('- Remoto');
+    });
   });
 
   it('sin sección en su sitio (el perfil tiene menos), sigue con el borrador y no deja guardar', async () => {
@@ -397,10 +457,46 @@ describe('EditorSeccion', () => {
     http.expectOne('/api/perfil').flush(crearPerfil({ hash: 'hash-2' }));
     await fixture.whenStable();
 
+    // Hasta que no llega el hash nuevo, sigue el texto de la API
     expect(botonGuardar().textContent?.trim()).toBe('Guardar');
+    expect(elemento().querySelector('[data-error-guardar]')?.textContent).toContain(
+      'Vuelvo a leerlo.',
+    );
+
+    fixture.componentRef.setInput('hash', 'hash-2');
+    await fixture.whenStable();
     expect(elemento().querySelector('[data-error-guardar]')?.textContent).toContain(
       'Mientras escribías, el perfil ha cambiado fuera de la app. Ya tienes la versión nueva y tu texto sigue aquí: pulsa «Guardar» otra vez.',
     );
+  });
+
+  it('el contador va unido al cuadro y solo se anuncia pasado el 90 %', async () => {
+    const vivo = (): string =>
+      elemento().querySelector('p.sr-only[aria-live]')?.textContent?.trim() ?? '';
+    expect(cuadro().getAttribute('aria-describedby')).toContain('contador-1');
+    expect(elemento().querySelector('#contador-1')?.textContent).toContain('8 de 20.000');
+    expect(vivo()).toBe('');
+
+    await escribir('a'.repeat(18_000));
+    expect(vivo()).toBe('');
+
+    await escribir('a'.repeat(19_000));
+    expect(vivo()).toBe('Quedan 1.000 caracteres.');
+  });
+
+  it('tras «Dejar vacía» no guarda si mientras tanto se está releyendo el perfil', async () => {
+    const respuesta = new Subject<boolean>();
+    abrirDialogo.mockReturnValue({ afterClosed: () => respuesta });
+    await escribir('');
+    await pulsar('Guardar');
+
+    servicio().cargar();
+    respuesta.next(true);
+    respuesta.complete();
+    await fixture.whenStable();
+
+    http.expectNone('/api/perfil/secciones/1');
+    http.expectOne('/api/perfil').flush(crearPerfil());
   });
 
   it('el error del texto dice también cómo empieza la línea', async () => {
@@ -445,10 +541,16 @@ describe('EditorSeccion', () => {
     guardado().flush({}, { status: 409, statusText: 'Conflict' });
     await fixture.whenStable();
 
-    cuadro().dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }),
-    );
+    const ctrlIntro = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    cuadro().dispatchEvent(ctrlIntro);
     await fixture.whenStable();
+
+    expect(ctrlIntro.defaultPrevented).toBe(true);
     guardado().flush(crearPerfil());
   });
 

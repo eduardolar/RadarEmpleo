@@ -61,7 +61,13 @@ describe('PerfilService', () => {
   });
 
   it('guarda y descarta el borrador de una sección', () => {
-    const borrador = { indice: 0, titulo: 'Filtros', original: '- Remoto', markdown: '- Híbrido' };
+    const borrador = {
+      editor: 1,
+      indice: 0,
+      titulo: 'Filtros',
+      original: '- Remoto',
+      markdown: '- Híbrido',
+    };
 
     service.guardarBorrador(borrador);
     expect(service.borrador()).toEqual(borrador);
