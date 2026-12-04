@@ -294,12 +294,10 @@ public sealed class PropuestasPerfilApiTests
     // --- POST aplicar: 400 ---
 
     [Theory]
-    [InlineData(new[] { 1, 9 },
-        "Alguna de las propuestas marcadas ya no está entre las de Claude. Vuelve a abrir las propuestas y márcalas otra vez.")]
-    [InlineData(new[] { 0 },
-        "Alguna de las propuestas marcadas ya no está entre las de Claude. Vuelve a abrir las propuestas y márcalas otra vez.")]
-    [InlineData(new[] { 2, 1, 2 }, "Has marcado la misma propuesta dos veces. Vuelve a abrir las propuestas y márcalas otra vez.")]
-    public async Task Aplicar_IdsQueNoSonDeEstaMejoraORepetidos_Da400_YNoTocaNada(int[] ids, string mensaje)
+    [InlineData(new[] { 1, 9 })]
+    [InlineData(new[] { 0 })]
+    [InlineData(new[] { 2, 1, 2 })]
+    public async Task Aplicar_IdsQueNoSonDeEstaMejoraORepetidos_Da400_YNoTocaNada(int[] ids)
     {
         using var fabrica = Fabrica();
         var guardadas = Propuestas(fabrica);
@@ -307,7 +305,8 @@ public sealed class PropuestasPerfilApiTests
         var antes = File.ReadAllBytes(RutaPerfil(fabrica));
         using var http = fabrica.CreateClient();
 
-        await AssertValidacion(await AplicarAsync(http, id, guardadas.HashPerfil, ids), mensaje);
+        await AssertValidacion(await AplicarAsync(http, id, guardadas.HashPerfil, ids),
+            "Algo no ha ido bien con lo marcado. Recarga la página y vuelve a marcarlas.");
 
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
         Assert.Empty(Copias(fabrica));

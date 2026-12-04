@@ -39,12 +39,11 @@ public sealed class PropuestasPerfilService(IDbContextFactory<AppDbContext> fact
     public const string MensajePerfilCambiado =
         "El perfil ha cambiado desde que Claude lo leyó, así que estas propuestas ya no sirven. Pide otras.";
 
-    /// <summary>Un id que no es de esta tanda (sin nombrarlo: el id es interno).</summary>
-    public const string MensajeNoExiste =
-        "Alguna de las propuestas marcadas ya no está entre las de Claude. Vuelve a abrir las propuestas y márcalas otra vez.";
-
-    /// <summary>Un id que viene dos veces (sin nombrarlo: el id es interno).</summary>
-    public const string MensajeRepetida = "Has marcado la misma propuesta dos veces. Vuelve a abrir las propuestas y márcalas otra vez.";
+    /// <summary>
+    /// Un id que no es de esta tanda o que viene dos veces: solo pasa si la página va desfasada, así que no se explica (el id
+    /// es interno) y se pide recargar.
+    /// </summary>
+    public const string MensajeMarcadasNoValen = "Algo no ha ido bien con lo marcado. Recarga la página y vuelve a marcarlas.";
 
     /// <summary>
     /// Las propuestas de la ejecución <paramref name="ejecucionId"/> o, si es null, las de la última MejorarPerfil que terminó
@@ -135,8 +134,8 @@ public sealed class PropuestasPerfilService(IDbContextFactory<AppDbContext> fact
         var vistas = new HashSet<int>();
         foreach (var id in ids)
         {
-            if (!guardadas.Propuestas.Any(p => p.Id == id)) throw new ValidacionException(MensajeNoExiste, "ids");
-            if (!vistas.Add(id)) throw new ValidacionException(MensajeRepetida, "ids");
+            if (!guardadas.Propuestas.Any(p => p.Id == id)) throw new ValidacionException(MensajeMarcadasNoValen, "ids");
+            if (!vistas.Add(id)) throw new ValidacionException(MensajeMarcadasNoValen, "ids");
         }
         return guardadas.Propuestas.Where(p => vistas.Contains(p.Id)).ToList();
     }
