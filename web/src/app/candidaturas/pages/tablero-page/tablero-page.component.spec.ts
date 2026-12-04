@@ -401,6 +401,35 @@ describe('TableroPageComponent', () => {
         expect(document.activeElement).toBe(enlaceTarjeta());
       });
 
+      it.each([
+        'Hay un correo sin enviar para esta candidatura: envíalo o descártalo antes.',
+        'Antes, di si el correo salió o no en la ficha de la candidatura.',
+      ])(
+        'a Enviada con el correo a medias, el 409 CorreoEnMarcha enseña «%s» y la tarjeta vuelve',
+        async (detalle) => {
+          await cargarTablero([TARJETA]);
+
+          soltar(TARJETA, 'Preparada', 'Enviada', true);
+          await fixture.whenStable();
+          expect(columnaDe()).toBe('Enviada');
+
+          cambioDeEstado().flush(
+            { status: 409, title: 'Conflicto', detail: detalle, codigo: 'CorreoEnMarcha' },
+            { status: 409, statusText: 'Conflict' },
+          );
+          await fixture.whenStable();
+          expect(columnaDe()).toBe('Preparada');
+          // Como con cualquier 409, la lista se vuelve a pedir: sigue en Preparada
+          lista().flush([TARJETA]);
+          await fixture.whenStable();
+
+          expect(columnaDe()).toBe('Preparada');
+          expect(avisos.error.mock.calls).toEqual([[detalle]]);
+          expect(avisos.deshacible).not.toHaveBeenCalled();
+          expect(avisos.exito).not.toHaveBeenCalled();
+        },
+      );
+
       it('fuera de las columnas no mueve nada, aunque el CDK entregue la última visitada', async () => {
         await cargarTablero([TARJETA]);
         fixture.componentInstance['arrastrando'].set(TARJETA);
