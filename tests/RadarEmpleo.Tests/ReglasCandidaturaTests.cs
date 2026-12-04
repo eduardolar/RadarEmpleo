@@ -679,6 +679,24 @@ public class ReglasCandidaturaTests
     }
 
     [Fact]
+    public void Comprobar_ElNombreEstaEnElCvBase_EnLaCartaSigueSiendoUnResto()
+    {
+        Tramo[] carta = [new(Libre, "Quiero aportar a Olmedo Digital.", Fijo: false)];
+
+        var fallos = ReglasCandidatura.Comprobar(new DatosReglasCandidatura
+        {
+            Cv = [new("p1.t1", "2015 – 2019 · Zarzatec Sistemas · Desarrolladora", Fijo: true)],
+            Carta = carta,
+            CambiosCarta = [new(Libre, "Lo que aprendí en Zarzatec lo quiero aportar a Olmedo Digital.")],
+            EmpresaCvPartida = "Zarzatec Sistemas, S.L.",
+            EmpresaDestino = "Olmedo Digital",
+            TextoCvBase = "2015 – 2019 · Zarzatec Sistemas · Desarrolladora",
+        });
+
+        Assert.Equal(new FalloCandidatura(TipoDocumento.Carta, Libre, "Zarzatec", ProblemaEmpresa, "Quita ese nombre del texto."), ElUnico(fallos));
+    }
+
+    [Fact]
     public void Comprobar_ElCvBaseNoNombraLaEmpresa_SigueSiendoUnResto()
     {
         Assert.Equal("Zarzatec", ElUnico(ConCvDeZarzatec(cvBase: "2015 – 2019 · Talleres Imaginarios · Desarrolladora")).Cita);
