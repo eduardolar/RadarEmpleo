@@ -27,7 +27,9 @@ describe('textos-envio', () => {
     expect(textoErrorEnvio(error409('CorreoNoConectado'))).toBe(
       'Tu correo no está conectado. Conéctalo en Ajustes y vuelve a probar.',
     );
-    expect(textoErrorEnvio(error409('CuentaCambiada'))).toContain('revísala otra vez');
+    expect(textoErrorEnvio(error409('CuentaCambiada'))).toContain(
+      'revisa el correo con la cuenta nueva',
+    );
   });
 
   it('con «Sí, salió» o «No salió», EnvioNoConfirmable dice que tiene que estar sin confirmar', () => {
@@ -36,7 +38,7 @@ describe('textos-envio', () => {
     expect(textoErrorEnvio(error409('EnvioNoConfirmable'), 'ya-enviada')).toBe(sinConfirmar);
     expect(textoErrorEnvio(error409('EnvioNoConfirmable'), 'no-salio')).toBe(sinConfirmar);
     expect(textoErrorEnvio(error409('EnvioNoConfirmable'), 'confirmar')).toBe(
-      'Este correo ya no espera tu OK: se ha enviado, se está enviando o se ha descartado.',
+      'Este correo ya no está pendiente: se ha enviado, se está enviando o se ha descartado.',
     );
   });
 

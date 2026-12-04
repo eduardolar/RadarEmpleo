@@ -332,7 +332,7 @@ describe('DialogoEnviarCorreo', () => {
     http.expectOne('/api/envios/5/confirmar').flush(...conflicto('CuentaCambiada'));
     http.expectOne('/api/envios/5').flush(crearEnvio());
     await fixture.whenStable();
-    expect(texto()).toContain('revísala otra vez');
+    expect(texto()).toContain('revisa el correo con la cuenta nueva');
     expect(boton('Enviar correo')).toBeUndefined();
     expect(document.activeElement).toBe(boton('Guardar la vista previa'));
 
