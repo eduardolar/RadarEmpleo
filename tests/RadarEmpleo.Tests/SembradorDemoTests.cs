@@ -27,11 +27,14 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
     /// <summary>La BD de los tests es en memoria; esta ruta solo dice dónde está su carpeta, la de la Curriculum.</summary>
     private string RutaBd => Path.Combine(_raiz, "radar-demo.db");
 
-    private SembradorDemo Sembrador(bool esDemo = true, string? datosEjemplo = null)
+    private SembradorDemo Sembrador(bool esDemo = true, string? datosEjemplo = null, Action? alApartarLaVieja = null, string? curriculum = null)
     {
-        var opciones = new OpcionesDemo(esDemo, Curriculum, datosEjemplo ?? FabricaApi.CarpetaDatosEjemplo, RutaBd);
-        return new SembradorDemo(Factory, Reloj, opciones, new PreparadorCarpetaDemo(opciones));
+        var opciones = new OpcionesDemo(esDemo, curriculum ?? Curriculum, datosEjemplo ?? FabricaApi.CarpetaDatosEjemplo, RutaBd);
+        return new SembradorDemo(Factory, Reloj, opciones, new PreparadorCarpetaDemo(opciones) { AlApartarLaVieja = alApartarLaVieja });
     }
+
+    /// <summary>El id de la demo, el de junto a su BD.</summary>
+    private string IdDeLaDemo => File.ReadAllText(Path.Combine(_raiz, PreparadorCarpetaDemo.ArchivoId));
 
     public static TheoryData<DateTime> Momentos => new()
     {
@@ -104,8 +107,12 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
         Assert.Equal((EstadoOfertaRastreo.Convertida, candidaturas.Single(c => c.Empresa.Nombre == "Cierzo Digital").Id), (cierzo.Estado, cierzo.CandidaturaId!.Value));
         Assert.Equal(1, ofertas.Count(o => o.Estado == EstadoOfertaRastreo.Ignorada));
 
-        // La carpeta: la marca, el registro y el perfil con sus nombres y las dos semanas.
-        Assert.True(File.Exists(Path.Combine(Curriculum, PreparadorCarpetaDemo.Marca)));
+        // La carpeta: la marca (con el id de junto a la BD, nada de la ruta), el registro y el perfil con sus nombres y las
+        // dos semanas.
+        Assert.Matches("^[0-9a-f]{32}$", IdDeLaDemo);
+        var marca = File.ReadAllLines(Path.Combine(Curriculum, PreparadorCarpetaDemo.Marca));
+        Assert.Equal((2, IdDeLaDemo), (marca.Length, marca[1]));
+        Assert.DoesNotContain(Path.GetFileName(_raiz), marca[0], StringComparison.OrdinalIgnoreCase);
         Assert.Equal(File.ReadAllText(FabricaApi.RutaPerfilEjemplo), File.ReadAllText(Path.Combine(Curriculum, RutasCurriculum.ArchivoPerfil)));
         Assert.Equal(File.ReadAllText(FabricaApi.RutaRegistroEjemplo), File.ReadAllText(Path.Combine(Curriculum, RutasCurriculum.ArchivoRegistro)));
         Assert.True(Directory.Exists(Path.Combine(Curriculum, "Candidaturas", "Semana 2026-10-26 (26 oct - 1 nov)")));
@@ -183,13 +190,13 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
         Assert.Equal(0, await db.Candidaturas.CountAsync());
     }
 
-    /// <summary>Una Curriculum de la demo copiada o movida lleva la marca con la huella de la otra: no se borra.</summary>
+    /// <summary>Una Curriculum de otra demo copiada o movida junto a esta BD lleva el id de la otra: no se borra.</summary>
     [Fact]
-    public async Task UnaMarcaConLaRutaDeOtraCarpeta_NoSePisa()
+    public async Task UnaMarcaDeOtraDemo_NoSePisa()
     {
         Directory.CreateDirectory(Curriculum);
         File.WriteAllText(Path.Combine(Curriculum, RutasCurriculum.ArchivoPerfil), "mi perfil");
-        File.WriteAllText(Path.Combine(Curriculum, PreparadorCarpetaDemo.Marca), $"Carpeta de la demo. Huella de su ruta:\n{new string('0', 64)}\n");
+        File.WriteAllText(Path.Combine(Curriculum, PreparadorCarpetaDemo.Marca), $"Carpeta de la demo. Id de la demo:\n{new string('0', 32)}\n");
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Sembrador().SembrarAsync());
 
@@ -236,6 +243,111 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
         Assert.Equal(["Curriculum"], Directory.GetDirectories(_raiz).Select(Path.GetFileName));
     }
 
+    /// <summary>Con una barra al final de la ruta de la Curriculum, la demo se siembra igual (y en el mismo sitio).</summary>
+    [Fact]
+    public async Task UnaCurriculumConBarraAlFinal_SeSiembra()
+    {
+        await Sembrador(curriculum: Curriculum + Path.DirectorySeparatorChar).SembrarAsync();
+        await Sembrador(curriculum: Curriculum + Path.DirectorySeparatorChar).SembrarAsync();
+
+        Assert.Equal(IdDeLaDemo, File.ReadAllLines(Path.Combine(Curriculum, PreparadorCarpetaDemo.Marca))[1]);
+        Assert.Equal(["Curriculum"], Directory.GetDirectories(_raiz).Select(Path.GetFileName));
+    }
+
+    /// <summary>
+    /// La carrera: entre apartar la vieja y poner la nueva aparece una carpeta vacía en su sitio (algo que la crea). La nueva
+    /// no puede ocuparlo, la vieja vuelve con su marca, sale el fallo de la nueva y el siguiente resembrado funciona.
+    /// </summary>
+    [Fact]
+    public async Task SiAlgoCreaLaCarpetaEntreLosDosCambios_LaViejaVuelveASuSitio()
+    {
+        await Sembrador().SembrarAsync();
+        var antes = await FotoAsync();
+
+        await Assert.ThrowsAsync<IOException>(() => Sembrador(alApartarLaVieja: () => Directory.CreateDirectory(Curriculum)).SembrarAsync());
+
+        Assert.Equal(antes, await FotoAsync());
+        Assert.Equal(["Curriculum"], Directory.GetDirectories(_raiz).Select(Path.GetFileName));
+        await Sembrador().SembrarAsync();
+        Assert.Equal(antes, await FotoAsync());
+    }
+
+    /// <summary>
+    /// Si en el sitio aparece una carpeta con algo dentro, la vieja tampoco puede volver: sale el fallo de la nueva (el
+    /// primero) junto al de la vuelta, la vieja se queda apartada con su marca y lo de dentro no se toca.
+    /// </summary>
+    [Fact]
+    public async Task SiLaViejaNoPuedeVolver_SalenLosDosFallos_YNoSeBorraNada()
+    {
+        await Sembrador().SembrarAsync();
+
+        var error = await Assert.ThrowsAsync<AggregateException>(() => Sembrador(alApartarLaVieja: () =>
+        {
+            Directory.CreateDirectory(Curriculum);
+            File.WriteAllText(Path.Combine(Curriculum, "dato.md"), "dato");
+        }).SembrarAsync());
+
+        Assert.Equal(PreparadorCarpetaDemo.MensajeSinDeshacer, error.Message.Split(" (")[0]);
+        Assert.Equal(2, error.InnerExceptions.Count);
+        Assert.All(error.InnerExceptions, e => Assert.IsType<IOException>(e));
+        Assert.Equal(["dato.md"], Directory.GetFileSystemEntries(Curriculum).Select(Path.GetFileName));
+        var apartada = Assert.Single(Directory.GetDirectories(_raiz, "Curriculum.borrando-*"));
+        Assert.Equal(IdDeLaDemo, File.ReadAllLines(Path.Combine(apartada, PreparadorCarpetaDemo.Marca))[1]);
+        Assert.Equal(2, Directory.GetDirectories(_raiz).Length);
+    }
+
+    /// <summary>
+    /// Los restos de un resembrado cortado: los de esta demo se borran; los que no tienen marca o llevan la de otra demo se
+    /// quedan como están.
+    /// </summary>
+    [Fact]
+    public async Task LosRestosDeEstaDemo_SeBorran_YLosDemasNo()
+    {
+        await Sembrador().SembrarAsync();
+        var propio = Resto("Curriculum.nueva-propio", IdDeLaDemo);
+        var otraDemo = Resto("Curriculum.borrando-otra", new string('0', 32));
+        var sinMarca = Directory.CreateDirectory(Path.Combine(_raiz, "Curriculum.nueva-sinmarca")).FullName;
+        File.WriteAllText(Path.Combine(sinMarca, "dato.md"), "dato");
+
+        await Sembrador().SembrarAsync();
+
+        Assert.False(Directory.Exists(propio));
+        Assert.Equal(["Curriculum", "Curriculum.borrando-otra", "Curriculum.nueva-sinmarca"],
+            Directory.GetDirectories(_raiz).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal([PreparadorCarpetaDemo.Marca, "dato.md"], Directory.GetFileSystemEntries(otraDemo).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal(["dato.md"], Directory.GetFileSystemEntries(sinMarca).Select(Path.GetFileName));
+    }
+
+    /// <summary>Un resto que es un enlace (aunque lleve a una carpeta con la marca buena) no se borra, ni lo de su destino.</summary>
+    [FactConEnlacesSimbolicos]
+    public async Task UnRestoQueEsUnEnlace_NoSeToca()
+    {
+        await Sembrador().SembrarAsync();
+        var fuera = Resto("fuera", IdDeLaDemo);
+        var enlace = Path.Combine(_raiz, "Curriculum.borrando-enlace");
+        Directory.CreateSymbolicLink(enlace, fuera);
+        try
+        {
+            await Sembrador().SembrarAsync();
+
+            Assert.True(new DirectoryInfo(enlace).LinkTarget is not null);
+            Assert.Equal([PreparadorCarpetaDemo.Marca, "dato.md"], Directory.GetFileSystemEntries(fuera).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(enlace);
+        }
+    }
+
+    /// <summary>Una carpeta junto a la Curriculum con una marca con ese id y un archivo.</summary>
+    private string Resto(string nombre, string id)
+    {
+        var carpeta = Directory.CreateDirectory(Path.Combine(_raiz, nombre)).FullName;
+        File.WriteAllText(Path.Combine(carpeta, PreparadorCarpetaDemo.Marca), $"Carpeta de la demo. Id de la demo:\n{id}\n");
+        File.WriteAllText(Path.Combine(carpeta, "dato.md"), "dato");
+        return carpeta;
+    }
+
     /// <summary>Una subcarpeta de la Curriculum que es un enlace hacia fuera: no se borra nada de fuera ni se escribe por él.</summary>
     [FactConEnlacesSimbolicos]
     public async Task UnaSubcarpetaQueEsUnEnlaceHaciaFuera_NoSeToca()
@@ -265,7 +377,7 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
     [FactConEnlacesSimbolicos]
     public async Task UnaCurriculumQueEsUnEnlace_NoSeToca()
     {
-        // Una demo de verdad (su marca lleva la huella de la ruta de la Curriculum), movida fuera y enlazada en su sitio.
+        // Una demo de verdad (su marca lleva el id bueno), movida fuera y enlazada en su sitio.
         await Sembrador().SembrarAsync();
         var fuera = Path.Combine(_raiz, "fuera");
         Directory.Move(Curriculum, fuera);

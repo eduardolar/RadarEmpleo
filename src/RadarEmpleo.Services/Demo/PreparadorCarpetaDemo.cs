@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
-using System.Text;
+using Microsoft.Extensions.Logging;
 using RadarEmpleo.Domain;
+using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Curriculum;
 
 namespace RadarEmpleo.Services.Demo;
@@ -21,45 +22,56 @@ public sealed record OpcionesDemo(bool EsDemo, string? CarpetaCurriculum, string
 /// de verdad, los CV y los rastreos de ejemplo, y las carpetas de esta semana y de la anterior. La nueva se construye aparte,
 /// en una carpeta hermana (<see cref="CarpetaNueva"/>), sin pisar nada y sin enlaces, y solo después se cambia por la vieja:
 /// un visitante nunca ve una carpeta a medias y nada se escribe a través de un enlace que ya estuviera (B1). La carpeta lleva
-/// la marca <see cref="Marca"/> con su ruta (B2): solo se borra una carpeta que la lleve con su misma ruta, y la marca se
-/// borra la última. En cada resembrado se repite la comprobación de la API de que la Curriculum es de la demo.
+/// la marca <see cref="Marca"/> con el id de la demo, que también se guarda junto a su BD (<see cref="ArchivoId"/>) (B2):
+/// solo se borra una carpeta que lleve ese id, y la marca se borra la última. En cada resembrado se repite la comprobación
+/// de la API de que la Curriculum es de la demo.
 /// </summary>
-public sealed class PreparadorCarpetaDemo(OpcionesDemo opciones)
+public sealed class PreparadorCarpetaDemo(OpcionesDemo opciones, ILogger<PreparadorCarpetaDemo>? registro = null)
 {
     /// <summary>
-    /// El archivo que dice que la carpeta es de la demo. Dentro va la huella (SHA-256) de la ruta real de la carpeta, no la
-    /// ruta: la demo generada se publica y la ruta llevaría el nombre del usuario.
+    /// El archivo que dice que la carpeta es de la demo. Dentro va el id aleatorio de la demo (<see cref="ArchivoId"/>), ni
+    /// la ruta ni nada que salga de ella: la demo generada se publica y la ruta llevaría el nombre del usuario.
     /// </summary>
     public const string Marca = ".radar-demo";
+
+    /// <summary>
+    /// El id de la demo, junto a su BD (fuera de la Curriculum): un id aleatorio que se crea la primera vez. Una Curriculum de
+    /// la demo copiada o movida junto a otra BD lleva otro id y no se borra.
+    /// </summary>
+    public const string ArchivoId = ".radar-demo-id";
 
     public const string MensajeSinMarca =
         "La carpeta Curriculum de la demo tiene archivos pero no es de la demo (le falta la marca .radar-demo): no se toca y la demo no arranca.";
     public const string MensajeMarcaDeOtraCarpeta =
-        "La carpeta Curriculum de la demo lleva la marca de otra carpeta (se ha copiado o movido): no se toca y la demo no arranca.";
+        "La carpeta Curriculum de la demo lleva la marca de otra demo (se ha copiado o movido): no se toca y la demo no arranca.";
     public const string MensajeEnlace =
         "En la carpeta de la demo o en datos-ejemplo hay un enlace (simbólico, junction o duro): la demo solo trabaja con copias y no arranca.";
     public const string MensajeCurriculumAjena =
         "La carpeta Curriculum de la demo tiene que estar junto a su base de datos o en el temporal, sin enlaces por el camino: no se toca y la demo no arranca.";
     public const string MensajeLocal = "La demo solo se prepara y se siembra en modo Demo: en Local nunca se borra ni se rellena nada.";
+    public const string MensajeIdRoto =
+        "El id de la demo (.radar-demo-id, junto a su base de datos) no es válido: no se toca la carpeta y la demo no arranca.";
+    public const string MensajeSinDeshacer =
+        "No se ha podido cambiar la carpeta Curriculum de la demo por la nueva ni dejar la de antes en su sitio.";
 
     /// <summary>El CV inventado de <c>datos-ejemplo</c> del que salen los de las candidaturas de la demo.</summary>
     public const string CvDeEjemplo = "Candidaturas/Semana 2026-11-02 (2 - 8 nov)/CV_Ejemplo_Persona_NET_EmpresaEjemplo.pdf";
 
     private const string TextoMarca =
-        "Carpeta de la demo de RadarEmpleo, con datos inventados. La demo la borra y la vuelve a crear cada hora. Huella de su ruta:";
+        "Carpeta de la demo de RadarEmpleo, con datos inventados. La demo la borra y la vuelve a crear cada hora. Id de la demo:";
 
     private const string SufijoNueva = ".nueva-", SufijoBorrando = ".borrando-";
 
-    /// <summary>La huella de una ruta para la marca: en Windows, sin distinguir mayúsculas.</summary>
-    private static string Huella(string ruta) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
-            OperatingSystem.IsWindows() ? ruta.ToUpperInvariant() : ruta)));
+    private readonly ILogger<PreparadorCarpetaDemo>? _registro = registro;
 
-    /// <summary>La Curriculum de la demo, con la ruta completa.</summary>
+    /// <summary>Solo para los tests: se llama justo después de apartar la carpeta vieja y antes de poner la nueva.</summary>
+    public Action? AlApartarLaVieja { get; init; }
+
+    /// <summary>La Curriculum de la demo, con la ruta completa y sin barra al final.</summary>
     /// <exception cref="InvalidOperationException">No está configurada.</exception>
     public string Carpeta => string.IsNullOrWhiteSpace(opciones.CarpetaCurriculum)
         ? throw new InvalidOperationException(MensajeCurriculumAjena)
-        : Path.GetFullPath(Environment.ExpandEnvironmentVariables(opciones.CarpetaCurriculum.Trim()));
+        : Path.TrimEndingDirectorySeparator(Path.GetFullPath(Environment.ExpandEnvironmentVariables(opciones.CarpetaCurriculum.Trim())));
 
     /// <summary>
     /// Construye aparte la Curriculum del día <paramref name="hoy"/> de Madrid (el registro, con fecha
@@ -74,18 +86,17 @@ public sealed class PreparadorCarpetaDemo(OpcionesDemo opciones)
         if (!RutasProtegidas.EsCurriculumDeLaDemo(destino, opciones.RutaBaseDatos)) throw new InvalidOperationException(MensajeCurriculumAjena);
         var origen = Path.GetFullPath(opciones.CarpetaDatosEjemplo);
         ExigirSinEnlaces(origen);
-        var huella = Huella(RutasProtegidas.RutaReal(destino));
-        ExigirRetirable(destino, huella);
-        LimpiarRestos(destino, huella);
+        var id = IdDeLaDemo();
+        ExigirRetirable(destino, id);
+        LimpiarRestos(destino, id);
 
-        var nueva = new CarpetaNueva(origen, destino + SufijoNueva + Guid.NewGuid().ToString("N"), destino, huella);
+        var nueva = new CarpetaNueva(this, origen, destino + SufijoNueva + Guid.NewGuid().ToString("N"), destino, id);
         try
         {
             // La marca va antes que nada: una copia cortada a medias se reconoce y se limpia en el siguiente resembrado.
             Directory.CreateDirectory(nueva.Ruta);
-            nueva.Escribir(Marca, $"{TextoMarca}\n{huella}\n");
-            nueva.CopiarDeEjemplo("registro-ejemplo.md", RutasCurriculum.ArchivoRegistro);
-            File.SetLastWriteTimeUtc(Path.Combine(nueva.Ruta, RutasCurriculum.ArchivoRegistro), ahoraUtc);
+            nueva.Escribir(Marca, $"{TextoMarca}\n{id}\n");
+            nueva.CopiarDeEjemplo("registro-ejemplo.md", RutasCurriculum.ArchivoRegistro, ahoraUtc);
             nueva.CopiarDeEjemplo("perfil-ejemplo.md", RutasCurriculum.ArchivoPerfil);
             foreach (var carpeta in new[] { RutasCurriculum.CarpetaCandidaturas, RutasCurriculum.CarpetaInformesRastreo })
             {
@@ -93,7 +104,7 @@ public sealed class PreparadorCarpetaDemo(OpcionesDemo opciones)
                     nueva.CopiarDeEjemplo(Path.GetRelativePath(origen, archivo), Path.GetRelativePath(origen, archivo));
             }
             foreach (var dia in new[] { hoy, hoy.AddDays(-7) })
-                Directory.CreateDirectory(Path.Combine(nueva.Ruta, RutasCurriculum.CarpetaCandidaturas, CarpetasSemana.Nombre(dia)));
+                nueva.CrearCarpeta(Path.Combine(RutasCurriculum.CarpetaCandidaturas, CarpetasSemana.Nombre(dia)));
             return nueva;
         }
         catch
@@ -103,38 +114,60 @@ public sealed class PreparadorCarpetaDemo(OpcionesDemo opciones)
         }
     }
 
+    /// <summary>El id de la demo de junto a su BD; la primera vez se crea, sin pisar uno que ya estuviera.</summary>
+    private string IdDeLaDemo()
+    {
+        var archivo = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(opciones.RutaBaseDatos))!, ArchivoId);
+        try
+        {
+            using var escritor = new StreamWriter(new FileStream(archivo, FileMode.CreateNew, FileAccess.Write));
+            escritor.Write(Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16)));
+        }
+        catch (IOException) when (File.Exists(archivo))
+        {
+            // Ya estaba: vale el de antes.
+        }
+        if (EsEnlace(new FileInfo(archivo))) throw new InvalidOperationException(MensajeEnlace);
+        var id = File.ReadAllText(archivo).Trim();
+        if (id.Length != 32 || !id.All(char.IsAsciiHexDigitLower)) throw new InvalidOperationException(MensajeIdRoto);
+        return id;
+    }
+
     /// <summary>
-    /// Se puede retirar la carpeta: no existe, está vacía o es de la demo (con su marca, la huella de la marca es la de su
-    /// ruta y no tiene enlaces). Devuelve si existe.
+    /// Se puede retirar la carpeta: no existe, está vacía o es de la demo (con su marca, con el id <paramref name="id"/> y
+    /// sin enlaces). Devuelve si existe.
     /// </summary>
-    private static bool ExigirRetirable(string carpeta, string huella)
+    private static bool ExigirRetirable(string carpeta, string id)
     {
         if (File.Exists(carpeta)) throw new InvalidOperationException(MensajeSinMarca);
         var raiz = new DirectoryInfo(carpeta);
         if (!raiz.Exists) return false;
         if (IdentidadArchivo.EsEnlace(raiz)) throw new InvalidOperationException(MensajeEnlace);
         if (!raiz.EnumerateFileSystemInfos("*", Todo(recursivo: false)).Any()) return true;
-        ExigirMarca(carpeta, huella);
+        ExigirMarca(carpeta, id);
         ExigirSinEnlaces(carpeta);
         return true;
     }
 
-    private static void ExigirMarca(string carpeta, string huella)
+    private static void ExigirMarca(string carpeta, string id)
     {
         var marca = Path.Combine(carpeta, Marca);
         if (!File.Exists(marca)) throw new InvalidOperationException(MensajeSinMarca);
         var suya = File.ReadAllLines(marca).LastOrDefault(linea => linea.Length > 0);
-        if (!string.Equals(suya, huella, StringComparison.Ordinal)) throw new InvalidOperationException(MensajeMarcaDeOtraCarpeta);
+        if (!string.Equals(suya, id, StringComparison.Ordinal)) throw new InvalidOperationException(MensajeMarcaDeOtraCarpeta);
     }
 
     /// <summary>
     /// Cambia la carpeta de ahora por <paramref name="nueva"/>: la vieja se renombra, la nueva ocupa su sitio y después se
-    /// borra la vieja, otra vez comprobada. Si la vieja no se puede renombrar (un archivo abierto), queda como estaba.
+    /// borra la vieja, otra vez comprobada. Si la vieja no se puede renombrar (un archivo abierto), queda como estaba; si la
+    /// nueva no puede ocupar su sitio, la vieja vuelve a él.
     /// </summary>
-    private static void Publicar(CarpetaNueva nueva)
+    /// <exception cref="AggregateException">La nueva no ha podido ocupar su sitio ni la vieja volver: primero, el fallo
+    /// de la nueva.</exception>
+    private void Publicar(CarpetaNueva nueva)
     {
         ExigirSinEnlaces(nueva.Ruta);
-        if (!ExigirRetirable(nueva.Destino, nueva.HuellaMarca))
+        if (!ExigirRetirable(nueva.Destino, nueva.Id))
         {
             Directory.Move(nueva.Ruta, nueva.Destino);
             return;
@@ -150,32 +183,52 @@ public sealed class PreparadorCarpetaDemo(OpcionesDemo opciones)
         Directory.Move(nueva.Destino, borrando);
         try
         {
+            AlApartarLaVieja?.Invoke();
             Directory.Move(nueva.Ruta, nueva.Destino);
         }
-        catch
+        catch (Exception error)
         {
-            Directory.Move(borrando, nueva.Destino);
+            Devolver(borrando, nueva.Destino, error);
             throw;
         }
         try
         {
-            Retirar(borrando, nueva.HuellaMarca);
+            Retirar(borrando, nueva.Id);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            // La demo ya tiene la carpeta nueva: lo que quede de la vieja lo limpia el siguiente resembrado.
+            // La demo ya tiene la carpeta nueva: lo que quede de la vieja lo intenta limpiar el siguiente resembrado.
+            _registro?.LogWarning("No se ha podido borrar la Curriculum anterior de la demo ({Fallo}); se reintenta en el siguiente resembrado.",
+                error.GetType().Name);
+        }
+    }
+
+    /// <summary>
+    /// Vuelve a poner la carpeta vieja en su sitio después de que la nueva no haya podido ocuparlo. Si entre medias ha
+    /// aparecido una carpeta vacía en su sitio, se quita (sin recursivo: nada que tenga dentro se borra).
+    /// </summary>
+    private static void Devolver(string borrando, string destino, Exception original)
+    {
+        try
+        {
+            if (Directory.Exists(destino) && !Directory.EnumerateFileSystemEntries(destino).Any()) Directory.Delete(destino);
+            Directory.Move(borrando, destino);
+        }
+        catch (Exception deshacer)
+        {
+            throw new AggregateException(MensajeSinDeshacer, original, deshacer);
         }
     }
 
     /// <summary>
     /// Borra una carpeta de la demo que no está en su sitio, después de comprobar otra vez que no es un enlace, que lleva la
-    /// marca con <paramref name="huella"/> y que no tiene enlaces dentro. La marca, la última.
+    /// marca con el id <paramref name="id"/> y que no tiene enlaces dentro. La marca, la última.
     /// </summary>
-    private static void Retirar(string carpeta, string huella)
+    private static void Retirar(string carpeta, string id)
     {
         var raiz = new DirectoryInfo(carpeta);
         if (IdentidadArchivo.EsEnlace(raiz)) throw new InvalidOperationException(MensajeEnlace);
-        ExigirMarca(carpeta, huella);
+        ExigirMarca(carpeta, id);
         ExigirSinEnlaces(carpeta);
         foreach (var entrada in raiz.EnumerateFileSystemInfos("*", Todo(recursivo: false)).ToList())
         {
@@ -186,8 +239,11 @@ public sealed class PreparadorCarpetaDemo(OpcionesDemo opciones)
         raiz.Delete();
     }
 
-    /// <summary>Las carpetas nuevas o viejas que dejó un resembrado cortado, si son de esta demo. Las demás no se tocan.</summary>
-    private static void LimpiarRestos(string destino, string huella)
+    /// <summary>
+    /// Las carpetas nuevas o viejas que dejó un resembrado cortado, si son de esta demo. Las demás (sin marca, con la de
+    /// otra demo o enlaces) no se tocan, y se dice en el log que quedan.
+    /// </summary>
+    private void LimpiarRestos(string destino, string id)
     {
         var padre = Path.GetDirectoryName(destino);
         if (padre is null || !Directory.Exists(padre)) return;
@@ -199,11 +255,12 @@ public sealed class PreparadorCarpetaDemo(OpcionesDemo opciones)
                 continue;
             try
             {
-                Retirar(resto, huella);
+                Retirar(resto, id);
             }
             catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException)
             {
-                // No es de esta demo o sigue abierta: se queda.
+                _registro?.LogWarning("Queda un resto de un resembrado anterior que no se puede limpiar ({Fallo}): se deja como está.",
+                    error.GetType().Name);
             }
         }
     }
@@ -229,50 +286,139 @@ public sealed class PreparadorCarpetaDemo(OpcionesDemo opciones)
 
     /// <summary>
     /// La Curriculum nueva mientras se construye, en una carpeta hermana de la de verdad. Todo se crea sin pisar nada
-    /// (<see cref="FileMode.CreateNew"/>, <see cref="File.Copy(string, string)"/> sin sobrescribir). Si no se publica, al
-    /// desecharla se borra.
+    /// (<see cref="FileMode.CreateNew"/>), cada subcarpeta se comprueba al crearla y cada archivo, ya abierto y antes de
+    /// escribir, por dónde ha quedado de verdad: si alguien cambia una carpeta por un enlace, no se escribe nada a través
+    /// de él. Si no se publica, al desecharla se borra.
     /// </summary>
     public sealed class CarpetaNueva : IDisposable
     {
+        private readonly PreparadorCarpetaDemo _preparador;
         private readonly string _datosEjemplo;
         private bool _publicada;
+        private string? _rutaReal;
 
-        internal CarpetaNueva(string datosEjemplo, string ruta, string destino, string huellaMarca)
+        internal CarpetaNueva(PreparadorCarpetaDemo preparador, string datosEjemplo, string ruta, string destino, string id)
         {
+            _preparador = preparador;
             _datosEjemplo = datosEjemplo;
             Ruta = ruta;
             Destino = destino;
-            HuellaMarca = huellaMarca;
+            Id = id;
         }
 
         /// <summary>Dónde se está construyendo.</summary>
         public string Ruta { get; }
 
         internal string Destino { get; }
-        internal string HuellaMarca { get; }
+        internal string Id { get; }
 
-        /// <summary>Copia un archivo de <c>datos-ejemplo</c> (ruta relativa) a la carpeta nueva, sin pisar nada.</summary>
-        public void CopiarDeEjemplo(string rutaEjemplo, string rutaDestino)
+        /// <summary>
+        /// Copia un archivo de <c>datos-ejemplo</c> (ruta relativa) a la carpeta nueva, sin pisar nada, y le pone la fecha
+        /// <paramref name="fechaUtc"/> si la hay.
+        /// </summary>
+        public void CopiarDeEjemplo(string rutaEjemplo, string rutaDestino, DateTime? fechaUtc = null)
         {
-            var archivo = Path.Combine(Ruta, rutaDestino);
-            Directory.CreateDirectory(Path.GetDirectoryName(archivo)!);
-            File.Copy(Path.Combine(_datosEjemplo, rutaEjemplo), archivo);
+            using var origen = new FileStream(Path.Combine(_datosEjemplo, rutaEjemplo), FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var destino = CrearArchivo(rutaDestino);
+            origen.CopyTo(destino);
+            destino.Flush();
+            if (fechaUtc is { } fecha) File.SetLastWriteTimeUtc(destino.SafeFileHandle, fecha);
         }
 
         /// <summary>Escribe un archivo nuevo en la carpeta nueva (ruta relativa), sin pisar nada.</summary>
         public void Escribir(string rutaDestino, string texto)
         {
-            var archivo = Path.Combine(Ruta, rutaDestino);
-            Directory.CreateDirectory(Path.GetDirectoryName(archivo)!);
-            using var escritor = new StreamWriter(new FileStream(archivo, FileMode.CreateNew, FileAccess.Write));
+            using var escritor = new StreamWriter(CrearArchivo(rutaDestino));
             escritor.Write(texto);
+        }
+
+        /// <summary>
+        /// Crea el archivo (sin pisar nada) y, ya abierto y antes de escribir nada, comprueba dónde ha quedado de verdad: si
+        /// entre medias han cambiado una carpeta por un enlace y ha caído fuera de la carpeta nueva, no se escribe en él.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">El archivo ha quedado fuera de la carpeta nueva.</exception>
+        private FileStream CrearArchivo(string rutaRelativa)
+        {
+            var flujo = new FileStream(PrepararArchivo(rutaRelativa), FileMode.CreateNew, FileAccess.Write);
+            try
+            {
+                _rutaReal ??= RutaRealCarpeta(Ruta);
+                if (RutaRealArchivo(flujo) is { } real && !real.StartsWith(_rutaReal + Path.DirectorySeparatorChar,
+                        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                {
+                    // Vacío y creado por esta clase: no se borra (por su ruta se podría acabar borrando otro).
+                    _preparador._registro?.LogWarning("Un archivo de la demo ha caído fuera de su carpeta por un enlace: se deja vacío y la demo no sigue.");
+                    throw new InvalidOperationException(MensajeEnlace);
+                }
+                return flujo;
+            }
+            catch
+            {
+                flujo.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>La ruta real de la carpeta, con el mismo criterio que <see cref="RutaRealArchivo"/>.</summary>
+        private static string RutaRealCarpeta(string carpeta) =>
+            OperatingSystem.IsWindows() ? ArchivosWindows.RutaFinalCarpeta(carpeta) : RutasProtegidas.RutaReal(carpeta);
+
+        /// <summary>
+        /// Dónde está de verdad un archivo abierto: en Windows, por su manejador; en Linux, por <c>/proc/self/fd</c>. Null si
+        /// el sistema no lo dice (entonces valen las comprobaciones de las carpetas).
+        /// </summary>
+        private static string? RutaRealArchivo(FileStream flujo)
+        {
+            if (OperatingSystem.IsWindows()) return ArchivosWindows.RutaFinal(flujo.SafeFileHandle);
+            var descriptor = new FileInfo($"/proc/self/fd/{flujo.SafeFileHandle.DangerousGetHandle()}");
+            return descriptor.Exists ? descriptor.LinkTarget : null;
+        }
+
+        /// <summary>
+        /// Crea una subcarpeta (ruta relativa) nivel a nivel y comprueba cada nivel justo después de crearlo: tiene que
+        /// seguir dentro de la carpeta nueva y sin enlaces por el camino. Devuelve su ruta completa.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">Un nivel es un enlace o la ruta sale de la carpeta nueva.</exception>
+        internal string CrearCarpeta(string rutaRelativa)
+        {
+            var completa = Path.GetFullPath(Path.Combine(Ruta, rutaRelativa));
+            var relativa = Path.GetRelativePath(Ruta, completa);
+            if (relativa == ".") return ExigirDentro(Ruta);
+            if (relativa == ".." || relativa.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(relativa))
+                throw new InvalidOperationException(MensajeEnlace);
+            var actual = ExigirDentro(Ruta);
+            foreach (var parte in relativa.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+            {
+                actual = Path.Combine(actual, parte);
+                Directory.CreateDirectory(actual);
+                ExigirDentro(actual);
+            }
+            return actual;
+        }
+
+        /// <summary>La carpeta del archivo, creada y comprobada (<see cref="CrearCarpeta"/>), y la ruta completa del archivo.</summary>
+        private string PrepararArchivo(string rutaRelativa)
+        {
+            var archivo = Path.GetFullPath(Path.Combine(Ruta, rutaRelativa));
+            var carpeta = CrearCarpeta(Path.GetRelativePath(Ruta, Path.GetDirectoryName(archivo)!));
+            return Path.Combine(carpeta, Path.GetFileName(archivo));
+        }
+
+        /// <summary>La carpeta nueva, o algo dentro de ella, no es un enlace ni hay ninguno entre las dos.</summary>
+        private string ExigirDentro(string carpeta)
+        {
+            if (IdentidadArchivo.EsEnlace(new DirectoryInfo(carpeta))
+                || (carpeta != Ruta && !RutasTemporales.EstaBajo(carpeta, Ruta)))
+                throw new InvalidOperationException(MensajeEnlace);
+            return carpeta;
         }
 
         /// <summary>Comprueba que no tiene enlaces y la cambia por la Curriculum de ahora.</summary>
         /// <exception cref="InvalidOperationException">Hay un enlace o la de ahora ya no es de la demo.</exception>
+        /// <exception cref="AggregateException">No ha podido ocupar su sitio ni la de antes volver al suyo.</exception>
         public void Publicar()
         {
-            PreparadorCarpetaDemo.Publicar(this);
+            _preparador.Publicar(this);
             _publicada = true;
         }
 
@@ -282,11 +428,13 @@ public sealed class PreparadorCarpetaDemo(OpcionesDemo opciones)
             if (_publicada || !Directory.Exists(Ruta)) return;
             try
             {
-                Retirar(Ruta, HuellaMarca);
+                Retirar(Ruta, Id);
             }
             catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException)
             {
-                // La limpia el siguiente resembrado (LimpiarRestos).
+                _preparador._registro?.LogWarning(
+                    "No se ha podido borrar una Curriculum de la demo a medias ({Fallo}); se reintenta en el siguiente resembrado.",
+                    error.GetType().Name);
             }
         }
     }
