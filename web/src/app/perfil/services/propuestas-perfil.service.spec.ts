@@ -354,8 +354,11 @@ describe('PropuestasPerfilService', () => {
         expect(service.errorGuardar()).toBe('No caben juntas.');
       });
 
-      it('un 400 sin ellas (id inexistente o repetido) no apunta ninguna', () => {
-        conTanda(1);
+      it('un 400 sin ellas (id inexistente o repetido) no apunta ninguna, aunque el anterior sí', () => {
+        conTanda(1, 2);
+        guardar();
+        chocan([1, 2]);
+        expect(service.enConflicto().size).toBe(2);
         guardar();
         chocan();
         expect(service.enConflicto().size).toBe(0);
