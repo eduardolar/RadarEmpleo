@@ -242,18 +242,23 @@ public sealed class Buscador
 
     /// <summary>
     /// Una ruta con sus datos tapados, buscados en la ruta entera (un dato puede cruzar «/»). Los de un patrón se tapan en su
-    /// sitio, como en los hallazgos; si lleva algo de la lista privada, se tapa entera.
+    /// sitio, como en los hallazgos; los que se solapan, la unión entera; si lleva algo de la lista privada, se tapa entera.
     /// </summary>
     public string TaparRuta(string ruta)
     {
         if (BuscarPrivados("", ruta, 1).Any()) return RutaTapada;
+        var trozos = Coincidencias(ruta, ruta)
+            .Select(c => (Inicio: c.Coincidencia.Index, Fin: c.Coincidencia.Index + c.Coincidencia.Length, c.Tapado))
+            .OrderBy(c => c.Inicio).ToList();
         var sb = new StringBuilder();
         var hasta = 0;
-        foreach (var (m, _, tapado) in Coincidencias(ruta, ruta).OrderBy(c => c.Coincidencia.Index))
+        for (var k = 0; k < trozos.Count;)
         {
-            if (m.Index < hasta) continue; // dos patrones sobre el mismo trozo: ya está tapado
-            sb.Append(ruta, hasta, m.Index - hasta).Append(tapado);
-            hasta = m.Index + m.Length;
+            var (inicio, fin, tapado) = trozos[k];
+            var juntos = 1;
+            for (; k + juntos < trozos.Count && trozos[k + juntos].Inicio < fin; juntos++) fin = Math.Max(fin, trozos[k + juntos].Fin);
+            sb.Append(ruta, hasta, inicio - hasta).Append(juntos == 1 ? tapado : Tapar(ruta[inicio..fin]));
+            (hasta, k) = (fin, k + juntos);
         }
         return sb.Append(ruta, hasta, ruta.Length - hasta).ToString();
     }

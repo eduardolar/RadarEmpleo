@@ -21,6 +21,10 @@ public sealed partial class ComprobarDatosPersonalesTests
         Assert.Equal(tapada, BuscadorReal().TaparRuta(ruta));
 
     [Fact]
+    public void TaparRuta_DosPatronesQueSeSolapan_TapaLaUnionEntera() =>
+        Assert.Equal("datos/1********@*****.*om/a", BuscadorReal().TaparRuta("datos/12345678Z@gmail.com/a"));
+
+    [Fact]
     public void TaparRuta_ConUnDatoPrivadoPartidoPorBarras_LaTapaEntera() =>
         Assert.Equal(Buscador.RutaTapada, BuscadorReal("123456789").TaparRuta("fotos/123/456/789.jpg"));
 
