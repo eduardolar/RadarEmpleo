@@ -68,11 +68,11 @@ describe('RastreosService', () => {
       http
         .expectOne('/api/rastreos/escanear')
         .flush(
-          { detail: 'No encuentro tu carpeta Curriculum.' },
+          { detail: 'No se encuentra la carpeta Curriculum.' },
           { status: 409, statusText: 'Conflict' },
         );
 
-      expect(service.errorEscaneo()).toBe('No encuentro tu carpeta Curriculum.');
+      expect(service.errorEscaneo()).toBe('No se encuentra la carpeta Curriculum.');
       expect(service.escaneando()).toBe(false);
       http.expectOne('/api/rastreos').flush([]);
     });

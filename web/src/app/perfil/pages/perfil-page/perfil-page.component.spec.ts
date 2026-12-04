@@ -108,13 +108,13 @@ describe('PerfilPageComponent', () => {
     http
       .expectOne('/api/perfil')
       .flush(
-        { detail: 'No encuentro tu carpeta Curriculum.' },
+        { detail: 'No se encuentra la carpeta Curriculum.' },
         { status: 409, statusText: 'Conflict' },
       );
     await fixture.whenStable();
 
     expect(elemento.querySelector('[role="alert"]')?.textContent).toContain(
-      'No encuentro tu carpeta Curriculum.',
+      'No se encuentra la carpeta Curriculum.',
     );
     elemento.querySelector<HTMLButtonElement>('[role="alert"] button')!.click();
     http.expectOne('/api/perfil').flush(PERFIL);

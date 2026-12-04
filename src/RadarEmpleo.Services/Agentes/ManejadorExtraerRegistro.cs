@@ -176,7 +176,7 @@ public sealed class ManejadorExtraerRegistro(ILectorCurriculum lector, RutasCurr
     public const string QueHacerConParte = "Vuelve a extraer el texto libre para leerla.";
 
     /// <summary>
-    /// «No se ha podido leer la parte 2 de 4 (desde «## Agosto»): ha tardado más de 5 min y la he parado. Vuelve a extraer el
+    /// «No se ha podido leer la parte 2 de 4 (desde «## Agosto»): ha tardado más de 5 min y se ha parado. Vuelve a extraer el
     /// texto libre para leerla.»
     /// </summary>
     private string DudaParte(PeticionClaude peticion, RespuestaClaude respuesta)
@@ -188,10 +188,10 @@ public sealed class ManejadorExtraerRegistro(ILectorCurriculum lector, RutasCurr
         var fallo = respuesta.Correcta ? FalloClaude.SalidaNoValida : respuesta.Fallo ?? FalloClaude.ErrorDeClaude;
         var motivo = fallo switch
         {
-            FalloClaude.TiempoAgotado => $"ha tardado más de {MensajesEjecucion.Duracion(peticion.TiempoMaximo)} y la he parado",
-            FalloClaude.PresupuestoAgotado => "ha llegado al tope de uso de la parte y la he parado",
-            FalloClaude.SalidaNoValida => "Claude ha respondido en un formato que no entiendo",
-            FalloClaude.NoInstalado => "no encuentro Claude Code en este PC",
+            FalloClaude.TiempoAgotado => $"ha tardado más de {MensajesEjecucion.Duracion(peticion.TiempoMaximo)} y se ha parado",
+            FalloClaude.PresupuestoAgotado => "ha llegado al tope de uso de la parte y se ha parado",
+            FalloClaude.SalidaNoValida => "Claude ha respondido en un formato que la app no entiende",
+            FalloClaude.NoInstalado => "no se encuentra Claude Code en este PC",
             _ => "Claude ha devuelto un error"
         };
         return Recortar($"No se ha podido leer la parte {parte}{desde}: {motivo}.", LargoDudaGuardada - QueHacerConParte.Length - 1)

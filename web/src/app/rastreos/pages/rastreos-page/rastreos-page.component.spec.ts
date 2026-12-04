@@ -230,7 +230,7 @@ describe('RastreosPageComponent', () => {
     http
       .expectOne('/api/rastreos/escanear')
       .flush(
-        { detail: 'No encuentro tu carpeta Curriculum.' },
+        { detail: 'No se encuentra la carpeta Curriculum.' },
         { status: 409, statusText: 'Conflict' },
       );
     http.expectOne('/api/rastreos').flush([crearRastreo({ id: 1 })]);
@@ -239,7 +239,7 @@ describe('RastreosPageComponent', () => {
 
     const elemento = fixture.nativeElement as HTMLElement;
     expect(elemento.querySelector('[role="alert"]')?.textContent).toContain(
-      'No encuentro tu carpeta Curriculum.',
+      'No se encuentra la carpeta Curriculum.',
     );
     expect(elemento.querySelectorAll('app-tarjeta-oferta')).toHaveLength(3);
   });

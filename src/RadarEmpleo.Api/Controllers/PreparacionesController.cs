@@ -26,6 +26,10 @@ public class PreparacionesController(PreparacionesService preparaciones) : Contr
     /// <summary>El <c>detail</c> del 404 de una preparación que no existe.</summary>
     public const string MensajeNoEncontrada = "Ya no se encuentra esta preparación del CV y la carta.";
 
+    /// <summary>El error de <c>GET /api/preparaciones</c> sin <c>activas=true</c>.</summary>
+    public const string MensajeSoloActivas = "Solo se pueden pedir las preparaciones que están en marcha (activas=true).";
+    public const string CampoActivas = "activas";
+
     /// <summary>El <c>detail</c> del 404 de una candidatura que no existe.</summary>
     public const string MensajeCandidaturaNoEncontrada = "Ya no se encuentra esta candidatura.";
 
@@ -65,6 +69,17 @@ public class PreparacionesController(PreparacionesService preparaciones) : Contr
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<List<PreparacionDto>>> Listar(int candidaturaId, CancellationToken cancelacion) =>
         await preparaciones.ListarAsync(candidaturaId, cancelacion) is { } lista ? lista : CandidaturaNoEncontrada();
+
+    /// <summary>
+    /// Las preparaciones activas de todas las candidaturas (en cola, redactando, revisando o corrigiendo), de la más nueva a
+    /// la más vieja. Solo con <c>activas=true</c>: sin él o con false, 400 en <c>activas</c> (no se listan todas).
+    /// </summary>
+    [HttpGet("preparaciones")]
+    [ProducesResponseType<List<PreparacionDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public Task<List<PreparacionDto>> Activas([FromQuery] bool? activas, CancellationToken cancelacion) =>
+        activas == true ? preparaciones.ListarActivasAsync(cancelacion) : throw new ValidacionException(MensajeSoloActivas, CampoActivas);
 
     /// <summary>Una preparación (el front la pide cada 5 s mientras está activa).</summary>
     [HttpGet("preparaciones/{id:int}", Name = RutaObtener)]

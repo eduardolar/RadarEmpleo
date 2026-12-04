@@ -371,7 +371,7 @@ describe('PanelDocumentos', () => {
     await fixture.whenStable();
 
     const texto = elemento().textContent!;
-    expect(texto.match(/No encuentro tu carpeta Curriculum/g)).toHaveLength(1);
+    expect(texto.match(/No se encuentra la carpeta Curriculum/g)).toHaveLength(1);
     expect(texto).not.toContain('Puede que se haya movido');
     expect(texto).not.toContain('No encuentro el archivo');
     expect(iframe()).toBeNull();
@@ -380,7 +380,7 @@ describe('PanelDocumentos', () => {
   it('con la carpeta, el aviso de la carpeta no sale', async () => {
     await crear([crearDocumento({ encontrado: false })]);
 
-    expect(elemento().textContent).not.toContain('No encuentro tu carpeta Curriculum');
+    expect(elemento().textContent).not.toContain('No se encuentra la carpeta Curriculum');
     expect(elemento().textContent).toContain('No encuentro el archivo. Puede que se haya movido.');
   });
 

@@ -319,11 +319,11 @@ describe('textoEstado', () => {
     expect(texto({ estado: 'Error', error: 'Claude ha devuelto un error.' })).toBe(
       'No ha salido. Claude ha devuelto un error.',
     );
-    expect(texto({ estado: 'Error', error: 'Ha tardado más de 5 min y la he parado.' })).toBe(
-      'No ha salido. Ha tardado más de 5 min y la he parado.',
+    expect(texto({ estado: 'Error', error: 'Ha tardado más de 5 min y se ha parado.' })).toBe(
+      'No ha salido. Ha tardado más de 5 min y se ha parado.',
     );
-    expect(texto({ estado: 'Error', error: 'No encuentro Claude Code en este PC' })).toBe(
-      'No ha salido. No encuentro Claude Code en este PC.',
+    expect(texto({ estado: 'Error', error: 'No se encuentra Claude Code en este PC' })).toBe(
+      'No ha salido. No se encuentra Claude Code en este PC.',
     );
     expect(texto({ estado: 'Error' })).toBe('No ha salido.');
     expect(texto({ estado: 'Error', error: '  ' })).toBe('No ha salido.');
@@ -333,8 +333,8 @@ describe('textoEstado', () => {
     const compacta = (cambios: Partial<EjecucionAgente>) =>
       textoEstado(crearEjecucion(cambios), AHORA, TOPE, { compacta: true });
 
-    expect(compacta({ estado: 'Error', error: 'No encuentro Claude Code en este PC' })).toBe(
-      'No encuentro Claude Code en este PC.',
+    expect(compacta({ estado: 'Error', error: 'No se encuentra Claude Code en este PC' })).toBe(
+      'No se encuentra Claude Code en este PC.',
     );
     expect(compacta({ estado: 'Error' })).toBe('Sin más detalle.');
     expect(compacta({ estado: 'Error', error: '  ' })).toBe('Sin más detalle.');
@@ -390,7 +390,7 @@ describe('textoEstado', () => {
       { estado: 'Ok', inicio: '2026-11-23T10:00:00Z', fin: '2026-11-23T10:01:00Z', costeUsd: 3 },
       { estado: 'Ok', inicio: '2026-11-23T10:00:00Z', costeEstimado: true },
       { estado: 'Ok', inicio: 'x', fin: 'y', costeUsd: 0 },
-      { estado: 'Error', error: 'Ha llegado al tope de uso de esta tarea y la he parado.' },
+      { estado: 'Error', error: 'Ha llegado al tope de uso de esta tarea y se ha parado.' },
       { estado: 'Cancelada' },
     ];
 

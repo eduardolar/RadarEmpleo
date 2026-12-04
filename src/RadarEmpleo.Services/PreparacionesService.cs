@@ -117,6 +117,18 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
         return preparaciones.Select(ADto).ToList();
     }
 
+    /// <summary>
+    /// Las activas de todas las candidaturas (<see cref="Preparacion.EstadosActivos"/>: en cola o trabajando), de la más
+    /// nueva a la más vieja. Como mucho hay una por candidatura.
+    /// </summary>
+    public async Task<List<PreparacionDto>> ListarActivasAsync(CancellationToken cancelacion = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(cancelacion);
+        var preparaciones = await Consulta(db).Where(p => Preparacion.EstadosActivos.Contains(p.Estado)).OrderByDescending(p => p.Id)
+            .ToListAsync(cancelacion);
+        return preparaciones.Select(ADto).ToList();
+    }
+
     /// <summary>La deja Cancelada y corta su paso. Null si no existe.</summary>
     /// <exception cref="ReglaNegocioException">Ya ha terminado (<see cref="CodigosPreparacion.NoActiva"/>) o ha cambiado entre medias.</exception>
     public async Task<PreparacionDto?> CancelarAsync(int id, CancellationToken cancelacion = default)

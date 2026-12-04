@@ -445,6 +445,33 @@ public sealed class ManejadorRevisarTests : IDisposable
     }
 
     [Fact]
+    public async Task SiLaLimpiezaSeHaLlevadoLaCarpeta_DiceQueSeHaBorrado_SinLlamarAClaudeNiPublicar()
+    {
+        var id = await RedactadaAsync();
+        Directory.Delete(Carpeta(id).Raiz, recursive: true);
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(async () =>
+            await Manejador().ConstruirAsync(Ejecucion(TareaAgente.Revisar, id, (await LeerAsync(id)).Paso), Contexto, CancellationToken.None));
+
+        Assert.Equal(CarpetaPreparacion.MensajeBorrada, error.Message);
+        Assert.Equal(EstadoPreparacion.Revisando, (await LeerAsync(id)).Estado);
+        Assert.Empty(EnLaSemana());
+    }
+
+    [Fact]
+    public async Task SinLaCopiaDePartida_FaltanLosDocumentosDeLaVuelta()
+    {
+        var id = await RedactadaAsync();
+        File.Delete(Carpeta(id).Partida(TipoDocumento.CV));
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(async () =>
+            await Manejador().ConstruirAsync(Ejecucion(TareaAgente.Revisar, id, (await LeerAsync(id)).Paso), Contexto, CancellationToken.None));
+
+        Assert.Equal(ManejadorRevisar.MensajeSinDocumentos, error.Message);
+        Assert.Empty(EnLaSemana());
+    }
+
+    [Fact]
     public async Task UnPasoViejo_NoLlamaAClaude_YNoPublicaNada()
     {
         var id = await RedactadaAsync();

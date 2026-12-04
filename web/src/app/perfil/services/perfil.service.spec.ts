@@ -43,11 +43,11 @@ describe('PerfilService', () => {
     http
       .expectOne('/api/perfil')
       .flush(
-        { detail: 'No encuentro tu carpeta Curriculum.' },
+        { detail: 'No se encuentra la carpeta Curriculum.' },
         { status: 409, statusText: 'Conflict' },
       );
 
-    expect(service.error()).toBe('No encuentro tu carpeta Curriculum.');
+    expect(service.error()).toBe('No se encuentra la carpeta Curriculum.');
     expect(service.perfil()).toEqual(perfil);
     expect(service.cargando()).toBe(false);
   });

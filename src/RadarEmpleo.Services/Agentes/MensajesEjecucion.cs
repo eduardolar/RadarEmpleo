@@ -8,7 +8,7 @@ namespace RadarEmpleo.Services.Agentes;
 public static class MensajesEjecucion
 {
     public const string NoInstalado = "No se encuentra Claude Code en este PC. Instálalo o abre la app en el PC donde lo tengas.";
-    public const string SalidaNoValida = "Claude ha respondido en un formato que no entiendo. Reintentarla suele bastar.";
+    public const string SalidaNoValida = "Claude ha respondido en un formato que la app no entiende. Reintentarla suele bastar.";
     public const string ErrorDeClaude = "Claude ha devuelto un error. Prueba a reintentarla en un rato.";
     public const string Inesperado = "Algo ha fallado al lanzar Claude. Vuelve a intentarlo y, si se repite, reinicia la app.";
     public const string SinManejador = "Esta tarea todavía no se puede lanzar desde la app.";
@@ -26,19 +26,19 @@ public static class MensajesEjecucion
         $"No se pueden usar los agentes: el archivo de control junto a la base de datos {detalle}.";
 
     /// <summary>Error cuando una ejecución se pasa del tope de uso de su tarea (<c>--max-budget-usd</c>).</summary>
-    public const string TopeTarea = "Ha llegado al tope de uso de esta tarea y la he parado. Si la reintentas, puede usar otra vez lo mismo de tu tope.";
+    public const string TopeTarea = "Ha llegado al tope de uso de esta tarea y se ha parado. Si la reintentas, puede usar otra vez lo mismo de tu tope.";
 
     /// <summary>Una tarea por partes que se ha preparado con más partes, más tiempo o más uso de los que tiene: no se lanza.</summary>
     public const string PartesNoCaben =
-        "Esta tarea se ha preparado en partes que no caben en su tiempo o en su tope de uso, así que no la he lanzado. Es un fallo de la app: avísalo.";
+        "Esta tarea se ha preparado en partes que no caben en su tiempo o en su tope de uso, así que no se ha lanzado. Es un fallo de la app: avísalo.";
 
     /// <summary>El tope de uso de la tarea, repartido entre sus partes, no llega ni a un céntimo por parte.</summary>
     public const string PresupuestoNoLlegaParaLasPartes =
-        "El tope de uso de esta tarea no da para repartirlo entre todas sus partes, así que no la he lanzado.";
+        "El tope de uso de esta tarea no da para repartirlo entre todas sus partes, así que no se ha lanzado.";
 
     /// <summary>El siguiente paso de una preparación de CV y carta no cabe en su tope de uso (<see cref="OpcionesEjecutor.TopePreparacionUsd"/>).</summary>
     public const string TopePreparacion =
-        "Esta preparación ha llegado a su tope de uso estimado y la he parado para que no gaste más. Si quieres seguir, pide una nueva.";
+        "Esta preparación ha llegado a su tope de uso estimado y se ha parado para que no gaste más. Si quieres seguir, pide una nueva.";
 
     /// <summary>Una ejecución que es un paso de una preparación no se reintenta suelta: la reintenta la preparación.</summary>
     public const string PasoDePreparacion =
@@ -51,7 +51,7 @@ public static class MensajesEjecucion
     public static string De(FalloClaude fallo, TimeSpan tiempoMaximo) => fallo switch
     {
         FalloClaude.NoInstalado => NoInstalado,
-        FalloClaude.TiempoAgotado => $"Ha tardado más de {Duracion(tiempoMaximo)} y la he parado. Reinténtala; si se repite, prueba más tarde.",
+        FalloClaude.TiempoAgotado => $"Ha tardado más de {Duracion(tiempoMaximo)} y se ha parado. Reinténtala; si se repite, prueba más tarde.",
         FalloClaude.PresupuestoAgotado => TopeTarea,
         FalloClaude.SalidaNoValida => SalidaNoValida,
         FalloClaude.Cancelado => Cancelada,

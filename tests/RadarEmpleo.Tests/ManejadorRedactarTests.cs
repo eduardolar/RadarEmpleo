@@ -485,6 +485,17 @@ public sealed class ManejadorRedactarTests : IDisposable
             Assert.Single(InformePreparacion.Leer((await LeerAsync(id)).InformeRevisorJson)!.Fallos));
     }
 
+    [Fact]
+    public async Task ConLaRutaDelCvDePartidaFueraDeCurriculum_LoDiceSinErrata_YNoCopiaNada()
+    {
+        var id = await NuevaAsync(rutaCv: "../fuera.docx");
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => PrepararAsync(id));
+
+        Assert.Equal("La ruta del CV de partida no es válida.", error.Message);
+        Assert.False(File.Exists(Carpeta(id).Partida(TipoDocumento.CV)));
+    }
+
     /// <summary>Añade al perfil una sección «## {titulo}» que nombra a «Previa Consultores».</summary>
     private void PerfilConPrevia(string titulo) =>
         File.AppendAllText(Path.Combine(_curriculum, RutasCurriculum.ArchivoPerfil),

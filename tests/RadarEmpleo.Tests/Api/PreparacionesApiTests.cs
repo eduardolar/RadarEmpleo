@@ -572,6 +572,62 @@ public sealed class PreparacionesApiTests
         Assert.Equal(0, p.GetProperty("dudas").GetArrayLength());
     }
 
+    /// <summary>Cada candidatura con su empresa: el nombre de la empresa es único.</summary>
+    private static Action<Candidatura> DeOtraEmpresa(string nombre) =>
+        c => c.Empresa = new Empresa { Nombre = nombre, NombreNormalizado = nombre.ToLowerInvariant() };
+
+    [Fact]
+    public async Task Activas_DevuelveLasQueEstanEnColaOTrabajando_DeTodasLasCandidaturas_DeLaMasNuevaALaMasVieja()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var una = await CandidaturaAsync(fabrica);
+        var otra = await CandidaturaAsync(fabrica, cambiar: DeOtraEmpresa("Beta"));
+        var tercera = await CandidaturaAsync(fabrica, cambiar: DeOtraEmpresa("Gamma"));
+        var cuarta = await CandidaturaAsync(fabrica, cambiar: DeOtraEmpresa("Delta"));
+        await PreparacionAsync(fabrica, una, p => p.Cancelar(Ahora));
+        var enCola = await PreparacionAsync(fabrica, una);
+        var revisando = await PreparacionAsync(fabrica, otra, p =>
+        {
+            p.EmpezarRedaccion(Ahora);
+            p.PasarARevision(Ahora, null, null, null);
+        });
+        await PreparacionAsync(fabrica, tercera, HastaConFallos);
+        await PreparacionAsync(fabrica, cuarta, p => p.Fallar(Ahora, "Falló."));
+
+        var lista = (await LeerAsync(await http.GetAsync("/api/preparaciones?activas=true"), HttpStatusCode.OK)).EnumerateArray().ToList();
+
+        Assert.Equal([(revisando, otra, "Revisando", true), (enCola, una, "EnCola", true)], lista.Select(p => (p.GetProperty("id").GetInt32(),
+            p.GetProperty("candidaturaId").GetInt32(), p.GetProperty("estado").GetString(), p.GetProperty("activa").GetBoolean())));
+    }
+
+    [Fact]
+    public async Task Activas_SinNingunaEnMarcha_DevuelveUnaListaVacia()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        await PreparacionAsync(fabrica, await CandidaturaAsync(fabrica), p => p.Cancelar(Ahora));
+
+        var lista = await LeerAsync(await http.GetAsync("/api/preparaciones?activas=true"), HttpStatusCode.OK);
+
+        Assert.Equal(0, lista.GetArrayLength());
+    }
+
+    [Theory]
+    [InlineData("/api/preparaciones")]
+    [InlineData("/api/preparaciones?activas=false")]
+    public async Task Activas_SinActivasTrue_Da400EnElCampoYNoListaNada(string url)
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        await PreparacionAsync(fabrica, await CandidaturaAsync(fabrica));
+
+        var problema = await LeerAsync(await http.GetAsync(url), HttpStatusCode.BadRequest);
+
+        Assert.Equal([PreparacionesController.MensajeSoloActivas],
+            problema.GetProperty("errors").GetProperty(PreparacionesController.CampoActivas).EnumerateArray().Select(e => e.GetString()));
+    }
+
     [Fact]
     public async Task LoQueNoExiste_Da404ConSuMensaje()
     {
@@ -735,6 +791,7 @@ public sealed class PreparacionesApiTests
         { "GET", "/api/candidaturas/1/preparaciones/opciones" },
         { "GET", "/api/candidaturas/1/preparaciones" },
         { "POST", "/api/candidaturas/1/preparaciones" },
+        { "GET", "/api/preparaciones?activas=true" },
         { "GET", "/api/preparaciones/1" },
         { "POST", "/api/preparaciones/1/cancelar" },
         { "POST", "/api/preparaciones/1/reintentar" },
