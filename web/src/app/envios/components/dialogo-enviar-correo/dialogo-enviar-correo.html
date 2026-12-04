@@ -1,5 +1,5 @@
 <!-- tabindex: recibe el foco si desaparece el botón que lo tenía (al enviarse, al recargar) -->
-<h2 #titulo mat-dialog-title tabindex="-1" class="outline-none">Enviar por correo</h2>
+<h2 #encabezado mat-dialog-title tabindex="-1" class="outline-none">{{ titulo() }}</h2>
 
 <!-- Sin (ngSubmit): un Intro en Para o Asunto (o «Ir» en el móvil) no puede enviar un correo sin deshacer -->
 <form [formGroup]="formulario()">
@@ -35,21 +35,29 @@
         @if (envio(); as e) {
           <p class="mb-3 text-sm text-on-surface">
             <span class="etiqueta mr-1 text-on-surface-variant">De:</span>
-            @if (cuenta(); as c) {
+            @if (fase() === 'borrador' && cuentaCambiada()) {
+              <span class="break-all">{{ e.cuentaRemitente ?? 'sin cuenta' }}</span>
+              → ahora: <span class="break-all font-medium">{{ cuentaConectada() }}</span>
+            } @else if (cuenta(); as c) {
               <span class="break-all font-medium">{{ c }}</span>
             } @else {
-              ninguna cuenta
+              ningún correo conectado
             }
           </p>
           @if (fase() === 'borrador' && sinCorreo()) {
             <p id="sin-correo" class="mb-3 rounded-md bg-humo-suave p-3 text-sm text-on-surface">
-              Tu correo no está conectado, así que no se puede enviar.
+              Tu correo de Outlook no está conectado, así que todavía no se puede enviar.
               @if (!ocupado()) {
                 <a href="/ajustes" class="font-medium underline" (click)="irAAjustes($event)"
                   >Conéctalo en Ajustes</a
                 >
-                y vuelve a abrir esta ventana.
+                y vuelve a abrir este correo desde la ficha.
               }
+            </p>
+          }
+          @if (fase() === 'borrador' && !e.puedeConfirmar && !sinCorreo()) {
+            <p id="solo-pc" class="mb-3 rounded-md bg-humo-suave p-3 text-sm text-on-surface">
+              {{ textoSoloPc }}
             </p>
           }
           @if (e.avisos.length > 0) {
@@ -103,11 +111,14 @@
                 [disabled]="ocupado()"
                 (change)="conCarta.set($event.checked)"
               >
-                Adjuntar la carta
+                Adjuntar también la carta
               </mat-checkbox>
+            } @else {
+              <p class="text-sm text-on-surface-variant">El CV va siempre.</p>
             }
           } @else {
-            <div role="status" class="mb-3 rounded-md bg-surface-container p-3 text-sm">
+            <!-- Sin role="status": lo anuncia «anuncio», que siempre está en el DOM -->
+            <div class="mb-3 rounded-md bg-surface-container p-3 text-sm">
               @switch (e.estado) {
                 @case ('Enviada') {
                   <p class="font-semibold">
@@ -120,6 +131,9 @@
                 @case ('SinConfirmar') {
                   <p class="font-semibold">{{ textoSinConfirmar }}</p>
                 }
+                @case ('EsperaTuOk') {
+                  <p class="font-semibold">{{ textoSoloPc }}</p>
+                }
                 @default {
                   <p class="font-semibold">{{ etiquetas[e.estado] }}</p>
                 }
@@ -128,8 +142,12 @@
                 <p class="mt-1">{{ e.error }}</p>
               }
             </div>
+            <p class="text-sm">
+              <span class="etiqueta mr-1 text-on-surface-variant">Para:</span>
+              <span class="break-all">{{ e.para || 'sin dirección' }}</span>
+            </p>
             <p class="mb-2 text-sm">
-              <span class="break-all">{{ e.para || '(sin dirección)' }}</span> · {{ e.asunto }}
+              <span class="etiqueta mr-1 text-on-surface-variant">Asunto:</span>{{ e.asunto }}
             </p>
             <ng-container
               [ngTemplateOutlet]="listaAdjuntos"
@@ -140,26 +158,40 @@
           @if (alerta(); as mensaje) {
             <p role="alert" class="mt-3 text-sm text-error">{{ mensaje }}</p>
           }
+          @if (fase() === 'borrador') {
+            <!-- Fuera de la barra: en 390 px no caben tres botones en una fila -->
+            <button
+              mat-button
+              type="button"
+              class="boton-peligro-texto mt-3 min-h-12"
+              disabledInteractive
+              [disabled]="ocupado()"
+              (click)="descartar()"
+            >
+              Descartar este borrador
+            </button>
+          }
         }
       }
     }
     <!-- Siempre en el DOM: un aviso que aparece junto con su contenedor no siempre se lee -->
     <p role="status" class="mt-2 text-sm text-on-surface empty:hidden">{{ anuncio() }}</p>
   </mat-dialog-content>
+  @if (operacion() === 'enviar') {
+    <mat-progress-bar mode="indeterminate" aria-hidden="true" />
+  }
 
   <mat-dialog-actions class="flex-wrap gap-y-2">
     @if (fase() === 'borrador') {
-      <button
-        mat-button
-        type="button"
-        class="boton-peligro-texto mr-auto"
-        disabledInteractive
-        [disabled]="ocupado()"
-        (click)="descartar()"
-      >
-        Descartar borrador
+      @if (paraEscrito().trim(); as para) {
+        <p id="resumen-envio" class="mb-1 w-full text-sm text-on-surface">
+          Se enviará a <strong class="break-all">{{ para }}</strong>
+          {{ conCarta() && carta() ? 'con el CV y la carta' : 'solo con el CV' }}.
+        </p>
+      }
+      <button mat-button type="button" class="ml-auto" [disabled]="ocupado()" (click)="cerrar()">
+        Cerrar
       </button>
-      <button mat-button type="button" [disabled]="ocupado()" (click)="cerrar()">Cerrar</button>
       @if (cuentaCambiada()) {
         <button
           #principal
@@ -169,7 +201,7 @@
           [disabled]="ocupado()"
           (click)="guardarVistaPrevia()"
         >
-          {{ operacion() === 'editar' ? 'Guardando…' : 'Guardar la vista previa' }}
+          {{ operacion() === 'editar' ? 'Cambiando…' : 'Usar la cuenta nueva' }}
         </button>
       } @else {
         <button
@@ -179,7 +211,7 @@
           disabledInteractive
           [disabled]="!puedeEnviar()"
           (click)="enviar()"
-          [attr.aria-describedby]="sinCorreo() ? 'sin-correo' : null"
+          [attr.aria-describedby]="describeEnviar()"
         >
           {{ operacion() === 'enviar' ? 'Enviando…' : 'Enviar correo' }}
         </button>

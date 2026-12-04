@@ -13,7 +13,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -27,7 +27,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router } from '@angular/router';
-import { filter, Observable } from 'rxjs';
+import { filter, Observable, startWith, switchMap } from 'rxjs';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
 import { CorreoService } from '../../../correo/services/correo.service';
 import { urlArchivo } from '../../../documentos/utils/url-archivo';
@@ -44,7 +44,13 @@ import {
   mensajeError,
   obligatorio,
 } from '../../../shared/utils/validadores';
-import { AdjuntoEnvio, CODIGOS_ENVIO, CorreoEnvio, Envio } from '../../interfaces/envio.interface';
+import {
+  AdjuntoEnvio,
+  CODIGOS_ENVIO,
+  CorreoEnvio,
+  Envio,
+  EstadoEnvio,
+} from '../../interfaces/envio.interface';
 import { EnviosService } from '../../services/envios.service';
 import {
   ETIQUETA_ESTADO_ENVIO,
@@ -60,11 +66,28 @@ export interface DatosDialogoEnviarCorreo {
 }
 
 export const TEXTO_YA_CREANDO = 'Ya se está preparando el correo; espera un momento.';
-export const TEXTO_SIN_CONFIRMAR = 'No sabemos si salió. Míralo en Enviados de Outlook.';
+export const TEXTO_SIN_CONFIRMAR =
+  'No sabemos si ha salido. Míralo en la carpeta Enviados de Outlook y después, en la ficha, pulsa «Sí, salió» o «No salió». No lo vuelvas a enviar hasta comprobarlo.';
+export const TEXTO_LISTO = 'Borrador listo. Revisa a quién va y pulsa «Enviar correo».';
+export const TEXTO_ENVIANDO = 'Enviando el correo…';
+export const TEXTO_SOLO_PC =
+  'Desde el móvil solo se puede ver. Para enviarlo, ábrelo en el ordenador.';
+/** Solo en el diálogo: aquí se sabe que lo que se acaba de cambiar no se ha guardado */
+export const TEXTO_RESUMEN_CAMBIADO =
+  'Este correo se ha cambiado desde otra ventana. Ahora ves cómo quedó guardado; lo que cambiaste aquí no se ha guardado. Revísalo y vuelve a pulsar «Enviar correo».';
 export const TEXTO_ESPERA = 'Espera a que termine de enviarse.';
 export const TEXTO_DESCARTADO = 'Borrador descartado.';
-export const TEXTO_VISTA_GUARDADA =
-  'Vista previa guardada con la cuenta conectada. Revísala y pulsa «Enviar correo».';
+export function textoCuentaGuardada(cuenta: string | null): string {
+  return `Listo: ahora sale desde ${cuenta ?? 'la cuenta conectada'}. Revísalo y pulsa «Enviar correo».`;
+}
+
+/** El título dice en qué ha quedado */
+const TITULO_ESTADO: Partial<Record<EstadoEnvio, string>> = {
+  Enviada: 'Correo enviado',
+  SinConfirmar: 'Correo sin confirmar',
+  Cancelada: 'Borrador descartado',
+  Fallido: 'El correo no salió',
+};
 
 const CAMPOS: Record<'para' | 'asunto' | 'cuerpo', CampoFormulario> = {
   para: { nombre: 'La dirección', obligatorio: 'Escribe a quién va el correo.' },
@@ -114,7 +137,7 @@ export class DialogoEnviarCorreo {
   private readonly destroyRef = inject(DestroyRef);
   private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
-  private readonly titulo = viewChild.required<ElementRef<HTMLElement>>('titulo');
+  private readonly encabezado = viewChild.required<ElementRef<HTMLElement>>('encabezado');
   /** «Enviar correo» o «Guardar la vista previa», el que esté */
   private readonly principal = viewChild('principal', { read: ElementRef<HTMLElement> });
   private readonly dialogRef = inject<MatDialogRef<DialogoEnviarCorreo, Envio>>(MatDialogRef);
@@ -123,6 +146,7 @@ export class DialogoEnviarCorreo {
   protected readonly tamanoAdjunto = tamanoAdjunto;
   protected readonly urlArchivo = urlArchivo;
   protected readonly textoSinConfirmar = TEXTO_SIN_CONFIRMAR;
+  protected readonly textoSoloPc = TEXTO_SOLO_PC;
   protected readonly etiquetas = ETIQUETA_ESTADO_ENVIO;
   protected readonly textoErrorEnvio = textoErrorEnvio;
 
@@ -164,6 +188,17 @@ export class DialogoEnviarCorreo {
     }
     return envio.estado === 'EsperaTuOk' && envio.puedeEditar ? 'borrador' : 'resultado';
   });
+  /** Lo escrito en Para (el formulario se rehace con cada hash) */
+  protected readonly paraEscrito = toSignal(
+    toObservable(this.formulario).pipe(
+      switchMap(({ controls }) => controls.para.valueChanges.pipe(startWith(controls.para.value))),
+    ),
+    { initialValue: '' },
+  );
+  protected readonly titulo = computed(() => {
+    const envio = this.envio();
+    return (envio && TITULO_ESTADO[envio.estado]) ?? 'Enviar por correo';
+  });
   /** Un solo aviso rojo: el error de lo último que se ha pedido o, si no, por qué no salió */
   protected readonly alerta = computed(
     () => this.errorEnvio() ?? (this.fase() === 'borrador' ? (this.envio()?.error ?? null) : null),
@@ -191,6 +226,18 @@ export class DialogoEnviarCorreo {
   /** La cuenta que sale en «De»: la de la vista previa o, si no tiene, la conectada */
   protected readonly cuenta = computed(
     () => this.envio()?.cuentaRemitente ?? this.correo.estado()?.cuenta ?? null,
+  );
+  protected readonly cuentaConectada = computed(() => this.correo.estado()?.cuenta ?? null);
+  /** Por qué no se puede pulsar «Enviar correo», y el resumen de a quién va */
+  protected readonly describeEnviar = computed(
+    () =>
+      [
+        this.paraEscrito().trim() ? 'resumen-envio' : '',
+        this.sinCorreo() ? 'sin-correo' : '',
+        this.envio()?.puedeConfirmar === false && !this.sinCorreo() ? 'solo-pc' : '',
+      ]
+        .filter((id) => id !== '')
+        .join(' ') || null,
   );
   protected readonly sinCorreo = computed(() => {
     const estado = this.correo.estado();
@@ -250,12 +297,16 @@ export class DialogoEnviarCorreo {
       return;
     }
     this.errorEnvio.set(null);
-    this.anuncio.set('');
+    this.anuncio.set(TEXTO_ENVIANDO);
     // Sin cancelar al destruirse: el servicio sigue el envío aunque el diálogo ya no esté
     this.envios.enviar(envio, this.cambios(envio)).subscribe({
       next: (final) => {
         if (final.estado === 'Enviada') {
+          this.avisos.exito(`Correo enviado a ${final.para}.`);
           this.dialogRef.close(final);
+        } else {
+          // El aviso del resultado aparece junto con su contenedor: así se lee seguro
+          this.anuncio.set(final.estado === 'SinConfirmar' ? TEXTO_SIN_CONFIRMAR : '');
         }
       },
       error: (error: ErrorApi) => this.alFallar(error, 'enviar'),
@@ -271,7 +322,7 @@ export class DialogoEnviarCorreo {
     }
     this.errorEnvio.set(null);
     this.envios.editar(envio, this.correoActual()).subscribe({
-      next: () => this.anuncio.set(TEXTO_VISTA_GUARDADA),
+      next: (guardado) => this.anuncio.set(textoCuentaGuardada(guardado.cuentaRemitente)),
       error: (error: ErrorApi) => this.alFallar(error, 'editar'),
     });
   }
@@ -352,6 +403,7 @@ export class DialogoEnviarCorreo {
         next: (envio) => {
           recibido = true;
           this.envioId.set(envio.id);
+          this.anuncio.set(TEXTO_LISTO);
         },
         error: (error: ErrorApi) => {
           if (error.codigo === CODIGOS_ENVIO.activo && error.envioActivoId !== undefined) {
@@ -383,6 +435,7 @@ export class DialogoEnviarCorreo {
   }
 
   private alFallar(error: ErrorApi, operacion: 'enviar' | 'editar' | 'cancelar'): void {
+    this.anuncio.set('');
     if (error.estado === 400) {
       // Los de un campo salen debajo de él; los demás, juntos al final
       const sueltos = aplicarErroresServidor(this.formulario(), error.errores);
@@ -396,7 +449,11 @@ export class DialogoEnviarCorreo {
       return;
     }
     // Con un 409 o sin respuesta, el servicio vuelve a pedir el envío: lo que cambie se verá solo
-    this.errorEnvio.set(textoErrorEnvio(error, operacion));
+    this.errorEnvio.set(
+      error.codigo === CODIGOS_ENVIO.resumenCambiado
+        ? TEXTO_RESUMEN_CAMBIADO
+        : textoErrorEnvio(error, operacion),
+    );
     if (error.codigo === CODIGOS_ENVIO.cuentaCambiada) {
       this.cuentaCambiada.set(true);
     }
@@ -436,7 +493,7 @@ export class DialogoEnviarCorreo {
       () => {
         const documento = this.elemento.nativeElement.ownerDocument;
         if (!documento.activeElement || documento.activeElement === documento.body) {
-          (this.principal() ?? this.titulo()).nativeElement.focus();
+          (this.principal() ?? this.encabezado()).nativeElement.focus();
         }
       },
       { injector: this.injector },

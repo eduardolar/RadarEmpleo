@@ -13,9 +13,12 @@ import { crearEnvio } from '../../utils/envio-de-prueba';
 import {
   DialogoEnviarCorreo,
   TEXTO_DESCARTADO,
+  TEXTO_ENVIANDO,
   TEXTO_ESPERA,
+  TEXTO_RESUMEN_CAMBIADO,
+  TEXTO_SOLO_PC,
   TEXTO_SIN_CONFIRMAR,
-  TEXTO_VISTA_GUARDADA,
+  textoCuentaGuardada,
 } from './dialogo-enviar-correo';
 
 const URL_CREAR = '/api/candidaturas/12/envios';
@@ -178,11 +181,32 @@ describe('DialogoEnviarCorreo', () => {
   it('sin correo conectado avisa con enlace a Ajustes y no deja enviar', async () => {
     await abrir(crearEnvio({ cuentaRemitente: null }), crearEstadoCorreo());
 
-    expect(texto()).toContain('Tu correo no está conectado');
+    expect(texto()).toContain('Tu correo de Outlook no está conectado');
     expect(elemento().querySelector('a[href="/ajustes"]')).not.toBeNull();
     const enviar = boton('Enviar correo')!;
     expect(enviar.getAttribute('aria-disabled')).toBe('true');
-    expect(enviar.getAttribute('aria-describedby')).toBe('sin-correo');
+    expect(enviar.getAttribute('aria-describedby')).toBe('resumen-envio sin-correo');
+  });
+
+  it('junto a los botones dice a quién va y con qué', async () => {
+    await abrir();
+    const resumen = () => elemento().querySelector('#resumen-envio')?.textContent ?? '';
+    expect(resumen()).toContain('Se enviará a rrhh@acme.example con el CV y la carta.');
+
+    await escribir('para', 'yo@hotmail.com');
+    elemento().querySelector<HTMLInputElement>('mat-checkbox input')!.click();
+    await fixture.whenStable();
+    expect(resumen()).toContain('Se enviará a yo@hotmail.com solo con el CV.');
+
+    await escribir('para', '');
+    expect(elemento().querySelector('#resumen-envio')).toBeNull();
+  });
+
+  it('desde el móvil dice que se envía desde el ordenador', async () => {
+    await abrir(crearEnvio({ puedeEditar: false, puedeConfirmar: false, puedeCancelar: false }));
+
+    expect(texto()).toContain(TEXTO_SOLO_PC);
+    expect(boton('Enviar correo')).toBeUndefined();
   });
 
   it('Intro en Para o Asunto no envía el correo', async () => {
@@ -203,7 +227,7 @@ describe('DialogoEnviarCorreo', () => {
     await abrir(crearEnvio({ cuentaRemitente: null }));
 
     expect(boton('Enviar correo')).toBeUndefined();
-    await pulsar('Guardar la vista previa');
+    await pulsar('Usar la cuenta nueva');
     http
       .expectOne({ method: 'PUT', url: '/api/envios/5/correo' })
       .flush(crearEnvio({ hashResumen: HASH_NUEVO }));
@@ -219,9 +243,11 @@ describe('DialogoEnviarCorreo', () => {
     expect(confirmar.request.body).toEqual({ hashResumen: 'a'.repeat(64) });
     await fixture.whenStable();
     expect(boton('Enviando…')!.getAttribute('aria-disabled')).toBe('true');
+    expect(texto()).toContain(TEXTO_ENVIANDO);
 
     const enviado = crearEnvio({ estado: 'Enviada', fechaEnvio: '2026-12-04T10:05:00Z' });
     confirmar.flush(enviado);
+    expect(avisos.exito).toHaveBeenCalledWith('Correo enviado a rrhh@acme.example.');
     expect(cerrar).toHaveBeenCalledWith(enviado);
   });
 
@@ -261,6 +287,7 @@ describe('DialogoEnviarCorreo', () => {
     await fixture.whenStable();
 
     expect(cerrar).not.toHaveBeenCalled();
+    expect(elemento().querySelector('h2')!.textContent).toContain('Correo sin confirmar');
     expect(elemento().querySelector('[role="status"]')!.textContent).toContain(TEXTO_SIN_CONFIRMAR);
     expect(document.activeElement).toBe(elemento().querySelector('h2'));
   });
@@ -289,7 +316,7 @@ describe('DialogoEnviarCorreo', () => {
       .flush(crearEnvio({ asunto: 'Otro asunto', hashResumen: HASH_NUEVO }));
     await fixture.whenStable();
 
-    expect(texto()).toContain('El correo ha cambiado mientras tanto');
+    expect(texto()).toContain(TEXTO_RESUMEN_CAMBIADO);
     expect(campo('asunto').value).toBe('Otro asunto');
 
     await pulsar('Enviar correo');
@@ -334,16 +361,16 @@ describe('DialogoEnviarCorreo', () => {
     await fixture.whenStable();
     expect(texto()).toContain('revisa el correo con la cuenta nueva');
     expect(boton('Enviar correo')).toBeUndefined();
-    expect(document.activeElement).toBe(boton('Guardar la vista previa'));
+    expect(document.activeElement).toBe(boton('Usar la cuenta nueva'));
 
-    await pulsar('Guardar la vista previa');
+    await pulsar('Usar la cuenta nueva');
     const guardar = http.expectOne({ method: 'PUT', url: '/api/envios/5/correo' });
     expect(guardar.request.body.hashResumen).toBe('a'.repeat(64));
     guardar.flush(crearEnvio({ cuentaRemitente: 'otra@hotmail.com', hashResumen: HASH_NUEVO }));
     await fixture.whenStable();
 
     expect(texto()).toContain('De:otra@hotmail.com');
-    expect(texto()).toContain(TEXTO_VISTA_GUARDADA);
+    expect(texto()).toContain(textoCuentaGuardada('otra@hotmail.com'));
     expect(document.activeElement).toBe(boton('Enviar correo'));
     await pulsar('Enviar correo');
     const confirmar = http.expectOne('/api/envios/5/confirmar');
@@ -371,7 +398,7 @@ describe('DialogoEnviarCorreo', () => {
 
   it('«Descartar borrador» pregunta antes y, si se confirma, lo descarta y cierra', async () => {
     await abrir();
-    await pulsar('Descartar borrador');
+    await pulsar('Descartar este borrador');
 
     expect(abrirConfirmacion).toHaveBeenCalled();
     http
@@ -385,7 +412,7 @@ describe('DialogoEnviarCorreo', () => {
     await abrir();
     const respuesta = new Subject<boolean>();
     abrirConfirmacion.mockReturnValueOnce({ afterClosed: () => respuesta });
-    await pulsar('Descartar borrador');
+    await pulsar('Descartar este borrador');
     TestBed.inject(EnviosService).obtener(5).subscribe();
     http.expectOne('/api/envios/5').flush(crearEnvio({ estado: 'Enviada' }));
     respuesta.next(true);
