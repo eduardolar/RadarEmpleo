@@ -45,28 +45,63 @@ function paraComparar(enlace: string | null | undefined): string | null {
   return sinBarra.startsWith('http://') ? `https://${sinBarra.slice(7)}` : sinBarra;
 }
 
-/** El número de una oferta de LinkedIn («/jobs/view/titulo-123» o «?currentJobId=123»), o null */
-function idOfertaLinkedIn(enlace: string): string | null {
-  if (!/^https:\/\/([a-z0-9-]+\.)*linkedin\.com\//.test(enlace)) {
-    return null;
+// Como LinkedIn.IdOferta de la API: solo cifras (6 a 20) y, en «/jobs/view/…», como mucho el título delante
+const ID_OFERTA = /^[0-9]{6,20}$/;
+const ID_CON_TITULO = /^(?:[^/]*-)?([0-9]{6,20})$/;
+
+/** El primer parámetro con ese nombre (sin mirar mayúsculas), ya decodificado, como hace la API */
+function parametro(consulta: string, nombre: string): string | null {
+  for (const par of consulta.replace(/^\?+/, '').split('&')) {
+    const igual = par.indexOf('=');
+    if (igual > 0 && par.slice(0, igual).toLowerCase() === nombre.toLowerCase()) {
+      const valor = par.slice(igual + 1);
+      try {
+        return decodeURIComponent(valor);
+      } catch {
+        // La API deja tal cual lo que no se puede decodificar
+        return valor;
+      }
+    }
   }
-  return (
-    /\/jobs\/view\/(?:[^/?#]*-)?(\d+)/.exec(enlace)?.[1] ??
-    /[?&]currentjobid=(\d+)/.exec(enlace)?.[1] ??
-    null
-  );
+  return null;
 }
 
 /**
- * Si dos enlaces llevan a la misma oferta, para avisar de que al guardar con otro se quita el texto
- * pegado. Es orientativo: el aviso de después de guardar se basa en lo que responde la API
+ * El id de una oferta de LinkedIn, igual que LinkedIn.IdOferta de la API: linkedin.com o un subdominio, sin
+ * puerto ni usuario, con «/jobs/view/<id>» o «/comm/jobs/view/<id>» al principio de la ruta (el id puede
+ * llevar el título delante) o con «currentJobId=<id>» en una ruta de «/jobs». Null si no lo es
+ */
+export function idOfertaLinkedIn(enlace: string | null | undefined): string | null {
+  const normalizado = normalizarEnlace(enlace);
+  const url = normalizado ? esUrl(normalizado) : null;
+  if (!url || url.port !== '' || url.username !== '' || url.password !== '') {
+    return null;
+  }
+  const host = url.hostname.toLowerCase();
+  if (host !== 'linkedin.com' && !host.endsWith('.linkedin.com')) {
+    return null;
+  }
+  const partes = url.pathname.split('/').filter((p) => p !== '');
+  const vista =
+    partes[0] === 'jobs' && partes[1] === 'view'
+      ? partes[2]
+      : partes[0] === 'comm' && partes[1] === 'jobs' && partes[2] === 'view'
+        ? partes[3]
+        : undefined;
+  const conTitulo = vista === undefined ? null : ID_CON_TITULO.exec(vista);
+  if (conTitulo) {
+    return conTitulo[1];
+  }
+  const actual = partes[0] === 'jobs' ? parametro(url.search, 'currentJobId') : null;
+  return actual !== null && ID_OFERTA.test(actual) ? actual : null;
+}
+
+/**
+ * Si dos enlaces llevan a la misma oferta, como Enlaces.MismaOferta de la API: dos de LinkedIn, por su id; si
+ * no, por cómo se comparan los enlaces. Sirve para avisar de que al guardar con otro se quita el texto pegado
  */
 export function mismaOferta(a: string | null | undefined, b: string | null | undefined): boolean {
-  const x = paraComparar(a);
-  const y = paraComparar(b);
-  if (x === y) {
-    return true;
-  }
-  const idX = x && idOfertaLinkedIn(x);
-  return !!idX && idX === (y && idOfertaLinkedIn(y));
+  const idA = idOfertaLinkedIn(a);
+  const idB = idOfertaLinkedIn(b);
+  return idA !== null && idB !== null ? idA === idB : paraComparar(a) === paraComparar(b);
 }
