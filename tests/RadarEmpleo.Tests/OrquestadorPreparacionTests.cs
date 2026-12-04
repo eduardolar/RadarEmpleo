@@ -293,7 +293,8 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         var otroPaso = await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.EncolarAsync(enCola, 2));
         var terminada = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.EmpezarAsync(lista));
 
-        Assert.Equal("Esta preparación ya va por otro paso.", otroPaso.Message);
+        Assert.Equal(("Esta preparación ya va por otro paso.", CodigosPreparacion.Cambiada), (otroPaso.Message, otroPaso.Codigo));
+        Assert.Equal(CodigosPreparacion.NoActiva, terminada.Codigo);
         Assert.Equal("Esta preparación ya ha terminado.", terminada.Message);
         await using var db = _factory.CreateDbContext();
         Assert.Equal(0, await db.EjecucionesAgente.CountAsync());
@@ -528,7 +529,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.CancelarAsync(id));
 
-        Assert.Equal("La preparación acaba de cambiar; vuelve a intentarlo.", error.Message);
+        Assert.Equal(("La preparación acaba de cambiar; vuelve a intentarlo.", CodigosPreparacion.Cambiada), (error.Message, error.Codigo));
         Assert.Equal(3, _choques.Provocados);
         Assert.Equal(EstadoPreparacion.EnCola, (await LeerAsync(id)).Estado);
         Assert.Equal(EstadoEjecucion.EnCola, Assert.Single(await EjecucionesAsync(id)).Estado);
@@ -572,7 +573,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.ReintentarAsync(id));
 
-        Assert.Equal(MensajesEjecucion.TopePreparacion, error.Message);
+        Assert.Equal((MensajesEjecucion.TopePreparacion, CodigosPreparacion.TopePreparacion), (error.Message, error.Codigo));
         var p = await LeerAsync(id);
         Assert.Equal((EstadoPreparacion.Error, 1), (p.Estado, p.Paso)); // no ha cambiado
         Assert.Single(await EjecucionesAsync(id));
@@ -603,7 +604,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.EmpezarAsync(id));
 
-        Assert.Equal(MensajesEjecucion.TopeDiario, error.Message);
+        Assert.Equal((MensajesEjecucion.TopeDiario, CodigosPreparacion.TopeDiario), (error.Message, error.Codigo));
         Assert.Empty(await EjecucionesAsync(id));
     }
 
@@ -665,7 +666,8 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.ReintentarAsync(id));
 
-        Assert.Equal("Solo se puede reintentar una preparación que ha fallado o ha quedado con fallos.", error.Message);
+        Assert.Equal(("Solo se puede reintentar una preparación que ha fallado o ha quedado con fallos.", CodigosPreparacion.NoReintentable),
+            (error.Message, error.Codigo));
         Assert.Single(await EjecucionesAsync(id));
         Assert.Null(await _orquestador.ReintentarAsync(999));
     }
@@ -690,7 +692,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.ReintentarAsync(id));
 
-        Assert.Equal("Esta preparación ya tiene un paso en marcha: espera a que termine.", error.Message);
+        Assert.Equal(("Esta preparación ya tiene un paso en marcha: espera a que termine.", CodigosPreparacion.Cambiada), (error.Message, error.Codigo));
         var p = await LeerAsync(id);
         Assert.Equal((EstadoPreparacion.Error, 1), (p.Estado, p.Paso));
         Assert.Single(await EjecucionesAsync(id));
@@ -777,7 +779,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.CancelarAsync(id));
 
-        Assert.Equal("Esta preparación ya ha terminado.", error.Message);
+        Assert.Equal(("Esta preparación ya ha terminado.", CodigosPreparacion.NoActiva), (error.Message, error.Codigo));
         Assert.Null(await _orquestador.CancelarAsync(999));
     }
 

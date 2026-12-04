@@ -15,33 +15,6 @@ namespace RadarEmpleo.Services;
 public sealed record OpcionesPreparacion(string? NombreArchivos);
 
 /// <summary>
-/// Los códigos fijos de los 409 de las preparaciones (la extensión <c>codigo</c> del ProblemDetails): el front decide con
-/// ellos qué hacer sin leer el texto, que va en <c>detail</c>.
-/// </summary>
-public static class CodigosPreparacion
-{
-    /// <summary>Ya hay una en marcha para la candidatura: el 409 lleva además <c>preparacionActivaId</c>.</summary>
-    public const string Activa = "PreparacionActiva";
-    public const string CandidaturaNoDetectada = "CandidaturaNoDetectada";
-    public const string OfertaCerrada = "OfertaCerrada";
-    public const string SinAnalisisEncaje = "SinAnalisisEncaje";
-    public const string SinCarpetaCurriculum = "SinCarpetaCurriculum";
-    public const string SinNombreArchivos = "SinNombreArchivos";
-    public const string SinCvPartida = "SinCvPartida";
-    /// <summary>Cancelar una que ya ha terminado.</summary>
-    public const string NoActiva = "PreparacionNoActiva";
-    /// <summary>Reintentar una que no está en Error ni en ConFallos.</summary>
-    public const string NoReintentable = "PreparacionNoReintentable";
-    /// <summary>Ha cambiado entre medias (otra pestaña, el paso que termina): se vuelve a pedir.</summary>
-    public const string Cambiada = "PreparacionCambiada";
-    /// <summary>El paso no cabe en el tope de uso de la preparación (reintentar no se lo salta).</summary>
-    public const string TopePreparacion = "TopePreparacion";
-    public const string TopeDiario = "TopeDiario";
-    /// <summary>Los agentes no pueden ponerse con ella ahora (otra ventana lleva la cola, todavía arrancando…).</summary>
-    public const string AgentesNoDisponibles = "AgentesNoDisponibles";
-}
-
-/// <summary>
 /// Preparaciones de CV y carta (F8) para la API: lo que propone el diálogo, pedir una, verlas, cancelar y reintentar. Los
 /// pasos los lleva <see cref="OrquestadorPreparacion"/>; aquí solo se comprueba lo que se pide. Los métodos devuelven null
 /// si la candidatura o la preparación no existen (404); los datos que no valen lanzan <see cref="ValidacionException"/>
@@ -50,7 +23,7 @@ public static class CodigosPreparacion
 public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext> factory, IClock reloj, OrquestadorPreparacion orquestador,
     ILectorCurriculum lector, RutasCurriculum rutas, OpcionesPreparacion opciones)
 {
-    public const string CampoRutaCvPartida = "rutaCvPartida";
+    public const string CampoRutaCvPartida = "rutaCvPartida", CampoConCarta = "conCarta";
 
     public const string MensajeActiva = "Ya se están preparando el CV y la carta de esta candidatura.";
     public const string MensajeNoDetectada = "Solo se pueden preparar el CV y la carta de una candidatura que está en Detectada.";
@@ -58,8 +31,9 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
     public const string MensajeSinAnalisis = "Antes hay que analizar el encaje de esta oferta.";
     public const string MensajeSinCvPartida = "No hay ningún CV en Word (.docx) en Curriculum del que partir.";
     public const string MensajeCvNoOfrecido = "Elige como punto de partida uno de los CV que propone la app.";
+    public const string MensajeSinCarta = "Este CV no tiene su carta al lado: desmarca la carta o elige otro CV.";
+    public const string MensajeCvsIlegibles = "No he podido leer la carpeta Curriculum para buscar los CV. Vuelve a intentarlo en un momento.";
     public const string MensajeNoActiva = "Esta preparación ya ha terminado: no hay nada que cancelar.";
-    public const string MensajeNoReintentable = "Solo se puede reintentar una preparación que ha fallado o ha quedado con fallos.";
 
     /// <summary>Lo que va en el sitio de la persona en los nombres previstos si falta en la configuración.</summary>
     public const string MarcadorPersona = "Persona";
@@ -76,67 +50,62 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
     public async Task<OpcionesPreparacionDto?> OpcionesAsync(int candidaturaId, CancellationToken cancelacion = default)
     {
         await using var db = await factory.CreateDbContextAsync(cancelacion);
-        var situacion = await SituacionAsync(db, candidaturaId, cancelacion);
-        if (situacion is null) return null;
-        var s = situacion.Value;
+        if (await SituacionAsync(db, candidaturaId, cancelacion) is not { } s) return null;
+        var sugerido = s.Cvs.FirstOrDefault();
         return new OpcionesPreparacionDto(s.Impedimento is null, s.Impedimento?.Message, s.Cvs.Select(c => c.Dto).ToList(),
-            s.Cvs.FirstOrDefault()?.Dto.RutaRelativa, s.Stack, s.Cvs.FirstOrDefault()?.ConCarta ?? false, s.EncajeAnalizado,
-            s.ActivaId, s.Nombres);
+            sugerido?.Dto.RutaRelativa, s.Stack, sugerido?.Dto.TieneCarta ?? false, s.EncajeAnalizado, s.ActivaId, s.Nombres);
     }
 
     /// <summary>
     /// Crea la preparación (en cola) y encola su primer paso. Null si la candidatura no existe. Si el paso no se puede
-    /// encolar (tope de hoy…), la preparación se borra: no queda nada a medias.
+    /// encolar, por lo que sea, la preparación se borra: no queda nada a medias.
     /// </summary>
-    /// <exception cref="ValidacionException">El stack no vale o el CV no es uno de los que se ofrecen.</exception>
+    /// <exception cref="ValidacionException">El stack no vale, el CV no es uno de los que se ofrecen o se pide carta y el CV
+    /// no tiene la suya al lado.</exception>
     /// <exception cref="ReglaNegocioException">No se puede preparar ahora (ver <see cref="CodigosPreparacion"/>).</exception>
     public async Task<PreparacionDto?> PrepararAsync(int candidaturaId, PrepararCandidaturaRequest peticion, CancellationToken cancelacion = default)
     {
         var stack = NombresCandidatura.Stack(peticion.Stack?.Trim());
-        int id;
-        await using (var db = await factory.CreateDbContextAsync(cancelacion))
-        {
-            var situacion = await SituacionAsync(db, candidaturaId, cancelacion);
-            if (situacion is null) return null;
-            var s = situacion.Value;
-            if (s.Impedimento is { } impedimento) throw impedimento;
-            var cv = s.Cvs.FirstOrDefault(c => c.Dto.RutaRelativa == peticion.RutaCvPartida)
-                ?? throw new ValidacionException(MensajeCvNoOfrecido, CampoRutaCvPartida);
+        await using var db = await factory.CreateDbContextAsync(cancelacion);
+        if (await SituacionAsync(db, candidaturaId, cancelacion) is not { } s) return null;
+        if (s.Impedimento is { } impedimento) throw impedimento;
+        var cv = s.Cvs.FirstOrDefault(c => c.Dto.RutaRelativa == peticion.RutaCvPartida)
+            ?? throw new ValidacionException(MensajeCvNoOfrecido, CampoRutaCvPartida);
+        if (peticion.ConCarta && !cv.Dto.TieneCarta) throw new ValidacionException(MensajeSinCarta, CampoConCarta);
 
-            var ahora = reloj.AhoraUtc;
-            var preparacion = Preparacion.Nueva(candidaturaId, cv.Dto.RutaRelativa, stack, peticion.ConCarta, CarpetasSemana.Nombre(ahora), ahora);
-            db.Preparaciones.Add(preparacion);
-            try
-            {
-                await db.SaveChangesAsync(cancelacion);
-            }
-            catch (DbUpdateException error) when (ErroresBaseDatos.EsViolacionUnica(error, out _))
-            {
-                // Otra petición ha creado la suya entre medias (doble clic, otra pestaña).
-                throw Activa(await ActivaIdAsync(candidaturaId, cancelacion));
-            }
-            id = preparacion.Id;
+        var ahora = reloj.AhoraUtc;
+        var preparacion = Preparacion.Nueva(candidaturaId, cv.Dto.RutaRelativa, stack, peticion.ConCarta, CarpetasSemana.Nombre(ahora), ahora);
+        db.Preparaciones.Add(preparacion);
+        try
+        {
+            await db.SaveChangesAsync(cancelacion);
+        }
+        catch (DbUpdateException error) when (ErroresBaseDatos.EsViolacionUnica(error, out _))
+        {
+            // Otra petición ha creado la suya entre medias (doble clic, otra pestaña).
+            throw await ActivaOCambiadaAsync(db, candidaturaId, cancelacion);
         }
 
+        var id = preparacion.Id;
         try
         {
             await orquestador.EmpezarAsync(id, cancelacion);
         }
-        catch (ReglaNegocioException error)
+        catch (Exception error)
         {
-            await using var db = await factory.CreateDbContextAsync(CancellationToken.None);
+            // Sin su paso en la cola nadie la llevaría: se borra (si no llegó a tener ninguna ejecución) y sigue el error.
             await db.Preparaciones.Where(p => p.Id == id && !db.EjecucionesAgente.Any(e => e.PreparacionId == id))
                 .ExecuteDeleteAsync(CancellationToken.None);
-            throw ConCodigo(error);
+            if (error is ReglaNegocioException regla) throw ConCodigo(regla);
+            throw;
         }
-        return await ObtenerAsync(id, cancelacion);
+        return await ObtenerAsync(db, id, cancelacion);
     }
 
     public async Task<PreparacionDto?> ObtenerAsync(int id, CancellationToken cancelacion = default)
     {
         await using var db = await factory.CreateDbContextAsync(cancelacion);
-        var preparacion = await Consulta(db).FirstOrDefaultAsync(p => p.Id == id, cancelacion);
-        return preparacion is null ? null : ADto(preparacion);
+        return await ObtenerAsync(db, id, cancelacion);
     }
 
     /// <summary>Las de la candidatura, de la más nueva a la más vieja. Null si la candidatura no existe.</summary>
@@ -152,7 +121,8 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
     /// <exception cref="ReglaNegocioException">Ya ha terminado (<see cref="CodigosPreparacion.NoActiva"/>) o ha cambiado entre medias.</exception>
     public async Task<PreparacionDto?> CancelarAsync(int id, CancellationToken cancelacion = default)
     {
-        if (await LeerAsync(id, cancelacion) is not { } preparacion) return null;
+        await using var db = await factory.CreateDbContextAsync(cancelacion);
+        if (await db.Preparaciones.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, cancelacion) is not { } preparacion) return null;
         if (!preparacion.EsActiva) throw new ReglaNegocioException(MensajeNoActiva, CodigosPreparacion.NoActiva);
         try
         {
@@ -160,24 +130,27 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
         }
         catch (ReglaNegocioException error)
         {
-            // Ha terminado justo ahora: para Eduardo es lo mismo que si ya estuviera terminada.
-            throw error.Message == ColaEjecuciones.MensajePreparacionTerminada
-                ? new ReglaNegocioException(MensajeNoActiva, CodigosPreparacion.NoActiva)
-                : ConCodigo(error);
+            throw ConCodigo(error);
         }
-        return await ObtenerAsync(id, cancelacion);
+        return await ObtenerAsync(db, id, cancelacion);
     }
 
     /// <summary>
-    /// En Error repite el paso que falló; en ConFallos pide una corrección más. Nunca se salta el tope de uso de la
-    /// preparación. Null si no existe.
+    /// En Error repite el paso que falló; en ConFallos pide una corrección más. Antes mira lo mismo que al pedirla (la
+    /// candidatura sigue en Detectada, la oferta abierta, con análisis, carpeta y persona). Nunca se salta el tope de uso
+    /// de la preparación. Null si no existe.
     /// </summary>
-    /// <exception cref="ReglaNegocioException">No está en Error ni en ConFallos, no cabe en un tope, hay otra en marcha
-    /// para la candidatura o no se puede encolar.</exception>
+    /// <exception cref="ReglaNegocioException">No está en Error ni en ConFallos, la candidatura ya no se puede preparar, no
+    /// cabe en un tope, hay otra en marcha para la candidatura o no se puede encolar.</exception>
     public async Task<PreparacionDto?> ReintentarAsync(int id, CancellationToken cancelacion = default)
     {
-        if (await LeerAsync(id, cancelacion) is not { } preparacion) return null;
-        if (!preparacion.PuedeReintentar) throw new ReglaNegocioException(MensajeNoReintentable, CodigosPreparacion.NoReintentable);
+        await using var db = await factory.CreateDbContextAsync(cancelacion);
+        if (await db.Preparaciones.AsNoTracking().Include(p => p.Candidatura)
+                .FirstOrDefaultAsync(p => p.Id == id, cancelacion) is not { } preparacion) return null;
+        if (!preparacion.PuedeReintentar)
+            throw new ReglaNegocioException(Preparacion.MensajeNoReintentable, CodigosPreparacion.NoReintentable);
+        if (await ImpedimentoCandidaturaAsync(db, preparacion.Candidatura, PersonaConfigurada(), cancelacion) is { } impedimento)
+            throw impedimento;
         try
         {
             if (await orquestador.ReintentarAsync(id, cancelacion) is null) return null;
@@ -185,75 +158,116 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
         catch (DbUpdateException error) when (ErroresBaseDatos.EsViolacionUnica(error, out _))
         {
             // Mientras estaba en reposo se ha pedido otra para la misma candidatura.
-            throw Activa(await ActivaIdAsync(preparacion.CandidaturaId, cancelacion));
+            throw await ActivaOCambiadaAsync(db, preparacion.CandidaturaId, cancelacion);
         }
         catch (ReglaNegocioException error)
         {
             throw ConCodigo(error);
         }
-        return await ObtenerAsync(id, cancelacion);
+        return await ObtenerAsync(db, id, cancelacion);
     }
 
     // ---------------------------------------------------------------- lo que se puede preparar
 
-    /// <summary>Un CV de partida con el stack de su nombre (si es de la persona configurada) y si su carta está al lado.</summary>
-    private sealed record CvOfrecido(CvPartidaDto Dto, string? Stack, bool ConCarta);
+    /// <summary>Un CV de partida con el stack de su nombre (si es de la persona configurada).</summary>
+    private sealed record CvOfrecido(CvPartidaDto Dto, string? Stack);
 
-    /// <summary>Cómo está la candidatura para prepararla; null si no existe.</summary>
+    /// <summary>Cómo está la candidatura para prepararla.</summary>
     /// <param name="Impedimento">El 409 que daría pedirla ahora, o null si se puede.</param>
     private readonly record struct Situacion(ReglaNegocioException? Impedimento, IReadOnlyList<CvOfrecido> Cvs, string? Stack,
         bool EncajeAnalizado, int? ActivaId, NombresPrevistosDto Nombres);
 
+    /// <summary>Cómo está la candidatura para prepararla; null si no existe. Nunca lanza por los archivos de Curriculum.</summary>
     private async Task<Situacion?> SituacionAsync(AppDbContext db, int candidaturaId, CancellationToken cancelacion)
     {
         var candidatura = await db.Candidaturas.AsNoTracking().Include(c => c.Empresa).FirstOrDefaultAsync(c => c.Id == candidaturaId, cancelacion);
         if (candidatura is null) return null;
 
-        var activaId = await ActivaIdAsync(candidaturaId, cancelacion);
-        var encajeAnalizado = candidatura.Encaje != Encaje.SinValorar && !string.IsNullOrWhiteSpace(candidatura.Analisis);
-        var ultimoAnalisis = await db.EjecucionesAgente.AsNoTracking()
-            .Where(e => e.CandidaturaId == candidaturaId && e.Tarea == TareaAgente.AnalizarEncaje && e.Estado == EstadoEjecucion.Ok)
-            .OrderByDescending(e => e.Id).FirstOrDefaultAsync(cancelacion);
-        var ofertaCerrada = ultimoAnalisis is not null && AgentesService.EstadoOfertaDe(ultimoAnalisis) == EstadoOferta.Cerrada;
-
+        var activaId = await ActivaIdAsync(db, candidaturaId, cancelacion);
         var persona = PersonaConfigurada();
         var semana = CarpetasSemana.Nombre(reloj.AhoraUtc);
-        IReadOnlyList<ArchivoDisponible> archivos = rutas.HayCarpeta ? lector.LeerDocumentosDisponibles() : [];
+        IReadOnlyList<ArchivoDisponible> archivos = [];
+        var ilegibles = false;
+        try
+        {
+            if (rutas.HayCarpeta) archivos = lector.LeerDocumentosDisponibles();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            ilegibles = true;
+        }
         var cvs = CvsPartida(archivos, persona);
         var stack = StackSugerido(cvs, candidatura.Puesto);
         // El sugerido (el más nuevo con ese stack, o el más nuevo si no hay stack) va primero.
         var sugerido = cvs.FirstOrDefault(c => stack is not null && string.Equals(c.Stack, stack, StringComparison.OrdinalIgnoreCase)) ?? cvs.FirstOrDefault();
         if (sugerido is not null) cvs = [sugerido, .. cvs.Where(c => c != sugerido)];
 
-        var existentes = archivos.Where(a => a.Carpeta == $"{RutasCurriculum.CarpetaCandidaturas}/{semana}").Select(a => a.NombreArchivo);
-        var juego = NombresCandidatura.Elegir(persona ?? MarcadorPersona, stack ?? OpcionesPreparacionDto.MarcadorStack,
-            candidatura.Empresa.Nombre, conCarta: true, existentes);
+        var existentes = archivos.Where(a => a.Carpeta == $"{RutasCurriculum.CarpetaCandidaturas}/{semana}").Select(a => a.NombreArchivo).ToList();
+        JuegoNombres Juego(IEnumerable<string> ocupados) => NombresCandidatura.Elegir(persona ?? MarcadorPersona,
+            stack ?? OpcionesPreparacionDto.MarcadorStack, candidatura.Empresa.Nombre, conCarta: true, ocupados);
+        JuegoNombres juego;
+        ReglaNegocioException? sinNombre = null;
+        try
+        {
+            juego = Juego(existentes);
+        }
+        catch (ReglaNegocioException error)
+        {
+            // Los 99 sufijos ocupados: se enseñan los nombres sin sufijo, pero no se puede preparar.
+            sinNombre = new ReglaNegocioException(error.Message, CodigosPreparacion.SinNombreLibre);
+            juego = Juego([]);
+        }
 
-        ReglaNegocioException? impedimento = activaId is not null ? Activa(activaId)
-            : (candidatura.Estado != EstadoCandidatura.Detectada ? new(MensajeNoDetectada, CodigosPreparacion.CandidaturaNoDetectada)
-            : ofertaCerrada ? new(MensajeOfertaCerrada, CodigosPreparacion.OfertaCerrada)
-            : !encajeAnalizado ? new(MensajeSinAnalisis, CodigosPreparacion.SinAnalisisEncaje)
-            : !rutas.HayCarpeta ? new(RutasCurriculum.MensajeSinCarpeta, CodigosPreparacion.SinCarpetaCurriculum)
-            : persona is null ? new(NombresCandidatura.MensajeSinPersona, CodigosPreparacion.SinNombreArchivos)
-            : cvs.Count == 0 ? new(MensajeSinCvPartida, CodigosPreparacion.SinCvPartida)
-            : null);
-        return new Situacion(impedimento, cvs, stack, encajeAnalizado, activaId,
+        var impedimento = (activaId is { } activa ? Activa(activa) : null)
+            ?? await ImpedimentoCandidaturaAsync(db, candidatura, persona, cancelacion)
+            ?? (ilegibles ? new ReglaNegocioException(MensajeCvsIlegibles, CodigosPreparacion.CvsIlegibles) : null)
+            ?? (cvs.Count == 0 ? new ReglaNegocioException(MensajeSinCvPartida, CodigosPreparacion.SinCvPartida) : null)
+            ?? sinNombre;
+        return new Situacion(impedimento, cvs, stack, EncajeAnalizado(candidatura), activaId,
             new NombresPrevistosDto(semana, juego.Cv, juego.Carta!));
     }
 
-    /// <summary>La que está en marcha para la candidatura (solo puede haber una), o null.</summary>
-    private async Task<int?> ActivaIdAsync(int candidaturaId, CancellationToken cancelacion)
+    /// <summary>La ficha tiene el encaje y el análisis, que es lo que lee el redactor.</summary>
+    private static bool EncajeAnalizado(Candidatura c) => c.Encaje != Encaje.SinValorar && !string.IsNullOrWhiteSpace(c.Analisis);
+
+    /// <summary>
+    /// Lo que impide preparar la candidatura, al pedirla y al reintentar: no está en Detectada, la oferta está cerrada (según
+    /// el último análisis del encaje), no tiene análisis, falta la carpeta Curriculum o la persona de los nombres. Null si nada.
+    /// </summary>
+    private async Task<ReglaNegocioException?> ImpedimentoCandidaturaAsync(AppDbContext db, Candidatura candidatura, string? persona,
+        CancellationToken cancelacion)
     {
-        await using var db = await factory.CreateDbContextAsync(cancelacion);
-        return await db.Preparaciones.Where(p => p.CandidaturaId == candidaturaId && Preparacion.EstadosActivos.Contains(p.Estado))
-            .Select(p => (int?)p.Id).FirstOrDefaultAsync(cancelacion);
+        if (candidatura.Estado != EstadoCandidatura.Detectada)
+            return new(MensajeNoDetectada, CodigosPreparacion.CandidaturaNoDetectada);
+        var ultimoAnalisis = await db.EjecucionesAgente.AsNoTracking()
+            .Where(e => e.CandidaturaId == candidatura.Id && e.Tarea == TareaAgente.AnalizarEncaje && e.Estado == EstadoEjecucion.Ok)
+            .OrderByDescending(e => e.Id).FirstOrDefaultAsync(cancelacion);
+        if (ultimoAnalisis is not null && AgentesService.EstadoOfertaDe(ultimoAnalisis) == EstadoOferta.Cerrada)
+            return new(MensajeOfertaCerrada, CodigosPreparacion.OfertaCerrada);
+        if (!EncajeAnalizado(candidatura)) return new(MensajeSinAnalisis, CodigosPreparacion.SinAnalisisEncaje);
+        if (!rutas.HayCarpeta) return new(RutasCurriculum.MensajeSinCarpeta, CodigosPreparacion.SinCarpetaCurriculum);
+        return persona is null ? new(NombresCandidatura.MensajeSinPersona, CodigosPreparacion.SinNombreArchivos) : null;
     }
 
-    /// <summary>El 409 de una que ya está en marcha, con su id en <c>preparacionActivaId</c> si se sabe.</summary>
-    private static ReglaNegocioException Activa(int? id) => new(MensajeActiva, CodigosPreparacion.Activa)
+    /// <summary>La que está en marcha para la candidatura (solo puede haber una), o null.</summary>
+    private static Task<int?> ActivaIdAsync(AppDbContext db, int candidaturaId, CancellationToken cancelacion) =>
+        db.Preparaciones.Where(p => p.CandidaturaId == candidaturaId && Preparacion.EstadosActivos.Contains(p.Estado))
+            .Select(p => (int?)p.Id).FirstOrDefaultAsync(cancelacion);
+
+    /// <summary>El 409 de una que ya está en marcha, con su id en <c>preparacionActivaId</c>.</summary>
+    private static ReglaNegocioException Activa(int id) => new(MensajeActiva, CodigosPreparacion.Activa)
     {
-        Extensiones = id is { } activa ? new Dictionary<string, object?> { ["preparacionActivaId"] = activa } : null
+        Extensiones = new Dictionary<string, object?> { ["preparacionActivaId"] = id }
     };
+
+    /// <summary>
+    /// Tras chocar con el índice de «una activa por candidatura»: la que está en marcha o, si ya no hay ninguna (ha terminado
+    /// entre medias), «ha cambiado: vuelve a intentarlo».
+    /// </summary>
+    private static async Task<ReglaNegocioException> ActivaOCambiadaAsync(AppDbContext db, int candidaturaId, CancellationToken cancelacion) =>
+        await ActivaIdAsync(db, candidaturaId, cancelacion) is { } id
+            ? Activa(id)
+            : new ReglaNegocioException(OrquestadorPreparacion.MensajeCambiada, CodigosPreparacion.Cambiada);
 
     /// <summary>La persona de los nombres, o null si falta en la configuración o no tiene la forma esperada.</summary>
     private string? PersonaConfigurada()
@@ -269,13 +283,12 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
     }
 
     /// <summary>
-    /// Los «CV_*.docx» que se pueden vincular (ya validados por <see cref="RutaSegura"/>), del más nuevo al más viejo. Con
-    /// la persona, el stack es la palabra que sigue a «CV_&lt;Persona&gt;_» y la carta, la
-    /// «Carta_Presentacion_&lt;Persona&gt;_&lt;lo demás&gt;.docx» de la misma carpeta.
+    /// Los «CV_*.docx» que se pueden vincular (ya validados por <see cref="RutaSegura"/>), del más nuevo al más viejo, con su
+    /// carta si está al lado (<see cref="CartaDe"/>). Con la persona, el stack es la palabra que sigue a «CV_&lt;Persona&gt;_».
     /// </summary>
     private static List<CvOfrecido> CvsPartida(IReadOnlyList<ArchivoDisponible> archivos, string? persona)
     {
-        var nombres = archivos.Select(a => $"{a.Carpeta}/{a.NombreArchivo}").ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var porCarpeta = archivos.ToLookup(a => a.Carpeta, a => a.NombreArchivo);
         return archivos
             .Where(a => a.NombreArchivo.StartsWith("CV_", StringComparison.OrdinalIgnoreCase)
                 && a.NombreArchivo.EndsWith(".docx", StringComparison.OrdinalIgnoreCase))
@@ -283,21 +296,45 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
             .Select(a =>
             {
                 string? stack = null;
-                var conCarta = false;
                 var prefijo = $"CV_{persona}_";
                 if (persona is not null && a.NombreArchivo.StartsWith(prefijo, StringComparison.OrdinalIgnoreCase))
                 {
                     var resto = Path.GetFileNameWithoutExtension(a.NombreArchivo)[prefijo.Length..].Split('_', 2);
                     if (resto.Length == 2 && Palabras().Match(resto[0]) is { Success: true } m && m.Length == resto[0].Length
                         && resto[0].Length <= NombresCandidatura.LargoStack)
-                    {
                         stack = resto[0];
-                        conCarta = nombres.Contains($"{a.Carpeta}/Carta_Presentacion_{persona}_{resto[1]}.docx");
-                    }
                 }
-                return new CvOfrecido(new CvPartidaDto(a.RutaRelativa, a.NombreArchivo, a.Carpeta, a.FechaModificacion), stack, conCarta);
+                var tieneCarta = CartaDe(a.NombreArchivo, porCarpeta[a.Carpeta]) is not null;
+                return new CvOfrecido(new CvPartidaDto(a.RutaRelativa, a.NombreArchivo, a.Carpeta, a.FechaModificacion, tieneCarta), stack);
             })
             .ToList();
+    }
+
+    /// <summary>
+    /// La carta de un CV (<c>CV_&lt;Persona&gt;_&lt;Stack&gt;_&lt;Empresa&gt;[_n].docx</c>) entre <paramref name="nombres"/> (los
+    /// archivos de su carpeta): la <c>Carta_Presentacion_…docx</c> con las mismas palabras que el CV quitando una que no sea
+    /// la primera (el stack). Mayúsculas y minúsculas cuentan igual. Null si no hay ninguna o si hay más de una.
+    /// </summary>
+    /// <remarks>
+    /// TODO: es la misma regla que <c>NombresCandidatura.CartaDe</c> de D2a (rama f8-9a-salida-redactar): cuando esté en main,
+    /// cambiar este método por esa llamada.
+    /// </remarks>
+    private static string? CartaDe(string nombreCv, IEnumerable<string> nombres)
+    {
+        const string PrefijoCv = "CV_", PrefijoCarta = "Carta_Presentacion_", Docx = ".docx";
+        static string[]? PalabrasDe(string nombre, string prefijo) =>
+            nombre.StartsWith(prefijo, StringComparison.OrdinalIgnoreCase) && nombre.EndsWith(Docx, StringComparison.OrdinalIgnoreCase)
+                ? nombre[prefijo.Length..^Docx.Length].Split('_')
+                : null;
+
+        if (PalabrasDe(nombreCv, PrefijoCv) is not { Length: >= 2 } cv) return null;
+        var candidatas = nombres
+            .Where(n => PalabrasDe(n, PrefijoCarta) is { } carta && carta.Length == cv.Length - 1
+                && Enumerable.Range(1, cv.Length - 1).Any(quitada =>
+                    cv.Where((_, i) => i != quitada).SequenceEqual(carta, StringComparer.OrdinalIgnoreCase)))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return candidatas.Count == 1 ? candidatas[0] : null;
     }
 
     /// <summary>El stack de algún CV que sale como palabra en el puesto («NET» en «Desarrollador .NET»); el del más nuevo.</summary>
@@ -310,30 +347,14 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
     // ---------------------------------------------------------------- auxiliares
 
     /// <summary>
-    /// Los 409 de la cola y del orquestador, con su código: los topes, «ha cambiado entre medias» y, el resto, que los
-    /// agentes no pueden ahora. Si ya trae código, tal cual.
+    /// Los 409 de la cola y del orquestador ya traen su <see cref="CodigosPreparacion"/>; si alguno no lo trae (lo que no es
+    /// de la preparación: la guardia de la cola de otra tarea…), es que los agentes no pueden ahora.
     /// </summary>
-    private static ReglaNegocioException ConCodigo(ReglaNegocioException error)
-    {
-        if (error.Codigo is not null) return error;
-        var codigo = error.Message switch
-        {
-            MensajesEjecucion.TopePreparacion => CodigosPreparacion.TopePreparacion,
-            MensajesEjecucion.TopeDiario => CodigosPreparacion.TopeDiario,
-            MensajeNoReintentable => CodigosPreparacion.NoReintentable,
-            RutasCurriculum.MensajeSinCarpeta => CodigosPreparacion.SinCarpetaCurriculum,
-            ColaEjecuciones.MensajePreparacionTerminada or ColaEjecuciones.MensajeOtroPaso
-                or OrquestadorPreparacion.MensajePasoEnMarcha or OrquestadorPreparacion.MensajeCambiada => CodigosPreparacion.Cambiada,
-            _ => CodigosPreparacion.AgentesNoDisponibles
-        };
-        return new ReglaNegocioException(error.Message, codigo);
-    }
+    private static ReglaNegocioException ConCodigo(ReglaNegocioException error) =>
+        error.Codigo is not null ? error : new ReglaNegocioException(error.Message, CodigosPreparacion.AgentesNoDisponibles);
 
-    private async Task<Preparacion?> LeerAsync(int id, CancellationToken cancelacion)
-    {
-        await using var db = await factory.CreateDbContextAsync(cancelacion);
-        return await db.Preparaciones.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, cancelacion);
-    }
+    private async Task<PreparacionDto?> ObtenerAsync(AppDbContext db, int id, CancellationToken cancelacion) =>
+        await Consulta(db).FirstOrDefaultAsync(p => p.Id == id, cancelacion) is { } preparacion ? ADto(preparacion) : null;
 
     private static IQueryable<Preparacion> Consulta(AppDbContext db) =>
         db.Preparaciones.AsNoTracking().Include(p => p.Documentos.OrderBy(d => d.Id));

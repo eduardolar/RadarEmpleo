@@ -65,7 +65,7 @@ public sealed class OrquestadorPreparacion(IDbContextFactory<AppDbContext> facto
         var encolada = await cola.EncolarPreparacionAsync(preparacionId, p => p.Reintentar(reloj.AhoraUtc), cancelacion);
         if (encolada is null) return null;
         // Con una ejecución viva no se ha guardado nada: no se reintenta en silencio.
-        if (!encolada.Value.Nueva) throw new ReglaNegocioException(MensajePasoEnMarcha);
+        if (!encolada.Value.Nueva) throw new ReglaNegocioException(MensajePasoEnMarcha, CodigosPreparacion.Cambiada);
         return await LeerAsync(preparacionId, cancelacion);
     }
 
@@ -101,7 +101,7 @@ public sealed class OrquestadorPreparacion(IDbContextFactory<AppDbContext> facto
                 }
                 catch (DbUpdateConcurrencyException)
                 {
-                    throw new ReglaNegocioException(MensajeCambiada);
+                    throw new ReglaNegocioException(MensajeCambiada, CodigosPreparacion.Cambiada);
                 }
                 foreach (var ejecucion in vivas) await cola.CortarAsync(ejecucion);
                 return preparacion;

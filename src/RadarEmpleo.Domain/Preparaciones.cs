@@ -43,6 +43,37 @@ public enum CanalEnvio
 }
 
 /// <summary>
+/// Los códigos fijos de los 409 de las preparaciones (la extensión <c>codigo</c> del ProblemDetails): el front decide con
+/// ellos qué hacer sin leer el texto, que va en <c>detail</c>. Los lanzan el dominio, la cola y el servicio de la API.
+/// </summary>
+public static class CodigosPreparacion
+{
+    /// <summary>Ya hay una en marcha para la candidatura: el 409 lleva además <c>preparacionActivaId</c>.</summary>
+    public const string Activa = "PreparacionActiva";
+    public const string CandidaturaNoDetectada = "CandidaturaNoDetectada";
+    public const string OfertaCerrada = "OfertaCerrada";
+    public const string SinAnalisisEncaje = "SinAnalisisEncaje";
+    public const string SinCarpetaCurriculum = "SinCarpetaCurriculum";
+    public const string SinNombreArchivos = "SinNombreArchivos";
+    public const string SinCvPartida = "SinCvPartida";
+    /// <summary>No se pueden leer los CV de Curriculum (un archivo o una carpeta bloqueados…).</summary>
+    public const string CvsIlegibles = "CvsIlegibles";
+    /// <summary>Todos los sufijos («_2» … «_99») están ocupados en la carpeta de la semana.</summary>
+    public const string SinNombreLibre = "SinNombreLibre";
+    /// <summary>Cancelar (u otra cosa de trabajo) en una que ya ha terminado.</summary>
+    public const string NoActiva = "PreparacionNoActiva";
+    /// <summary>Reintentar una que no está en Error ni en ConFallos.</summary>
+    public const string NoReintentable = "PreparacionNoReintentable";
+    /// <summary>Ha cambiado entre medias (otra pestaña, el paso que termina): se vuelve a pedir.</summary>
+    public const string Cambiada = "PreparacionCambiada";
+    /// <summary>El paso no cabe en el tope de uso de la preparación (reintentar no se lo salta).</summary>
+    public const string TopePreparacion = "TopePreparacion";
+    public const string TopeDiario = "TopeDiario";
+    /// <summary>Los agentes no pueden ponerse con ella ahora (otra ventana lleva la cola, todavía arrancando…).</summary>
+    public const string AgentesNoDisponibles = "AgentesNoDisponibles";
+}
+
+/// <summary>
 /// Una preparación de CV y carta para una candidatura (F8). El estado SOLO cambia con sus métodos, que siguen esta máquina:
 /// <code>
 /// EnCola → Redactando → Revisando → (Corrigiendo → Revisando)×2 → Lista | ConFallos
@@ -51,7 +82,7 @@ public enum CanalEnvio
 /// ConFallos → Lista (UsarIgualmente, solo si los fallos son del revisor) | Corrigiendo (Reintentar, con una corrección más)
 /// Error → el estado en el que falló (Reintentar)
 /// </code>
-/// Cualquier otra transición lanza <see cref="ReglaNegocioException"/>. Sin BD ni reloj: la hora llega de fuera, en UTC.
+/// Cualquier otra transición lanza <see cref="ReglaNegocioException"/> con su <see cref="CodigosPreparacion"/>. Sin BD ni reloj: la hora llega de fuera, en UTC.
 /// </summary>
 public class Preparacion
 {
@@ -63,6 +94,10 @@ public class Preparacion
 
     /// <summary>Error que queda en la que estaba trabajando cuando se cerró la API.</summary>
     public const string MensajeInterrumpida = "Se cortó porque la app se cerró mientras trabajaba.";
+
+    public const string MensajeTerminada = "Esta preparación ya ha terminado.";
+    public const string MensajeOtroPaso = "Esta preparación no está en el paso adecuado para eso.";
+    public const string MensajeNoReintentable = "Solo se puede reintentar una preparación que ha fallado o ha quedado con fallos.";
 
     public int Id { get; set; }
     public int CandidaturaId { get; set; }
@@ -277,7 +312,7 @@ public class Preparacion
                 EmpezarPaso(EstadoPreparacion.Corrigiendo, ahoraUtc);
                 break;
             default:
-                throw new ReglaNegocioException("Solo se puede reintentar una preparación que ha fallado o ha quedado con fallos.");
+                throw new ReglaNegocioException(MensajeNoReintentable, CodigosPreparacion.NoReintentable);
         }
     }
 
@@ -331,6 +366,6 @@ public class Preparacion
     }
 
     private ReglaNegocioException NoSePuede() => EsActiva
-        ? new ReglaNegocioException("Esta preparación no está en el paso adecuado para eso.")
-        : new ReglaNegocioException("Esta preparación ya ha terminado.");
+        ? new ReglaNegocioException(MensajeOtroPaso, CodigosPreparacion.Cambiada)
+        : new ReglaNegocioException(MensajeTerminada, CodigosPreparacion.NoActiva);
 }

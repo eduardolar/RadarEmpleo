@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using RadarEmpleo.Api.Errores;
 using RadarEmpleo.Api.Seguridad;
+using RadarEmpleo.Domain;
 using RadarEmpleo.Services;
 using RadarEmpleo.Services.Contratos;
 
@@ -13,6 +14,7 @@ namespace RadarEmpleo.Api.Controllers;
 /// preparación ya en marcha, además, <c>preparacionActivaId</c>. Lo que llega en la petición nunca va al prompt: la ruta
 /// del CV tiene que ser una de las que ofrece la app y el stack, solo letras y números. Los POST no se cortan si el
 /// navegador se va: así nunca queda una preparación creada sin su paso en la cola.
+/// <c>POST /api/preparaciones/{id}/usar-igualmente</c> llega en D3, con la publicación de los documentos en la ficha.
 /// </summary>
 [ApiController]
 [Route("api")]
@@ -41,7 +43,7 @@ public class PreparacionesController(PreparacionesService preparaciones) : Contr
 
     /// <summary>
     /// Pide la preparación: 202 con ella (en cola) y su <c>Location</c>. 400 si el stack no vale o el CV no es uno de los
-    /// que ofrece la app; 404 si la candidatura no existe; 409 si no se puede ahora (ya hay una en marcha, no está en
+    /// que ofrece la app, o se pide carta y ese CV no tiene la suya al lado; 404 si la candidatura no existe; 409 si no se puede ahora (ya hay una en marcha, no está en
     /// Detectada, la oferta está cerrada, falta el análisis del encaje, el tope de hoy…). El canal no va aquí.
     /// </summary>
     [HttpPost("candidaturas/{candidaturaId:int}/preparaciones")]

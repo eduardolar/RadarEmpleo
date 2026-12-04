@@ -22,13 +22,18 @@ public sealed record PrepararCandidaturaRequest(
 /// <param name="RutaRelativa">Ruta dentro de Curriculum, con «/»: es lo que se manda en <see cref="PrepararCandidaturaRequest.RutaCvPartida"/>.</param>
 /// <param name="Carpeta">Carpeta que lo contiene, con «/» («» para la raíz).</param>
 /// <param name="FechaModificacion">Última modificación del archivo (UTC).</param>
-public sealed record CvPartidaDto(string RutaRelativa, string NombreArchivo, string Carpeta, DateTime FechaModificacion);
+/// <param name="TieneCarta">Su carta («Carta_Presentacion_…docx» de la misma candidatura) está en la misma carpeta: sin ella
+/// no se puede pedir con carta (400 en <c>conCarta</c>).</param>
+public sealed record CvPartidaDto(string RutaRelativa, string NombreArchivo, string Carpeta, DateTime FechaModificacion, bool TieneCarta);
 
-/// <summary>Cómo se llamarán los archivos si se prepara ahora (sin extensión: salen el .docx y el .pdf).</summary>
+/// <summary>
+/// Cómo se llamarán los archivos si se prepara ahora (sin extensión: salen el .docx y el .pdf). Si alguno de los nombres
+/// ya está en la carpeta de la semana, los dos llevan el mismo sufijo «_2», «_3»… (el primero libre, hasta «_99»).
+/// </summary>
 /// <param name="CarpetaSemana">La carpeta de la semana en la que se dejarán («Semana 2026-11-30 (30 nov - 6 dic)»).</param>
-/// <param name="Cv">«CV_&lt;Persona&gt;_&lt;Stack&gt;_&lt;Empresa&gt;», con el stack sugerido o, si no lo hay,
-/// <see cref="OpcionesPreparacionDto.MarcadorStack"/> en su sitio para que el front lo sustituya.</param>
-/// <param name="Carta">«Carta_Presentacion_&lt;Persona&gt;_&lt;Empresa&gt;»: siempre, aunque no se sugiera carta.</param>
+/// <param name="Cv">«CV_&lt;Persona&gt;_&lt;Stack&gt;_&lt;Empresa&gt;[_n]», con el stack sugerido o, si no lo hay,
+/// <see cref="OpcionesPreparacionDto.MarcadorStack"/> en su sitio.</param>
+/// <param name="Carta">«Carta_Presentacion_&lt;Persona&gt;_&lt;Empresa&gt;[_n]»: siempre lleva texto, aunque no se sugiera carta.</param>
 public sealed record NombresPrevistosDto(string CarpetaSemana, string Cv, string Carta);
 
 /// <summary>
@@ -39,7 +44,7 @@ public sealed record NombresPrevistosDto(string CarpetaSemana, string Cv, string
 /// <param name="CvsPartida">Los CV .docx que se pueden usar, el sugerido primero y luego del más nuevo al más viejo.</param>
 /// <param name="RutaCvSugerida">El que propone la app, siempre uno de <paramref name="CvsPartida"/>; null si no hay ninguno.</param>
 /// <param name="StackSugerido">El <c>&lt;Stack&gt;</c> de uno de esos CV que sale en el puesto; null si no se sabe.</param>
-/// <param name="ConCartaSugerida">Si junto al CV sugerido está su carta («Carta_Presentacion_…» de la misma candidatura).</param>
+/// <param name="ConCartaSugerida">El <see cref="CvPartidaDto.TieneCarta"/> del CV sugerido.</param>
 /// <param name="EncajeAnalizado">La ficha tiene el encaje y el análisis: sin ellos no se puede preparar.</param>
 /// <param name="PreparacionActivaId">La que está en marcha para esta candidatura (solo puede haber una), o null.</param>
 public sealed record OpcionesPreparacionDto(
