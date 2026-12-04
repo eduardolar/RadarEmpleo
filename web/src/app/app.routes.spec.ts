@@ -11,6 +11,7 @@ import { routes } from './app.routes';
 import { crearDetalle } from './candidaturas/utils/candidatura-de-prueba';
 import { crearSistemaInfo } from './core/utils/sistema-de-prueba';
 import { crearVista } from './importacion/utils/importacion-de-prueba';
+import { crearPerfil } from './perfil/utils/perfil-de-prueba';
 import { crearPanel } from './recordatorios/utils/recordatorio-de-prueba';
 
 describe('Navegación', () => {
@@ -143,12 +144,7 @@ describe('Navegación', () => {
 
     expect(TestBed.inject(Router).url).toBe('/perfil');
     expect(TestBed.inject(Title).getTitle()).toBe('Perfil y filtros · RadarEmpleo');
-    http.expectOne('/api/perfil').flush({
-      titulo: 'Perfil de ejemplo',
-      fechaModificacion: '2026-11-06T10:00:00Z',
-      introduccion: null,
-      secciones: [{ titulo: 'Filtros de búsqueda', markdown: '- Remoto' }],
-    });
+    http.expectOne('/api/perfil').flush(crearPerfil());
     await harness.fixture.whenStable();
 
     expect(pagina.querySelector('h1')?.textContent).toContain('Perfil y filtros');
@@ -225,6 +221,24 @@ describe('Navegación', () => {
     const activos = pagina.querySelectorAll('a[aria-current="page"]');
     expect(activos).toHaveLength(2);
     activos.forEach((enlace) => expect(enlace.getAttribute('href')).toBe('/mas'));
+  });
+
+  it('salir del perfil con una sección a medio editar pregunta y se queda si no se confirma', async () => {
+    const harness = await RouterTestingHarness.create('/perfil');
+    http.expectOne('/api/perfil').flush(crearPerfil({ editable: true }));
+    await harness.fixture.whenStable();
+    const pagina = harness.routeNativeElement!;
+    pagina.querySelector<HTMLButtonElement>('#editar-seccion-0')!.click();
+    await harness.fixture.whenStable();
+    const cuadro = pagina.querySelector('textarea')!;
+    cuadro.value = '- Híbrido';
+    cuadro.dispatchEvent(new Event('input'));
+
+    const navegado = await TestBed.inject(Router).navigateByUrl('/mas');
+
+    expect(abrirDialogo).toHaveBeenCalledTimes(1);
+    expect(navegado).toBe(false);
+    expect(TestBed.inject(Router).url).toBe('/perfil');
   });
 
   describe('salir de Apuntar', () => {

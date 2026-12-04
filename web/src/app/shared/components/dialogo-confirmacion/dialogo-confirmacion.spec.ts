@@ -1,7 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialog } from '@angular/material/dialog';
 import { of, Subject } from 'rxjs';
-import { confirmar, DialogoConfirmacion, intentosDeCerrar } from './dialogo-confirmacion';
+import {
+  confirmar,
+  confirmarSalirSinGuardar,
+  DatosConfirmacion,
+  DialogoConfirmacion,
+  intentosDeCerrar,
+} from './dialogo-confirmacion';
 
 describe('confirmar', () => {
   const DATOS = { titulo: 'Borrar nota', mensaje: 'No se puede deshacer.', confirmar: 'Borrar' };
@@ -37,6 +43,52 @@ describe('confirmar', () => {
 
     expect(config.role).toBe('alertdialog');
     expect(descripcion?.textContent).toContain('No se puede deshacer.');
+  });
+
+  it('el botón que no hace nada dice «Cancelar» o lo que se pida', async () => {
+    async function textoCancelar(datos: DatosConfirmacion): Promise<string | undefined> {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [DialogoConfirmacion],
+        providers: [{ provide: MAT_DIALOG_DATA, useValue: datos }],
+      });
+      const fixture = TestBed.createComponent(DialogoConfirmacion);
+      await fixture.whenStable();
+      return (fixture.nativeElement as HTMLElement).querySelector('button')?.textContent?.trim();
+    }
+
+    expect(await textoCancelar(DATOS)).toBe('Cancelar');
+    expect(await textoCancelar({ ...DATOS, cancelar: 'Seguir editando' })).toBe('Seguir editando');
+  });
+});
+
+describe('confirmarSalirSinGuardar', () => {
+  function datos(textos?: Parameters<typeof confirmarSalirSinGuardar>[1]): unknown {
+    const open = vi.fn(() => ({ afterClosed: () => of(false) }));
+    confirmarSalirSinGuardar({ open } as unknown as MatDialog, textos).subscribe();
+    return (open.mock.lastCall as unknown[])[1] as { data: unknown };
+  }
+
+  it('pregunta lo mismo en todos los formularios y deja cambiar los textos', () => {
+    expect(datos()).toEqual(
+      expect.objectContaining({
+        data: {
+          titulo: '¿Salir sin guardar?',
+          mensaje: 'Lo que has escrito en el formulario se perderá.',
+          confirmar: 'Salir sin guardar',
+        },
+      }),
+    );
+    expect(datos({ mensaje: 'Se pierde «X».', cancelar: 'Seguir editando' })).toEqual(
+      expect.objectContaining({
+        data: {
+          titulo: '¿Salir sin guardar?',
+          mensaje: 'Se pierde «X».',
+          confirmar: 'Salir sin guardar',
+          cancelar: 'Seguir editando',
+        },
+      }),
+    );
   });
 });
 

@@ -1,13 +1,19 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { catchError, defer, Observable, Subscription, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { ErrorApi } from '../../core/interfaces/error-api.interface';
 import { convertirErrorApi } from '../../core/utils/error-api';
-import { Perfil } from '../interfaces/perfil.interface';
+import {
+  BorradorSeccion,
+  CODIGOS_PERFIL,
+  GuardarSeccionPerfil,
+  Perfil,
+} from '../interfaces/perfil.interface';
 
 const URL_PERFIL = `${environment.apiUrl}/api/perfil`;
 
-/** El perfil de búsqueda en signals. Solo se lee: la app no lo cambia */
+/** El perfil de búsqueda en signals. Desde el PC se puede cambiar el cuerpo de una sección cada vez */
 @Injectable({ providedIn: 'root' })
 export class PerfilService {
   private readonly http = inject(HttpClient);
@@ -21,6 +27,18 @@ export class PerfilService {
   private readonly _error = signal<string | null>(null);
   readonly error = this._error.asReadonly();
 
+  /** Lo que hay que decir tras guardar aunque haya ido bien (o se haya guardado sin poder comprobarlo) */
+  private readonly _aviso = signal<string | null>(null);
+  readonly aviso = this._aviso.asReadonly();
+
+  /**
+   * Lo que se está escribiendo en una sección. Vive aquí y no en el editor para no perderlo si el
+   * editor desaparece: al volver a leer el perfil (la sección cambia de sitio) o al salir de la página
+   * mientras se guarda y el guardado falla
+   */
+  private readonly _borrador = signal<BorradorSeccion | null>(null);
+  readonly borrador = this._borrador.asReadonly();
+
   private peticion?: Subscription;
 
   /** Lo pide otra vez: el equipo /empleo lo puede haber cambiado desde la última visita */
@@ -28,17 +46,61 @@ export class PerfilService {
     this.peticion?.unsubscribe();
     this._cargando.set(true);
     this._error.set(null);
+    this._aviso.set(null);
 
     this.peticion = this.http.get<Perfil>(URL_PERFIL).subscribe({
       next: (perfil) => {
         this._perfil.set(perfil);
         this._cargando.set(false);
       },
+      // Si ya había un perfil se queda a la vista (con el error encima): debajo puede haber un editor
+      // con lo escrito
       error: (error: unknown) => {
-        this._perfil.set(null);
         this._error.set(convertirErrorApi(error).mensaje);
         this._cargando.set(false);
       },
     });
+  }
+
+  /**
+   * Cambia el cuerpo de la sección `indice` y deja el perfil como ha quedado. Si el perfil ha cambiado
+   * desde que se leyó, o se ha guardado sin poder comprobarlo, lo vuelve a leer; el error sigue hasta
+   * quien guarda (ya convertido en ErrorApi, con su `codigo`) para que decida qué enseñar
+   */
+  guardarSeccion(indice: number, seccion: GuardarSeccionPerfil): Observable<Perfil> {
+    // El aviso anterior se quita al empezar a guardar de verdad, no al preparar la petición
+    return defer(() => {
+      this._aviso.set(null);
+      return this.http.put<Perfil>(`${URL_PERFIL}/secciones/${indice}`, seccion);
+    }).pipe(
+      tap((perfil) => {
+        // Una lectura que estuviera en marcha traería el perfil de antes de guardar
+        this.peticion?.unsubscribe();
+        this._cargando.set(false);
+        this._error.set(null);
+        this._perfil.set(perfil);
+        this._aviso.set(perfil.aviso ?? null);
+      }),
+      catchError((respuesta: unknown) => {
+        const error: ErrorApi = convertirErrorApi(respuesta);
+        if (error.codigo === CODIGOS_PERFIL.cambiado) {
+          this.cargar();
+        } else if (error.codigo === CODIGOS_PERFIL.guardadoSinComprobar) {
+          this.cargar();
+          // Va después de cargar(), que borra el aviso anterior
+          this._aviso.set(error.mensaje);
+        }
+        return throwError(() => error);
+      }),
+    );
+  }
+
+  guardarBorrador(borrador: BorradorSeccion): void {
+    this._borrador.set(borrador);
+  }
+
+  /** Al guardar bien, cancelar o salir de la página aceptando perder lo escrito */
+  descartarBorrador(): void {
+    this._borrador.set(null);
   }
 }

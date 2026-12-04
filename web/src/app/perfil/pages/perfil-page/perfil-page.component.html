@@ -55,6 +55,29 @@
     </div>
   }
 
+  @if (aviso(); as mensaje) {
+    <!-- Lo que hay que saber tras guardar (se ha guardado pero...): se queda hasta volver a leerlo -->
+    <div
+      data-aviso-guardado
+      tabindex="-1"
+      role="alert"
+      class="flex items-start gap-3 rounded-2xl bg-fosforito-suave p-4 text-sm text-on-surface focus:outline-none"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        class="mt-0.5 h-5 w-5 shrink-0 text-on-fosforito-suave"
+      >
+        <path stroke-linejoin="round" d="M12 3.5 2.5 20h19L12 3.5Z" />
+        <path stroke-linecap="round" d="M12 10v4.5M12 17.25h.01" />
+      </svg>
+      <p class="min-w-0">{{ mensaje }}</p>
+    </div>
+  }
+
   @if (perfil(); as datos) {
     <!-- De qué perfil se trata, cuándo se cambió y quién lo cambia -->
     <div class="flex flex-col gap-4 rounded-2xl bg-surface-container-lowest p-4 sm:p-5">
@@ -100,7 +123,16 @@
           <circle cx="10" cy="10" r="7" />
           <path stroke-linecap="round" d="M10 9.5v4M10 6.5h.01" />
         </svg>
-        <span class="min-w-0">Aquí solo se lee. Para cambiarlo, díselo al equipo /empleo.</span>
+        <span class="min-w-0">
+          @if (!datos.editable) {
+            Aquí solo se lee. Para cambiarlo, díselo al equipo /empleo.
+          } @else if (datos.noGuardable) {
+            Ahora no se puede editar desde aquí. {{ datos.noGuardable }}
+          } @else {
+            Puedes cambiar el texto de cada sección con «Editar». Los títulos y el orden de las
+            secciones se cambian en el archivo o con el equipo /empleo.
+          }
+        </span>
       </p>
     </div>
 
@@ -108,7 +140,40 @@
     <div class="flex flex-col gap-2">
       @for (seccion of datos.secciones; track $index) {
         <app-seccion-plegable [titulo]="seccion.titulo" [abierta]="abiertas().has($index)">
-          <app-texto-markdown class="px-4 pt-1 pb-4" [markdown]="seccion.markdown" />
+          @if (enEdicion() === $index) {
+            <app-editor-seccion
+              class="px-4 pt-1 pb-4"
+              [indice]="$index"
+              [seccion]="seccionEnSuSitio() ? seccion : null"
+              [hash]="datos.hash"
+              (cerrar)="cerrarEdicion($index, $event)"
+              (irA)="irA($event)"
+            />
+          } @else {
+            @if (sePuedeEditar()) {
+              <!-- Una sola sección a la vez: las demás esperan, con el porqué a la vista -->
+              <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 px-4 pt-1">
+                @if (tituloEnEdicion(); as titulo) {
+                  <span id="editar-espera-{{ $index }}" class="text-sm text-on-surface-variant">
+                    Antes guarda o cancela «{{ titulo }}».
+                  </span>
+                }
+                <button
+                  mat-stroked-button
+                  type="button"
+                  id="editar-seccion-{{ $index }}"
+                  disabledInteractive
+                  [disabled]="enEdicion() !== null"
+                  [attr.aria-label]="'Editar «' + seccion.titulo + '»'"
+                  [attr.aria-describedby]="enEdicion() !== null ? 'editar-espera-' + $index : null"
+                  (click)="editar($index)"
+                >
+                  Editar
+                </button>
+              </div>
+            }
+            <app-texto-markdown class="px-4 pt-1 pb-4" [markdown]="seccion.markdown" />
+          }
         </app-seccion-plegable>
       } @empty {
         <p
@@ -116,6 +181,19 @@
         >
           El perfil todavía no tiene secciones.
         </p>
+      }
+      @if (editorSinSitio()) {
+        <!-- Su sección ya no existe: el editor sigue aquí para no perder lo escrito -->
+        <div class="rounded-2xl bg-surface-container-lowest">
+          <app-editor-seccion
+            class="p-4"
+            [indice]="enEdicion()!"
+            [seccion]="null"
+            [hash]="datos.hash"
+            (cerrar)="cerrarEdicion(enEdicion()!, $event)"
+            (irA)="irA($event)"
+          />
+        </div>
       }
     </div>
   }
