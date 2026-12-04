@@ -8,7 +8,7 @@ import {
 } from '../../candidaturas/interfaces/candidatura.interface';
 import { CandidaturasService } from '../../candidaturas/services/candidaturas.service';
 import { crearDetalle } from '../../candidaturas/utils/candidatura-de-prueba';
-import { AccionAviso, AvisosService } from '../../shared/services/avisos.service';
+import { AvisoSueltoPedido, AvisosService } from '../../shared/services/avisos.service';
 import { Preparacion } from '../interfaces/preparacion.interface';
 import { crearPreparacion } from '../utils/preparacion-de-prueba';
 import { AvisosPreparacionService } from './avisos-preparacion.service';
@@ -21,6 +21,8 @@ describe('AvisosPreparacionService', () => {
   let terminada: Subject<Preparacion>;
   let avisos: { suelto: ReturnType<typeof vi.fn> };
   let refrescar: ReturnType<typeof vi.fn>;
+  /** Lo que devuelve `ultimaDe`: por defecto, la que acaba de terminar */
+  let ultima: Preparacion | null | undefined;
   const detalle = signal<CandidaturaDetalle | null>(null);
   const candidaturas = signal<CandidaturaResumen[]>([]);
 
@@ -28,12 +30,19 @@ describe('AvisosPreparacionService', () => {
     terminada = new Subject();
     avisos = { suelto: vi.fn() };
     refrescar = vi.fn();
+    ultima = undefined;
     detalle.set(null);
     candidaturas.set([]);
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: '**', component: Pagina }]),
-        { provide: PreparacionesService, useValue: { terminada$: terminada } },
+        {
+          provide: PreparacionesService,
+          useValue: {
+            terminada$: terminada,
+            ultimaDe: () => ultima,
+          },
+        },
         { provide: AvisosService, useValue: avisos },
         { provide: CandidaturasService, useValue: { detalle, candidaturas, refrescar } },
       ],
@@ -45,21 +54,30 @@ describe('AvisosPreparacionService', () => {
     await TestBed.inject(Router).navigateByUrl(url);
   }
 
-  const preparacion = (cambios: Partial<Preparacion>) =>
-    crearPreparacion({ candidaturaId: 12, ...cambios });
+  /** Como la de verdad, `ultimaDe` ya la tiene cuando sale por terminada$ */
+  function terminar(cambios: Partial<Preparacion>): Preparacion {
+    const p = crearPreparacion({ candidaturaId: 12, activa: false, ...cambios });
+    ultima = p;
+    terminada.next(p);
+    return p;
+  }
+
+  const pedido = (llamada = 0) => avisos.suelto.mock.calls[llamada][0] as AvisoSueltoPedido;
 
   it('fuera de su ficha, una Lista avisa con la empresa, en tono neutro, y «Ver ficha» lleva a ella', async () => {
     await ir('/tablero');
     detalle.set(crearDetalle({ id: 12, empresa: 'Acme' }));
 
-    terminada.next(preparacion({ estado: 'Lista' }));
+    terminar({ estado: 'Lista' });
 
-    expect(avisos.suelto).toHaveBeenCalledExactlyOnceWith(
-      'El CV y la carta para Acme están listos y revisados sin fallos.',
-      { texto: 'Ver ficha', alPulsar: expect.any(Function) },
-      'neutro',
-    );
-    (avisos.suelto.mock.calls[0][1] as AccionAviso).alPulsar();
+    expect(avisos.suelto).toHaveBeenCalledExactlyOnceWith({
+      clave: 'preparacion:12',
+      mensaje: 'El CV y la carta para Acme están listos y revisados sin fallos.',
+      accion: { texto: 'Ver ficha', alPulsar: expect.any(Function) },
+      tono: 'neutro',
+      vigente: expect.any(Function),
+    });
+    pedido().accion.alPulsar();
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/candidaturas/12'));
   });
 
@@ -67,10 +85,16 @@ describe('AvisosPreparacionService', () => {
     await ir('/inicio');
     candidaturas.set([{ ...crearDetalle({ id: 12, empresa: 'Globex' }) }]);
 
-    terminada.next(preparacion({ estado: 'ConFallos', conCarta: false }));
-    terminada.next(preparacion({ estado: 'Error' }));
+    terminar({ estado: 'ConFallos', conCarta: false });
+    terminar({ estado: 'Error' });
 
-    expect(avisos.suelto.mock.calls.map((c) => [c[0], (c[1] as AccionAviso).texto, c[2]])).toEqual([
+    expect(
+      avisos.suelto.mock.calls.map((_, i) => [
+        pedido(i).mensaje,
+        pedido(i).accion.texto,
+        pedido(i).tono,
+      ]),
+    ).toEqual([
       ['La preparación del CV para Globex se ha quedado con fallos.', 'Ver ficha', 'neutro'],
       ['No ha salido la preparación del CV y la carta para Globex.', 'Ver ficha', 'error'],
     ]);
@@ -79,40 +103,70 @@ describe('AvisosPreparacionService', () => {
   it('sin la empresa cargada, el aviso no la nombra', async () => {
     await ir('/tablero');
 
-    terminada.next(preparacion({ estado: 'Lista', conCarta: false }));
+    terminar({ estado: 'Lista', conCarta: false });
 
-    expect(avisos.suelto.mock.calls[0][0]).toBe('El CV está listo y revisado.');
+    expect(pedido().mensaje).toBe('El CV está listo y revisado.');
   });
 
   it('en la ficha de esa candidatura no avisa (ya avisa la ficha); en la de otra, sí', async () => {
     await ir('/candidaturas/12');
-    terminada.next(preparacion({ estado: 'Lista' }));
+    terminar({ estado: 'Lista' });
     await ir('/candidaturas/012');
-    terminada.next(preparacion({ estado: 'Lista' }));
+    terminar({ estado: 'Lista' });
     expect(avisos.suelto).not.toHaveBeenCalled();
 
     await ir('/candidaturas/120');
-    terminada.next(preparacion({ estado: 'Lista' }));
+    terminar({ estado: 'Lista' });
     expect(avisos.suelto).toHaveBeenCalledTimes(1);
   });
 
   it('una Lista refresca la lista del tablero, también estando en su ficha; las demás no', async () => {
     await ir('/candidaturas/12');
 
-    terminada.next(preparacion({ estado: 'Lista' }));
+    terminar({ estado: 'Lista' });
     expect(refrescar).toHaveBeenCalledTimes(1);
 
-    terminada.next(preparacion({ estado: 'ConFallos' }));
-    terminada.next(preparacion({ estado: 'Error' }));
+    terminar({ estado: 'ConFallos' });
+    terminar({ estado: 'Error' });
     expect(refrescar).toHaveBeenCalledTimes(1);
   });
 
   it('una cancelada no avisa', async () => {
     await ir('/tablero');
 
-    terminada.next(preparacion({ estado: 'Cancelada' }));
+    terminar({ estado: 'Cancelada' });
 
     expect(avisos.suelto).not.toHaveBeenCalled();
     expect(refrescar).not.toHaveBeenCalled();
+  });
+
+  it('si solo falta copiar los documentos aprobados, el aviso va en tono neutro', async () => {
+    await ir('/tablero');
+
+    terminar({ estado: 'Error', estadoAlFallar: 'Lista' });
+
+    expect(pedido().tono).toBe('neutro');
+    expect(pedido().mensaje).toContain('falta dejarlos en la carpeta de la semana');
+  });
+
+  it('si al tocarle el turno ya se está en su ficha, deja de valer', async () => {
+    await ir('/tablero');
+    terminar({ estado: 'Lista' });
+    expect(pedido().vigente()).toBe(true);
+
+    await ir('/candidaturas/12');
+
+    expect(pedido().vigente()).toBe(false);
+  });
+
+  it('si al tocarle el turno ya no es la última terminada (se reintentó, hay otra), deja de valer', async () => {
+    await ir('/tablero');
+    const p = terminar({ estado: 'ConFallos' });
+
+    ultima = { ...p, estado: 'Redactando', activa: true, fechaEstado: '2026-12-04T10:00:00Z' };
+    expect(pedido().vigente()).toBe(false);
+
+    ultima = crearPreparacion({ id: p.id + 1, candidaturaId: 12, estado: 'Lista' });
+    expect(pedido().vigente()).toBe(false);
   });
 });
