@@ -16,7 +16,9 @@ import {
   INTERVALO_ENVIANDO_MS,
   MAXIMO_ENVIANDO_MS,
   PanelEnvio,
+  ERROR_NO_SALIO_API,
   TEXTO_NO_SALIO,
+  TEXTO_NO_SALIO_CONFIRMADO,
   TEXTO_PANEL_SIN_CONFIRMAR,
   TEXTO_SIN_CONFIRMAR_MOVIL,
   TEXTO_SIN_REINTENTAR,
@@ -429,6 +431,15 @@ describe('PanelEnvio', () => {
     expect(botones()).toEqual(['Revisar y volver a enviar']);
     boton('Revisar y volver a enviar').click();
     expect(datosDialogo().envioId).toBe(5);
+  });
+
+  it('Fallido por «No salió»: lo dice sin repetirse; con otro motivo, «No ha salido: …»', async () => {
+    await crear([crearEnvio({ estado: 'Fallido', error: ERROR_NO_SALIO_API })]);
+    expect(texto()).toContain(TEXTO_NO_SALIO_CONFIRMADO);
+    expect(texto()).not.toContain('No ha salido');
+
+    await llega(crearEnvio({ estado: 'Fallido', error: 'Outlook cortó la conexión.' }));
+    expect(texto()).toContain('No ha salido: Outlook cortó la conexión.');
   });
 
   it('Fallido sin poder volver a enviarlo: dice por qué', async () => {

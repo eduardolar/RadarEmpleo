@@ -43,6 +43,9 @@ export const TEXTO_SIN_CONFIRMAR_MOVIL = 'Puedes mirar ya si está en Enviados d
 export const TEXTO_NO_SALIO =
   'Anotado: el correo no salió. Pulsa «Volver a intentarlo» para enviarlo otra vez.';
 export const TEXTO_YA_NO_EXISTE = 'Este correo ya no existe.';
+/** El `error` que deja la API con «No salió» (Envios.MensajeNoSalio) */
+export const ERROR_NO_SALIO_API = 'No salió (lo has confirmado tú).';
+export const TEXTO_NO_SALIO_CONFIRMADO = 'No salió: lo has confirmado tú.';
 export const TEXTO_SIN_RESPUESTA =
   'Outlook todavía no ha respondido. Vuelve a abrir esta ficha en unos minutos.';
 export const TEXTO_SIN_REINTENTAR =
@@ -144,6 +147,14 @@ export class PanelEnvio {
     return this.vista() === 'rechazado'
       ? ETIQUETA_ESTADO_ENVIO.Fallido
       : ETIQUETA_ESTADO_ENVIO[envio.estado];
+  });
+  /** La frase de un rechazado o un fallido; con «No salió» no repite la idea */
+  protected readonly motivoNoSalio = computed(() => {
+    const envio = this.envio();
+    if (envio?.estado === 'Fallido' && envio.error === ERROR_NO_SALIO_API) {
+      return TEXTO_NO_SALIO_CONFIRMADO;
+    }
+    return envio?.error ? `No ha salido: ${envio.error}` : 'No ha salido.';
   });
   protected readonly colorInsignia = computed(() => COLOR_INSIGNIA[this.vista() ?? 'otro']);
   protected readonly creando = computed(() => this.envios.creando(this.id()));
