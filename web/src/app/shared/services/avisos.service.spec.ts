@@ -44,11 +44,11 @@ describe('AvisosService', () => {
         expect(config.panelClass).toBeUndefined();
       });
 
-      it('con acción: lleva su botón y dura 6 segundos', () => {
+      it('con acción: lleva su botón y dura 8 segundos', () => {
         service.exito('Candidatura guardada.', { texto: 'Ver ficha', alPulsar: vi.fn() });
 
         expect(open).toHaveBeenCalledExactlyOnceWith('Candidatura guardada.', 'Ver ficha', {
-          duration: 6000,
+          duration: 8000,
         });
       });
 
@@ -90,10 +90,10 @@ describe('AvisosService', () => {
         expect(open).toHaveBeenCalledExactlyOnceWith('', undefined, { duration: 3000 });
       });
 
-      it('una acción con texto vacío cuenta como acción: 6 segundos', () => {
+      it('una acción con texto vacío cuenta como acción: 8 segundos', () => {
         service.exito('Guardado.', { texto: '', alPulsar: vi.fn() });
 
-        expect(open).toHaveBeenCalledExactlyOnceWith('Guardado.', '', { duration: 6000 });
+        expect(open).toHaveBeenCalledExactlyOnceWith('Guardado.', '', { duration: 8000 });
       });
     });
 
@@ -251,6 +251,82 @@ describe('AvisosService', () => {
       expect(aviso.querySelector('[aria-live]')?.getAttribute('aria-live')).toBe('assertive');
     });
 
+    describe('suelto', () => {
+      const verFicha = (alPulsar = vi.fn()) => ({ texto: 'Ver ficha', alPulsar });
+
+      it('lleva su acción y «Cerrar» y en tono neutro se anuncia con educación', async () => {
+        const alPulsar = vi.fn();
+        service.suelto('Ha terminado.', verFicha(alPulsar), 'neutro');
+        const aviso = await abierto();
+
+        expect(botones(aviso).map((b) => b.textContent?.trim())).toEqual(['Ver ficha', 'Cerrar']);
+        expect(aviso.querySelector('[aria-live]')?.getAttribute('aria-live')).toBe('polite');
+        expect(aviso.classList).not.toContain('aviso-error');
+
+        botones(aviso)[0].click();
+        expect(alPulsar).toHaveBeenCalledTimes(1);
+      });
+
+      it('no caduca: da tiempo a leerlo y a llegar con el teclado', async () => {
+        vi.useFakeTimers();
+        service.suelto('Ha terminado.', verFicha(), 'neutro');
+        TestBed.tick();
+        const cerrar = vi.spyOn(snackBar._openedSnackBarRef!, 'dismiss');
+
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+
+        expect(cerrar).not.toHaveBeenCalled();
+      });
+
+      it('en tono de error se anuncia en seguida y con el estilo de error', async () => {
+        service.suelto('No ha salido.', verFicha(), 'error');
+        const aviso = await abierto();
+
+        expect(aviso.classList).toContain('aviso-error');
+        expect(aviso.querySelector('[aria-live]')?.getAttribute('aria-live')).toBe('assertive');
+      });
+
+      it('no pisa un «Deshacer»: espera a que se cierre', async () => {
+        service.deshacible('Movida.', () => true);
+        await abierto();
+        const deshacer = snackBar._openedSnackBarRef!;
+
+        service.suelto('Ha terminado.', verFicha(), 'neutro');
+        expect(snackBar._openedSnackBarRef).toBe(deshacer);
+
+        deshacer.dismiss();
+        await firstValueFrom(deshacer.afterDismissed());
+        const aviso = await abierto();
+        expect(aviso.textContent).toContain('Ha terminado.');
+      });
+
+      it('dos seguidos salen uno detrás de otro, sin perder el primero', async () => {
+        service.suelto('Primera.', verFicha(), 'neutro');
+        service.suelto('Segunda.', verFicha(), 'neutro');
+        const primero = await abierto();
+        expect(primero.textContent).toContain('Primera.');
+
+        botones(primero)[1].click();
+        await firstValueFrom(snackBar._openedSnackBarRef!.afterDismissed());
+        const segundo = await abierto();
+        expect(segundo.textContent).toContain('Segunda.');
+      });
+
+      it('si lo tapa un aviso del usuario, vuelve cuando ese se cierra', async () => {
+        service.suelto('Ha terminado.', verFicha(), 'neutro');
+        await abierto();
+
+        service.exito('Nota añadida.');
+        const propio = await abierto();
+        expect(propio.textContent).toContain('Nota añadida.');
+
+        snackBar._openedSnackBarRef!.dismiss();
+        await firstValueFrom(snackBar._openedSnackBarRef!.afterDismissed());
+        const otraVez = await abierto();
+        expect(otraVez.textContent).toContain('Ha terminado.');
+      });
+    });
+
     it('un aviso nuevo sustituye al que estaba a la vista, y su acción ya no se ejecuta', async () => {
       const primera = vi.fn();
       service.exito('Primero.', { texto: 'Uno', alPulsar: primera });
@@ -274,7 +350,7 @@ describe('AvisosService', () => {
       {
         tipo: 'éxito con acción',
         abrir: () => service.exito('Guardado.', { texto: 'Ver', alPulsar: vi.fn() }),
-        duracion: 6000,
+        duracion: 8000,
       },
       { tipo: 'error', abrir: () => service.error('Ha fallado.'), duracion: 8000 },
       {
