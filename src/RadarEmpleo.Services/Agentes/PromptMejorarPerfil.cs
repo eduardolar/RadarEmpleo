@@ -86,9 +86,10 @@ public static class PromptMejorarPerfil
         }, nuevaClave);
     }
 
+    /// <summary>Un texto ajeno en una línea, sin «·» (pasa a «-»: no puede simular otro campo) y recortado.</summary>
     private static string Campo(string? texto, int largo)
     {
-        var limpio = PlantillaPrompt.Normalizar(texto, unaLinea: true, neutralizar: false);
+        var limpio = PlantillaPrompt.Normalizar(texto, unaLinea: true, neutralizar: false).Replace('·', '-');
         return limpio.Length <= largo ? limpio : Textos.Recortar(limpio, largo - 1).TrimEnd() + "…";
     }
 
