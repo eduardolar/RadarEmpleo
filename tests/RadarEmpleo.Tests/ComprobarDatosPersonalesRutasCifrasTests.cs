@@ -30,6 +30,8 @@ public sealed partial class ComprobarDatosPersonalesTests
     [InlineData("12800151", false)]
     [InlineData("versión 3.280.015", false)]
     [InlineData("<svg viewBox=\"0 0 1.280015 2\">", false)]
+    [InlineData("<path d=\"M2 8 0 0 1 5\"/>", false)]
+    [InlineData("<path d=\"M28 0 0 15\"/>", false)]
     public void ListaPrivada_Cifras_SoloEnGruposEnteros(string texto, bool sale) =>
         Assert.Equal(sale ? ["a.md:1 · lista privada"] : [], Buscar("a.md", texto, "280015"));
 

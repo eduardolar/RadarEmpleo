@@ -124,11 +124,27 @@ public sealed class Buscador
         {
             for (var i = cifras.IndexOf(privado, StringComparison.Ordinal); i >= 0; i = cifras.IndexOf(privado, i + 1, StringComparison.Ordinal))
             {
-                // Tiene que empezar y acabar donde empieza y acaba un grupo de cifras: «28001» no está en «1280012» ni en «3.28.001».
-                if (!Limite(texto, posiciones[i] - 1, -1) || !Limite(texto, posiciones[i + privado.Length - 1] + 1, 1)) continue;
+                // Tiene que empezar y acabar donde empieza y acaba un grupo de cifras: «280012» no está en «12800121» ni en
+                // «3.280.012». Y cada grupo, de dos cifras o más: en un SVG («M2 8 0 0 1 2») no hay ningún dato.
+                if (!Limite(texto, posiciones[i] - 1, -1)
+                    || !Limite(texto, posiciones[i + privado.Length - 1] + 1, 1)
+                    || !GruposDeDosOMas(posiciones, i, privado.Length)) continue;
                 yield return new Hallazgo(origen, Linea(saltosCifras, i, primeraLinea), TipoPrivado, "", "");
             }
         }
+    }
+
+    // Si las cifras desde «inicio» (de «cuantas») van en grupos de al menos dos (dos cifras seguidas en el original).
+    private static bool GruposDeDosOMas(List<int> posiciones, int inicio, int cuantas)
+    {
+        var grupo = 1;
+        for (var k = inicio + 1; k < inicio + cuantas; k++)
+        {
+            if (posiciones[k] == posiciones[k - 1] + 1) { grupo++; continue; }
+            if (grupo < 2) return false;
+            grupo = 1;
+        }
+        return grupo >= 2;
     }
 
     // Si lo que hay junto a un grupo de cifras (en «posicion», mirando hacia «paso») lo cierra: nada, o algo que no es una
