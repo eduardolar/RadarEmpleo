@@ -300,7 +300,7 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 - **Contexto.** En la F9 la app enviará correos de verdad. Entre lo que veo en la vista previa y lo que se manda no puede colarse nada distinto: otro adjunto, otro destinatario, otro texto.
 - **Decisión propuesta por el arquitecto.** La vista previa lleva un hash de todo lo que se va a enviar, y solo `confirmar` con ese hash envía. Los adjuntos los elige el servidor, no el navegador. Un envío nunca se reintenta solo. Como el 202 de Microsoft Graph no garantiza la entrega, el estado tras enviar es «Sin confirmar».
 - **Descartado.** Enviar directamente desde el botón, sin vista previa atada a lo enviado.
-- **Consecuencias.** Se puso en marcha el mismo 04/12: el envío por Graph que nunca se reintenta solo (#85), el dominio con su resumen (#91, #92) y el borrador (#101). Qué entra en el hash está en [D33](#d33).
+- **Consecuencias.** Plan aprobado el 04/12 (las 12 decisiones recomendadas). Ya están el envío por Graph que nunca se reintenta solo (#85), el dominio con su resumen (#91, #92) y el borrador (#101). Qué entra en el hash está en [D33](#d33).
 
 <a id="d33"></a>
 ## D33 · El hash del resumen incluye la cuenta «De» y los PDF se releen justo antes de enviar (04/12/2026)

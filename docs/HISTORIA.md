@@ -198,7 +198,7 @@ Falta la última pieza: los textos y los conflictos (en curso).
 
 **El plan del arquitecto** son 16 PR. El envío va por Microsoft Graph, con el inicio de sesión por código de dispositivo. Antes de mandar nada hay una vista previa con su hash, y solo `confirmar` con ese hash envía: si algo cambió entre lo que vi y lo que se manda, no sale ([D32](DECISIONES.md#d32)). Los adjuntos los elige el servidor, no el navegador, y un envío fallido nunca se reintenta solo. Como el 202 de Graph no garantiza que el correo llegue, el estado tras enviar es «Sin confirmar».
 
-**Lo que salió al planificar.** La F8 dejó a medias el camino del correo: Redactar puede escribir el texto del correo pero se pide sin él (`ConCorreo=false`), y la preparación tiene los campos `CanalPrevisto` y `DestinoCorreo` sin usar todavía. La F9 los aprovecha. El riesgo principal es registrar la app en Entra ID con una cuenta personal.
+**Lo que salió al planificar.** La F8 dejó a medias el camino del correo: Redactar puede escribir el texto del correo pero se pide sin él (`ConCorreo=false`), y la preparación tiene los campos `CanalPrevisto` y `DestinoCorreo` sin usar todavía. La F9 los aprovecha. El riesgo principal es registrar la app en Entra ID con una cuenta personal. El plan quedó aprobado el 04/12 (las 12 decisiones recomendadas).
 
 **Qué se ha construido el mismo 04/12:**
 - **Enviar por Graph sin riesgo de mandarlo dos veces** (B2, #85). Una sola petición por una conexión nueva, para que el cliente HTTP no pueda repetir el envío por su cuenta. Un 202 es enviado; un rechazo claro (400, 401, 403, 429…) dice por qué no salió; todo lo demás (un 5xx, un tiempo agotado, un corte a mitad) queda «sin confirmar» y nunca se reintenta solo.
