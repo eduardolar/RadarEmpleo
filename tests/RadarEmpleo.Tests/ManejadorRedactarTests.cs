@@ -119,10 +119,26 @@ public sealed class ManejadorRedactarTests : IDisposable
         return await db.Preparaciones.AsNoTracking().SingleAsync(p => p.Id == id);
     }
 
+    /// <summary>Si es true, listar la carpeta de Curriculum falla con IOException (como un disco que se desconecta).</summary>
+    private bool _listarFalla;
+
     private ManejadorRedactar Manejador() =>
-        new(_factory, _reloj, new LectorCurriculum(new RutasCurriculum(_curriculum)),
+        new(_factory, _reloj, new LectorQueNoLista(new LectorCurriculum(new RutasCurriculum(_curriculum)), this),
             new ComprobadorOfertaAbierta(new DescargadorOfertasFalso()), new ConversorConCarta(this), _opciones,
             NullLogger<ManejadorRedactar>.Instance);
+
+    /// <summary>El lector de verdad; con <see cref="_listarFalla"/>, listar la carpeta lanza IOException.</summary>
+    private sealed class LectorQueNoLista(ILectorCurriculum lector, ManejadorRedactarTests test) : ILectorCurriculum
+    {
+        public Task<string> LeerRegistroAsync(CancellationToken cancelacion = default) => lector.LeerRegistroAsync(cancelacion);
+        public Task<TextoLeido> LeerRegistroConFechaAsync(CancellationToken cancelacion = default) => lector.LeerRegistroConFechaAsync(cancelacion);
+        public Task<TextoLeido> LeerPerfilAsync(CancellationToken cancelacion = default) => lector.LeerPerfilAsync(cancelacion);
+        public Task<string?> LeerHashAsync(ArchivoVigilado archivo, CancellationToken cancelacion = default) => lector.LeerHashAsync(archivo, cancelacion);
+        public IReadOnlyList<ArchivoDisponible> LeerDocumentosDisponibles() =>
+            test._listarFalla ? throw new IOException("Disco de prueba desconectado.") : lector.LeerDocumentosDisponibles();
+        public DocumentoLeido? LeerDocumento(string rutaRelativa) => lector.LeerDocumento(rutaRelativa);
+        public Task<InformesRastreo> LeerInformesRastreoAsync(CancellationToken cancelacion = default) => lector.LeerInformesRastreoAsync(cancelacion);
+    }
 
     /// <summary>El conversor falso, con las páginas de la carta aparte (<see cref="_paginasCarta"/>).</summary>
     private sealed class ConversorConCarta(ManejadorRedactarTests test) : IConversorPdf
@@ -325,6 +341,48 @@ public sealed class ManejadorRedactarTests : IDisposable
         var (prompt, _, _) = await PrepararAsync(id);
 
         Assert.Contains("[p2.t1 FIJO] Previa Consultores, 2019 - 2024", prompt);
+    }
+
+    [Fact]
+    public async Task SiNoSePuedeListarLaCarpetaDelCv_LoDiceSinHablarDeArchivosAbiertos()
+    {
+        _listarFalla = true;
+        var id = await NuevaAsync();
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => PrepararAsync(id));
+
+        Assert.Equal(ManejadorRedactar.MensajeCarpetaCv, error.Message);
+    }
+
+    [Fact]
+    public async Task SinPartidaJson_LaCopiaSeDescartaYSeVuelveAHacer()
+    {
+        var id = await NuevaAsync();
+        await PrepararAsync(id);
+        File.Delete(Carpeta(id).Origen);
+        Guardar(RutaCv, P(R("Analista")));
+
+        var (prompt, _, _) = await PrepararAsync(id);
+
+        Assert.Contains("[p1.t1] Analista", prompt);
+        Assert.True(File.Exists(Carpeta(id).Origen));
+    }
+
+    [Fact]
+    public async Task ConPartidaJsonDeOtroCv_LaCopiaSeDescartaYSeVuelveAHacer()
+    {
+        var id = await NuevaAsync();
+        await PrepararAsync(id);
+        var origen = JsonSerializer.Deserialize<OrigenPartida>(File.ReadAllText(Carpeta(id).Origen), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        File.WriteAllText(Carpeta(id).Origen, JsonSerializer.Serialize(origen with { Cv = "Candidaturas/Otra/CV_Otro.docx" },
+            new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+        Guardar(RutaCv, P(R("Analista")));
+
+        var (prompt, _, _) = await PrepararAsync(id);
+
+        Assert.Contains("[p1.t1] Analista", prompt);
+        var guardado = JsonSerializer.Deserialize<OrigenPartida>(File.ReadAllText(Carpeta(id).Origen), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        Assert.Equal(RutaCv, guardado.Cv);
     }
 
     [Fact]
