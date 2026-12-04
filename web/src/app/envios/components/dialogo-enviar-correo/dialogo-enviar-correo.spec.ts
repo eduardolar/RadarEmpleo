@@ -164,6 +164,20 @@ describe('DialogoEnviarCorreo', () => {
     expect(enviar.getAttribute('aria-describedby')).toBe('sin-correo');
   });
 
+  it('Intro en Para o Asunto no envía el correo', async () => {
+    await abrir();
+    for (const nombre of ['para', 'asunto']) {
+      campo(nombre).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      // Lo que haría el navegador con Intro en un campo de un formulario
+      elemento()
+        .querySelector('form')!
+        .dispatchEvent(new Event('submit', { cancelable: true }));
+      await fixture.whenStable();
+    }
+    http.expectNone('/api/envios/5/confirmar');
+    http.expectNone('/api/envios/5/correo');
+  });
+
   it('sin cambios confirma lo que se ve; mientras, «Enviando…»; al salir se cierra con el envío', async () => {
     await abrir();
     await pulsar('Enviar correo');

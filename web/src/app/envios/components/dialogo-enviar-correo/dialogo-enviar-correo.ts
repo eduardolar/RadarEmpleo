@@ -217,7 +217,7 @@ export class DialogoEnviarCorreo {
 
   protected enviar(): void {
     const envio = this.envio();
-    // También con Intro desde un campo: el botón desactivado no basta para cortarlo
+    // disabledInteractive deja pulsar el botón desactivado: se corta aquí
     if (!envio || !this.puedeEnviar()) {
       return;
     }

@@ -1,7 +1,8 @@
 <!-- tabindex: recibe el foco si desaparece el botón que lo tenía (al enviarse, al recargar) -->
 <h2 #titulo mat-dialog-title tabindex="-1" class="outline-none">Enviar por correo</h2>
 
-<form [formGroup]="formulario()" (ngSubmit)="enviar()">
+<!-- Sin (ngSubmit): un Intro en Para o Asunto (o «Ir» en el móvil) no puede enviar un correo sin deshacer -->
+<form [formGroup]="formulario()">
   <mat-dialog-content>
     <p class="mb-4 rounded-md bg-surface-container p-3 text-sm text-on-surface">
       <span class="font-medium">{{ datos.puesto }}</span> · {{ datos.empresa }}
@@ -173,9 +174,10 @@
       } @else {
         <button
           mat-flat-button
-          type="submit"
+          type="button"
           disabledInteractive
           [disabled]="!puedeEnviar()"
+          (click)="enviar()"
           [attr.aria-describedby]="sinCorreo() ? 'sin-correo' : null"
         >
           {{ operacion() === 'enviar' ? 'Enviando…' : 'Enviar correo' }}
