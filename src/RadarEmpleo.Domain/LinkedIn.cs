@@ -12,12 +12,12 @@ public static partial class LinkedIn
     /// <summary>El único host del que se descarga la versión para invitados.</summary>
     public const string HostInvitado = "www.linkedin.com";
 
-    // El id de una oferta: solo cifras.
-    [GeneratedRegex("^[0-9]{6,20}$", RegexOptions.CultureInvariant)]
+    // El id de una oferta: solo cifras. Con «\z» y no «$», que también admite un salto de línea al final.
+    [GeneratedRegex(@"^[0-9]{6,20}\z", RegexOptions.CultureInvariant)]
     private static partial Regex Id();
 
     // «/jobs/view/senior-net-developer-at-acme-4123456789»: el id es lo que va tras el último guion.
-    [GeneratedRegex("^(?:[^/]*-)?([0-9]{6,20})$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:[^/]*-)?([0-9]{6,20})\z", RegexOptions.CultureInvariant)]
     private static partial Regex IdConSlug();
 
     /// <summary>
@@ -47,8 +47,11 @@ public static partial class LinkedIn
     }
 
     /// <summary>La versión para invitados de la oferta <paramref name="id"/> (el de <see cref="IdOferta"/>).</summary>
-    public static string UrlInvitado(string id) =>
-        Id().IsMatch(id) ? $"https://{HostInvitado}/jobs-guest/jobs/api/jobPosting/{id}" : throw new ArgumentException("No es el id de una oferta.", nameof(id));
+    public static string UrlInvitado(string id) => $"https://{HostInvitado}{RutaInvitado(id)}";
+
+    /// <summary>La ruta de <see cref="UrlInvitado"/>: la que tiene que tener la respuesta para ser la de esa oferta.</summary>
+    public static string RutaInvitado(string id) =>
+        Id().IsMatch(id) ? $"/jobs-guest/jobs/api/jobPosting/{id}" : throw new ArgumentException("No es el id de una oferta.", nameof(id));
 
     /// <summary>Si <paramref name="url"/> es del host de la versión para invitados (el host exacto, no un subdominio).</summary>
     public static bool EsDelHostInvitado(Uri url) => url.IsAbsoluteUri && url.IdnHost.Equals(HostInvitado, StringComparison.OrdinalIgnoreCase);

@@ -47,6 +47,16 @@ public class LinkedInTests
     {
         Assert.Equal("https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/4123456789", LinkedIn.UrlInvitado("4123456789"));
         Assert.Throws<ArgumentException>(() => LinkedIn.UrlInvitado("4123456789/../../admin"));
+        Assert.Throws<ArgumentException>(() => LinkedIn.UrlInvitado("4123456789\n"));
+    }
+
+    [Theory]
+    [InlineData("https://www.linkedin.com/jobs/view/4123456789%0A")]
+    [InlineData("https://www.linkedin.com/jobs/view/desarrollador-4123456789%0A")]
+    [InlineData("https://www.linkedin.com/jobs/search/?currentJobId=4123456789%0A")]
+    public void IdOferta_ConUnSaltoDeLineaDetrasDelId_DaNull(string enlace)
+    {
+        Assert.Null(LinkedIn.IdOferta(enlace));
     }
 
     [Theory]
