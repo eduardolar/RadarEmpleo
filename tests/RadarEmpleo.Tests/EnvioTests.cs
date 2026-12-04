@@ -137,13 +137,16 @@ public class EnvioTests
     [InlineData(Para, "Asunto", "", "cuerpo")]
     public void EditarCorreo_ConUnCampoMal_Da400ConSuCampo_YNoCambiaNada(string para, string asunto, string cuerpo, string campo)
     {
-        var e = Nuevo();
+        // Rechazado antes: el error tampoco se borra si la edición no vale.
+        var e = En(EstadoEnvio.Enviando);
+        e.Rechazar("Outlook no lo admite", Luego);
         var antes = JsonSerializer.Serialize(e);
 
         var error = Assert.Throws<ValidacionException>(() => e.EditarCorreo(De, para, asunto, cuerpo, [Cv]));
 
         Assert.Equal(campo, error.Campo);
         Assert.Equal(antes, JsonSerializer.Serialize(e));
+        Assert.Equal("Outlook no lo admite", e.Error);
     }
 
     [Fact]
@@ -224,6 +227,7 @@ public class EnvioTests
         EstadoEnvio[] ocupan = [EstadoEnvio.Rellenando, EstadoEnvio.EsperaTuOk, EstadoEnvio.Enviando, EstadoEnvio.Enviada, EstadoEnvio.SinConfirmar];
         Assert.Equal(ocupan, Enum.GetValues<EstadoEnvio>().Where(estado => En(estado).Ocupa));
         Assert.Equal(ocupan, Envio.EstadosQueOcupan);
+        Assert.Equal(11, Enum.GetValues<EstadoEnvio>().Length);
     }
 
     [Theory]
@@ -281,11 +285,13 @@ public class EnvioTests
         var e = Envio.Nuevo(12, 34, null, Para, Asunto, Cuerpo, [Cv], Ahora);
         Assert.Equal("", e.CuentaRemitente);
         Assert.Equal(ResumenEnvio.Hash("", Para, Asunto, Cuerpo, [Cv]), e.HashResumen);
+        Assert.Equal(e.HashResumen, e.CalcularResumen([Cv]));
 
         Assert.Equal(CodigosEnvio.CuentaCambiada, Assert.Throws<ReglaNegocioException>(() => e.EmpezarEnvio(De, Luego)).Codigo);
 
         e.EditarCorreo(De, Para, Asunto, Cuerpo, [Cv]);
         Assert.Equal(ResumenEnvio.Hash(De, Para, Asunto, Cuerpo, [Cv]), e.HashResumen);
+        Assert.Equal(e.HashResumen, e.CalcularResumen([Cv]));
         e.EmpezarEnvio(De, Luego);
         Assert.Equal(EstadoEnvio.Enviando, e.Estado);
     }
