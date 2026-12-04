@@ -7,6 +7,7 @@ import {
   inject,
   Injector,
   linkedSignal,
+  signal,
   untracked,
   viewChild,
 } from '@angular/core';
@@ -23,6 +24,7 @@ import { ConCambiosSinGuardar } from '../../../shared/guards/sin-cambios.guard';
 import { FechaMadridPipe } from '../../../shared/pipes/fecha-madrid.pipe';
 import { AvisosService } from '../../../shared/services/avisos.service';
 import { EditorSeccion, MotivoCierre } from '../../components/editor-seccion/editor-seccion';
+import { MejorarPerfil } from '../../components/mejorar-perfil/mejorar-perfil';
 import { Perfil } from '../../interfaces/perfil.interface';
 import { PerfilService } from '../../services/perfil.service';
 import { seccionDelBorrador } from '../../utils/seccion-del-borrador';
@@ -41,6 +43,7 @@ interface Edicion {
     FechaMadridPipe,
     MatButtonModule,
     MatProgressBarModule,
+    MejorarPerfil,
     SeccionPlegable,
     TextoMarkdown,
   ],
@@ -153,8 +156,17 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
   protected readonly abiertas = computed(() => {
     const secciones = this.perfil()?.secciones ?? [];
     const filtros = secciones.flatMap((s, i) => (/filtros?/i.test(s.titulo) ? [i] : []));
-    return new Set(filtros.length > 0 ? filtros : [0]);
+    const guardadas = this.recienGuardadas();
+    const conCambios = secciones.flatMap((s, i) => (guardadas.has(s.titulo) ? [i] : []));
+    return new Set([...(filtros.length > 0 ? filtros : [0]), ...conCambios]);
   });
+
+  /** Las secciones en las que se acaban de guardar propuestas de Claude: se abren para verlas */
+  private readonly recienGuardadas = signal<ReadonlySet<string>>(new Set());
+
+  protected abrirSecciones(titulos: string[]): void {
+    this.recienGuardadas.set(new Set(titulos));
+  }
 
   protected reintentar(): void {
     this.perfilService.cargar();
