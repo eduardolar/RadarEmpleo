@@ -43,4 +43,6 @@ Ficha Detectada → «Preparar CV y carta» (borde) → diálogo prerrelleno (CV
 ## Después del plan (a 04/12/2026)
 - **Tope por preparación: 4,50 USD** (decisión del 03/12/2026, PR #71). Con 4,00 no cabía el peor caso con todos los presupuestos enteros: Redactar 1,00 + Revisar 0,50 + 2 × (1,00 + 0,50). «Reintentar» no se salta el tope.
 - **Una sola preparación activa por candidatura**, con un índice único filtrado en la BD (#59). El front (#73) ya espera, si hay una, un 409 con `codigo: PreparacionActiva` y `preparacionActivaId` para retomarla; los endpoints llegan con la D4.
-- **Fusionados:** A1 #67, A2 #61, A3 #57, B1 #59, B2 #65, C1 #64, C2 #68, D1 #69, E1 #66, E2 #73. **Quedan:** D2 (manejador de Redactar que escribe el .docx y el PDF), D3, D4 (API), E3 (panel), el cierre y la prueba real con `claude`.
+- **Fusionados:** A1 #67, A2 #61, A3 #57, B1 #59, B2 #65, C1 #64, C2 #68, D1 #69, E1 #66, E2 #73, D4 #74 (API) y D2 en dos PR: #76 (`SalidaRedactar`) y #77 (`ManejadorRedactar`). **En revisión (04/12):** D3 (revisar y publicar, con «Usarla igualmente»), E3 (panel) y E3b (aviso global). **Quedan:** el cierre y la prueba real con `claude`.
+- **Reintentar tras un fallo al publicar** solo repite la copia, con el veredicto guardado y sin gasto; publicar va dentro del cerrojo de la cola ([D31](DECISIONES.md#d31)). Salió en la revisión de la D3.
+- **El correo de Redactar** se queda sin pedir (`ConCorreo=false`), igual que `CanalPrevisto` y `DestinoCorreo` en la preparación: los usará la F9.

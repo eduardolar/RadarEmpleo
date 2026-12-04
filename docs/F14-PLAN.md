@@ -18,4 +18,6 @@ Copias en %LOCALAPPDATA%\RadarEmpleo\copias\perfil (30); editor de texto por sec
 ## Después del plan (a 04/12/2026)
 - **Fusionados:** a1 #60 (`DocumentoPerfil`), a2 #62 (`EscritorPerfil`) y a3 #72 (API). El #70 se cerró y lo sustituyó el #72: la misma rama, puesta al día con `main` y con el arreglo del test del bloqueo que en Windows pasaba por casualidad y en el CI de Linux fallaba.
 - Los 409 al guardar llevan un `codigo` fijo (`PerfilCambiado`, `PerfilOcupado`, `PerfilNoGuardable`, `GuardadoSinComprobar`) para que la pantalla sepa si volver a leer, esperar o conservar lo escrito.
-- **Quedan:** a4 (pantalla de edición), a5 (cierre) y toda la F14b.
+- **a4 #75** (pantalla de edición) y **a5 #78** (cierre): la F14a queda terminada el 04/12. En el cierre, el GET trae `motivoNoEditable` y los errores de una sección nombran la línea por su número y por cómo empieza («La línea 3 («## Otra»)…»), igual en C# y en TypeScript ([D30](DECISIONES.md#d30)).
+- Pendiente anotado en el #78: unificar el filtro del PUT del perfil con `MotivoEditarPerfil`, emojis con U+200D y la ruta de la carpeta de copias.
+- **F14b:** b1 (enganche: tarea `MejorarPerfil`, sin herramientas, 1,00 USD y 10 min, como mucho 15 propuestas por número de línea, el «antes» lo pone la app, el prompt prohíbe inventar experiencia, sin migración) en revisión el 04/12. **Quedan:** b2–b5.
