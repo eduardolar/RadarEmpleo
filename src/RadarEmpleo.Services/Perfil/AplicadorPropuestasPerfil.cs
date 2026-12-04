@@ -46,6 +46,7 @@ public static class AplicadorPropuestasPerfil
         }
 
         var nuevo = DocumentoPerfil.Partir(texto.ToString());
+        // Defensivo: SalidaMejorarPerfil ya descarta las que crean o tocan títulos «## », así que no debería pasar nunca.
         if (nuevo.Secciones.Count != perfil.Secciones.Count) throw new ValidacionException(MensajeSeccionesCambiadas, "ids");
         for (var s = 0; s < nuevo.Secciones.Count; s++)
         {

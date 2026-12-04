@@ -21,6 +21,9 @@ public class PerfilController(PerfilService perfil, PropuestasPerfilService prop
     /// <summary>El <c>detail</c> del 404 de una mejora que no existe.</summary>
     public const string MensajeMejoraNoEncontrada = "Ya no se encuentran estas propuestas de Claude.";
 
+    /// <summary>Lo más que ocupa el cuerpo de aplicar: un hash y hasta 15 números.</summary>
+    public const int TamanoMaximoAplicar = 4096;
+
     /// <summary>
     /// El perfil partido en secciones «## », con su hash y si desde aquí se puede editar (y si no, por qué). Devuelve 409
     /// si falta la carpeta Curriculum o el perfil.
@@ -83,6 +86,7 @@ public class PerfilController(PerfilService perfil, PropuestasPerfilService prop
     /// </summary>
     /// <remarks>Sin cancelación ni <c>[Consumes]</c>, como <see cref="GuardarSeccion"/>.</remarks>
     [HttpPost("propuestas/{ejecucionId:int}/aplicar")]
+    [RequestSizeLimit(TamanoMaximoAplicar)]
     [SoloPc]
     [EditarPerfilActivado]
     [ProducesResponseType<PerfilDto>(StatusCodes.Status200OK)]
@@ -90,6 +94,8 @@ public class PerfilController(PerfilService perfil, PropuestasPerfilService prop
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
     public async Task<ActionResult<PerfilDto>> AplicarPropuestas(int ejecucionId, AplicarPropuestasPerfilDto aceptadas) =>
         await propuestas.AplicarAsync(ejecucionId, aceptadas) is { } dto
             ? dto
