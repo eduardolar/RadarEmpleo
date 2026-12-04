@@ -193,7 +193,10 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         if (fallos.Count == 0)
         {
             var paginasCv = await EscribirAsync(carpeta, estado.Vuelta, TipoDocumento.CV, redaccion.Cv, cancelacion);
-            int? paginasCarta = estado.Carta is null ? null : await EscribirAsync(carpeta, estado.Vuelta, TipoDocumento.Carta, redaccion.Carta, cancelacion);
+            // La fecha de la carta, la de hoy: Claude no la puede cambiar (lleva un año) y la de partida es de otro día.
+            var fecha = estado.Carta is null ? null : FechaDeHoy(estado.Carta.Partida, redaccion.Carta, reloj.AhoraUtc);
+            int? paginasCarta = estado.Carta is null ? null
+                : await EscribirAsync(carpeta, estado.Vuelta, TipoDocumento.Carta, redaccion.Carta, cancelacion, fecha);
             // Sin tramos ni cambios, las reglas solo miran las páginas.
             fallos = ReglasCandidatura.Comprobar(new DatosReglasCandidatura { Cv = [], PaginasCv = paginasCv, PaginasCarta = paginasCarta });
         }
@@ -261,14 +264,17 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         return new ResultadoTarea(resumen, null, preparacion.EsActiva ? new PasoPreparacion(preparacion.Id, preparacion.Paso) : null);
     }
 
-    /// <summary>Escribe el documento de la vuelta sobre la copia de partida, lo pasa a PDF y devuelve sus páginas.</summary>
+    /// <summary>
+    /// Escribe el documento de la vuelta sobre la copia de partida, lo pasa a PDF y devuelve sus páginas. Con
+    /// <paramref name="deLaApp"/>, un cambio que decide la app (la fecha de la carta) y que puede tocar un tramo fijo.
+    /// </summary>
     private async Task<int> EscribirAsync(CarpetaPreparacion carpeta, int vuelta, TipoDocumento tipo, IReadOnlyList<CambioTramo> cambios,
-        CancellationToken cancelacion)
+        CancellationToken cancelacion, CambioTramo? deLaApp = null)
     {
         var docx = carpeta.Docx(vuelta, tipo);
         try
         {
-            EditorDocx.CopiarYAplicar(carpeta.Partida(tipo), docx, cambios, log);
+            EditorDocx.CopiarYAplicar(carpeta.Partida(tipo), docx, cambios, log, deLaApp is null ? null : [deLaApp]);
         }
         catch (Exception error) when (error is ValidacionException or ReglaNegocioException or IOException or UnauthorizedAccessException)
         {
@@ -384,6 +390,13 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
     /// <summary>La preparación sigue en el paso de esta ejecución (redactando o corrigiendo).</summary>
     private static bool EnSuPaso(Preparacion preparacion, EjecucionAgente ejecucion) =>
         preparacion.Estado is EstadoPreparacion.Redactando or EstadoPreparacion.Corrigiendo && preparacion.Paso == ejecucion.Paso;
+
+    /// <summary>
+    /// El cambio que pone la fecha de hoy (en Madrid) en la carta (<see cref="FechaCarta"/>), o null. Lo escribe la app,
+    /// no Claude, y no se guarda en la propuesta: cada vuelta lo vuelve a poner, y el revisor lo ve.
+    /// </summary>
+    internal static CambioTramo? FechaDeHoy(IReadOnlyList<Tramo> carta, IReadOnlyList<CambioTramo> cambios, DateTime ahoraUtc) =>
+        FechaCarta.Actualizar(carta, cambios, ReglasRecordatorio.DiaMadrid(ahoraUtc));
 
     /// <summary>Los tramos como los dejó la vuelta anterior: los mismos, con su texto cambiado donde lo hubo.</summary>
     internal static List<TramoRedactar> ConCambios(IReadOnlyList<Tramo> partida, IReadOnlyList<CambioTramo> cambios)

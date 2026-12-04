@@ -10,6 +10,7 @@ using RadarEmpleo.Domain;
 using RadarEmpleo.Services;
 using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Curriculum;
+using RadarEmpleo.Services.Documentos;
 using RadarEmpleo.Services.Ofertas;
 using RadarEmpleo.Services.Pdf;
 using RadarEmpleo.Tests.Api;
@@ -366,6 +367,20 @@ public sealed class ManejadorRevisarTests : IDisposable
         var nota = Assert.Single(candidatura.Notas);
         Assert.Equal((PublicadorPreparacion.NotaNoDetectada, Origen.Agente, Ahora), (nota.Texto, nota.Origen, nota.Fecha));
         Assert.Equal(EstadoPreparacion.Lista, (await LeerAsync(id)).Estado);
+    }
+
+    [Fact]
+    public async Task ElRevisorVeLaCartaConLaFechaDeHoy_ComoLaHaEscritoRedactar()
+    {
+        Guardar(RutaCarta, P(R("Ciudad Inventada, 16 de octubre de 2026")) + P(R("Estimado equipo:")) + P(R("Me interesa el puesto.")));
+        var id = await RedactadaAsync();
+
+        var (prompt, _) = await RevisarAsync(id, Revision("Corregir", [Fallo("Programador", "p1.t1")]));
+
+        Assert.Contains("Ciudad Inventada, 3 de diciembre de 2026", prompt);
+        Assert.DoesNotContain("16 de octubre", prompt);
+        using var carta = File.OpenRead(Carpeta(id).Docx(0, TipoDocumento.Carta));
+        Assert.Equal("Ciudad Inventada, 3 de diciembre de 2026", LectorDocx.Tramos(carta).Tramos[0].Nucleo);
     }
 
     [Fact]

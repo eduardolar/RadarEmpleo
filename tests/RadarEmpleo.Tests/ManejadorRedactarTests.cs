@@ -271,6 +271,26 @@ public sealed class ManejadorRedactarTests : IDisposable
     }
 
     [Fact]
+    public async Task LaCartaSaleConLaFechaDeHoy_ConSuLugar_SinQueClaudeLaToque()
+    {
+        Guardar(RutaCarta, P(R("Ciudad Inventada, 16 de octubre de 2026")) + P(R("Estimado equipo:")) + P(R("Me interesa el puesto.")));
+        var id = await NuevaAsync();
+
+        var (prompt, _) = await RedactarAsync(id, Salida([Cambio("p1.t1", "Programador")], [Cambio("p3.t1", "Me interesa el puesto en Acme.")]));
+
+        Assert.Contains("[p1.t1 FIJO] Ciudad Inventada, 16 de octubre de 2026", prompt);
+        Assert.Equal(EstadoPreparacion.Revisando, (await LeerAsync(id)).Estado);
+        var carpeta = Carpeta(id);
+        Assert.Equal(
+        [
+            new Tramo("p1.t1", "Ciudad Inventada, 3 de diciembre de 2026", true), new Tramo("p2.t1", "Estimado equipo:", false),
+            new Tramo("p3.t1", "Me interesa el puesto en Acme.", false)
+        ], Tramos(carpeta.Docx(0, TipoDocumento.Carta)));
+        // La fecha la pone la app al escribir: no es un cambio de Claude ni pasa a la vuelta siguiente.
+        Assert.Equal([new CambioTramo("p3.t1", "Me interesa el puesto en Acme.")], carpeta.LeerPropuesta(0)!.Carta);
+    }
+
+    [Fact]
     public async Task ConDosPaginas_QuedanLosDocumentos_YPasaACorregirConElFalloDePaginas()
     {
         var id = await NuevaAsync(conCarta: false);
