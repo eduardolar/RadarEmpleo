@@ -126,7 +126,7 @@ public sealed class Buscador
             {
                 // Tiene que empezar y acabar donde empieza y acaba un grupo de cifras: «280012» no está en «12800121» ni en
                 // «3.280.012». Y cada grupo, de dos cifras o más: en un SVG («M2 8 0 0 1 2») no hay ningún dato.
-                if (!Limite(texto, posiciones[i] - 1, -1)
+                if (!Limite(texto, posiciones[i] - 1, -1) && !TrasPrefijo(texto, posiciones[i])
                     || !Limite(texto, posiciones[i + privado.Length - 1] + 1, 1)
                     || !GruposDeDosOMas(posiciones, i, privado.Length)) continue;
                 yield return new Hallazgo(origen, Linea(saltosCifras, i, primeraLinea), TipoPrivado, "", "");
@@ -145,6 +145,22 @@ public sealed class Buscador
             grupo = 1;
         }
         return grupo >= 2;
+    }
+
+    // Un prefijo de país pegado delante también es un límite: «+34-612…», «0034.612…» o «+34612…» (con un «+», un
+    // separador o nada antes del prefijo).
+    private static bool TrasPrefijo(string texto, int inicio)
+    {
+        var fin = inicio - 1;
+        if (fin >= 0 && (SeparadoresDebiles.Contains(texto[fin]) || char.IsWhiteSpace(texto[fin]))) fin--;
+        foreach (var prefijo in (string[])["0034", "34"])
+        {
+            var desde = fin - prefijo.Length + 1;
+            if (desde < 0 || string.CompareOrdinal(texto, desde, prefijo, 0, prefijo.Length) != 0) continue;
+            var antes = desde - 1;
+            if (antes < 0 || texto[antes] == '+' || !char.IsAsciiDigit(texto[antes]) && !SeparadoresDebiles.Contains(texto[antes])) return true;
+        }
+        return false;
     }
 
     // Si lo que hay junto a un grupo de cifras (en «posicion», mirando hacia «paso») lo cierra: nada, o algo que no es una

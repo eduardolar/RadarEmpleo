@@ -50,6 +50,16 @@ public sealed partial class ComprobarDatosPersonalesTests
     public void ListaPrivada_ConPrefijo34_SeBuscaTambienSinEl(string entrada) =>
         Assert.Contains("a.md:1 · lista privada", Buscar("a.md", "referencia 123 456 789", entrada));
 
+    [Theory]
+    [InlineData("+34-123-456-789", true)]
+    [InlineData("0034.123.456.789", true)]
+    [InlineData("+34123456789", true)]
+    [InlineData("tel. 34 123 456 789", true)]
+    [InlineData("v1.34.123456789", false)]
+    [InlineData("5034-123456789", false)]
+    public void ListaPrivada_ConUnPrefijoPegadoEnElTexto_LaEncuentra(string texto, bool sale) =>
+        Assert.Equal(sale ? ["a.md:1 · lista privada"] : [], Buscar("a.md", texto, "123456789"));
+
     [Fact]
     public void Historial_UnTextoMarcadoComoBinario_TambienSeLee()
     {
