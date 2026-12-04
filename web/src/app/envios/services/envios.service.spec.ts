@@ -175,16 +175,24 @@ describe('EnviosService', () => {
     expect(service.envios().get(6)?.estado).toBe('Cancelada');
   });
 
-  it('«No salió» usa /cancelar solo en un envío sin confirmar y lo deja en Fallido', () => {
-    service.noSalio(crearEnvio()).subscribe();
-    http.expectNone(`${URL_ENVIO}/cancelar`);
+  it('«No salió» va a /no-salio solo en un envío sin confirmar y lo deja en Fallido', () => {
+    let emitido = false;
+    service.noSalio(crearEnvio()).subscribe(() => (emitido = true));
+    http.expectNone(`${URL_ENVIO}/no-salio`);
+    expect(emitido).toBe(false);
 
     service.noSalio(crearEnvio({ estado: 'SinConfirmar' })).subscribe();
-    const peticion = http.expectOne(`${URL_ENVIO}/cancelar`);
+    const peticion = http.expectOne(`${URL_ENVIO}/no-salio`);
     expect(peticion.request.body).toEqual({});
     expect(service.operacionEn(5)).toBe('no-salio');
     peticion.flush(crearEnvio({ estado: 'Fallido', error: 'No salió (lo has confirmado tú).' }));
 
     expect(service.ultimoDe(12)?.estado).toBe('Fallido');
+  });
+
+  it('«Descartar borrador» con un envío que ya no es borrador no pide nada', () => {
+    service.cancelar(crearEnvio({ estado: 'SinConfirmar' })).subscribe();
+
+    http.expectNone(`${URL_ENVIO}/cancelar`);
   });
 });

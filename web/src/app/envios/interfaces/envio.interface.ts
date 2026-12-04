@@ -8,10 +8,11 @@
 // - PUT /api/envios/{id}/correo con `EditarCorreoEnvio` → `Envio`; 400 por campo; 409 con `codigo`.
 // - POST /api/envios/{id}/confirmar con `{ hashResumen }` → `Envio` (Enviada, SinConfirmar o EsperaTuOk con
 //   `error`); 409 con `codigo`.
-// - POST /api/envios/{id}/ya-enviada y /cancelar, con cuerpo `{}` → el `Envio` ya cambiado (el plan solo
-//   dice 200: se da por hecho que devuelven el envío, como los demás).
-// - /cancelar sirve también para «No salió» (plan §2.4, CancelarAsync): EsperaTuOk pasa a Cancelada y
-//   SinConfirmar a Fallido. El servicio lo llama `noSalio` y solo lo manda en SinConfirmar.
+// - POST /api/envios/{id}/ya-enviada, /cancelar y /no-salio, con cuerpo `{}` → el `Envio` ya cambiado (el
+//   plan solo dice 200: se da por hecho que devuelven el envío, como los demás). /cancelar solo pasa
+//   EsperaTuOk a Cancelada y /no-salio solo SinConfirmar a Fallido («No salió»): van separados para que un
+//   «Descartar borrador» con datos viejos nunca dé por no salido un correo que pudo salir. En los dos, otro
+//   estado da 409 (EnvioNoEditable y EnvioNoConfirmable).
 // - 403 en los que cambian algo desde el móvil, la Demo o una web ajena: ahí los `puede…` llegan a false.
 
 /** Por dónde se envía. En la F9 solo `Correo` */

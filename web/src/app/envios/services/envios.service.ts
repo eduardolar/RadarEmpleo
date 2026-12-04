@@ -13,8 +13,8 @@ const URL_CANDIDATURAS = `${environment.apiUrl}/api/candidaturas`;
  * Los envíos de las candidaturas por correo (F9): crear el borrador, editarlo, confirmarlo («Enviar
  * correo»), decir que salió o descartarlo. El estado vive aquí; el diálogo y la ficha solo lo enseñan.
  *
- * Una operación por envío (y una creación por candidatura) a la vez: un doble clic en «Enviar correo»
- * no manda dos peticiones. Con un 409 el error llega a quien se suscribe ya convertido y, además, se
+ * Una operación por envío (y una creación por candidatura) a la vez: con otra en marcha (un doble
+ * clic en «Enviar correo»), la segunda termina sin emitir y sin pedir nada. Con un 409 el error llega a quien se suscribe ya convertido y, además, se
  * vuelve a pedir el envío para enseñar cómo está de verdad (un ResumenCambiado recarga la vista previa).
  * Sin sondeo: «confirmar» contesta ya con cómo acabó.
  */
@@ -118,24 +118,30 @@ export class EnviosService {
     );
   }
 
-  /** «Descartar borrador» */
+  /**
+   * «Descartar borrador»: solo de uno en EsperaTuOk. En otro estado (datos viejos en pantalla) termina
+   * sin emitir y sin pedir nada
+   */
   cancelar(envio: Envio): Observable<Envio> {
+    if (envio.estado !== 'EsperaTuOk') {
+      return EMPTY;
+    }
     return this.operarEnvio(envio, 'cancelar', () =>
       this.http.post<Envio>(`${URL_ENVIOS}/${envio.id}/cancelar`, {}),
     );
   }
 
   /**
-   * «No salió»: de uno sin confirmar, lo deja en Fallido. Es el mismo /cancelar (en la API, cancelar
-   * un SinConfirmar es decir que no salió); en otro estado acaba sin pedir nada, para no descartar un
-   * borrador por error
+   * «No salió»: de uno sin confirmar, lo deja en Fallido. En otro estado termina sin emitir y sin
+   * pedir nada. Va por su propio endpoint: un «Descartar borrador» con datos viejos nunca puede dar
+   * por no salido un correo que pudo salir
    */
   noSalio(envio: Envio): Observable<Envio> {
     if (envio.estado !== 'SinConfirmar') {
       return EMPTY;
     }
     return this.operarEnvio(envio, 'no-salio', () =>
-      this.http.post<Envio>(`${URL_ENVIOS}/${envio.id}/cancelar`, {}),
+      this.http.post<Envio>(`${URL_ENVIOS}/${envio.id}/no-salio`, {}),
     );
   }
 
