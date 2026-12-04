@@ -21,14 +21,26 @@ public sealed record EditarCorreoEnvioRequest(
     [Required(ErrorMessage = "Faltan los adjuntos.")] IReadOnlyList<int>? AdjuntosIds,
     [Required(ErrorMessage = "Falta el resumen del correo que estabas viendo.")] string? HashResumen);
 
+/// <summary>Qué es un adjunto: el front sabe cuál es la carta sin mirar el nombre.</summary>
+public enum TipoAdjunto
+{
+    Cv,
+    Carta
+}
+
 /// <summary>Un PDF adjunto a un envío, como lo enseña la vista previa (para el visor, <c>GET /api/documentos/{id}/archivo</c>).</summary>
-public sealed record AdjuntoEnvioDto(int DocumentoId, string Nombre, long Bytes);
+/// <param name="Tipo">El del documento de la ficha; null si ya no está en ella o no es un CV ni una carta.</param>
+public sealed record AdjuntoEnvioDto(int DocumentoId, string Nombre, long Bytes, TipoAdjunto? Tipo);
 
 /// <summary>
 /// Un envío de una candidatura (F9: un correo en modo Manual), como lo enseñan la vista previa y la ficha. Los enums van
 /// como texto y las fechas en UTC con «Z». Las listas nunca son null.
 /// </summary>
 /// <param name="Para">La dirección de destino; vacía mientras no se escribe (así no se puede enviar).</param>
+/// <param name="Adjuntos">Los que van adjuntos.</param>
+/// <param name="AdjuntosDisponibles">Los que se pueden adjuntar (el CV y la carta vigentes de la preparación), vayan o no:
+/// así, tras quitar la carta, se puede volver a poner. Su tamaño es el del disco ahora (0 si no está), o el guardado si va
+/// adjunto.</param>
 /// <param name="HashResumen">Se devuelve al editar y al confirmar: si ya no es el actual, 409 <c>ResumenCambiado</c>.</param>
 /// <param name="Avisos">En español, para enseñarlos tal cual (la misma empresa hace poco, el modo prueba).</param>
 /// <param name="Error">Por qué no salió o por qué no se sabe, en español.</param>
@@ -36,7 +48,8 @@ public sealed record AdjuntoEnvioDto(int DocumentoId, string Nombre, long Bytes)
 /// <param name="PuedeEditar">En EsperaTuOk. Los cuatro <c>Puede…</c> los pone a false la API fuera del PC.</param>
 public sealed record EnvioDto(
     int Id, int CandidaturaId, int PreparacionId, CanalEnvio Canal, ModoEnvio Modo, EstadoEnvio Estado,
-    string Para, string Asunto, string Cuerpo, IReadOnlyList<AdjuntoEnvioDto> Adjuntos, string HashResumen,
+    string Para, string Asunto, string Cuerpo, IReadOnlyList<AdjuntoEnvioDto> Adjuntos,
+    IReadOnlyList<AdjuntoEnvioDto> AdjuntosDisponibles, string HashResumen,
     IReadOnlyList<string> Avisos, string? Error, string? CuentaRemitente,
     DateTime FechaAlta, DateTime FechaEstado, DateTime? ConfirmadoEn, DateTime? FechaEnvio, string? TextoConfirmacion,
     bool PuedeEditar, bool PuedeConfirmar, bool PuedeCancelar, bool PuedeMarcarEnviada);
