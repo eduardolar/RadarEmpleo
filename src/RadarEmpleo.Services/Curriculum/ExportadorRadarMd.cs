@@ -150,7 +150,7 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
 
     /// <summary>
     /// Los correos Enviados y los que han quedado sin confirmar (marcados), del más reciente al más antiguo. Es lo que
-    /// <c>/empleo</c> pasa a <c>ofertas-enviadas.md</c>: la app nunca abre ese archivo.
+    /// <c>/empleo</c> pasa a <c>ofertas-enviadas.md</c>: el exportador nunca abre ese archivo.
     /// </summary>
     private async Task<string> GenerarEnviosAsync()
     {
