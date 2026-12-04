@@ -195,8 +195,11 @@ public class Envio
     }
 
     /// <summary>Los adjuntos guardados.</summary>
-    public IReadOnlyList<AdjuntoEnvio> LeerAdjuntos() =>
-        JsonSerializer.Deserialize<List<AdjuntoEnvio>>(AdjuntosJson, OpcionesJson) ?? [];
+    public IReadOnlyList<AdjuntoEnvio> LeerAdjuntos() => LeerAdjuntos(AdjuntosJson);
+
+    /// <summary>Los adjuntos de un <see cref="AdjuntosJson"/> leído sin cargar el envío entero (en una proyección).</summary>
+    public static IReadOnlyList<AdjuntoEnvio> LeerAdjuntos(string adjuntosJson) =>
+        JsonSerializer.Deserialize<List<AdjuntoEnvio>>(adjuntosJson, OpcionesJson) ?? [];
 
     /// <summary>
     /// El resumen de lo guardado con <paramref name="adjuntos"/> releídos del disco: si no es <see cref="HashResumen"/>, algo

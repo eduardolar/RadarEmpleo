@@ -167,8 +167,21 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
     {
         await using var db = await _factory.CreateDbContextAsync();
         var envios = await db.Envios.AsNoTracking()
-            .Include(e => e.Candidatura).ThenInclude(c => c.Empresa)
             .Where(e => e.Estado == EstadoEnvio.Enviada || e.Estado == EstadoEnvio.SinConfirmar)
+            .Select(e => new
+            {
+                e.Id,
+                e.Estado,
+                // Sin confirmar no hay FechaEnvio: cuenta cuándo se intentó.
+                Fecha = e.FechaEnvio ?? e.ConfirmadoEn ?? e.FechaEstado,
+                Empresa = e.Candidatura.Empresa.Nombre,
+                e.Candidatura.Puesto,
+                e.Canal,
+                e.Destino,
+                e.Asunto,
+                e.AdjuntosJson,
+                e.Candidatura.Enlace
+            })
             .ToListAsync();
 
         var texto = new StringBuilder()
@@ -178,27 +191,24 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
             .Append("| Fecha | Empresa | Puesto | Canal | Para | Asunto | Adjuntos | Enlace |\n")
             .Append("|---|---|---|---|---|---|---|---|\n");
 
-        foreach (var e in envios.OrderByDescending(FechaDelEnvio).ThenBy(e => e.Id))
+        foreach (var e in envios.OrderByDescending(e => e.Fecha).ThenBy(e => e.Id))
         {
-            var fecha = FechaHora(FechaDelEnvio(e));
+            var fecha = FechaHora(e.Fecha);
             var celdas = new[]
             {
                 e.Estado == EstadoEnvio.SinConfirmar ? $"{fecha} (sin confirmar)" : fecha,
-                e.Candidatura.Empresa.Nombre,
-                e.Candidatura.Puesto,
+                e.Empresa,
+                e.Puesto,
                 Canal(e.Canal),
                 e.Destino,
                 e.Asunto,
-                string.Join(", ", e.LeerAdjuntos().Select(a => a.Nombre)),
-                e.Candidatura.Enlace
+                string.Join(", ", Envio.LeerAdjuntos(e.AdjuntosJson).Select(a => a.Nombre)),
+                e.Enlace
             };
             texto.Append($"| {string.Join(" | ", celdas.Select(Celda))} |\n");
         }
         return texto.ToString();
     }
-
-    /// <summary>Cuándo salió; si está sin confirmar (no hay <see cref="Envio.FechaEnvio"/>), cuándo se intentó.</summary>
-    private static DateTime FechaDelEnvio(Envio envio) => envio.FechaEnvio ?? envio.ConfirmadoEn ?? envio.FechaEstado;
 
     private static string FechaHora(DateTime utc) =>
         Fechas.UtcAMadrid(utc).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
