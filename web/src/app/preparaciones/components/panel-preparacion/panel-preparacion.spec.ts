@@ -72,7 +72,8 @@ describe('PanelPreparacion', () => {
 
   const elemento = () => fixture.nativeElement as HTMLElement;
   const marco = () => elemento().querySelector<HTMLElement>('[tabindex="-1"]')!;
-  const anuncio = () => elemento().querySelector('[role="status"]')!.textContent!.trim();
+  const region = () => elemento().querySelector('.panel-preparacion__anuncio')!;
+  const anuncio = () => region().textContent!.trim();
   const botones = () =>
     [...elemento().querySelectorAll('button')].map((b) => b.textContent!.trim());
   const boton = (texto: string) =>
@@ -191,6 +192,25 @@ describe('PanelPreparacion', () => {
     });
   });
 
+  describe('lo que se anuncia', () => {
+    it('el título es un encabezado y la frase solo se anuncia mientras trabaja o si se pierde', () => {
+      crear({ estado: 'Redactando' });
+      expect(elemento().querySelector('h3')?.textContent?.trim()).toBe(
+        'Preparando el CV y la carta',
+      );
+      expect(region().getAttribute('role')).toBe('status');
+      expect(region().getAttribute('aria-live')).toBe('polite');
+
+      // Al terminar avisa la ficha: aquí no se repite
+      cambiar({ estado: 'Error', error: 'Falló' });
+      expect(region().getAttribute('aria-live')).toBe('off');
+
+      fixture.componentRef.setInput('perdida', true);
+      fixture.detectChanges();
+      expect(region().getAttribute('aria-live')).toBe('polite');
+    });
+  });
+
   describe('lista', () => {
     it('dice que están listos, enlaza los PDF y enseña lo que ha cambiado, los puentes y las dudas', () => {
       crear({
@@ -221,6 +241,18 @@ describe('PanelPreparacion', () => {
       ]);
       expect(elemento().textContent).toContain('Habla del proyecto de pagos');
       expect(botones()).toEqual([]);
+    });
+
+    it('si ninguno de sus PDF sigue en su sitio, lo dice', () => {
+      crear({
+        estado: 'Lista',
+        documentos: [crearDocumento({ id: 31, extension: 'pdf', encontrado: false })],
+      });
+
+      expect(elemento().querySelectorAll('a')).toHaveLength(0);
+      expect(elemento().textContent).toContain(
+        'Los PDF no están en la carpeta «Semana 2026-11-30 (30 nov - 6 dic)» de Curriculum',
+      );
     });
 
     it('dada por buena con fallos: lo dice y los enseña', () => {
@@ -340,6 +372,35 @@ describe('PanelPreparacion', () => {
       expect(alerta()).toBe(`No se ha podido reintentar. ${texto}`);
       expect(elemento().textContent).not.toMatch(/USD/);
       http.expectOne('/api/preparaciones/1').flush(crearPreparacion({ estado: 'Error' }));
+    });
+
+    it('un 404 al reintentar con la preparación aún en su sitio: dice que no se ha podido', () => {
+      crear({ estado: 'Error', error: 'Falló' });
+
+      boton('Reintentar').click();
+      http
+        .expectOne('/api/preparaciones/1/reintentar')
+        .flush(null, { status: 404, statusText: 'Not Found' });
+      http.expectOne('/api/preparaciones/1').flush(crearPreparacion({ estado: 'Error' }));
+      fixture.detectChanges();
+
+      expect(alerta()).toBe('No se ha podido reintentar. Vuelve a probar en un momento.');
+    });
+
+    it('un 404 al reintentar con la preparación perdida: solo se dice que se ha perdido', () => {
+      crear({ estado: 'Error', error: 'Falló' });
+
+      boton('Reintentar').click();
+      http
+        .expectOne('/api/preparaciones/1/reintentar')
+        .flush(null, { status: 404, statusText: 'Not Found' });
+      http.expectOne('/api/preparaciones/1').flush(null, { status: 404, statusText: 'Not Found' });
+      // La ficha pasa la perdida
+      fixture.componentRef.setInput('perdida', true);
+      fixture.detectChanges();
+
+      expect(alerta()).toBeUndefined();
+      expect(anuncio()).toBe(TEXTO_PERDIDA_PREPARACION);
     });
 
     it('un 409 PreparacionNoActiva al cancelar', () => {

@@ -12,12 +12,17 @@
     <span class="panel-preparacion__insignia insignia" [class]="colorInsignia()">
       <span class="insignia-texto">{{ etiqueta() }}</span>
     </span>
-    <p class="etiqueta text-on-surface-variant">{{ titulo() }}</p>
+    <h3 class="etiqueta text-on-surface-variant">{{ titulo() }}</h3>
   </div>
 
   <!-- Solo la frase se anuncia: el reloj va fuera de la región -->
   <p class="mt-2 text-sm font-medium text-on-surface [overflow-wrap:anywhere]">
-    <span class="panel-preparacion__anuncio" role="status" aria-live="polite">{{ anuncio() }}</span>
+    <span
+      class="panel-preparacion__anuncio"
+      role="status"
+      [attr.aria-live]="anunciar() ? 'polite' : 'off'"
+      >{{ anuncio() }}</span
+    >
     @if (reloj(); as tiempo) {
       <span class="panel-preparacion__reloj font-normal text-on-surface-variant tabular-nums">
         · {{ tiempo }}</span
@@ -85,7 +90,12 @@
       </div>
     }
     <p class="mt-2 text-sm text-on-surface-variant [overflow-wrap:anywhere]">
-      Los archivos están en Curriculum, en la carpeta «{{ preparacion().carpetaSemana }}».
+      @if (pdfsNoEncontrados()) {
+        Los PDF no están en la carpeta «{{ preparacion().carpetaSemana }}» de Curriculum: puede que
+        se hayan movido o borrado.
+      } @else {
+        Los archivos están en Curriculum, en la carpeta «{{ preparacion().carpetaSemana }}».
+      }
     </p>
     @for (seccion of secciones(); track seccion.titulo) {
       <h4 class="etiqueta mt-4 text-on-surface-variant">{{ seccion.titulo }}</h4>
@@ -102,7 +112,7 @@
     <ul class="panel-preparacion__fallos mt-2 space-y-3">
       @for (fallo of preparacion().fallos; track $index) {
         <li class="rounded-sm border-l-4 border-humo-borde bg-humo-suave px-3 py-2 text-sm">
-          <p class="font-medium text-on-surface">
+          <p class="font-medium text-on-surface [overflow-wrap:anywhere]">
             En {{ tipoDocumento[fallo.documento] }}: {{ fallo.problema }}
           </p>
           @if (fallo.cita) {
@@ -116,7 +126,7 @@
     </ul>
   }
 
-  @if (errorAccion(); as error) {
+  @if (!perdida() && errorAccion(); as error) {
     <p
       class="panel-preparacion__error-accion mt-3 text-sm font-medium text-error [overflow-wrap:anywhere]"
       role="alert"
@@ -174,7 +184,7 @@
       </p>
     }
     @if (puedeUsarIgualmente() && !usarIgualmenteDisponible()) {
-      <p class="panel-preparacion__sin-usar mt-2 text-sm text-on-surface-variant">
+      <p class="panel-preparacion__sin-usar mt-2 text-sm text-on-surface-variant" role="status">
         {{ textoSinUsarIgualmente }}
       </p>
     }

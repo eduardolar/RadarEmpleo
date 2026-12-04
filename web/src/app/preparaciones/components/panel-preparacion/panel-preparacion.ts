@@ -143,6 +143,11 @@ export class PanelPreparacion {
   });
 
   protected readonly trabajando = computed(() => this.preparacion().activa && !this.perdida());
+  /**
+   * La frase solo se anuncia mientras trabaja o si se pierde: al terminar (Lista, ConFallos, Error) ya lo
+   * anuncia el aviso de la ficha, y se oiría dos veces
+   */
+  protected readonly anunciar = computed(() => this.trabajando() || this.perdida());
 
   protected readonly pasos = computed(() => {
     const p = this.preparacion();
@@ -200,6 +205,12 @@ export class PanelPreparacion {
         url: urlArchivo(d.id),
         texto: `Abrir ${TIPO_DOCUMENTO_CON_ARTICULO[d.tipo]}`,
       })),
+  );
+  /** Hay PDF en la ficha pero ninguno sigue en su sitio */
+  protected readonly pdfsNoEncontrados = computed(
+    () =>
+      this.pdfs().length === 0 &&
+      this.preparacion().documentos.some((d) => d.extension === 'pdf' && !d.encontrado),
   );
   protected readonly secciones = computed(() => {
     const p = this.preparacion();
@@ -351,8 +362,13 @@ export class PanelPreparacion {
             return;
           }
           this.enVuelo.set(null);
-          // El 404 lo resuelve el servicio: o se ha perdido o «usar-igualmente» aún no existe
-          if (error.estado !== 404) {
+          // Con un 404 el servicio la vuelve a pedir: si se ha perdido, el panel lo dice (y este error no
+          // se enseña); si sigue ahí, en «usar-igualmente» es que la API aún no lo tiene
+          if (error.estado === 404) {
+            if (accion !== 'usar-igualmente') {
+              this.errorAccion.set(`${NO_SE_HA_PODIDO[accion]}. Vuelve a probar en un momento.`);
+            }
+          } else {
             this.errorAccion.set(`${NO_SE_HA_PODIDO[accion]}. ${textoErrorPreparacion(error)}`);
           }
         },
