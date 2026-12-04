@@ -115,6 +115,8 @@ export class DialogoEnviarCorreo {
   private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly titulo = viewChild.required<ElementRef<HTMLElement>>('titulo');
+  /** «Enviar correo» o «Guardar la vista previa», el que esté */
+  private readonly principal = viewChild('principal', { read: ElementRef<HTMLElement> });
   private readonly dialogRef = inject<MatDialogRef<DialogoEnviarCorreo, Envio>>(MatDialogRef);
 
   protected readonly datos = inject<DatosDialogoEnviarCorreo>(MAT_DIALOG_DATA);
@@ -162,6 +164,10 @@ export class DialogoEnviarCorreo {
     }
     return envio.estado === 'EsperaTuOk' && envio.puedeEditar ? 'borrador' : 'resultado';
   });
+  /** Un solo aviso rojo: el error de lo último que se ha pedido o, si no, por qué no salió */
+  protected readonly alerta = computed(
+    () => this.errorEnvio() ?? (this.fase() === 'borrador' ? (this.envio()?.error ?? null) : null),
+  );
   protected readonly operacion = computed(() => {
     const envio = this.envio();
     return envio ? this.envios.operacionEn(envio.id) : null;
@@ -207,9 +213,11 @@ export class DialogoEnviarCorreo {
     this.correo.cargar();
     this.crear();
 
-    // Al pasar de borrador a otra cosa (o al revés) cambian los campos y los botones
+    // Al pasar de borrador a otra cosa (o al revés), o al cambiar «Enviar correo» por «Guardar la
+    // vista previa», desaparece el botón que podía tener el foco
     effect(() => {
       this.fase();
+      this.cuentaCambiada();
       untracked(() => this.recuperarFoco());
     });
   }
@@ -380,6 +388,11 @@ export class DialogoEnviarCorreo {
       const sueltos = aplicarErroresServidor(this.formulario(), error.errores);
       const sinCampo = Object.keys(error.errores).length === 0;
       this.errorEnvio.set(sinCampo ? error.mensaje : sueltos.join(' ') || null);
+      afterNextRender(
+        () =>
+          this.elemento.nativeElement.querySelector<HTMLElement>('.ng-invalid[matInput]')?.focus(),
+        { injector: this.injector },
+      );
       return;
     }
     // Con un 409 o sin respuesta, el servicio vuelve a pedir el envío: lo que cambie se verá solo
@@ -414,13 +427,16 @@ export class DialogoEnviarCorreo {
     };
   }
 
-  /** Si el foco estaba en algo que ya no está y ha caído en la página, al título */
+  /**
+   * Si el foco estaba en algo que ya no está y ha caído en la página: al botón principal si lo hay
+   * (el que ha sustituido al que lo tenía) y, si no, al título
+   */
   private recuperarFoco(): void {
     afterNextRender(
       () => {
         const documento = this.elemento.nativeElement.ownerDocument;
         if (!documento.activeElement || documento.activeElement === documento.body) {
-          this.titulo().nativeElement.focus();
+          (this.principal() ?? this.titulo()).nativeElement.focus();
         }
       },
       { injector: this.injector },

@@ -137,10 +137,7 @@
             />
           }
 
-          @if (fase() === 'borrador' && e.error) {
-            <p role="alert" class="mt-3 text-sm text-error">{{ e.error }}</p>
-          }
-          @if (errorEnvio(); as mensaje) {
+          @if (alerta(); as mensaje) {
             <p role="alert" class="mt-3 text-sm text-error">{{ mensaje }}</p>
           }
         }
@@ -165,6 +162,7 @@
       <button mat-button type="button" [disabled]="ocupado()" (click)="cerrar()">Cerrar</button>
       @if (cuentaCambiada()) {
         <button
+          #principal
           mat-flat-button
           type="button"
           disabledInteractive
@@ -175,6 +173,7 @@
         </button>
       } @else {
         <button
+          #principal
           mat-flat-button
           type="button"
           disabledInteractive

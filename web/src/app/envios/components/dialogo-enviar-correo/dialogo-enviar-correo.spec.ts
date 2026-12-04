@@ -293,23 +293,30 @@ describe('DialogoEnviarCorreo', () => {
     expect(campo('asunto').value).toBe('Otro asunto');
   });
 
-  it('con CuentaCambiada pide volver a guardar la vista previa antes de enviar', async () => {
+  it('con CuentaCambiada pide volver a guardar la vista previa antes de enviar, y el foco sigue al botón', async () => {
     await abrir();
+    boton('Enviar correo')!.focus();
     await pulsar('Enviar correo');
     http.expectOne('/api/envios/5/confirmar').flush(...conflicto('CuentaCambiada'));
     http.expectOne('/api/envios/5').flush(crearEnvio());
     await fixture.whenStable();
     expect(texto()).toContain('revísala otra vez');
     expect(boton('Enviar correo')).toBeUndefined();
+    expect(document.activeElement).toBe(boton('Guardar la vista previa'));
 
     await pulsar('Guardar la vista previa');
     const guardar = http.expectOne({ method: 'PUT', url: '/api/envios/5/correo' });
+    expect(guardar.request.body.hashResumen).toBe('a'.repeat(64));
     guardar.flush(crearEnvio({ cuentaRemitente: 'otra@hotmail.com', hashResumen: HASH_NUEVO }));
     await fixture.whenStable();
 
     expect(texto()).toContain('De:otra@hotmail.com');
     expect(texto()).toContain(TEXTO_VISTA_GUARDADA);
-    expect(boton('Enviar correo')).toBeDefined();
+    expect(document.activeElement).toBe(boton('Enviar correo'));
+    await pulsar('Enviar correo');
+    const confirmar = http.expectOne('/api/envios/5/confirmar');
+    expect(confirmar.request.body).toEqual({ hashResumen: HASH_NUEVO });
+    confirmar.flush(crearEnvio({ estado: 'Enviada', hashResumen: HASH_NUEVO }));
   });
 
   it('un 400 de un campo sale debajo de ese campo', async () => {
@@ -327,6 +334,7 @@ describe('DialogoEnviarCorreo', () => {
     expect(elemento().querySelector('mat-error')!.textContent).toContain(
       'La dirección no es válida.',
     );
+    expect(document.activeElement).toBe(campo('para'));
   });
 
   it('«Descartar borrador» pregunta antes y, si se confirma, lo descarta y cierra', async () => {
