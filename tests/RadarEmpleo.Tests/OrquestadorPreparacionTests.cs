@@ -506,6 +506,20 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AlCerrarUnPaso_SiChocaSiempre_SumaElCosteALoQueYaLlevaba()
+    {
+        // De un paso anterior (como tras un «Reintentar»): 0,25 que no se pueden perder.
+        var id = await NuevaAsync(p => p.SumarCoste(0.25m));
+        ChocarAlCerrarRedactar(int.MaxValue);
+        await _orquestador.EmpezarAsync(id);
+
+        await ProcesarTodoAsync();
+
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.Error, 0.26m), (p.Estado, p.CosteUsd));
+    }
+
+    [Fact]
     public async Task AlCerrarUnPaso_SiChocaSiempreConLaPreparacionYaCancelada_SoloLeSumaElCoste()
     {
         var id = await NuevaAsync();
