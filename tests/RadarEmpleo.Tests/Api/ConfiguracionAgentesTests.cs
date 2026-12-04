@@ -251,6 +251,52 @@ public sealed class ConfiguracionAgentesTests : IDisposable
         Assert.Equal("", configuracion["Agentes:ModeloRevisar"]);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("sonnet")]
+    [InlineData("claude-sonnet-4-5[1m]")]
+    public void ModeloDeMejorarPerfil_VacioOUnNombre_Arranca(string? modelo) =>
+        ConfiguracionAgentes.ExigirModeloValido(new OpcionesAgentes { ModeloMejorarPerfil = modelo });
+
+    [Theory]
+    [MemberData(nameof(ModelosQueNoArrancan))]
+    public void ModeloDeMejorarPerfil_QueNoEsUnNombre_NoArranca(string modelo)
+    {
+        var agentes = new OpcionesAgentes { ModeloMejorarPerfil = modelo, CarpetaDatos = _raiz };
+
+        Assert.Equal("Agentes:ModeloMejorarPerfil no es un nombre de modelo válido («sonnet», «haiku», «claude-haiku-4-5»…); déjalo vacío para usar el de por defecto.",
+            Assert.Throws<InvalidOperationException>(() => ConfiguracionAgentes.ExigirModeloValido(agentes)).Message);
+        Assert.Throws<InvalidOperationException>(() => ConfiguracionAgentes.Opciones(agentes, new OpcionesRadar { RutaBaseDatos = Path.Combine(_raiz, "x.db") }));
+    }
+
+    [Fact]
+    public void ModeloDeMejorarPerfil_LlegaAlEjecutorSinEspaciosYVacioEsNull()
+    {
+        var radar = new OpcionesRadar { RutaBaseDatos = Path.Combine(_raiz, "x.db") };
+        var opciones = ConfiguracionAgentes.Opciones(new OpcionesAgentes { ModeloMejorarPerfil = " sonnet ", CarpetaDatos = _raiz }, radar);
+
+        Assert.Equal("sonnet", opciones.ModeloMejorarPerfil);
+        // Cada tarea, el suyo: el de MejorarPerfil no cambia los otros.
+        Assert.Null(opciones.ModeloRevisar);
+        Assert.Null(opciones.ModeloRedactar);
+        Assert.Null(opciones.ModeloRastreo);
+        Assert.Null(opciones.ModeloExtraerRegistro);
+        Assert.Null(ConfiguracionAgentes.Opciones(new OpcionesAgentes { ModeloMejorarPerfil = " ", CarpetaDatos = _raiz }, radar).ModeloMejorarPerfil);
+        // Y el manejador lo pondrá con ConModelo: solo cambia el modelo de la definición.
+        Assert.Equal(RadarEmpleo.Services.Agentes.DefinicionesTareas.MejorarPerfil with { Modelo = "sonnet" },
+            RadarEmpleo.Services.Agentes.DefinicionesTareas.MejorarPerfil.ConModelo(opciones.ModeloMejorarPerfil));
+    }
+
+    [Fact]
+    public void ModeloDeMejorarPerfil_EnLaConfiguracionDeSerieVaVacio()
+    {
+        var configuracion = new ConfigurationBuilder()
+            .AddJsonFile(Path.Combine(AppContext.BaseDirectory, "appsettings.json"), optional: false).Build();
+
+        Assert.Equal("", configuracion["Agentes:ModeloMejorarPerfil"]);
+    }
+
     [Fact]
     public void ModeloDeExtraerRegistro_LlegaAlEjecutorSinEspaciosYVacioEsNull()
     {

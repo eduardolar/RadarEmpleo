@@ -331,6 +331,26 @@ public sealed class AgentesApiTests
         Assert.Equal(1, await db.EjecucionesAgente.CountAsync());
     }
 
+    /// <summary>
+    /// F14b: MejorarPerfil ya tiene definición, pero hasta que llegue su manejador la app no la lanza: con los manejadores
+    /// que registra la API, la cola responde que todavía no se puede y no crea nada.
+    /// </summary>
+    [Fact]
+    public async Task MejorarPerfil_SinManejadorTodavia_NoSeEncolaNiCreaNada()
+    {
+        using var fabrica = Fabrica(manejadorDePrueba: false);
+        using (var ambito = fabrica.Services.CreateScope())
+            Assert.DoesNotContain(ambito.ServiceProvider.GetServices<IManejadorTarea>(), m => m.Definicion.Tarea == TareaAgente.MejorarPerfil);
+        Assert.NotNull(DefinicionesTareas.De(TareaAgente.MejorarPerfil));
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(
+            () => fabrica.Services.GetRequiredService<ColaEjecuciones>().EncolarAsync(TareaAgente.MejorarPerfil));
+
+        Assert.Equal("Esta tarea todavía no se puede lanzar desde la app.", error.Message);
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        Assert.Equal(0, await db.EjecucionesAgente.CountAsync());
+    }
+
     [Fact]
     public async Task Analizar_UnaOfertaCerrada_TerminaEnOkSinClaudeYConCoste0()
     {

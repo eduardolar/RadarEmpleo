@@ -38,6 +38,7 @@ export const NOMBRE_TAREA: Record<TareaAgente, string> = {
   Revisar: 'Revisión',
   RellenarEnvio: 'Preparar el envío',
   ConfirmarEnvio: 'Confirmación del envío',
+  MejorarPerfil: 'Mejorar el perfil',
 };
 
 /** Debajo de cada botón que lanza una tarea de Claude */
@@ -52,6 +53,7 @@ const TRABAJANDO: Record<TareaAgente, string> = {
   Revisar: 'Revisando',
   RellenarEnvio: 'Preparando el envío',
   ConfirmarEnvio: 'Confirmando el envío',
+  MejorarPerfil: 'Buscando mejoras para el perfil',
 };
 
 /** Los archivos que vigila el aviso rojo, dichos como los conoce Eduardo y no por su nombre */
