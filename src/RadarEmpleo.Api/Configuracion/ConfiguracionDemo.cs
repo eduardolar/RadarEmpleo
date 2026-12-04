@@ -131,6 +131,28 @@ public static class ConfiguracionDemo
     }
 
     /// <summary>
+    /// Lo que necesita el sembrador de la demo. Solo es demo con <see cref="ModoEjecucion.Demo"/> (aquí no se falla cerrado
+    /// como en <see cref="EsDemo"/>: lo seguro es no sembrar), con la Curriculum validada al arrancar y los datos de ejemplo
+    /// que acompañan a la API.
+    /// </summary>
+    public static OpcionesDemo OpcionesSiembra(IServiceProvider servicios)
+    {
+        var radar = servicios.GetRequiredService<IOptions<OpcionesRadar>>().Value;
+        return new OpcionesDemo(radar.Modo == ModoEjecucion.Demo, radar.CarpetaCurriculum, OpcionesDemo.DatosEjemploJuntoAlEjecutable);
+    }
+
+    /// <summary>El resembrado de cada hora (<see cref="ResembradoDemo"/>), solo en la demo: en Local no se construye.</summary>
+    public static IHostedService Resembrado(IServiceProvider servicios) =>
+        EsDemo(servicios) ? ActivatorUtilities.CreateInstance<ResembradoDemo>(servicios) : new SinResembrado();
+
+    /// <summary>El sitio del resembrado en Local: no arranca nada.</summary>
+    public sealed class SinResembrado : IHostedService
+    {
+        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    /// <summary>
     /// Al arrancar en la demo, antes de abrir la BD: el entorno Production (en Development se enseñan los errores y la
     /// documentación), una BD propia (nunca la de por defecto ni otra ruta a la misma, por
     /// <see cref="ConfiguracionAgentes.EsLaDeVerdad"/>), una Curriculum propia (<see cref="CurriculumDeLaDemo"/>), sin

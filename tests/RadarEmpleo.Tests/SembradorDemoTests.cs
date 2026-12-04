@@ -1,6 +1,10 @@
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using RadarEmpleo.Api.Configuracion;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Curriculum;
@@ -11,8 +15,8 @@ namespace RadarEmpleo.Tests;
 
 /// <summary>
 /// El sembrador de la demo (F13, PR 5): Inicio siempre tiene vencidos, cosas de hoy y de los próximos días; están los siete
-/// estados; sembrar dos veces da lo mismo; nunca siembra en Local; y una Curriculum ajena o con enlaces no se toca. Todo
-/// con una BD y carpetas temporales.
+/// estados; sembrar dos veces da lo mismo; nunca siembra en Local; una Curriculum ajena o con enlaces no se toca; y la API
+/// en Demo arranca sembrada. Todo con una BD y carpetas temporales.
 /// </summary>
 public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
 {
@@ -231,6 +235,27 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
         await using var db = CreateContext();
         Assert.Equal(["Mi puesto"], await db.Candidaturas.Select(c => c.Puesto).ToListAsync());
         Assert.Equal(0, await db.Recordatorios.CountAsync());
+    }
+
+    [Fact]
+    public async Task LaApiEnDemo_ArrancaSembrada_YEnLocalNo()
+    {
+        using (var demo = new FabricaApi("Demo"))
+        {
+            using var http = demo.CreateClient();
+            var candidaturas = await http.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas", FabricaApi.Json);
+
+            Assert.Equal(25, candidaturas!.Count);
+            Assert.True(File.Exists(Path.Combine(demo.CarpetaCurriculum, PreparadorCarpetaDemo.Marca)));
+            Assert.Single(demo.Services.GetServices<IHostedService>().OfType<ResembradoDemo>());
+        }
+
+        using var local = new FabricaApi();
+        using var enLocal = local.CreateClient();
+        Assert.Empty((await enLocal.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas", FabricaApi.Json))!);
+        Assert.False(File.Exists(Path.Combine(local.CarpetaCurriculum, PreparadorCarpetaDemo.Marca)));
+        Assert.Empty(local.Services.GetServices<IHostedService>().OfType<ResembradoDemo>());
+        Assert.Single(local.Services.GetServices<IHostedService>().OfType<ConfiguracionDemo.SinResembrado>());
     }
 
     public new void Dispose()
