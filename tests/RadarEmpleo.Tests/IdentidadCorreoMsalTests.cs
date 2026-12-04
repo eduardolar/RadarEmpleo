@@ -141,6 +141,21 @@ public sealed class IdentidadCorreoMsalTests : IDisposable
         Assert.Equal(IdentidadCorreoMsal.MotivoCacheNoBorrada, error.Message);
     }
 
+    [FactFueraDeWindows("en Windows la caché sí se abre")]
+    public async Task Quitar_FueraDeWindows_BorraLaCacheAunqueNoLaPuedaAbrir()
+    {
+        Directory.CreateDirectory(_carpeta);
+        File.WriteAllText(Path.Combine(_carpeta, IdentidadCorreoMsal.ArchivoCache), "caché de antes");
+        using var identidad = Identidad();
+
+        await identidad.QuitarAsync(CancellationToken.None);
+
+        Assert.Empty(Directory.GetFileSystemEntries(_carpeta));
+        Assert.Empty(_msal.Peticiones);
+        Assert.Equal(IdentidadCorreoMsal.MotivoSoloWindows,
+            (await Assert.ThrowsAsync<ConexionCorreoException>(() => identidad.TokenSilenciosoAsync(IdPrimera, CancellationToken.None))).Message);
+    }
+
     [Fact]
     public async Task LeerCuenta_PideMeConElTokenYSeQuedaConMailYDisplayName()
     {
