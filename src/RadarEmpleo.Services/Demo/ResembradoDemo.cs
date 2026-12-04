@@ -24,7 +24,9 @@ public sealed class ResembradoDemo(SembradorDemo sembrador, ILogger<ResembradoDe
                     await sembrador.SembrarAsync(stoppingToken);
                     registro.LogInformation("La demo se ha vuelto a sembrar.");
                 }
-                catch (Exception error) when (error is not OperationCanceledException)
+                // Solo la parada de la API corta el bucle: cualquier otro fallo, también una cancelación de dentro, espera a
+                // la hora siguiente.
+                catch (Exception error) when (!stoppingToken.IsCancellationRequested)
                 {
                     registro.LogError("No se ha podido volver a sembrar la demo ({Fallo}).", DatosEnLog.Fallo(error));
                 }

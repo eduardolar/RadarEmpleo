@@ -78,7 +78,7 @@ Importación: formato común `LoteImportacion` (JSON con versión). Productor A:
 - **Móvil por Tailscale** (gratis para uso personal, comprobar condiciones): `tailscale serve --https=443 http://localhost:5181` y el móvil usa `https://<pc>.<tailnet>.ts.net`. Funciona fuera de casa, con HTTPS válido y sin exponer nada. El PC tiene que estar encendido; la app avisa con un banner.
   - **Pendiente para la F12 (anotado en la F5a):** `AllowedHosts` solo admite `localhost;127.0.0.1;[::1]` para cortar el DNS rebinding. Si `tailscale serve` reenvía con la cabecera `Host` original, hay que añadir `<pc>.<tailnet>.ts.net` a `AllowedHosts` (mejor en `appsettings.Local.json`), o el móvil recibirá un 400.
 - **Datos personales:** BD fuera del repositorio; rutas y token en `appsettings.Local.json` (en `.gitignore`) o `user-secrets`; el repositorio solo lleva `datos-ejemplo/` inventados; `scripts/comprobar-datos-personales.ps1` (también en CI) busca teléfonos, DNI y correos que no sean de `example.com`.
-- **Demo pública:** `RadarEmpleo:Modo=Demo` resiembra los datos de ejemplo al arrancar y cada 24 h; agentes desactivados con ejecuciones de ejemplo; limitador de peticiones; `Dockerfile` en el plan gratis de Render (o Azure App Service F1); APK de demo en GitHub Releases.
+- **Demo pública:** `RadarEmpleo:Modo=Demo` resiembra los datos de ejemplo al arrancar y cada hora; agentes desactivados con ejecuciones de ejemplo; limitador de peticiones; `Dockerfile` en el plan gratis de Render (o Azure App Service F1); APK de demo en GitHub Releases.
 
 ## 6. Integración con Claude (seguridad)
 

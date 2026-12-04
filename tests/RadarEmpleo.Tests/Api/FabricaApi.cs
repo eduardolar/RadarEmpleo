@@ -68,9 +68,9 @@ public sealed class FabricaApi : WebApplicationFactory<Program>
     public static string RutaPerfilEjemplo => Path.Combine(CarpetaDatosEjemplo, "perfil-ejemplo.md");
 
     /// <param name="modo">Modo de la API (Local o Demo).</param>
-    /// <param name="carpetaCurriculum">Null para una carpeta temporal con los datos inventados (en la demo, la que
-    /// siembra la API al arrancar); "" para
-    /// arrancar sin carpeta; cualquier otra ruta se usa tal cual (y no se crea ni se borra).</param>
+    /// <param name="carpetaCurriculum">Null para una carpeta temporal con los datos inventados (en la demo, la siembra
+    /// la propia API al arrancar); "" para arrancar sin carpeta; cualquier otra ruta se usa tal cual (y no se crea ni se
+    /// borra).</param>
     /// <param name="canal">Por qué endpoint llegan las peticiones (el PC o el móvil). En memoria no hay Kestrel: lo dice
     /// un <see cref="IClasificadorCanal"/> de prueba. Null deja el de verdad (para los tests con Kestrel real).</param>
     /// <param name="agentes">Agentes:Habilitado. Siempre con el ejecutor falso: nunca se lanza Claude.</param>
