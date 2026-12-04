@@ -50,8 +50,9 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
     /// <summary>Lo que se leyó al preparar y hace falta al aplicar.</summary>
     /// <param name="Experiencia">La experiencia del perfil (<see cref="ExperienciaDelPerfil"/>): un trabajo real en la empresa del
     /// CV de partida que esté ahí no es un resto en el CV.</param>
+    /// <param name="OtrasEmpresas">Las demás empresas de la app (<see cref="DatosReglasCandidatura.OtrasEmpresas"/>).</param>
     private sealed record Estado(int PreparacionId, int Vuelta, DocumentoRedactar Cv, DocumentoRedactar? Carta, string EmpresaDestino,
-        string? EmpresaCvPartida, string? Experiencia);
+        string? EmpresaCvPartida, string? Experiencia, IReadOnlyList<string> OtrasEmpresas);
 
     public DefinicionTarea Definicion { get; } = DefinicionesTareas.Redactar.ConModelo(opciones.ModeloRedactar);
 
@@ -101,12 +102,14 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
     {
         Preparacion? preparacion;
         string? empresaCvPartida;
+        List<string> otrasEmpresas;
         await using (var db = await factory.CreateDbContextAsync(cancelacion))
         {
             preparacion = await db.Preparaciones.AsNoTracking().Include(p => p.Candidatura).ThenInclude(c => c.Empresa)
                 .FirstOrDefaultAsync(p => p.Id == ejecucion.PreparacionId, cancelacion);
             if (preparacion is null || !EnSuPaso(preparacion, ejecucion)) return PreparacionTarea.Terminada(new ResultadoTarea(MensajeNoSigue, null));
             empresaCvPartida = await EmpresaCvPartidaAsync(db, preparacion, cancelacion);
+            otrasEmpresas = await db.Empresas.Where(e => e.Id != preparacion.Candidatura.EmpresaId).Select(e => e.Nombre).ToListAsync(cancelacion);
         }
 
         var carpeta = Carpeta(preparacion.Id);
@@ -147,13 +150,13 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         var experiencia = ExperienciaDelPerfil(perfil.Texto);
         // Antes de pagar nada: lo que no se arregla cambiando tramos (el nombre de otra empresa en uno fijo) no merece Claude.
         var sinRemedio = SalidaRedactar.Comprobar(documentoCv, documentoCarta, new PropuestaRedactar([], [], [], [], []),
-            candidatura.Empresa.Nombre, empresaCvPartida, experiencia).Fallos.FirstOrDefault(f => !f.Corregible);
+            candidatura.Empresa.Nombre, empresaCvPartida, experiencia, otrasEmpresas).Fallos.FirstOrDefault(f => !f.Corregible);
         if (sinRemedio is not null)
             throw new ReglaNegocioException(sinRemedio.Documento == TipoDocumento.CV ? MensajeCvSinRemedio : MensajeCartaSinRemedio);
         _estado = new Estado(preparacion.Id, preparacion.Vuelta,
             documentoCv with { Anteriores = anterior?.Cv ?? [] },
             documentoCarta is null ? null : documentoCarta with { Anteriores = anterior?.Carta ?? [] },
-            candidatura.Empresa.Nombre, empresaCvPartida, experiencia);
+            candidatura.Empresa.Nombre, empresaCvPartida, experiencia, otrasEmpresas);
 
         var argumentos = ConstructorArgumentos.Construir(Definicion, Prompts.Esquema(Definicion), new ValoresArgumentos(contexto.CarpetaDatos));
         return PreparacionTarea.ConClaude(contexto.Peticion(Definicion, argumentos, prompt));
@@ -164,7 +167,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         var estado = _estado ?? throw new InvalidOperationException("Redactar se aplica sin haberse preparado.");
         var propuesta = SalidaRedactar.Leer(respuesta.SalidaEstructurada);
         var redaccion = SalidaRedactar.Comprobar(estado.Cv, estado.Carta, propuesta, estado.EmpresaDestino, estado.EmpresaCvPartida,
-            estado.Experiencia);
+            estado.Experiencia, estado.OtrasEmpresas);
 
         // Antes de tocar la carpeta de la vuelta: un paso viejo no puede pisar la de otro.
         await using (var db = await factory.CreateDbContextAsync(cancelacion))

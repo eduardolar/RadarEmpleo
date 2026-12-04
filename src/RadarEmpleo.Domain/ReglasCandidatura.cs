@@ -8,7 +8,7 @@ namespace RadarEmpleo.Domain;
 /// Un fallo de una candidatura preparada, con los mismos campos que los del revisor (<c>documento</c>, <c>tramo</c>,
 /// <c>cita</c>, <c>problema</c>, <c>arreglo</c>), porque los dos van a Claude en la corrección.
 /// </summary>
-/// <param name="Tramo">El tramo del fallo; null si es del documento entero (las páginas).</param>
+/// <param name="Tramo">El tramo del fallo; null si es del documento entero (las páginas, la carta que no nombra la empresa).</param>
 /// <param name="Cita">El trozo del texto propuesto que falla; vacío si no hay ninguno que citar.</param>
 /// <param name="Corregible">false si Claude no lo puede arreglar cambiando tramos (está en un tramo fijo): no merece otra vuelta.</param>
 public sealed record FalloCandidatura(TipoDocumento Documento, string? Tramo, string Cita, string Problema, string Arreglo,
@@ -38,6 +38,12 @@ public sealed record DatosReglasCandidatura
     /// trabajo anterior). En la carta no: una carta para otra empresa no nombra la de partida.
     /// </summary>
     public string? TextoCvBase { get; init; }
+    /// <summary>
+    /// Los nombres de las empresas de la app (las de las candidaturas), sin contar la de destino: en un tramo cambiado no
+    /// pueden aparecer si no están ya en el CV de partida ni en <see cref="TextoCvBase"/> (serían un empleador inventado o
+    /// una carta para otra empresa).
+    /// </summary>
+    public IReadOnlyList<string> OtrasEmpresas { get; init; } = [];
 }
 
 /// <summary>
@@ -75,6 +81,17 @@ public static partial class ReglasCandidatura
         "consulting", "consultoria", "consultores", "tecnologia", "tecnologias", "technology", "technologies", "tech",
         "digital", "data", "labs", "global", "internacional", "international", "españa", "spain", "iberia", "europe",
         "europa", "banco", "bank", "seguros", "ingenieria", "informatica", "desarrollo", "para", "with",
+    };
+
+    // Palabras corrientes (y de tecnologías) que pueden ser el nombre de una empresa: un nombre hecho solo de estas y de
+    // las genéricas no se busca como otra empresa, porque saldría en cualquier CV.
+    private static readonly HashSet<string> PalabrasCorrientes = new(StringComparer.Ordinal)
+    {
+        "net", "web", "app", "apps", "cloud", "online", "mobile", "smart", "code", "dev", "team", "equipo", "proyecto",
+        "proyectos", "talento", "talent", "empleo", "trabajo", "futuro", "nuevo", "nueva", "next", "one", "plus", "pro", "hub",
+        "lab", "api", "apis", "sql", "java", "python", "react", "angular", "azure", "aws", "linux", "spring", "agile", "scrum",
+        "devops", "backend", "frontend", "fullstack", "remoto", "remote", "madrid", "barcelona", "valencia", "sevilla", "bilbao",
+        "malaga", "zaragoza", "el", "la", "los", "las", "de", "del", "y", "the", "and", "of",
     };
 
     private static readonly Dictionary<string, int> Numeros = new(StringComparer.Ordinal)
@@ -235,19 +252,28 @@ public static partial class ReglasCandidatura
         // Un trabajo anterior puede salir en el CV, pero la carta es para esta empresa: ahí el nombre de la otra siempre sobra.
         var restosCv = RestosEmpresa(datos, datos.TextoCvBase);
         var restosCarta = RestosEmpresa(datos, null);
+        var otras = NombresDeOtras(datos);
+        // La carta tiene que nombrar la empresa a la que se dirige.
+        var destino = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaDestino ?? ""));
+        var formasDestino = destino.Length == 0 ? null : FormasDelNombre(destino, 3).ToList();
 
         // En el CV solo vale lo que ya decía el CV de partida; en la carta, además, lo que ya decía la carta de partida.
         // Las cifras del nombre de la empresa a la que se escribe valen en los dos. Se sacan dentro del tope de tiempo de
         // cada documento.
         Hechos delCv() => Hechos.De(datos.EmpresaDestino, datos.Cv);
         Hechos deLosDos() => Hechos.De(datos.EmpresaDestino, datos.Cv, datos.Carta);
-        ComprobarDocumento(TipoDocumento.CV, datos.Cv, datos.CambiosCv, datos.PaginasCv, LargoMaximoCv, delCv, restosCv, fallos);
-        ComprobarDocumento(TipoDocumento.Carta, datos.Carta, datos.CambiosCarta, datos.PaginasCarta, LargoMaximoCarta, deLosDos, restosCarta, fallos);
+        ComprobarDocumento(TipoDocumento.CV, datos.Cv, datos.CambiosCv, datos.PaginasCv, LargoMaximoCv, delCv, restosCv, otras, null, null, fallos);
+        ComprobarDocumento(TipoDocumento.Carta, datos.Carta, datos.CambiosCarta, datos.PaginasCarta, LargoMaximoCarta, deLosDos, restosCarta, otras,
+            datos.EmpresaDestino?.Trim(), datos.Carta.Count > 0 ? formasDestino : null, fallos);
         return fallos;
     }
 
+    /// <param name="otras">Los nombres de otras empresas que no pueden salir en un tramo cambiado (<see cref="NombresDeOtras"/>).</param>
+    /// <param name="formasDestino">Si no es null, el documento como va a quedar tiene que llevar alguna (la carta nombra la
+    /// empresa <paramref name="destino"/>).</param>
     private static void ComprobarDocumento(TipoDocumento documento, IReadOnlyList<Tramo> tramos, IReadOnlyList<CambioTramo> cambios,
-        int? paginas, int largoMaximo, Func<Hechos> hechosDePartida, IReadOnlyList<string> restos, List<FalloCandidatura> fallos)
+        int? paginas, int largoMaximo, Func<Hechos> hechosDePartida, IReadOnlyList<string> restos, IReadOnlyList<string> otras,
+        string? destino, IReadOnlyList<string>? formasDestino, List<FalloCandidatura> fallos)
     {
         void Apuntar(string? tramo, string cita, string problema, string arreglo, bool corregible)
         {
@@ -343,6 +369,24 @@ public static partial class ReglasCandidatura
                 break;
             }
         }
+
+        // Otra empresa de las candidaturas en lo que ha escrito Claude: un empleador inventado o una carta para otra.
+        foreach (var (tramo, _, texto) in comoQueda.Where(q => q.Cambiado))
+        {
+            foreach (var otra in otras)
+            {
+                var donde = IndiceDePalabra(texto.Plegado, otra);
+                if (donde < 0) continue;
+                Apuntar(tramo.Id, texto.Limpio.Substring(donde, otra.Length),
+                    "Nombra otra empresa de las candidaturas, que no está en el CV de partida ni en la experiencia del perfil.",
+                    "Quita ese nombre: solo valen las empresas en las que se ha trabajado y la de esta candidatura.", true);
+                break;
+            }
+        }
+
+        if (formasDestino is not null && !comoQueda.Any(q => formasDestino.Any(f => IndiceDePalabra(q.Texto.Plegado, f) >= 0)))
+            Apuntar(null, "", $"La carta no nombra a la empresa a la que va dirigida ({destino}).",
+                $"Nombra a {destino} en alguno de los tramos que puedes cambiar.", true);
     }
 
     private static void ComprobarHechos(string tramo, Texto texto, bool conIdioma, Hechos partida, Action<string?, string, string, string, bool> apuntar)
@@ -552,13 +596,40 @@ public static partial class ReglasCandidatura
         var destino = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaDestino ?? ""));
         if (partida.Length == 0 || partida == destino) return [];
 
-        var palabras = partida.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var deDestino = destino.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var cvBase = Texto.De(textoCvBase).Plegado;
-        return new[] { partida, string.Concat(palabras) }
-            .Concat(palabras.Where(p => p.Length >= 4 && !PalabrasGenericas.Contains(p) && !deDestino.Contains(p)))
+        return FormasDelNombre(partida, 4)
+            .Where(resto => !deDestino.Contains(resto) && IndiceDePalabra(cvBase, resto) < 0)
+            .ToList();
+    }
+
+    // Las formas que nombran una empresa (su nombre ya normalizado): entero, sin espacios (como en el nombre del archivo)
+    // y cada palabra que la distingue (de «minimo» letras o más y que no sea genérica).
+    private static IEnumerable<string> FormasDelNombre(string normalizado, int minimo)
+    {
+        var palabras = normalizado.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return new[] { normalizado, string.Concat(palabras) }
+            .Concat(palabras.Where(p => p.Length >= minimo && !PalabrasGenericas.Contains(p)))
+            .Distinct(StringComparer.Ordinal);
+    }
+
+    // Los nombres de las otras empresas (enteros y sin espacios, ya plegados) que no pueden salir en un tramo cambiado.
+    // Fuera los de 1 o 2 letras, los que solo llevan palabras corrientes, la de destino y la de partida (de esa ya se
+    // ocupan los restos), los que forman parte del nombre de destino y los que ya están en el CV de partida o en la
+    // experiencia del perfil (un trabajo de verdad).
+    private static IReadOnlyList<string> NombresDeOtras(DatosReglasCandidatura datos)
+    {
+        if (datos.OtrasEmpresas.Count == 0) return [];
+        var destino = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaDestino ?? ""));
+        var partida = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaCvPartida ?? ""));
+        var yaEstan = Texto.De(string.Join((char)10, datos.Cv.Select(t => t.Texto).Append(datos.TextoCvBase ?? ""))).Plegado;
+        return datos.OtrasEmpresas
+            .Select(n => NombresEmpresa.Normalizar(SinSueltos(n ?? "")))
+            .Where(n => n != destino && n != partida
+                && !n.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(p => PalabrasGenericas.Contains(p) || PalabrasCorrientes.Contains(p)))
+            .SelectMany(n => new[] { n, n.Replace(" ", "", StringComparison.Ordinal) })
+            .Where(n => n.Count(char.IsLetterOrDigit) > 2 && IndiceDePalabra(destino, n) < 0 && IndiceDePalabra(yaEstan, n) < 0)
             .Distinct(StringComparer.Ordinal)
-            .Where(resto => IndiceDePalabra(cvBase, resto) < 0)
             .ToList();
     }
 

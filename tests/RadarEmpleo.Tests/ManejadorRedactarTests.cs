@@ -199,7 +199,7 @@ public sealed class ManejadorRedactarTests : IDisposable
         var id = await NuevaAsync();
 
         var (prompt, resultado) = await RedactarAsync(id,
-            Salida([Cambio("p1.t1", "Programador"), Cambio("p2.t1", "APIs REST con bases de datos.")], [Cambio("p2.t1", "Me interesa mucho el puesto.")]));
+            Salida([Cambio("p1.t1", "Programador"), Cambio("p2.t1", "APIs REST con bases de datos.")], [Cambio("p2.t1", "Me interesa mucho el puesto en Acme.")]));
 
         // A Claude le llega el núcleo de cada tramo, sin el espacio del borde, y las fechas como fijas.
         Assert.Contains("[p1.t1] Desarrollador\n[p1.t2] Java\n", prompt);
@@ -217,7 +217,7 @@ public sealed class ManejadorRedactarTests : IDisposable
             new Tramo("p1.t1", "Programador", false, Despues: " "), new Tramo("p1.t2", "Java", false),
             new Tramo("p2.t1", "APIs REST con bases de datos.", false), new Tramo("p3.t1", "2019 - 2024", true)
         ], Tramos(carpeta.Docx(0, TipoDocumento.CV)));
-        Assert.Equal("Me interesa mucho el puesto.", Tramos(carpeta.Docx(0, TipoDocumento.Carta))[1].Nucleo);
+        Assert.Equal("Me interesa mucho el puesto en Acme.", Tramos(carpeta.Docx(0, TipoDocumento.Carta))[1].Nucleo);
         Assert.Equal([(carpeta.Docx(0, TipoDocumento.CV), carpeta.Pdf(0, TipoDocumento.CV)),
             (carpeta.Docx(0, TipoDocumento.Carta), carpeta.Pdf(0, TipoDocumento.Carta))], _conversor.Llamadas);
         Assert.True(File.Exists(carpeta.Pdf(0, TipoDocumento.Carta)));
@@ -228,7 +228,7 @@ public sealed class ManejadorRedactarTests : IDisposable
         Assert.Equal(hashCarta, SHA256.HashData(File.ReadAllBytes(carpeta.Partida(TipoDocumento.Carta))));
         var propuesta = carpeta.LeerPropuesta(0)!;
         Assert.Equal([new CambioTramo("p1.t1", "Programador"), new CambioTramo("p2.t1", "APIs REST con bases de datos.")], propuesta.Cv);
-        Assert.Equal([new CambioTramo("p2.t1", "Me interesa mucho el puesto.")], propuesta.Carta);
+        Assert.Equal([new CambioTramo("p2.t1", "Me interesa mucho el puesto en Acme.")], propuesta.Carta);
     }
 
     [Fact]
@@ -292,7 +292,7 @@ public sealed class ManejadorRedactarTests : IDisposable
         var id = await NuevaAsync();
         _paginasCarta = 2;
 
-        await RedactarAsync(id, Salida([Cambio("p1.t1", "Programador")], [Cambio("p2.t1", "Me interesa mucho el puesto.")]));
+        await RedactarAsync(id, Salida([Cambio("p1.t1", "Programador")], [Cambio("p2.t1", "Me interesa mucho el puesto en Acme.")]));
 
         var p = await LeerAsync(id);
         Assert.Equal((EstadoPreparacion.Corrigiendo, true), (p.Estado, p.FallosDeReglas));
@@ -396,6 +396,41 @@ public sealed class ManejadorRedactarTests : IDisposable
         Assert.Contains("[p2.t1 FIJO] Acme Ficticia, 2019 - 2024", prompt);
     }
 
+    // ---- Otras empresas y la carta sin la de destino ------------------------------------------------------------------
+
+    [Fact]
+    public async Task ClaudeNombraOtraEmpresaDeLasCandidaturas_FallaAlAplicar()
+    {
+        await using (var db = _factory.CreateDbContext())
+        {
+            db.Candidaturas.Add(Candidatura.Nueva(new Empresa { Nombre = "Zarzatec Sistemas, S.L.", NombreNormalizado = "zarzatec sistemas" },
+                "Programador", Ahora, Origen.Manual));
+            await db.SaveChangesAsync();
+        }
+        var id = await NuevaAsync(conCarta: false);
+
+        var (_, resultado) = await RedactarAsync(id, Salida([Cambio("p2.t1", "APIs REST en Zarzatec Sistemas.")]));
+
+        Assert.Equal("Las reglas de la app encuentran 1 fallo: se corrige (vuelta 1 de 2).", resultado.Resumen);
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, "p2.t1", "Zarzatec Sistemas",
+            "Nombra otra empresa de las candidaturas, que no está en el CV de partida ni en la experiencia del perfil.",
+            "Quita ese nombre: solo valen las empresas en las que se ha trabajado y la de esta candidatura."),
+            Assert.Single(InformePreparacion.Leer((await LeerAsync(id)).InformeRevisorJson)!.Fallos));
+    }
+
+    [Fact]
+    public async Task UnaCartaQueNoNombraLaEmpresaDeDestino_FallaAlAplicar()
+    {
+        var id = await NuevaAsync();
+
+        var (_, resultado) = await RedactarAsync(id, Salida([Cambio("p1.t1", "Programador")], [Cambio("p2.t1", "Me interesa mucho el puesto.")]));
+
+        Assert.Equal("Las reglas de la app encuentran 1 fallo: se corrige (vuelta 1 de 2).", resultado.Resumen);
+        Assert.Equal(new FalloCandidatura(TipoDocumento.Carta, null, "", "La carta no nombra a la empresa a la que va dirigida (Acme Ficticia).",
+            "Nombra a Acme Ficticia en alguno de los tramos que puedes cambiar."),
+            Assert.Single(InformePreparacion.Leer((await LeerAsync(id)).InformeRevisorJson)!.Fallos));
+    }
+
     /// <summary>Añade al perfil una sección «## {titulo}» que nombra a «Previa Consultores».</summary>
     private void PerfilConPrevia(string titulo) =>
         File.AppendAllText(Path.Combine(_curriculum, RutasCurriculum.ArchivoPerfil),
@@ -467,7 +502,7 @@ public sealed class ManejadorRedactarTests : IDisposable
         PerfilConPrevia("Experiencia");
         var libre = await ConCvDePreviaConsultoresAsync(conCarta: true);
 
-        var (_, resultado) = await RedactarAsync(libre, Salida(carta: [Cambio("p2.t1", "Lo que aprendí en Previa Consultores me sirve.")]));
+        var (_, resultado) = await RedactarAsync(libre, Salida(carta: [Cambio("p2.t1", "Lo que aprendí en Previa Consultores me sirve para Acme.")]));
 
         Assert.Equal("Las reglas de la app encuentran 1 fallo: se corrige (vuelta 1 de 2).", resultado.Resumen);
         var fallo = Assert.Single(InformePreparacion.Leer((await LeerAsync(libre)).InformeRevisorJson)!.Fallos);

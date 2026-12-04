@@ -93,8 +93,9 @@ public static class SalidaRedactar
     /// <param name="carta">Null si no se pide carta.</param>
     /// <param name="textoCvBase">Lo que dice de verdad la experiencia de la persona (el PERFIL): el nombre de la empresa del
     /// CV de partida que aparezca ahí no es un resto (<see cref="DatosReglasCandidatura.TextoCvBase"/>).</param>
+    /// <param name="otrasEmpresas">Las demás empresas de la app (<see cref="DatosReglasCandidatura.OtrasEmpresas"/>).</param>
     public static RedaccionComprobada Comprobar(DocumentoRedactar cv, DocumentoRedactar? carta, PropuestaRedactar propuesta,
-        string? empresaDestino, string? empresaCvPartida, string? textoCvBase = null)
+        string? empresaDestino, string? empresaCvPartida, string? textoCvBase = null, IReadOnlyList<string>? otrasEmpresas = null)
     {
         var fallos = new List<FalloCandidatura>();
         var (paraReglasCv, cvQueda) = Documento(TipoDocumento.CV, cv, propuesta.Cv, fallos);
@@ -107,7 +108,8 @@ public static class SalidaRedactar
             CambiosCarta = paraReglasCarta,
             EmpresaDestino = empresaDestino,
             EmpresaCvPartida = empresaCvPartida,
-            TextoCvBase = textoCvBase
+            TextoCvBase = textoCvBase,
+            OtrasEmpresas = otrasEmpresas ?? []
         }));
         return new RedaccionComprobada(cvQueda, cartaQueda, fallos);
     }

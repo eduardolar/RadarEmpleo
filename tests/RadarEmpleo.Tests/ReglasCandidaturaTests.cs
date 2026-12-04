@@ -768,7 +768,7 @@ public class ReglasCandidaturaTests
         var fallos = ReglasCandidatura.Comprobar(new DatosReglasCandidatura
         {
             Cv = Cv,
-            Carta = [new("c1.t1", "A la atención de Zarzatec Sistemas:", Fijo: false)],
+            Carta = [new("c1.t1", "A la atención de Zarzatec Sistemas:", Fijo: false), new("c2.t1", "Quiero aportar a Olmedo.", Fijo: false)],
             EmpresaCvPartida = "Zarzatec Sistemas",
             EmpresaDestino = "Olmedo Digital",
         });
@@ -781,6 +781,123 @@ public class ReglasCandidaturaTests
     public void Comprobar_SinEmpresaDePartida_NoSeBuscanRestos()
     {
         Assert.Empty(ReglasCandidatura.Comprobar(new DatosReglasCandidatura { Cv = CvDeZarzatec, EmpresaDestino = "Olmedo Digital" }));
+    }
+
+    // ---- Otras empresas de las candidaturas -------------------------------------------------------------------------
+
+    private const string ProblemaOtra = "Nombra otra empresa de las candidaturas, que no está en el CV de partida ni en la experiencia del perfil.";
+    private const string ArregloOtra = "Quita ese nombre: solo valen las empresas en las que se ha trabajado y la de esta candidatura.";
+
+    private static readonly string[] Otras =
+    [
+        "Zarzatec Sistemas, S.L.", "Talleres Imaginarios", "Previa Consultores", "Olmedo Digital", "IT", "Grupo Digital", "Java",
+        "Cloud Solutions", "Acme",
+    ];
+
+    private static IReadOnlyList<FalloCandidatura> ConOtras(string textoCv, string? cvBase = null) =>
+        ReglasCandidatura.Comprobar(new DatosReglasCandidatura
+        {
+            Cv = Cv,
+            CambiosCv = [new(Libre, textoCv)],
+            EmpresaDestino = "Olmedo Digital",
+            OtrasEmpresas = Otras,
+            TextoCvBase = cvBase,
+        });
+
+    [Theory]
+    [InlineData("Backend en Zarzatec Sistemas con .NET.", "Zarzatec Sistemas")]
+    [InlineData("Backend en ZÁRZATEC SISTEMAS con .NET.", "ZÁRZATEC SISTEMAS")] // sin mayúsculas ni tildes
+    [InlineData("Backend en ZarzatecSistemas con .NET.", "ZarzatecSistemas")] // como en el nombre de un archivo
+    [InlineData("Backend en Acme con .NET.", "Acme")]
+    public void Comprobar_OtraEmpresaEnUnTramoCambiado_Falla(string texto, string cita)
+    {
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, ProblemaOtra, ArregloOtra), ElUnico(ConOtras(texto)));
+    }
+
+    [Theory]
+    [InlineData("Backend con .NET en Talleres Imaginarios.")] // ya está en el CV de partida
+    [InlineData("Backend con .NET para Olmedo Digital.")] // la de destino
+    [InlineData("Backend con Java y cloud; experiencia IT en un grupo digital.")] // nombres de 1-2 letras o corrientes
+    [InlineData("Backend en Zarzatec, con .NET.")] // solo una palabra del nombre
+    [InlineData("Backend con .NET en Acmeísta.")] // dentro de otra palabra
+    public void Comprobar_OtraEmpresaQueNoCuenta_NoFalla(string texto)
+    {
+        Assert.Empty(ConOtras(texto));
+    }
+
+    [Fact]
+    public void Comprobar_OtraEmpresaQueEstaEnLaExperienciaDelPerfil_NoFalla()
+    {
+        Assert.Empty(ConOtras("Backend con .NET en Previa Consultores.", cvBase: "- Previa Consultores, desarrolladora .NET."));
+        Assert.Equal("Previa Consultores", ElUnico(ConOtras("Backend con .NET en Previa Consultores.")).Cita);
+    }
+
+    [Fact]
+    public void Comprobar_OtraEmpresaEnUnTramoSinCambiar_NoFalla()
+    {
+        Tramo[] cv = [new(Libre, "Proyecto para Zarzatec Sistemas.", Fijo: false), new("p3.t1", "Backend.", Fijo: false)];
+
+        Assert.Empty(ReglasCandidatura.Comprobar(new DatosReglasCandidatura
+        {
+            Cv = cv, CambiosCv = [new("p3.t1", "Backend con APIs.")], EmpresaDestino = "Olmedo Digital", OtrasEmpresas = Otras,
+        }));
+    }
+
+    [Fact]
+    public void Comprobar_OtraEmpresaQueEsParteDelNombreDeDestino_NoFalla()
+    {
+        Assert.Empty(ReglasCandidatura.Comprobar(new DatosReglasCandidatura
+        {
+            Cv = Cv, CambiosCv = [new(Libre, "Backend con .NET para Acme Ficticia.")], EmpresaDestino = "Acme Ficticia", OtrasEmpresas = Otras,
+        }));
+    }
+
+    // ---- La carta nombra la empresa de destino --------------------------------------------------------------------
+
+    private static IReadOnlyList<FalloCandidatura> ConCarta(string? textoCarta, string destino = "Olmedo Digital") =>
+        ReglasCandidatura.Comprobar(new DatosReglasCandidatura
+        {
+            Cv = Cv,
+            Carta = Carta,
+            CambiosCarta = textoCarta is null ? [] : [new("c2.t1", textoCarta)],
+            EmpresaDestino = destino,
+            OtrasEmpresas = Otras,
+        });
+
+    [Theory]
+    [InlineData("Me dirijo a Olmedo Digital por la vacante.", "Olmedo Digital")]
+    [InlineData("Me dirijo a OLMEDO por la vacante.", "Olmedo Digital")] // una palabra que la distingue
+    [InlineData("Me dirijo a NTT por la vacante.", "NTT Data, S.L.")] // de tres letras también
+    public void Comprobar_LaCartaNombraLaEmpresaDeDestino_NoFalla(string texto, string destino)
+    {
+        Assert.Empty(ConCarta(texto, destino));
+    }
+
+    [Theory]
+    [InlineData(null)] // la carta de partida, sin cambios
+    [InlineData("Me dirijo a ustedes por la vacante digital.")] // «digital» no la distingue
+    public void Comprobar_LaCartaNoNombraLaEmpresaDeDestino_Falla(string? texto)
+    {
+        Assert.Equal(new FalloCandidatura(TipoDocumento.Carta, null, "", "La carta no nombra a la empresa a la que va dirigida (Olmedo Digital).",
+            "Nombra a Olmedo Digital en alguno de los tramos que puedes cambiar."), ElUnico(ConCarta(texto)));
+    }
+
+    [Fact]
+    public void Comprobar_UnaCartaParaOtraEmpresa_FallaPorLasDosCosas()
+    {
+        Assert.Equal(
+        [
+            new FalloCandidatura(TipoDocumento.Carta, "c2.t1", "Zarzatec Sistemas", ProblemaOtra, ArregloOtra),
+            new FalloCandidatura(TipoDocumento.Carta, null, "", "La carta no nombra a la empresa a la que va dirigida (Olmedo Digital).",
+                "Nombra a Olmedo Digital en alguno de los tramos que puedes cambiar."),
+        ], ConCarta("Me encantaría unirme a Zarzatec Sistemas."));
+    }
+
+    [Fact]
+    public void Comprobar_SinCartaOSinEmpresaDeDestino_NoSeMiraSiLaNombra()
+    {
+        Assert.Empty(ReglasCandidatura.Comprobar(new DatosReglasCandidatura { Cv = Cv, EmpresaDestino = "Olmedo Digital" }));
+        Assert.Empty(ReglasCandidatura.Comprobar(new DatosReglasCandidatura { Cv = Cv, Carta = Carta }));
     }
 
     // ---- Largo máximo por tramo ---------------------------------------------------------------------------------
