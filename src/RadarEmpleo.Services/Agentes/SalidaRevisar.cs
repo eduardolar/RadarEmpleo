@@ -176,7 +176,8 @@ public static partial class SalidaRevisar
             else if (tramos.Any(t => t.Id == prefijo.Groups["tramo"].Value)) tramo = prefijo.Groups["tramo"].Value;
             texto = sugerencia[prefijo.Length..];
         }
-        var limpio = Espacios().Replace(FraseDeFijo().Replace(texto, " "), " ").Trim();
+        var sinFijo = Fijo().Replace(MarcaFijo().Replace(FraseDeFijo().Replace(texto, " "), " "), " ");
+        var limpio = EspacioAntesDeSigno().Replace(Espacios().Replace(sinFijo, " "), "$1").Trim();
         if (limpio.Length == 0) limpio = texto.Trim();
         if (limpio.Length == 0) limpio = sugerencia;
         return new AvisoAMano(documento, tramo, char.ToUpperInvariant(limpio[0]) + limpio[1..]);
@@ -364,7 +365,16 @@ public static partial class SalidaRevisar
     [GeneratedRegex(@"^(?<doc>CV|Carta)\s+(?<tramo>p\d+\.t\d+)\s*\(FIJO\):\s*", RegexOptions.CultureInvariant)]
     private static partial Regex PrefijoFijo();
 
-    // Una frase entera (hasta su punto) que nombra FIJO.
-    [GeneratedRegex(@"[^.!?]*(?<![\p{L}\p{N}])FIJO(?![\p{L}\p{N}])[^.!?]*[.!?]?", RegexOptions.CultureInvariant)]
+    // Una frase entera (hasta su punto) que solo explica que no se puede corregir: «Al ser FIJO, no es corregible en esta
+    // revisión.», «No se puede cambiar.». En las demás solo se quita la palabra (MarcaFijo y Fijo).
+    [GeneratedRegex(@"[^.!?]*(?:(?<!\p{L})al\s+ser\s+FIJO(?![\p{L}\p{N}])|(?<!\p{L})no\s+es\s+corregible(?!\p{L})|(?<!\p{L})no\s+se\s+puede\s+cambiar(?!\p{L}))[^.!?]*[.!?]?",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FraseDeFijo();
+
+    [GeneratedRegex(@"\(\s*FIJO\s*\)", RegexOptions.CultureInvariant)]
+    private static partial Regex MarcaFijo();
+
+    // El espacio que queda delante de un signo al quitar «FIJO» («el tramo FIJO, que…»).
+    [GeneratedRegex(@"\s+([,.;:])", RegexOptions.CultureInvariant)]
+    private static partial Regex EspacioAntesDeSigno();
 }

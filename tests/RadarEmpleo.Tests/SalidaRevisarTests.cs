@@ -105,7 +105,7 @@ public class SalidaRevisarTests
         var revision = Validar(Salida("Lista", sugerencias: string.Join(',',
             Json2("Carta p1.t1 (FIJO): la fecha es de hace un mes. Al ser FIJO, no es corregible en esta revisión."),
             Json2("CV p9.t1 (FIJO): el tramo no existe, pero el aviso no se pierde."),
-            Json2("Algo de un tramo FIJO sin el principio de siempre."),
+            Json2("Algo de un tramo FIJO, sin el principio de siempre (FIJO). No se puede cambiar."),
             Json2("Nombrar Angular en el titular."),
             Json2("Un tramo fijo, en minúsculas, no cuenta; ni FIJOS."))));
 
@@ -114,7 +114,8 @@ public class SalidaRevisarTests
         [
             new AvisoAMano(TipoDocumento.Carta, "p1.t1", "La fecha es de hace un mes."),
             new AvisoAMano(TipoDocumento.CV, null, "El tramo no existe, pero el aviso no se pierde."),
-            new AvisoAMano(null, null, "Algo de un tramo FIJO sin el principio de siempre.")
+            // Sin las frases que solo dicen que no se puede corregir, y sin la palabra en las demás.
+            new AvisoAMano(null, null, "Algo de un tramo, sin el principio de siempre.")
         ], revision.RevisarAMano);
     }
 
