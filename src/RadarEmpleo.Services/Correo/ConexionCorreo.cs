@@ -75,6 +75,10 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
             if (_estado.Estado == EstadoConexionCorreo.Conectado) return _estado;
             if (_intento is null)
             {
+                // La cuenta de antes (caducada o con error) deja de valer: si este intento se cancela, al reiniciar no
+                // debe salir «Conectado» con una cuenta cuyo token ya no está.
+                Borrar(_rutaCuenta);
+                _cuenta = null;
                 _intento = new Intento();
                 nuevo = true;
             }
@@ -121,7 +125,7 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
 
         // La cuenta se apunta y el estado se fija bajo el mismo cerrojo que Cancelar: o queda conectada con su
         // cuenta.json, o (cancelado) no queda ni lo uno ni lo otro.
-        bool obsoleto;
+        bool obsoleto, quitar;
         lock (_cerrojo)
         {
             obsoleto = _intento != intento;
@@ -144,15 +148,13 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
                 _estado = final;
                 _intento = null;
             }
+            // Un token sin cuenta.json (cancelado cuando MSAL quizá ya lo había guardado, o sin poder apuntar la cuenta)
+            // no lo podría borrar nadie: se quita. Nunca si otro intento está en marcha o ya ha conectado.
+            quitar = obsoleto ? _intento is null && _estado.Estado != EstadoConexionCorreo.Conectado
+                : cuenta is not null && final.Estado != EstadoConexionCorreo.Conectado;
         }
-        // Cancelado (o sustituido) cuando MSAL quizá ya había guardado el token: se quita, para que no quede en la caché
-        // un token sin cuenta.json que nadie puede borrar. Salvo que otro intento haya conectado mientras tanto.
-        if (obsoleto)
-        {
-            if (Estado().Estado != EstadoConexionCorreo.Conectado) await QuitarSinFallarAsync();
-            return;
-        }
-        intento.Codigo.TrySetResult(final);
+        if (!obsoleto) intento.Codigo.TrySetResult(final);
+        if (quitar) await QuitarSinFallarAsync();
     }
 
     private async Task QuitarSinFallarAsync()
@@ -161,9 +163,10 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
         {
             await _identidad.QuitarAsync(CancellationToken.None);
         }
-        catch (ConexionCorreoException error)
+        catch (Exception error)
         {
-            _log.LogWarning("No se ha podido quitar el token de un intento cancelado: {Motivo}", error.Message);
+            // En segundo plano: que no se pierda en una tarea sin observar.
+            _log.LogWarning("No se ha podido quitar el token suelto de un intento de conexión ({Tipo}).", error.GetType().Name);
         }
     }
 

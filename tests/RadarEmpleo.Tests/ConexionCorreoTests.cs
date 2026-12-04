@@ -235,6 +235,40 @@ public sealed class ConexionCorreoTests : IDisposable
     }
 
     [Fact]
+    public async Task Empezar_DesdeCaducado_OlvidaLaCuentaDeAntesYSiSeCancelaAlReiniciarEstaDesconectado()
+    {
+        var conexion = await Conectada();
+        _identidad.Caducada = true;
+        await Assert.ThrowsAsync<ReglaNegocioException>(() => conexion.TokenAsync(CancellationToken.None));
+        _identidad.EsperarConfirmacion = true;
+
+        Assert.Equal(Conectando, await conexion.EmpezarAsync(CancellationToken.None));
+        Assert.False(File.Exists(RutaCuenta));
+        conexion.Cancelar();
+
+        Assert.Equal(EstadoCorreo.Desconectado, Conexion().Estado());
+    }
+
+    [Fact]
+    public async Task SiNoSePuedeApuntarLaCuenta_QuedaEnErrorYQuitaElTokenSuelto()
+    {
+        File.WriteAllText(_carpeta, "un archivo donde debería ir la carpeta");
+        try
+        {
+            var conexion = Conexion();
+
+            await conexion.EmpezarAsync(CancellationToken.None);
+            await Esperar.HastaAsync(() => _identidad.Quitadas == 1, "No se ha quitado el token que no se pudo apuntar.");
+
+            Assert.Equal(new EstadoCorreo(EstadoConexionCorreo.Error, Motivo: ConexionCorreo.MotivoCuentaNoGuardada), conexion.Estado());
+        }
+        finally
+        {
+            File.Delete(_carpeta);
+        }
+    }
+
+    [Fact]
     public async Task Token_SinRespuestaDeMicrosoft_DaElMotivoSinCodigoYSigueConectado()
     {
         var conexion = await Conectada();
