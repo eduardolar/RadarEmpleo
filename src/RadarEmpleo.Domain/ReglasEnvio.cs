@@ -14,8 +14,13 @@ public static class ReglasEnvio
     public const string MensajeActivo = "Esta candidatura ya tiene un correo preparado, enviándose o enviado.";
     public const string MensajeYaEnviada = "Esta candidatura ya está enviada.";
     public const string MensajeNoPreparada = "Solo se puede enviar una candidatura que está en «Preparada».";
+    /// <summary>Al pulsar «Enviar correo», la candidatura ha salido de Preparada con el borrador abierto.</summary>
+    public const string MensajeYaNoPreparada =
+        "Esta candidatura ya no está como Preparada: el correo no se envía. Descártalo en la ficha.";
     public const string MensajePreparacionActiva = "Hay una preparación en marcha: espera a que termine para enviar.";
     public const string MensajeSinPreparacionLista = "Primero hace falta una preparación lista: el CV revisado es lo que se adjunta.";
+    public const string MensajeBorradorSinEnviar = "Hay un correo sin enviar para esta candidatura: ábrelo en la ficha y envíalo o descártalo.";
+    public const string MensajeCorreoSinConfirmar = "Antes, di en la ficha de la candidatura si el correo salió o no.";
 
     /// <summary>
     /// Comprueba que se puede preparar un envío para <paramref name="candidatura"/> y devuelve la preparación de la que
@@ -77,4 +82,28 @@ public static class ReglasEnvio
         var empresa = candidatura.Empresa?.Nombre ?? "esta empresa";
         return $"El {dia} ya enviaste una candidatura a {empresa} («{ultima.Candidatura.Puesto}»): mira que no sea la misma oferta.";
     }
+
+    /// <summary>
+    /// Pasar la candidatura a Enviada a mano («Marcar enviada», «Mover a…», arrastrando en el tablero o al importar el registro)
+    /// no se puede mientras su correo está a medias: con un borrador (<see cref="EstadoEnvio.EsperaTuOk"/>), porque se
+    /// quedaría sin enviar, y enviándose o <see cref="EstadoEnvio.SinConfirmar"/>, porque antes hay que decir si salió (si
+    /// salió, ya la pasa a Enviada el propio envío). El envío no pasa por aquí. A cualquier otro estado, o sin correo a
+    /// medias, no hace nada.
+    /// </summary>
+    /// <param name="estadosEnvios">Los estados de los envíos de la candidatura que se mueve.</param>
+    /// <exception cref="ReglaNegocioException">Con <see cref="CodigosEnvio.CorreoEnMarcha"/>.</exception>
+    public static void ComprobarPasoAEnviada(EstadoCandidatura nuevo, IEnumerable<EstadoEnvio> estadosEnvios)
+    {
+        if (nuevo != EstadoCandidatura.Enviada) return;
+        // TODO F10: un portal rellenándose (Rellenando) también debería impedirlo, con su propio texto.
+        var estados = estadosEnvios.ToList();
+        if (estados.Contains(EstadoEnvio.EsperaTuOk))
+            throw new ReglaNegocioException(MensajeBorradorSinEnviar, CodigosEnvio.CorreoEnMarcha);
+        if (estados.Any(e => e is EstadoEnvio.Enviando or EstadoEnvio.SinConfirmar))
+            throw new ReglaNegocioException(MensajeCorreoSinConfirmar, CodigosEnvio.CorreoEnMarcha);
+    }
+
+    /// <summary>Los estados de un correo a medias, los que impiden pasar a Enviada a mano (<see cref="ComprobarPasoAEnviada"/>).</summary>
+    public static readonly IReadOnlyList<EstadoEnvio> EstadosCorreoAMedias =
+        [EstadoEnvio.EsperaTuOk, EstadoEnvio.Enviando, EstadoEnvio.SinConfirmar];
 }

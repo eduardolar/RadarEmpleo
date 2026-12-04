@@ -241,7 +241,8 @@ public class ImportacionService
 
     private static Task<List<CandidaturaExistente>> LeerExistentesAsync(AppDbContext db) =>
         db.Candidaturas.AsNoTracking()
-            .Select(c => new CandidaturaExistente(c.Id, c.ClaveImportacion, c.Empresa.NombreNormalizado, c.Puesto, c.Estado))
+            .Select(c => new CandidaturaExistente(c.Id, c.ClaveImportacion, c.Empresa.NombreNormalizado, c.Puesto, c.Estado,
+                db.Envios.Any(e => e.CandidaturaId == c.Id && ReglasEnvio.EstadosCorreoAMedias.Contains(e.Estado))))
             .ToListAsync();
 
     /// <summary>
@@ -277,7 +278,8 @@ public class ImportacionService
     /// <summary>
     /// El cambio lleva la fecha de hoy: la del registro es la de la fila, no la de este cambio, y usarla
     /// colocaría el cambio antes que otros que ya están en el historial. Si entre la comparación y esta
-    /// lectura otra petición ha cambiado el estado (o borrado la candidatura), lo comparado ya no vale.
+    /// lectura otra petición ha cambiado el estado (o borrado la candidatura), lo comparado ya no vale. Tampoco pasa a
+    /// Enviada con un correo de la app a medias (409 <see cref="CodigosEnvio.CorreoEnMarcha"/>).
     /// </summary>
     private static async Task AvanzarAsync(AppDbContext db, FilaLote fila, FilaVistaPreviaDto comparada, DateTime ahora)
     {
@@ -287,6 +289,9 @@ public class ImportacionService
             .FirstOrDefaultAsync(c => c.Id == comparada.CandidaturaId);
         if (candidatura is null || candidatura.Estado != comparada.EstadoActual)
             throw new ReglaNegocioException(MensajeCambiadasEnOtraPestana);
+        // Por si el correo se ha creado entre la comparación y ahora: la comparación ya lo da como conflicto.
+        ReglasEnvio.ComprobarPasoAEnviada(fila.Estado,
+            await db.Envios.Where(e => e.CandidaturaId == candidatura.Id).Select(e => e.Estado).ToListAsync());
 
         candidatura.CambiarEstado(fila.Estado, ahora, Origen.Registro, fila.MotivoDescarte, fila.MotivoDescarteTexto, fila.Nota);
     }

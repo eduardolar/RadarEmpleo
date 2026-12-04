@@ -188,6 +188,8 @@ public class CandidaturasService
     /// Cambia el estado aplicando <see cref="ReglasEstado"/> y los efectos de
     /// <see cref="Candidatura.CambiarEstado"/> (historial, fecha de envío, seguimiento a las 09:00 de
     /// Madrid a +7 días, cierre de seguimientos al pasar a Entrevista u Oferta, descartar, cerrar o reabrir).
+    /// No pasa a Enviada con el correo de la app a medias (<see cref="ReglasEnvio.ComprobarPasoAEnviada"/>, 409
+    /// <see cref="CodigosEnvio.CorreoEnMarcha"/>); el envío la pasa él mismo, sin este método.
     /// Devuelve la ficha actualizada o null si no existe.
     /// </summary>
     /// <param name="origen">Lo pone quien llama, nunca el cuerpo de la petición.</param>
@@ -201,6 +203,10 @@ public class CandidaturasService
         await using var db = await _factory.CreateDbContextAsync();
         var candidatura = await CargarCompletaAsync(db, id, seguimiento: true);
         if (candidatura is null) return null;
+        // Solo si la transición vale: una no permitida da su propio 409, que dice mejor qué pasa.
+        if (candidatura.PuedePasarA(estado))
+            ReglasEnvio.ComprobarPasoAEnviada(estado,
+                await db.Envios.Where(e => e.CandidaturaId == id).Select(e => e.Estado).ToListAsync());
 
         candidatura.CambiarEstado(
             estado,

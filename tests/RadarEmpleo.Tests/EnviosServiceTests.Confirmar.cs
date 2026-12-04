@@ -116,17 +116,20 @@ public sealed partial class EnviosServiceTests
     }
 
     [Fact]
-    public async Task Confirmar_SiLaCandidaturaYaSeHabiaMovidoAEnviadaAMano_ElEnvioQuedaEnviadoConSuNotaYLaCandidaturaComoEstaba()
+    public async Task Confirmar_SiLaCandidaturaSeMueveAEnviadaAManoMientrasSeEnvia_ElEnvioQuedaEnviadoConSuNotaYLaCandidaturaComoEstaba()
     {
         var (p, borrador) = await BorradorListoAsync();
-        await using (var db = CreateContext())
+        // Ya comprobado que estaba en Preparada, al releer los PDF (la API ya no deja hacerlo con el correo a medias, pero
+        // otra copia de la app o una versión vieja sí).
+        async Task MoverAMano()
         {
+            await using var db = CreateContext();
             var aMano = await db.Candidaturas.Include(c => c.Recordatorios).SingleAsync(c => c.Id == p.CandidaturaId);
             aMano.CambiarEstado(EstadoCandidatura.Enviada, AhoraInicial, Origen.Manual);
             await db.SaveChangesAsync();
         }
 
-        var dto = (await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen))!;
+        var dto = (await Servicio(FactoryAntesDeConsultar("FROM \"Documentos\"", MoverAMano)).ConfirmarAsync(borrador.Id, borrador.HashResumen))!;
 
         Assert.Equal(EstadoEnvio.Enviada, dto.Estado);
         var candidatura = await CandidaturaAsync(p.CandidaturaId);
@@ -460,6 +463,32 @@ public sealed partial class EnviosServiceTests
         Assert.Empty(_enviador.Mensajes);
     }
 
+    [Theory]
+    [InlineData(EstadoCandidatura.Descartada)]
+    [InlineData(EstadoCandidatura.Entrevista)]
+    [InlineData(EstadoCandidatura.Enviada)]
+    public async Task Confirmar_SiLaCandidaturaHaSalidoDePreparadaConElBorradorAbierto_Da409SinMandarNada(EstadoCandidatura estado)
+    {
+        var (p, borrador) = await BorradorListoAsync();
+        // Sin pasar por la API, que ya no deja marcarla Enviada con el borrador (otra copia de la app o una versión vieja sí).
+        await using (var db = CreateContext())
+        {
+            var candidatura = await db.Candidaturas.Include(c => c.Recordatorios).SingleAsync(c => c.Id == p.CandidaturaId);
+            candidatura.CambiarEstado(estado, AhoraInicial, Origen.Manual, estado == EstadoCandidatura.Descartada ? MotivoDescarte.Otro : null);
+            await db.SaveChangesAsync();
+        }
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen));
+
+        Es409(error, CodigosEnvio.CandidaturaNoPreparada, ReglasEnvio.MensajeYaNoPreparada);
+        Assert.Empty(_enviador.Mensajes);
+        var guardado = Assert.Single(await EnviosAsync());
+        Assert.Equal((EstadoEnvio.EsperaTuOk, (DateTime?)null, borrador.HashResumen), (guardado.Estado, guardado.ConfirmadoEn, guardado.HashResumen));
+        Assert.Equal(estado, (await CandidaturaAsync(p.CandidaturaId)).Estado);
+        // Se puede descartar el borrador.
+        Assert.Equal(EstadoEnvio.Cancelada, (await Servicio().CancelarAsync(borrador.Id))!.Estado);
+    }
+
     // ---------------------------------------------------------------- sin confirmar: «Sí, salió» y «No salió»
 
     [Fact]
@@ -567,5 +596,62 @@ public sealed partial class EnviosServiceTests
         Assert.Equal(EstadoEnvio.Enviando, Assert.Single(await EnviosAsync()).Estado);
         Assert.Equal(0, Exportador.Llamadas);
         Assert.Equal([$"No se revisan los correos a medias: {MensajesEjecucion.OtraCopiaLlevaLaCola}"], _log.Mensajes);
+    }
+
+    // ---------------------------------------------------------------- marcarla enviada a mano con el correo a medias
+
+    [Theory]
+    [InlineData(EstadoEnvio.EsperaTuOk, ReglasEnvio.MensajeBorradorSinEnviar)]
+    [InlineData(EstadoEnvio.Enviando, ReglasEnvio.MensajeCorreoSinConfirmar)]
+    [InlineData(EstadoEnvio.SinConfirmar, ReglasEnvio.MensajeCorreoSinConfirmar)]
+    public async Task MarcarEnviadaAMano_ConElCorreoAMedias_Da409CorreoEnMarchaSinTocarLaCandidatura(EstadoEnvio estado, string mensaje)
+    {
+        var (p, envio) = estado == EstadoEnvio.SinConfirmar ? await SinConfirmarAsync() : await BorradorListoAsync();
+        if (estado == EstadoEnvio.Enviando) await PasarAEnviandoAsync(envio.Id);
+        var candidaturas = new CandidaturasService(Factory, Reloj, Exportador);
+        var antes = await CandidaturaAsync(p.CandidaturaId);
+        var exportados = Exportador.Llamadas;
+
+        Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() =>
+            candidaturas.CambiarEstadoAsync(p.CandidaturaId, new CambiarEstadoRequest(EstadoCandidatura.Enviada))), CodigosEnvio.CorreoEnMarcha, mensaje);
+
+        var despues = await CandidaturaAsync(p.CandidaturaId);
+        Assert.Equal((EstadoCandidatura.Preparada, antes.Historial.Count, 0, (DateTime?)null, antes.FechaUltimoCambio),
+            (despues.Estado, despues.Historial.Count, despues.Recordatorios.Count, despues.FechaEnvio, despues.FechaUltimoCambio));
+        Assert.Equal(exportados, Exportador.Llamadas);
+        Assert.Equal(estado, Assert.Single(await EnviosAsync()).Estado);
+        // A otro estado sí se puede: la regla solo cuida el paso a Enviada.
+        Assert.Equal(EstadoCandidatura.Descartada, (await candidaturas.CambiarEstadoAsync(p.CandidaturaId,
+            new CambiarEstadoRequest(EstadoCandidatura.Descartada, MotivoDescarte.Otro)))!.Estado);
+    }
+
+    [Fact]
+    public async Task MarcarEnviadaAMano_SiLaTransicionNoVale_DaSuPropio409YNoElDelCorreo()
+    {
+        var (p, _) = await SinConfirmarAsync();
+        var candidaturas = new CandidaturasService(Factory, Reloj, Exportador);
+        // Con el correo sin confirmar se puede saltar a Entrevista; desde ahí no se vuelve atrás a Enviada.
+        await candidaturas.CambiarEstadoAsync(p.CandidaturaId, new CambiarEstadoRequest(EstadoCandidatura.Entrevista));
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
+            candidaturas.CambiarEstadoAsync(p.CandidaturaId, new CambiarEstadoRequest(EstadoCandidatura.Enviada)));
+
+        Assert.Null(error.Codigo);
+        Assert.Equal(EstadoCandidatura.Entrevista, (await CandidaturaAsync(p.CandidaturaId)).Estado);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MarcarEnviadaAMano_TrasDescartarElBorradorOConfirmarQueNoSalio_Deja(bool borrador)
+    {
+        var (p, envio) = borrador ? await BorradorListoAsync() : await SinConfirmarAsync();
+        if (borrador) await Servicio().CancelarAsync(envio.Id);
+        else await Servicio().NoSalioAsync(envio.Id);
+
+        var detalle = (await new CandidaturasService(Factory, Reloj, Exportador)
+            .CambiarEstadoAsync(p.CandidaturaId, new CambiarEstadoRequest(EstadoCandidatura.Enviada)))!;
+
+        Assert.Equal((EstadoCandidatura.Enviada, (DateTime?)AhoraInicial), (detalle.Estado, detalle.FechaEnvio));
     }
 }

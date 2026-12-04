@@ -271,10 +271,11 @@ principal. Cada bloque es una tarjeta de borde fino (`border-borde-fino`, sin so
   enseña un estado vacío con «Ir al tablero» (con borde). Al final, la letra pequeña en
   monoespaciada dice que solo cuenta lo que está en la app y qué no entra en cada cifra.
 - **Ajustes:** un bloque «Esta app» con el modo y la versión, otro «Agentes de Claude» (ver «Agentes
-  y ejecuciones») y una línea en monoespaciada con lo que llegará («Aquí llegarán el envío manual o
-  automático y el cambio del tope diario.»). Los dos bloques son un `dl` a dos columnas, con las
-  etiquetas del mismo ancho para que los valores empiecen en la misma columna. Sin botones, salvo
-  los de texto para reintentar.
+  y ejecuciones»), el de «Correo» (ver «Correo y envío») y una línea en monoespaciada con lo que
+  llegará («Aquí llegarán el envío automático y el cambio del tope diario.»). «Esta app» y «Agentes
+  de Claude» son un `dl` a dos columnas, con las etiquetas del mismo ancho para que los valores
+  empiecen en la misma columna, y sin botones, salvo los de texto para reintentar. «Correo» no es un
+  `dl`: es un estado en frases con sus botones (con borde; el único relleno es el de copiar el código).
 
 ### Botones
 
@@ -853,6 +854,56 @@ Sabido y aceptado: un texto escrito sin pensar en Markdown puede cambiar de aspe
    tejado.».
 3. El aviso de abajo (ver Avisos) dice que se ha programado el seguimiento a 7 días y ofrece
    «Deshacer» por si se ha pulsado sin querer.
+
+### Correo y envío (F9)
+
+La candidatura sale por correo desde la cuenta de Outlook o Hotmail de Eduardo, con Microsoft Graph y
+sin Claude. Todo lo que cambia algo se hace **solo desde el PC**; el móvil lo ve en lectura.
+
+**Correo, en Ajustes.** Un bloque «Correo» con su `h2`, del mismo estilo que los demás, con un
+`role="status"` que anuncia cada cambio:
+
+- **Aún no se puede conectar** (falta registrar la app en Microsoft): lo explica, sin botones.
+- **Sin conectar**: «Conectar el correo» (con borde).
+- **Conectando**: los tres pasos numerados, el código grande en monoespaciada (se puede
+  seleccionar), «Copiar el código y abrir microsoft.com/link» (relleno: abre otra pestaña) y
+  «Copiar código», la hora a la que caduca con la cuenta atrás y «Cancelar». Debajo, en pequeño, que
+  RadarEmpleo solo podrá enviar correos en su nombre y ver su nombre y su dirección, nunca su
+  contraseña. Un código caducado sale tachado, con «Pedir otro código».
+- **Conectado**: con qué cuenta y «Desconectar» (con confirmación).
+- **Hay que volver a conectar** (Caducado: Microsoft pide iniciar sesión otra vez, p. ej. tras
+  meses sin usarlo) o Error: el motivo y «Volver a conectar». Nunca un error técnico.
+- Mientras siga el **modo prueba**, una línea más: los correos solo van a su propia dirección, no a
+  las empresas. En la demo, «Apagado».
+
+**Envío, en la ficha.** En Preparada, con la preparación Lista y desde el PC, el panel del correo
+dice «Tu CV y tu carta están listos.» y su botón relleno «Revisar y enviar por correo» es la acción
+principal; «Marcar enviada» pasa a borde (un solo relleno lima).
+
+- **Diálogo de vista previa**: De (la cuenta conectada, en lectura), Para, Asunto y Texto del correo
+  (editables; la plantilla es corta y neutra), los adjuntos con su tamaño y «Abrir en otra pestaña»,
+  y la casilla «Adjuntar también la carta». Sin cuenta conectada, lo dice con el camino a Ajustes. Los avisos van arriba: otra candidatura a la misma
+  empresa hace menos de 30 días y, en modo prueba, que solo va a su propia cuenta. «Enviar correo»
+  es el único relleno; mientras sale, «Enviando…» y desactivado (un doble clic no manda dos). Si el
+  correo cambió en otra pestaña o el PDF ya no es el revisado, lo dice y vuelve a cargar la vista
+  previa.
+- **Panel del envío**, según el estado:
+  - *Borrador sin enviar* (EsperaTuOk): «El correo para … está guardado, pero aún no ha salido.»,
+    con «Abrir» (el diálogo, que trae «Descartar este borrador»).
+  - *Enviando*: barra indeterminada y «Enviando el correo a …». Si Outlook no responde en 2
+    minutos, deja de esperar y pide volver a abrir la ficha más tarde.
+  - *Enviada*: «Enviado por correo a … el …», con el asunto y los adjuntos.
+  - *Sin confirmar*: «No sabemos si el correo a … ha salido.» y que lo busque en Enviados de
+    Outlook antes de nada; «Sí, salió» la pasa a Enviada (con la fecha en que salió) y «No salió»
+    lo anota y deja «Volver a intentarlo». Nunca se reenvía solo.
+  - En el móvil, todo en lectura, con «Confírmalo en el PC».
+- **Al salir**: cae el sello «ENVIADA» (ver «El momento cumbre») y el aviso del seguimiento a 7
+  días, **sin «Deshacer»**: el correo ya ha salido.
+- **Con el correo a medias** (borrador, enviándose o sin confirmar) no se puede pasar a Enviada a
+  mano: en la ficha, «Marcar enviada» explica por qué; en el tablero, la API responde 409
+  `CorreoEnMarcha` y la tarjeta vuelve a su columna con el aviso. Los dos sitios dicen lo mismo:
+  «Hay un correo sin enviar para esta candidatura: ábrelo en la ficha y envíalo o descártalo.» o
+  «Antes, di en la ficha de la candidatura si el correo salió o no.».
 
 ### Movimiento
 

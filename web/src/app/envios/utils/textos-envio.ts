@@ -65,6 +65,10 @@ const CON_DETALLE: readonly string[] = [
 /** Con «Sí, salió» o «No salió», EnvioNoConfirmable no es que ya no espere el OK */
 const NO_SIN_CONFIRMAR = 'Solo se puede decir si salió de un correo que está sin confirmar.';
 
+/** Al enviar, CandidaturaNoPreparada es que ha cambiado de estado con el borrador abierto (el mismo texto que la API) */
+const YA_NO_PREPARADA =
+  'Esta candidatura ya no está como Preparada: el correo no se envía. Descártalo en la ficha.';
+
 /**
  * El mensaje de un error de los envíos: el de su `codigo` si es conocido; si no, el de la API.
  * `operacion`, la que ha fallado, afina el de EnvioNoConfirmable
@@ -76,6 +80,12 @@ export function textoErrorEnvio(error: ErrorApi, operacion?: OperacionEnvio): st
     (operacion === 'ya-enviada' || operacion === 'no-salio')
   ) {
     return NO_SIN_CONFIRMAR;
+  }
+  if (
+    codigo === CODIGOS_ENVIO.candidaturaNoPreparada &&
+    (operacion === 'enviar' || operacion === 'confirmar')
+  ) {
+    return YA_NO_PREPARADA;
   }
   if (codigo !== undefined && error.detalle && CON_DETALLE.includes(codigo)) {
     return error.detalle;

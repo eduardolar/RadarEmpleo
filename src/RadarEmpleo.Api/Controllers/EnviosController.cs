@@ -91,6 +91,7 @@ public class EnviosController(EnviosService envios, DisponibilidadAgentes dispon
     /// el envío en Enviada, en SinConfirmar (no se sabe si salió) o otra vez en EsperaTuOk con su <c>error</c> (seguro que no
     /// salió). Repetirlo con el mismo resumen (doble clic) da 200 con cómo está, sin mandar otro. 400 sin destino (campo
     /// <c>para</c>) o sin resumen; 409 <c>ResumenCambiado</c>, <c>AdjuntoCambiado</c>, <c>EnvioNoConfirmable</c>,
+    /// <c>SinPreparacionLista</c>, <c>CandidaturaNoPreparada</c> (la candidatura ya no está en Preparada),
     /// <c>CorreoNoConectado</c>, <c>DestinoNoPermitido</c> o <c>CuentaCambiada</c>, y en todos sigue como estaba.
     /// </summary>
     [HttpPost("envios/{id:int}/confirmar")]

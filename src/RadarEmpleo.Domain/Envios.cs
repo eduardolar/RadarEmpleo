@@ -51,7 +51,7 @@ public static class CodigosEnvio
     public const string Activo = "EnvioActivo";
     /// <summary>La candidatura ya está en Enviada o más allá (Entrevista, Oferta).</summary>
     public const string YaEnviada = "YaEnviada";
-    /// <summary>La candidatura no está en Preparada.</summary>
+    /// <summary>La candidatura no está en Preparada: al crear el borrador o, si ha cambiado con él abierto, al enviarlo.</summary>
     public const string CandidaturaNoPreparada = "CandidaturaNoPreparada";
     public const string SinPreparacionLista = "SinPreparacionLista";
     /// <summary>Hay una preparación trabajando (el mismo código de la F8, con <c>preparacionActivaId</c>).</summary>
@@ -71,6 +71,8 @@ public static class CodigosEnvio
     public const string DestinoNoPermitido = "DestinoNoPermitido";
     /// <summary>La cuenta conectada al pulsar «Enviar correo» no es la que se vio en la vista previa (se reconectó otra).</summary>
     public const string CuentaCambiada = "CuentaCambiada";
+    /// <summary>Pasar la candidatura a Enviada a mano con su correo a medias (borrador, enviándose o sin confirmar).</summary>
+    public const string CorreoEnMarcha = "CorreoEnMarcha";
 }
 
 /// <summary>
