@@ -510,6 +510,10 @@ public class ReglasCandidaturaTests
     [InlineData("Mi trabajo: evil . com / x", "evil . com / x")] // espacios alrededor del punto y de la barra
     [InlineData("Mi trabajo: evil .com/x", "evil .com/x")]
     [InlineData("Mi trabajo: evil. com/x", "evil. com/x")] // espacio solo detrás del punto, con un dominio corriente
+    [InlineData("Mi trabajo: evil. org/x", "evil. org/x")]
+    [InlineData("Mi trabajo: microsoft.evil.com/x", "microsoft.evil.com/x")] // parece un espacio de nombres, pero acaba en «.com»
+    [InlineData("Mi trabajo: microsoft.com/x", "microsoft.com/x")]
+    [InlineData("Mi trabajo: evil . dev / x", "evil . dev / x")] // con espacios a los dos lados, cualquier dominio
     public void Comprobar_DireccionWebQueNoEstabaEnElCv_Falla(string texto, string cita)
     {
         Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, cita, "Hay una dirección web que no está en el CV de partida.",
@@ -531,6 +535,11 @@ public class ReglasCandidaturaTests
     [InlineData("Mi trabajo: https:\\\\ejemplo.org\\lucia")] // la del CV, con barras invertidas
     [InlineData("Frontend con Angular y .NET/C#.")] // un espacio solo delante del punto, y «net»
     [InlineData("Backend con .NET/C#.")]
+    [InlineData("Contenedores con Docker. Dev/Prod separados.")] // un punto y seguido, con un dominio que es palabra de un CV
+    [InlineData("Modalidad: remoto. Online/presencial.")]
+    [InlineData("Modelos con Python. AI/ML en producción.")]
+    [InlineData("Serialización con System.Text.Json/Newtonsoft.")] // espacios de nombres de .NET
+    [InlineData("Trazas con Microsoft.Extensions.Logging/Serilog y System.IO/streams.")]
     public void Comprobar_DireccionWebQueYaEstabaEnElCvOQueNoLoEs_NoFalla(string texto)
     {
         Assert.Empty(ConCambioEnCv(texto));

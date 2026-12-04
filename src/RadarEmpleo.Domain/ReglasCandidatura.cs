@@ -60,7 +60,8 @@ public sealed record DatosReglasCandidatura
 /// unidad detrás («equipo de 8 personas») o con una letra delante («v15»), un número con letra por debajo de diez sin
 /// unidad, un nivel que ya tenía otro idioma («Francés C1» deja pasar «Inglés C1»), un nivel insinuado sin nombrarlo,
 /// un nivel con palabras corrientes lejos del nombre del idioma («Inglés: B2. Nivel avanzado en reuniones»),
-/// una dirección web sin «http», sin «www.» y sin ruta («ejemplo.com», «ejemplo punto com») y la empresa de partida
+/// una dirección web sin «http», sin «www.» y sin ruta («ejemplo.com», «ejemplo punto com»), una con un espacio a un solo
+/// lado del punto y un dominio que parece una palabra («ejemplo. dev/x», «ejemplo .net/x») y la empresa de partida
 /// escrita de otra manera.
 /// </para>
 /// </summary>
@@ -228,18 +229,25 @@ public static partial class ReglasCandidatura
     [GeneratedRegex(@"(?<marca>(h\s*t\s*t\s*p\s*s?|f\s*t\s*p\s*s?)\s*:\s*[/\\]\s*[/\\]|(?<![\p{L}\p{Nd}])w\s*w\s*w\s*\.)(?<resto>\S*)", Opciones, TopeMs)]
     private static partial Regex DireccionWeb();
 
-    // Dominios de primer nivel corrientes: con un espacio a un solo lado del punto («evil. com/x», «evil .com/x»)
-    // únicamente se mira con uno de estos, porque si no «…en APIs. Front/back» sería una dirección. Con el espacio solo
-    // delante, «net» tampoco: «Angular y .NET/C#» no es la dirección «y.net/c#».
-    private const string DominiosCorrientes =
-        "com|net|org|io|co|es|eu|dev|app|me|ly|info|biz|ai|cat|xyz|gl|gg|tv|to|us|uk|de|fr|it|pt|site|online|tech|link";
+    // Dominios de primer nivel corrientes.
+    private static readonly HashSet<string> DominiosCorrientes = new(StringComparer.Ordinal)
+    {
+        "com", "net", "org", "io", "co", "es", "eu", "dev", "app", "me", "ly", "info", "biz", "ai", "cat", "xyz", "gl", "gg", "tv",
+        "to", "us", "uk", "de", "fr", "it", "pt", "site", "online", "tech", "link",
+    };
+
+    // Con un espacio a un solo lado del punto («evil. com/x», «evil .com/x») solo se mira con uno de estos, porque si no
+    // «…en APIs. Front/back» sería una dirección. Fuera los corrientes que también son palabras de un CV o idiomas
+    // («Docker. Dev/Prod», «Remoto. Online/presencial», «Python. AI/ML», «Idiomas. ES/EN»). Con el espacio solo delante,
+    // «net» tampoco: «Angular y .NET/C#» no es la dirección «y.net/c#».
+    private const string DominiosConEspacio = "com|net|org|io|co|ly|biz|xyz|gg";
 
     // Sin «http» ni «www.»: un nombre con un dominio de primer nivel de 2 a 24 letras y una barra detrás («ejemplo.com/demo»,
     // «bit.ly/x», «evil.io\x»), con espacios alrededor del punto o de la barra («evil . com / x»). Sin la barra no se
     // mira: «ASP.NET», «Node.js» y «vue.es» se parecen demasiado. Con barra, lo que es una tecnología («ASP.NET/Core»,
     // «Node.js/Express») se deja fuera en EsTecnologia; «CI/CD», «TCP/IP» y «C#/.NET» no casan porque no tienen un nombre
     // con punto delante de la barra.
-    [GeneratedRegex(@"(?<![\p{L}\p{Nd}@.\-])(?<nombre>[a-z0-9\-]+(\.[a-z0-9\-]+)*(\.|\s+\.\s+|\s+\.(?!net)(?=(" + DominiosCorrientes + @")\s*[/\\])|\.\s+(?=(" + DominiosCorrientes + @")\s*[/\\]))(?<tld>[a-z]{2,24}))\s*[/\\]\s*\S*",
+    [GeneratedRegex(@"(?<![\p{L}\p{Nd}@.\-])(?<nombre>[a-z0-9\-]+(\.[a-z0-9\-]+)*(\.|\s+\.\s+|\s+\.(?!net)(?=(" + DominiosConEspacio + @")\s*[/\\])|\.\s+(?=(" + DominiosConEspacio + @")\s*[/\\]))(?<tld>[a-z]{2,24}))\s*[/\\]\s*\S*",
         Opciones, TopeMs)]
     private static partial Regex DominioConRuta();
 
@@ -247,8 +255,12 @@ public static partial class ReglasCandidatura
     // lo es. Uno de ellos con barra detrás («ASP.NET/Core») no es una dirección web, esté o no en el CV de partida.
     private static readonly HashSet<string> Tecnologias = new(StringComparer.Ordinal)
     {
-        "asp.net", "ado.net", "vb.net", "ml.net", "socket.io",
+        "asp.net", "ado.net", "vb.net", "ml.net", "socket.io", "system.io", "system.net",
     };
+
+    // Los espacios de nombres de .NET («System.Text.Json», «Microsoft.Extensions.Logging») también son tecnologías, si no
+    // acaban en un dominio corriente: «microsoft.evil.com/x» sí es una dirección.
+    private static readonly string[] EspaciosDeNombres = ["system.", "microsoft."];
 
     [GeneratedRegex(@"^((https?|ftps?)://)?(www\.)?", Opciones, TopeMs)]
     private static partial Regex PrefijoWeb();
@@ -590,8 +602,13 @@ public static partial class ReglasCandidatura
                 yield return new Hallazgo(ClaveWeb(m.Value), m.Index, m.Length);
     }
 
-    private static bool EsTecnologia(Match dominio) =>
-        dominio.Groups["tld"].Value == "js" || Tecnologias.Contains(SinEspacios(dominio.Groups["nombre"].Value));
+    private static bool EsTecnologia(Match dominio)
+    {
+        var nombre = SinEspacios(dominio.Groups["nombre"].Value);
+        var tld = dominio.Groups["tld"].Value;
+        return tld == "js" || Tecnologias.Contains(nombre)
+            || (EspaciosDeNombres.Any(e => nombre.StartsWith(e, StringComparison.Ordinal)) && !DominiosCorrientes.Contains(tld));
+    }
 
     // Sin espacios y con las barras invertidas como barras: «evil . com \ x» y «evil.com/x» son la misma dirección.
     private static string ClaveWeb(string direccion) =>
