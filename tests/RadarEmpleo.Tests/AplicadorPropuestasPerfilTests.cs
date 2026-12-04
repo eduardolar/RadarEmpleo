@@ -107,6 +107,32 @@ public class AplicadorPropuestasPerfilTests
         Assert.Equal([AplicadorPropuestasPerfil.ClaveEnConflicto], error.Extensiones!.Keys);
     }
 
+    /// <summary>Si en la sección que queda mal solo hay una, el mensaje no habla de juntarlas ni de desmarcar «alguna».</summary>
+    [Fact]
+    public void Aplicar_SiSoloUnaRompeSuSeccion_ElMensajeHablaDeEsaPropuesta()
+    {
+        var perfil = "## B\nUno\n## A\n" + new string('x', 19_600);
+        var aceptadas = new[] { P(1, TipoPropuestaPerfil.Anadir, 2, "- Dos"), P(2, TipoPropuestaPerfil.Anadir, 4, new string('c', 500)) };
+
+        var error = Assert.Throws<ValidacionException>(() => Aplicar(perfil, aceptadas));
+
+        Assert.Equal("Esa propuesta no se puede guardar: en la sección «A», la sección no puede pasar de 20.000 caracteres.", error.Message);
+        Assert.Equal([2], EnConflicto(error));
+    }
+
+    [Fact]
+    public void Aplicar_SiUnaSolaPasaDelTamanoDelPerfil_ElMensajeHablaDeEsaPropuesta()
+    {
+        var perfil = string.Concat("ABCD".Select(s => $"## {s}\n{new string('x', 14_900)}\n"));
+
+        var error = Assert.Throws<ValidacionException>(() => Aplicar(perfil, P(5, TipoPropuestaPerfil.Anadir, 2, new string('b', 1_000))));
+
+        Assert.Equal(AplicadorPropuestasPerfil.MensajeDemasiadoLargoUna, error.Message);
+        Assert.DoesNotContain("juntas", error.Message);
+        Assert.DoesNotContain("Desmarca alguna", error.Message);
+        Assert.Equal([5], EnConflicto(error));
+    }
+
     private static List<int> EnConflicto(ValidacionException error) =>
         Assert.IsType<List<int>>(error.Extensiones![AplicadorPropuestasPerfil.ClaveEnConflicto]);
 

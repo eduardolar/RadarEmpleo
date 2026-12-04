@@ -16,8 +16,12 @@ public static class AplicadorPropuestasPerfil
 {
     public const string MensajeSeccionesCambiadas =
         "Esas propuestas juntas cambiarían las secciones del perfil, y eso la app no lo hace. Desmarca alguna.";
+    public const string MensajeSeccionesCambiadasUna =
+        "Esa propuesta cambiaría las secciones del perfil, y eso la app no lo hace, así que no se puede guardar.";
     public const string MensajeDemasiadoLargo =
         "Esas propuestas juntas dejarían el perfil en más de 60.000 caracteres, lo más que la app guarda. Desmarca alguna.";
+    public const string MensajeDemasiadoLargoUna =
+        "Esa propuesta dejaría el perfil en más de 60.000 caracteres, lo más que la app guarda, así que no se puede guardar.";
 
     /// <summary>
     /// La extensión del 400 con los ids de las propuestas que no se pueden guardar juntas (de menor a mayor), para que el
@@ -53,7 +57,8 @@ public static class AplicadorPropuestasPerfil
 
         var nuevo = DocumentoPerfil.Partir(texto.ToString());
         // Defensivo: SalidaMejorarPerfil ya descarta las que crean o tocan títulos «## », así que no debería pasar nunca.
-        if (nuevo.Secciones.Count != perfil.Secciones.Count) throw EnConflicto(MensajeSeccionesCambiadas, aceptadas);
+        if (nuevo.Secciones.Count != perfil.Secciones.Count)
+            throw EnConflicto(aceptadas.Count == 1 ? MensajeSeccionesCambiadasUna : MensajeSeccionesCambiadas, aceptadas);
         for (var s = 0; s < nuevo.Secciones.Count; s++)
         {
             var nucleo = nuevo.Nucleo(s);
@@ -65,13 +70,14 @@ public static class AplicadorPropuestasPerfil
             catch (ValidacionException error)
             {
                 var tramo = perfil.Secciones[s];
-                throw EnConflicto(MensajeNoValen(nuevo.Secciones[s].Titulo, error.Message),
-                    aceptadas.Where(p => p.Linea - 1 >= tramo.LineaTitulo && p.Linea - 1 < tramo.Fin));
+                var enLaSeccion = aceptadas.Where(p => p.Linea - 1 >= tramo.LineaTitulo && p.Linea - 1 < tramo.Fin).ToList();
+                throw EnConflicto(MensajeNoValen(nuevo.Secciones[s].Titulo, error.Message, enLaSeccion.Count == 1), enLaSeccion);
             }
         }
         // Lo cuenta como el escritor (con el BOM), que también lo rechazaría, pero así el 400 dice que es por la suma de las propuestas.
         var resultado = nuevo.Recomponer();
-        if (resultado.Length > EscritorPerfil.MaximoCaracteres) throw EnConflicto(MensajeDemasiadoLargo, aceptadas);
+        if (resultado.Length > EscritorPerfil.MaximoCaracteres)
+            throw EnConflicto(aceptadas.Count == 1 ? MensajeDemasiadoLargoUna : MensajeDemasiadoLargo, aceptadas);
         return resultado;
     }
 
@@ -83,8 +89,10 @@ public static class AplicadorPropuestasPerfil
 
     /// <summary>
     /// «Esas propuestas juntas no se pueden guardar: en la sección «Notas», la línea 2 («---») es una raya…», con el mensaje de
-    /// <see cref="DocumentoPerfil.ValidarSeccion"/> (la línea contada como en el editor de la sección).
+    /// <see cref="DocumentoPerfil.ValidarSeccion"/> (la línea contada como en el editor de la sección). Si solo es
+    /// <paramref name="una"/>, «Esa propuesta no se puede guardar: …», sin hablar de juntarlas.
     /// </summary>
-    public static string MensajeNoValen(string seccion, string mensaje) =>
-        $"Esas propuestas juntas no se pueden guardar: en la sección «{seccion}», {char.ToLowerInvariant(mensaje[0])}{mensaje[1..]}";
+    public static string MensajeNoValen(string seccion, string mensaje, bool una = false) =>
+        $"{(una ? "Esa propuesta" : "Esas propuestas juntas")} no se puede{(una ? "" : "n")} guardar: en la sección «{seccion}», "
+        + $"{char.ToLowerInvariant(mensaje[0])}{mensaje[1..]}";
 }
