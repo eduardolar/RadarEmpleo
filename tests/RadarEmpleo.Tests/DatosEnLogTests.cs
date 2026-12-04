@@ -48,4 +48,16 @@ public class DatosEnLogTests
 
         Assert.Equal("IOException, 0x80070020", DatosEnLog.Fallo(error));
     }
+
+    [Theory]
+    [InlineData("ana.ejemplo@outlook.com", "a***@outlook.com")]
+    [InlineData("rrhh@inditec.es", "r***@inditec.es")]
+    [InlineData("", "***")]
+    [InlineData(null, "***")]
+    [InlineData("@inditec.es", "***")]
+    [InlineData("sin-arroba", "***")]
+    public void Correo_EnsenaSoloLaPrimeraLetraYElDominio(string? direccion, string esperado)
+    {
+        Assert.Equal(esperado, DatosEnLog.Correo(direccion));
+    }
 }
