@@ -164,8 +164,8 @@ public class CandidaturasService
     }
 
     /// <summary>
-    /// Guarda el texto de la oferta pegado en la ficha (<see cref="GuardarTextoOfertaRequest"/>), normalizado y recortado con
-    /// <see cref="TextoOfertaPegado.Normalizar"/>; vacío, lo borra. Como al editar, con
+    /// Guarda el texto de la oferta pegado en la ficha (<see cref="GuardarTextoOfertaRequest"/>), normalizado con
+    /// <see cref="TextoOfertaPegado.Normalizar"/> (si pasa del tope, <see cref="ValidacionException"/>); vacío, lo borra. Como al editar, con
     /// <see cref="GuardarTextoOfertaRequest.FechaUltimoCambioLeida"/> no pisa lo de otra pestaña o un análisis de Claude (409)
     /// y cambia <see cref="Candidatura.FechaUltimoCambio"/>. No sale en el radar, así que no lo regenera. Null si no existe.
     /// </summary>

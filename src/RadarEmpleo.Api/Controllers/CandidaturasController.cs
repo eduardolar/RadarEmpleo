@@ -65,15 +65,17 @@ public class CandidaturasController(CandidaturasService candidaturas, Documentos
     /// <summary>
     /// Guarda el texto de la oferta pegado en la ficha, para cuando la app no puede leerla (LinkedIn con sesión, una web
     /// que no responde): el análisis de encaje y la redacción lo usan en vez de descargarla. Vacío, lo borra. Se guarda
-    /// normalizado y recortado a 20000 caracteres. Como al editar, exige <c>fechaUltimoCambioLeida</c> (400 si falta) y da
+    /// normalizado; si así pasa de 20 000 caracteres, da 400 y no se guarda. El cuerpo no puede pasar de 1 MB (413). Como al editar, exige <c>fechaUltimoCambioLeida</c> (400 si falta) y da
     /// 409 si la candidatura ha cambiado desde esa versión.
     /// </summary>
     [HttpPut("{id:int}/texto-oferta")]
     [Consumes("application/json")]
+    [RequestSizeLimit(1_048_576)]
     [ProducesResponseType<CandidaturaDetalleDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
     public async Task<ActionResult<CandidaturaDetalleDto>> GuardarTextoOferta(int id, GuardarTextoOfertaRequest peticion)
     {

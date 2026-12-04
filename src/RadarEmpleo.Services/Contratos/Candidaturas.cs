@@ -123,18 +123,12 @@ public sealed record GuardarCandidaturaRequest(
 
 /// <summary>
 /// El texto de la oferta pegado en la ficha, cuando la app no puede leerla (LinkedIn con sesión, una web que no responde).
-/// Vacío o null lo borra. Se guarda normalizado y como mucho con <see cref="Candidatura.LargoTextoOferta"/> caracteres (lo
-/// que pase se recorta): la ficha que devuelve trae el texto tal como ha quedado.
+/// Vacío o null lo borra. Se guarda normalizado (la ficha que devuelve trae el texto tal como ha quedado); si ya limpio pasa
+/// de <see cref="Candidatura.LargoTextoOferta"/> caracteres, no se guarda y da 400.
 /// </summary>
 /// <param name="FechaUltimoCambioLeida">Como al editar: la <c>FechaUltimoCambio</c> de la ficha que se tenía abierta. La API
 /// la exige (400 si falta) y da 409 si la candidatura ha cambiado desde entonces.</param>
-public sealed record GuardarTextoOfertaRequest(
-    [MaxLength(GuardarTextoOfertaRequest.LargoPegado, ErrorMessage = "El texto pegado es demasiado largo: pega solo el de la oferta.")] string? TextoOferta,
-    DateTime? FechaUltimoCambioLeida = null)
-{
-    /// <summary>Lo más largo que se acepta antes de normalizar y recortar: una página entera pegada sin querer no pasa.</summary>
-    public const int LargoPegado = 200_000;
-}
+public sealed record GuardarTextoOfertaRequest(string? TextoOferta, DateTime? FechaUltimoCambioLeida = null);
 
 /// <summary>
 /// Petición de cambio de estado. <paramref name="Estado"/> es obligatorio (es nullable solo para que

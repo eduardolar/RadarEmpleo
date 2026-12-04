@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http.Metadata;
 using RadarEmpleo.Api.Controllers;
 using RadarEmpleo.Api.Errores;
 using RadarEmpleo.Services.Contratos;
@@ -81,24 +82,40 @@ public sealed class TextoOfertaApiTests : IDisposable
     {
         var (id, version) = await CrearAsync();
 
-        var respuesta = await GuardarAsync(id, new string('a', GuardarTextoOfertaRequest.LargoPegado + 1), version);
+        var respuesta = await GuardarAsync(id, new string('a', 20_001), version);
 
         Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
         var problema = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("El texto pegado es demasiado largo: pega solo el de la oferta.",
+        Assert.Equal("El texto pegado es demasiado largo: pega solo el de la oferta (máximo 20 000 caracteres).",
             problema.GetProperty("errors").GetProperty("textoOferta")[0].GetString());
-        Assert.Equal(JsonValueKind.Null, (await FichaAsync(id)).GetProperty("textoOferta").ValueKind);
+        var ficha = await FichaAsync(id);
+        Assert.Equal((JsonValueKind.Null, version), (ficha.GetProperty("textoOferta").ValueKind, ficha.GetProperty("fechaUltimoCambio").GetString()));
+    }
+
+    /// <summary>
+    /// El tope de 1 MB del cuerpo lo aplica Kestrel (413); el servidor de pruebas no lo aplica, así que se comprueba que el
+    /// endpoint lo declara.
+    /// </summary>
+    [Fact]
+    public void ElEndpoint_LimitaElCuerpoAUnMega()
+    {
+        var limite = typeof(CandidaturasController).GetMethod(nameof(CandidaturasController.GuardarTextoOferta))!
+            .GetCustomAttributes(inherit: false).OfType<IRequestSizeLimitMetadata>().Single();
+
+        Assert.Equal(1_048_576, limite.MaxRequestBodySize);
     }
 
     [Fact]
-    public async Task MasLargoQueElTopeDeLaFicha_SeGuardaRecortado()
+    public async Task Vacio_BorraElTexto()
     {
         var (id, version) = await CrearAsync();
+        var guardada = await (await GuardarAsync(id, "Buscamos SQL.", version)).Content.ReadFromJsonAsync<JsonElement>();
 
-        var respuesta = await GuardarAsync(id, new string('a', 25_000), version);
+        var respuesta = await GuardarAsync(id, "  \n ", guardada.GetProperty("fechaUltimoCambio").GetString());
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        Assert.Equal(new string('a', 20_000), (await FichaAsync(id)).GetProperty("textoOferta").GetString());
+        Assert.Equal(JsonValueKind.Null, (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("textoOferta").ValueKind);
+        Assert.Equal(JsonValueKind.Null, (await FichaAsync(id)).GetProperty("textoOferta").ValueKind);
     }
 
     [Fact]

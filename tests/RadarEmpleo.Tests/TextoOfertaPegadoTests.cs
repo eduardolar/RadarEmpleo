@@ -34,11 +34,22 @@ public class TextoOfertaPegadoTests : ArnesSqliteTests
     }
 
     [Fact]
-    public void Normalizar_MasLargoQueElTope_SeRecortaSinPartirUnEmoji()
+    public void Normalizar_HastaElTopeYaLimpio_LoDejaEntero()
     {
-        Assert.Equal(new string('a', Candidatura.LargoTextoOferta), TextoOfertaPegado.Normalizar(new string('a', Candidatura.LargoTextoOferta + 5)));
-        Assert.Equal(new string('a', Candidatura.LargoTextoOferta - 1),
-            TextoOfertaPegado.Normalizar(new string('a', Candidatura.LargoTextoOferta - 1) + "😀"));
+        var justo = new string('a', Candidatura.LargoTextoOferta);
+
+        Assert.Equal(justo, TextoOfertaPegado.Normalizar(justo));
+        // Pasa del tope solo por los espacios que se quitan: cabe.
+        Assert.Equal(justo, TextoOfertaPegado.Normalizar($"   \n\n\n{justo}\n\n   "));
+    }
+
+    [Fact]
+    public void Normalizar_YaLimpioPasaDelTope_NoSeRecortaYDa400ConElCampo()
+    {
+        var error = Assert.Throws<ValidacionException>(() => TextoOfertaPegado.Normalizar(new string('a', Candidatura.LargoTextoOferta + 1)));
+
+        Assert.Equal(("El texto pegado es demasiado largo: pega solo el de la oferta (máximo 20 000 caracteres).", "textoOferta"),
+            (error.Message, error.Campo));
     }
 
     private Task<CandidaturaDetalleDto> CrearAsync() =>
