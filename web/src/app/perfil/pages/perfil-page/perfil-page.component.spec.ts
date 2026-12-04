@@ -669,6 +669,33 @@ describe('PerfilPageComponent', () => {
     });
   });
 
+  it('al guardar propuestas abre su sección aunque estuviera abierta y se plegara a mano', async () => {
+    const elemento = await abrir();
+    const editable = crearPerfil({ ...PERFIL, editable: true, hash: 'hash-1' });
+    http.expectOne('/api/perfil').flush(editable);
+    await fixture.whenStable();
+    responderMejorar(
+      crearPropuestas({
+        propuestas: [crearPropuesta({ seccion: 'Filtros de búsqueda (confirmados)' })],
+      }),
+    );
+    await fixture.whenStable();
+    const filtros = elemento.querySelectorAll('details')[1];
+    // Los filtros empiezan abiertos ([open] ya vale true): plegarla a mano no cambia la entrada
+    expect(filtros.open).toBe(true);
+    filtros.open = false;
+
+    elemento.querySelector<HTMLInputElement>('app-mejorar-perfil input[type=checkbox]')!.click();
+    await fixture.whenStable();
+    [...elemento.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('cambio en el perfil'))!
+      .click();
+    http.expectOne('/api/perfil/propuestas/7/aplicar').flush({ ...editable, hash: 'hash-2' });
+    await fixture.whenStable();
+
+    expect(filtros.open).toBe(true);
+  });
+
   it('sin motivo y sin poder editar, se queda el texto de siempre', async () => {
     const elemento = await abrir();
     http.expectOne('/api/perfil').flush(crearPerfil({ ...PERFIL, motivoNoEditable: null }));

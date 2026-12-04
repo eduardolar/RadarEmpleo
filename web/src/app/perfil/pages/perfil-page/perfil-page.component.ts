@@ -156,16 +156,17 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
   protected readonly abiertas = computed(() => {
     const secciones = this.perfil()?.secciones ?? [];
     const filtros = secciones.flatMap((s, i) => (/filtros?/i.test(s.titulo) ? [i] : []));
-    const guardadas = this.recienGuardadas();
-    const conCambios = secciones.flatMap((s, i) => (guardadas.has(s.titulo) ? [i] : []));
-    return new Set([...(filtros.length > 0 ? filtros : [0]), ...conCambios]);
+    return new Set(filtros.length > 0 ? filtros : [0]);
   });
 
   /** Las secciones en las que se acaban de guardar propuestas de Claude: se abren para verlas */
-  private readonly recienGuardadas = signal<ReadonlySet<string>>(new Set());
+  protected readonly recienGuardadas = signal<ReadonlySet<string>>(new Set());
+  /** Cuenta cada guardado: así se vuelven a abrir aunque se hayan plegado a mano */
+  protected readonly guardados = signal(0);
 
   protected abrirSecciones(titulos: string[]): void {
     this.recienGuardadas.set(new Set(titulos));
+    this.guardados.update((n) => n + 1);
   }
 
   protected reintentar(): void {
