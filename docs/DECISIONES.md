@@ -35,6 +35,9 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 | [D27](#d27) | Concurrencia optimista: la ficha se edita con la versión leída | 23/11/2026 |
 | [D28](#d28) | Al pasar a Entrevista se cierra el seguimiento y no se inventa otro | 13/11/2026 |
 | [D29](#d29) | Una preparación «Lista» pasa sola a Preparada, con «Deshacer» | 30/11/2026 |
+| [D30](#d30) | Un error del perfil nombra la línea por su número y por cómo empieza | 04/12/2026 |
+| [D31](#d31) | Si falla la publicación, «Reintentar» solo copia y no vuelve a pagar la revisión | 04/12/2026 |
+| [D32](#d32) | F9: el correo solo sale al confirmar la vista previa con su hash (propuesta) | 04/12/2026 |
 
 ---
 
@@ -269,3 +272,27 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 - **Decisión.** Pasa sola, con «Deshacer», como cualquier cambio de estado. Si acaba con fallos tras dos correcciones, no se mueve: ofrece «Pedir que lo corrija otra vez» o «Usarla igualmente».
 - **Descartado.** Pedir confirmación en cada preparación lista.
 - **Consecuencias.** Antes de usar los PDF los leo yo, y el envío (F9 y F10) tendrá su propia parada antes del último clic.
+
+<a id="d30"></a>
+## D30 · Un error del perfil nombra la línea por su número y por cómo empieza (04/12/2026)
+
+- **Contexto.** Al editar una sección del perfil, una línea que empieza por `#` o que lleva un carácter invisible se rechaza, y el error tiene que decir cuál es. Primero decía el número; en el cierre de la F14a se cambió por cómo empieza la línea, para no tener que contarlas. La revisión vio que con líneas repetidas (`---`, `-`) así ya no se sabía cuál era.
+- **Decisión.** Las dos cosas: «La línea 3 («## Otra») empieza por «#»…», con los 30 primeros caracteres visibles. Si la línea no tiene nada visible, solo el número. El mismo texto se calcula en C# y en TypeScript, con tests espejo en los dos lados.
+- **Descartado.** Solo el número (obliga a contar) o solo el principio (ambiguo con líneas iguales).
+- **Consecuencias.** Si cambia la regla en un lado, los tests del otro lo delatan. PR #78.
+
+<a id="d31"></a>
+## D31 · Si falla la publicación, «Reintentar» solo copia y no vuelve a pagar la revisión (04/12/2026)
+
+- **Contexto.** En la F8, tras aprobar el revisor, los documentos se copian a la carpeta de candidaturas. Si esa copia fallaba, «Reintentar» repetía la revisión: volvía a gastar, podía cambiar el veredicto y perder la aprobación, o quedarse sin poder seguir por el tope de la preparación ([D12](#d12)).
+- **Decisión.** El veredicto se guarda, y Reintentar tras un fallo al publicar solo repite la copia, sin llamar a Claude. Publicar se hace dentro del cerrojo de la cola, para que «Cancelar» no pueda dejar archivos a medio copiar.
+- **Descartado.** Repetir el paso entero, que es lo que hacía «Reintentar» con cualquier error.
+- **Consecuencias.** Un fallo del sistema de archivos ya no cuesta dinero ni una aprobación. Salió en la revisión de la D3, todavía en curso.
+
+<a id="d32"></a>
+## D32 · F9: el correo solo sale al confirmar la vista previa con su hash (propuesta, 04/12/2026)
+
+- **Contexto.** En la F9 la app enviará correos de verdad. Entre lo que veo en la vista previa y lo que se manda no puede colarse nada distinto: otro adjunto, otro destinatario, otro texto.
+- **Decisión propuesta por el arquitecto.** La vista previa lleva un hash de todo lo que se va a enviar, y solo `confirmar` con ese hash envía. Los adjuntos los elige el servidor, no el navegador. Un envío nunca se reintenta solo. Como el 202 de Microsoft Graph no garantiza la entrega, el estado tras enviar es «Sin confirmar».
+- **Descartado.** Enviar directamente desde el botón, sin vista previa atada a lo enviado.
+- **Consecuencias.** Pendiente de mi aprobación junto con el resto del plan de la F9.
