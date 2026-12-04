@@ -233,7 +233,7 @@ A mitad de la F7b paré para revisar la batería de tests:
 
 ### F13: la demo cerrada y el comprobador de datos personales (04/12 – en marcha)
 
-**Qué se busca.** Publicar una demo de la app con datos inventados sin que se pueda colar nada mío: ni un archivo de la carpeta Curriculum, ni la BD de verdad, ni un dato personal en el repositorio, que es público.
+**Qué se busca.** Publicar una demo de la app con datos inventados sin que se pueda colar nada mío: ni un archivo de la carpeta Curriculum, ni la BD de verdad, ni un dato personal en el repositorio, que es público. El plan del arquitecto, en 11 PR, está en [F13-PLAN.md](F13-PLAN.md).
 
 **La demo cerrada por construcción (#117).** La revisión encontró una fuga grave: si `appsettings.Local.json` estaba junto a la app, la demo también lo cargaba, y con él las rutas de verdad. Quien la visitara habría visto mi carpeta Curriculum. Se arregló de raíz, no con un parche: en la demo ese archivo se quita de la configuración aunque alguien lo añada, y además la demo no arranca si cualquier cosa podría tocar datos reales ([D40](DECISIONES.md#d40)):
 - Claude, Word, la descarga de ofertas y el correo se registran apagados, y al arrancar se comprueba que siguen así;
@@ -251,7 +251,7 @@ Pasó dos vueltas de revisión de código y tres de auditoría de seguridad, con
 
 El README del comprobador dice lo que no ve (homoglifos, base64, imágenes…), para que nadie lo tome como una garantía. Todavía no corre en el CI: eso va en el PR siguiente.
 
-**Problema: un test que fallaba a veces (#122).** El test de principio a fin del rastreo salía en rojo de vez en cuando en el CI. El 202 de la API trae la ejecución tal como está al responder, y el Claude falso, sin ninguna espera, a veces terminaba antes. No era un fallo de la app, porque un rastreo de verdad tarda minutos. Ahora el falso espera a que el test haya mirado el 202, sin pausas ni reintentos, y se ejecutó 30 veces seguidas sin fallar.
+**Problema: un test que fallaba a veces (#122).** El test de principio a fin del rastreo salía en rojo de vez en cuando en el CI; le pasó al propio #117, que pasó al relanzarlo. El 202 de la API trae la ejecución tal como está al responder, y el Claude falso, sin ninguna espera, a veces terminaba antes. No era un fallo de la app, porque un rastreo de verdad tarda minutos. Ahora el falso espera a que el test haya mirado el 202, sin pausas ni reintentos, y se ejecutó 30 veces seguidas sin fallar.
 
 ## Estado a 04/12/2026
 
