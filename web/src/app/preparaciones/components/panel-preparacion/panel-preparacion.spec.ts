@@ -377,6 +377,29 @@ describe('PanelPreparacion', () => {
         .flush(crearPreparacion({ estado: 'Revisando', fechaEstado: '2026-12-01T10:01:00Z' }));
     });
 
+    it('si falló al dejarlos en la carpeta, «Volver a copiarlos» sin línea de gasto', () => {
+      crear({
+        estado: 'Error',
+        estadoAlFallar: 'Lista',
+        veredicto: 'Lista',
+        error:
+          'El revisor ha dado por buenos los documentos, pero no se han podido dejar en la carpeta de la semana. Siguen aprobados: «Reintentar» solo vuelve a copiarlos, sin revisarlos otra vez ni gastar nada.',
+      });
+
+      expect(anuncio()).toContain('No ha salido al dejarlos en la carpeta.');
+      const boton = elemento().querySelector('button')!;
+      expect(boton.textContent!.trim()).toBe('Volver a copiarlos');
+      expect(boton.getAttribute('aria-describedby')).toBeNull();
+      expect(boton.getAttribute('aria-disabled')).not.toBe('true');
+      expect(elemento().querySelector('[id^="gasto-reintentar-"]')).toBeNull();
+      expect(elemento().textContent).not.toContain('tope diario');
+
+      boton.click();
+      http
+        .expectOne('/api/preparaciones/1/reintentar')
+        .flush(crearPreparacion({ estado: 'Lista', fechaEstado: '2026-12-01T10:02:00Z' }));
+    });
+
     it.each([
       'TopePreparacion',
       'TopeDiario',

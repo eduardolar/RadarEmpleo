@@ -61,7 +61,8 @@ const AL_FALLAR: Record<EstadoPreparacion, string> = {
   Redactando: 'al redactar',
   Revisando: 'al revisar',
   Corrigiendo: 'al corregir',
-  Lista: '',
+  // El revisor la aprobó, pero no se pudieron dejar en la carpeta de la semana (D3)
+  Lista: 'al dejarlos en la carpeta',
   ConFallos: '',
   Error: '',
   Cancelada: '',
@@ -128,19 +129,37 @@ export function textoVuelta(
     : null;
 }
 
+/**
+ * Falló al copiar a la carpeta de la semana unos documentos ya aprobados: reintentar solo los vuelve a
+ * copiar, sin revisar ni gastar nada (y sin mirar el tope)
+ */
+export function soloFaltaCopiar(
+  preparacion: Pick<Preparacion, 'estado' | 'estadoAlFallar'>,
+): boolean {
+  return preparacion.estado === 'Error' && preparacion.estadoAlFallar === 'Lista';
+}
+
 /** El texto del botón que manda a /reintentar: en ConFallos pide una corrección más */
-export function textoReintentar(preparacion: Pick<Preparacion, 'estado'>): string {
+export function textoReintentar(
+  preparacion: Pick<Preparacion, 'estado' | 'estadoAlFallar'>,
+): string {
+  if (soloFaltaCopiar(preparacion)) {
+    return 'Volver a copiarlos';
+  }
   return preparacion.estado === 'ConFallos' ? 'Corregir otra vez' : 'Reintentar';
 }
 
 /**
  * Lo que cuesta cada salida, sin empujar a ninguna: corregir gasta, quedártela así (si se puede) no.
- * `sePuedeQuedar`: «Quedármela así» está a la vista
+ * `sePuedeQuedar`: «Quedármela así» está a la vista. null si reintentar no gasta (solo vuelve a copiar)
  */
 export function textoGastoReintentar(
-  preparacion: Pick<Preparacion, 'estado'>,
+  preparacion: Pick<Preparacion, 'estado' | 'estadoAlFallar'>,
   sePuedeQuedar: boolean,
-): string {
+): string | null {
+  if (soloFaltaCopiar(preparacion)) {
+    return null;
+  }
   if (preparacion.estado !== 'ConFallos') {
     return 'Reintentar usa parte de tu tope diario de Claude.';
   }

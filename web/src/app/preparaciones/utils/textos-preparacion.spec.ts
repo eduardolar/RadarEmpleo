@@ -84,8 +84,10 @@ describe('documentosDe, textoVuelta y textoReintentar', () => {
   });
 
   it('en ConFallos reintentar es pedir otra corrección', () => {
-    expect(textoReintentar({ estado: 'ConFallos' })).toBe('Corregir otra vez');
-    expect(textoReintentar({ estado: 'Error' })).toBe('Reintentar');
+    expect(textoReintentar({ estado: 'ConFallos', estadoAlFallar: null })).toBe(
+      'Corregir otra vez',
+    );
+    expect(textoReintentar({ estado: 'Error', estadoAlFallar: null })).toBe('Reintentar');
   });
 });
 
@@ -266,15 +268,22 @@ describe('textoLista y textoAvisoTerminada', () => {
 
 describe('textoGastoReintentar y textoSiguientePaso', () => {
   it('el gasto compara las salidas sin empujar a ninguna', () => {
-    expect(textoGastoReintentar({ estado: 'ConFallos' }, true)).toBe(
+    expect(textoGastoReintentar({ estado: 'ConFallos', estadoAlFallar: null }, true)).toBe(
       'Corregir otra vez usa parte de tu tope diario de Claude; quedártela así no gasta nada.',
     );
-    expect(textoGastoReintentar({ estado: 'ConFallos' }, false)).toBe(
+    expect(textoGastoReintentar({ estado: 'ConFallos', estadoAlFallar: null }, false)).toBe(
       'Corregir otra vez usa parte de tu tope diario de Claude.',
     );
-    expect(textoGastoReintentar({ estado: 'Error' }, false)).toBe(
+    expect(textoGastoReintentar({ estado: 'Error', estadoAlFallar: 'Revisando' }, false)).toBe(
       'Reintentar usa parte de tu tope diario de Claude.',
     );
+  });
+
+  it('si solo falta volver a copiarlos, el botón lo dice y no hay gasto que contar', () => {
+    const copia = { estado: 'Error' as const, estadoAlFallar: 'Lista' as const };
+    expect(textoReintentar(copia)).toBe('Volver a copiarlos');
+    expect(textoGastoReintentar(copia, false)).toBeNull();
+    expect(textoReintentar({ estado: 'Error', estadoAlFallar: 'Revisando' })).toBe('Reintentar');
   });
 
   it('el siguiente paso empieza por las dudas si las hay', () => {

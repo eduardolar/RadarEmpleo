@@ -169,7 +169,9 @@
           disabledInteractive
           [disabled]="ocupada()"
           [attr.aria-label]="textoReintentar() + ': ' + nombre()"
-          [attr.aria-describedby]="'gasto-reintentar-' + preparacion().id"
+          [attr.aria-describedby]="
+            gastoReintentar() ? 'gasto-reintentar-' + preparacion().id : null
+          "
           (click)="reintentar()"
         >
           {{ textoReintentar() }}
@@ -184,7 +186,7 @@
           [disabled]="ocupada()"
           [attr.aria-label]="'Quedármela así: ' + nombre()"
           [attr.aria-describedby]="
-            puedeReintentar() ? 'gasto-reintentar-' + preparacion().id : null
+            puedeReintentar() && gastoReintentar() ? 'gasto-reintentar-' + preparacion().id : null
           "
           (click)="usarIgualmente()"
         >
@@ -192,9 +194,9 @@
         </button>
       }
     </div>
-    @if (puedeReintentar()) {
+    @if (puedeReintentar() && gastoReintentar(); as gasto) {
       <p [id]="'gasto-reintentar-' + preparacion().id" class="mt-2 text-xs text-on-surface-variant">
-        {{ gastoReintentar() }}
+        {{ gasto }}
       </p>
     }
     @if (puedeUsarIgualmente() && !usarIgualmenteDisponible()) {
