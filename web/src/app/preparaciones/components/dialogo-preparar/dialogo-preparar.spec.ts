@@ -12,6 +12,7 @@ import { crearOpciones, crearPreparacion } from '../../utils/preparacion-de-prue
 import {
   DatosDialogoPreparar,
   DialogoPreparar,
+  TEXTO_CV_SIN_CARTA,
   TEXTO_RETOMADA,
   TEXTO_YA_ENVIANDO,
 } from './dialogo-preparar';
@@ -45,6 +46,15 @@ function conDosCv(cambios: Partial<OpcionesPreparacion> = {}): OpcionesPreparaci
       },
     ],
     ...cambios,
+  };
+}
+
+/** Los mismos dos CV, pero el segundo (Beta) sin su carta al lado */
+function conBetaSinCarta(): OpcionesPreparacion {
+  const opciones = conDosCv();
+  return {
+    ...opciones,
+    cvsPartida: [opciones.cvsPartida[0], { ...opciones.cvsPartida[1], tieneCarta: false }],
   };
 }
 
@@ -614,6 +624,168 @@ describe('DialogoPreparar', () => {
 
       expect(texto()).toContain('Ahora mismo no se puede usar Claude desde aquí.');
       expect(document.activeElement).toBe(titulo());
+    });
+  });
+
+  describe('la carta de presentación', () => {
+    function notaCarta(): HTMLElement | null {
+      return elemento().querySelector('#nota-carta');
+    }
+
+    function errorCarta(): HTMLElement | null {
+      return elemento().querySelector('#error-carta');
+    }
+
+    function cartaBloqueada(): boolean {
+      return casillaCarta().getAttribute('aria-disabled') === 'true';
+    }
+
+    async function elegirCv(posicion: number): Promise<void> {
+      radios()[posicion].click();
+      await fixture.whenStable();
+    }
+
+    /** Pide preparar y la API responde 400 en `conCarta` */
+    async function rechazarCarta(): Promise<void> {
+      await pulsarPreparar();
+      http.expectOne(URL_PREPARACIONES).flush(
+        {
+          title: 'Datos no válidos.',
+          errors: {
+            conCarta: ['Este CV no tiene su carta al lado: desmarca la carta o elige otro CV.'],
+          },
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      await fixture.whenStable();
+    }
+
+    it('con un CV que la tiene se puede marcar y no lleva explicación', async () => {
+      await crear();
+      await responderOpciones(conBetaSinCarta());
+
+      expect(casillaCarta().checked).toBe(true);
+      expect(cartaBloqueada()).toBe(false);
+      expect(notaCarta()).toBeNull();
+      expect(casillaCarta().getAttribute('aria-describedby') ?? '').toBe('');
+    });
+
+    it('si el CV sugerido no la tiene, sale desmarcada, sin poder marcarla y explicando por qué', async () => {
+      await crear();
+      const opciones = crearOpciones({ conCartaSugerida: false });
+      await responderOpciones({
+        ...opciones,
+        cvsPartida: [{ ...opciones.cvsPartida[0], tieneCarta: false }],
+      });
+
+      expect(casillaCarta().checked).toBe(false);
+      expect(cartaBloqueada()).toBe(true);
+      expect(TEXTO_CV_SIN_CARTA).toBe('Este CV no tiene su carta de presentación al lado.');
+      expect(notaCarta()?.textContent?.trim()).toBe(TEXTO_CV_SIN_CARTA);
+      expect(casillaCarta().getAttribute('aria-describedby')).toBe('nota-carta');
+
+      casillaCarta().click();
+      await fixture.whenStable();
+
+      expect(casillaCarta().checked).toBe(false);
+      expect(texto()).not.toContain('Carta_Presentacion');
+      expect(botonEnviar()!.textContent!.trim()).toBe('Preparar CV');
+    });
+
+    it('al elegir un CV sin ella se desmarca y se manda sin carta', async () => {
+      await crear();
+      await responderOpciones(conBetaSinCarta());
+
+      await elegirCv(1);
+
+      expect(casillaCarta().checked).toBe(false);
+      expect(cartaBloqueada()).toBe(true);
+      expect(notaCarta()?.textContent?.trim()).toBe(TEXTO_CV_SIN_CARTA);
+      expect(texto()).not.toContain('Carta_Presentacion');
+      expect(botonEnviar()!.textContent!.trim()).toBe('Preparar CV');
+
+      await escribirStack('Angular');
+      await pulsarPreparar();
+
+      expect(http.expectOne(URL_PREPARACIONES).request.body).toEqual({
+        rutaCvPartida: RUTA_BETA,
+        stack: 'Angular',
+        conCarta: false,
+      });
+    });
+
+    it('al volver a un CV con carta se puede marcar otra vez y queda como estaba', async () => {
+      await crear();
+      await responderOpciones(conBetaSinCarta());
+
+      await elegirCv(1);
+      await elegirCv(0);
+
+      expect(cartaBloqueada()).toBe(false);
+      expect(casillaCarta().checked).toBe(true);
+      expect(notaCarta()).toBeNull();
+      expect(texto()).toMatch(/Carta:\s*Carta_Presentacion_Ejemplo_Persona_Acme/);
+    });
+
+    it('si se había desmarcado, al volver a un CV con carta no se marca sola', async () => {
+      await crear();
+      await responderOpciones(conBetaSinCarta());
+      casillaCarta().click();
+      await fixture.whenStable();
+
+      await elegirCv(1);
+      await elegirCv(0);
+
+      expect(cartaBloqueada()).toBe(false);
+      expect(casillaCarta().checked).toBe(false);
+    });
+
+    it('tras un error al preparar con un CV sin carta, sigue sin poder marcarse', async () => {
+      await crear();
+      await responderOpciones(conBetaSinCarta());
+      await elegirCv(1);
+      await pulsarPreparar();
+
+      http
+        .expectOne(URL_PREPARACIONES)
+        .flush({ detail: 'Algo falla.' }, { status: 500, statusText: 'Error' });
+      await fixture.whenStable();
+
+      expect(campoStack().disabled).toBe(false);
+      expect(cartaBloqueada()).toBe(true);
+      expect(casillaCarta().checked).toBe(false);
+    });
+
+    it('si la API dice que el CV ya no la tiene, lo enseña bajo la casilla', async () => {
+      await crear();
+      await responderOpciones(conBetaSinCarta());
+
+      await rechazarCarta();
+
+      expect(errorCarta()?.getAttribute('role')).toBe('alert');
+      expect(errorCarta()?.textContent?.trim()).toBe(
+        'Este CV no tiene su carta al lado: desmarca la carta o elige otro CV.',
+      );
+      expect(casillaCarta().getAttribute('aria-describedby')).toBe('error-carta');
+      expect(elemento().querySelectorAll('[role="alert"]')).toHaveLength(1);
+      expect(cerrar).not.toHaveBeenCalled();
+
+      casillaCarta().click();
+      await fixture.whenStable();
+
+      expect(errorCarta()).toBeNull();
+      expect(casillaCarta().getAttribute('aria-describedby') ?? '').toBe('');
+    });
+
+    it('el error de la API se va al elegir otro CV', async () => {
+      await crear();
+      await responderOpciones(conDosCv());
+      await rechazarCarta();
+
+      await elegirCv(1);
+
+      expect(errorCarta()).toBeNull();
+      expect(casillaCarta().checked).toBe(true);
     });
   });
 

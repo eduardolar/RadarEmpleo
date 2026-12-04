@@ -82,6 +82,7 @@
                   [attr.aria-invalid]="errorCv() ? 'true' : null"
                   [attr.aria-describedby]="errorCv() ? 'error-cv-partida' : null"
                   class="flex max-h-64 flex-col overflow-y-auto"
+                  (change)="ajustarCarta()"
                 >
                   @for (cv of o.cvsPartida; track cv.rutaRelativa) {
                     <mat-radio-button [value]="cv.rutaRelativa" class="min-h-12 min-w-0 py-1">
@@ -132,9 +133,20 @@
               }}</mat-error>
             </mat-form-field>
 
-            <mat-checkbox formControlName="conCarta" class="-ml-2 block min-h-12">
+            <mat-checkbox
+              formControlName="conCarta"
+              class="-ml-2 block min-h-12"
+              disabledInteractive
+              [aria-describedby]="describeCarta()"
+            >
               Preparar también la carta de presentación
             </mat-checkbox>
+            @if (cvSinCarta()) {
+              <p id="nota-carta" class="text-sm text-on-surface-variant">{{ textoCvSinCarta }}</p>
+            }
+            @if (errorCarta(); as mensaje) {
+              <p id="error-carta" role="alert" class="mt-1 text-sm text-error">{{ mensaje }}</p>
+            }
 
             @if (nombres(); as n) {
               <div class="mt-3 rounded-md bg-surface-container p-3 text-sm">
