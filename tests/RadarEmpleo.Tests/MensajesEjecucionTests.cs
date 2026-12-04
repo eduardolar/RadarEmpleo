@@ -66,7 +66,8 @@ public class MensajesEjecucionTests
 
     public static TheoryData<string> Fijos =>
     [
-        MensajesEjecucion.NoInstalado, MensajesEjecucion.SalidaNoValida, MensajesEjecucion.ErrorDeClaude, MensajesEjecucion.Inesperado,
+        MensajesEjecucion.NoInstalado, MensajesEjecucion.SalidaNoValida, MensajesEjecucion.ErrorDeClaude, MensajesEjecucion.LimiteDeUso,
+        MensajesEjecucion.Inesperado,
         MensajesEjecucion.SinManejador, MensajesEjecucion.Cancelada, MensajesEjecucion.OtraCopiaLlevaLaCola,
         MensajesEjecucion.ColaSinArrancar, MensajesEjecucion.TopeTarea, MensajesEjecucion.TopeDiario,
         MensajesEjecucion.BloqueoDemasiadoTiempo(BloqueoEjecucion.NombreOtroPrograma),

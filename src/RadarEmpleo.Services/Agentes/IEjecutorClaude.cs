@@ -52,7 +52,9 @@ public enum FalloClaude
     PresupuestoAgotado,
     SalidaNoValida,
     ErrorDeClaude,
-    CodigoSalida
+    CodigoSalida,
+    /// <summary>Claude dice que se ha llegado al límite de uso de la suscripción o que no quedan créditos.</summary>
+    LimiteDeUso
 }
 
 /// <summary>Lanza Claude Code. La implementación real es <see cref="EjecutorClaudeCli"/>; los tests usan <see cref="EjecutorClaudeFalso"/>.</summary>

@@ -10,6 +10,7 @@ public static class MensajesEjecucion
     public const string NoInstalado = "No se encuentra Claude Code en este PC. Instálalo o abre la app en el PC donde lo tengas.";
     public const string SalidaNoValida = "Claude ha respondido en un formato que la app no entiende. Reintentarla suele bastar.";
     public const string ErrorDeClaude = "Claude ha devuelto un error. Prueba a reintentarla en un rato.";
+    public const string LimiteDeUso = "Se ha llegado al límite de uso de Claude. Reintenta cuando se restablezca.";
     public const string Inesperado = "Algo ha fallado al lanzar Claude. Vuelve a intentarlo y, si se repite, reinicia la app.";
     public const string SinManejador = "Esta tarea todavía no se puede lanzar desde la app.";
     public const string Cancelada = "Cancelada.";
@@ -55,6 +56,7 @@ public static class MensajesEjecucion
         FalloClaude.PresupuestoAgotado => TopeTarea,
         FalloClaude.SalidaNoValida => SalidaNoValida,
         FalloClaude.Cancelado => Cancelada,
+        FalloClaude.LimiteDeUso => LimiteDeUso,
         _ => ErrorDeClaude
     };
 
