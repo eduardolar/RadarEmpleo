@@ -144,5 +144,6 @@ public sealed record AplicarImportacionRequest(
 /// <param name="Avanzadas">Candidaturas que han cambiado de estado.</param>
 /// <param name="SinCambios">Filas que ya existían o que no estaban en las claves pedidas.</param>
 /// <param name="ParaRevisar">Conflictos del lote, pedidos o no: se saltan y se cuentan.</param>
-/// <param name="RadarActualizado">Si se ha podido escribir <c>radar\candidaturas.md</c>.</param>
+/// <param name="RadarActualizado">Si se han podido escribir los dos, <c>radar\candidaturas.md</c> y <c>radar\envios.md</c>
+/// (false si falla cualquiera).</param>
 public sealed record ResultadoAplicacionDto(int Creadas, int Avanzadas, int SinCambios, int ParaRevisar, bool RadarActualizado);

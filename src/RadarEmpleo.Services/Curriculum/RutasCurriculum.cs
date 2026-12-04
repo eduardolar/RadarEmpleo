@@ -49,6 +49,8 @@ public sealed class RutasCurriculum
     /// </summary>
     public static readonly IReadOnlyList<string> CarpetasPermitidas = [CarpetaCandidaturas, CarpetaArchivo];
 
+    private const string ArchivoRadarEnvios = "envios.md";
+
     private static readonly string[] RutaRelativaRadar = ["radar", "candidaturas.md"];
 
     /// <param name="carpeta">Carpeta configurada. Admite variables de entorno; vacía significa sin carpeta.</param>
@@ -70,6 +72,9 @@ public sealed class RutasCurriculum
 
     /// <summary>Ruta de <c>radar\candidaturas.md</c>, o null si no hay carpeta configurada.</summary>
     public string? Radar => Carpeta is null ? null : Path.Combine([Carpeta, .. RutaRelativaRadar]);
+
+    /// <summary>Ruta de <c>radar\envios.md</c> (los correos que han salido), o null si no hay carpeta configurada.</summary>
+    public string? RadarEnvios => CarpetaRadar is null ? null : Path.Combine(CarpetaRadar, ArchivoRadarEnvios);
 
     /// <summary>Carpeta <c>radar\</c>, la única en la que escribe la app; null si no hay carpeta configurada.</summary>
     public string? CarpetaRadar => Carpeta is null ? null : Path.Combine(Carpeta, RutaRelativaRadar[0]);

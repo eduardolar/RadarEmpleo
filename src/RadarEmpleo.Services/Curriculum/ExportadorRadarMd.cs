@@ -9,7 +9,8 @@ using RadarEmpleo.Domain;
 namespace RadarEmpleo.Services.Curriculum;
 
 /// <summary>
-/// Escribe el radar como una tabla Markdown con una línea por candidatura, sin notas ni análisis. Va a
+/// Escribe el radar como una tabla Markdown con una línea por candidatura, sin notas ni análisis, y
+/// <c>radar\envios.md</c> con una línea por correo que ha salido (o que no se sabe si salió). Cada uno va a
 /// un temporal y se mueve encima del archivo para que nadie lea nunca uno a medias. El semáforo hace que
 /// las exportaciones vayan de una en una, y como cada una lee la BD dentro de su turno, la última deja
 /// siempre lo más reciente. Por eso es un singleton.
@@ -40,7 +41,7 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
     [GeneratedRegex(@"\s+")]
     private static partial Regex Espacios();
 
-    // El mismo patrón que EscribirAsync («candidaturas.md.<guid N>.tmp»): vale también para el futuro envios.md.
+    // El mismo patrón que EscribirAsync («candidaturas.md.<guid N>.tmp» y «envios.md.<guid N>.tmp»).
     [GeneratedRegex(@"^[^\\/]+\.md\.[0-9a-f]{32}\.tmp$", RegexOptions.CultureInvariant)]
     private static partial Regex TemporalHuerfano();
 
@@ -51,18 +52,30 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
         await _turno.WaitAsync();
         try
         {
-            await EscribirAsync(await GenerarAsync());
+            // Por separado: si uno no se puede escribir, el otro sí se actualiza.
+            var candidaturas = await IntentarAsync("candidaturas", _rutas.Radar!, GenerarAsync);
+            var envios = await IntentarAsync("envíos", _rutas.RadarEnvios!, GenerarEnviosAsync);
+            return candidaturas && envios;
+        }
+        finally
+        {
+            _turno.Release();
+        }
+    }
+
+    /// <summary>Genera y escribe un archivo del radar. Nunca lanza: si falla, lo dice en el log (sin la ruta) y da false.</summary>
+    private async Task<bool> IntentarAsync(string nombre, string destino, Func<Task<string>> generar)
+    {
+        try
+        {
+            await EscribirAsync(destino, await generar());
             return true;
         }
         catch (Exception error)
         {
             // Lo que ha pedido el usuario ya está guardado: el radar no puede convertirlo en un error.
-            _registro.LogError("No se ha podido escribir el radar de candidaturas ({Fallo}).", DatosEnLog.Fallo(error));
+            _registro.LogError("No se ha podido escribir el radar de {Archivo} ({Fallo}).", nombre, DatosEnLog.Fallo(error));
             return false;
-        }
-        finally
-        {
-            _turno.Release();
         }
     }
 
@@ -121,7 +134,7 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
             })
             .ToListAsync();
 
-        var generado = Fechas.UtcAMadrid(_reloj.AhoraUtc).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        var generado = FechaHora(_reloj.AhoraUtc);
         var texto = new StringBuilder()
             .Append("# Candidaturas\n\n")
             .Append("NO EDITAR: lo genera RadarEmpleo. Lo que se cambie aquí se pierde.\n\n")
@@ -147,6 +160,66 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
     }
 
     /// <summary>
+    /// Los correos Enviados y los que han quedado sin confirmar (marcados), del más reciente al más antiguo. Es lo que
+    /// <c>/empleo</c> pasa a <c>ofertas-enviadas.md</c>: el exportador nunca abre ese archivo.
+    /// </summary>
+    private async Task<string> GenerarEnviosAsync()
+    {
+        await using var db = await _factory.CreateDbContextAsync();
+        var envios = await db.Envios.AsNoTracking()
+            .Where(e => e.Estado == EstadoEnvio.Enviada || e.Estado == EstadoEnvio.SinConfirmar)
+            .Select(e => new
+            {
+                e.Id,
+                e.Estado,
+                // Sin confirmar no hay FechaEnvio: cuenta cuándo se intentó.
+                Fecha = e.FechaEnvio ?? e.ConfirmadoEn ?? e.FechaEstado,
+                Empresa = e.Candidatura.Empresa.Nombre,
+                e.Candidatura.Puesto,
+                e.Canal,
+                e.Destino,
+                e.Asunto,
+                e.AdjuntosJson,
+                e.Candidatura.Enlace
+            })
+            .ToListAsync();
+
+        var texto = new StringBuilder()
+            .Append("# Envíos\n\n")
+            .Append("NO EDITAR: lo genera RadarEmpleo. `/empleo` lo pasa a `ofertas-enviadas.md`.\n\n")
+            .Append($"Generado el {FechaHora(_reloj.AhoraUtc)} (hora de Madrid).\n\n")
+            .Append("| Fecha | Empresa | Puesto | Canal | Para | Asunto | Adjuntos | Enlace |\n")
+            .Append("|---|---|---|---|---|---|---|---|\n");
+
+        foreach (var e in envios.OrderByDescending(e => e.Fecha).ThenBy(e => e.Id))
+        {
+            var fecha = FechaHora(e.Fecha);
+            var celdas = new[]
+            {
+                e.Estado == EstadoEnvio.SinConfirmar ? $"{fecha} (sin confirmar)" : fecha,
+                e.Empresa,
+                e.Puesto,
+                Canal(e.Canal),
+                e.Destino,
+                e.Asunto,
+                string.Join(", ", Envio.LeerAdjuntos(e.AdjuntosJson).Select(a => a.Nombre)),
+                e.Enlace
+            };
+            texto.Append($"| {string.Join(" | ", celdas.Select(Celda))} |\n");
+        }
+        return texto.ToString();
+    }
+
+    private static string FechaHora(DateTime utc) =>
+        Fechas.UtcAMadrid(utc).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+
+    private static string Canal(CanalEnvio canal) => canal switch
+    {
+        CanalEnvio.WebEmpresa => "Web de la empresa",
+        _ => canal.ToString()
+    };
+
+    /// <summary>
     /// «Inglés: piden C1»; si solo hay uno de los dos, ese. «Otro» delante del texto no dice nada (y es
     /// el motivo de todo lo importado del registro), así que con «Otro» va solo el texto.
     /// </summary>
@@ -162,16 +235,18 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
         };
     }
 
-    /// <summary>Una celda en una sola línea: un salto o una barra romperían la fila.</summary>
+    /// <summary>
+    /// Una celda en una sola línea: un salto o una barra romperían la fila. La barra invertida también se escapa: si no,
+    /// «\|» quedaría como «\\|», una barra invertida escapada seguida de una barra que sí parte la celda.
+    /// </summary>
     private static string Celda(string? texto)
     {
         var limpio = Espacios().Replace(texto ?? "", " ").Trim();
-        return limpio.Length == 0 ? SinDato : limpio.Replace("|", @"\|");
+        return limpio.Length == 0 ? SinDato : limpio.Replace(@"\", @"\\").Replace("|", @"\|");
     }
 
-    private async Task EscribirAsync(string contenido)
+    private static async Task EscribirAsync(string destino, string contenido)
     {
-        var destino = _rutas.Radar!;
         Directory.CreateDirectory(Path.GetDirectoryName(destino)!);
 
         var temporal = $"{destino}.{Guid.NewGuid():N}.tmp";

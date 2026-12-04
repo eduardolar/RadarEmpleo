@@ -350,6 +350,7 @@ public sealed class LectorCurriculumTests : IDisposable
         Assert.True(rutas.HayCarpeta);
         Assert.Equal(Path.Combine(_carpeta, "ofertas-enviadas.md"), rutas.Registro);
         Assert.Equal(Path.Combine(_carpeta, "radar", "candidaturas.md"), rutas.Radar);
+        Assert.Equal(Path.Combine(_carpeta, "radar", "envios.md"), rutas.RadarEnvios);
     }
 
     [Fact]
@@ -363,6 +364,7 @@ public sealed class LectorCurriculumTests : IDisposable
         Assert.Null(rutas.Radar);
         Assert.Null(rutas.Perfil);
         Assert.Null(rutas.CarpetaRadar);
+        Assert.Null(rutas.RadarEnvios);
     }
 
     // ---------------------------------------------------------------- perfil
