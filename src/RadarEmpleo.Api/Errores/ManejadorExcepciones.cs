@@ -74,7 +74,8 @@ public sealed class ManejadorExcepciones(IProblemDetailsService problemDetails) 
         // 400 (petición mal formada) o 408 (el cuerpo no termina de llegar): el título lo pone TraducirTitulo.
         : new() { Status = codigo is >= 400 and < 500 ? codigo : StatusCodes.Status400BadRequest };
 
-    private static ProblemDetails Conflicto(string mensaje, string? codigo = null,
+    /// <summary>El 409 con su <c>codigo</c> y sus extensiones (también lo usan los filtros que no lanzan).</summary>
+    public static ProblemDetails Conflicto(string mensaje, string? codigo = null,
         IReadOnlyDictionary<string, object?>? extensiones = null)
     {
         var problema = new ProblemDetails

@@ -9,6 +9,7 @@ using RadarEmpleo.Api.Seguridad;
 using RadarEmpleo.Data;
 using RadarEmpleo.Services;
 using RadarEmpleo.Services.Agentes;
+using RadarEmpleo.Services.Correo;
 using RadarEmpleo.Services.Curriculum;
 using RadarEmpleo.Services.Estadisticas;
 using RadarEmpleo.Services.Importacion;
@@ -92,6 +93,9 @@ builder.Services.AddHostedService<ProcesadorEjecuciones>();
 builder.Services.AddSingleton<IClasificadorCanal, ClasificadorCanalKestrel>();
 builder.Services.AddScoped<DisponibilidadAgentes>();
 
+// --- Correo (F9): la cuenta de Outlook.com de Eduardo con MSAL y el envío con Graph (o los falsos de las pruebas) ---
+ConfiguracionCorreo.Registrar(builder.Services, builder.Configuration);
+
 // --- Canal por el NOMBRE del endpoint: cada conexión de «Local» o «Remoto» lleva su marca ---
 builder.WebHost.ConfigureKestrel((contexto, kestrel) => kestrel
     .Configure(contexto.Configuration.GetSection("Kestrel"))
@@ -129,13 +133,17 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
-// Antes de abrir la BD: una ruta que parezca una cadena de conexión no se admite, y el ejecutor falso nunca con la
-// BD por defecto ni en la demo.
+// Antes de abrir la BD: una ruta que parezca una cadena de conexión no se admite, y el ejecutor y el correo falsos
+// nunca con la BD por defecto ni en la demo.
 app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value.ExigirRutaBaseDatosValida();
 app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value.ExigirCopiasPerfilFueraDeCurriculum();
 ConfiguracionAgentes.ExigirFalsoPermitido(app.Services.GetRequiredService<IOptions<OpcionesAgentes>>().Value,
     app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value);
 ConfiguracionAgentes.ExigirModeloValido(app.Services.GetRequiredService<IOptions<OpcionesAgentes>>().Value);
+ConfiguracionCorreo.ExigirValida(app.Services.GetRequiredService<OpcionesCorreo>(),
+    app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value);
+if (ConfiguracionCorreo.AvisoCarpetaToken(app.Services.GetRequiredService<OpcionesCorreo>()) is { } avisoCorreo)
+    app.Logger.LogWarning("{Aviso}", avisoCorreo);
 
 // Crea la base de datos si no existe y aplica las migraciones pendientes, con una copia de la BD al lado antes de
 // tocarla (una migración cortada a medias no se deshace sola). Si la copia falla, no se migra y la app no arranca.

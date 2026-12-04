@@ -8,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using RadarEmpleo.Api.Seguridad;
+using RadarEmpleo.Services.Correo;
 using RadarEmpleo.Services.Curriculum;
 
 namespace RadarEmpleo.Tests.Api;
@@ -44,6 +45,18 @@ public sealed class FabricaApi : WebApplicationFactory<Program>
 
     /// <summary>Carpeta de las copias del perfil de este test (dentro de la de datos temporal: se borra al terminar).</summary>
     public string CarpetaCopiasPerfil => Path.Combine(_carpetaDatos, "copias-perfil");
+
+    /// <summary>El <c>Correo:ClientId</c> de los tests (con <c>""</c> en la configuración, el correo queda sin configurar).</summary>
+    public const string ClientIdDePrueba = "cliente-de-prueba";
+
+    /// <summary>Carpeta del token y de <c>cuenta.json</c> del correo (dentro de la de datos temporal: se borra al terminar).</summary>
+    public string CarpetaToken => Path.Combine(_carpetaDatos, "correo");
+
+    /// <summary>El Microsoft falso de la conexión del correo (solo en modo Local).</summary>
+    public IdentidadCorreoFalsa IdentidadCorreo => (IdentidadCorreoFalsa)Services.GetRequiredService<IIdentidadCorreo>();
+
+    /// <summary>El Graph falso del envío de correos (solo en modo Local).</summary>
+    public EnviadorCorreoFalso EnviadorCorreo => (EnviadorCorreoFalso)Services.GetRequiredService<IEnviadorCorreo>();
 
     /// <summary>Carpeta con los datos inventados que acompañan a los tests.</summary>
     public static string CarpetaDatosEjemplo => Path.Combine(AppContext.BaseDirectory, "datos-ejemplo");
@@ -116,7 +129,13 @@ public sealed class FabricaApi : WebApplicationFactory<Program>
             ["Agentes:RutaClaude"] = Path.Combine(_carpetaDatos, "no-existe", "claude.exe"),
             ["Agentes:CarpetaDatos"] = _carpetaDatos,
             // Sin esto irían junto a la BD temporal, a «%TEMP%\copias\perfil», compartida por todos los tests.
-            ["RadarEmpleo:CarpetaCopiasPerfil"] = CarpetaCopiasPerfil
+            ["RadarEmpleo:CarpetaCopiasPerfil"] = CarpetaCopiasPerfil,
+            // El correo, siempre con Microsoft y Graph falsos y la carpeta del token temporal: ningún test sale a la red
+            // ni toca la cuenta de verdad, aunque haya un appsettings.Local.json con ClientId. En la demo no hay falsos
+            // (ni ClientId: el correo queda sin configurar).
+            ["Correo:ClientId"] = ClientIdDePrueba,
+            ["Correo:Proveedor"] = _modo == "Local" ? "Falso" : "Graph",
+            ["Correo:CarpetaToken"] = CarpetaToken
         };
         foreach (var (clave, valor) in _configuracion) configuracion[clave] = valor;
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(configuracion));

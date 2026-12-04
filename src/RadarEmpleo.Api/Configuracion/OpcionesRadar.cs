@@ -53,12 +53,17 @@ public sealed class OpcionesRadar
     /// <exception cref="InvalidOperationException">La carpeta de las copias es Curriculum o está dentro.</exception>
     public void ExigirCopiasPerfilFueraDeCurriculum()
     {
-        if (string.IsNullOrWhiteSpace(CarpetaCurriculum)) return;
-        var curriculum = ConBarraFinal(Path.GetFullPath(Environment.ExpandEnvironmentVariables(CarpetaCurriculum)));
-        var copias = ConBarraFinal(CarpetaCopiasPerfilEfectiva());
-        var comparacion = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (copias.StartsWith(curriculum, comparacion))
+        if (EstaEnCurriculum(CarpetaCopiasPerfilEfectiva()))
             throw new InvalidOperationException("Las copias del perfil (RadarEmpleo:CarpetaCopiasPerfil, o la carpeta de la base de datos) no pueden ir dentro de la carpeta Curriculum.");
+    }
+
+    /// <summary>¿Es <paramref name="carpeta"/> (ruta completa) la carpeta Curriculum o está dentro? Sin Curriculum, no.</summary>
+    public bool EstaEnCurriculum(string carpeta)
+    {
+        if (string.IsNullOrWhiteSpace(CarpetaCurriculum)) return false;
+        var curriculum = ConBarraFinal(Path.GetFullPath(Environment.ExpandEnvironmentVariables(CarpetaCurriculum)));
+        var comparacion = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return ConBarraFinal(carpeta).StartsWith(curriculum, comparacion);
     }
 
     private static string ConBarraFinal(string carpeta) => Path.TrimEndingDirectorySeparator(carpeta) + Path.DirectorySeparatorChar;
