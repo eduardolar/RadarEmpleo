@@ -65,6 +65,11 @@ export interface CandidaturaDetalle {
   pega: string | null;
   analisis: string | null;
   salario: string | null;
+  /**
+   * El texto de la oferta pegado en la ficha (null si no hay): el análisis lo usa cuando la app no puede
+   * leer la oferta. Al cambiar el enlace la API lo borra
+   */
+  textoOferta: string | null;
   estado: EstadoCandidatura;
   fechaDeteccion: string;
   fechaEnvio: string | null;
@@ -141,6 +146,12 @@ export type EditarCandidatura = GuardarCandidatura & {
    */
   fechaUltimoCambioLeida: string;
 };
+
+/** Cuerpo de PUT /api/candidaturas/{id}/texto-oferta: vacío lo borra; con la versión leída, como al editar */
+export interface GuardarTextoOferta {
+  textoOferta: string | null;
+  fechaUltimoCambioLeida: string;
+}
 
 /** Cuerpo de POST /api/candidaturas/{id}/estado (el motivo es obligatorio al descartar) */
 export interface CambiarEstado {
