@@ -37,7 +37,9 @@ public sealed record AvisoAMano(TipoDocumento? Documento, string? Tramo, string 
         _ => Minuscula(Texto)
     };
 
-    private static string Minuscula(string texto) => texto.Length == 0 ? texto : char.ToLowerInvariant(texto[0]) + texto[1..];
+    // Solo si el resto de la primera palabra ya va en minúsculas: «PDF» y «LinkedIn» se quedan como están.
+    private static string Minuscula(string texto) =>
+        texto.Length == 0 || texto.Skip(1).TakeWhile(char.IsLetter).Any(char.IsUpper) ? texto : char.ToLowerInvariant(texto[0]) + texto[1..];
 }
 
 /// <summary>

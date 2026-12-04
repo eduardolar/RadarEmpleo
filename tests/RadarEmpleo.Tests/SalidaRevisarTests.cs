@@ -118,6 +118,15 @@ public class SalidaRevisarTests
         ], revision.RevisarAMano);
     }
 
+    [Theory]
+    [InlineData(TipoDocumento.CV, "Pon la fecha.", "en el CV, pon la fecha.")]
+    [InlineData(TipoDocumento.Carta, "PDF con la fecha vieja.", "en la carta, PDF con la fecha vieja.")]
+    [InlineData(TipoDocumento.CV, "LinkedIn no es el del perfil.", "en el CV, LinkedIn no es el del perfil.")]
+    [InlineData(null, "Revisa la fecha.", "revisa la fecha.")]
+    [InlineData(null, "A la carta le falta la fecha.", "a la carta le falta la fecha.")]
+    public void AvisoAMano_Frase_SoloBajaLaPrimeraLetraSiElRestoDeLaPalabraYaEsMinuscula(TipoDocumento? documento, string texto, string frase) =>
+        Assert.Equal(frase, new AvisoAMano(documento, null, texto).Frase());
+
     [Fact]
     public void Sugerencia_DeUnTramoFijoQueYaTieneSuAviso_SeDescartaYElTotalNoPasaDelTope()
     {

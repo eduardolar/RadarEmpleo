@@ -408,5 +408,12 @@ describe('lo que hay que revisar a mano', () => {
     expect(fraseRevisarAMano({ documento: null, tramo: null, texto: 'La fecha.' })).toBe(
       'La fecha.',
     );
+    // Solo si la segunda letra ya es minúscula: ni «pDF» ni «linkedIn»
+    expect(fraseRevisarAMano({ documento: 'CV', tramo: null, texto: 'PDF sin fecha.' })).toBe(
+      'En el CV, PDF sin fecha.',
+    );
+    expect(fraseRevisarAMano({ documento: 'CV', tramo: null, texto: 'LinkedIn viejo.' })).toBe(
+      'En el CV, LinkedIn viejo.',
+    );
   });
 });

@@ -134,12 +134,18 @@ export function textoRevisarAMano(
     : `La app no cambia fechas, datos de contacto ni titulaciones, así que esto tienes que corregirlo tú en el Word, que está en Curriculum, carpeta «${preparacion.carpetaSemana}». Si lo corriges, el correo de la app ya no podrá adjuntar ese PDF: envía la candidatura por tu cuenta.`;
 }
 
-/** Cada aviso para leerlo en el panel: «En el CV, pon…» (con la primera letra del texto en minúscula) */
+/**
+ * Cada aviso para leerlo en el panel: «En el CV, pon…». La primera letra del texto pasa a minúscula solo si el resto
+ * de la primera palabra ya lo es: «PDF» y «LinkedIn» se quedan como están
+ */
 export function fraseRevisarAMano(aviso: AvisoAMano): string {
   if (!aviso.documento) {
     return aviso.texto;
   }
-  const texto = aviso.texto.charAt(0).toLowerCase() + aviso.texto.slice(1);
+  const { texto: original } = aviso;
+  const resto = /^\p{L}*/u.exec(original.slice(1))![0];
+  const texto =
+    resto === resto.toLowerCase() ? original.charAt(0).toLowerCase() + original.slice(1) : original;
   return `En ${aviso.documento === 'CV' ? 'el CV' : 'la carta'}, ${texto}`;
 }
 
