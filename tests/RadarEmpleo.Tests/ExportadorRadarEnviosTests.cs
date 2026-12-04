@@ -13,7 +13,7 @@ namespace RadarEmpleo.Tests;
 /// </summary>
 public sealed class ExportadorRadarEnviosTests : ArnesSqliteTests, IDisposable
 {
-    private const string Cuenta = "ana@hotmail.com";
+    private const string Cuenta = "ana@hotmail.example";
     private static readonly AdjuntoEnvio Cv = new(20, "CV_Ana.pdf", 120_000, new string('a', 64));
     private static readonly AdjuntoEnvio Carta = new(22, "Carta_Ana.pdf", 50_000, new string('b', 64));
 
@@ -72,7 +72,7 @@ public sealed class ExportadorRadarEnviosTests : ArnesSqliteTests, IDisposable
         db.Preparaciones.Add(preparacion);
         await db.SaveChangesAsync();
 
-        var envio = Envio.Nuevo(candidatura.Id, preparacion.Id, Cuenta, "rrhh@acme.es", asunto, "Hola:\nAdjunto mi CV.",
+        var envio = Envio.Nuevo(candidatura.Id, preparacion.Id, Cuenta, "rrhh@acme.example", asunto, "Hola:\nAdjunto mi CV.",
             adjuntos.Length == 0 ? [Cv, Carta] : adjuntos, fechaUtc.AddMinutes(-5));
         if (estado == EstadoEnvio.Cancelada) envio.Cancelar(fechaUtc);
         else if (estado != EstadoEnvio.EsperaTuOk)
@@ -103,8 +103,8 @@ public sealed class ExportadorRadarEnviosTests : ArnesSqliteTests, IDisposable
         await SembrarAsync(EstadoEnvio.SinConfirmar, new DateTime(2026, 1, 20, 8, 5, 0, DateTimeKind.Utc));
 
         var esperado = Cabecera + """
-            | 2026-07-15 10:05 | Globex | Tester | Correo | rrhh@acme.es | Candidatura: Tester | CV_Ana.pdf | https://ejemplo.com/2 |
-            | 2026-01-20 09:05 (sin confirmar) | Acme | Backend | Correo | rrhh@acme.es | Candidatura: Backend | CV_Ana.pdf, Carta_Ana.pdf | — |
+            | 2026-07-15 10:05 | Globex | Tester | Correo | rrhh@acme.example | Candidatura: Tester | CV_Ana.pdf | https://ejemplo.com/2 |
+            | 2026-01-20 09:05 (sin confirmar) | Acme | Backend | Correo | rrhh@acme.example | Candidatura: Backend | CV_Ana.pdf, Carta_Ana.pdf | — |
 
             """;
         Assert.Equal(esperado.ReplaceLineEndings("\n"), await ExportarAsync());
@@ -152,7 +152,7 @@ public sealed class ExportadorRadarEnviosTests : ArnesSqliteTests, IDisposable
         var contenido = await ExportarAsync();
 
         var esperado = Cabecera + """
-            | 2026-09-01 10:00 | Acme Software \| S.L. | Back end .NET \| C# | Correo | rrhh@acme.es | Candidatura \| .NET \\\| C:\\ 🚀 «ñ» | CV Ana, 2026 ñ.pdf | https://ejemplo.com/a\|b |
+            | 2026-09-01 10:00 | Acme Software \| S.L. | Back end .NET \| C# | Correo | rrhh@acme.example | Candidatura \| .NET \\\| C:\\ 🚀 «ñ» | CV Ana, 2026 ñ.pdf | https://ejemplo.com/a\|b |
 
             """;
         Assert.Equal(esperado.ReplaceLineEndings("\n"), contenido);

@@ -30,7 +30,7 @@ describe('normalizarEnlace', () => {
   });
 
   it('rechaza otros esquemas', () => {
-    expect(normalizarEnlace('mailto:rrhh@acme.com')).toBeNull();
+    expect(normalizarEnlace('mailto:rrhh@acme.example')).toBeNull();
     expect(normalizarEnlace('javascript:alert(1)')).toBeNull();
     expect(normalizarEnlace('ftp://acme.com/oferta')).toBeNull();
     expect(normalizarEnlace('tel:600123123')).toBeNull();
@@ -45,7 +45,7 @@ describe('normalizarEnlace', () => {
 
 describe('enlaceWeb', () => {
   it('da error solo si lo escrito no se puede convertir en una dirección web', () => {
-    expect(enlaceWeb(new FormControl('mailto:a@b.com'))).toEqual({ enlaceWeb: true });
+    expect(enlaceWeb(new FormControl('mailto:a@b.example'))).toEqual({ enlaceWeb: true });
     expect(enlaceWeb(new FormControl('www.acme.com'))).toBeNull();
     expect(enlaceWeb(new FormControl(''))).toBeNull();
   });

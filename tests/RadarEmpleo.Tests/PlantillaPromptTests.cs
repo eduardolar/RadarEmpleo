@@ -128,7 +128,7 @@ public class PlantillaPromptTests
 
     [Theory]
     [InlineData("javascript:alert(1)")]
-    [InlineData("mailto:a@b.es")]
+    [InlineData("mailto:a@b.example")]
     [InlineData("ftp://ejemplo.com/1")]
     [InlineData("no es un enlace")]
     [InlineData("")]

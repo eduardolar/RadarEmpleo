@@ -90,7 +90,7 @@ describe('FormularioCandidatura', () => {
 
     it('rechaza otro esquema con un mensaje en español y no envía nada', async () => {
       await crear({ rapido: true });
-      await escribir('enlace', 'mailto:rrhh@acme.com');
+      await escribir('enlace', 'mailto:rrhh@acme.example');
       await escribir('empresa', 'Acme');
       await escribir('puesto', 'Dev');
 

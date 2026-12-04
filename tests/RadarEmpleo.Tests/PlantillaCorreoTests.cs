@@ -29,10 +29,10 @@ public class PlantillaCorreoTests
     [Fact]
     public void Proponer_PasaLoDeLaCandidaturaAUnaLinea_YSiempreCumpleLaValidacion()
     {
-        var correo = PlantillaCorreo.Proponer("Dev\r\nBcc: x@y.es\u202E\u200B", " Inditec\t\u0007S.A. ", "Ana\u2028Pérez", conCarta: false);
+        var correo = PlantillaCorreo.Proponer("Dev\r\nBcc: x@y.example\u202E\u200B", " Inditec\t\u0007S.A. ", "Ana\u2028Pérez", conCarta: false);
 
-        Assert.Equal("Candidatura: Dev Bcc: x@y.es – Ana Pérez", correo.Asunto);
-        Assert.Contains("al puesto de Dev Bcc: x@y.es en Inditec S.A. Adjunto", correo.Cuerpo);
+        Assert.Equal("Candidatura: Dev Bcc: x@y.example – Ana Pérez", correo.Asunto);
+        Assert.Contains("al puesto de Dev Bcc: x@y.example en Inditec S.A. Adjunto", correo.Cuerpo);
         Assert.EndsWith("Un saludo,\nAna Pérez", correo.Cuerpo);
         Assert.Equal(correo.Asunto, ValidacionCorreo.Asunto(correo.Asunto));
         Assert.Equal(correo.Cuerpo, ValidacionCorreo.Cuerpo(correo.Cuerpo));

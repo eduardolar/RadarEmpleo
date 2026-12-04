@@ -85,7 +85,7 @@ public sealed class CorreoApiTests
         Assert.Equal((false, true, false), Puede(conectando));
 
         var conectado = await EsperarEstado(http, "Conectado");
-        Assert.Equal("persona.ejemplo@outlook.com", conectado.GetProperty("cuenta").GetString());
+        Assert.Equal("persona.ejemplo@outlook.example", conectado.GetProperty("cuenta").GetString());
         Assert.Equal("Persona Ejemplo", conectado.GetProperty("nombre").GetString());
         AssertSinCodigo(conectado);
         Assert.Equal((false, false, true), Puede(conectado));

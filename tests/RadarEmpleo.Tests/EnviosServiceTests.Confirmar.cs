@@ -111,7 +111,7 @@ public sealed partial class EnviosServiceTests
         Assert.Equal(1, Exportador.Llamadas);
 
         // El log dice el envío y su desenlace con el destino enmascarado; nunca el token, el cuerpo ni la dirección entera.
-        Assert.Equal([$"Envío {borrador.Id}: enviando a a***@outlook.com con 2 adjuntos.",
+        Assert.Equal([$"Envío {borrador.Id}: enviando a a***@outlook.example con 2 adjuntos.",
             $"Envío {borrador.Id}: Outlook ha contestado Aceptado (HTTP 202, request-id (null)).", $"Envío {borrador.Id}: queda Enviada."], _log.Mensajes);
     }
 
@@ -156,7 +156,7 @@ public sealed partial class EnviosServiceTests
         Assert.Empty(candidatura.Notas);
         Assert.Empty(candidatura.Recordatorios);
         Assert.Equal(1, Exportador.Llamadas);
-        Assert.Equal([$"Envío {borrador.Id}: enviando a a***@outlook.com con 2 adjuntos.",
+        Assert.Equal([$"Envío {borrador.Id}: enviando a a***@outlook.example con 2 adjuntos.",
             $"Envío {borrador.Id}: Outlook ha contestado Aceptado (HTTP 202, request-id (null)).",
             $"Envío {borrador.Id}: Outlook lo aceptó, pero no se ha podido anotar en la ficha ({DatosEnLog.Fallo(fallo)}): se guarda solo el envío.",
             $"Envío {borrador.Id}: queda Enviada."], _log.Mensajes);
@@ -377,7 +377,7 @@ public sealed partial class EnviosServiceTests
     public async Task Confirmar_ConOtraCuentaConectadaQueLaDeLaVistaPrevia_Da409CuentaCambiadaSinTocarlo()
     {
         var (_, borrador) = await BorradorListoAsync();
-        _conexion.Actual = new EstadoCorreo(EstadoConexionCorreo.Conectado, Cuenta: "otra@outlook.com", Nombre: "Otra");
+        _conexion.Actual = new EstadoCorreo(EstadoConexionCorreo.Conectado, Cuenta: "otra@outlook.example", Nombre: "Otra");
 
         Es409(await NoSeEnviaAsync(borrador), CodigosEnvio.CuentaCambiada, Envio.MensajeCuentaCambiada);
     }
@@ -385,14 +385,14 @@ public sealed partial class EnviosServiceTests
     [Fact]
     public async Task Confirmar_EnModoPruebaAOtraDireccion_Da409DestinoNoPermitidoSinPedirElToken_YSinElModoSale()
     {
-        var (_, borrador) = await BorradorListoAsync(para: "rrhh@inditec.es");
+        var (_, borrador) = await BorradorListoAsync(para: "rrhh@inditec.example");
 
         Es409(await NoSeEnviaAsync(borrador), CodigosEnvio.DestinoNoPermitido, EnviosService.MensajeDestinoNoPermitido);
         Assert.Equal(0, _conexion.PedidosToken);
 
         _opciones.SoloACuentaConectada = false;
         Assert.Equal(EstadoEnvio.Enviada, (await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen))!.Estado);
-        Assert.Equal("rrhh@inditec.es", Assert.Single(_enviador.Mensajes).Para);
+        Assert.Equal("rrhh@inditec.example", Assert.Single(_enviador.Mensajes).Para);
     }
 
     [Fact]

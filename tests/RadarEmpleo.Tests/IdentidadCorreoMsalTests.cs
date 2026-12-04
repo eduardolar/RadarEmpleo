@@ -159,11 +159,11 @@ public sealed class IdentidadCorreoMsalTests : IDisposable
     [Fact]
     public async Task LeerCuenta_PideMeConElTokenYSeQuedaConMailYDisplayName()
     {
-        _graph.Responder(_ => Json("""{"displayName":"Persona Ejemplo","mail":"persona@outlook.com","userPrincipalName":"upn@outlook.com"}"""));
+        _graph.Responder(_ => Json("""{"displayName":"Persona Ejemplo","mail":"persona@outlook.example","userPrincipalName":"upn@outlook.example"}"""));
 
-        var cuenta = await IdentidadCorreoMsal.LeerCuentaAsync(new HttpClient(_graph), Token, "msal@outlook.com", "uid.tid", CancellationToken.None);
+        var cuenta = await IdentidadCorreoMsal.LeerCuentaAsync(new HttpClient(_graph), Token, "msal@outlook.example", "uid.tid", CancellationToken.None);
 
-        Assert.Equal(new CuentaCorreo("persona@outlook.com", "Persona Ejemplo", "uid.tid"), cuenta);
+        Assert.Equal(new CuentaCorreo("persona@outlook.example", "Persona Ejemplo", "uid.tid"), cuenta);
         var peticion = Assert.Single(_graph.Peticiones);
         Assert.Equal((HttpMethod.Get, IdentidadCorreoMsal.UrlMe, $"Bearer {Token}"),
             (peticion.Method, peticion.RequestUri!.OriginalString, peticion.Headers.Authorization!.ToString()));
@@ -173,11 +173,11 @@ public sealed class IdentidadCorreoMsalTests : IDisposable
     [Fact]
     public async Task LeerCuenta_SinMail_UsaElUserPrincipalNameYLimpiaInvisiblesYSaltos()
     {
-        _graph.Responder(_ => Json("{\"displayName\":\"  Persona\\u202E\\nEjemplo \",\"mail\":null,\"userPrincipalName\":\"upn\\u200B@outlook.com\"}"));
+        _graph.Responder(_ => Json("{\"displayName\":\"  Persona\\u202E\\nEjemplo \",\"mail\":null,\"userPrincipalName\":\"upn\\u200B@outlook.example\"}"));
 
-        var cuenta = await IdentidadCorreoMsal.LeerCuentaAsync(new HttpClient(_graph), Token, "msal@outlook.com", "uid.tid", CancellationToken.None);
+        var cuenta = await IdentidadCorreoMsal.LeerCuentaAsync(new HttpClient(_graph), Token, "msal@outlook.example", "uid.tid", CancellationToken.None);
 
-        Assert.Equal(new CuentaCorreo("upn@outlook.com", "Persona Ejemplo", "uid.tid"), cuenta);
+        Assert.Equal(new CuentaCorreo("upn@outlook.example", "Persona Ejemplo", "uid.tid"), cuenta);
     }
 
     [Theory]
@@ -189,9 +189,9 @@ public sealed class IdentidadCorreoMsalTests : IDisposable
     {
         _graph.Responder(_ => new HttpResponseMessage(codigo) { Content = new StringContent(cuerpo, Encoding.UTF8, "application/json") });
 
-        var cuenta = await IdentidadCorreoMsal.LeerCuentaAsync(new HttpClient(_graph), Token, "msal@outlook.com", "uid.tid", CancellationToken.None);
+        var cuenta = await IdentidadCorreoMsal.LeerCuentaAsync(new HttpClient(_graph), Token, "msal@outlook.example", "uid.tid", CancellationToken.None);
 
-        Assert.Equal(new CuentaCorreo("msal@outlook.com", null, "uid.tid"), cuenta);
+        Assert.Equal(new CuentaCorreo("msal@outlook.example", null, "uid.tid"), cuenta);
     }
 
     [Fact]
@@ -199,9 +199,9 @@ public sealed class IdentidadCorreoMsalTests : IDisposable
     {
         _graph.Responder((_, _) => throw new HttpRequestException("sin red"));
 
-        var cuenta = await IdentidadCorreoMsal.LeerCuentaAsync(new HttpClient(_graph), Token, "msal@outlook.com", "uid.tid", CancellationToken.None);
+        var cuenta = await IdentidadCorreoMsal.LeerCuentaAsync(new HttpClient(_graph), Token, "msal@outlook.example", "uid.tid", CancellationToken.None);
 
-        Assert.Equal(new CuentaCorreo("msal@outlook.com", null, "uid.tid"), cuenta);
+        Assert.Equal(new CuentaCorreo("msal@outlook.example", null, "uid.tid"), cuenta);
     }
 
     private static HttpResponseMessage Json(string cuerpo) => new(HttpStatusCode.OK) { Content = new StringContent(cuerpo, Encoding.UTF8, "application/json") };
@@ -220,7 +220,7 @@ public sealed class IdentidadCorreoMsalTests : IDisposable
             cuentas[$"{id}-login.microsoftonline.com-{Consumidores}"] = new JsonObject
             {
                 ["home_account_id"] = id, ["environment"] = "login.microsoftonline.com", ["realm"] = Consumidores,
-                ["local_account_id"] = local, ["username"] = $"{nombre}@outlook.com", ["authority_type"] = "MSSTS"
+                ["local_account_id"] = local, ["username"] = $"{nombre}@outlook.example", ["authority_type"] = "MSSTS"
             };
             refrescos[$"{id}-login.microsoftonline.com-refreshtoken-{ClientId}--"] = new JsonObject
             {

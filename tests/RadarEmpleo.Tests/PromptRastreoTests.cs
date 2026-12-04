@@ -266,7 +266,7 @@ public class PromptRastreoTests
 
     [Theory]
     [InlineData("javascript:alert(1)")]
-    [InlineData("mailto:a@b.es")]
+    [InlineData("mailto:a@b.example")]
     [InlineData("")]
     public void Montar_YaVistaConUnEnlaceQueNoEsUnaDireccionWeb_VaSinEnlace(string enlace)
     {

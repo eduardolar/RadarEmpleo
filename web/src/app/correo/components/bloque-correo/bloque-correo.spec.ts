@@ -264,7 +264,7 @@ describe('BloqueCorreo', () => {
 
     expect(estadoVisible()).toContain('Conectado');
     expect(estadoVisible()).toContain(
-      'Las candidaturas saldrán de persona.ejemplo@hotmail.com, firmadas como Persona Ejemplo.',
+      'Las candidaturas saldrán de persona.ejemplo@hotmail.example, firmadas como Persona Ejemplo.',
     );
     expect(estadoVisible()).toContain(
       'De momento, en pruebas: los correos solo se envían a tu propia dirección, no a las empresas.',
@@ -281,7 +281,7 @@ describe('BloqueCorreo', () => {
 
     expect(abrirDialogo).toHaveBeenCalledTimes(1);
     const datos = (abrirDialogo.mock.lastCall as unknown[])[1] as { data: { mensaje: string } };
-    expect(datos.data.mensaje).toContain('persona.ejemplo@hotmail.com');
+    expect(datos.data.mensaje).toContain('persona.ejemplo@hotmail.example');
     expect(datos.data.mensaje).toContain('account.live.com/consent/Manage');
     http.expectNone('/api/correo/desconectar');
   });
