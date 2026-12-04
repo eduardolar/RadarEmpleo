@@ -33,7 +33,10 @@ public sealed record DatosReglasCandidatura
     /// de su nombre («Estudio 54») se pueden escribir.
     /// </summary>
     public string? EmpresaDestino { get; init; }
-    /// <summary>El texto del CV base: lo que del nombre de la empresa de partida esté también ahí se puede quedar (un trabajo anterior).</summary>
+    /// <summary>
+    /// El texto del CV base: lo que del nombre de la empresa de partida esté también ahí se puede quedar en el CV (un
+    /// trabajo anterior). En la carta no: una carta para otra empresa no nombra la de partida.
+    /// </summary>
     public string? TextoCvBase { get; init; }
 }
 
@@ -212,15 +215,17 @@ public static partial class ReglasCandidatura
     {
         ArgumentNullException.ThrowIfNull(datos);
         var fallos = new List<FalloCandidatura>();
-        var restos = RestosEmpresa(datos);
+        // Un trabajo anterior puede salir en el CV, pero la carta es para esta empresa: ahí el nombre de la otra siempre sobra.
+        var restosCv = RestosEmpresa(datos, datos.TextoCvBase);
+        var restosCarta = RestosEmpresa(datos, null);
 
         // En el CV solo vale lo que ya decía el CV de partida; en la carta, además, lo que ya decía la carta de partida.
         // Las cifras del nombre de la empresa a la que se escribe valen en los dos. Se sacan dentro del tope de tiempo de
         // cada documento.
         Hechos delCv() => Hechos.De(datos.EmpresaDestino, datos.Cv);
         Hechos deLosDos() => Hechos.De(datos.EmpresaDestino, datos.Cv, datos.Carta);
-        ComprobarDocumento(TipoDocumento.CV, datos.Cv, datos.CambiosCv, datos.PaginasCv, LargoMaximoCv, delCv, restos, fallos);
-        ComprobarDocumento(TipoDocumento.Carta, datos.Carta, datos.CambiosCarta, datos.PaginasCarta, LargoMaximoCarta, deLosDos, restos, fallos);
+        ComprobarDocumento(TipoDocumento.CV, datos.Cv, datos.CambiosCv, datos.PaginasCv, LargoMaximoCv, delCv, restosCv, fallos);
+        ComprobarDocumento(TipoDocumento.Carta, datos.Carta, datos.CambiosCarta, datos.PaginasCarta, LargoMaximoCarta, deLosDos, restosCarta, fallos);
         return fallos;
     }
 
@@ -515,9 +520,9 @@ public static partial class ReglasCandidatura
         select new Hallazgo(m.Value.Trim('.', ',', ';', ':', '(', ')', '<', '>'), m.Index, m.Length);
 
     // Lo que no puede quedar del nombre de la empresa de partida, ya plegado: el nombre entero (con y sin espacios,
-    // como en el nombre del archivo) y sus palabras que la distinguen. Fuera lo que también está en el CV base o en
+    // como en el nombre del archivo) y sus palabras que la distinguen. Fuera lo que también está en «cvBase» o en
     // el nombre de la empresa de destino.
-    private static IReadOnlyList<string> RestosEmpresa(DatosReglasCandidatura datos)
+    private static IReadOnlyList<string> RestosEmpresa(DatosReglasCandidatura datos, string? textoCvBase)
     {
         var partida = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaCvPartida ?? ""));
         var destino = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaDestino ?? ""));
@@ -525,7 +530,7 @@ public static partial class ReglasCandidatura
 
         var palabras = partida.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var deDestino = destino.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var cvBase = Texto.De(datos.TextoCvBase).Plegado;
+        var cvBase = Texto.De(textoCvBase).Plegado;
         return new[] { partida, string.Concat(palabras) }
             .Concat(palabras.Where(p => p.Length >= 4 && !PalabrasGenericas.Contains(p) && !deDestino.Contains(p)))
             .Distinct(StringComparer.Ordinal)

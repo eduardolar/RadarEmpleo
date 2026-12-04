@@ -248,14 +248,16 @@ public class Preparacion
     /// Hay fallos: del revisor (desde Revisando) o de las reglas de la app, que no llegan al revisor (desde Redactando o
     /// Corrigiendo). Si <see cref="QuedanCorrecciones"/>, pasa a Corrigiendo con una vuelta más; si no, queda en ConFallos.
     /// </summary>
+    /// <param name="corregibles">false si alguno de los fallos no se arregla cambiando tramos (está en uno fijo): otra
+    /// vuelta no serviría, así que queda en ConFallos aunque queden correcciones, y la vuelta no sube.</param>
     /// <returns>El estado en el que queda: Corrigiendo o ConFallos.</returns>
-    public EstadoPreparacion AnotarFallos(DateTime ahoraUtc, string informeJson)
+    public EstadoPreparacion AnotarFallos(DateTime ahoraUtc, string informeJson, bool corregibles = true)
     {
         Exigir(EstadoPreparacion.Redactando, EstadoPreparacion.Revisando, EstadoPreparacion.Corrigiendo);
         FallosDeReglas = Estado != EstadoPreparacion.Revisando;
         Veredicto = VeredictoRevision.Corregir;
         InformeRevisorJson = informeJson;
-        if (QuedanCorrecciones)
+        if (QuedanCorrecciones && corregibles)
         {
             Vuelta++;
             EmpezarPaso(EstadoPreparacion.Corrigiendo, ahoraUtc);

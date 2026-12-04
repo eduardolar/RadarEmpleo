@@ -197,6 +197,21 @@ public class PreparacionTests
         Assert.Null(p.InformeRevisorJson);
     }
 
+    [Theory]
+    [InlineData(EstadoPreparacion.Redactando, true)]
+    [InlineData(EstadoPreparacion.Revisando, false)]
+    public void ConUnFalloQueNoSeCorrigeCambiandoTramos_QuedaConFallosSinGastarVuelta(EstadoPreparacion desde, bool deReglas)
+    {
+        var p = En(desde);
+        var paso = p.Paso;
+
+        Assert.Equal(EstadoPreparacion.ConFallos, p.AnotarFallos(Luego, "empresa en un tramo fijo", corregibles: false));
+
+        Assert.Equal((paso, 0, deReglas, Luego, Luego), (p.Paso, p.Vuelta, p.FallosDeReglas, p.FechaEstado, p.Fin));
+        Assert.Equal(("empresa en un tramo fijo", VeredictoRevision.Corregir), (p.InformeRevisorJson, p.Veredicto));
+        Assert.True(p.PuedeReintentar);
+    }
+
     [Fact]
     public void SiFallanLasReglasDeLaApp_CorrigeSinPasarPorElRevisorYTambienGastaVueltas()
     {

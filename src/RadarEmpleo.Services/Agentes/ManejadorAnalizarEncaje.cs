@@ -172,7 +172,8 @@ public sealed partial class ManejadorAnalizarEncaje(IDbContextFactory<AppDbConte
         return texto.Length <= LargoResumen ? texto : Textos.Recortar(texto, LargoResumen - 1).TrimEnd() + "…";
     }
 
-    private static string TextoModalidad(Candidatura c)
+    /// <summary>La modalidad como va a los prompts: «Híbrido (2 días en Madrid)».</summary>
+    internal static string TextoModalidad(Candidatura c)
     {
         var tipo = c.Modalidad switch
         {
