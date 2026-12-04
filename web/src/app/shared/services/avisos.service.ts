@@ -78,7 +78,7 @@ export class AvisosService {
 
   /** Algo que no ha fallado pero pide leerlo con calma y decidir: dura como un error, sin su tono */
   neutroLargo(mensaje: string): void {
-    this.snackBar.open(mensaje, 'Cerrar', { duration: 8000 });
+    this.seguir(this.snackBar.open(mensaje, 'Cerrar', { duration: 8000 }));
   }
 
   /** Los errores se quedan más tiempo y se pueden cerrar: suelen ser largos */
@@ -99,22 +99,43 @@ export class AvisosService {
    * ya sin urgencia. `error` se anuncia en seguida y con el estilo de error; `neutro`, con educación
    */
   suelto(pedido: AvisoSueltoPedido): void {
-    const visible = this.sueltoVisible;
-    if (visible?.pedido.clave === pedido.clave) {
-      // El de la vista ya no vale: se cierra sin volver a la cola y entra el nuevo
-      this.sueltoVisible = null;
-      visible.ref.dismiss();
-    }
+    // El de la vista ya no vale: entra el nuevo en su turno, el primero
+    const estabaALaVista = this.quitarVisible(pedido.clave);
     const repetido = this.cola.findIndex((p) => p.clave === pedido.clave);
-    if (repetido >= 0) {
+    if (estabaALaVista) {
+      if (repetido >= 0) {
+        this.cola.splice(repetido, 1);
+      }
+      this.cola.unshift(pedido);
+    } else if (repetido >= 0) {
       this.cola[repetido] = pedido;
     } else {
       this.cola.push(pedido);
-      if (this.cola.length > TOPE_COLA_SUELTOS) {
-        this.cola.shift();
-      }
+    }
+    if (this.cola.length > TOPE_COLA_SUELTOS) {
+      this.cola.splice(estabaALaVista ? 1 : 0, 1);
     }
     this.siguienteSuelto();
+  }
+
+  /** Quita el aviso suelto de esa clave, esté a la vista o esperando (ya no tiene nada que contar) */
+  descartar(clave: string): void {
+    this.quitarVisible(clave);
+    const enCola = this.cola.findIndex((p) => p.clave === clave);
+    if (enCola >= 0) {
+      this.cola.splice(enCola, 1);
+    }
+  }
+
+  /** Cierra el suelto a la vista si es de esa clave, sin que vuelva a la cola */
+  private quitarVisible(clave: string): boolean {
+    const visible = this.sueltoVisible;
+    if (visible?.pedido.clave !== clave) {
+      return false;
+    }
+    this.sueltoVisible = null;
+    visible.ref.dismiss();
+    return true;
   }
 
   private seguir<T>(ref: MatSnackBarRef<T>): MatSnackBarRef<T> {

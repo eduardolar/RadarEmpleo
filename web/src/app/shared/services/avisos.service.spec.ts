@@ -356,6 +356,33 @@ describe('AvisosService', () => {
         expect(service.abierto).toBeNull();
       });
 
+      it('el que sustituye al de la vista conserva su turno, delante de los que esperan', async () => {
+        service.suelto(pedido('Lista.', { clave: 'preparacion:1' }));
+        const viejo = service.abierto!;
+        await abierto();
+        service.suelto(pedido('Otra.'));
+
+        service.suelto(pedido('Con fallos.', { clave: 'preparacion:1' }));
+        await firstValueFrom(viejo.afterDismissed());
+        const nuevo = await abierto();
+        expect(nuevo.textContent).toContain('Con fallos.');
+        await cerrarConLaX(nuevo);
+        expect((await abierto()).textContent).toContain('Otra.');
+      });
+
+      it('descartar quita el que espera y cierra el de la vista, sin que vuelva', async () => {
+        service.suelto(pedido('Lista.', { clave: 'preparacion:1' }));
+        const visible = service.abierto!;
+        await abierto();
+        service.suelto(pedido('Con fallos.', { clave: 'preparacion:2' }));
+
+        service.descartar('preparacion:2');
+        service.descartar('preparacion:1');
+        await firstValueFrom(visible.afterDismissed());
+
+        expect(service.abierto).toBeNull();
+      });
+
       it('justo antes de enseñarlo mira si sigue valiendo: si no, lo descarta y pasa al siguiente', async () => {
         let vale = true;
         service.deshacible('Movida.', () => true);
