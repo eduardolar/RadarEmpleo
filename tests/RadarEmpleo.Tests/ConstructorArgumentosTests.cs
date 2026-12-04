@@ -107,6 +107,24 @@ public class ConstructorArgumentosTests
     [Theory]
     [InlineData(null)]
     [InlineData("  ")]
+    public void MejorarPerfil_SinModeloEnLaConfiguracion_VaConElDePorDefecto(string? configurado)
+    {
+        Assert.Same(DefinicionesTareas.MejorarPerfil, DefinicionesTareas.MejorarPerfil.ConModelo(configurado));
+        Assert.DoesNotContain("--model", Construir(DefinicionesTareas.MejorarPerfil.ConModelo(configurado)));
+    }
+
+    [Fact]
+    public void MejorarPerfil_ConModeloEnLaConfiguracion_SoloCambiaElModelo()
+    {
+        var definicion = DefinicionesTareas.MejorarPerfil.ConModelo(" sonnet ");
+
+        Assert.Equal(DefinicionesTareas.MejorarPerfil with { Modelo = "sonnet" }, definicion);
+        Assert.Equal(Con("1.00", "--tools", "", "--model", "sonnet"), Construir(definicion));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
     public void Revisar_SinModeloEnLaConfiguracion_VaConElDePorDefecto(string? configurado)
     {
         Assert.Same(DefinicionesTareas.Revisar, DefinicionesTareas.Revisar.ConModelo(configurado));

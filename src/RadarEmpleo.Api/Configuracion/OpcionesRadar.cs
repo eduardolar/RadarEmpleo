@@ -162,6 +162,12 @@ public sealed class OpcionesAgentes
     /// </summary>
     public string? ModeloRevisar { get; set; }
 
+    /// <summary>
+    /// El <c>--model</c> de MejorarPerfil («sonnet», «claude-haiku-4-5»…). Vacío: el de por defecto de Claude. Se comprueba
+    /// al arrancar (<see cref="ConfiguracionAgentes.ExigirModeloValido(OpcionesAgentes)"/>).
+    /// </summary>
+    public string? ModeloMejorarPerfil { get; set; }
+
     /// <summary>Ruta final de <c>claude.exe</c>, con las variables de entorno expandidas.</summary>
     public string RutaClaudeEfectiva() => RadarEmpleo.Services.Agentes.RutasClaude.Efectiva(RutaClaude);
 }
