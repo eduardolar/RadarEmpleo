@@ -80,6 +80,12 @@ public interface IConexionCorreo
     /// ha contestado.
     /// </exception>
     Task<TokenCorreo> TokenAsync(CancellationToken cancelacion);
+
+    /// <summary>
+    /// Graph no ha aceptado el token de <paramref name="cuenta"/> (401): si esa cuenta sigue conectada, pasa a
+    /// <see cref="EstadoConexionCorreo.Caducado"/> y hay que volver a conectar. Si ya se ha conectado otra, no cambia nada.
+    /// </summary>
+    void Caducar(string cuenta);
 }
 
 /// <summary>El código que da Microsoft para el flujo de dispositivo.</summary>

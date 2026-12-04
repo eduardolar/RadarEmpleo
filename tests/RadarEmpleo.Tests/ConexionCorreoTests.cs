@@ -235,6 +235,32 @@ public sealed class ConexionCorreoTests : IDisposable
     }
 
     [Fact]
+    public async Task Caducar_LaCuentaConectada_PasaACaducadoSinPedirTokenYSePuedeVolverAConectar()
+    {
+        var conexion = await Conectada();
+
+        conexion.Caducar("PERSONA.EJEMPLO@outlook.com");
+
+        Assert.Equal(Conectado with { Estado = EstadoConexionCorreo.Caducado, Motivo = ConexionCorreo.MotivoCaducado }, conexion.Estado());
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => conexion.TokenAsync(CancellationToken.None));
+        Assert.Equal((ConexionCorreo.MensajeNoConectado, CodigosCorreo.NoConectado), (error.Message, error.Codigo));
+        Assert.Empty(_identidad.PedidosToken);
+        Assert.Equal(Conectando, await conexion.EmpezarAsync(CancellationToken.None));
+        await EsperarEstado(conexion, EstadoConexionCorreo.Conectado);
+    }
+
+    [Fact]
+    public async Task Caducar_OtraCuenta_NoCambiaNada()
+    {
+        var conexion = await Conectada();
+
+        conexion.Caducar("otra@outlook.com");
+
+        Assert.Equal(Conectado, conexion.Estado());
+        Assert.Equal(IdentidadCorreoFalsa.TokenFijo, (await conexion.TokenAsync(CancellationToken.None)).TokenAcceso);
+    }
+
+    [Fact]
     public async Task Empezar_DesdeCaducado_OlvidaLaCuentaDeAntesYSiSeCancelaAlReiniciarEstaDesconectado()
     {
         var conexion = await Conectada();

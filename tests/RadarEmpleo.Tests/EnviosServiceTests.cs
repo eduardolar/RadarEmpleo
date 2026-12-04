@@ -70,6 +70,10 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
                 ? Task.FromResult(new TokenCorreo(Token, cuenta))
                 : throw new ReglaNegocioException(ConexionCorreo.MensajeNoConectado, CodigosCorreo.NoConectado);
         }
+
+        /// <summary>Las cuentas que se han dado por caducadas, en orden.</summary>
+        public List<string> Caducadas { get; } = [];
+        public void Caducar(string cuenta) => Caducadas.Add(cuenta);
     }
 
     /// <param name="guardiaCola">Por defecto, sin exclusión: esta API lleva siempre la BD.</param>

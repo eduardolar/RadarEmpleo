@@ -257,6 +257,17 @@ public sealed class ConexionCorreo : IConexionCorreo, IDisposable
         return new TokenCorreo(token, cuenta.Direccion);
     }
 
+    public void Caducar(string cuenta)
+    {
+        lock (_cerrojo)
+        {
+            if (_estado.Estado != EstadoConexionCorreo.Conectado
+                || !string.Equals(_estado.Cuenta, cuenta, StringComparison.OrdinalIgnoreCase)) return;
+            _estado = _estado with { Estado = EstadoConexionCorreo.Caducado, Motivo = MotivoCaducado };
+        }
+        _log.LogInformation("Outlook no ha aceptado el permiso del correo: hay que volver a conectarlo.");
+    }
+
     public void Dispose() => Cancelar();
 
     private void ExigirConfigurado()
