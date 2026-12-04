@@ -1126,6 +1126,67 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AlArrancar_BorraLasCarpetasDeLasPreparacionesEnReposoDeMasDeSesentaDias()
+    {
+        var viejo = _reloj.AhoraUtc.AddDays(-61);
+        var reciente = _reloj.AhoraUtc.AddDays(-59);
+        var cancelada = await PreparacionAsync(p => p.Cancelar(viejo));
+        var lista = await PreparacionAsync(p =>
+        {
+            p.PasarARevision(viejo, null, null, null);
+            p.Aprobar(viejo, null);
+        });
+        var conFallos = await PreparacionAsync(p => p.AnotarFallos(viejo, "{}", corregibles: false));
+        var error = await PreparacionAsync(p => p.Fallar(viejo, "Algo ha fallado."));
+        var falloAlPublicar = await PreparacionAsync(p =>
+        {
+            p.PasarARevision(viejo, null, null, null);
+            p.FallarAlPublicar(viejo, null, "No se ha podido publicar.");
+        });
+        var canceladaReciente = await PreparacionAsync(p => p.Cancelar(reciente));
+        var activa = await PreparacionAsync(_ => { }, _otraCandidatura);
+        string[] conservadas = [falloAlPublicar, canceladaReciente, activa, "otra-cosa", "0012"];
+        string[] borradas = [cancelada, lista, conFallos, error, "900"];
+        foreach (var nombre in conservadas.Concat(borradas).Append("901"))
+        {
+            var carpeta = Directory.CreateDirectory(Path.Combine(_opciones.CarpetaPreparaciones, nombre, "vuelta-0"));
+            File.WriteAllText(Path.Combine(carpeta.FullName, "cv.docx"), "x");
+            // Todas viejas en el disco: lo que cuenta de las que están en la BD es cuándo quedaron en reposo.
+            Directory.SetLastWriteTimeUtc(Path.Combine(_opciones.CarpetaPreparaciones, nombre), viejo);
+        }
+        // Sin preparación en la BD y cambiada hace poco: se queda.
+        Directory.SetLastWriteTimeUtc(Path.Combine(_opciones.CarpetaPreparaciones, "901"), reciente);
+
+        await _procesador.RecuperarAsync();
+
+        var quedan = Directory.GetDirectories(_opciones.CarpetaPreparaciones).Select(Path.GetFileName).Order(StringComparer.Ordinal);
+        Assert.Equal(conservadas.Append("901").Order(StringComparer.Ordinal), quedan);
+        Assert.True(File.Exists(Path.Combine(_opciones.CarpetaPreparaciones, falloAlPublicar, "vuelta-0", "cv.docx")));
+    }
+
+    [Fact]
+    public async Task AlArrancar_SinCarpetaDePreparaciones_NoPasaNada()
+    {
+        await PreparacionAsync(p => p.Cancelar(_reloj.AhoraUtc.AddDays(-61)));
+
+        Assert.True(await _procesador.RecuperarAsync());
+
+        Assert.False(Directory.Exists(_opciones.CarpetaPreparaciones));
+    }
+
+    /// <summary>Una preparación que empieza a redactar y luego pasa por <paramref name="llevar"/>; devuelve su id como texto.</summary>
+    private async Task<string> PreparacionAsync(Action<Preparacion> llevar, int? candidaturaId = null)
+    {
+        await using var db = _factory.CreateDbContext();
+        var p = Preparacion.Nueva(candidaturaId ?? _candidatura, "Candidaturas/CV.docx", "NET", false, "Semana", _reloj.AhoraUtc.AddDays(-70));
+        p.EmpezarRedaccion(_reloj.AhoraUtc.AddDays(-70));
+        llevar(p);
+        db.Preparaciones.Add(p);
+        await db.SaveChangesAsync();
+        return p.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    [Fact]
     public async Task UnaExcepcionDelManejador_QuedaErrorYSigueConLaSiguiente()
     {
         var primera = await EncolarAsync(TareaAgente.ExtraerRegistro);

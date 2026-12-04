@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -91,7 +92,8 @@ public sealed class ProcesadorEjecuciones : BackgroundService
     /// Al arrancar la API: lo que estaba en curso queda en Error («Se cortó porque la app se cerró…») y lo que estaba en cola, Cancelada;
     /// las preparaciones de CV y carta que estaban trabajando quedan en Error (<see cref="OrquestadorPreparacion.RecuperarAsync"/>);
     /// si sigue vivo el claude.exe de una ejecución (mismo pid, hora de inicio y nombre), se mata con su árbol; se borra
-    /// el bloqueo propio caducado y los logs y carpetas de ejecución de más de 60 días. Solo si esta API tiene la
+    /// el bloqueo propio caducado, los logs y carpetas de ejecución de más de 60 días y las carpetas de las preparaciones que
+    /// llevan más de 60 días en reposo (<see cref="LimpiarPreparaciones"/>). Solo si esta API tiene la
     /// exclusión de la base de datos; si no, no toca nada y devuelve false.
     /// </summary>
     public async Task<bool> RecuperarAsync(CancellationToken cancelacion = default)
@@ -103,6 +105,7 @@ public sealed class ProcesadorEjecuciones : BackgroundService
             return false;
         }
         var ahora = _reloj.AhoraUtc;
+        List<(int Id, bool Conservar)> preparacionesGuardadas;
         await using (var db = await _factory.CreateDbContextAsync(cancelacion))
         {
             var pendientes = await db.EjecucionesAgente
@@ -117,6 +120,11 @@ public sealed class ProcesadorEjecuciones : BackgroundService
             await db.SaveChangesAsync(cancelacion);
             if (pendientes.Count > 0) _log.LogInformation("Al arrancar se han cerrado {Numero} ejecuciones a medias.", pendientes.Count);
             if (preparaciones > 0) _log.LogInformation("Al arrancar se han cortado {Numero} preparaciones a medias.", preparaciones);
+
+            var limite = ahora - _opciones.Retencion;
+            preparacionesGuardadas = (await db.Preparaciones.AsNoTracking().ToListAsync(cancelacion))
+                .Select(p => (p.Id, p.EsActiva || p.FalloAlPublicar || p.Fin is null || p.Fin >= limite))
+                .ToList();
         }
 
         try
@@ -128,6 +136,7 @@ public sealed class ProcesadorEjecuciones : BackgroundService
             _log.LogWarning(error, "No se ha podido revisar el bloqueo compartido al arrancar.");
         }
         LimpiarAntiguos(ahora);
+        LimpiarPreparaciones(ahora, preparacionesGuardadas);
         return true;
     }
 
@@ -608,6 +617,49 @@ public sealed class ProcesadorEjecuciones : BackgroundService
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             _log.LogWarning(error, "No se han podido borrar los logs antiguos de los agentes.");
+        }
+    }
+
+    /// <summary>
+    /// Borra las carpetas de las preparaciones (las copias del CV y la carta de cada vuelta, con datos personales) que llevan
+    /// más de <see cref="OpcionesEjecutor.Retencion"/> en reposo: Lista, Cancelada, ConFallos o Error. Se quedan las activas
+    /// y las que fallaron al publicar (<see cref="Preparacion.FalloAlPublicar"/>): sus documentos aprobados aún no están en
+    /// la carpeta de la semana. Una carpeta sin preparación en la BD (de una BD anterior) se borra si lleva ese tiempo sin
+    /// cambiar. Lo que no se llama como un id, o es un enlace, no se toca.
+    /// </summary>
+    /// <param name="preparaciones">Las preparaciones de la BD y si su carpeta se queda.</param>
+    private void LimpiarPreparaciones(DateTime ahoraUtc, IReadOnlyList<(int Id, bool Conservar)> preparaciones)
+    {
+        var limite = ahoraUtc - _opciones.Retencion;
+        var conservar = preparaciones.ToDictionary(p => p.Id, p => p.Conservar);
+        IEnumerable<DirectoryInfo> carpetas;
+        try
+        {
+            if (!Directory.Exists(_opciones.CarpetaPreparaciones)) return;
+            carpetas = new DirectoryInfo(_opciones.CarpetaPreparaciones).EnumerateDirectories().ToList();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            _log.LogWarning("No se ha podido mirar la carpeta de las preparaciones ({Fallo}).", DatosEnLog.Fallo(error));
+            return;
+        }
+        foreach (var carpeta in carpetas)
+        {
+            if ((carpeta.Attributes & FileAttributes.ReparsePoint) != 0
+                || !int.TryParse(carpeta.Name, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+                || id.ToString(CultureInfo.InvariantCulture) != carpeta.Name)
+                continue;
+            var borrar = conservar.TryGetValue(id, out var seQueda) ? !seQueda : carpeta.LastWriteTimeUtc < limite;
+            if (!borrar) continue;
+            try
+            {
+                carpeta.Delete(recursive: true);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // Abierta en otro programa: se intenta en el siguiente arranque.
+                _log.LogWarning("No se ha podido borrar la carpeta de la preparación {Id} ({Fallo}).", id, DatosEnLog.Fallo(error));
+            }
         }
     }
 }
