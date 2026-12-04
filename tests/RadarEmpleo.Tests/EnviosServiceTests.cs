@@ -134,6 +134,7 @@ public sealed class EnviosServiceTests : ArnesSqliteTests, IDisposable
             dto.Adjuntos);
         Assert.Equal(ResumenEnvio.Hash(Cuenta, "", dto.Asunto, cuerpo, [cv, carta]), dto.HashResumen);
         Assert.Equal((Cuenta, (string?)null), (dto.CuentaRemitente, dto.Error));
+        Assert.Equal(dto.Adjuntos, dto.AdjuntosDisponibles);
         Assert.Equal([EnviosService.AvisoSoloACuentaConectada], dto.Avisos);
         Assert.Equal((true, true, true, false), (dto.PuedeEditar, dto.PuedeConfirmar, dto.PuedeCancelar, dto.PuedeMarcarEnviada));
         Assert.Equal((AhoraInicial, AhoraInicial), (dto.FechaAlta, dto.FechaEstado));
@@ -252,6 +253,9 @@ public sealed class EnviosServiceTests : ArnesSqliteTests, IDisposable
         Assert.Equal(("rrhh@inditec.es", "Mi candidatura", "Hola:\nAdjunto mi CV.", "otra.cuenta@outlook.com"),
             (dto.Para, dto.Asunto, dto.Cuerpo, dto.CuentaRemitente));
         Assert.Equal([new AdjuntoEnvioDto(cv.DocumentoId, cv.Nombre, cv.Bytes)], dto.Adjuntos);
+        // La carta ya no va, pero se puede volver a poner.
+        Assert.Equal([dto.Adjuntos[0], new AdjuntoEnvioDto(p.CartaId!.Value, $"Carta_Presentacion_Ana_Ejemplo_Inditec_{p.CandidaturaId}.pdf",
+            Pdf("carta").Length)], dto.AdjuntosDisponibles);
         Assert.Equal(ResumenEnvio.Hash("otra.cuenta@outlook.com", "rrhh@inditec.es", "Mi candidatura", "Hola:\nAdjunto mi CV.", [cv]), dto.HashResumen);
         Assert.Equal((dto.HashResumen, "rrhh@inditec.es"), (Assert.Single(await EnviosAsync()).HashResumen, Assert.Single(await EnviosAsync()).Destino));
 
@@ -344,6 +348,7 @@ public sealed class EnviosServiceTests : ArnesSqliteTests, IDisposable
             new EditarCorreoEnvioRequest("rrhh@inditec.es", "Asunto", "Cuerpo", [otra.CvId], antes)));
 
         Es409(error, CodigosEnvio.SinPreparacionLista, ReglasEnvio.MensajeSinPreparacionLista);
+        Assert.Empty((await Servicio().ObtenerAsync(id))!.AdjuntosDisponibles);
         Assert.Equal((antes, ""), (Assert.Single(await EnviosAsync()).HashResumen, Assert.Single(await EnviosAsync()).Destino));
     }
 

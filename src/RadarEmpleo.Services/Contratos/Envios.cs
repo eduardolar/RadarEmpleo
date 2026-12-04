@@ -29,6 +29,10 @@ public sealed record AdjuntoEnvioDto(int DocumentoId, string Nombre, long Bytes)
 /// como texto y las fechas en UTC con «Z». Las listas nunca son null.
 /// </summary>
 /// <param name="Para">La dirección de destino; vacía mientras no se escribe (así no se puede enviar).</param>
+/// <param name="Adjuntos">Los que van adjuntos.</param>
+/// <param name="AdjuntosDisponibles">Los que se pueden adjuntar (el CV y la carta vigentes de la preparación), vayan o no:
+/// así, tras quitar la carta, se puede volver a poner. Su tamaño es el del disco ahora (0 si no está), o el guardado si va
+/// adjunto.</param>
 /// <param name="HashResumen">Se devuelve al editar y al confirmar: si ya no es el actual, 409 <c>ResumenCambiado</c>.</param>
 /// <param name="Avisos">En español, para enseñarlos tal cual (la misma empresa hace poco, el modo prueba).</param>
 /// <param name="Error">Por qué no salió o por qué no se sabe, en español.</param>
@@ -36,7 +40,8 @@ public sealed record AdjuntoEnvioDto(int DocumentoId, string Nombre, long Bytes)
 /// <param name="PuedeEditar">En EsperaTuOk. Los cuatro <c>Puede…</c> los pone a false la API fuera del PC.</param>
 public sealed record EnvioDto(
     int Id, int CandidaturaId, int PreparacionId, CanalEnvio Canal, ModoEnvio Modo, EstadoEnvio Estado,
-    string Para, string Asunto, string Cuerpo, IReadOnlyList<AdjuntoEnvioDto> Adjuntos, string HashResumen,
+    string Para, string Asunto, string Cuerpo, IReadOnlyList<AdjuntoEnvioDto> Adjuntos,
+    IReadOnlyList<AdjuntoEnvioDto> AdjuntosDisponibles, string HashResumen,
     IReadOnlyList<string> Avisos, string? Error, string? CuentaRemitente,
     DateTime FechaAlta, DateTime FechaEstado, DateTime? ConfirmadoEn, DateTime? FechaEnvio, string? TextoConfirmacion,
     bool PuedeEditar, bool PuedeConfirmar, bool PuedeCancelar, bool PuedeMarcarEnviada);
