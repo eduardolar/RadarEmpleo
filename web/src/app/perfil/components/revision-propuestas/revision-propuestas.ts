@@ -63,7 +63,7 @@ export class RevisionPropuestas {
   protected readonly textoConflicto = computed(() =>
     this.enConflicto().size > 1
       ? 'No se puede guardar junto con las otras que tienen este aviso.'
-      : 'Esta no cabe en el perfil. Desmárcala para guardar las demás.',
+      : 'Esta no se puede guardar. Desmárcala para guardar el resto.',
   );
   protected readonly grupos = computed(() => agruparPorSeccion(this.tanda()?.propuestas ?? []));
 

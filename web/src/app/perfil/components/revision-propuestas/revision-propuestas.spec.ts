@@ -320,7 +320,7 @@ describe('RevisionPropuestas', () => {
     await fixture.whenStable();
 
     expect(tarjetas()[2].textContent).toContain(
-      'Esta no cabe en el perfil. Desmárcala para guardar las demás.',
+      'Esta no se puede guardar. Desmárcala para guardar el resto.',
     );
     expect(texto()).not.toContain('choca');
     expect(texto()).not.toContain('junto con las otras');
