@@ -95,15 +95,35 @@ public class TextoOfertaPegadoTests : ArnesSqliteTests
         Assert.Null(await _candidaturas.GuardarTextoOfertaAsync(999, new GuardarTextoOfertaRequest("Buscamos SQL.", Reloj.AhoraUtc)));
     }
 
-    [Fact]
-    public async Task EditarLaFicha_NoBorraElTextoPegado()
+    [Theory]
+    [InlineData("https://www.linkedin.com/jobs/view/1000000001")]
+    [InlineData("http://www.linkedin.com/jobs/view/1000000001/")]
+    [InlineData("www.LinkedIn.com/jobs/view/1000000001")]
+    public async Task EditarLaFichaConElMismoEnlace_NoBorraElTextoPegado(string enlace)
     {
         var creada = await CrearAsync();
         var conTexto = await _candidaturas.GuardarTextoOfertaAsync(creada.Id, new GuardarTextoOfertaRequest("Buscamos SQL.", creada.FechaUltimoCambio));
 
         var editada = await _candidaturas.EditarAsync(creada.Id,
-            new GuardarCandidaturaRequest("Acme Software S.L.", "Backend", FechaUltimoCambioLeida: conTexto!.FechaUltimoCambio));
+            new GuardarCandidaturaRequest("Acme Software S.L.", "Backend", Enlace: enlace, FechaUltimoCambioLeida: conTexto!.FechaUltimoCambio));
 
         Assert.Equal(("Backend", "Buscamos SQL."), (editada!.Puesto, editada.TextoOferta));
+        Assert.Equal("Buscamos SQL.", (await _candidaturas.ObtenerAsync(creada.Id))!.TextoOferta);
+    }
+
+    [Theory]
+    [InlineData("https://www.linkedin.com/jobs/view/1000000002")]
+    [InlineData("https://empleo.ejemplo.es/ofertas/1")]
+    [InlineData(null)]
+    public async Task EditarLaFichaConOtroEnlace_BorraElTextoPegado(string? enlace)
+    {
+        var creada = await CrearAsync();
+        var conTexto = await _candidaturas.GuardarTextoOfertaAsync(creada.Id, new GuardarTextoOfertaRequest("Buscamos SQL.", creada.FechaUltimoCambio));
+
+        var editada = await _candidaturas.EditarAsync(creada.Id,
+            new GuardarCandidaturaRequest("Acme Software S.L.", "Backend", Enlace: enlace, FechaUltimoCambioLeida: conTexto!.FechaUltimoCambio));
+
+        Assert.Equal(("Backend", (string?)null), (editada!.Puesto, editada.TextoOferta));
+        Assert.Null((await _candidaturas.ObtenerAsync(creada.Id))!.TextoOferta);
     }
 }

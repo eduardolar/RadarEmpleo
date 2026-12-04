@@ -127,7 +127,8 @@ public class CandidaturasService
     /// Edita los datos (no el estado). Si cambia el nombre de la empresa, se resuelve de nuevo
     /// (reutilizar o crear). Devuelve null si no existe. Con <see cref="GuardarCandidaturaRequest.FechaUltimoCambioLeida"/>,
     /// se compara con la de la BD antes de tocar nada: si ya no es la misma, lanza <see cref="ReglaNegocioException"/>
-    /// con <see cref="MensajeCambiadaEnOtraPestana"/> (409) y no se guarda nada, ni siquiera una empresa nueva.
+    /// con <see cref="MensajeCambiadaEnOtraPestana"/> (409) y no se guarda nada, ni siquiera una empresa nueva. Si cambia el
+    /// enlace, se borra el texto de la oferta pegado (<see cref="Candidatura.TextoOferta"/>): era el de la otra oferta.
     /// </summary>
     public async Task<CandidaturaDetalleDto?> EditarAsync(int id, GuardarCandidaturaRequest datos)
     {
@@ -149,7 +150,10 @@ public class CandidaturasService
             candidatura.Empresa = await EmpresasService.ObtenerOCrearAsync(db, datos.Empresa);
 
         candidatura.Puesto = puesto;
+        var enlaceAnterior = Enlaces.ParaComparar(candidatura.Enlace);
         CopiarDatos(datos, candidatura);
+        // El texto pegado es el de la oferta del enlace: con otro enlace ya no vale.
+        if (Enlaces.ParaComparar(candidatura.Enlace) != enlaceAnterior) candidatura.TextoOferta = null;
         if (datos.FechaDeteccion is { } f) candidatura.FechaDeteccion = Fechas.AUtc(f);
         // Solo la última modificación: FechaEstado (los «días en el estado») no se toca al editar.
         candidatura.FechaUltimoCambio = _reloj.AhoraUtc;
