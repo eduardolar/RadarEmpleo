@@ -74,7 +74,7 @@ public sealed class ManejadorRevisar(IDbContextFactory<AppDbContext> factory, IC
             ManejadorAnalizarEncaje.TextoModalidad(candidatura), oferta, ManejadorRedactar.TextoEncaje(candidatura.Encaje), candidatura.Pega,
             candidatura.Analisis, perfil.Texto,
             [.. cv.Select(TramoRedactar.De)], ManejadorRedactar.ConCambios(cv, propuesta.Cv),
-            carta?.Select(TramoRedactar.De).ToList(), carta is null ? null : ManejadorRedactar.ConCambios(carta, propuesta.Carta),
+            carta?.Select(TramoRedactar.De).ToList(), carta is null ? null : ManejadorRedactar.ConCambios(carta, ConFecha(propuesta)),
             Frases(preparacion.CambiosJson), pagina.Recortada);
         var prompt = PromptRevisar.Montar(datos);
         _estado = new Estado(preparacion.Id, datos, contexto.RutaLog);
@@ -190,6 +190,10 @@ public sealed class ManejadorRevisar(IDbContextFactory<AppDbContext> factory, IC
             log.LogWarning(error, "No se han podido apuntar los avisos de Revisar en el log de la ejecución.");
         }
     }
+
+    /// <summary>Los cambios de la carta con la fecha que escribió Redactar (<see cref="PropuestaGuardada.FechaCarta"/>), no la de hoy.</summary>
+    private static List<CambioTramo> ConFecha(PropuestaGuardada propuesta) =>
+        propuesta.FechaCarta is { } fecha ? [.. propuesta.Carta, fecha] : [.. propuesta.Carta];
 
     /// <summary>Los tramos de la copia de partida que guardó Redactar.</summary>
     private IReadOnlyList<Tramo> Partida(CarpetaPreparacion carpeta, TipoDocumento tipo)

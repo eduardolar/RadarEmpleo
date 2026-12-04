@@ -52,8 +52,9 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
     /// CV de partida que esté ahí no es un resto en el CV.</param>
     /// <param name="OtrasEmpresas">Las demás empresas de la app (<see cref="DatosReglasCandidatura.OtrasEmpresas"/>).</param>
     /// <param name="Oferta">El puesto y el texto de la oferta (<see cref="DatosReglasCandidatura.TextoOferta"/>).</param>
+    /// <param name="FechaCarta">La fecha de la carta que pone la app (<see cref="FechaCarta"/>), o null.</param>
     private sealed record Estado(int PreparacionId, int Vuelta, DocumentoRedactar Cv, DocumentoRedactar? Carta, string EmpresaDestino,
-        string? EmpresaCvPartida, string? Experiencia, IReadOnlyList<string> OtrasEmpresas, string Oferta);
+        string? EmpresaCvPartida, string? Experiencia, IReadOnlyList<string> OtrasEmpresas, string Oferta, CambioTramo? FechaCarta);
 
     public DefinicionTarea Definicion { get; } = DefinicionesTareas.Redactar.ConModelo(opciones.ModeloRedactar);
 
@@ -119,7 +120,8 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         string? rutaCarta = null;
         EnLaCarpeta(() => carpeta.DescartarSiNoEsDe(preparacion.CvPartidaRuta, preparacion.FechaAlta));
         var cv = Partida(carpeta, TipoDocumento.CV, () => preparacion.CvPartidaRuta);
-        var carta = preparacion.ConCarta ? Partida(carpeta, TipoDocumento.Carta, () => rutaCarta = RutaCarta(preparacion.CvPartidaRuta)) : null;
+        var carta = preparacion.ConCarta ? Partida(carpeta, TipoDocumento.Carta, () => rutaCarta = RutaCarta(preparacion.CvPartidaRuta,
+                [preparacion.Candidatura.Empresa.Nombre, .. otrasEmpresas])) : null;
         EnLaCarpeta(() => carpeta.GuardarOrigen(new OrigenPartida(preparacion.CvPartidaRuta, rutaCarta, preparacion.FechaAlta)));
 
         // En una corrección: lo que dejó la vuelta anterior y los fallos que hay que arreglar.
@@ -129,6 +131,16 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         {
             anterior = carpeta.LeerPropuesta(preparacion.Vuelta - 1) ?? throw new ReglaNegocioException(MensajeSinVueltaAnterior);
             fallos = InformePreparacion.Leer(preparacion.InformeRevisorJson)?.ParaRedactar(preparacion.ConCarta);
+        }
+
+        // La fecha de la carta, la de hoy (o la que ya puso la vuelta anterior): Claude no la puede cambiar (lleva un año) y
+        // la de partida es de otro día. Claude ya la ve puesta, y la app la escribe al aplicar.
+        CambioTramo? fecha = null;
+        if (carta is not null)
+        {
+            fecha = anterior?.FechaCarta ?? FechaCarta.Actualizar(carta, [], ReglasRecordatorio.DiaMadrid(reloj.AhoraUtc));
+            if (fecha is null) log.LogInformation("La carta de partida de la preparación {Id} no tiene una fecha que poner al día.", preparacion.Id);
+            else carta = [.. carta.Select(t => t.Id == fecha.Tramo ? t with { Nucleo = fecha.Texto } : t)];
         }
 
         var candidatura = preparacion.Candidatura;
@@ -158,7 +170,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         _estado = new Estado(preparacion.Id, preparacion.Vuelta,
             documentoCv with { Anteriores = anterior?.Cv ?? [] },
             documentoCarta is null ? null : documentoCarta with { Anteriores = anterior?.Carta ?? [] },
-            candidatura.Empresa.Nombre, empresaCvPartida, experiencia, otrasEmpresas, textoOferta);
+            candidatura.Empresa.Nombre, empresaCvPartida, experiencia, otrasEmpresas, textoOferta, fecha);
 
         var argumentos = ConstructorArgumentos.Construir(Definicion, Prompts.Esquema(Definicion), new ValoresArgumentos(contexto.CarpetaDatos));
         return PreparacionTarea.ConClaude(contexto.Peticion(Definicion, argumentos, prompt));
@@ -182,7 +194,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         var fallos = redaccion.Fallos;
         try
         {
-            carpeta.EmpezarVuelta(estado.Vuelta, new PropuestaGuardada(redaccion.Cv, redaccion.Carta));
+            carpeta.EmpezarVuelta(estado.Vuelta, new PropuestaGuardada(redaccion.Cv, redaccion.Carta, estado.FechaCarta));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -193,7 +205,8 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         if (fallos.Count == 0)
         {
             var paginasCv = await EscribirAsync(carpeta, estado.Vuelta, TipoDocumento.CV, redaccion.Cv, cancelacion);
-            int? paginasCarta = estado.Carta is null ? null : await EscribirAsync(carpeta, estado.Vuelta, TipoDocumento.Carta, redaccion.Carta, cancelacion);
+            int? paginasCarta = estado.Carta is null ? null
+                : await EscribirAsync(carpeta, estado.Vuelta, TipoDocumento.Carta, redaccion.Carta, cancelacion, estado.FechaCarta);
             // Sin tramos ni cambios, las reglas solo miran las páginas.
             fallos = ReglasCandidatura.Comprobar(new DatosReglasCandidatura { Cv = [], PaginasCv = paginasCv, PaginasCarta = paginasCarta });
         }
@@ -261,14 +274,17 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         return new ResultadoTarea(resumen, null, preparacion.EsActiva ? new PasoPreparacion(preparacion.Id, preparacion.Paso) : null);
     }
 
-    /// <summary>Escribe el documento de la vuelta sobre la copia de partida, lo pasa a PDF y devuelve sus páginas.</summary>
+    /// <summary>
+    /// Escribe el documento de la vuelta sobre la copia de partida, lo pasa a PDF y devuelve sus páginas. Con
+    /// <paramref name="deLaApp"/>, un cambio que decide la app (la fecha de la carta) y que puede tocar un tramo fijo.
+    /// </summary>
     private async Task<int> EscribirAsync(CarpetaPreparacion carpeta, int vuelta, TipoDocumento tipo, IReadOnlyList<CambioTramo> cambios,
-        CancellationToken cancelacion)
+        CancellationToken cancelacion, CambioTramo? deLaApp = null)
     {
         var docx = carpeta.Docx(vuelta, tipo);
         try
         {
-            EditorDocx.CopiarYAplicar(carpeta.Partida(tipo), docx, cambios, log);
+            EditorDocx.CopiarYAplicar(carpeta.Partida(tipo), docx, cambios, log, deLaApp is null ? null : [deLaApp]);
         }
         catch (Exception error) when (error is ValidacionException or ReglaNegocioException or IOException or UnauthorizedAccessException)
         {
@@ -346,8 +362,8 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         return [.. lectura.Tramos.Select(t => t with { Documento = tipo })];
     }
 
-    /// <summary>La carta de partida: la que va con el CV de partida en su misma carpeta.</summary>
-    private string RutaCarta(string rutaCv)
+    /// <summary>La carta de partida: la que va con el CV de partida en su misma carpeta (<see cref="NombresCandidatura.CartaDe"/>).</summary>
+    private string RutaCarta(string rutaCv, IReadOnlyList<string> empresas)
     {
         var barra = rutaCv.LastIndexOf('/');
         var (carpeta, nombreCv) = barra < 0 ? ("", rutaCv) : (rutaCv[..barra], rutaCv[(barra + 1)..]);
@@ -361,7 +377,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
             log.LogWarning("No se ha podido listar la carpeta del CV de partida ({Fallo}).", DatosEnLog.Fallo(error));
             throw new ReglaNegocioException(MensajeCarpetaCv);
         }
-        var carta = NombresCandidatura.CartaDe(nombreCv, nombres) ?? throw new ReglaNegocioException(MensajeSinCarta);
+        var carta = NombresCandidatura.CartaDe(nombreCv, nombres, opcionesPreparacion.NombreArchivos, empresas) ?? throw new ReglaNegocioException(MensajeSinCarta);
         return carpeta.Length == 0 ? carta : $"{carpeta}/{carta}";
     }
 

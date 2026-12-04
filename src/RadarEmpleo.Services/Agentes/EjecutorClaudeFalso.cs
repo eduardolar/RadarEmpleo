@@ -17,7 +17,9 @@ public enum ModoFalso
     /// <summary>Responde algo que no es JSON.</summary>
     SalidaNoValida,
     /// <summary>No responde: espera hasta que lo cancelen o se acabe el tiempo máximo.</summary>
-    NoResponde
+    NoResponde,
+    /// <summary>Claude dice que se ha llegado al límite de uso (sin gastar nada).</summary>
+    LimiteDeUso
 }
 
 /// <summary>Una respuesta programada del ejecutor falso.</summary>
@@ -143,6 +145,8 @@ public sealed class EjecutorClaudeFalso : IEjecutorClaude
                 null, null, FalloClaude.ErrorDeClaude, "Error programado del ejecutor falso."),
             ModoFalso.PresupuestoAgotado => new RespuestaClaude(false, "error_max_budget_usd", respuesta.CosteUsd, respuesta.Turnos,
                 "sesion-falsa", null, null, FalloClaude.PresupuestoAgotado, "Presupuesto agotado (falso)."),
+            ModoFalso.LimiteDeUso => new RespuestaClaude(false, "success", 0m, 1, "sesion-falsa", respuesta.Resultado ?? "Claude AI usage limit reached",
+                null, FalloClaude.LimiteDeUso, "Límite de uso (falso)."),
             _ => RespuestaClaude.Fallida(FalloClaude.SalidaNoValida, "Salida no válida (falso).")
         };
     }

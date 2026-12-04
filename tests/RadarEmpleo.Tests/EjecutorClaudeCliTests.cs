@@ -231,7 +231,7 @@ public sealed class EjecutorClaudeCliTests : IDisposable
         Assert.Equal(Centinela, respuesta.SalidaEstructurada!.Value.GetProperty("cita").GetString());
         var log = await File.ReadAllTextAsync(Ruta("logs/ejecucion-1.log"));
         Assert.DoesNotContain(Centinela, log);
-        Assert.Contains("subtype success, coste 0.42, turnos 3, tokens: entrada ?", log);
+        Assert.Contains("subtype success, is_error false, coste 0.42, turnos 3, tokens: entrada ?", log);
         Assert.Contains($"{Encoding.UTF8.GetByteCount(salida)} bytes, sha256 ", log);
     }
 
@@ -252,6 +252,47 @@ public sealed class EjecutorClaudeCliTests : IDisposable
         Assert.DoesNotContain(Centinela, log);
         Assert.Contains("turnos 1, tokens: entrada 12, caché escrita 30500, caché leída 0, salida 32000, modelo claude-sonnet-4-5-20250929.", log);
     }
+
+    [Fact]
+    public async Task ConLaSalidaPrivada_UnErrorSinTokensDeSalida_ApuntaSuResult_YSiEsElLimiteDeUsoLoDice()
+    {
+        var salida = """
+            {"type":"result","subtype":"success","is_error":true,"num_turns":1,"total_cost_usd":0,"result":"Claude AI usage limit reached|1765000000",
+             "usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0}}
+            """;
+        File.WriteAllText(Ruta("respuesta.json"), salida);
+
+        var respuesta = await Ejecutar(Ejecutor("--sim:modo=respuesta", $"--sim:respuesta={Ruta("respuesta.json")}"),
+            Peticion() with { SalidaPrivada = true });
+
+        Assert.Equal(FalloClaude.LimiteDeUso, respuesta.Fallo);
+        var log = await File.ReadAllTextAsync(Ruta("logs/ejecucion-1.log"));
+        Assert.Contains("subtype success, is_error true, result «Claude AI usage limit reached|1765000000», coste 0, turnos 1, " +
+            "tokens: entrada 0, caché escrita 0, caché leída 0, salida 0, modelo ?.", log);
+    }
+
+    [Theory]
+    [InlineData("""{"is_error":false,"result":"CV de alguien"}""", "is_error false")]
+    [InlineData("""{"is_error":true,"result":"Credit balance is too low"}""", "is_error true, result «Credit balance is too low»")]
+    [InlineData("""{"is_error":true,"result":"You've hit your limit\n· resets 5pm","usage":{"output_tokens":0}}""",
+        "is_error true, result «You've hit your limit · resets 5pm»")]
+    // Con tokens de salida, el result puede llevar lo que ha escrito Claude (datos del CV): no se apunta.
+    [InlineData("""{"is_error":true,"result":"Experiencia en Acme","usage":{"output_tokens":12}}""", "is_error true")]
+    [InlineData("""{"is_error":true}""", "is_error true")]
+    // Sin usage, solo el aviso del límite o un «API Error»; con usage sin output_tokens, nada.
+    [InlineData("""{"is_error":true,"result":"API Error: 500 Internal server error"}""", "is_error true, result «API Error: 500 Internal server error»")]
+    [InlineData("""{"is_error":true,"result":"Experiencia en Acme"}""", "is_error true")]
+    [InlineData("""{"is_error":true,"result":"Prompt is too long","usage":{"input_tokens":3}}""", "is_error true")]
+    [InlineData("""{"is_error":true,"result":"Prompt is too long","usage":{"output_tokens":0}}""", "is_error true, result «Prompt is too long»")]
+    [InlineData("""{"result":"Hola"}""", "is_error ?")]
+    [InlineData("no es json", "is_error ?")]
+    public void ErrorDeLaSalida_SoloElResultDeUnErrorSinEscribirNada(string salida, string esperado) =>
+        Assert.Equal(esperado, EjecutorClaudeCli.ErrorDeLaSalida(salida));
+
+    [Fact]
+    public void ErrorDeLaSalida_UnResultLargo_NoSeApunta() =>
+        Assert.Equal("is_error true", EjecutorClaudeCli.ErrorDeLaSalida(
+            JsonSerializer.Serialize(new { is_error = true, result = new string('x', EjecutorClaudeCli.LargoResultadoLog + 1) })));
 
     [Theory]
     [InlineData("no es json", "tokens ?, modelo ?")]
@@ -276,6 +317,20 @@ public sealed class EjecutorClaudeCliTests : IDisposable
     [InlineData("""{"type":"result","subtype":"success","is_error":false,"result":"Hola","total_cost_usd":0.01}""", 0, null)]
     [InlineData("""{"type":"result","subtype":"error_during_execution","is_error":true}""", 1, FalloClaude.ErrorDeClaude)]
     [InlineData("""{"type":"result","subtype":"success","is_error":false}""", 2, FalloClaude.CodigoSalida)]
+    // El límite de uso de la suscripción y la falta de créditos, en sus distintas formas.
+    [InlineData("""{"type":"result","subtype":"success","is_error":true,"result":"Claude AI usage limit reached|1765000000"}""", 1, FalloClaude.LimiteDeUso)]
+    [InlineData("""{"type":"result","subtype":"success","is_error":true,"result":"5-hour limit reached ∙ resets 3pm"}""", 1, FalloClaude.LimiteDeUso)]
+    [InlineData("""{"type":"result","subtype":"success","is_error":true,"result":"You've hit your weekly limit · resets Dec 8"}""", 1, FalloClaude.LimiteDeUso)]
+    [InlineData("""{"type":"result","subtype":"success","is_error":true,"result":"Credit balance is too low"}""", 1, FalloClaude.LimiteDeUso)]
+    [InlineData("""{"type":"result","subtype":"success","is_error":true,"result":"Prompt is too long"}""", 1, FalloClaude.ErrorDeClaude)]
+    [InlineData("""{"type":"result","subtype":"success","is_error":true,"result":"Input exceeds the context limit"}""", 1, FalloClaude.ErrorDeClaude)]
+    [InlineData("""{"type":"result","subtype":"success","is_error":true,"result":"Context limit reached"}""", 1, FalloClaude.ErrorDeClaude)]
+    [InlineData("""{"type":"result","subtype":"success","is_error":true,"result":"context limit exceeded"}""", 1, FalloClaude.ErrorDeClaude)]
+    [InlineData("""{"type":"result","subtype":"success","is_error":true,"result":"You've hit the context limit"}""", 1, FalloClaude.ErrorDeClaude)]
+    // Con tokens de salida, el result es de Claude aunque hable de límites; sin escribir nada, sí es el aviso.
+    [InlineData("""{"type":"result","subtype":"success","is_error":true,"result":"Rate limit reached","usage":{"output_tokens":40}}""", 1, FalloClaude.ErrorDeClaude)]
+    [InlineData("""{"type":"result","subtype":"success","is_error":true,"result":"Rate limit reached","usage":{"output_tokens":0}}""", 1, FalloClaude.LimiteDeUso)]
+    [InlineData("""{"type":"result","subtype":"error_max_budget_usd","is_error":true,"result":"usage limit reached"}""", 1, FalloClaude.PresupuestoAgotado)]
     [InlineData("""[1]""", 0, FalloClaude.SalidaNoValida)]
     public void Interpretar(string salida, int codigo, FalloClaude? fallo)
     {

@@ -118,9 +118,61 @@ public sealed partial class EjecutorClaudeCli : IEjecutorClaude
     {
         var bytes = Utf8SinBom.GetBytes(salida);
         return $"(no se guarda: son datos personales) {bytes.Length} bytes, sha256 {Convert.ToHexStringLower(SHA256.HashData(bytes))}, " +
-            $"subtype {respuesta.Subtipo ?? "?"}, coste {respuesta.CosteUsd?.ToString(CultureInfo.InvariantCulture) ?? "?"}, " +
+            $"subtype {respuesta.Subtipo ?? "?"}, {ErrorDeLaSalida(salida)}, coste {respuesta.CosteUsd?.ToString(CultureInfo.InvariantCulture) ?? "?"}, " +
             $"turnos {respuesta.Turnos?.ToString(CultureInfo.InvariantCulture) ?? "?"}, {Consumo(salida)}.";
     }
+
+    /// <summary>
+    /// El <c>result</c> más largo en el que se busca el aviso del límite de uso (<see cref="FalloClaude.LimiteDeUso"/>): el
+    /// aviso es una línea, y un texto largo es trabajo de Claude, no un aviso.
+    /// </summary>
+    public const int LargoResultadoLimite = 2000;
+
+    /// <summary>Lo más largo que se apunta del <c>result</c> de un error.</summary>
+    public const int LargoResultadoLog = 300;
+
+    /// <summary>
+    /// El <c>is_error</c> de la salida y, si es un error, su <c>result</c> si es corto, en una línea («is_error true, result
+    /// «Claude AI usage limit reached»»), pero solo si no puede llevar nada del CV: Claude no ha escrito nada
+    /// (<see cref="SinEscribir"/>) o, sin <c>usage</c>, es el aviso del límite de uso o empieza por «API Error». Con «?» lo
+    /// que no venga.
+    /// </summary>
+    public static string ErrorDeLaSalida(string salida)
+    {
+        JsonElement raiz;
+        try
+        {
+            using var documento = JsonDocument.Parse(salida);
+            raiz = documento.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            return "is_error ?";
+        }
+        if (raiz.ValueKind != JsonValueKind.Object || !raiz.TryGetProperty("is_error", out var e) || e.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            return "is_error ?";
+        if (e.ValueKind == JsonValueKind.False) return "is_error false";
+
+        var resultado = Texto(raiz, "result");
+        if (resultado is null || resultado.Length > LargoResultadoLog) return "is_error true";
+        var deClaudeCode = SinEscribir(raiz) || (SinUso(raiz)
+            && (EsLimiteDeUso(resultado) || resultado.StartsWith("API Error", StringComparison.Ordinal)));
+        if (!deClaudeCode) return "is_error true";
+        var linea = string.Join(' ', new string(resultado.Select(c => char.IsControl(c) ? ' ' : c).ToArray())
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return $"is_error true, result «{linea}»";
+    }
+
+    /// <summary>¿Dice la salida que Claude no ha escrito nada (<c>usage.output_tokens</c> es 0)? Si no viene, no se sabe: false.</summary>
+    private static bool SinEscribir(JsonElement raiz) =>
+        raiz.TryGetProperty("usage", out var uso) && uso.ValueKind == JsonValueKind.Object && uso.TryGetProperty("output_tokens", out var tokens)
+        && tokens.ValueKind == JsonValueKind.Number && tokens.TryGetInt64(out var n) && n == 0;
+
+    /// <summary>¿Falta <c>usage</c> en la salida?</summary>
+    private static bool SinUso(JsonElement raiz) => !raiz.TryGetProperty("usage", out var uso) || uso.ValueKind != JsonValueKind.Object;
+
+    /// <summary>¿Es el aviso del límite de uso o de créditos? Solo en un texto corto (<see cref="LargoResultadoLimite"/>).</summary>
+    private static bool EsLimiteDeUso(string resultado) => resultado.Length <= LargoResultadoLimite && LimiteDeUso().IsMatch(resultado);
 
     /// <summary>Como mucho, los nombres de modelo que se apuntan de <c>modelUsage</c>, y su largo.</summary>
     public const int MaximoModelosLog = 5, LargoModeloLog = 60;
@@ -214,6 +266,8 @@ public sealed partial class EjecutorClaudeCli : IEjecutorClaude
         FalloClaude? fallo = (esError, subtipo, codigoSalida) switch
         {
             (true, "error_max_budget_usd", _) => FalloClaude.PresupuestoAgotado,
+            // Con tokens de salida, el result es lo que ha escrito Claude, aunque hable de límites.
+            (true, _, _) when resultado is not null && (SinEscribir(raiz) || SinUso(raiz)) && EsLimiteDeUso(resultado) => FalloClaude.LimiteDeUso,
             (true, _, _) => FalloClaude.ErrorDeClaude,
             (false, _, not 0) => FalloClaude.CodigoSalida,
             _ => null
@@ -386,4 +440,11 @@ public sealed partial class EjecutorClaudeCli : IEjecutorClaude
 
     [GeneratedRegex(@"\d+\.\d+\.\d+", RegexOptions.CultureInvariant)]
     private static partial Regex Version();
+
+    // Lo que dice Claude al llegar al límite de la suscripción o quedarse sin créditos: «Claude AI usage limit reached|…»,
+    // «5-hour limit reached ∙ resets 3pm», «You've hit your weekly limit», «Credit balance is too low»… Nunca el del contexto
+    // («Context limit reached»), que no se arregla esperando.
+    [GeneratedRegex(@"\b(?:usage|rate|session|weekly|daily|monthly|hour|spending|plan)\s+limits?\b|(?<!\bcontext\s)(?<!\bcontext-window\s)\blimits?\s+(?:reached|exceeded|resets?)\b|\bhit\s+(?:your|the)\s+(?:(?!context\b)\w+\s+)?limits?\b|\bcredit\s+balance\b|\bout\s+of\s+(?:\w+\s+)?credits?\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex LimiteDeUso();
 }

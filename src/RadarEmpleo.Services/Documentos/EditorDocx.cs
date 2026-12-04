@@ -21,10 +21,13 @@ public static class EditorDocx
     /// Copia <paramref name="rutaOriginal"/> en <paramref name="rutaCopia"/>, que no puede existir, y aplica los
     /// cambios en la copia. El original solo se abre para leer. Si los cambios no valen, la copia no queda en el disco.
     /// </summary>
+    /// <param name="deLaApp">Cambios que decide la propia app, no Claude (la fecha de la carta, <see cref="FechaCarta"/>):
+    /// pueden tocar un tramo fijo.</param>
     /// <exception cref="ValidacionException">Un tramo no existe, es fijo o está repetido, o el texto no vale.</exception>
     /// <exception cref="ReglaNegocioException">El documento no vale como CV de partida.</exception>
     /// <exception cref="IOException">La copia ya existe (nunca se pisa un archivo) o no se puede leer el original.</exception>
-    public static void CopiarYAplicar(string rutaOriginal, string rutaCopia, IReadOnlyCollection<CambioTramo> cambios, ILogger? registro = null)
+    public static void CopiarYAplicar(string rutaOriginal, string rutaCopia, IReadOnlyCollection<CambioTramo> cambios, ILogger? registro = null,
+        IReadOnlyCollection<CambioTramo>? deLaApp = null)
     {
         ArgumentNullException.ThrowIfNull(cambios);
         // CreateNew: si ya hay un archivo (el original incluido), falla aquí y no se toca.
@@ -33,7 +36,7 @@ public static class EditorDocx
         {
             using (var original = new FileStream(rutaOriginal, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 original.CopyTo(copia);
-            Aplicar(copia, cambios, registro);
+            Aplicar(copia, cambios, registro, deLaApp);
         }
         catch
         {
@@ -47,9 +50,11 @@ public static class EditorDocx
     /// Aplica los cambios en <paramref name="copia"/>, un flujo de lectura y escritura con la copia del documento.
     /// Primero se comprueban todos: si alguno no vale, no se escribe nada. Sin cambios, la copia queda byte a byte igual.
     /// </summary>
+    /// <param name="deLaApp">Como en <see cref="CopiarYAplicar"/>: pueden tocar un tramo fijo.</param>
     /// <exception cref="ValidacionException">Un tramo no existe, es fijo o está repetido, o el texto no vale.</exception>
     /// <exception cref="ReglaNegocioException">El documento no vale como CV de partida.</exception>
-    public static void Aplicar(Stream copia, IReadOnlyCollection<CambioTramo> cambios, ILogger? registro = null)
+    public static void Aplicar(Stream copia, IReadOnlyCollection<CambioTramo> cambios, ILogger? registro = null,
+        IReadOnlyCollection<CambioTramo>? deLaApp = null)
     {
         ArgumentNullException.ThrowIfNull(copia);
         ArgumentNullException.ThrowIfNull(cambios);
@@ -57,7 +62,7 @@ public static class EditorDocx
             throw new ArgumentException("La copia tiene que ser un flujo de lectura y escritura.", nameof(copia));
 
         // Una pasada solo de lectura para comprobar; la de escritura, solo si hay algo que cambiar.
-        var textos = LectorDocx.ConDocumento(copia, editable: false, registro, (_, recorrido) => Comprobar(recorrido, cambios));
+        var textos = LectorDocx.ConDocumento(copia, editable: false, registro, (_, recorrido) => Comprobar(recorrido, cambios, deLaApp ?? []));
         if (textos.Count == 0) return;
 
         LectorDocx.ConDocumento(copia, editable: true, registro, (documento, recorrido) =>
@@ -71,19 +76,20 @@ public static class EditorDocx
         });
     }
 
-    private static Dictionary<string, string> Comprobar(RecorridoDocx recorrido, IReadOnlyCollection<CambioTramo> cambios)
+    private static Dictionary<string, string> Comprobar(RecorridoDocx recorrido, IReadOnlyCollection<CambioTramo> cambios,
+        IReadOnlyCollection<CambioTramo> deLaApp)
     {
         if (recorrido.MotivoNoApto is { } motivo) throw new ReglaNegocioException(motivo);
 
         // Los ocultos no cuentan: para quien pide el cambio, no existen.
         var tramos = recorrido.Grupos.Where(g => g.Oculto is null).ToDictionary(g => g.Id, StringComparer.Ordinal);
         var textos = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var cambio in cambios)
+        foreach (var (cambio, esDeLaApp) in cambios.Select(c => (c, false)).Concat(deLaApp.Select(c => (c, true))))
         {
             var id = Citable(cambio?.Tramo);
             if (cambio?.Tramo is null || !tramos.TryGetValue(cambio.Tramo, out var tramo))
                 throw new ValidacionException($"El tramo «{id}» no existe en el documento.", Campo);
-            if (tramo.Fijo)
+            if (tramo.Fijo && !esDeLaApp)
                 throw new ValidacionException(
                     $"El tramo «{id}» es fijo (un año, un nivel de idioma, un dato de contacto o un campo) y no se puede cambiar.", Campo);
             if (cambio.Texto is null)

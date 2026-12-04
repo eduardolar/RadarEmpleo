@@ -56,18 +56,28 @@ public static partial class NombresCandidatura
     /// <param name="conCarta">¿El juego lleva carta?</param>
     /// <exception cref="ValidacionException">El stack no es válido.</exception>
     /// <exception cref="ReglaNegocioException">Falta la persona, o ya están ocupados todos los sufijos.</exception>
-    public static JuegoNombres Elegir(string? persona, string? stack, string? empresa, bool conCarta, IEnumerable<string> existentes)
+    public static JuegoNombres Elegir(string? persona, string? stack, string? empresa, bool conCarta, IEnumerable<string> existentes) =>
+        Juego(Persona(persona), Stack(stack), Empresa(empresa), conCarta, existentes);
+
+    /// <summary>
+    /// Como <see cref="Elegir"/>, para enseñar los nombres antes de elegir el stack: sin stack (null), el CV es
+    /// «CV_&lt;Persona&gt;_&lt;Empresa&gt;», sin nada de relleno en su sitio.
+    /// </summary>
+    /// <exception cref="ValidacionException">El stack no es null ni válido.</exception>
+    /// <exception cref="ReglaNegocioException">Falta la persona, o ya están ocupados todos los sufijos.</exception>
+    public static JuegoNombres Previstos(string? persona, string? stack, string? empresa, bool conCarta, IEnumerable<string> existentes) =>
+        Juego(Persona(persona), stack is null ? null : Stack(stack), Empresa(empresa), conCarta, existentes);
+
+    private static JuegoNombres Juego(string personaValida, string? stackValido, string empresaLimpia, bool conCarta, IEnumerable<string> existentes)
     {
-        var personaValida = Persona(persona);
-        var stackValido = Stack(stack);
-        var empresaLimpia = Empresa(empresa);
+        var conStack = stackValido is null ? "" : $"{stackValido}_";
         var ocupados = new HashSet<string>(existentes, StringComparer.OrdinalIgnoreCase);
 
         for (var n = 1; n <= SufijoMaximo; n++)
         {
             var sufijo = n == 1 ? "" : $"_{n.ToString(CultureInfo.InvariantCulture)}";
             var juego = new JuegoNombres(
-                $"CV_{personaValida}_{stackValido}_{empresaLimpia}{sufijo}",
+                $"CV_{personaValida}_{conStack}{empresaLimpia}{sufijo}",
                 conCarta ? $"Carta_Presentacion_{personaValida}_{empresaLimpia}{sufijo}" : null);
             if (!juego.Archivos().Any(ocupados.Contains)) return juego;
         }
@@ -119,26 +129,61 @@ public static partial class NombresCandidatura
     /// <summary>
     /// La carta que va con un CV (<c>CV_&lt;Persona&gt;_&lt;Stack&gt;_&lt;Empresa&gt;[_n].docx</c>): de
     /// <paramref name="nombres"/> (los archivos de su misma carpeta), la <c>Carta_Presentacion_&lt;Persona&gt;_&lt;Empresa&gt;[_n].docx</c>,
-    /// es decir, la que tiene las mismas palabras que el CV quitando una (el stack) que no sea la primera. Sin saber la
-    /// persona configurada: sirve para cualquier CV de la carpeta. Mayúsculas y minúsculas cuentan igual. Null si no hay
-    /// ninguna, o si hay más de una y no se sabe cuál.
+    /// es decir, la que tiene las mismas palabras que el CV quitando el stack. Mayúsculas y minúsculas cuentan igual. Ante
+    /// la duda, null: no emparejar es mejor que emparejar mal.
     /// </summary>
-    public static string? CartaDe(string nombreCv, IEnumerable<string> nombres)
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item>Sin la persona (o con un CV que no empieza por ella), el stack es una sola palabra que no sea la primera, como
+    /// en los nombres que pone la app.</item>
+    /// <item>Con la persona, el stack empieza justo después de ella y puede tener varias palabras («Java_Angular»), pero no
+    /// llega al final y no puede partir una empresa conocida: en «CV_Ana_NET_Grupo_Acme», si «Grupo Acme» es una de
+    /// <paramref name="empresas"/>, la carta de «Acme» no es la suya.</item>
+    /// <item>Si vale más de una carta, ninguna.</item>
+    /// </list>
+    /// </remarks>
+    /// <param name="persona">El valor de <c>Preparacion:NombreArchivos</c>; null (o uno que no vale) si no se sabe.</param>
+    /// <param name="empresas">Los nombres de las empresas de la app.</param>
+    public static string? CartaDe(string nombreCv, IEnumerable<string> nombres, string? persona = null, IEnumerable<string>? empresas = null)
     {
         const string PrefijoCv = "CV_", PrefijoCarta = "Carta_Presentacion_", Docx = ".docx";
-        static string[]? Palabras(string nombre, string prefijo) =>
+        static string[]? PalabrasDe(string nombre, string prefijo) =>
             nombre.StartsWith(prefijo, StringComparison.OrdinalIgnoreCase) && nombre.EndsWith(Docx, StringComparison.OrdinalIgnoreCase)
                 ? nombre[prefijo.Length..^Docx.Length].Split('_')
                 : null;
 
-        if (Palabras(nombreCv, PrefijoCv) is not { Length: >= 2 } cv) return null;
+        if (PalabrasDe(nombreCv, PrefijoCv) is not { Length: >= 2 } cv) return null;
+        var dePersona = persona?.Trim() is { Length: > 0 and <= LargoPersona } texto && PersonaValida().IsMatch(texto) ? texto.Split('_') : null;
+        int? inicio = dePersona is not null && cv.Length > dePersona.Length + 1
+            && cv.Take(dePersona.Length).SequenceEqual(dePersona, StringComparer.OrdinalIgnoreCase)
+            ? dePersona.Length
+            : null;
+        var conocidas = (empresas ?? []).Select(Empresa).Where(e => e != EmpresaSinNombre).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var candidatas = nombres
-            .Where(n => Palabras(n, PrefijoCarta) is { } carta && carta.Length == cv.Length - 1
-                && Enumerable.Range(1, cv.Length - 1).Any(quitada =>
-                    cv.Where((_, i) => i != quitada).SequenceEqual(carta, StringComparer.OrdinalIgnoreCase)))
+            .Where(n => PalabrasDe(n, PrefijoCarta) is { } carta && SinStack(cv, carta, inicio, conocidas))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
-        return candidatas.Count == 1 ? candidatas[0] : null;
+        return candidatas is [var unica] ? unica : null;
+    }
+
+    /// <summary>¿<paramref name="carta"/> son las palabras de <paramref name="cv"/> sin el stack (<see cref="CartaDe"/>)?</summary>
+    /// <param name="inicio">Dónde empieza el stack (justo después de la persona); null si no se sabe.</param>
+    private static bool SinStack(string[] cv, string[] carta, int? inicio, IReadOnlySet<string> conocidas)
+    {
+        var quitadas = cv.Length - carta.Length;
+        if (quitadas < 1 || (inicio is null && quitadas > 1)) return false;
+        var desdes = inicio is { } fijo ? [fijo] : Enumerable.Range(1, cv.Length - 1);
+        foreach (var desde in desdes)
+        {
+            var hasta = desde + quitadas;
+            if (hasta > cv.Length || (quitadas > 1 && hasta == cv.Length)) continue;
+            if (!cv.Take(desde).Concat(cv.Skip(hasta)).SequenceEqual(carta, StringComparer.OrdinalIgnoreCase)) continue;
+            // Lo que queda detrás de un corte dentro del stack, ¿es una empresa conocida (con su sufijo «_n» o sin él)?
+            var parteEmpresa = Enumerable.Range(desde + 1, quitadas - 1).Any(corte =>
+                conocidas.Contains(string.Concat(cv[corte..])) || (cv.Length - corte > 1 && conocidas.Contains(string.Concat(cv[corte..^1]))));
+            if (!parteEmpresa) return true;
+        }
+        return false;
     }
 
     /// <summary>

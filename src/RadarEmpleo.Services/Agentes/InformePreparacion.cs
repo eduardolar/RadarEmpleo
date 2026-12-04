@@ -42,7 +42,11 @@ public sealed record InformePreparacion(IReadOnlyList<FalloCandidatura> Fallos, 
 }
 
 /// <summary>Lo que dejó escrito una vuelta (<c>vuelta-n\propuesta.json</c>): la versión anterior de la siguiente corrección.</summary>
-public sealed record PropuestaGuardada(IReadOnlyList<CambioTramo> Cv, IReadOnlyList<CambioTramo> Carta);
+/// <param name="Cv">Los cambios de Claude en el CV.</param>
+/// <param name="Carta">Los cambios de Claude en la carta.</param>
+/// <param name="FechaCarta">La fecha que puso la app en la carta (<see cref="RadarEmpleo.Domain.FechaCarta"/>), aparte: no es
+/// un cambio de Claude. Las vueltas siguientes y el revisor usan esta, no la de su día. Null si la carta no tiene fecha.</param>
+public sealed record PropuestaGuardada(IReadOnlyList<CambioTramo> Cv, IReadOnlyList<CambioTramo> Carta, CambioTramo? FechaCarta = null);
 
 /// <summary>
 /// De qué preparación es la copia de partida (<c>partida.json</c>): con una BD nueva, los ids se repiten y la carpeta de

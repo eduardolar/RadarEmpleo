@@ -192,6 +192,7 @@ public sealed class ManejadorExtraerRegistro(ILectorCurriculum lector, RutasCurr
             FalloClaude.PresupuestoAgotado => "ha llegado al tope de uso de la parte y se ha parado",
             FalloClaude.SalidaNoValida => "Claude ha respondido en un formato que la app no entiende",
             FalloClaude.NoInstalado => "no se encuentra Claude Code en este PC",
+            FalloClaude.LimiteDeUso => "se ha llegado al límite de uso de Claude",
             _ => "Claude ha devuelto un error"
         };
         return Recortar($"No se ha podido leer la parte {parte}{desde}: {motivo}.", LargoDudaGuardada - QueHacerConParte.Length - 1)

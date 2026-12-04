@@ -408,6 +408,22 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SiClaudeLlegaAlLimiteDeUso_LaPreparacionLoDice()
+    {
+        var id = await NuevaAsync();
+        _falso.Programar(TareaAgente.Redactar, new RespuestaFalsa(ModoFalso.LimiteDeUso));
+        await _orquestador.EmpezarAsync(id);
+
+        Assert.Equal(1, await ProcesarTodoAsync());
+
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.Error, EstadoPreparacion.Redactando), (p.Estado, p.EstadoAlFallar));
+        Assert.Equal("Se ha llegado al límite de uso de Claude. Reintenta cuando se restablezca.", p.Error);
+        var ejecucion = Assert.Single(await EjecucionesAsync(id));
+        Assert.Equal((EstadoEjecucion.Error, MensajesEjecucion.LimiteDeUso), (ejecucion.Estado, ejecucion.Error));
+    }
+
+    [Fact]
     public async Task SiElManejadorNoPuedeAplicar_LaPreparacionQuedaEnErrorConSuMensaje()
     {
         var id = await NuevaAsync();
