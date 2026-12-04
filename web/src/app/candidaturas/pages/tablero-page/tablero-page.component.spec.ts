@@ -402,8 +402,8 @@ describe('TableroPageComponent', () => {
       });
 
       it.each([
-        'Hay un correo sin enviar para esta candidatura: envíalo o descártalo antes.',
-        'Antes, di si el correo salió o no en la ficha de la candidatura.',
+        'Hay un correo sin enviar para esta candidatura: ábrelo en la ficha y envíalo o descártalo.',
+        'Antes, di en la ficha de la candidatura si el correo salió o no.',
       ])(
         'a Enviada con el correo a medias, el 409 CorreoEnMarcha enseña «%s» y la tarjeta vuelve',
         async (detalle) => {

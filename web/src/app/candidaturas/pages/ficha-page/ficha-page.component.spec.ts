@@ -1704,7 +1704,7 @@ describe('FichaPageComponent', () => {
         const marcar = boton('Marcar enviada');
         expect(marcar.getAttribute('aria-disabled')).toBe('true');
         expect(motivoMarcar(marcar)).toBe(
-          'Hay un correo sin enviar: ábrelo y envíalo, o descártalo, en el panel del correo.',
+          'Hay un correo sin enviar para esta candidatura: ábrelo en la ficha y envíalo o descártalo.',
         );
       });
 
@@ -1723,7 +1723,9 @@ describe('FichaPageComponent', () => {
 
         const marcar = boton('Marcar enviada');
         expect(marcar.getAttribute('aria-disabled')).toBe('true');
-        expect(motivoMarcar(marcar)).toBe('Antes, dinos en el panel del correo si salió o no.');
+        expect(motivoMarcar(marcar)).toBe(
+          'Antes, di en la ficha de la candidatura si el correo salió o no.',
+        );
         expect(elemento().querySelector('app-panel-envio')?.querySelectorAll('button').length).toBe(
           0,
         );
@@ -1737,7 +1739,9 @@ describe('FichaPageComponent', () => {
         expect(marcar.getAttribute('aria-disabled')).toBe('true');
         expect(marcar.hasAttribute('mat-stroked-button')).toBe(true);
         const motivo = elemento().querySelector(`#${marcar.getAttribute('aria-describedby')}`);
-        expect(motivo?.textContent).toContain('Antes, dinos en el panel del correo si salió o no.');
+        expect(motivo?.textContent).toContain(
+          'Antes, di en la ficha de la candidatura si el correo salió o no.',
+        );
         marcar.click();
         await pasan(MARGEN_PINTADO_MS);
         expect(abrirDialogo).not.toHaveBeenCalled();

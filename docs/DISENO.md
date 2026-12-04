@@ -900,9 +900,9 @@ principal; «Marcar enviada» pasa a borde (un solo relleno lima).
   días, **sin «Deshacer»**: el correo ya ha salido.
 - **Con el correo a medias** (borrador, enviándose o sin confirmar) no se puede pasar a Enviada a
   mano: en la ficha, «Marcar enviada» explica por qué; en el tablero, la API responde 409
-  `CorreoEnMarcha` y la tarjeta vuelve a su columna con el aviso («Hay un correo sin enviar para
-  esta candidatura: envíalo o descártalo antes.» o «Antes, di si el correo salió o no en la ficha
-  de la candidatura.»).
+  `CorreoEnMarcha` y la tarjeta vuelve a su columna con el aviso. Los dos sitios dicen lo mismo:
+  «Hay un correo sin enviar para esta candidatura: ábrelo en la ficha y envíalo o descártalo.» o
+  «Antes, di en la ficha de la candidatura si el correo salió o no.».
 
 ### Movimiento
 

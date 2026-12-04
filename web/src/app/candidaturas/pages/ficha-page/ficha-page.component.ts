@@ -258,8 +258,8 @@ export default class FichaPageComponent {
   /** Por qué no se puede marcar enviada a mano con el correo a medias */
   private readonly motivoNoMarcarEnviada = computed(() =>
     this.correo()?.estado === 'EsperaTuOk'
-      ? 'Hay un correo sin enviar: ábrelo y envíalo, o descártalo, en el panel del correo.'
-      : 'Antes, dinos en el panel del correo si salió o no.',
+      ? 'Hay un correo sin enviar para esta candidatura: ábrelo en la ficha y envíalo o descártalo.'
+      : 'Antes, di en la ficha de la candidatura si el correo salió o no.',
   );
   /** Qué dice la preparación Lista de lo siguiente: enviarla con el correo de arriba, o nada si ya va */
   protected readonly pasoEnvio = computed(() => {
