@@ -52,6 +52,10 @@ Lo que hace falta para que funcione:
 
 Esto no fue así desde el principio: los commits de F0 a F6 tenían miles de líneas (ver [D09](DECISIONES.md#d09)).
 
+**PR apilados.** Cuando una pieza pasa del tope de unas 900 líneas, se parte en PR que se apoyan uno en otro, cada uno con su revisión, y se fusionan en orden. El front de la F14b fue en cuatro (#100 → #102 → #104 → #106): el servicio, las tarjetas, el bloque para pedir y la página. El panel y el aviso de la F8 fueron en dos (#103 → #105), y el lector de adjuntos y el borrador de la F9 también (#99 → #101). Si uno se pasa un poco, la descripción lo dice y por qué: el #84 llegó a 974 líneas, casi todo tests de la revisión.
+
+**Nada se sube sin las tres miradas.** Antes del push, cada PR pasa por el revisor de código, el experto en UX y el tester con Chrome sin ventana. Si sale algo grave o medio, se arregla y se repite solo lo que falló. Con esa cadena en paralelo, el 04/12 se fusionaron 29 PR (del #78 al #107) entre la F8, la F14 y la F9.
+
 ## Pruebas sin tocar nada real
 
 - **Siempre con una BD y carpetas temporales.** La app arranca con `--RadarEmpleo:RutaBaseDatos` y `--RadarEmpleo:CarpetaCurriculum` apuntando a una carpeta temporal con `datos-ejemplo/`. Nunca con la BD de verdad ni con la carpeta Curriculum de verdad. Los tests de la API hacen lo mismo con `FabricaApi`, que además aplica las migraciones en cada arranque.
@@ -82,6 +86,8 @@ El CI (GitHub Actions) tiene dos trabajos: .NET (restore, build en Release, test
 - **Los avisos de Prettier no se descartan «porque será el CRLF».** El 14/11 el CI se rompió así dos veces seguidas.
 - **Las revisiones en serie son el cuello de botella.** Revisar en paralelo, bloquear solo por lo grave y lo medio y repetir solo lo que falló ([D22](DECISIONES.md#d22)).
 - **«Reintentar» solo debe repetir lo que falló.** En la F8, un fallo al copiar archivos hacía repetir también la revisión con Claude, que ya estaba pagada y aprobada ([D31](DECISIONES.md#d31)).
+- **Una errata puede no estar escrita en ningún sitio.** «La ruta de el CV de partida» no aparecía en el código: salía al juntar «La ruta de {nombre}» con un nombre que empezaba por «el». Buscar en los literales no la encontraba; hay que leer los textos tal como salen (#107).
+- **Lo que no se puede deshacer lleva otra regla.** En la app casi todo tiene «Deshacer», así que Intro para guardar es cómodo. En el correo no hay vuelta atrás y el Intro deja de enviar ([D35](DECISIONES.md#d35)).
 - **Planificar en trozos desde el principio sale mejor que partir al final.**
 - **Primero que funcione, luego que sea barato** ([D13](DECISIONES.md#d13)). Pero con topes desde el primer día, para que «que funcione» nunca pueda salir caro.
 - **El plan siempre se queda corto en tiempo.** La F7 estaba en 2,5 días y llevó unas dos semanas, con pruebas reales y auditorías de seguridad, de tests y de UX. Las estimaciones ahora parten de lo que de verdad ha costado.
