@@ -117,3 +117,33 @@ public sealed record ResultadoRastreo(
     [property: Required(AllowEmptyStrings = true), MaxLength(300)] string Resumen,
     [property: Required, MaxLength(Agentes.PromptRastreo.MaximoOfertas)] IReadOnlyList<OfertaRastreada> Ofertas,
     [property: Required, MaxLength(20)] IReadOnlyList<string> PortalesSinRevisar);
+
+/// <summary>
+/// Lo que hace una propuesta de MejorarPerfil con su línea (los nombres son los del esquema): cambiarla por el «después»,
+/// añadir el «después» como línea nueva justo detrás de ella, o quitarla.
+/// </summary>
+public enum TipoPropuestaPerfil { Cambiar, Anadir, Quitar }
+
+/// <summary>Una propuesta de MejorarPerfil que cumple las reglas de la app, con su «antes» puesto por la app.</summary>
+/// <param name="Id">Su número (desde 1, en el orden del perfil), para aceptarla.</param>
+/// <param name="Linea">La línea del perfil (desde 1), contada como se le mandó a Claude.</param>
+/// <param name="Seccion">El título de la sección «## » en la que cae.</param>
+/// <param name="Antes">El texto de esa línea en el archivo, tal cual (nunca lo que diga Claude). En «Anadir», la línea detrás
+/// de la que va la nueva.</param>
+/// <param name="Despues">El texto nuevo, tal como lo escribió Claude; «» en «Quitar».</param>
+/// <param name="Porque">Por qué, en una línea y sin lo que no se ve.</param>
+public sealed record PropuestaPerfil(int Id, TipoPropuestaPerfil Tipo, int Linea, string Seccion, string Antes, string Despues, string Porque);
+
+/// <summary>Una propuesta de MejorarPerfil que cumple el esquema pero no las reglas de la app: no se puede aceptar.</summary>
+/// <param name="Linea">La línea que dice Claude (puede no existir).</param>
+/// <param name="Motivo">Por qué se descarta, en español.</param>
+public sealed record PropuestaPerfilDescartada(int Linea, string Motivo);
+
+/// <summary>
+/// El <c>ResultadoJson</c> de MejorarPerfil (sin migración). Las propuestas solo valen con el perfil idéntico al que se mandó:
+/// quien las aplique compara <paramref name="HashPerfil"/> con el del archivo.
+/// </summary>
+/// <param name="HashPerfil">SHA-256 de los bytes del perfil de los que salieron las líneas numeradas del prompt
+/// (<see cref="Curriculum.TextoLeido.Hash"/>, el mismo que da la API del perfil).</param>
+public sealed record PropuestasPerfilGuardadas(
+    string HashPerfil, IReadOnlyList<PropuestaPerfil> Propuestas, IReadOnlyList<PropuestaPerfilDescartada> Descartadas);

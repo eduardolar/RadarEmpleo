@@ -164,7 +164,7 @@ public sealed partial class DocumentoPerfil
 
     /// <summary>Una raya de «=» o «-» (hasta tres espacios delante): debajo de una línea con texto la hace título.</summary>
     [GeneratedRegex(@"^ {0,3}(=+|-+)[ \t]*$")]
-    private static partial Regex RayaDeTitulo();
+    internal static partial Regex RayaDeTitulo();
 
     /// <summary>U+200D, que une dos emojis en uno (mujer + U+200D + ordenador); solo vale entre dos emojis.</summary>
     private const int UnidorEmojis = 0x200D;
