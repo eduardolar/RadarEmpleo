@@ -405,16 +405,20 @@ public sealed partial class EnviosServiceTests
     public async Task YaEnviada_PasaAEnviadaConLaCandidaturaElSeguimientoLaNotaYElRadar()
     {
         var (p, envio) = await SinConfirmarAsync();
-        Reloj.Avanzar(TimeSpan.FromHours(2));
+        // Eduardo lo confirma dos días después: la candidatura y el seguimiento cuentan desde el día en que salió.
+        Reloj.Avanzar(TimeSpan.FromDays(2));
 
         var dto = (await Servicio().YaEnviadaAsync(envio.Id))!;
 
         Assert.Equal((EstadoEnvio.Enviada, (DateTime?)AhoraInicial, Envio.TextoSalioSegunEduardo, (string?)null),
             (dto.Estado, dto.FechaEnvio, dto.TextoConfirmacion, dto.Error));
         var candidatura = await CandidaturaAsync(p.CandidaturaId);
-        Assert.Equal((EstadoCandidatura.Enviada, (DateTime?)AhoraInicial.AddHours(2)), (candidatura.Estado, candidatura.FechaEnvio));
+        Assert.Equal((EstadoCandidatura.Enviada, (DateTime?)AhoraInicial), (candidatura.Estado, candidatura.FechaEnvio));
+        Assert.Equal(AhoraInicial, candidatura.Historial.Single(h => h.A == EstadoCandidatura.Enviada).Fecha);
         Assert.Equal(new DateTime(2026, 11, 3, 8, 0, 0, DateTimeKind.Utc), Assert.Single(candidatura.Recordatorios).FechaHora);
-        Assert.StartsWith("Correo enviado desde RadarEmpleo. Has confirmado que salió.\nPara: ", Assert.Single(candidatura.Notas).Texto);
+        var nota = Assert.Single(candidatura.Notas);
+        Assert.StartsWith("Correo enviado desde RadarEmpleo. Has confirmado que salió.\nPara: ", nota.Texto);
+        Assert.Equal(AhoraInicial.AddDays(2), nota.Fecha);
         Assert.Equal(2, Exportador.Llamadas);
         Assert.Single(_enviador.Mensajes);
     }
