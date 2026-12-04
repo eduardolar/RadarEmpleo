@@ -43,6 +43,12 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 | [D35](#d35) | Intro no envía el correo: solo el botón «Enviar correo» | 04/12/2026 |
 | [D36](#d36) | Un solo «Enviar correo» a la vez en todo el proceso | 04/12/2026 |
 | [D37](#d37) | Las propuestas de mejora del perfil van atadas al hash del perfil que vio Claude | 04/12/2026 |
+| [D38](#d38) | Con el correo de la app a medias, la candidatura no pasa a Enviada por otro camino | 04/12/2026 |
+| [D39](#d39) | La fecha de la carta se fija una vez, al redactar | 04/12/2026 |
+| [D40](#d40) | La demo, cerrada por construcción: sin el archivo local y sin arrancar si puede tocar datos reales | 04/12/2026 |
+| [D41](#d41) | Un comprobador propio de datos personales, con la lista privada fuera del repo | 04/12/2026 |
+| [D42](#d42) | Ofertas de LinkedIn: la ficha para invitados y, además, el texto pegado | 04/12/2026 |
+| [D43](#d43) | Lo que el revisor ve mal en una parte fija se revisa a mano, y el correo no adjunta un PDF cambiado | 04/12/2026 |
 
 ---
 
@@ -308,7 +314,7 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 - **Contexto.** La vista previa del correo lleva un hash ([D32](#d32)). Lo que se quede fuera de él podría cambiar entre lo que veo y lo que sale.
 - **Decisión.** El hash es un SHA-256 de un JSON con orden y codificador fijos (para no depender de la versión de .NET) con la cuenta que envía, el destino, el asunto, el cuerpo y los adjuntos. Si la cuenta conectada ya no es la que se vio, da `CuentaCambiada`. Editar o enviar con un hash viejo da `ResumenCambiado`. Al confirmar, los PDF se vuelven a leer del disco y el resumen se recalcula con ellos. En la BD, el estado y el hash son tokens de concurrencia.
 - **Descartado.** Un hash solo del texto, o fiarse de los adjuntos leídos al crear el borrador.
-- **Consecuencias.** Un PDF tocado después de la vista previa, otra pestaña que edita o una cuenta distinta paran el envío sin mandar nada, y toca volver a revisarlo. PR #91, #92, #94 y #101; la relectura al confirmar está en curso.
+- **Consecuencias.** Un PDF tocado después de la vista previa, otra pestaña que edita o una cuenta distinta paran el envío sin mandar nada, y toca volver a revisarlo. PR #91, #92, #94 y #101; la relectura al confirmar llegó con el #110.
 
 <a id="d34"></a>
 ## D34 · Cada adjunto dice si es el CV o la carta; no se adivina por el nombre del archivo (04/12/2026)
@@ -316,7 +322,7 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 - **Contexto.** El diálogo de enviar tiene la casilla «Adjuntar la carta». En la primera versión, el front reconocía la carta porque su nombre empezaba por `Carta_`. Un CV que se llamara así se habría tratado como carta.
 - **Decisión.** La API dice en cada adjunto su `tipo` (`Cv` o `Carta`), que sale de la preparación, y el front usa eso.
 - **Descartado.** Deducirlo del nombre del archivo.
-- **Consecuencias.** El servidor es quien sabe qué es cada PDF, igual que es quien los elige. PR #101; el diálogo que lo usa está en curso, con un test de un CV llamado «Carta_…».
+- **Consecuencias.** El servidor es quien sabe qué es cada PDF, igual que es quien los elige. PR #101; el diálogo que lo usa es el #108, con un test de un CV llamado «Carta_…».
 
 <a id="d35"></a>
 ## D35 · Intro no envía el correo: solo el botón «Enviar correo» (04/12/2026)
@@ -324,7 +330,7 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 - **Contexto.** En un formulario web, Intro en un campo lo envía, y en el móvil pasa lo mismo con la tecla «Ir». En el resto de la app los cambios tienen «Deshacer». Un correo enviado no.
 - **Decisión.** El formulario del diálogo no envía al pulsar Intro en «Para» o «Asunto». Solo envía el botón, que dice a quién va y con qué adjuntos.
 - **Descartado.** El comportamiento normal del formulario.
-- **Consecuencias.** Un paso más para quien usa el teclado, a cambio de no mandar un correo sin querer. En curso, con un test que simula el Intro y comprueba que no sale ninguna petición.
+- **Consecuencias.** Un paso más para quien usa el teclado, a cambio de no mandar un correo sin querer. PR #108, con un test que simula el Intro y comprueba que no sale ninguna petición.
 
 <a id="d36"></a>
 ## D36 · Un solo «Enviar correo» a la vez en todo el proceso (04/12/2026)
@@ -332,7 +338,7 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 - **Contexto.** Un doble clic, dos pestañas o un reintento del navegador pueden llegar a la vez. Con solo la BD, los dos leerían el borrador a la vez y el segundo se llevaría un error de concurrencia en vez de saber cómo está el correo.
 - **Decisión.** Un `SemaphoreSlim(1, 1)` en un servicio único (`GuardiaEnvios`). Los envíos esperan su turno; al entrar, el segundo ve que el correo ya salió o se está enviando y responde con su estado sin mandar nada. Además, cada envío a Graph va por una conexión nueva, para que el cliente HTTP no pueda repetir el POST por su cuenta (#85), y el front no manda dos con un doble clic (#96).
 - **Descartado.** Confiar solo en el front o solo en los tokens de concurrencia de la BD.
-- **Consecuencias.** Es un cerrojo de un solo proceso, que basta porque la API corre en un solo PC. En curso.
+- **Consecuencias.** Es un cerrojo de un solo proceso, que basta porque la API corre en un solo PC; para dos API sobre la misma BD quedan los tokens de concurrencia. PR #110, con un test de dos `/confirmar` a la vez por HTTP en el #111.
 
 <a id="d37"></a>
 ## D37 · Las propuestas de mejora del perfil van atadas al hash del perfil que vio Claude (04/12/2026)
@@ -341,3 +347,51 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 - **Decisión.** Las propuestas se guardan con el hash exacto del perfil que se mandó a Claude. Si cambia mientras trabaja, no se guarda nada; si cambia después, la API avisa y no deja aplicarlas. En el front, la tanda solo caduca si el perfil se guarda en la propia página; si al llegar no coincide, relee el perfil y manda lo que diga la API.
 - **Descartado.** Aplicar las propuestas sobre un perfil distinto del que vio Claude.
 - **Consecuencias.** A veces toca volver a pedir las mejoras, pero un cambio nunca cae en otra línea. PR #84, #87 y #100.
+
+<a id="d38"></a>
+## D38 · Con el correo de la app a medias, la candidatura no pasa a Enviada por otro camino (04/12/2026)
+
+- **Contexto.** Una candidatura puede pasar a Enviada de cuatro maneras: el correo de la app, «Marcar enviada», arrastrarla en el tablero o importar el registro. Si el correo de la app está en borrador, enviándose o sin confirmar y se marca a mano, quedan dos versiones de la verdad: ¿salió o no salió?
+- **Decisión.** Mientras haya un correo de la app a medias, el servidor no deja pasar a Enviada por ningún otro camino (409 `CorreoEnMarcha`, con qué hacer antes). En la importación, la vista previa lo marca como conflicto. La ficha y el tablero lo explican igual.
+- **Descartado.** Que solo lo impidiera la ficha: el #114 ya desactivaba «Marcar enviada», pero el tablero y la importación seguían abiertos.
+- **Consecuencias.** Primero hay que terminar o descartar el correo. A cambio, una candidatura nunca queda como Enviada con un correo que quizá no salió. PR #114 y #115.
+
+<a id="d39"></a>
+## D39 · La fecha de la carta se fija una vez, al redactar (04/12/2026)
+
+- **Contexto.** En la prueba real de la F8, la carta salió con la fecha de la carta de partida. Y si la fecha se calculara en cada paso, una corrección hecha otro día cambiaría la fecha de una carta ya revisada.
+- **Decisión.** La carta lleva la fecha del día en que se redacta, en hora de Madrid. Se fija una sola vez, se guarda aparte en la propuesta, y el revisor y las correcciones usan esa misma aunque sea otro día.
+- **Descartado.** Conservar la fecha de la carta de partida, o calcularla de nuevo en cada vuelta.
+- **Consecuencias.** Lo que aprueba el revisor es la carta con su fecha definitiva. Si una carta no tiene fecha, queda apuntado en el log. PR #116.
+
+<a id="d40"></a>
+## D40 · La demo, cerrada por construcción: sin el archivo local y sin arrancar si puede tocar datos reales (04/12/2026)
+
+- **Contexto.** La demo se va a publicar. La revisión encontró que, con `appsettings.Local.json` junto a la app, la demo también lo cargaba, y con él las rutas de verdad: quien la visitara habría visto la carpeta Curriculum real.
+- **Decisión.** Que la seguridad no dependa de configurarla bien. En la demo, `appsettings.Local.json` se quita de la configuración aunque se haya añadido; Claude, Word, la descarga de ofertas y el correo se registran apagados y se comprueba al arrancar; y la demo se niega a arrancar con la BD por defecto (también por un enlace), una BD en la raíz de una unidad, una carpeta Curriculum que no sea la suya, los agentes encendidos, otro entorno que no sea Production o cualquier forma de escuchar que no sea su canal «Publico».
+- **Descartado.** Arreglar solo la carga del archivo, o confiar en que la demo se lance siempre con los argumentos correctos.
+- **Consecuencias.** Un error de configuración no abre nada: la demo simplemente no arranca y dice por qué. Revisado en dos vueltas de código y tres de auditoría de seguridad. PR #117.
+
+<a id="d41"></a>
+## D41 · Un comprobador propio de datos personales, con la lista privada fuera del repo (04/12/2026)
+
+- **Contexto.** El repositorio es público y la F13 va a publicar una demo. Un patrón genérico encuentra teléfonos o correos, pero no un nombre o una dirección concretos, y esos no se pueden escribir en el repo para buscarlos.
+- **Decisión.** Una consola propia (`tools/ComprobarDatosPersonales`) con tres modos: el árbol de git, una carpeta (también .docx, PDF, imágenes y la BD) y el historial. Los patrones genéricos y las excepciones, cada una con su motivo, van en el repo; la lista privada va en una variable de entorno o en un archivo fuera de él, no admite excepciones y sus hallazgos solo dicen dónde, nunca qué. Toda la salida va tapada, también las rutas.
+- **Descartado.** Escribir los datos concretos como patrones en el repo, que es público.
+- **Consecuencias.** El README dice lo que no ve (homoglifos, base64, imágenes), así que pasarlo no es una garantía y lo que se publica se sigue mirando. Falta meterlo en el CI. PR #118 y #119.
+
+<a id="d42"></a>
+## D42 · Ofertas de LinkedIn: la ficha para invitados y, además, el texto pegado (04/12/2026)
+
+- **Contexto.** Las ofertas de LinkedIn piden iniciar sesión, así que la app nunca las leía y el análisis y la redacción trabajaban solo con la ficha. Había dos opciones: leer la ficha pública para invitados que da LinkedIn, o pegar el texto de la oferta a mano.
+- **Decisión.** Las dos. Con un enlace de LinkedIn, la app pide la ficha para invitados, solo a `www.linkedin.com` y a esa ruta exacta, y solo la da por buena si trae la descripción. Además, cada candidatura puede guardar el texto pegado (hasta 20 000 caracteres), que el análisis, la redacción y la revisión usan como datos. Cambiar el enlace borra el texto pegado, que era de la otra oferta.
+- **Descartado.** Solo una de las dos: la ficha para invitados puede dejar de existir y pegar el texto es trabajo manual en cada oferta.
+- **Consecuencias.** Si LinkedIn cambia, queda pegar el texto, que vale también para cualquier otra web que no se pueda leer. Auditado contra SSRF, inyección en el prompt y textos enormes. PR #120; el campo en la ficha va aparte.
+
+<a id="d43"></a>
+## D43 · Lo que el revisor ve mal en una parte fija se revisa a mano, y el correo no adjunta un PDF cambiado (04/12/2026)
+
+- **Contexto.** La app no deja a Claude tocar las partes fijas del CV (fechas, niveles, contacto). En la prueba real, un año dejaba fijo un resumen de perfil entero, y lo que el revisor veía mal en partes fijas acababa como una sugerencia más que nadie aplicaba.
+- **Decisión.** Un año o un nivel de idioma solo fijan una línea corta de datos (menos de 20 palabras), salvo rangos de fechas o titulaciones; al reescribir un párrafo se comprueba que conserva sus años, niveles y cantidades. Lo que queda mal en una parte fija sale en una lista «revisar a mano», con el documento y el trozo citado, y la preparación queda «Lista, con avisos» sin gastar otra vuelta. Si se corrige el PDF a mano, el correo de la app ya no lo adjunta, porque solo manda el PDF con la huella revisada ([D33](#d33)): esa candidatura se envía por otro lado.
+- **Descartado.** Dejar que Claude toque las partes fijas, o aceptar en el correo un PDF cambiado después de la revisión.
+- **Consecuencias.** Se adaptan más textos y lo que no se puede arreglar solo queda a la vista, en la ficha, el panel y el borrador del correo. PR #121.
