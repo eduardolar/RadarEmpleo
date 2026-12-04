@@ -37,7 +37,12 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 | [D29](#d29) | Una preparación «Lista» pasa sola a Preparada, con «Deshacer» | 30/11/2026 |
 | [D30](#d30) | Un error del perfil nombra la línea por su número y por cómo empieza | 04/12/2026 |
 | [D31](#d31) | Si falla la publicación, «Reintentar» solo copia y no vuelve a pagar la revisión | 04/12/2026 |
-| [D32](#d32) | F9: el correo solo sale al confirmar la vista previa con su hash (propuesta) | 04/12/2026 |
+| [D32](#d32) | F9: el correo solo sale al confirmar la vista previa con su hash | 04/12/2026 |
+| [D33](#d33) | El hash del resumen incluye la cuenta «De» y los PDF se releen justo antes de enviar | 04/12/2026 |
+| [D34](#d34) | Cada adjunto dice si es el CV o la carta; no se adivina por el nombre del archivo | 04/12/2026 |
+| [D35](#d35) | Intro no envía el correo: solo el botón «Enviar correo» | 04/12/2026 |
+| [D36](#d36) | Un solo «Enviar correo» a la vez en todo el proceso | 04/12/2026 |
+| [D37](#d37) | Las propuestas de mejora del perfil van atadas al hash del perfil que vio Claude | 04/12/2026 |
 
 ---
 
@@ -290,9 +295,49 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 - **Consecuencias.** Un fallo del sistema de archivos ya no cuesta dinero ni una aprobación. Salió en la revisión de la D3, todavía en curso.
 
 <a id="d32"></a>
-## D32 · F9: el correo solo sale al confirmar la vista previa con su hash (propuesta, 04/12/2026)
+## D32 · F9: el correo solo sale al confirmar la vista previa con su hash (04/12/2026)
 
 - **Contexto.** En la F9 la app enviará correos de verdad. Entre lo que veo en la vista previa y lo que se manda no puede colarse nada distinto: otro adjunto, otro destinatario, otro texto.
 - **Decisión propuesta por el arquitecto.** La vista previa lleva un hash de todo lo que se va a enviar, y solo `confirmar` con ese hash envía. Los adjuntos los elige el servidor, no el navegador. Un envío nunca se reintenta solo. Como el 202 de Microsoft Graph no garantiza la entrega, el estado tras enviar es «Sin confirmar».
 - **Descartado.** Enviar directamente desde el botón, sin vista previa atada a lo enviado.
-- **Consecuencias.** Pendiente de mi aprobación junto con el resto del plan de la F9.
+- **Consecuencias.** Se puso en marcha el mismo 04/12: el envío por Graph que nunca se reintenta solo (#85), el dominio con su resumen (#91, #92) y el borrador (#101). Qué entra en el hash está en [D33](#d33).
+
+<a id="d33"></a>
+## D33 · El hash del resumen incluye la cuenta «De» y los PDF se releen justo antes de enviar (04/12/2026)
+
+- **Contexto.** La vista previa del correo lleva un hash ([D32](#d32)). Lo que se quede fuera de él podría cambiar entre lo que veo y lo que sale.
+- **Decisión.** El hash es un SHA-256 de un JSON con orden y codificador fijos (para no depender de la versión de .NET) con la cuenta que envía, el destino, el asunto, el cuerpo y los adjuntos. Si la cuenta conectada ya no es la que se vio, da `CuentaCambiada`. Editar o enviar con un hash viejo da `ResumenCambiado`. Al confirmar, los PDF se vuelven a leer del disco y el resumen se recalcula con ellos. En la BD, el estado y el hash son tokens de concurrencia.
+- **Descartado.** Un hash solo del texto, o fiarse de los adjuntos leídos al crear el borrador.
+- **Consecuencias.** Un PDF tocado después de la vista previa, otra pestaña que edita o una cuenta distinta paran el envío sin mandar nada, y toca volver a revisarlo. PR #91, #92, #94 y #101; la relectura al confirmar está en curso.
+
+<a id="d34"></a>
+## D34 · Cada adjunto dice si es el CV o la carta; no se adivina por el nombre del archivo (04/12/2026)
+
+- **Contexto.** El diálogo de enviar tiene la casilla «Adjuntar la carta». En la primera versión, el front reconocía la carta porque su nombre empezaba por `Carta_`. Un CV que se llamara así se habría tratado como carta.
+- **Decisión.** La API dice en cada adjunto su `tipo` (`Cv` o `Carta`), que sale de la preparación, y el front usa eso.
+- **Descartado.** Deducirlo del nombre del archivo.
+- **Consecuencias.** El servidor es quien sabe qué es cada PDF, igual que es quien los elige. PR #101; el diálogo que lo usa está en curso, con un test de un CV llamado «Carta_…».
+
+<a id="d35"></a>
+## D35 · Intro no envía el correo: solo el botón «Enviar correo» (04/12/2026)
+
+- **Contexto.** En un formulario web, Intro en un campo lo envía, y en el móvil pasa lo mismo con la tecla «Ir». En el resto de la app los cambios tienen «Deshacer». Un correo enviado no.
+- **Decisión.** El formulario del diálogo no envía al pulsar Intro en «Para» o «Asunto». Solo envía el botón, que dice a quién va y con qué adjuntos.
+- **Descartado.** El comportamiento normal del formulario.
+- **Consecuencias.** Un paso más para quien usa el teclado, a cambio de no mandar un correo sin querer. En curso, con un test que simula el Intro y comprueba que no sale ninguna petición.
+
+<a id="d36"></a>
+## D36 · Un solo «Enviar correo» a la vez en todo el proceso (04/12/2026)
+
+- **Contexto.** Un doble clic, dos pestañas o un reintento del navegador pueden llegar a la vez. Con solo la BD, los dos leerían el borrador a la vez y el segundo se llevaría un error de concurrencia en vez de saber cómo está el correo.
+- **Decisión.** Un `SemaphoreSlim(1, 1)` en un servicio único (`GuardiaEnvios`). Los envíos esperan su turno; al entrar, el segundo ve que el correo ya salió o se está enviando y responde con su estado sin mandar nada. Además, cada envío a Graph va por una conexión nueva, para que el cliente HTTP no pueda repetir el POST por su cuenta (#85), y el front no manda dos con un doble clic (#96).
+- **Descartado.** Confiar solo en el front o solo en los tokens de concurrencia de la BD.
+- **Consecuencias.** Es un cerrojo de un solo proceso, que basta porque la API corre en un solo PC. En curso.
+
+<a id="d37"></a>
+## D37 · Las propuestas de mejora del perfil van atadas al hash del perfil que vio Claude (04/12/2026)
+
+- **Contexto.** En la F14b Claude propone cambios por número de línea. Si el perfil cambia, la línea 12 ya no es la misma, y un cambio aceptado caería en otro sitio.
+- **Decisión.** Las propuestas se guardan con el hash exacto del perfil que se mandó a Claude. Si cambia mientras trabaja, no se guarda nada; si cambia después, la API avisa y no deja aplicarlas. En el front, la tanda solo caduca si el perfil se guarda en la propia página; si al llegar no coincide, relee el perfil y manda lo que diga la API.
+- **Descartado.** Aplicar las propuestas sobre un perfil distinto del que vio Claude.
+- **Consecuencias.** A veces toca volver a pedir las mejoras, pero un cambio nunca cae en otra línea. PR #84, #87 y #100.
