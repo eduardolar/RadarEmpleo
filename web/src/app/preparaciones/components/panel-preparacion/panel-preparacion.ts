@@ -46,6 +46,7 @@ import {
   textoReintentar,
   textoSiguientePaso,
   textoVuelta,
+  PasoEnvio,
 } from '../../utils/textos-preparacion';
 
 type Accion = 'cancelar' | 'reintentar' | 'usar-igualmente';
@@ -116,6 +117,8 @@ export class PanelPreparacion {
    * momento no hace caso, y un doble toque no abre la confirmación (como la tarjeta de los análisis)
    */
   readonly protegerDobleToque = input(false);
+  /** Qué decir del envío en el «siguiente paso» de una Lista (lo sabe la ficha) */
+  readonly pasoEnvio = input<PasoEnvio>('otro');
 
   /**
    * Con un computed: linkedSignal se recalcula cada vez que cambia lo que lee su `source` (llega otro
@@ -260,7 +263,9 @@ export class PanelPreparacion {
         : `Abrir ${TIPO_DOCUMENTO_CON_ARTICULO[d.tipo]}`,
     }));
   });
-  protected readonly siguientePaso = computed(() => textoSiguientePaso(this.preparacion()));
+  protected readonly siguientePaso = computed(() =>
+    textoSiguientePaso(this.preparacion(), this.pasoEnvio()),
+  );
   /** Hay PDF en la ficha pero ninguno sigue en su sitio */
   protected readonly pdfsNoEncontrados = computed(
     () =>

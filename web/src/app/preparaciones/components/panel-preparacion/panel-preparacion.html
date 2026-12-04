@@ -76,8 +76,8 @@
     />
   }
 
-  @if (lista()) {
-    <p class="panel-preparacion__siguiente mt-2 text-sm text-on-surface">{{ siguientePaso() }}</p>
+  @if (lista() && siguientePaso(); as siguiente) {
+    <p class="panel-preparacion__siguiente mt-2 text-sm text-on-surface">{{ siguiente }}</p>
   }
 
   @if (pdfs().length > 0) {

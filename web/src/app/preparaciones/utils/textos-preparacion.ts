@@ -175,9 +175,25 @@ export function textoGastoReintentar(
     : 'Corregir otra vez usa parte de tu tope diario de Claude.';
 }
 
-/** La línea de «siguiente paso» de una Lista: las dudas primero, si las hay */
-export function textoSiguientePaso(preparacion: Pick<Preparacion, 'dudas' | 'conCarta'>): string {
-  const repasa = `repasa ${documentosDe(preparacion)} y envía la candidatura`;
+/**
+ * Lo que toca tras preparar: enviarla con el panel del correo (`correo`), de otra forma (`otro`) o
+ * nada, porque ya se ha enviado o hay un correo en marcha (`hecho`)
+ */
+export type PasoEnvio = 'correo' | 'otro' | 'hecho';
+
+/** La línea de «siguiente paso» de una Lista: las dudas primero, si las hay. null si ya no toca enviarla */
+export function textoSiguientePaso(
+  preparacion: Pick<Preparacion, 'dudas' | 'conCarta'>,
+  paso: PasoEnvio = 'otro',
+): string | null {
+  if (paso === 'hecho') {
+    return null;
+  }
+  const envia =
+    paso === 'correo'
+      ? 'envíala con «Revisar y enviar por correo», arriba'
+      : 'envía la candidatura';
+  const repasa = `repasa ${documentosDe(preparacion)} y ${envia}`;
   return preparacion.dudas.length > 0
     ? `Siguiente paso: resuelve las dudas de abajo, ${repasa}.`
     : `Siguiente paso: ${repasa}.`;
