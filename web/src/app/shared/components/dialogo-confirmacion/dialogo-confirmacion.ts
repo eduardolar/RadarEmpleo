@@ -50,17 +50,18 @@ export function confirmar(dialog: MatDialog, datos: DatosConfirmacion): Observab
 }
 
 /**
- * La misma pregunta en todos los sitios donde se puede perder lo escrito en un formulario. El mensaje
- * se puede cambiar para decir qué se pierde
+ * La misma pregunta en todos los sitios donde se puede perder lo escrito en un formulario. Los
+ * textos se pueden cambiar para decir qué se pierde
  */
 export function confirmarSalirSinGuardar(
   dialog: MatDialog,
-  mensaje = 'Lo que has escrito en el formulario se perderá.',
+  textos: Partial<Omit<DatosConfirmacion, 'titulo'>> = {},
 ): Observable<boolean> {
   return confirmar(dialog, {
     titulo: '¿Salir sin guardar?',
-    mensaje,
+    mensaje: 'Lo que has escrito en el formulario se perderá.',
     confirmar: 'Salir sin guardar',
+    ...textos,
   });
 }
 

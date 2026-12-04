@@ -14,6 +14,7 @@ describe('PerfilPageComponent', () => {
   let fixture: ComponentFixture<PerfilPageComponent>;
   let http: HttpTestingController;
   let abrirDialogo: ReturnType<typeof vi.fn>;
+  let avisos: { exito: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
   const PERFIL: Perfil = crearPerfil({
     introduccion: 'Ficha **del equipo**.',
@@ -24,6 +25,7 @@ describe('PerfilPageComponent', () => {
   });
 
   async function abrir(): Promise<HTMLElement> {
+    avisos = { exito: vi.fn(), error: vi.fn() };
     abrirDialogo = vi.fn(() => ({ afterClosed: () => of(false) }));
     TestBed.configureTestingModule({
       imports: [PerfilPageComponent],
@@ -31,7 +33,7 @@ describe('PerfilPageComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
-        { provide: AvisosService, useValue: { exito: vi.fn(), error: vi.fn() } },
+        { provide: AvisosService, useValue: avisos },
         { provide: MatDialog, useValue: { open: abrirDialogo } },
       ],
     });
@@ -313,14 +315,71 @@ describe('PerfilPageComponent', () => {
         elemento.querySelectorAll('app-seccion-plegable')[2].querySelector('textarea')?.value,
       ).toBe('- B y más');
 
-      await releer([notas('- A'), notas('- B'), notas('- B')]);
+      // Ya no hay ninguna con su texto de antes: no se sabe cuál es
+      await releer([notas('- A'), notas('- X'), notas('- Y')]);
       expect(elemento.querySelector('textarea')?.value).toBe('- B y más');
       expect(elemento.querySelector('app-editor-seccion div[role="alert"]')).not.toBeNull();
     });
 
-    it('si la sección desaparece sin cambios, el editor se cierra y el foco no se pierde', async () => {
+    describe('con dos secciones idénticas (mismo título y texto)', () => {
+      const igual = { titulo: 'Notas', markdown: '- Igual' };
+
+      async function editarLaSegunda(): Promise<void> {
+        TestBed.inject(PerfilService).cargar();
+        http
+          .expectOne('/api/perfil')
+          .flush(crearPerfil({ ...EDITABLE, secciones: [igual, igual] }));
+        await fixture.whenStable();
+        await pulsar(botonEditar(1));
+        await escribir('- Igual y más');
+      }
+
+      it('al volver a leerlo igual, el editor sigue en la suya y deja guardar', async () => {
+        await editarLaSegunda();
+        await releer([igual, igual]);
+
+        const secciones = elemento.querySelectorAll('app-seccion-plegable');
+        expect(secciones[1].querySelector('textarea')?.value).toBe('- Igual y más');
+        expect(elemento.querySelector('app-editor-seccion div[role="alert"]')).toBeNull();
+      });
+
+      it('si cambia el texto de la suya, no salta a la otra', async () => {
+        await editarLaSegunda();
+        await releer([igual, { ...igual, markdown: '- Cambiada fuera' }]);
+
+        const secciones = elemento.querySelectorAll('app-seccion-plegable');
+        expect(secciones[1].querySelector('textarea')?.value).toBe('- Igual y más');
+        expect(secciones[0].querySelector('app-editor-seccion')).toBeNull();
+      });
+    });
+
+    it('desde el aviso de un cambio sin guardar en otra sección, pasa a editarla', async () => {
+      TestBed.inject(PerfilService).guardarBorrador({
+        editor: 999,
+        indice: 0,
+        titulo: 'Experiencia',
+        original: '- Acme',
+        markdown: '- Acme y Globex',
+      });
+      await pulsar(botonEditar(1));
+      const ir = [
+        ...elemento.querySelectorAll<HTMLButtonElement>('app-editor-seccion button'),
+      ].find((b) => b.textContent?.trim() === 'Ir a «Experiencia»')!;
+      await pulsar(ir);
+
+      const secciones = elemento.querySelectorAll('app-seccion-plegable');
+      expect(secciones[0].querySelector('textarea')?.value).toBe('- Acme y Globex');
+      expect(elemento.querySelectorAll('app-editor-seccion')).toHaveLength(1);
+      expect(avisos.exito).not.toHaveBeenCalled();
+    });
+
+    it('si la sección desaparece sin cambios, el editor se cierra, lo dice y el foco no se pierde', async () => {
       await pulsar(botonEditar(1));
       await releer([EDITABLE.secciones[0]]);
+
+      expect(avisos.exito).toHaveBeenCalledWith(
+        '«Filtros de búsqueda (confirmados)» ya no está en el perfil; he cerrado el editor.',
+      );
 
       expect(elemento.querySelector('app-editor-seccion')).toBeNull();
       expect(document.activeElement).toBe(elemento.querySelector('h1'));
@@ -429,11 +488,17 @@ describe('PerfilPageComponent', () => {
       expect(await puedeSalir()).toBe(true);
       await escribir('- Híbrido');
 
+      botonEditar(0).focus();
       expect(await puedeSalir()).toBe(false);
       expect(abrirDialogo).toHaveBeenCalledTimes(1);
-      expect(abrirDialogo.mock.lastCall![1].data.mensaje).toBe(
-        'Lo que has cambiado en «Filtros de búsqueda (confirmados)» se perderá.',
-      );
+      expect(abrirDialogo.mock.lastCall![1].data).toEqual({
+        titulo: '¿Salir sin guardar?',
+        mensaje: 'Lo que has cambiado en «Filtros de búsqueda (confirmados)» se perderá.',
+        confirmar: 'Descartar cambios',
+        cancelar: 'Seguir editando',
+      });
+      // Al quedarse, se vuelve a escribir donde se estaba
+      expect(document.activeElement).toBe(elemento.querySelector('textarea'));
 
       const cierre = new Event('beforeunload', { cancelable: true });
       window.dispatchEvent(cierre);

@@ -21,6 +21,7 @@ import { SeccionPlegable } from '../../../shared/components/seccion-plegable/sec
 import { TextoMarkdown } from '../../../shared/components/texto-markdown/texto-markdown';
 import { ConCambiosSinGuardar } from '../../../shared/guards/sin-cambios.guard';
 import { FechaMadridPipe } from '../../../shared/pipes/fecha-madrid.pipe';
+import { AvisosService } from '../../../shared/services/avisos.service';
 import { EditorSeccion, MotivoCierre } from '../../components/editor-seccion/editor-seccion';
 import { Perfil } from '../../interfaces/perfil.interface';
 import { PerfilService } from '../../services/perfil.service';
@@ -50,6 +51,7 @@ interface Edicion {
 export default class PerfilPageComponent implements ConCambiosSinGuardar {
   private readonly perfilService = inject(PerfilService);
   private readonly dialog = inject(MatDialog);
+  private readonly avisos = inject(AvisosService);
   private readonly injector = inject(Injector);
   private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly editor = viewChild(EditorSeccion);
@@ -82,6 +84,7 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
       const indice = seccionDelBorrador(
         perfil.secciones,
         untracked(() => editor.seccionInicial()),
+        { indiceActual: actual.indice, ambigua: editor.esAmbigua() },
       );
       if (indice !== null) {
         return { indice, enSuSitio: true };
@@ -112,21 +115,28 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
     return this.editor()?.titulo() ?? this.perfil()?.secciones[indice]?.titulo ?? '';
   });
 
-  /** Se cierra el editor sin pasar por cerrarEdicion (su sección ya no está y no había cambios) */
-  private cierreSolo: number | null = null;
+  /**
+   * Para notar cuándo se cierra el editor sin pasar por cerrarEdicion (su sección ya no está y no
+   * había cambios): dónde estaba y qué sección era
+   */
+  private cierreSolo: { indice: number; titulo: string } | null = null;
 
   constructor() {
     this.perfilService.cargar();
-    // Si el foco estaba en el editor, no se queda en <body>
+    // Se dice qué ha pasado y el foco, si estaba en el editor, no se queda en <body>
     effect(() => {
       const indice = this.enEdicion();
+      const titulo = this.tituloEnEdicion();
       const anterior = this.cierreSolo;
-      this.cierreSolo = indice;
+      this.cierreSolo = indice === null ? null : { indice, titulo: titulo ?? '' };
       if (indice === null && anterior !== null) {
+        untracked(() =>
+          this.avisos.exito(`«${anterior.titulo}» ya no está en el perfil; he cerrado el editor.`),
+        );
         afterNextRender(
           () => {
             if (document.activeElement === document.body || !document.activeElement) {
-              this.enfocarTrasCerrar(anterior, false);
+              this.enfocarTrasCerrar(anterior.indice, false);
             }
           },
           { injector: this.injector },
@@ -156,13 +166,17 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
     if (!editor?.hayCambiosSinGuardar()) {
       return true;
     }
-    return confirmarSalirSinGuardar(
-      this.dialog,
-      `Lo que has cambiado en «${editor.titulo()}» se perderá.`,
-    ).pipe(
+    return confirmarSalirSinGuardar(this.dialog, {
+      mensaje: `Lo que has cambiado en «${editor.titulo()}» se perderá.`,
+      confirmar: 'Descartar cambios',
+      cancelar: 'Seguir editando',
+    }).pipe(
       tap((sale) => {
         if (sale) {
           this.perfilService.descartarBorrador();
+        } else {
+          // Se queda a seguir escribiendo: el foco, de vuelta al cuadro y no al enlace pulsado
+          editor.enfocar();
         }
       }),
     );
@@ -179,6 +193,12 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
     if (this.edicion() === null) {
       this.edicion.set({ indice, enSuSitio: true });
     }
+  }
+
+  /** Desde el aviso de un cambio sin guardar en otra sección: se pasa a editar esa */
+  protected irA(indice: number): void {
+    this.cierreSolo = null;
+    this.edicion.set({ indice, enSuSitio: true });
   }
 
   protected cerrarEdicion(indice: number, motivo: MotivoCierre): void {

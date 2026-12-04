@@ -147,6 +147,7 @@
               [seccion]="seccionEnSuSitio() ? seccion : null"
               [hash]="datos.hash"
               (cerrar)="cerrarEdicion($index, $event)"
+              (irA)="irA($event)"
             />
           } @else {
             @if (sePuedeEditar()) {
@@ -190,6 +191,7 @@
             [seccion]="null"
             [hash]="datos.hash"
             (cerrar)="cerrarEdicion(enEdicion()!, $event)"
+            (irA)="irA($event)"
           />
         </div>
       }
