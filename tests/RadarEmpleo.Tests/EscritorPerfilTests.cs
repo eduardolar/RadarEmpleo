@@ -1017,21 +1017,4 @@ public sealed class EscritorPerfilTests : IDisposable
 
         Assert.Equal(0, Crear(rutas, _carpetaCopias).LimpiarTemporalesHuerfanos());
     }
-
-    /// <summary>Log que guarda los mensajes de nivel Information o más.</summary>
-    private sealed class RegistroEnMemoria<T> : ILogger<T>
-    {
-        public List<string> Mensajes { get; } = [];
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            if (logLevel < LogLevel.Information) return;
-            // Con la excepción, si la hubiera: su mensaje suele llevar la ruta, y eso tampoco va al log.
-            lock (Mensajes) Mensajes.Add(exception is null ? formatter(state, exception) : $"{formatter(state, exception)} {exception}");
-        }
-    }
 }

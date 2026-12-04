@@ -31,6 +31,12 @@ public static partial class DatosEnLog
     public static string Fallo(Exception error) =>
         string.Create(CultureInfo.InvariantCulture, $"{error.GetType().Name}, 0x{error.HResult:X8}");
 
+    /// <summary>
+    /// Todo lo que cuenta un error inesperado (tipo, mensaje, internos y pila), con las rutas cambiadas por <see cref="Ruta"/>:
+    /// para los cajones de sastre, donde el tipo y el código no bastan para saber qué ha pasado.
+    /// </summary>
+    public static string Detalle(Exception error) => SinRutas(error.ToString())!;
+
     /// <summary>El texto con cada ruta absoluta cambiada por <see cref="Ruta"/>; null si es null.</summary>
     public static string? SinRutas(string? texto)
     {

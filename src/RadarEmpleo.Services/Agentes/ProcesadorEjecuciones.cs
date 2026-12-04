@@ -82,7 +82,7 @@ public sealed class ProcesadorEjecuciones : BackgroundService
             catch (Exception error)
             {
                 // La BD no responde o similar: se vuelve a intentar en el siguiente sondeo.
-                _log.LogError(error, "Fallo en la cola de agentes.");
+                _log.LogError("Fallo en la cola de agentes: {Detalle}", DatosEnLog.Detalle(error));
                 await Task.Delay(_opciones.IntervaloSondeo, stoppingToken).ContinueWith(_ => { }, TaskScheduler.Default);
             }
         }
@@ -132,7 +132,7 @@ public sealed class ProcesadorEjecuciones : BackgroundService
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            _log.LogWarning(error, "No se ha podido revisar el bloqueo compartido al arrancar.");
+            _log.LogWarning("No se ha podido revisar el bloqueo compartido al arrancar ({Fallo}).", DatosEnLog.Fallo(error));
         }
         LimpiarAntiguos(ahora);
         await LimpiarPreparacionesAsync(ahora, fotoPreparaciones, cancelacion);
@@ -160,7 +160,7 @@ public sealed class ProcesadorEjecuciones : BackgroundService
         }
         catch (Exception error)
         {
-            _log.LogError(error, "Fallo inesperado en la ejecución {Id}.", siguiente);
+            _log.LogError("Fallo inesperado en la ejecución {Id}: {Detalle}", siguiente, DatosEnLog.Detalle(error));
             await CerrarAsync(siguiente, e => e.Fallar(_reloj.AhoraUtc, MensajesEjecucion.Inesperado));
         }
         return true;
@@ -349,7 +349,7 @@ public sealed class ProcesadorEjecuciones : BackgroundService
         }
         catch (Exception error) when (!lanzado && !parada.IsCancellationRequested)
         {
-            _log.LogError(error, "Fallo inesperado al preparar la ejecución {Id}.", id);
+            _log.LogError("Fallo inesperado al preparar la ejecución {Id}: {Detalle}", id, DatosEnLog.Detalle(error));
             await CerrarAsync(id, e => e.Fallar(_reloj.AhoraUtc, MensajesEjecucion.Inesperado, 0m));
         }
         finally
@@ -615,7 +615,7 @@ public sealed class ProcesadorEjecuciones : BackgroundService
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            _log.LogWarning(error, "No se han podido borrar los logs antiguos de los agentes.");
+            _log.LogWarning("No se han podido borrar los logs antiguos de los agentes ({Fallo}).", DatosEnLog.Fallo(error));
         }
     }
 

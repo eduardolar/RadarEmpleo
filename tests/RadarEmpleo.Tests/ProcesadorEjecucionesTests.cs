@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
@@ -177,9 +178,10 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
     private ColaEjecuciones Cola(OpcionesEjecutor opciones, GuardiaCola guardia, RutasCurriculum? rutas = null) =>
         new(_factory, _reloj, rutas ?? _rutas, opciones, _servicios.GetRequiredService<IServiceScopeFactory>(), guardia);
 
-    private ProcesadorEjecuciones Procesador(ColaEjecuciones cola, GuardiaCola? guardia = null, IEjecutorClaude? ejecutor = null) =>
+    private ProcesadorEjecuciones Procesador(ColaEjecuciones cola, GuardiaCola? guardia = null, IEjecutorClaude? ejecutor = null,
+        ILogger<ProcesadorEjecuciones>? log = null) =>
         new(_factory, _reloj, _rutas, _opciones, cola, _bloqueo, ejecutor ?? _falso, new LectorCurriculum(_rutas),
-            _servicios.GetRequiredService<IServiceScopeFactory>(), guardia ?? _guardia, NullLogger<ProcesadorEjecuciones>.Instance);
+            _servicios.GetRequiredService<IServiceScopeFactory>(), guardia ?? _guardia, log ?? NullLogger<ProcesadorEjecuciones>.Instance);
 
     public Task InitializeAsync() => Task.CompletedTask;
 
@@ -1125,6 +1127,23 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         Assert.False(carpetaVieja.Exists && Directory.Exists(carpetaVieja.FullName));
     }
 
+    [FactSoloWindows("un archivo abierto sin compartir el borrado solo impide borrarlo en Windows")]
+    public async Task AlArrancar_UnLogViejoQueNoSePuedeBorrar_AvisaSinLaRuta()
+    {
+        var log = new RegistroEnMemoria<ProcesadorEjecuciones>();
+        using var procesador = Procesador(_cola, log: log);
+        Directory.CreateDirectory(_opciones.CarpetaLogs);
+        var viejo = Path.Combine(_opciones.CarpetaLogs, "ejecucion-1.log");
+        File.WriteAllText(viejo, "x");
+        File.SetLastWriteTimeUtc(viejo, _reloj.AhoraUtc.AddDays(-61));
+
+        using (new FileStream(viejo, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.True(await procesador.RecuperarAsync());
+
+        Assert.True(File.Exists(viejo));
+        Assert.Equal(["No se han podido borrar los logs antiguos de los agentes (IOException, 0x80070020)."], log.Mensajes);
+    }
+
     [Fact]
     public async Task AlArrancar_BorraLasCarpetasDeLasPreparacionesEnReposoDeMasDeSesentaDias()
     {
@@ -1290,6 +1309,44 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         Assert.Equal(MensajesEjecucion.Inesperado, a.Error);
         Assert.Equal(EstadoEjecucion.Ok, (await LeerAsync(segunda.Id)).Estado);
         Assert.False(File.Exists(RutaBloqueo));
+    }
+
+    /// <summary>Un fallo de archivos inventado, con la ruta en el mensaje como los de .NET.</summary>
+    private static IOException FalloConRuta() =>
+        new(@"El proceso no tiene acceso a 'C:\Users\Ana\Desktop\Curriculum\CV_Ana_Ejemplo_NET_Acme.docx'.");
+
+    [Fact]
+    public async Task UnFalloInesperadoAlAplicar_VaAlLogSinRutas()
+    {
+        var log = new RegistroEnMemoria<ProcesadorEjecuciones>();
+        using var procesador = Procesador(_cola, log: log);
+        var ejecucion = await EncolarAsync();
+        ManejadorDePrueba.AlAplicar = _ => throw FalloConRuta();
+
+        Assert.True(await procesador.ProcesarSiguienteAsync(CancellationToken.None));
+
+        Assert.Equal(MensajesEjecucion.Inesperado, (await LeerAsync(ejecucion.Id)).Error);
+        var linea = Assert.Single(log.Mensajes, m => m.StartsWith("Fallo inesperado", StringComparison.Ordinal));
+        Assert.StartsWith($"Fallo inesperado en la ejecución {ejecucion.Id}: System.IO.IOException: El proceso no tiene acceso a '<ruta>'.",
+            linea, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ana", linea, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UnFalloInesperadoAlPreparar_VaAlLogSinRutas()
+    {
+        var log = new RegistroEnMemoria<ProcesadorEjecuciones>();
+        using var procesador = Procesador(_cola, log: log);
+        var ejecucion = await EncolarAsync();
+        ManejadorDePrueba.AlConstruir = _ => throw FalloConRuta();
+
+        Assert.True(await procesador.ProcesarSiguienteAsync(CancellationToken.None));
+
+        Assert.Equal(MensajesEjecucion.Inesperado, (await LeerAsync(ejecucion.Id)).Error);
+        var linea = Assert.Single(log.Mensajes, m => m.StartsWith("Fallo inesperado", StringComparison.Ordinal));
+        Assert.StartsWith($"Fallo inesperado al preparar la ejecución {ejecucion.Id}: System.IO.IOException: El proceso no tiene acceso a '<ruta>'.",
+            linea, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ana", linea, StringComparison.Ordinal);
     }
 
     [Fact]

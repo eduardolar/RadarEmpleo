@@ -165,7 +165,7 @@ using (var scope = app.Services.CreateScope())
     }
     catch (Exception error)
     {
-        app.Logger.LogWarning(error, "No se han podido limpiar los temporales del radar y del perfil.");
+        app.Logger.LogWarning("No se han podido limpiar los temporales del radar y del perfil ({Fallo}).", DatosEnLog.Fallo(error));
     }
 }
 

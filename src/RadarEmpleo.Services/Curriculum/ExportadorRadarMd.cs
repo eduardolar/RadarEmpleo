@@ -57,7 +57,7 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
         catch (Exception error)
         {
             // Lo que ha pedido el usuario ya está guardado: el radar no puede convertirlo en un error.
-            _registro.LogError(error, "No se ha podido escribir el radar de candidaturas.");
+            _registro.LogError("No se ha podido escribir el radar de candidaturas ({Fallo}).", DatosEnLog.Fallo(error));
             return false;
         }
         finally
@@ -95,7 +95,7 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
         }
         catch (Exception error)
         {
-            _registro.LogError(error, "No se han podido revisar los temporales del radar.");
+            _registro.LogError("No se han podido revisar los temporales del radar ({Fallo}).", DatosEnLog.Fallo(error));
             return 0;
         }
         finally
