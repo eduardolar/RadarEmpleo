@@ -2,8 +2,12 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.Metadata;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using RadarEmpleo.Api.Controllers;
 using RadarEmpleo.Api.Errores;
+using RadarEmpleo.Data;
+using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Contratos;
 
 namespace RadarEmpleo.Tests.Api;
@@ -38,6 +42,73 @@ public sealed class TextoOfertaApiTests : IDisposable
         _http.PutAsJsonAsync($"/api/candidaturas/{id}/texto-oferta", new { textoOferta = texto, fechaUltimoCambioLeida = version });
 
     private async Task<JsonElement> FichaAsync(int id) => await _http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}");
+
+    private static readonly DateTime Ahora = new(2026, 12, 4, 10, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>Un AnalizarEncaje de la candidatura <paramref name="id"/> con este <c>ResultadoJson</c>; si no <paramref name="ok"/>, fallido.</summary>
+    private async Task AnalisisAsync(int id, string? resultado, bool ok = true)
+    {
+        await using var db = await _fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        var analisis = EjecucionAgente.Nueva(TareaAgente.AnalizarEncaje, "{}", 0.5m, 300, null, Ahora, id);
+        analisis.Empezar(Ahora, null, null);
+        if (ok) analisis.Terminar(Ahora, 0m, 0, null, "Analizada.", resultado, null, null);
+        else analisis.Fallar(Ahora, "Falló.");
+        db.EjecucionesAgente.Add(analisis);
+        await db.SaveChangesAsync();
+    }
+
+    private static string Analisis(bool leida) =>
+        $$"""{"estadoOferta":"Abierta","motivoOferta":"x","ofertaLeida":{{(leida ? "true" : "false")}},"encaje":"Alto","pega":"p","analisis":"a"}""";
+
+    private async Task<JsonValueKind> OfertaLeidaAsync(int id) => (await FichaAsync(id)).GetProperty("ofertaLeida").ValueKind;
+
+    [Fact]
+    public async Task OfertaLeida_SinAnalisis_Null()
+    {
+        var (id, _) = await CrearAsync();
+        await AnalisisAsync(id, null, ok: false);
+
+        Assert.Equal(JsonValueKind.Null, await OfertaLeidaAsync(id));
+    }
+
+    [Fact]
+    public async Task OfertaLeida_EsLaDelUltimoAnalisisQueTerminoBienDeEsaCandidatura()
+    {
+        var (id, _) = await CrearAsync();
+        var (otra, _) = await CrearAsync();
+
+        await AnalisisAsync(id, Analisis(leida: false));
+        Assert.Equal(JsonValueKind.False, await OfertaLeidaAsync(id));
+
+        await AnalisisAsync(id, Analisis(leida: true));
+        await AnalisisAsync(id, null, ok: false);
+        await AnalisisAsync(otra, Analisis(leida: false));
+        Assert.Equal(JsonValueKind.True, await OfertaLeidaAsync(id));
+        Assert.Equal(JsonValueKind.False, await OfertaLeidaAsync(otra));
+    }
+
+    [Fact]
+    public async Task OfertaLeida_UnAnalisisSinEseDato_Null()
+    {
+        var (id, _) = await CrearAsync();
+        await AnalisisAsync(id, Analisis(leida: true));
+        await AnalisisAsync(id, """{"estadoOferta":"Abierta","motivoOferta":"x","resumen":"Encaje alto."}""");
+
+        Assert.Equal(JsonValueKind.Null, await OfertaLeidaAsync(id));
+    }
+
+    [Fact]
+    public async Task OfertaLeida_TambienVieneAlGuardarElTextoPegado()
+    {
+        var (id, _) = await CrearAsync();
+        await AnalisisAsync(id, Analisis(leida: false));
+        var version = (await FichaAsync(id)).GetProperty("fechaUltimoCambio").GetString();
+
+        var respuesta = await GuardarAsync(id, "Buscamos SQL.", version);
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        Assert.Equal(JsonValueKind.False, (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("ofertaLeida").ValueKind);
+    }
 
     [Fact]
     public async Task ConLaVersion_LoGuardaNormalizadoYLaFichaLoTrae()

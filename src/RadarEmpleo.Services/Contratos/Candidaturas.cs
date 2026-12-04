@@ -45,6 +45,9 @@ public sealed record CandidaturaResumenDto(
 /// para los «días en el estado».</param>
 /// <param name="TextoOferta">El texto de la oferta pegado en la ficha (null si no hay): el análisis de encaje y la
 /// redacción lo usan en vez de descargar la oferta. Se cambia con <c>PUT /candidaturas/{id}/texto-oferta</c>.</param>
+/// <param name="OfertaLeida">Si el último análisis del encaje que terminó bien pudo leer el texto de la oferta (descargado o
+/// pegado). Null si no hay ninguno (o es de antes de guardarse este dato); false, el análisis se hizo sin la oferta y conviene
+/// pegarla en <c>TextoOferta</c> y volver a analizar.</param>
 /// <param name="HayCarpetaCurriculum">Si la carpeta Curriculum está ahora en su sitio. Sin ella no se
 /// encuentra ningún documento, y la ficha lo dice una vez en vez de en cada uno.</param>
 public sealed record CandidaturaDetalleDto(
@@ -62,6 +65,7 @@ public sealed record CandidaturaDetalleDto(
     string? Analisis,
     string? Salario,
     string? TextoOferta,
+    bool? OfertaLeida,
     EstadoCandidatura Estado,
     DateTime FechaDeteccion,
     DateTime? FechaEnvio,
