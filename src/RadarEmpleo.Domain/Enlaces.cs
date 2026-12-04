@@ -60,6 +60,16 @@ public static partial class Enlaces
         return sinBarra.StartsWith("http://", StringComparison.Ordinal) ? "https://" + sinBarra[7..] : sinBarra;
     }
 
+    /// <summary>
+    /// Si los dos enlaces son la misma oferta: si los dos son ofertas de LinkedIn, por su id (<see cref="LinkedIn.IdOferta"/>),
+    /// porque la misma se abre como <c>/jobs/view/&lt;id&gt;</c> o como una búsqueda con <c>currentJobId=&lt;id&gt;</c> y
+    /// otros parámetros; si no, por <see cref="ParaComparar"/>. Dos sin enlace web también son «la misma».
+    /// </summary>
+    public static bool MismaOferta(string? uno, string? otro) =>
+        LinkedIn.IdOferta(uno) is { } idUno && LinkedIn.IdOferta(otro) is { } idOtro
+            ? idUno == idOtro
+            : ParaComparar(uno) == ParaComparar(otro);
+
     private static Uri? AUrl(string texto) =>
         Uri.TryCreate(texto, UriKind.Absolute, out var url) && url.Host.Length > 0 ? url : null;
 }
