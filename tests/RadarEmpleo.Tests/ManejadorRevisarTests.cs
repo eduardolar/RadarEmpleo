@@ -268,8 +268,8 @@ public sealed class ManejadorRevisarTests : IDisposable
         var id = await RedactadaAsync();
 
         var (_, resultado) = await RevisarAsync(id, Revision("Lista",
-            sugerencias: ["Nombrar el proyecto de APIs.", "CV p1.t2 (FIJO): «Java» no es lo que dice el perfil."],
-            revisarAMano: [new { documento = "CV", tramo = "p1.t2", texto = "Pon «metodologías ágiles» en vez de «Scrum»." }]));
+            sugerencias: ["Nombrar el proyecto de APIs.", "CV p3.t1 (FIJO): las fechas no son las del perfil. Al ser FIJO, no es corregible."],
+            revisarAMano: [new { documento = "CV", tramo = (string?)null, texto = "Pon «metodologías ágiles» en vez de «Scrum»." }]));
 
         Assert.Equal(new ResultadoTarea("Revisión sin fallos: el CV y la carta en la carpeta de la semana y la candidatura pasa a Preparada."
             + " Hay 2 cosas que revisar a mano antes de enviar.", null), resultado);
@@ -281,10 +281,25 @@ public sealed class ManejadorRevisarTests : IDisposable
         Assert.Equal(["Nombrar el proyecto de APIs."], informe.Sugerencias);
         Assert.Equal(
         [
-            new AvisoAMano(TipoDocumento.CV, "p1.t2", "Pon «metodologías ágiles» en vez de «Scrum»."),
-            new AvisoAMano(null, null, "CV p1.t2 (FIJO): «Java» no es lo que dice el perfil.")
+            new AvisoAMano(TipoDocumento.CV, null, "Pon «metodologías ágiles» en vez de «Scrum»."),
+            new AvisoAMano(TipoDocumento.CV, "p3.t1", "Las fechas no son las del perfil.")
         ], informe.RevisarAMano);
         Assert.Equal(Juego(), EnLaSemana());
+    }
+
+    [Fact]
+    public async Task Lista_ConAlgoQueRevisarAManoEnUnTramoQueSePuedeCambiar_NoSeSaltaLaCorreccion()
+    {
+        var id = await RedactadaAsync();
+
+        var (_, resultado) = await RevisarAsync(id, Revision("Lista",
+            revisarAMano: [new { documento = "CV", tramo = "p1.t2", texto = "Pon «metodologías ágiles» en vez de «Scrum»." }]));
+
+        Assert.Equal("El revisor encuentra 1 fallo: se corrige (vuelta 1 de 2).", resultado.Resumen);
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.Corrigiendo, VeredictoRevision.Corregir), (p.Estado, p.Veredicto));
+        Assert.Equal([new FalloCandidatura(TipoDocumento.CV, "p1.t2", "", "Pon «metodologías ágiles» en vez de «Scrum».",
+            SalidaRevisar.ArregloDeUnTramoOfrecido)], InformePreparacion.Leer(p.InformeRevisorJson)!.Fallos);
     }
 
     [Fact]

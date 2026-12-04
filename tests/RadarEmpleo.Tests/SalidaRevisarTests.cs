@@ -96,18 +96,64 @@ public class SalidaRevisarTests
         Assert.Equal(["Se descarta un aviso para revisar a mano del revisor: es de la carta y no se pide carta."], revision.Avisos);
     }
 
+    private static string Json2(string texto) => JsonSerializer.Serialize(texto);
+
     [Fact]
-    public void Sugerencia_QueHablaDeUnTramoFijo_PasaARevisarAManoParaQueNoSeQuedeEnUnaSugerenciaMas()
+    public void Sugerencia_QueHablaDeUnTramoFijo_PasaARevisarAManoConSuDocumentoYSuTramoYSinLaJerga()
     {
         // Como en la prueba real: el revisor lo dejó en las sugerencias y la preparación quedó Lista sin que nadie lo viera.
-        const string DeFijo = "Carta p7.t1 (FIJO): la fecha es de hace un mes. Al ser FIJO, no es corregible en esta revisión.";
-        var revision = Validar(Salida("Lista", sugerencias: string.Join(',', Json2(DeFijo), Json2("Nombrar Angular en el titular."),
+        var revision = Validar(Salida("Lista", sugerencias: string.Join(',',
+            Json2("Carta p1.t1 (FIJO): la fecha es de hace un mes. Al ser FIJO, no es corregible en esta revisión."),
+            Json2("CV p9.t1 (FIJO): el tramo no existe, pero el aviso no se pierde."),
+            Json2("Algo de un tramo FIJO sin el principio de siempre."),
+            Json2("Nombrar Angular en el titular."),
             Json2("Un tramo fijo, en minúsculas, no cuenta; ni FIJOS."))));
 
         Assert.Equal(["Nombrar Angular en el titular.", "Un tramo fijo, en minúsculas, no cuenta; ni FIJOS."], revision.Sugerencias);
-        Assert.Equal([new AvisoAMano(null, null, DeFijo)], revision.RevisarAMano);
+        Assert.Equal(
+        [
+            new AvisoAMano(TipoDocumento.Carta, "p1.t1", "La fecha es de hace un mes."),
+            new AvisoAMano(TipoDocumento.CV, null, "El tramo no existe, pero el aviso no se pierde."),
+            new AvisoAMano(null, null, "Algo de un tramo FIJO sin el principio de siempre.")
+        ], revision.RevisarAMano);
+    }
 
-        static string Json2(string texto) => JsonSerializer.Serialize(texto);
+    [Fact]
+    public void Sugerencia_DeUnTramoFijoQueYaTieneSuAviso_SeDescartaYElTotalNoPasaDelTope()
+    {
+        var sugerencia = Json2("CV p2.t1 (FIJO): el teléfono no es el del perfil.");
+        var revision = Validar(Salida("Lista", sugerencias: sugerencia,
+            aMano: string.Join(',', Enumerable.Repeat(AMano(), SalidaRevisar.MaximoAMano))));
+
+        Assert.Equal(Enumerable.Repeat(new AvisoAMano(TipoDocumento.CV, "p2.t1", "El teléfono no es el del perfil."), SalidaRevisar.MaximoAMano),
+            revision.RevisarAMano);
+
+        var conOtra = Validar(Salida("Lista", sugerencias: Json2("Carta p1.t1 (FIJO): la fecha."),
+            aMano: string.Join(',', Enumerable.Repeat(AMano(), SalidaRevisar.MaximoAMano))));
+        Assert.Equal(SalidaRevisar.MaximoAMano, conOtra.RevisarAMano.Count);
+        Assert.Empty(conOtra.Sugerencias);
+    }
+
+    [Fact]
+    public void RevisarAMano_DeUnTramoQueElRedactorPuedeCambiar_ConLista_EsUnFalloYPasaACorregir()
+    {
+        var revision = Validar(Salida("Lista", aMano: AMano(tramo: "p3.t1", texto: "Pon «metodologías ágiles» en vez de «Scrum».")));
+
+        Assert.Equal(VeredictoRevision.Corregir, revision.Veredicto);
+        Assert.Equal([new FalloCandidatura(TipoDocumento.CV, "p3.t1", "", "Pon «metodologías ágiles» en vez de «Scrum».",
+            SalidaRevisar.ArregloDeUnTramoOfrecido)], revision.Fallos);
+        Assert.Empty(revision.RevisarAMano);
+    }
+
+    [Fact]
+    public void RevisarAMano_DeUnTramoQueElRedactorPuedeCambiar_ConCorregir_SeQuedaYSeApuntaEnElLog()
+    {
+        var revision = Validar(Salida("Corregir", Fallo(), aMano: AMano(tramo: "p3.t1", texto: "Revisa el perfil.")));
+
+        Assert.Equal(VeredictoRevision.Corregir, revision.Veredicto);
+        Assert.Single(revision.Fallos);
+        Assert.Equal([new AvisoAMano(TipoDocumento.CV, "p3.t1", "Revisa el perfil.")], revision.RevisarAMano);
+        Assert.Equal(["El revisor pide revisar a mano el tramo p3.t1 del CV, que el redactor sí puede cambiar."], revision.Avisos);
     }
 
     [Fact]

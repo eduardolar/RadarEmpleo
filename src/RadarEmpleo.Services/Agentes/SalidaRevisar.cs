@@ -110,21 +110,64 @@ public static partial class SalidaRevisar
         var aMano = new List<AvisoAMano>();
         foreach (var aviso in leidosAMano)
         {
-            var documento = aviso.Documento == TipoDocumento.CV ? datos.Cv : datos.Carta;
-            if (documento is null)
+            var deDocumento = aviso.Documento == TipoDocumento.CV ? "del CV" : "de la carta";
+            var (documento, ofrecidos) = aviso.Documento == TipoDocumento.CV ? (datos.Cv, tramosCv.Ofrecidos) : (datos.Carta, tramosCarta?.Ofrecidos);
+            if (documento is null || ofrecidos is null)
             {
                 avisos.Add("Se descarta un aviso para revisar a mano del revisor: es de la carta y no se pide carta.");
                 continue;
             }
-            aMano.Add(documento.Any(t => t.Id == aviso.Tramo) ? aviso : aviso with { Tramo = null });
+            var tramo = documento.Any(t => t.Id == aviso.Tramo) ? aviso.Tramo : null;
+            if (tramo is not null && ofrecidos.Contains(tramo))
+            {
+                // Es de un tramo que el redactor sí puede cambiar: con Lista se saltaría la corrección, así que es un fallo.
+                if (veredicto == VeredictoRevision.Lista)
+                {
+                    validos.Add(new FalloCandidatura(aviso.Documento!.Value, tramo, "", aviso.Texto, ArregloDeUnTramoOfrecido));
+                    continue;
+                }
+                avisos.Add($"El revisor pide revisar a mano el tramo {tramo} {deDocumento}, que el redactor sí puede cambiar.");
+            }
+            aMano.Add(aviso with { Tramo = tramo });
         }
+        if (validos.Count > 0) veredicto = VeredictoRevision.Corregir;
+
         // Si el revisor deja en las sugerencias algo de un tramo fijo, tampoco se puede quedar en una sugerencia más.
-        aMano.AddRange(sugerencias.Where(DeUnTramoFijo).Select(s => new AvisoAMano(null, null, s)));
-        return new RevisionValidada(veredicto, validos, [.. sugerencias.Where(s => !DeUnTramoFijo(s))], avisos, aMano);
+        foreach (var sugerencia in sugerencias.Where(DeUnTramoFijo))
+            if (DeSugerencia(sugerencia, datos) is var aviso && (aviso.Tramo is null || !aMano.Any(a => a.Documento == aviso.Documento && a.Tramo == aviso.Tramo)))
+                aMano.Add(aviso);
+        return new RevisionValidada(veredicto, validos, [.. sugerencias.Where(s => !DeUnTramoFijo(s))], avisos, [.. aMano.Take(MaximoAMano)]);
     }
+
+    /// <summary>El arreglo de lo que el revisor pide revisar a mano en un tramo que el redactor sí puede cambiar.</summary>
+    public const string ArregloDeUnTramoOfrecido = "Corrígelo en este tramo, que sí se puede cambiar.";
 
     /// <summary>¿Habla de un tramo fijo? Lleva «FIJO» en mayúsculas, como lo marca el prompt.</summary>
     private static bool DeUnTramoFijo(string sugerencia) => Fijo().IsMatch(sugerencia);
+
+    /// <summary>
+    /// Una sugerencia sobre un tramo fijo, como aviso para revisar a mano: con el documento y el tramo de su principio
+    /// («CV p3.t1 (FIJO): …»), si están, y sin las frases que hablan de FIJO («Al ser FIJO, no es corregible…»), que no
+    /// le dicen nada a la persona.
+    /// </summary>
+    private static AvisoAMano DeSugerencia(string sugerencia, DatosRevisar datos)
+    {
+        TipoDocumento? documento = null;
+        string? tramo = null;
+        var texto = sugerencia;
+        if (PrefijoFijo().Match(sugerencia) is { Success: true } prefijo)
+        {
+            documento = prefijo.Groups["doc"].Value == PromptRedactar.DocumentoCv ? TipoDocumento.CV : TipoDocumento.Carta;
+            var tramos = documento == TipoDocumento.CV ? datos.Cv : datos.Carta;
+            if (tramos is null) documento = null;
+            else if (tramos.Any(t => t.Id == prefijo.Groups["tramo"].Value)) tramo = prefijo.Groups["tramo"].Value;
+            texto = sugerencia[prefijo.Length..];
+        }
+        var limpio = Espacios().Replace(FraseDeFijo().Replace(texto, " "), " ").Trim();
+        if (limpio.Length == 0) limpio = texto.Trim();
+        if (limpio.Length == 0) limpio = sugerencia;
+        return new AvisoAMano(documento, tramo, char.ToUpperInvariant(limpio[0]) + limpio[1..]);
+    }
 
     /// <summary>
     /// El texto como se compara una cita: como se enseña en el prompt (en una línea, sin invisibles, en NFKC salvo «º», «ª» y
@@ -304,4 +347,11 @@ public static partial class SalidaRevisar
 
     [GeneratedRegex(@"(?<![\p{L}\p{N}])FIJO(?![\p{L}\p{N}])", RegexOptions.CultureInvariant)]
     private static partial Regex Fijo();
+
+    [GeneratedRegex(@"^(?<doc>CV|Carta)\s+(?<tramo>p\d+\.t\d+)\s*\(FIJO\):\s*", RegexOptions.CultureInvariant)]
+    private static partial Regex PrefijoFijo();
+
+    // Una frase entera (hasta su punto) que nombra FIJO.
+    [GeneratedRegex(@"[^.!?]*(?<![\p{L}\p{N}])FIJO(?![\p{L}\p{N}])[^.!?]*[.!?]?", RegexOptions.CultureInvariant)]
+    private static partial Regex FraseDeFijo();
 }
