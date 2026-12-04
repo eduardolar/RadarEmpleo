@@ -1,6 +1,17 @@
 import { HttpClient } from '@angular/common/http';
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
-import { defer, EMPTY, finalize, Observable, Subscription, switchMap, tap } from 'rxjs';
+import {
+  defer,
+  EMPTY,
+  finalize,
+  Observable,
+  retry,
+  Subscription,
+  switchMap,
+  tap,
+  throwError,
+  timer,
+} from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ErrorApi } from '../../core/interfaces/error-api.interface';
 import { conErrorApi } from '../../core/utils/error-api';
@@ -8,6 +19,10 @@ import { CODIGOS_ENVIO, CorreoEnvio, Envio, OperacionEnvio } from '../interfaces
 
 const URL_ENVIOS = `${environment.apiUrl}/api/envios`;
 const URL_CANDIDATURAS = `${environment.apiUrl}/api/candidaturas`;
+
+/** Cuántas veces más y cada cuánto se relee un envío tras un fallo, mientras no se sepa cómo está */
+export const RELECTURAS = 5;
+export const INTERVALO_RELECTURA_MS = 3000;
 
 /**
  * Los envíos de las candidaturas por correo (F9): crear el borrador, editarlo, confirmarlo («Enviar
@@ -190,7 +205,7 @@ export class EnviosService {
     return this.operar(claveEnvio(envio.id), operacion, peticion, (error) => {
       if (error.estado === 404) {
         this.siNoExiste(envio.id, error, ++this.numero);
-      } else if (error.estado !== 403) {
+      } else if (error.estado !== 403 && error.estado !== 400) {
         // Un 409, o sin respuesta (0, 502, 504): puede que sí se hiciera; se enseña cómo está de verdad
         this.refrescar(envio.id);
       }
@@ -223,8 +238,27 @@ export class EnviosService {
     });
   }
 
+  /**
+   * Vuelve a pedirlo; si la lectura falla (sin red) o aún está Enviando (Outlook no ha contestado), lo
+   * intenta unas pocas veces más para no dejar en pantalla un estado que ya no es
+   */
   private refrescar(id: number): void {
-    this.refrescos.add(this.obtener(id).subscribe({ error: () => undefined }));
+    this.refrescos.add(
+      this.obtener(id)
+        .pipe(
+          tap((envio) => {
+            if (envio.estado === 'Enviando') {
+              throw SIGUE_ENVIANDO;
+            }
+          }),
+          retry({
+            count: RELECTURAS,
+            delay: (error: unknown) =>
+              esDefinitivo(error) ? throwError(() => error) : timer(INTERVALO_RELECTURA_MS),
+          }),
+        )
+        .subscribe({ error: () => undefined }),
+    );
   }
 
   private guardar(envio: Envio, numero: number): void {
@@ -251,6 +285,14 @@ export class EnviosService {
     this.aplicado.set(id, numero);
     return true;
   }
+}
+
+const SIGUE_ENVIANDO = Symbol('SigueEnviando');
+
+/** Un 403 o un 404 no cambian por volver a preguntar */
+function esDefinitivo(error: unknown): boolean {
+  const estado = (error as Partial<ErrorApi>).estado;
+  return estado === 403 || estado === 404;
 }
 
 function claveEnvio(id: number): string {

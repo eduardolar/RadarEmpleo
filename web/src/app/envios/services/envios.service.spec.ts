@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { ErrorApi } from '../../core/interfaces/error-api.interface';
 import { CorreoEnvio } from '../interfaces/envio.interface';
 import { crearEnvio } from '../utils/envio-de-prueba';
-import { EnviosService } from './envios.service';
+import { EnviosService, INTERVALO_RELECTURA_MS, RELECTURAS } from './envios.service';
 
 const URL_CANDIDATURA = '/api/candidaturas/12/envios';
 const URL_ENVIO = '/api/envios/5';
@@ -190,10 +190,16 @@ describe('EnviosService', () => {
     expect(service.ultimoDe(12)?.estado).toBe('Fallido');
   });
 
-  it('«Descartar borrador» con un envío que ya no es borrador no pide nada', () => {
-    service.cancelar(crearEnvio({ estado: 'SinConfirmar' })).subscribe();
+  it('«Descartar borrador» con un envío que ya no es borrador no pide ni emite nada', () => {
+    let emitido = false;
+    let terminado = false;
+    service
+      .cancelar(crearEnvio({ estado: 'SinConfirmar' }))
+      .subscribe({ next: () => (emitido = true), complete: () => (terminado = true) });
 
     http.expectNone(`${URL_ENVIO}/cancelar`);
+    expect(emitido).toBe(false);
+    expect(terminado).toBe(true);
   });
 
   it('una consulta pedida después de editar sí se aplica, con obtener y con la lista', () => {
@@ -293,5 +299,78 @@ describe('EnviosService', () => {
 
     expect(confirmar.request.body).toEqual({ hashResumen: envio.hashResumen });
     confirmar.flush(crearEnvio({ estado: 'Enviada' }));
+  });
+
+  it('un doble clic mientras se confirma (tras guardar) no manda nada más', () => {
+    const envio = crearEnvio();
+    service.enviar(envio, CORREO).subscribe();
+    http.expectOne(`${URL_ENVIO}/correo`).flush(crearEnvio({ hashResumen: 'b'.repeat(64) }));
+    const confirmar = http.expectOne(`${URL_ENVIO}/confirmar`);
+
+    service.enviar(envio, CORREO).subscribe();
+    service.enviar(envio, null).subscribe();
+    service.confirmar(envio).subscribe();
+
+    http.expectNone(`${URL_ENVIO}/correo`);
+    http.expectNone(`${URL_ENVIO}/confirmar`);
+    confirmar.flush(crearEnvio({ estado: 'Enviada' }));
+  });
+
+  it('con un 400 no vuelve a pedir el envío', () => {
+    service.editar(crearEnvio(), CORREO).subscribe({ error: () => undefined });
+
+    http
+      .expectOne(`${URL_ENVIO}/correo`)
+      .flush({ errors: { para: ['No es válido.'] } }, { status: 400, statusText: 'Bad Request' });
+    http.expectNone(URL_ENVIO);
+  });
+
+  describe('al releer tras un fallo', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    const sinRespuesta = { status: 0, statusText: '' };
+
+    function confirmarSinRespuesta(): void {
+      service.confirmar(crearEnvio()).subscribe({ error: () => undefined });
+      http.expectOne(`${URL_ENVIO}/confirmar`).error(new ProgressEvent('error'), sinRespuesta);
+    }
+
+    it('si la relectura falla (error 0), vuelve a probar y se queda con SinConfirmar', () => {
+      confirmarSinRespuesta();
+      http.expectOne(URL_ENVIO).error(new ProgressEvent('error'), sinRespuesta);
+
+      vi.advanceTimersByTime(INTERVALO_RELECTURA_MS - 1);
+      http.expectNone(URL_ENVIO);
+      vi.advanceTimersByTime(1);
+      http.expectOne(URL_ENVIO).flush(crearEnvio({ estado: 'SinConfirmar' }));
+
+      expect(service.ultimoDe(12)?.estado).toBe('SinConfirmar');
+      vi.advanceTimersByTime(INTERVALO_RELECTURA_MS * 10);
+      http.expectNone(URL_ENVIO);
+    });
+
+    it('si sigue Enviando, lo enseña y vuelve a preguntar hasta verlo Enviada', () => {
+      confirmarSinRespuesta();
+      http.expectOne(URL_ENVIO).flush(crearEnvio({ estado: 'Enviando' }));
+      expect(service.ultimoDe(12)?.estado).toBe('Enviando');
+
+      vi.advanceTimersByTime(INTERVALO_RELECTURA_MS);
+      http.expectOne(URL_ENVIO).flush(crearEnvio({ estado: 'Enviada' }));
+
+      expect(service.ultimoDe(12)?.estado).toBe('Enviada');
+      vi.advanceTimersByTime(INTERVALO_RELECTURA_MS * 10);
+      http.expectNone(URL_ENVIO);
+    });
+
+    it('se rinde tras unas pocas relecturas', () => {
+      confirmarSinRespuesta();
+      for (let vez = 0; vez <= RELECTURAS; vez++) {
+        http.expectOne(URL_ENVIO).flush(crearEnvio({ estado: 'Enviando' }));
+        vi.advanceTimersByTime(INTERVALO_RELECTURA_MS);
+      }
+
+      http.expectNone(URL_ENVIO);
+    });
   });
 });
