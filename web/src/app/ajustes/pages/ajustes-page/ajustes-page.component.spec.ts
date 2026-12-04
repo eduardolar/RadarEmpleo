@@ -7,7 +7,7 @@ import { crearEstadoAgentes, crearGasto } from '../../../agentes/utils/ejecucion
 import { TEXTO_RECHAZADOS } from '../../../agentes/utils/textos-ejecucion';
 import { SistemaService } from '../../../core/services/sistema.service';
 import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
-import { crearConectado } from '../../../correo/utils/estado-correo-de-prueba';
+import { crearConectado, crearEstadoCorreo } from '../../../correo/utils/estado-correo-de-prueba';
 import AjustesPageComponent from './ajustes-page.component';
 
 describe('AjustesPageComponent', () => {
@@ -21,8 +21,6 @@ describe('AjustesPageComponent', () => {
   });
 
   afterEach(() => {
-    // El bloque del correo pregunta su estado en cuanto hay info: se prueba en su propio spec
-    http.match('/api/correo/estado');
     http.verify();
     document.body.replaceChildren();
   });
@@ -35,6 +33,13 @@ describe('AjustesPageComponent', () => {
 
   const texto = (elemento: HTMLElement) => elemento.textContent!.replace(/\s+/g, ' ');
 
+  /** El bloque del correo pregunta su estado en cuanto hay info (sus casos, en su propio spec) */
+  function responderCorreo(
+    estado = crearEstadoCorreo({ estado: 'SinConfigurar', puedeConectar: false }),
+  ) {
+    http.expectOne('/api/correo/estado').flush(estado);
+  }
+
   const URL_ESTADO = '/api/agentes/estado';
   const PROHIBIDO = { status: 403, statusText: 'Forbidden' };
   const INFO_CON_AGENTES = crearSistemaInfo({ agentesDisponibles: true, agentesHabilitados: true });
@@ -44,6 +49,7 @@ describe('AjustesPageComponent', () => {
     const fixture = pintar();
     http.expectOne('/api/sistema/info').flush(INFO_CON_AGENTES);
     fixture.detectChanges();
+    responderCorreo();
     const bloque = () =>
       (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
         'section[aria-labelledby="titulo-agentes"]',
@@ -54,6 +60,8 @@ describe('AjustesPageComponent', () => {
   it('enseña el modo, la versión y los agentes de la API', () => {
     const fixture = pintar();
     http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ version: '0.6.0' }));
+    fixture.detectChanges();
+    responderCorreo();
     fixture.detectChanges();
 
     const elemento = fixture.nativeElement as HTMLElement;
@@ -67,13 +75,13 @@ describe('AjustesPageComponent', () => {
     const fixture = pintar();
     http.expectOne('/api/sistema/info').flush(crearSistemaInfo());
     fixture.detectChanges();
-    http.expectOne('/api/correo/estado').flush(crearConectado());
+    responderCorreo(crearConectado());
     fixture.detectChanges();
 
     const bloque = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
       'section[aria-labelledby="titulo-correo"]',
     )!;
-    expect(texto(bloque)).toContain('Como Persona Ejemplo (persona.ejemplo@hotmail.com).');
+    expect(texto(bloque)).toContain('Las candidaturas saldrán de persona.ejemplo@hotmail.com');
     expect(texto(fixture.nativeElement)).toContain(
       'Aquí llegarán el envío automático y el cambio del tope diario.',
     );
@@ -92,6 +100,9 @@ describe('AjustesPageComponent', () => {
       const fixture = pintar();
       http.expectOne('/api/sistema/info').flush(crearSistemaInfo(cambios));
       fixture.detectChanges();
+      if (cambios?.modo !== 'Demo') {
+        responderCorreo();
+      }
       return (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
         'section[aria-labelledby="titulo-agentes"]',
       )!;
@@ -295,6 +306,7 @@ describe('AjustesPageComponent', () => {
 
       function bloqueAlEntrar() {
         const fixture = pintar();
+        responderCorreo();
         return {
           fixture,
           bloque: () =>
