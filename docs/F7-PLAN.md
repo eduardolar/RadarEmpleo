@@ -368,7 +368,7 @@ Además, las ofertas de los informes `rastreos/rastreo_*.md` (también los `rast
 # Este archivo va en UTF-8 con BOM: sin él, Windows PowerShell 5.1 lee mal las tildes del prompt.
 
 param(
-    [string]$carpeta = 'C:\Users\Usuario\Desktop\Curriculum',
+    [string]$carpeta = "$env:USERPROFILE\Desktop\Curriculum",
     # claude.exe, no claude.cmd: a un .cmd solo le llega la primera línea del prompt y pierde los demás argumentos.
     [string]$claude = (Join-Path $env:APPDATA 'npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe'),
     [int]$minutosEspera = 60,     # lo máximo que espera a que se libere el bloqueo
@@ -1047,12 +1047,12 @@ Siempre con una BD y una carpeta temporales; **nunca** `%LOCALAPPDATA%\RadarEmpl
 $real = "$env:LOCALAPPDATA\RadarEmpleo\radar.db"
 $antes = if (Test-Path $real) { (Get-Item $real).LastWriteTimeUtc }
 $prueba = Join-Path $env:TEMP "radar-f7-$(Get-Date -Format yyyyMMddHHmmss)"
-Copy-Item -Recurse C:\Users\Usuario\Desktop\RadarEmpleo\datos-ejemplo "$prueba\Curriculum"
+Copy-Item -Recurse $env:USERPROFILE\Desktop\RadarEmpleo\datos-ejemplo "$prueba\Curriculum"
 Rename-Item "$prueba\Curriculum\registro-ejemplo.md" ofertas-enviadas.md
 Rename-Item "$prueba\Curriculum\perfil-ejemplo.md" perfil-busqueda.md
 $hashRegistro = (Get-FileHash "$prueba\Curriculum\ofertas-enviadas.md").Hash
 $hashPerfil   = (Get-FileHash "$prueba\Curriculum\perfil-busqueda.md").Hash
-Start-Process dotnet -WindowStyle Hidden -ArgumentList @('run','--project','C:\Users\Usuario\Desktop\RadarEmpleo\src\RadarEmpleo.Api','--',
+Start-Process dotnet -WindowStyle Hidden -ArgumentList @('run','--project',"$env:USERPROFILE\Desktop\RadarEmpleo\src\RadarEmpleo.Api",'--',
   "--RadarEmpleo:RutaBaseDatos=$prueba\radar.db","--RadarEmpleo:CarpetaCurriculum=$prueba\Curriculum",
   '--Agentes:Habilitado=true','--Agentes:Ejecutor=Falso')
 # Front: en web\, npm start (proxy a :5180) y abrir http://localhost:4200
@@ -1138,7 +1138,7 @@ Notas para quien guarde el plan:
   - `AnalizadorRastreo.NombreInforme` solo admite `rastreo_AAAA-MM-DD.md`;
   - no existe `SeccionImportada` ni la carpeta `prompts/`;
   - el front no manda `origen` en ninguna petición.
-- Archivos clave para la F7: `src/RadarEmpleo.Api/Program.cs`, `src/RadarEmpleo.Api/Configuracion/OpcionesRadar.cs`, `src/RadarEmpleo.Api/Controllers/SistemaController.cs`, `src/RadarEmpleo.Api/Controllers/ImportacionController.cs`, `src/RadarEmpleo.Services/Importacion/ImportacionService.cs`, `src/RadarEmpleo.Services/Contratos/Importacion.cs`, `src/RadarEmpleo.Services/Curriculum/ILectorCurriculum.cs`, `src/RadarEmpleo.Services/Curriculum/RutasCurriculum.cs`, `src/RadarEmpleo.Services/Rastreos/RastreosService.cs`, `src/RadarEmpleo.Services/Rastreos/AnalizadorRastreo.cs`, `src/RadarEmpleo.Domain/Rastreos.cs`, `tests/RadarEmpleo.Tests/Api/FabricaApi.cs` y `web/src/app/ajustes/pages/ajustes-page/ajustes-page.component.html`, todos bajo `C:\Users\Usuario\Desktop\RadarEmpleo\`.
+- Archivos clave para la F7: `src/RadarEmpleo.Api/Program.cs`, `src/RadarEmpleo.Api/Configuracion/OpcionesRadar.cs`, `src/RadarEmpleo.Api/Controllers/SistemaController.cs`, `src/RadarEmpleo.Api/Controllers/ImportacionController.cs`, `src/RadarEmpleo.Services/Importacion/ImportacionService.cs`, `src/RadarEmpleo.Services/Contratos/Importacion.cs`, `src/RadarEmpleo.Services/Curriculum/ILectorCurriculum.cs`, `src/RadarEmpleo.Services/Curriculum/RutasCurriculum.cs`, `src/RadarEmpleo.Services/Rastreos/RastreosService.cs`, `src/RadarEmpleo.Services/Rastreos/AnalizadorRastreo.cs`, `src/RadarEmpleo.Domain/Rastreos.cs`, `tests/RadarEmpleo.Tests/Api/FabricaApi.cs` y `web/src/app/ajustes/pages/ajustes-page/ajustes-page.component.html`, todos bajo `$env:USERPROFILE\Desktop\RadarEmpleo\`.
 - Dos cosas dependen de que existan en .NET 10 y hay que confirmarlas al construir: `IConnectionItemsFeature` en las peticiones de Kestrel y `WebApplicationFactory.UseKestrel`. Las dos tienen plan B en el plan.
 
 ## Añadidos a la F7b tras revisar AIHawk (15/11/2026)
