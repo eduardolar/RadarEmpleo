@@ -335,6 +335,51 @@ describe('PropuestasPerfilService', () => {
       expect(service.propuestas()).toEqual(tanda);
     });
 
+    describe('las que chocan (propuestasEnConflicto)', () => {
+      function chocan(ids?: number[]): void {
+        http
+          .expectOne(URL_APLICAR)
+          .flush(
+            { detail: 'No caben juntas.', ...(ids ? { propuestasEnConflicto: ids } : {}) },
+            { status: 400, statusText: 'Bad Request' },
+          );
+      }
+
+      it('un 400 con ellas las apunta, con el mensaje general', () => {
+        conTanda(1, 2, 3);
+        guardar();
+        chocan([1, 3]);
+
+        expect([...service.enConflicto()]).toEqual([1, 3]);
+        expect(service.errorGuardar()).toBe('No caben juntas.');
+      });
+
+      it('un 400 sin ellas (id inexistente o repetido) no apunta ninguna', () => {
+        conTanda(1);
+        guardar();
+        chocan();
+        expect(service.enConflicto().size).toBe(0);
+      });
+
+      it('cambiar lo marcado, volver a guardar u otra tanda las quita', () => {
+        conTanda(1, 2);
+        guardar();
+        chocan([1, 2]);
+        service.marcar(2, false);
+        expect(service.enConflicto().size).toBe(0);
+
+        guardar();
+        chocan([1]);
+        guardar();
+        expect(service.enConflicto().size).toBe(0);
+        chocan([1]);
+
+        service.cargar(8);
+        http.expectOne(`${URL}/8`).flush({ ...tanda, ejecucionId: 8 });
+        expect(service.enConflicto().size).toBe(0);
+      });
+    });
+
     it('perfil cambiado: vuelve a leer perfil y propuestas sin borrar el mensaje', () => {
       conTanda(1);
       guardar();

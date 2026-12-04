@@ -16,4 +16,6 @@ export interface ErrorApi {
   envioActivoId?: number;
   /** La extensión `ejecucionId` del 409 de «ya se está mejorando el perfil» */
   ejecucionId?: number;
+  /** La extensión `propuestasEnConflicto` del 400 al guardar propuestas: las que no caben juntas */
+  propuestasEnConflicto?: number[];
 }

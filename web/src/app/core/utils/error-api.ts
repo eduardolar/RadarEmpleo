@@ -58,6 +58,10 @@ export function convertirErrorApi(error: unknown): ErrorApi {
   if (ejecucion !== null) {
     convertido.ejecucionId = ejecucion;
   }
+  const enConflicto = problema['propuestasEnConflicto'];
+  if (Array.isArray(enConflicto) && enConflicto.every((id) => idEntero(id) !== null)) {
+    convertido.propuestasEnConflicto = enConflicto;
+  }
   return convertido;
 }
 
