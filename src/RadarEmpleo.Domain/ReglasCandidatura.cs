@@ -44,11 +44,6 @@ public sealed record DatosReglasCandidatura
     /// una carta para otra empresa).
     /// </summary>
     public IReadOnlyList<string> OtrasEmpresas { get; init; } = [];
-    /// <summary>
-    /// El texto de la oferta (el puesto, la descripción y los requisitos): una de <see cref="OtrasEmpresas"/> que salga ahí
-    /// («Google Cloud», «Oracle») es una tecnología o un cliente de la oferta, y nombrarla no es inventarse un empleador.
-    /// </summary>
-    public string? TextoOferta { get; init; }
 }
 
 /// <summary>
@@ -720,14 +715,15 @@ public static partial class ReglasCandidatura
 
     // Los nombres de las otras empresas (enteros y sin espacios, ya plegados) que no pueden salir en un tramo cambiado.
     // Fuera los de 1 o 2 letras, los que solo llevan palabras corrientes, la de destino y la de partida (de esa ya se
-    // ocupan los restos), los que forman parte del nombre de destino y los que ya están en el CV de partida, en la
-    // experiencia del perfil (un trabajo de verdad) o en la oferta (una tecnología o un cliente: «Google Cloud», «Oracle»).
+    // ocupan los restos), los que forman parte del nombre de destino y los que ya están en el CV de partida o en la
+    // experiencia del perfil (un trabajo de verdad). La oferta no cuenta: su texto (descargado o pegado) no lo escribe la
+    // persona, y no puede dar por bueno el nombre de otra empresa.
     private static IReadOnlyList<FormaDeNombre> NombresDeOtras(DatosReglasCandidatura datos)
     {
         if (datos.OtrasEmpresas.Count == 0) return [];
         var destino = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaDestino ?? ""));
         var partida = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaCvPartida ?? ""));
-        var yaEstan = Texto.De(string.Join((char)10, datos.Cv.Select(t => t.Texto).Append(datos.TextoCvBase ?? "").Append(datos.TextoOferta ?? ""))).Plegado;
+        var yaEstan = Texto.De(string.Join((char)10, datos.Cv.Select(t => t.Texto).Append(datos.TextoCvBase ?? ""))).Plegado;
         return datos.OtrasEmpresas
             .Select(n => (Original: Limpiar(n), Normalizado: NombresEmpresa.Normalizar(SinSueltos(n ?? ""))))
             .Where(n => n.Normalizado != destino && n.Normalizado != partida

@@ -142,6 +142,16 @@ public class ReglasOfertaAbiertaTests
         Assert.False(resultado.TextoDeLaOferta);
     }
 
+    /// <summary>Las frases de LinkedIn («solicitudes») solo cierran en su aviso de oferta cerrada, no en cualquier web.</summary>
+    [Theory]
+    [InlineData("Analista de datos. Ya no se aceptan solicitudes por correo: usa el formulario.")]
+    [InlineData("Ya no acepta solicitudes en papel.")]
+    public void Decidir_LasFrasesDeLinkedInEnOtraWeb_NoLaCierran(string texto)
+    {
+        Assert.Equal(new ComprobacionOferta(EstadoOferta.Abierta, "La página de la oferta se lee y no dice que esté cerrada.", true),
+            Decidir(null, Pagina(texto), null));
+    }
+
     [Fact]
     public void Decidir_SinListado_DecideLaPagina()
     {

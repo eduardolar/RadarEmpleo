@@ -24,6 +24,8 @@
     <None Include="..\..\datos-ejemplo\**\*" LinkBase="datos-ejemplo" CopyToOutputDirectory="PreserveNewest" />
     <!-- Los patrones y excepciones reales del comprobador de datos personales. -->
     <None Include="..\..\scripts\datos-personales\*.json" LinkBase="datos-personales" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Páginas de ejemplo inventadas (las fichas para invitados de LinkedIn): los tests nunca salen a internet. -->
+    <None Include="Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

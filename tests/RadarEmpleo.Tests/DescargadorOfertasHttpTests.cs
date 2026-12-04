@@ -12,10 +12,11 @@ public class DescargadorOfertasHttpTests
 {
     private const string Oferta = "https://empleo.ejemplo.es/ofertas/42";
     private const string Listado = "https://boards-api.greenhouse.io/v1/boards/empresa-ficticia/jobs";
+    private const string FichaLinkedIn = "https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/4123456789";
     private readonly ResolvedorDnsFalso _dns = new()
     {
         ["empleo.ejemplo.es"] = ["81.40.10.20"], ["otro.ejemplo.es"] = ["81.40.10.30"], ["interno.ejemplo.es"] = ["192.168.1.10"],
-        ["boards-api.greenhouse.io"] = ["81.40.10.40"], ["api.lever.co"] = ["81.40.10.41"]
+        ["boards-api.greenhouse.io"] = ["81.40.10.40"], ["api.lever.co"] = ["81.40.10.41"], ["www.linkedin.com"] = ["81.40.10.50"]
     };
     private readonly ManejadorFalso _web = new();
 
@@ -125,11 +126,15 @@ public class DescargadorOfertasHttpTests
     [InlineData(TipoDescarga.Pagina, "image/svg+xml", false)]
     [InlineData(TipoDescarga.ListadoJson, "application/json", true)]
     [InlineData(TipoDescarga.ListadoJson, "text/html", false)]
+    [InlineData(TipoDescarga.FichaLinkedIn, "text/html", true)]
+    [InlineData(TipoDescarga.FichaLinkedIn, "text/plain", false)]
+    [InlineData(TipoDescarga.FichaLinkedIn, "application/json", false)]
     public async Task Descargar_ElTipoDeContenido_DependeDeLoQueSeDescarga(TipoDescarga tipo, string tipoContenido, bool admitido)
     {
         _web.Responder(_ => Respuesta("{\"jobs\":[]}", tipoContenido));
 
-        var descarga = await Descargador().DescargarAsync(tipo == TipoDescarga.ListadoJson ? Listado : Oferta, tipo, CancellationToken.None);
+        var enlace = tipo switch { TipoDescarga.ListadoJson => Listado, TipoDescarga.FichaLinkedIn => FichaLinkedIn, _ => Oferta };
+        var descarga = await Descargador().DescargarAsync(enlace, tipo, CancellationToken.None);
 
         Assert.Equal(admitido ? null : (FalloDescarga?)FalloDescarga.TipoNoAdmitido, descarga.Fallo);
         if (tipo == TipoDescarga.ListadoJson && admitido) Assert.Equal("{\"jobs\":[]}", descarga.Texto);
@@ -306,6 +311,42 @@ public class DescargadorOfertasHttpTests
 
         Assert.Equal(fallo, descarga.Fallo);
         Assert.Equal(fallo is null ? 2 : 1, _web.Peticiones.Count);
+    }
+
+    [Fact]
+    public async Task Descargar_LaFichaDeLinkedIn_DevuelveElHtmlTalCual()
+    {
+        const string Html = "<h2 class=\"top-card-layout__title\">Analista</h2><div class=\"show-more-less-html__markup\"><p>SQL</p></div>";
+        _web.Responder(_ => Respuesta(Html));
+
+        var descarga = await Descargador().DescargarAsync(FichaLinkedIn, TipoDescarga.FichaLinkedIn, CancellationToken.None);
+
+        Assert.Equal(((FalloDescarga?)null, Html), (descarga.Fallo, descarga.Texto));
+    }
+
+    [Theory]
+    [InlineData("https://es.linkedin.com/jobs-guest/jobs/api/jobPosting/4123456789")]
+    [InlineData("https://empleo.ejemplo.es/jobs-guest/jobs/api/jobPosting/4123456789")]
+    [InlineData("https://www.linkedin.com.ejemplo.es/jobs-guest/jobs/api/jobPosting/4123456789")]
+    public async Task Descargar_UnaFichaDeLinkedInDeOtroHost_FallaSinPedirNada(string enlace)
+    {
+        var descarga = await Descargador().DescargarAsync(enlace, TipoDescarga.FichaLinkedIn, CancellationToken.None);
+
+        Assert.Equal(FalloDescarga.DireccionNoPermitida, descarga.Fallo);
+        Assert.Empty(_web.Peticiones);
+    }
+
+    [Theory]
+    [InlineData("https://otro.ejemplo.es/jobs-guest/jobs/api/jobPosting/4123456789", FalloDescarga.DireccionNoPermitida, 1)]
+    [InlineData("https://www.linkedin.com/authwall?trk=x", null, 2)]
+    public async Task Descargar_UnaFichaDeLinkedInQueRedirige_SoloSigueEnElMismoHost(string destino, FalloDescarga? fallo, int peticiones)
+    {
+        _web.Responder(p => p.RequestUri!.AbsoluteUri == FichaLinkedIn ? Redireccion(destino) : Respuesta("<p>Inicia sesión</p>"));
+
+        var descarga = await Descargador().DescargarAsync(FichaLinkedIn, TipoDescarga.FichaLinkedIn, CancellationToken.None);
+
+        Assert.Equal(fallo, descarga.Fallo);
+        Assert.Equal(peticiones, _web.Peticiones.Count);
     }
 
     [Fact]

@@ -22,6 +22,9 @@ public class Empresa
 /// </summary>
 public class Candidatura
 {
+    /// <summary>Largo máximo de <see cref="TextoOferta"/>: el mismo que entra en los prompts.</summary>
+    public const int LargoTextoOferta = 20_000;
+
     public int Id { get; set; }
     public int EmpresaId { get; set; }
     public Empresa Empresa { get; set; } = null!;
@@ -36,6 +39,11 @@ public class Candidatura
     public string? Pega { get; set; }
     public string? Analisis { get; set; }
     public string? Salario { get; set; }
+    /// <summary>
+    /// El texto de la oferta, pegado por la persona cuando la app no puede leerla (LinkedIn con sesión, una web que no
+    /// responde). Si lo hay, el análisis de encaje y la redacción lo usan en vez de descargar la oferta.
+    /// </summary>
+    public string? TextoOferta { get; set; }
     public EstadoCandidatura Estado { get; private set; } = EstadoCandidatura.Detectada;
     public DateTime FechaDeteccion { get; set; }
     public DateTime? FechaEnvio { get; private set; }

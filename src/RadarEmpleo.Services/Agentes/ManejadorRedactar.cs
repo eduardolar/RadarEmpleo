@@ -51,10 +51,9 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
     /// <param name="Experiencia">La experiencia del perfil (<see cref="ExperienciaDelPerfil"/>): un trabajo real en la empresa del
     /// CV de partida que esté ahí no es un resto en el CV.</param>
     /// <param name="OtrasEmpresas">Las demás empresas de la app (<see cref="DatosReglasCandidatura.OtrasEmpresas"/>).</param>
-    /// <param name="Oferta">El puesto y el texto de la oferta (<see cref="DatosReglasCandidatura.TextoOferta"/>).</param>
     /// <param name="FechaCarta">La fecha de la carta que pone la app (<see cref="FechaCarta"/>), o null.</param>
     private sealed record Estado(int PreparacionId, int Vuelta, DocumentoRedactar Cv, DocumentoRedactar? Carta, string EmpresaDestino,
-        string? EmpresaCvPartida, string? Experiencia, IReadOnlyList<string> OtrasEmpresas, string Oferta, CambioTramo? FechaCarta);
+        string? EmpresaCvPartida, string? Experiencia, IReadOnlyList<string> OtrasEmpresas, CambioTramo? FechaCarta);
 
     public DefinicionTarea Definicion { get; } = DefinicionesTareas.Redactar.ConModelo(opciones.ModeloRedactar);
 
@@ -144,7 +143,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         }
 
         var candidatura = preparacion.Candidatura;
-        var (comprobacion, pagina) = await comprobador.ComprobarAsync(candidatura.Enlace, cancelacion);
+        var (comprobacion, pagina, pegada) = await comprobador.ComprobarAsync(candidatura.Enlace, candidatura.TextoOferta, cancelacion);
         var oferta = comprobacion.TextoDeLaOferta && !string.IsNullOrWhiteSpace(pagina.Texto) ? pagina.Texto : null;
         var perfil = await lector.LeerPerfilAsync(cancelacion);
         var datos = new DatosRedactar(candidatura.Empresa.Nombre, candidatura.Puesto, candidatura.Enlace, candidatura.Ubicacion,
@@ -155,22 +154,22 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
             anterior is null ? null : ConCambios(cv, anterior.Cv),
             anterior is null || carta is null ? null : ConCambios(carta, anterior.Carta),
             fallos,
-            pagina.Recortada);
+            pagina.Recortada,
+            OfertaPegada: pegada);
         var prompt = PromptRedactar.Montar(datos);
         var (ofrecidosCv, ofrecidosCarta) = PromptRedactar.Ofrecidos(datos);
         var documentoCv = new DocumentoRedactar(cv, ofrecidosCv, []);
         var documentoCarta = carta is null ? null : new DocumentoRedactar(carta, ofrecidosCarta, []);
         var experiencia = ExperienciaDelPerfil(perfil.Texto);
-        var textoOferta = string.Join((char)10, candidatura.Puesto, oferta ?? "");
         // Antes de pagar nada: lo que no se arregla cambiando tramos (el nombre de otra empresa en uno fijo) no merece Claude.
         var sinRemedio = SalidaRedactar.Comprobar(documentoCv, documentoCarta, new PropuestaRedactar([], [], [], [], []),
-            candidatura.Empresa.Nombre, empresaCvPartida, experiencia, otrasEmpresas, textoOferta).Fallos.FirstOrDefault(f => !f.Corregible);
+            candidatura.Empresa.Nombre, empresaCvPartida, experiencia, otrasEmpresas).Fallos.FirstOrDefault(f => !f.Corregible);
         if (sinRemedio is not null)
             throw new ReglaNegocioException(sinRemedio.Documento == TipoDocumento.CV ? MensajeCvSinRemedio : MensajeCartaSinRemedio);
         _estado = new Estado(preparacion.Id, preparacion.Vuelta,
             documentoCv with { Anteriores = anterior?.Cv ?? [] },
             documentoCarta is null ? null : documentoCarta with { Anteriores = anterior?.Carta ?? [] },
-            candidatura.Empresa.Nombre, empresaCvPartida, experiencia, otrasEmpresas, textoOferta, fecha);
+            candidatura.Empresa.Nombre, empresaCvPartida, experiencia, otrasEmpresas, fecha);
 
         var argumentos = ConstructorArgumentos.Construir(Definicion, Prompts.Esquema(Definicion), new ValoresArgumentos(contexto.CarpetaDatos));
         return PreparacionTarea.ConClaude(contexto.Peticion(Definicion, argumentos, prompt));
@@ -181,7 +180,7 @@ public sealed class ManejadorRedactar(IDbContextFactory<AppDbContext> factory, I
         var estado = _estado ?? throw new InvalidOperationException("Redactar se aplica sin haberse preparado.");
         var propuesta = SalidaRedactar.Leer(respuesta.SalidaEstructurada);
         var redaccion = SalidaRedactar.Comprobar(estado.Cv, estado.Carta, propuesta, estado.EmpresaDestino, estado.EmpresaCvPartida,
-            estado.Experiencia, estado.OtrasEmpresas, estado.Oferta);
+            estado.Experiencia, estado.OtrasEmpresas);
 
         // Antes de tocar la carpeta de la vuelta: un paso viejo no puede pisar la de otro.
         await using (var db = await factory.CreateDbContextAsync(cancelacion))

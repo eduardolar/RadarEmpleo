@@ -43,6 +43,8 @@ public sealed record CandidaturaResumenDto(
 /// estado, no al editar datos.</param>
 /// <param name="FechaUltimoCambio">Última modificación de cualquier tipo (también editar datos). NO sirve
 /// para los «días en el estado».</param>
+/// <param name="TextoOferta">El texto de la oferta pegado en la ficha (null si no hay): el análisis de encaje y la
+/// redacción lo usan en vez de descargar la oferta. Se cambia con <c>PUT /candidaturas/{id}/texto-oferta</c>.</param>
 /// <param name="HayCarpetaCurriculum">Si la carpeta Curriculum está ahora en su sitio. Sin ella no se
 /// encuentra ningún documento, y la ficha lo dice una vez en vez de en cada uno.</param>
 public sealed record CandidaturaDetalleDto(
@@ -59,6 +61,7 @@ public sealed record CandidaturaDetalleDto(
     string? Pega,
     string? Analisis,
     string? Salario,
+    string? TextoOferta,
     EstadoCandidatura Estado,
     DateTime FechaDeteccion,
     DateTime? FechaEnvio,
@@ -117,6 +120,15 @@ public sealed record GuardarCandidaturaRequest(
     /// </summary>
     public const int LargoAnalisis = 20_000;
 }
+
+/// <summary>
+/// El texto de la oferta pegado en la ficha, cuando la app no puede leerla (LinkedIn con sesión, una web que no responde).
+/// Vacío o null lo borra. Se guarda normalizado (la ficha que devuelve trae el texto tal como ha quedado); si ya limpio pasa
+/// de <see cref="Candidatura.LargoTextoOferta"/> caracteres, no se guarda y da 400.
+/// </summary>
+/// <param name="FechaUltimoCambioLeida">Como al editar: la <c>FechaUltimoCambio</c> de la ficha que se tenía abierta. La API
+/// la exige (400 si falta) y da 409 si la candidatura ha cambiado desde entonces.</param>
+public sealed record GuardarTextoOfertaRequest(string? TextoOferta, DateTime? FechaUltimoCambioLeida = null);
 
 /// <summary>
 /// Petición de cambio de estado. <paramref name="Estado"/> es obligatorio (es nullable solo para que

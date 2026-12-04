@@ -3,6 +3,7 @@ using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Curriculum;
+using RadarEmpleo.Services.Ofertas;
 
 namespace RadarEmpleo.Services;
 
@@ -126,7 +127,8 @@ public class CandidaturasService
     /// Edita los datos (no el estado). Si cambia el nombre de la empresa, se resuelve de nuevo
     /// (reutilizar o crear). Devuelve null si no existe. Con <see cref="GuardarCandidaturaRequest.FechaUltimoCambioLeida"/>,
     /// se compara con la de la BD antes de tocar nada: si ya no es la misma, lanza <see cref="ReglaNegocioException"/>
-    /// con <see cref="MensajeCambiadaEnOtraPestana"/> (409) y no se guarda nada, ni siquiera una empresa nueva.
+    /// con <see cref="MensajeCambiadaEnOtraPestana"/> (409) y no se guarda nada, ni siquiera una empresa nueva. Si cambia el
+    /// enlace, se borra el texto de la oferta pegado (<see cref="Candidatura.TextoOferta"/>): era el de la otra oferta.
     /// </summary>
     public async Task<CandidaturaDetalleDto?> EditarAsync(int id, GuardarCandidaturaRequest datos)
     {
@@ -148,13 +150,37 @@ public class CandidaturasService
             candidatura.Empresa = await EmpresasService.ObtenerOCrearAsync(db, datos.Empresa);
 
         candidatura.Puesto = puesto;
+        var enlaceAnterior = Enlaces.ParaComparar(candidatura.Enlace);
         CopiarDatos(datos, candidatura);
+        // El texto pegado es el de la oferta del enlace: con otro enlace ya no vale.
+        if (Enlaces.ParaComparar(candidatura.Enlace) != enlaceAnterior) candidatura.TextoOferta = null;
         if (datos.FechaDeteccion is { } f) candidatura.FechaDeteccion = Fechas.AUtc(f);
         // Solo la última modificación: FechaEstado (los «días en el estado») no se toca al editar.
         candidatura.FechaUltimoCambio = _reloj.AhoraUtc;
 
         await EmpresasService.GuardarReutilizandoEmpresasAsync(db);
         await _exportador.ExportarAsync();
+        return ADetalle(candidatura);
+    }
+
+    /// <summary>
+    /// Guarda el texto de la oferta pegado en la ficha (<see cref="GuardarTextoOfertaRequest"/>), normalizado con
+    /// <see cref="TextoOfertaPegado.Normalizar"/> (si pasa del tope, <see cref="ValidacionException"/>); vacío, lo borra. Como al editar, con
+    /// <see cref="GuardarTextoOfertaRequest.FechaUltimoCambioLeida"/> no pisa lo de otra pestaña o un análisis de Claude (409)
+    /// y cambia <see cref="Candidatura.FechaUltimoCambio"/>. No sale en el radar, así que no lo regenera. Null si no existe.
+    /// </summary>
+    public async Task<CandidaturaDetalleDto?> GuardarTextoOfertaAsync(int id, GuardarTextoOfertaRequest peticion)
+    {
+        var texto = TextoOfertaPegado.Normalizar(peticion.TextoOferta);
+        await using var db = await _factory.CreateDbContextAsync();
+        var candidatura = await CargarCompletaAsync(db, id, seguimiento: true);
+        if (candidatura is null) return null;
+        if (peticion.FechaUltimoCambioLeida is { } leida && Fechas.AUtc(leida) != candidatura.FechaUltimoCambio)
+            throw new ReglaNegocioException(MensajeCambiadaEnOtraPestana);
+
+        candidatura.TextoOferta = texto;
+        candidatura.FechaUltimoCambio = _reloj.AhoraUtc;
+        await db.SaveChangesAsync();
         return ADetalle(candidatura);
     }
 
@@ -434,7 +460,7 @@ public class CandidaturasService
 
     private CandidaturaDetalleDto ADetalle(Candidatura c) => new(
         c.Id, c.EmpresaId, c.Empresa.Nombre, c.Puesto, c.Enlace, c.Portal, c.Modalidad, c.ModalidadDetalle,
-        c.Ubicacion, c.Encaje, c.Pega, c.Analisis, c.Salario, c.Estado, c.FechaDeteccion, c.FechaEnvio,
+        c.Ubicacion, c.Encaje, c.Pega, c.Analisis, c.Salario, c.TextoOferta, c.Estado, c.FechaDeteccion, c.FechaEnvio,
         c.FechaEstado, c.FechaUltimoCambio, c.MotivoDescarte, c.MotivoDescarteTexto, c.Origen, c.SeccionOrigen,
         ReglasEstado.EstadosPosibles(c.Estado),
         c.Historial.OrderBy(h => h.Fecha).ThenBy(h => h.Id)

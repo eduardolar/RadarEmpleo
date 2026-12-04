@@ -62,6 +62,27 @@ public class CandidaturasController(CandidaturasService candidaturas, Documentos
         return await candidaturas.EditarAsync(id, datos) is { } detalle ? detalle : NotFound();
     }
 
+    /// <summary>
+    /// Guarda el texto de la oferta pegado en la ficha, para cuando la app no puede leerla (LinkedIn con sesión, una web
+    /// que no responde): el análisis de encaje y la redacción lo usan en vez de descargarla. Vacío, lo borra. Se guarda
+    /// normalizado; si así pasa de 20 000 caracteres, da 400 y no se guarda. El cuerpo no puede pasar de 1 MB (413). Como al editar, exige <c>fechaUltimoCambioLeida</c> (400 si falta) y da
+    /// 409 si la candidatura ha cambiado desde esa versión.
+    /// </summary>
+    [HttpPut("{id:int}/texto-oferta")]
+    [Consumes("application/json")]
+    [RequestSizeLimit(1_048_576)]
+    [ProducesResponseType<CandidaturaDetalleDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
+    public async Task<ActionResult<CandidaturaDetalleDto>> GuardarTextoOferta(int id, GuardarTextoOfertaRequest peticion)
+    {
+        if (peticion.FechaUltimoCambioLeida is null) throw new ValidacionException(MensajeFaltaVersion, "fechaUltimoCambioLeida");
+        return await candidaturas.GuardarTextoOfertaAsync(id, peticion) is { } detalle ? detalle : NotFound();
+    }
+
     /// <summary>Borra la candidatura con su historial, notas y recordatorios.</summary>
     [HttpDelete("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

@@ -26,7 +26,7 @@ public sealed record FalloRedactar(string Documento, string? Tramo, string? Cita
 
 /// <summary>Lo que va al prompt de Redactar. Todo lo da la app: nada sale del cuerpo de una petición.</summary>
 /// <param name="Modalidad">Ya en texto («Híbrido (2 días en Madrid)»).</param>
-/// <param name="TextoOferta">El texto descargado por la app, o null si no se ha podido leer.</param>
+/// <param name="TextoOferta">El texto descargado por la app (o el pegado en la ficha), o null si no se ha podido leer.</param>
 /// <param name="Encaje">El del análisis de encaje, ya en texto («Medio»).</param>
 /// <param name="Cv">Los tramos del CV de partida, en el orden del documento. Siempre el de partida, también en una corrección:
 /// es, con el perfil, lo único que prueba lo que la persona tiene.</param>
@@ -37,6 +37,7 @@ public sealed record FalloRedactar(string Documento, string? Tramo, string? Cita
 /// <param name="Fallos">Lo que hay que corregir; null o vacía en la primera redacción.</param>
 /// <param name="OfertaRecortada">La descarga solo trajo el principio de la página.</param>
 /// <param name="ConCorreo">Se pide también el correo de envío (F8b).</param>
+/// <param name="OfertaPegada">El texto de la oferta lo ha pegado la persona en la ficha.</param>
 public sealed record DatosRedactar(
     string Empresa,
     string Puesto,
@@ -54,7 +55,8 @@ public sealed record DatosRedactar(
     IReadOnlyList<TramoRedactar>? CartaAnterior = null,
     IReadOnlyList<FalloRedactar>? Fallos = null,
     bool OfertaRecortada = false,
-    bool ConCorreo = false);
+    bool ConCorreo = false,
+    bool OfertaPegada = false);
 
 /// <summary>Los tramos de un documento tal como van al prompt, y cuáles se ofrecen para cambiar.</summary>
 /// <param name="Partida">Las líneas del documento de partida.</param>
@@ -127,7 +129,7 @@ public static partial class PromptRedactar
         var totalFallos = datos.Fallos?.Count ?? 0;
 
         var valores = DatosCandidatura(datos.Empresa, datos.Puesto, datos.Enlace, datos.Ubicacion, datos.Modalidad, datos.TextoOferta,
-            datos.OfertaRecortada, OfertaSinLeer, datos.Encaje, datos.Pega, datos.Analisis, datos.Perfil);
+            datos.OfertaRecortada, datos.OfertaPegada, OfertaSinLeer, datos.Encaje, datos.Pega, datos.Analisis, datos.Perfil);
         valores["conCorreo"] = new(datos.ConCorreo ? "sí" : "no", 2);
         valores["lecturaCv"] = new(cv.LecturaPartida, 200);
         valores["cv"] = new(cv.Partida, LargoDocumento, UnaLinea: false);
@@ -147,7 +149,7 @@ public static partial class PromptRedactar
     /// </summary>
     /// <param name="ofertaSinLeer">Lo que dice el título de la oferta si no se ha podido leer.</param>
     internal static Dictionary<string, DatoPrompt> DatosCandidatura(string empresa, string puesto, string? enlace, string? ubicacion,
-        string? modalidad, string? textoOferta, bool ofertaRecortada, string ofertaSinLeer, string? encaje, string? pega, string? analisisEncaje,
+        string? modalidad, string? textoOferta, bool ofertaRecortada, bool ofertaPegada, string ofertaSinLeer, string? encaje, string? pega, string? analisisEncaje,
         string perfilBusqueda)
     {
         // Como en AnalizarEncaje: se mide lo que de verdad entraría, para avisar justo cuando la plantilla recorta.
@@ -155,9 +157,7 @@ public static partial class PromptRedactar
         var perfil = PlantillaPrompt.Normalizar(perfilBusqueda, unaLinea: false, neutralizar: false);
         var analisis = PlantillaPrompt.Normalizar(analisisEncaje, unaLinea: false, neutralizar: false);
         var leida = oferta.Length > 0;
-        var lecturaOferta = !leida ? ofertaSinLeer
-            : ofertaRecortada || oferta.Length > LargoOferta ? PromptAnalizarEncaje.OfertaRecortada
-            : PromptAnalizarEncaje.OfertaEntera;
+        var lecturaOferta = PromptAnalizarEncaje.Lectura(oferta, ofertaRecortada, ofertaPegada, ofertaSinLeer);
         return new Dictionary<string, DatoPrompt>
         {
             ["empresa"] = new(empresa, 200),

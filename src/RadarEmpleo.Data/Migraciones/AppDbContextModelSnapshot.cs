@@ -138,6 +138,9 @@ namespace RadarEmpleo.Data.Migraciones
                     b.Property<string>("SeccionOrigen")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("TextoOferta")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Ubicacion")
                         .HasColumnType("TEXT");
 
