@@ -48,7 +48,7 @@ public class TextoOfertaPegadoTests : ArnesSqliteTests
     {
         var error = Assert.Throws<ValidacionException>(() => TextoOfertaPegado.Normalizar(new string('a', Candidatura.LargoTextoOferta + 1)));
 
-        Assert.Equal(("El texto pegado es demasiado largo: pega solo el de la oferta (máximo 20 000 caracteres).", "textoOferta"),
+        Assert.Equal(("El texto es demasiado largo: pega solo el anuncio, sin el resto de la página (máximo 20 000 caracteres).", "textoOferta"),
             (error.Message, error.Campo));
     }
 
