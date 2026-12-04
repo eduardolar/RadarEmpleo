@@ -634,7 +634,7 @@ public static partial class ReglasCandidatura
 
     // Lo que no puede quedar del nombre de la empresa de partida, ya plegado: el nombre entero (con y sin espacios,
     // como en el nombre del archivo) y sus palabras que la distinguen. Fuera lo que también está en «cvBase» o en
-    // el nombre de la empresa de destino.
+    // el nombre de la empresa de destino, y las palabras corrientes sueltas: de «Talent.com», «talent pool» no es un resto.
     private static IReadOnlyList<string> RestosEmpresa(DatosReglasCandidatura datos, string? textoCvBase)
     {
         var partida = NombresEmpresa.Normalizar(SinSueltos(datos.EmpresaCvPartida ?? ""));
@@ -644,7 +644,7 @@ public static partial class ReglasCandidatura
         var deDestino = PalabrasDelNombre(destino);
         var cvBase = Texto.De(textoCvBase).Plegado;
         return FormasDelNombre(partida, 4)
-            .Where(resto => !deDestino.Contains(resto) && IndiceDePalabra(cvBase, resto) < 0)
+            .Where(resto => !deDestino.Contains(resto) && (resto == partida || !PalabrasCorrientes.Contains(resto)) && IndiceDePalabra(cvBase, resto) < 0)
             .ToList();
     }
 

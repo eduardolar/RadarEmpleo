@@ -754,6 +754,19 @@ public class ReglasCandidaturaTests
     }
 
     [Fact]
+    public void Comprobar_UnaPalabraCorrienteDelNombreDePartida_NoEsUnResto()
+    {
+        DatosReglasCandidatura Con(string texto) => new()
+        {
+            Cv = CvDeZarzatec, CambiosCv = [new(Libre, texto)], EmpresaCvPartida = "Talent.com", EmpresaDestino = "Olmedo Digital",
+        };
+
+        Assert.Empty(ReglasCandidatura.Comprobar(Con("Gestión de un talent pool con APIs.")));
+        Assert.Equal(new FalloCandidatura(TipoDocumento.CV, Libre, "Talent.com", ProblemaEmpresa, "Quita ese nombre del texto."),
+            ElUnico(ReglasCandidatura.Comprobar(Con("APIs para Talent.com."))));
+    }
+
+    [Fact]
     public void Comprobar_ElNombreEstaTambienEnElCvBase_NoEsUnResto()
     {
         Assert.Empty(ConCvDeZarzatec(cvBase: "2015 – 2019 · Zarzatec Sistemas · Desarrolladora"));
