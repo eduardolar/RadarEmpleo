@@ -15,8 +15,9 @@ namespace RadarEmpleo.Services.Agentes;
 /// <para>
 /// No cuentan: lo que la tarea puede escribir (<see cref="Permitidas"/>: el informe de su Rastreo); lo que la propia app ha
 /// escrito desde la foto (<see cref="EscriturasDeLaApp"/>: publicar una preparación, «Ya lo he corregido», los <c>.md</c>
-/// de <c>radar\</c>), pero solo si el archivo tiene justo el contenido que apuntó; en el primer nivel de <c>radar\</c>, los
-/// temporales de la exportación (<c>.md.&lt;guid&gt;.tmp</c>) y el bloqueo compartido, que es de la propia ejecución; y los
+/// de <c>radar\</c>), pero solo si el archivo tiene justo el contenido que apuntó; los temporales con los que la app
+/// escribe una de esas rutas (<c>&lt;ruta&gt;.&lt;guid&gt;.tmp</c>; en el primer nivel de <c>radar\</c>, todos los
+/// <c>.md.&lt;guid&gt;.tmp</c>); el bloqueo compartido, que es de la propia ejecución; y los
 /// archivos de bloqueo de Word (<c>~$…</c>), que aparecen al abrir un documento. Lo demás, lo cambie quien lo cambie,
 /// cuenta: la app no puede saber si fue Claude o la persona.
 /// </para>
@@ -136,6 +137,8 @@ public sealed class FotoCurriculum
         if (_permitidas.Contains(ruta)) return true;
         var nombre = ruta[(ruta.LastIndexOf('/') + 1)..];
         if (nombre.StartsWith("~$", StringComparison.Ordinal)) return true;
+        // El temporal con el que la app escribe una ruta suya («Ya lo he corregido», el exportador): «<ruta>.<guid>.tmp».
+        if (RutaDelTemporal(ruta) is { } escrita && _escrituras?.HashDesde(escrita, 0) is not null) return true;
         // Solo el primer nivel de radar\, que es donde escribe la app (ExportadorRadarMd y BloqueoCompartido).
         if (!RutaSegura.Comparador.Equals(ruta, $"{CarpetaRadar}/{nombre}")) return false;
         // Los .md exportados solo no cuentan si casan con lo que apuntó la app (DeLaApp).
@@ -143,11 +146,20 @@ public sealed class FotoCurriculum
     }
 
     /// <summary>«candidaturas.md.&lt;32 hexadecimales&gt;.tmp», el temporal de <see cref="ExportadorRadarMd"/>.</summary>
-    private static bool TemporalExportado(string nombre)
+    private static bool TemporalExportado(string nombre) =>
+        RutaDelTemporal(nombre) is { } escrita && escrita.EndsWith(".md", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// De «&lt;ruta&gt;.&lt;32 hexadecimales&gt;.tmp» (los temporales de la app, con un Guid «N»), la ruta que se está
+    /// escribiendo; null si no tiene esa forma.
+    /// </summary>
+    private static string? RutaDelTemporal(string ruta)
     {
-        var partes = nombre.Split('.');
-        return partes.Length >= 4 && partes[^1] == "tmp" && partes[^3].Equals("md", StringComparison.OrdinalIgnoreCase)
-               && partes[^2].Length == 32 && partes[^2].All(char.IsAsciiHexDigitLower);
+        const int Cola = 1 + 32 + 4; // «.», el Guid y «.tmp».
+        return ruta.Length > Cola && ruta.EndsWith(".tmp", StringComparison.Ordinal) && ruta[^Cola] == '.'
+               && ruta[^(Cola - 1)..^4].All(char.IsAsciiHexDigitLower)
+            ? ruta[..^Cola]
+            : null;
     }
 
     private static Dictionary<string, Archivo> Listar(string raiz)

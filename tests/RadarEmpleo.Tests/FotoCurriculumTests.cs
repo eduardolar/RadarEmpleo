@@ -135,6 +135,23 @@ public sealed class FotoCurriculumTests : IDisposable
         Assert.Empty(foto.Cambios());
     }
 
+    /// <summary>
+    /// El temporal con el que la app escribe una ruta suya («Ya lo he corregido»: «&lt;pdf&gt;.&lt;guid&gt;.tmp») no cuenta;
+    /// el de una ruta que la app no ha apuntado, o con otra forma, sí.
+    /// </summary>
+    [Fact]
+    public void ElTemporalDeUnaRutaDeLaApp_NoCuenta()
+    {
+        var guid = Guid.NewGuid().ToString("N");
+        var foto = Tomar();
+        EscribirComoLaApp("Candidaturas/Semana 1/CV_Ejemplo.pdf", "pdf corregido");
+        Escribir($"Candidaturas/Semana 1/CV_Ejemplo.pdf.{guid}.tmp", "a medias");
+        Escribir($"Candidaturas/Semana 1/Carta.pdf.{guid}.tmp", "no es de la app");
+        Escribir("Candidaturas/Semana 1/CV_Ejemplo.pdf.tmp", "sin guid");
+
+        Assert.Equal(["Candidaturas/Semana 1/CV_Ejemplo.pdf.tmp", $"Candidaturas/Semana 1/Carta.pdf.{guid}.tmp"], foto.Cambios());
+    }
+
     [Fact]
     public void LoApuntadoAntesDeLaFoto_SiCuenta()
     {
