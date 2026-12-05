@@ -291,13 +291,13 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
     }
 
     [Fact]
-    public async Task Crear_PorOtroCanalOSinCandidatura_400ONull()
+    public async Task Crear_SinCanalOSinCandidatura_400ONull()
     {
         var p = await PreparadaAsync();
 
-        var error = await Assert.ThrowsAsync<ValidacionException>(() => Servicio().CrearAsync(p.CandidaturaId, new CrearEnvioRequest(CanalEnvio.LinkedIn)));
+        var error = await Assert.ThrowsAsync<ValidacionException>(() => Servicio().CrearAsync(p.CandidaturaId, new CrearEnvioRequest(null)));
 
-        Assert.Equal((EnviosService.MensajeSoloCorreo, "canal"), (error.Message, error.Campo));
+        Assert.Equal((EnviosService.MensajeSinCanal, "canal"), (error.Message, error.Campo));
         Assert.Null(await Servicio().CrearAsync(999, PorCorreo));
         Assert.Empty(await EnviosAsync());
     }

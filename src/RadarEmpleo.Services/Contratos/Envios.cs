@@ -3,8 +3,13 @@ using RadarEmpleo.Domain;
 
 namespace RadarEmpleo.Services.Contratos;
 
-/// <summary>Preparar el envío de una candidatura: <c>POST /api/candidaturas/{id}/envios</c>. En la F9 solo <c>Correo</c>.</summary>
-public sealed record CrearEnvioRequest([Required(ErrorMessage = "Falta el canal del envío.")] CanalEnvio? Canal)
+/// <summary>
+/// Preparar el envío de una candidatura: <c>POST /api/candidaturas/{id}/envios</c>. Por <c>Correo</c>, el borrador de la F9;
+/// por un portal (<c>LinkedIn</c>, <c>InfoJobs</c>, <c>WebEmpresa</c>), la solicitud que Eduardo envía él mismo (F10a).
+/// </summary>
+/// <param name="UsarIgualmente">Por un portal, seguir aunque el último análisis diga que la oferta está cerrada.</param>
+public sealed record CrearEnvioRequest([Required(ErrorMessage = "Falta el canal del envío.")] CanalEnvio? Canal,
+    bool UsarIgualmente = false)
 {
     /// <summary>Lo más que puede ocupar el cuerpo (<c>{"canal":"Correo"}</c>): lo que pase de aquí da 413 sin leerse.</summary>
     public const int TamanoMaximo = 1024;
@@ -41,6 +46,29 @@ public sealed record ConfirmarEnvioRequest(
     public const int TamanoMaximo = 1024;
 }
 
+/// <summary>«Ya la he enviado» de una solicitud por portal: <c>POST /api/envios/{id}/ya-la-he-enviado</c>.</summary>
+/// <param name="HashResumen">El <see cref="EnvioDto.HashResumen"/> de la hoja que se estaba viendo.</param>
+/// <param name="TextoConfirmacion">Lo que dice el portal al solicitar, si Eduardo lo pega (opcional, ≤200).</param>
+public sealed record YaLaHeEnviadoRequest(
+    [Required(ErrorMessage = "Falta el resumen de la solicitud que estabas viendo.")] string? HashResumen,
+    string? TextoConfirmacion = null)
+{
+    /// <summary>Lo más que puede ocupar el cuerpo: lo que pase de aquí da 413 sin leerse.</summary>
+    public const int TamanoMaximo = 4 * 1024;
+}
+
+/// <summary>Una respuesta habitual de formularios del perfil, para copiarla en la hoja.</summary>
+public sealed record RespuestaHojaDto(string Pregunta, string Respuesta);
+
+/// <summary>
+/// La hoja de una solicitud por portal (<c>GET /api/envios/{id}/hoja</c>): lo que Eduardo necesita para solicitar él mismo.
+/// </summary>
+/// <param name="Enlace">El de la oferta, con https: se abre en otra pestaña, nunca solo.</param>
+/// <param name="TextoCarta">La carta sin formato, sacada de su .docx; null sin carta o si no se ha podido leer (con su aviso).</param>
+/// <param name="Avisos">En español, para enseñarlos tal cual (la misma empresa hace poco, la oferta cerrada, la carta).</param>
+public sealed record HojaSolicitudDto(int EnvioId, CanalEnvio Canal, string Enlace, IReadOnlyList<AdjuntoEnvioDto> Adjuntos,
+    string? TextoCarta, IReadOnlyList<RespuestaHojaDto> RespuestasHabituales, IReadOnlyList<string> Avisos);
+
 /// <summary>Qué es un adjunto: el front sabe cuál es la carta sin mirar el nombre.</summary>
 public enum TipoAdjunto
 {
@@ -72,9 +100,10 @@ public sealed record EnvioDto(
     IReadOnlyList<AdjuntoEnvioDto> AdjuntosDisponibles, string HashResumen,
     IReadOnlyList<string> Avisos, string? Error, string? CuentaRemitente,
     DateTime FechaAlta, DateTime FechaEstado, DateTime? ConfirmadoEn, DateTime? FechaEnvio, string? TextoConfirmacion,
-    bool PuedeEditar, bool PuedeConfirmar, bool PuedeCancelar, bool PuedeMarcarEnviada)
+    bool PuedeEditar, bool PuedeConfirmar, bool PuedeCancelar, bool PuedeMarcarEnviada, bool PuedeDecirQueLaEnviaste = false)
 {
     /// <summary>El mismo envío sin ninguna acción: como lo ve quien no puede cambiarlo (el móvil, la demo, otra web).</summary>
     public EnvioDto SoloLectura() =>
-        this with { PuedeEditar = false, PuedeConfirmar = false, PuedeCancelar = false, PuedeMarcarEnviada = false };
+        this with { PuedeEditar = false, PuedeConfirmar = false, PuedeCancelar = false, PuedeMarcarEnviada = false,
+            PuedeDecirQueLaEnviaste = false };
 }

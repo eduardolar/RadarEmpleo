@@ -36,7 +36,8 @@ public sealed class EnviosApiTests
     [
         "id", "candidaturaId", "preparacionId", "canal", "modo", "estado", "para", "asunto", "cuerpo", "adjuntos",
         "adjuntosDisponibles", "hashResumen", "avisos", "error", "cuentaRemitente", "fechaAlta", "fechaEstado", "confirmadoEn",
-        "fechaEnvio", "textoConfirmacion", "puedeEditar", "puedeConfirmar", "puedeCancelar", "puedeMarcarEnviada"
+        "fechaEnvio", "textoConfirmacion", "puedeEditar", "puedeConfirmar", "puedeCancelar", "puedeMarcarEnviada",
+        "puedeDecirQueLaEnviaste"
     ];
 
     private static readonly string[] CamposAdjunto = ["documentoId", "nombre", "bytes", "tipo"];
@@ -308,7 +309,8 @@ public sealed class EnviosApiTests
         var p = await PreparadaAsync(fabrica);
         var url = $"/api/candidaturas/{p.CandidaturaId}/envios";
 
-        await Es400(await Post(http, url, new { canal = "LinkedIn" }), EnviosService.CampoCanal, EnviosService.MensajeSoloCorreo);
+        // Por un portal hace falta el enlace de la oferta, y esta candidatura no lo tiene.
+        await Es400(await Post(http, url, new { canal = "LinkedIn" }), Envio.CampoEnlace, Envio.MensajeSinEnlace);
         await Es400(await Post(http, url, new { }), "canal", "Falta el canal del envío.");
         await Es400(await Post(http, url, new { canal = "Fax" }), "canal", "El valor de «canal» no es válido.");
         Assert.Empty(await EnviosAsync(fabrica));

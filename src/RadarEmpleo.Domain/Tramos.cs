@@ -93,6 +93,15 @@ public sealed record LecturaDocx(
     public bool Apto => MotivoNoApto is null;
 
     /// <summary>
+    /// El texto visible sin formato (para copiar la carta en un formulario): los tramos de cada párrafo pegados con sus
+    /// bordes y los párrafos con texto separados por una línea en blanco. Lo oculto no sale.
+    /// </summary>
+    public string TextoPlano() =>
+        string.Join("\n\n", Tramos.GroupBy(t => t.Id.IndexOf('.') is > 0 and var punto ? t.Id[..punto] : t.Id)
+            .Select(p => string.Concat(p.Select(t => t.Texto)).Trim())
+            .Where(p => p.Length > 0));
+
+    /// <summary>
     /// Aviso para enseñar a Eduardo si el documento lleva texto que no se ve («Tu CV tiene texto oculto: …»), o null.
     /// Cita los primeros textos, recortados y en una línea. El encabezado y el pie no cuentan: sí se ven.
     /// </summary>

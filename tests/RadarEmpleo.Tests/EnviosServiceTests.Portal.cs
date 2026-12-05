@@ -1,0 +1,150 @@
+using Microsoft.EntityFrameworkCore;
+using RadarEmpleo.Domain;
+using RadarEmpleo.Services;
+using RadarEmpleo.Services.Contratos;
+
+namespace RadarEmpleo.Tests;
+
+/// <summary>La solicitud por un portal (F10a): crearla, «Ya la he enviado» y cerrarla al marcar Enviada a mano (D7).</summary>
+public sealed partial class EnviosServiceTests
+{
+    private const string EnlaceOferta = "https://www.linkedin.com/jobs/view/4000000001";
+    private static readonly CrearEnvioRequest PorLinkedIn = new(CanalEnvio.LinkedIn);
+
+    /// <summary>Una candidatura preparada (<see cref="PreparadaAsync"/>) con el enlace de su oferta.</summary>
+    private async Task<Preparada> PreparadaConEnlaceAsync()
+    {
+        var p = await PreparadaAsync();
+        await using var db = CreateContext();
+        (await db.Candidaturas.SingleAsync(c => c.Id == p.CandidaturaId)).Enlace = EnlaceOferta;
+        await db.SaveChangesAsync();
+        return p;
+    }
+
+    [Fact]
+    public async Task CrearPorLinkedIn_QuedaLoTerminasTuConElEnlaceYLosPdfSinAsuntoNiCuenta()
+    {
+        var p = await PreparadaConEnlaceAsync();
+
+        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+
+        Assert.Equal((EstadoEnvio.LoTerminasTu, CanalEnvio.LinkedIn, EnlaceOferta, "", "", (string?)null),
+            (dto.Estado, dto.Canal, dto.Para, dto.Asunto, dto.Cuerpo, dto.CuentaRemitente));
+        Assert.Equal([p.CvId, p.CartaId!.Value], dto.Adjuntos.Select(a => a.DocumentoId));
+        Assert.Equal((false, false, true, true), (dto.PuedeEditar, dto.PuedeConfirmar, dto.PuedeCancelar, dto.PuedeDecirQueLaEnviaste));
+        var envio = Assert.Single(await EnviosAsync());
+        Assert.Equal(envio.CalcularResumen(envio.LeerAdjuntos()), dto.HashResumen);
+    }
+
+    [Fact]
+    public async Task CrearPorLinkedIn_ConUnoAbierto_409EnvioActivoConElMensajeDelPortal()
+    {
+        var p = await PreparadaConEnlaceAsync();
+        var primero = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().CrearAsync(p.CandidaturaId, PorCorreo));
+
+        Es409(error, CodigosEnvio.Activo, ReglasEnvio.MensajeActivoPortal);
+        Assert.Equal(primero.Id, error.Extensiones!["envioActivoId"]);
+        Assert.Single(await EnviosAsync());
+    }
+
+    [Fact]
+    public async Task YaLaHeEnviado_DejaEnviadaConSeguimientoNotaYRadar_YElDobleClicNoCambiaNada()
+    {
+        var p = await PreparadaConEnlaceAsync();
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        var exportados = Exportador.Llamadas;
+
+        var dto = (await Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(creado.HashResumen, "  Solicitud\nenviada  ")))!;
+
+        Assert.Equal((EstadoEnvio.Enviada, "Solicitud enviada", (DateTime?)AhoraInicial, false),
+            (dto.Estado, dto.TextoConfirmacion, dto.FechaEnvio, dto.PuedeDecirQueLaEnviaste));
+        var candidatura = await CandidaturaAsync(p.CandidaturaId);
+        var cambio = candidatura.Historial.OrderBy(h => h.Id).Last();
+        Assert.Equal((EstadoCandidatura.Enviada, (DateTime?)AhoraInicial, Origen.Manual, EnviosService.ComentarioPortal(CanalEnvio.LinkedIn)),
+            (candidatura.Estado, candidatura.FechaEnvio, cambio.Origen, cambio.Comentario));
+        Assert.Equal(ReglasEstado.FechaSeguimiento(AhoraInicial, AhoraInicial), Assert.Single(candidatura.Recordatorios).FechaHora);
+        var nota = Assert.Single(candidatura.Notas);
+        Assert.Equal($"Enviada por LinkedIn (la enviaste tú desde RadarEmpleo).\nConfirmación: Solicitud enviada\nEnlace: {EnlaceOferta}\n" +
+                     $"Adjuntos: CV_Ana_Ejemplo_NET_Inditec_{p.CandidaturaId}.pdf, Carta_Presentacion_Ana_Ejemplo_Inditec_{p.CandidaturaId}.pdf",
+            nota.Texto);
+        Assert.Equal(exportados + 1, Exportador.Llamadas);
+
+        // Doble clic: el mismo resumen da cómo está, sin otra nota ni otro radar.
+        var otra = (await Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(creado.HashResumen, "otro texto")))!;
+        Assert.Equal((EstadoEnvio.Enviada, "Solicitud enviada"), (otra.Estado, otra.TextoConfirmacion));
+        Assert.Single((await CandidaturaAsync(p.CandidaturaId)).Notas);
+        Assert.Equal(exportados + 1, Exportador.Llamadas);
+    }
+
+    [Fact]
+    public async Task YaLaHeEnviado_SinTexto_DiceQueLaEnviasteTu()
+    {
+        var p = await PreparadaConEnlaceAsync();
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+
+        var dto = (await Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(creado.HashResumen)))!;
+
+        Assert.Equal("La enviaste tú por LinkedIn.", dto.TextoConfirmacion);
+    }
+
+    [Fact]
+    public async Task YaLaHeEnviado_ConElPdfCambiadoOOtroResumen_409SinTocarNada()
+    {
+        var p = await PreparadaConEnlaceAsync();
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+
+        Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() =>
+                Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(new string('a', 64)))),
+            CodigosEnvio.ResumenCambiado, EnviosService.MensajeResumenCambiadoPortal);
+        Escribir($"{CarpetaSemana}/CV_Ana_Ejemplo_NET_Inditec_{p.CandidaturaId}.pdf", Pdf("otro cv"));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
+            Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(creado.HashResumen)));
+
+        Assert.Equal(CodigosEnvio.AdjuntoCambiado, error.Codigo);
+        Assert.Equal(EstadoEnvio.LoTerminasTu, Assert.Single(await EnviosAsync()).Estado);
+        Assert.Equal(EstadoCandidatura.Preparada, (await CandidaturaAsync(p.CandidaturaId)).Estado);
+    }
+
+    [Fact]
+    public async Task YaLaHeEnviado_DeUnCorreo_409NoConfirmable()
+    {
+        var p = await PreparadaAsync();
+        var borrador = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+
+        Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() =>
+                Servicio().YaLaHeEnviadoAsync(borrador.Id, new YaLaHeEnviadoRequest(borrador.HashResumen))),
+            CodigosEnvio.NoConfirmable, Envio.MensajeNoPendientePortal);
+    }
+
+    [Fact]
+    public async Task Hoja_ConElEnlaceLosPdfYElAvisoDeLaCartaSinWord_YDeUnCorreo409()
+    {
+        var p = await PreparadaConEnlaceAsync();
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+
+        var hoja = (await Servicio().HojaAsync(creado.Id))!;
+
+        Assert.Equal((creado.Id, CanalEnvio.LinkedIn, EnlaceOferta, (string?)null), (hoja.EnvioId, hoja.Canal, hoja.Enlace, hoja.TextoCarta));
+        Assert.Equal([p.CvId, p.CartaId!.Value], hoja.Adjuntos.Select(a => a.DocumentoId));
+        Assert.Equal([EnviosService.AvisoSinTextoCarta], hoja.Avisos);
+        Assert.Empty(hoja.RespuestasHabituales);
+        Assert.Null(await Servicio().HojaAsync(999));
+    }
+
+    [Fact]
+    public async Task MarcarEnviadaAMano_ConLaHojaAbierta_LaCierraComoEnviada()
+    {
+        var p = await PreparadaConEnlaceAsync();
+        await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn);
+
+        var detalle = (await new CandidaturasService(Factory, Reloj, Exportador)
+            .CambiarEstadoAsync(p.CandidaturaId, new CambiarEstadoRequest(EstadoCandidatura.Enviada)))!;
+
+        Assert.Equal(EstadoCandidatura.Enviada, detalle.Estado);
+        var envio = Assert.Single(await EnviosAsync());
+        Assert.Equal((EstadoEnvio.Enviada, "La enviaste tú por LinkedIn.", (DateTime?)AhoraInicial),
+            (envio.Estado, envio.TextoConfirmacion, envio.FechaEnvio));
+    }
+}
