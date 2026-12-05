@@ -14,8 +14,8 @@ namespace RadarEmpleo.Services.Demo;
 /// nunca con un INSERT a mano: una regla nueva del dominio rompe el sembrador en los tests y no en la demo. Las fechas van
 /// relativas a <see cref="IClock"/> en días de Madrid, así que Inicio siempre tiene algo vencido, algo para hoy y algo para
 /// los próximos días. Antes prepara la Curriculum (<see cref="PreparadorCarpetaDemo"/>). Las empresas, las personas y los
-/// enlaces son inventados (<c>example.com</c>). Nunca siembra en Local. Las ejecuciones de agentes, las preparaciones y los
-/// envíos de ejemplo llegan después (F13, PR 6 y 7).
+/// enlaces son inventados (<c>example.com</c>). Nunca siembra en Local. Las ejecuciones de agentes y las preparaciones son de
+/// <see cref="SembradorAgentesDemo"/>; los envíos de ejemplo llegan después (F13, PR 7).
 /// </summary>
 public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, IClock reloj, OpcionesDemo opciones, PreparadorCarpetaDemo preparador)
 {
@@ -41,10 +41,13 @@ public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, ICloc
         var hoy = ReglasRecordatorio.DiaMadrid(ahora);
         var datos = new Datos(hoy, ahora);
         List<Rastreo> rastreos;
+        SembradorAgentesDemo agentes;
         using (var nueva = preparador.Construir(hoy, ahora))
         {
             datos.Rellenar(nueva);
             rastreos = datos.Rastreos(nueva);
+            agentes = new SembradorAgentesDemo(hoy, nueva);
+            agentes.Rellenar(datos.Candidaturas);
             nueva.Publicar();
         }
 
@@ -54,7 +57,9 @@ public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, ICloc
         await db.Database.ExecuteSqlRawAsync($"PRAGMA application_id = {MarcaBaseDatos}", cancelacion);
         db.Candidaturas.AddRange(datos.Candidaturas);
         db.Recordatorios.AddRange(datos.Sueltos);
+        db.Preparaciones.AddRange(agentes.Preparaciones);
         await db.SaveChangesAsync(cancelacion);
+        db.EjecucionesAgente.AddRange(agentes.Ejecuciones());
 
         // Las ofertas que ya están en el tablero, como al escanear: convertidas y enlazadas a su candidatura.
         var enElTablero = datos.Candidaturas.Where(c => c.Enlace is not null)

@@ -135,6 +135,10 @@ public sealed class DemoSeguridadApiTests
         using var http = fabrica.CreateClient();
         var perfil = Path.Combine(fabrica.CarpetaCurriculum, "perfil-busqueda.md");
         var antes = File.ReadAllBytes(perfil);
+        // Lo sembrado por la demo (SembradorAgentesDemo): cuatro ejecuciones y tres preparaciones de ejemplo, ningún envío.
+        var factory = fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>();
+        var sembrado = await ContarAsync(factory);
+        Assert.Equal((4, 3, 0), sembrado);
 
         foreach (var (metodo, url, agentes) in QueCambian)
         {
@@ -150,10 +154,15 @@ public sealed class DemoSeguridadApiTests
             Assert.Equal((url, HttpStatusCode.Forbidden, agentes ? conAgentes : soloPc), (url, respuesta.StatusCode, detalle));
         }
 
-        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
-        Assert.Equal((0, 0, 0), (await db.EjecucionesAgente.CountAsync(), await db.Preparaciones.CountAsync(), await db.Envios.CountAsync()));
+        Assert.Equal(sembrado, await ContarAsync(factory));
         Assert.Equal(antes, File.ReadAllBytes(perfil));
         Assert.False(Directory.Exists(fabrica.CarpetaToken));
+    }
+
+    private static async Task<(int Ejecuciones, int Preparaciones, int Envios)> ContarAsync(IDbContextFactory<AppDbContext> factory)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return (await db.EjecucionesAgente.CountAsync(), await db.Preparaciones.CountAsync(), await db.Envios.CountAsync());
     }
 
     /// <summary>En la demo no hay documentación, aunque la petición diga ser del PC.</summary>
