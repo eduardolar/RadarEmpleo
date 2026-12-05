@@ -29,7 +29,7 @@ RUN dotnet publish src/RadarEmpleo.Api/RadarEmpleo.Api.csproj --configuration Re
 RUN test ! -e /app/appsettings.Local.json && test -e /app/appsettings.Demo.json
 
 # --- 3. La imagen final ---
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:11.0
 WORKDIR /app
 COPY --from=api /app ./
 COPY --from=web /src/web/dist/radar-web/browser ./wwwroot
