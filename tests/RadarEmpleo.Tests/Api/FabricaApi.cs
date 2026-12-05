@@ -174,13 +174,16 @@ public sealed class FabricaApi : WebApplicationFactory<Program>
         // También la exclusión de la cola de agentes («<bd>.agentes.lock»), que la API deja al cerrarse.
         foreach (var archivo in new[] { _rutaBd, _rutaBd + "-shm", _rutaBd + "-wal", _rutaBd + ".agentes.lock" })
         {
-            try { File.Delete(archivo); } catch (IOException) { /* temporal: si sigue abierto, ya lo limpiará el sistema */ }
+            try { File.Delete(archivo); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* temporal: si sigue abierto, ya lo limpiará el barrido */ }
         }
-        try
-        {
-            if (_carpetaPropia && Directory.Exists(CarpetaCurriculum)) Directory.Delete(CarpetaCurriculum, recursive: true);
-            if (Directory.Exists(_carpetaDatos)) Directory.Delete(_carpetaDatos, recursive: true);
-        }
-        catch (IOException) { /* temporal: si sigue abierto, ya lo limpiará el sistema */ }
+        // Cada carpeta por su lado: si una sigue abierta, la otra se borra igual.
+        if (_carpetaPropia) BorrarCarpeta(CarpetaCurriculum);
+        BorrarCarpeta(_carpetaDatos);
+    }
+
+    private static void BorrarCarpeta(string carpeta)
+    {
+        try { if (Directory.Exists(carpeta)) Directory.Delete(carpeta, recursive: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* temporal: si sigue abierto, ya lo limpiará el barrido */ }
     }
 }

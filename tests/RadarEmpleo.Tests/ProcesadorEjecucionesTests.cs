@@ -193,7 +193,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         ManejadorDePrueba.Limpiar();
         _guardia.Dispose();
         SqliteConnection.ClearAllPools();
-        try { Directory.Delete(_raiz, recursive: true); } catch (IOException) { /* temporal */ }
+        try { Directory.Delete(_raiz, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* temporal */ }
     }
 
     private string RutaBloqueo => _bloqueo.Ruta!;
