@@ -70,15 +70,45 @@ public static class ProteccionDemo
 
     /// <summary>
     /// 413 si el cuerpo dice ser más grande que <see cref="MaximoCuerpoBytes"/>; si no lo dice (por trozos), el servidor
-    /// corta al pasar del tope.
+    /// corta al pasar del tope, con el mismo mensaje. El tope queda fijo con <see cref="TopeFijo"/>: un
+    /// <c>[RequestSizeLimit]</c> mayor (el de 1 MB del texto de la oferta) no lo puede volver a subir.
     /// </summary>
-    private static Task LimitarCuerpo(HttpContext http, RequestDelegate siguiente)
+    private static async Task LimitarCuerpo(HttpContext http, RequestDelegate siguiente)
     {
         if (http.Request.ContentLength > MaximoCuerpoBytes)
-            return Problema(http, StatusCodes.Status413PayloadTooLarge, MensajeCuerpoGrande);
+        {
+            await Problema(http, StatusCodes.Status413PayloadTooLarge, MensajeCuerpoGrande);
+            return;
+        }
         if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } tope)
+        {
             tope.MaxRequestBodySize = MaximoCuerpoBytes;
-        return siguiente(http);
+            http.Features.Set<IHttpMaxRequestBodySizeFeature>(new TopeFijo(tope));
+        }
+        try
+        {
+            await siguiente(http);
+        }
+        catch (BadHttpRequestException e) when (e.StatusCode == StatusCodes.Status413PayloadTooLarge && !http.Response.HasStarted)
+        {
+            http.Response.Clear();
+            await Problema(http, StatusCodes.Status413PayloadTooLarge, MensajeCuerpoGrande);
+        }
+    }
+
+    /// <summary>
+    /// El tope del cuerpo de la demo: deja bajarlo (un <c>[RequestSizeLimit]</c> más pequeño sigue valiendo), pero nunca
+    /// subirlo por encima de <see cref="MaximoCuerpoBytes"/>; sin tope (<c>null</c>) también se queda en el máximo.
+    /// </summary>
+    public sealed class TopeFijo(IHttpMaxRequestBodySizeFeature original) : IHttpMaxRequestBodySizeFeature
+    {
+        public bool IsReadOnly => original.IsReadOnly;
+
+        public long? MaxRequestBodySize
+        {
+            get => original.MaxRequestBodySize;
+            set => original.MaxRequestBodySize = value is { } v && v < MaximoCuerpoBytes ? v : MaximoCuerpoBytes;
+        }
     }
 
     private static Task Problema(HttpContext http, int estado, string detalle)

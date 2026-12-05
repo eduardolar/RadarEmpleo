@@ -219,6 +219,9 @@ jobs:
           comprobar "$(estado otro.example.com http://127.0.0.1:10000/health)" 400 "Un host que no está en AllowedHosts"
           head -c 70000 /dev/zero | tr '\0' 'a' > "$RUNNER_TEMP/grande.txt"
           comprobar "$(estado "$host" --request POST --header 'Content-Type: application/json' --data-binary "@$RUNNER_TEMP/grande.txt" http://127.0.0.1:10000/api/candidaturas)" 413 "Un cuerpo de más de 64 KB"
+          # Por trozos no hay Content-Length: lo corta Kestrel, aunque el endpoint tenga un [RequestSizeLimit] de 1 MB.
+          { printf '{"textoOferta":"'; head -c 102400 /dev/zero | tr '\0' 'a'; printf '"}'; } > "$RUNNER_TEMP/trozos.json"
+          comprobar "$(estado "$host" --request PUT --header 'Content-Type: application/json' --header 'Transfer-Encoding: chunked' --data-binary "@$RUNNER_TEMP/trozos.json" http://127.0.0.1:10000/api/candidaturas/1/texto-oferta)" 413 "Un cuerpo por trozos de más de 64 KB"
           curl --silent --header "Host: $host" http://127.0.0.1:10000/ | grep -q '<app-root' || { echo "::error title=Demo::/ no sirve la app de Angular"; fallos=1; }
           if [ "$fallos" != 0 ]; then docker logs demo; fi
           exit "$fallos"
