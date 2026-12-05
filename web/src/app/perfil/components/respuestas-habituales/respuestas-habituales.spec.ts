@@ -188,20 +188,21 @@ describe('RespuestasHabituales', () => {
   it('enseña el total y, si pasa de 20.000 caracteres, no lo manda y lo dice encima', async () => {
     const largas = Array.from({ length: 20 }, (_, i) => ({
       pregunta: `P${i}`,
-      respuesta: 'r'.repeat(997),
+      respuesta: 'r'.repeat(980),
     }));
     await crear(perfilCon(largas), true);
     expect(elemento().textContent).toContain('20 de 40 respuestas');
-    expect(elemento().textContent).toContain('19.990 de 20.000 caracteres en total');
+    // Cada línea es «- **P0**: rrr…» y van unidas por saltos, como en el archivo
+    expect(elemento().textContent).toContain('19.829 de 20.000 caracteres en total');
 
     await pulsar('Añadir');
     await escribir('pregunta-habitual', 'Otra');
-    await escribir('respuesta-habitual', 'r'.repeat(10));
+    await escribir('respuesta-habitual', 'r'.repeat(200));
     await pulsar('Aceptar');
     await pulsar('Guardar');
 
     expect(elemento().querySelector('[data-error-respuestas]')?.textContent).toContain(
-      'Entre todas no pueden pasar de 20.000 caracteres.',
+      'como mucho 20.000 caracteres entre todas.',
     );
     http.expectNone('/api/perfil/respuestas-habituales');
   });

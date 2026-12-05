@@ -47,6 +47,9 @@ export const MAXIMO_PREGUNTA = 200;
 export const MAXIMO_RESPUESTA = 1000;
 export const MAXIMO_TOTAL = 20000;
 
+const DEMASIADO_TEXTO =
+  'Las respuestas habituales ocupan demasiado: como mucho 20.000 caracteres entre todas. Acorta alguna.';
+
 /** Tras un «el perfil ha cambiado»: la lista escrita vale tal cual con el hash nuevo */
 const PERFIL_CAMBIADO =
   'Mientras editabas, el perfil ha cambiado fuera de la app. Ya tienes la versión nueva y tu lista sigue aquí: pulsa «Guardar» otra vez.';
@@ -119,8 +122,12 @@ export class RespuestasHabituales {
     () => this.hayCambios() && !iguales(this.borrador()?.base ?? [], this.originales()),
   );
   protected readonly llena = computed(() => this.lista().length >= MAXIMO_RESPUESTAS);
-  protected readonly total = computed(() =>
-    this.lista().reduce((suma, r) => suma + r.pregunta.length + r.respuesta.length, 0),
+  /** Lo mismo que mide la API: la sección tal como queda escrita en el archivo */
+  protected readonly total = computed(
+    () =>
+      this.lista()
+        .map((r) => `- **${r.pregunta}**: ${r.respuesta}`)
+        .join('\n').length,
   );
   protected readonly textoTotal = computed(
     () => `${conMillares(this.total())} de ${conMillares(MAXIMO_TOTAL)} caracteres en total`,
@@ -280,9 +287,7 @@ export class RespuestasHabituales {
       return;
     }
     if (this.pasaDelTotal()) {
-      this.mostrarError(
-        `Entre todas no pueden pasar de ${conMillares(MAXIMO_TOTAL)} caracteres. Acorta alguna.`,
-      );
+      this.mostrarError(DEMASIADO_TEXTO);
       return;
     }
     const lista = this.lista();
