@@ -172,12 +172,15 @@ public sealed class RastreosService
             var ahora = _reloj.AhoraUtc;
             foreach (var oferta in ofertas)
             {
-                if (ReglasInformeRastreo.MotivoParaApartar(oferta.Enlace, deLaSalida) is { } motivo) oferta.Apartar(motivo, ahora);
+                var motivo = DominiosRastreo.EnlaceConDatos(oferta.Enlace) ? MotivoEnlaceConDatos
+                    : ReglasInformeRastreo.MotivoParaApartar(oferta.Enlace, deLaSalida);
+                if (motivo is not null) oferta.Apartar(motivo, ahora);
             }
             await db.SaveChangesAsync();
             // Se cuentan las que la app tiene apartadas, también las que nacieron así en un «Buscar» a mitad del rastreo.
+            // Las de un enlace con datos van con las de fuera: las dos son por el enlace.
             var apartadas = ofertas.Where(o => o.Estado == EstadoOfertaRastreo.Ignorada && o.MotivoApartada is not null).ToList();
-            var porEnlace = apartadas.Count(o => o.MotivoApartada == ReglasInformeRastreo.MotivoEnlaceDeFuera);
+            var porEnlace = apartadas.Count(o => o.MotivoApartada is ReglasInformeRastreo.MotivoEnlaceDeFuera or MotivoEnlaceConDatos);
             return new RastreoRevisadoDto(rastreo.Id, ofertas.Count(o => o.Estado == EstadoOfertaRastreo.Pendiente),
                 porEnlace, apartadas.Count - porEnlace);
         }
@@ -392,14 +395,22 @@ public sealed class RastreosService
     }
 
     /// <summary>
+    /// Lo que se le dice a Eduardo de una oferta apartada porque su enlace, aunque es de un portal de la lista, lleva datos
+    /// de más tras la «?» o la «#» (<see cref="DominiosRastreo.EnlaceConDatos"/>): no se quitan, se avisa.
+    /// </summary>
+    public const string MotivoEnlaceConDatos = "El enlace lleva datos de más en la dirección (tras «?» o «#»): ábrelo con cuidado.";
+
+    /// <summary>
     /// Por qué una oferta nueva de un informe de la app nace dejada de lado, o null si nace pendiente: su enlace no es de un
-    /// portal de la lista (<see cref="DominiosRastreo.EsDeLaLista"/>: es la vía para sacar datos al hacer clic) o su
+    /// portal de la lista (<see cref="DominiosRastreo.EsDeLaLista"/>: es la vía para sacar datos al hacer clic) o lo es pero
+    /// lleva datos de más (<see cref="DominiosRastreo.EnlaceConDatos"/>), o su
     /// ejecución no acabó bien (nadie ha validado lo que trae). Las de la tarea de los lunes y las del registro no se
     /// filtran: ahí los enlaces de LinkedIn y de otras webs son lo normal.
     /// </summary>
     private static string? MotivoAlNacer(string enlace, Rastreo rastreo, bool? ejecucionFallida) =>
         rastreo.Origen != OrigenRastreo.App && ejecucionFallida is null ? null
         : !DominiosRastreo.EsDeLaLista(enlace) ? ReglasInformeRastreo.MotivoEnlaceDeFuera
+        : DominiosRastreo.EnlaceConDatos(enlace) ? MotivoEnlaceConDatos
         : ejecucionFallida == true ? ReglasInformeRastreo.MotivoRastreoSinTerminar
         : null;
 

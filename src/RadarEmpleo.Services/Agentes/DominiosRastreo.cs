@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace RadarEmpleo.Services.Agentes;
 
 /// <summary>
@@ -42,6 +44,46 @@ public static class DominiosRastreo
         && uri.IsDefaultPort
         && uri.UserInfo.Length == 0
         && Todos.Contains(uri.Host, StringComparer.OrdinalIgnoreCase);
+
+    // Antes que ParametrosDeOferta: los campos estáticos se inician en orden.
+    private static readonly Regex Numero = new(@"\A[0-9]{1,20}\z", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Los parámetros que identifican la oferta en los portales que los usan, con la forma exacta de su valor: el
+    /// <c>jk</c> de Indeed (<c>/viewjob?jk=</c>, 16 cifras hexadecimales), el <c>jl</c> de Glassdoor
+    /// (<c>/job-listing/…htm?jl=</c>, un número) y el <c>gh_jid</c> de Greenhouse (un número). Los demás portales llevan
+    /// la oferta en la ruta.
+    /// </summary>
+    private static readonly Dictionary<string, (string Parametro, Regex Valor)> ParametrosDeOferta = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["es.indeed.com"] = ("jk", new Regex(@"\A[0-9a-f]{16}\z", RegexOptions.CultureInvariant)),
+        ["glassdoor.es"] = ("jl", Numero),
+        ["www.glassdoor.es"] = ("jl", Numero),
+        ["boards.greenhouse.io"] = ("gh_jid", Numero),
+        ["job-boards.greenhouse.io"] = ("gh_jid", Numero),
+        ["job-boards.eu.greenhouse.io"] = ("gh_jid", Numero)
+    };
+
+    /// <summary>
+    /// ¿Lleva <paramref name="enlace"/>, de un portal de la lista (<see cref="EsDeLaLista"/>), datos de más tras la «?» o la
+    /// «#»? («https://jobs.lever.co/acme/1?d=salario-32000» los lleva: el servidor es de la lista, pero el enlace puede
+    /// sacar datos al hacer clic). Solo vale, como mucho, el parámetro que identifica la oferta en su portal
+    /// (<see cref="ParametrosDeOferta"/>), una vez y con su forma exacta; una «#» o una «?» vacías no cuentan.
+    /// No se quitan (decisión del 05/12): los formatos de los portales cambian y quitar un parámetro que no conocemos
+    /// puede romper el enlace de la oferta; la oferta se aparta con un aviso y Eduardo decide. Un enlace que no es de la
+    /// lista da false: ese ya se aparta por ser de fuera.
+    /// </summary>
+    public static bool EnlaceConDatos(string? enlace)
+    {
+        if (!EsDeLaLista(enlace)) return false;
+        var uri = new Uri(enlace!.Trim(), UriKind.Absolute);
+        if (uri.Fragment.Length > 1) return true;
+        var consulta = uri.Query.TrimStart('?');
+        if (consulta.Length == 0) return false;
+        return !(ParametrosDeOferta.TryGetValue(uri.Host, out var deOferta)
+            && consulta.Split('=') is [var nombre, var valor]
+            && nombre == deOferta.Parametro && deOferta.Valor.IsMatch(valor));
+    }
 
     /// <summary>Las reglas de <c>--allowedTools</c>, una por dominio: <c>WebFetch(domain:…)</c>. Nunca <c>WebFetch</c> suelto.</summary>
     public static readonly string ReglasWebFetch = string.Join(',', Todos.Select(d => $"WebFetch(domain:{d})"));
