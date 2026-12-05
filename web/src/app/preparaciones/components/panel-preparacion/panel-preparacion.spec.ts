@@ -787,6 +787,42 @@ describe('PanelPreparacion', () => {
       http.expectOne('/api/preparaciones/1').flush(crearPreparacion(LISTA_CON_AVISOS));
     });
 
+    it('el error se trae a la vista al salir, para que no quede debajo de la barra del móvil', () => {
+      const scroll = vi.fn();
+      // jsdom no implementa scrollIntoView
+      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+        value: scroll,
+        configurable: true,
+        writable: true,
+      });
+      try {
+        crear(LISTA_CON_AVISOS);
+        expect(scroll).not.toHaveBeenCalled();
+
+        boton(BOTON_CV).click();
+        http.expectOne('/api/preparaciones/1/documentos/cv/corregido').flush(
+          {
+            detail:
+              'El Word no ha cambiado desde que la app lo preparó: guárdalo y pulsa otra vez.',
+            codigo: 'DocumentoNoCorregible',
+          },
+          { status: 409, statusText: 'Conflict' },
+        );
+        fixture.detectChanges();
+
+        expect(scroll).toHaveBeenCalledTimes(1);
+        expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+        expect(scroll.mock.contexts[0]).toBe(
+          elemento().querySelector('.panel-preparacion__error-corregir'),
+        );
+        // Sin animación: respeta prefers-reduced-motion
+        expect(scroll.mock.calls[0][0]).not.toHaveProperty('behavior');
+        http.expectOne('/api/preparaciones/1').flush(crearPreparacion(LISTA_CON_AVISOS));
+      } finally {
+        delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+      }
+    });
+
     it('usa el PDF vigente de cada tipo, no uno antiguo de la ficha', () => {
       crear({
         ...LISTA_CON_AVISOS,

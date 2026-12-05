@@ -401,6 +401,12 @@
 
 /* Móvil (por debajo de md, donde está la barra inferior) */
 @media (width < 48rem) {
+  /* Lo que recibe el foco o se trae a la vista no queda debajo de la barra inferior (4 rem + borde de
+     2 px) ni de la zona de gestos (WCAG 2.4.11) */
+  :root {
+    scroll-padding-bottom: calc(4rem + 2px + env(safe-area-inset-bottom));
+  }
+
   /* El snackbar sale por encima de la barra inferior (4 rem + borde) y de la zona de gestos */
   .cdk-overlay-pane .mat-mdc-snack-bar-container {
     margin-bottom: calc(4.5rem + env(safe-area-inset-bottom));
