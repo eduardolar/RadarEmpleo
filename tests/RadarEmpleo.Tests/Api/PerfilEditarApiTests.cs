@@ -639,6 +639,23 @@ public sealed class PerfilEditarApiTests
         Assert.Equal(HashDelArchivo(fabrica), guardado.GetProperty("hash").GetString());
     }
 
+    [Theory]
+    [InlineData("Demo", true, DisponibilidadAgentes.MensajeDemo)]
+    [InlineData("Local", false, DisponibilidadAgentes.MensajeEditarPerfilApagado)]
+    public async Task GuardarRespuestas_EnLaDemoOConEditarPerfilApagado_Da403_YNoTocaNada(string modo, bool editarPerfil, string mensaje)
+    {
+        using var fabrica = Fabrica(modo: modo, editarPerfil: editarPerfil);
+        using var http = fabrica.CreateClient();
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+
+        var respuesta = await http.PutAsJsonAsync(UrlRespuestas,
+            new { hash = HashDelArchivo(fabrica), respuestas = new[] { new { pregunta = "Carnet", respuesta = "B" } } });
+
+        await AssertProhibido(respuesta, mensaje);
+        Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+        Assert.Empty(Copias(fabrica));
+    }
+
     [Fact]
     public async Task GuardarRespuestas_DesdeElMovil_Da403_YElGetLasEnsenaSinPoderEditar()
     {
