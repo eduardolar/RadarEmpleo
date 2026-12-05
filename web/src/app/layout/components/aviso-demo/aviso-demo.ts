@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { SistemaService } from '../../../core/services/sistema.service';
 import { TEXTO_AVISO_DEMO } from '../../../agentes/utils/textos-ejecucion';
 
@@ -11,7 +11,7 @@ import { TEXTO_AVISO_DEMO } from '../../../agentes/utils/textos-ejecucion';
 export class AvisoDemo {
   private readonly sistemaService = inject(SistemaService);
 
-  protected readonly demo = computed(() => this.sistemaService.info()?.modo === 'Demo');
+  protected readonly demo = this.sistemaService.demo;
   protected readonly texto = TEXTO_AVISO_DEMO;
 
   constructor() {

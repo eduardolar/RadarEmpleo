@@ -10,7 +10,11 @@ export class SistemaService {
 
   private readonly _info = signal<SistemaInfo | null>(null);
   readonly info = this._info.asReadonly();
-  /** En la demo todo es de solo lectura: no se enseñan los botones que cambian algo */
+  /**
+   * En la demo solo son de solo lectura las preparaciones, los documentos, la importación, el correo y
+   * las propuestas del perfil: allí no se enseñan los botones que cambian algo. Las candidaturas, sus
+   * notas y el texto de la oferta sí se pueden mover y editar
+   */
   readonly demo = computed(() => this._info()?.modo === 'Demo');
 
   private readonly _estado = signal<EstadoConexionApi>('comprobando');
