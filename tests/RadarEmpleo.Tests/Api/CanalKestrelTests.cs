@@ -6,6 +6,7 @@ using System.Text.Json;
 using RadarEmpleo.Api.Errores;
 using RadarEmpleo.Api.Seguridad;
 using RadarEmpleo.Services.Contratos;
+using RadarEmpleo.Services.Movil;
 
 namespace RadarEmpleo.Tests.Api;
 
@@ -51,6 +52,31 @@ public sealed class CanalKestrelTests : IDisposable
 
     private static HttpClient Cliente(int puerto) => new() { BaseAddress = new Uri($"http://localhost:{puerto}") };
 
+    /// <summary>El remoto con el token de un móvil vinculado, como el móvil de verdad (sin él, todo da 401).</summary>
+    private HttpClient ClienteMovil()
+    {
+        var http = Cliente(_puertoRemoto);
+        http.DefaultRequestHeaders.Add(TokenMovilMiddleware.Cabecera, _fabrica.TokenMovil);
+        return http;
+    }
+
+    [Fact]
+    public async Task PorElRemotoSinToken_Da401_YPorElLocalNoLoPide()
+    {
+        using var remoto = Cliente(_puertoRemoto);
+        using var local = Cliente(_puertoLocal);
+
+        foreach (var ruta in new[] { "/api/candidaturas", "/health" })
+        {
+            var respuesta = await remoto.GetAsync(ruta);
+            Assert.Equal(HttpStatusCode.Unauthorized, respuesta.StatusCode);
+            Assert.Equal(CodigosMovil.NoVinculado, (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("codigo").GetString());
+            Assert.Equal(HttpStatusCode.OK, (await local.GetAsync(ruta)).StatusCode);
+        }
+        using var movil = ClienteMovil();
+        Assert.Equal(HttpStatusCode.OK, (await movil.GetAsync("/api/candidaturas")).StatusCode);
+    }
+
     /// <summary>
     /// Para los 413: con <c>Expect: 100-continue</c> el cliente espera la respuesta antes de mandar el cuerpo, pero por
     /// defecto solo 1 s; con el CI cargado lo mandaría igual y el servidor podría cortar la conexión a medias. Aquí, 30 s.
@@ -75,7 +101,7 @@ public sealed class CanalKestrelTests : IDisposable
     [Fact]
     public async Task PorElRemoto_Da403AunqueSeaText()
     {
-        using var http = Cliente(_puertoRemoto);
+        using var http = ClienteMovil();
 
         var estado = await http.GetAsync("/api/agentes/estado");
         Assert.Equal(HttpStatusCode.Forbidden, estado.StatusCode);
@@ -97,7 +123,7 @@ public sealed class CanalKestrelTests : IDisposable
     public async Task ExtraerRegistro_PorElRemotoDa403SinCrearNada_YPorElLocalDa202()
     {
         using var local = Cliente(_puertoLocal);
-        using var remoto = Cliente(_puertoRemoto);
+        using var remoto = ClienteMovil();
         static StringContent Vacio(string tipo = "application/json") => new("{}", Encoding.UTF8, tipo);
 
         var desdeMovil = await remoto.PostAsync("/api/agentes/extraer-registro", Vacio());
@@ -125,7 +151,7 @@ public sealed class CanalKestrelTests : IDisposable
     public async Task Rastreo_PorElRemotoDa403SinCrearNada_YPorElLocalDa202()
     {
         using var local = Cliente(_puertoLocal);
-        using var remoto = Cliente(_puertoRemoto);
+        using var remoto = ClienteMovil();
         static StringContent Vacio(string tipo = "application/json") => new("{}", Encoding.UTF8, tipo);
 
         var desdeMovil = await remoto.PostAsync("/api/agentes/rastreo", Vacio());
@@ -236,11 +262,34 @@ public sealed class CanalKestrelTests : IDisposable
             (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
     }
 
+    /// <summary>
+    /// Canjear el código del QR se puede llamar sin token por el remoto: no lee más de
+    /// <see cref="CanjearCodigoMovilRequest.TamanoMaximo"/>, lo que pase da 413 y no vincula nada.
+    /// </summary>
+    [Fact]
+    public async Task CanjearPorElRemoto_ConUnCuerpoDemasiadoGrande_Da413()
+    {
+        using var http = ClienteQueEspera(_puertoRemoto);
+        using var peticion = new HttpRequestMessage(HttpMethod.Post, TokenMovilMiddleware.RutaCanjear)
+        {
+            Content = new StringContent($$"""{"codigo":"{{new string('x', CanjearCodigoMovilRequest.TamanoMaximo)}}"}""", Encoding.UTF8, "application/json")
+        };
+        peticion.Headers.ExpectContinue = true;
+
+        var respuesta = await http.SendAsync(peticion);
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, respuesta.StatusCode);
+        Assert.Equal(ManejadorExcepciones.MensajeDemasiadoGrande,
+            (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+        using var local = Cliente(_puertoLocal);
+        Assert.Equal(0, (await local.GetFromJsonAsync<JsonElement>("/api/movil/dispositivos")).GetArrayLength());
+    }
+
     [Fact]
     public async Task ElOrigen_SaleDelEndpoint()
     {
         using var local = Cliente(_puertoLocal);
-        using var remoto = Cliente(_puertoRemoto);
+        using var remoto = ClienteMovil();
         const string alta = """{"empresa":"Acme","puesto":"Desarrollador .NET","origen":"Agente"}""";
 
         var desdePc = await local.PostAsync("/api/candidaturas", new StringContent(alta, Encoding.UTF8, "application/json"));

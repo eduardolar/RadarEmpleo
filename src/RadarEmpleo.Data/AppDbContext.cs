@@ -25,6 +25,7 @@ public class AppDbContext : DbContext
     public DbSet<EjecucionAgente> EjecucionesAgente => Set<EjecucionAgente>();
     public DbSet<Preparacion> Preparaciones => Set<Preparacion>();
     public DbSet<Envio> Envios => Set<Envio>();
+    public DbSet<DispositivoMovil> DispositivosMovil => Set<DispositivoMovil>();
 
     /// <summary>Índice único parcial de un documento vigente por tipo y candidatura.</summary>
     public const string IndiceVigentePorTipo = "IX_Documentos_CandidaturaId_Tipo_Vigente";
@@ -242,6 +243,15 @@ public class AppDbContext : DbContext
             // oferta cerrada deja preparar otro).
             e.HasIndex(x => x.CandidaturaId, IndiceEnvioQueOcupa).IsUnique()
                 .HasFilter(FiltroEstados(Envio.EstadosQueOcupan));
+        });
+
+        // --- Móviles vinculados (F12): solo el hash del código, único (así se busca el móvil de una petición) ---
+        b.Entity<DispositivoMovil>(d =>
+        {
+            d.ToTable("DispositivosMovil");
+            d.Property(x => x.Nombre).HasMaxLength(DispositivoMovil.LargoNombre);
+            d.Property(x => x.HashToken).HasMaxLength(DispositivoMovil.LargoHash);
+            d.HasIndex(x => x.HashToken).IsUnique();
         });
     }
 

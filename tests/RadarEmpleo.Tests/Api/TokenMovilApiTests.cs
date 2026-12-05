@@ -1,0 +1,337 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using RadarEmpleo.Api.Seguridad;
+using RadarEmpleo.Data;
+using RadarEmpleo.Services;
+using RadarEmpleo.Services.Contratos;
+using RadarEmpleo.Services.Movil;
+
+namespace RadarEmpleo.Tests.Api;
+
+/// <summary>
+/// El token del móvil (F12) por la API: por el remoto (y el canal desconocido), cada <c>/api</c> y <c>/health</c> sin un
+/// móvil vinculado da 401; por el Local no hace falta; el código del QR es de un solo uso y caduca; el token no se guarda
+/// en claro ni sale en el log. El canal de cada petición lo dice la cabecera de prueba <see cref="CabeceraCanal"/> (sin ella,
+/// Local), así el PC y el móvil hablan con la misma API y el mismo código pendiente.
+/// </summary>
+public sealed partial class TokenMovilApiTests
+{
+    private const string CabeceraCanal = "X-Prueba-Canal";
+    private const string Direccion = "radar-pc.tail0000.ts.net";
+
+    private static FabricaApi Fabrica(RelojFijo? reloj = null, ILoggerProvider? registro = null) => new(canal: null, movilVinculado: false,
+        configuracion: new Dictionary<string, string?>
+        {
+            ["Movil:DireccionRemota"] = Direccion,
+            ["Logging:LogLevel:Default"] = "Trace",
+            ["Logging:LogLevel:Microsoft.AspNetCore"] = "Trace",
+            ["Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command"] = "Trace"
+        },
+        servicios: s =>
+        {
+            s.RemoveAll<IClasificadorCanal>();
+            s.AddSingleton<IClasificadorCanal, ClasificadorPorCabecera>();
+            if (reloj is not null)
+            {
+                s.RemoveAll<IClock>();
+                s.AddSingleton<IClock>(reloj);
+            }
+            if (registro is not null) s.AddSingleton(registro);
+        });
+
+    private static Task<HttpResponseMessage> Enviar(HttpClient http, HttpMethod metodo, string url, CanalPeticion canal = CanalPeticion.Local,
+        string? token = null, string? json = null)
+    {
+        var peticion = new HttpRequestMessage(metodo, url);
+        peticion.Headers.Add(CabeceraCanal, canal.ToString());
+        if (token is not null) peticion.Headers.Add(TokenMovilMiddleware.Cabecera, token);
+        if (json is not null) peticion.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        return http.SendAsync(peticion);
+    }
+
+    private static async Task<JsonElement> Leer(HttpResponseMessage respuesta, HttpStatusCode esperado)
+    {
+        Assert.Equal(esperado, respuesta.StatusCode);
+        return await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    /// <summary>El 401 entero: el mismo para cualquier ruta, sin token, con uno que no existe o con uno desvinculado.</summary>
+    private static async Task Es401(HttpResponseMessage respuesta)
+    {
+        var cuerpo = await Leer(respuesta, HttpStatusCode.Unauthorized);
+        Assert.Equal("application/problem+json", respuesta.Content.Headers.ContentType?.MediaType);
+        Assert.Equal((TokenMovilMiddleware.Titulo, TokenMovilMiddleware.Mensaje, CodigosMovil.NoVinculado, 401),
+            (cuerpo.GetProperty("title").GetString(), cuerpo.GetProperty("detail").GetString(),
+                cuerpo.GetProperty("codigo").GetString(), cuerpo.GetProperty("status").GetInt32()));
+    }
+
+    /// <summary>Vincula un móvil como lo hace la app: el PC pide el código y el móvil lo canjea por el remoto.</summary>
+    private static async Task<(string Codigo, MovilVinculadoDto Movil)> Vincular(HttpClient http, string nombre = "Móvil de Ana")
+    {
+        var vinculo = await Leer(await Enviar(http, HttpMethod.Post, "/api/movil/vinculos", json: $$"""{"nombre":"{{nombre}}"}"""), HttpStatusCode.OK);
+        var url = vinculo.GetProperty("url").GetString()!;
+        Assert.StartsWith($"https://{Direccion}/vincular#c=", url, StringComparison.Ordinal);
+        var codigo = url[(url.IndexOf("#c=", StringComparison.Ordinal) + 3)..];
+        var movil = await (await Enviar(http, HttpMethod.Post, "/api/movil/canjear", CanalPeticion.Remoto, json: $$"""{"codigo":"{{codigo}}"}"""))
+            .Content.ReadFromJsonAsync<MovilVinculadoDto>(FabricaApi.Json);
+        return (codigo, movil!);
+    }
+
+    [GeneratedRegex(@"\{[^}]+\}")]
+    private static partial Regex Parametro();
+
+    /// <summary>Todas las rutas de <c>/api</c> y <c>/health</c> de la API, con sus métodos y los parámetros puestos a 1.</summary>
+    private static List<(HttpMethod Metodo, string Url)> Rutas(FabricaApi fabrica) =>
+        fabrica.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Select(e => (Patron: e.RoutePattern.RawText!.TrimStart('/'), Metodos: e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["GET"]))
+            .Where(e => e.Patron.StartsWith("api/", StringComparison.Ordinal) || e.Patron == "health")
+            .SelectMany(e => e.Metodos.Select(m => (new HttpMethod(m), "/" + Parametro().Replace(e.Patron, "1"))))
+            .Distinct().ToList();
+
+    [Theory]
+    [InlineData(CanalPeticion.Remoto)]
+    [InlineData(CanalPeticion.Desconocido)]
+    [InlineData(CanalPeticion.Publico)]
+    public async Task SinToken_TodasLasRutasDan401_MenosCanjear_YNoCambianNada(CanalPeticion canal)
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var rutas = Rutas(fabrica);
+        Assert.Contains((HttpMethod.Get, "/api/candidaturas"), rutas);
+        Assert.Contains((HttpMethod.Get, "/health"), rutas);
+        Assert.Contains((HttpMethod.Delete, "/api/movil/yo"), rutas);
+        Assert.True(rutas.Count > 60, $"Solo {rutas.Count} rutas: ¿ha cambiado cómo se leen?");
+
+        foreach (var (metodo, url) in rutas.Where(r => r.Url != TokenMovilMiddleware.RutaCanjear))
+        {
+            var respuesta = await Enviar(http, metodo, url, canal, json: metodo == HttpMethod.Get ? null : "{}");
+            Assert.True(respuesta.StatusCode == HttpStatusCode.Unauthorized, $"{metodo} {url}: {respuesta.StatusCode}");
+            await Es401(respuesta);
+        }
+        // Con otra forma de escribir la ruta, lo mismo.
+        await Es401(await Enviar(http, HttpMethod.Get, "/API/Candidaturas/", canal));
+        await Es401(await Enviar(http, HttpMethod.Get, "/api/movil/canjear/otra", canal));
+
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        Assert.Equal((0, 0, 0), (await db.Candidaturas.CountAsync(), await db.Recordatorios.CountAsync(), await db.DispositivosMovil.CountAsync()));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("abcdefghijklmnopqrstuvwxyzABCDEFGHIJ0123-_6")]
+    [InlineData("no es un token")]
+    public async Task ConUnTokenQueNoEsDeNingunMovil_Da401(string token)
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        await Vincular(http);
+
+        await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, token));
+    }
+
+    [Fact]
+    public async Task PorElLocal_NoHaceFaltaToken()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+
+        Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Get, "/api/candidaturas")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Get, "/health")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Get, "/api/movil/dispositivos")).StatusCode);
+    }
+
+    [Fact]
+    public async Task VincularUsarYDesvincular_DesdeElPc()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var (_, movil) = await Vincular(http);
+        Assert.Equal("Móvil de Ana", movil.Nombre);
+
+        // Con su token, el móvil usa la API; lo que es solo del PC sigue en 403.
+        var alta = await Enviar(http, HttpMethod.Post, "/api/candidaturas", CanalPeticion.Remoto, movil.Token, """{"empresa":"Acme","puesto":"Programador"}""");
+        Assert.Equal("Movil", (await Leer(alta, HttpStatusCode.Created)).GetProperty("origen").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Get, "/health", CanalPeticion.Remoto, movil.Token)).StatusCode);
+        foreach (var (metodo, url, json) in new[]
+                 {
+                     (HttpMethod.Get, "/api/movil/dispositivos", (string?)null),
+                     (HttpMethod.Post, "/api/movil/vinculos", """{"nombre":"Otro"}"""),
+                     (HttpMethod.Delete, $"/api/movil/dispositivos/{movil.Id}", null)
+                 })
+        {
+            var prohibido = await Leer(await Enviar(http, metodo, url, CanalPeticion.Remoto, movil.Token, json), HttpStatusCode.Forbidden);
+            Assert.Equal(DisponibilidadAgentes.MensajeSoloElPc, prohibido.GetProperty("detail").GetString());
+        }
+
+        var lista = await Leer(await Enviar(http, HttpMethod.Get, "/api/movil/dispositivos"), HttpStatusCode.OK);
+        var fila = Assert.Single(lista.EnumerateArray());
+        Assert.Equal((movil.Id, "Móvil de Ana"), (fila.GetProperty("id").GetInt32(), fila.GetProperty("nombre").GetString()));
+        Assert.Equal(JsonValueKind.String, fila.GetProperty("ultimoUso").ValueKind);
+        Assert.False(fila.TryGetProperty("token", out _) || fila.TryGetProperty("hashToken", out _));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Enviar(http, HttpMethod.Delete, $"/api/movil/dispositivos/{movil.Id}")).StatusCode);
+
+        await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, movil.Token));
+        Assert.Equal(HttpStatusCode.NotFound, (await Enviar(http, HttpMethod.Delete, $"/api/movil/dispositivos/{movil.Id}")).StatusCode);
+        Assert.Empty((await Leer(await Enviar(http, HttpMethod.Get, "/api/movil/dispositivos"), HttpStatusCode.OK)).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task DesvincularEsteMovil_DesdeElPropioMovil()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var (_, ana) = await Vincular(http);
+        var (_, luis) = await Vincular(http, "Móvil de Luis");
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Enviar(http, HttpMethod.Delete, "/api/movil/yo", CanalPeticion.Remoto, ana.Token)).StatusCode);
+
+        await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, ana.Token));
+        Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, luis.Token)).StatusCode);
+        // Desde el PC no hay «este móvil».
+        Assert.Equal(HttpStatusCode.NotFound, (await Enviar(http, HttpMethod.Delete, "/api/movil/yo")).StatusCode);
+    }
+
+    [Fact]
+    public async Task ElCodigoDelQr_EsDeUnSoloUso_YCaducaALos10Minutos()
+    {
+        var reloj = new RelojFijo(new DateTime(2026, 10, 27, 10, 0, 0, DateTimeKind.Utc));
+        using var fabrica = Fabrica(reloj);
+        using var http = fabrica.CreateClient();
+
+        var (codigo, _) = await Vincular(http);
+        var otraVez = await Leer(await Enviar(http, HttpMethod.Post, "/api/movil/canjear", CanalPeticion.Remoto, json: $$"""{"codigo":"{{codigo}}"}"""),
+            HttpStatusCode.Conflict);
+        Assert.Equal((DispositivosMovilMensajes.CodigoUsado, CodigosMovil.CodigoUsado),
+            (otraVez.GetProperty("detail").GetString(), otraVez.GetProperty("codigo").GetString()));
+
+        var vinculo = await Leer(await Enviar(http, HttpMethod.Post, "/api/movil/vinculos", json: """{"nombre":"Otro"}"""), HttpStatusCode.OK);
+        Assert.Equal(reloj.AhoraUtc.AddMinutes(10), vinculo.GetProperty("caduca").GetDateTime());
+        var url = vinculo.GetProperty("url").GetString()!;
+        reloj.Avanzar(TimeSpan.FromMinutes(10));
+        var caducado = await Leer(await Enviar(http, HttpMethod.Post, "/api/movil/canjear", CanalPeticion.Remoto,
+            json: $$"""{"codigo":"{{url[(url.IndexOf("#c=", StringComparison.Ordinal) + 3)..]}}"}"""), HttpStatusCode.Conflict);
+        Assert.Equal((DispositivosMovilMensajes.CodigoCaducado, CodigosMovil.CodigoCaducado),
+            (caducado.GetProperty("detail").GetString(), caducado.GetProperty("codigo").GetString()));
+
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        Assert.Equal(["Móvil de Ana"], await db.DispositivosMovil.Select(d => d.Nombre).ToListAsync());
+    }
+
+    [Theory]
+    [InlineData("{}", "nombre", "Ponle un nombre al móvil.")]
+    [InlineData("""{"nombre":"   "}""", "nombre", "Ponle un nombre al móvil.")]
+    public async Task Vincular_SinNombre_Da400ConElCampo(string json, string campo, string mensaje)
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+
+        var error = await Leer(await Enviar(http, HttpMethod.Post, "/api/movil/vinculos", json: json), HttpStatusCode.BadRequest);
+
+        Assert.Equal([mensaje], error.GetProperty("errors").GetProperty(campo).EnumerateArray().Select(e => e.GetString()));
+    }
+
+    [Fact]
+    public async Task Vincular_SinDireccionRemota_Da409ConCodigo()
+    {
+        using var fabrica = new FabricaApi();
+        using var http = fabrica.CreateClient();
+
+        var error = await Leer(await http.PostAsJsonAsync("/api/movil/vinculos", new { nombre = "Móvil" }), HttpStatusCode.Conflict);
+
+        Assert.Equal((DispositivosMovilMensajes.SinDireccion, CodigosMovil.SinDireccion),
+            (error.GetProperty("detail").GetString(), error.GetProperty("codigo").GetString()));
+    }
+
+    [Fact]
+    public async Task EnLaDemo_NadaDelMovil_YLeerSigueSinToken()
+    {
+        using var fabrica = new FabricaApi("Demo", canal: CanalPeticion.Publico);
+        using var http = fabrica.CreateClient();
+
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/api/candidaturas")).StatusCode);
+        var canjear = await Leer(await http.PostAsJsonAsync("/api/movil/canjear", new { codigo = "x" }), HttpStatusCode.Forbidden);
+        Assert.Equal(DisponibilidadAgentes.MensajeDemo, canjear.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task NiElTokenNiElCodigo_SalenEnElLogNiSeGuardanEnClaro()
+    {
+        var registro = new CapturadorRegistro();
+        using var fabrica = Fabrica(registro: registro);
+        using var http = fabrica.CreateClient();
+        var (codigo, movil) = await Vincular(http);
+        // El intento fallido deja un aviso en el log, sin el código.
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await Enviar(http, HttpMethod.Post, "/api/movil/canjear", CanalPeticion.Remoto, json: $$"""{"codigo":"{{codigo}}"}""")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, movil.Token)).StatusCode);
+        await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, movil.Token[..^1] + (movil.Token[^1] == 'A' ? "B" : "A")));
+        Assert.Equal(HttpStatusCode.NoContent, (await Enviar(http, HttpMethod.Delete, $"/api/movil/dispositivos/{movil.Id}")).StatusCode);
+        await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, movil.Token));
+
+        var mensajes = registro.Mensajes();
+        Assert.Contains("Petición sin un móvil vinculado por el canal remoto: GET /api/candidaturas.", mensajes);
+        Assert.Contains("Intento fallido de vincular un móvil: CodigoUsado.", mensajes);
+        // Lo ha registrado todo (también el SQL de EF y los argumentos de las acciones), pero sin el token ni el código.
+        Assert.Contains(mensajes, m => m.Contains("DispositivosMovil", StringComparison.Ordinal));
+        Assert.Contains(mensajes, m => m.Contains("CanjearCodigoMovilRequest { Codigo = *** }", StringComparison.Ordinal));
+        Assert.DoesNotContain(mensajes, m => m.Contains(movil.Token, StringComparison.Ordinal) || m.Contains(codigo, StringComparison.Ordinal)
+            || m.Contains(movil.Token[..^1], StringComparison.Ordinal));
+
+        SqliteConnection.ClearAllPools();
+        foreach (var archivo in new[] { fabrica.RutaBaseDatos, fabrica.RutaBaseDatos + "-wal" }.Where(File.Exists))
+        {
+            await using var lectura = new FileStream(archivo, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var memoria = new MemoryStream();
+            await lectura.CopyToAsync(memoria);
+            var bytes = memoria.ToArray();
+            Assert.Equal(-1, bytes.AsSpan().IndexOf(Encoding.UTF8.GetBytes(movil.Token)));
+            Assert.Equal(-1, bytes.AsSpan().IndexOf(Encoding.UTF8.GetBytes(codigo)));
+        }
+    }
+
+    /// <summary>El canal sale de <see cref="CabeceraCanal"/>; sin ella, Local.</summary>
+    private sealed class ClasificadorPorCabecera : IClasificadorCanal
+    {
+        public CanalPeticion Canal(HttpContext http) =>
+            Enum.TryParse<CanalPeticion>(http.Request.Headers[CabeceraCanal].ToString(), out var canal) ? canal : CanalPeticion.Local;
+    }
+
+    /// <summary>Guarda todos los mensajes del log, de cualquier nivel y categoría, con su excepción.</summary>
+    private sealed class CapturadorRegistro : ILoggerProvider
+    {
+        private readonly List<string> _mensajes = [];
+
+        public List<string> Mensajes()
+        {
+            lock (_mensajes) return [.. _mensajes];
+        }
+
+        public ILogger CreateLogger(string categoria) => new Registro(this);
+
+        public void Dispose() { }
+
+        private sealed class Registro(CapturadorRegistro capturador) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                lock (capturador._mensajes) capturador._mensajes.Add(exception is null ? formatter(state, exception) : $"{formatter(state, exception)} {exception}");
+            }
+        }
+    }
+}

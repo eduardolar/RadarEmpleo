@@ -14,13 +14,14 @@ using RadarEmpleo.Services.Curriculum;
 using RadarEmpleo.Services.Demo;
 using RadarEmpleo.Services.Estadisticas;
 using RadarEmpleo.Services.Importacion;
+using RadarEmpleo.Services.Movil;
 using RadarEmpleo.Services.Ofertas;
 using RadarEmpleo.Services.Rastreos;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// appsettings.Local.json (opcional y fuera de git): rutas personales y, en la F7, el token del móvil.
+// appsettings.Local.json (opcional y fuera de git): rutas personales y la dirección del PC en Tailscale (Movil:DireccionRemota).
 // Va después de appsettings.{Entorno}.json para poder pisarlo, pero ANTES de las variables de entorno
 // y de la línea de comandos, para que «--RadarEmpleo:RutaBaseDatos=…» siempre mande. En la demo no se carga.
 ConfiguracionLocal.Anadir(builder.Configuration);
@@ -96,6 +97,9 @@ builder.Services.AddScoped<PreparacionesService>();
 // La cola solo en Local: en la demo no se construye.
 builder.Services.AddSingleton<IHostedService>(ConfiguracionDemo.ColaDeAgentes);
 builder.Services.AddSingleton<IClasificadorCanal, ClasificadorCanalKestrel>();
+// Los móviles vinculados (F12): singleton por el código del QR pendiente, que solo vive en memoria.
+builder.Services.Configure<OpcionesMovil>(builder.Configuration.GetSection(OpcionesMovil.Seccion));
+builder.Services.AddSingleton<DispositivosMovilService>();
 builder.Services.AddScoped<DisponibilidadAgentes>();
 
 // --- Correo (F9): la cuenta de Outlook.com de Eduardo con MSAL y el envío con Graph (o los falsos de las pruebas) ---
@@ -243,6 +247,9 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 // En la demo: la IP real detrás del proxy, el cuerpo de 64 KB como mucho y el limitador por IP. En Local, nada.
 ProteccionDemo.Usar(app);
+// Por el remoto (el móvil), /api y /health solo con el token de un móvil vinculado (F12). La demo no tiene remoto.
+if (app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value.Modo == ModoEjecucion.Local)
+    app.UseMiddleware<TokenMovilMiddleware>();
 
 // Documentación de la API: /openapi/v1.json y la interfaz de Scalar en /scalar. Solo en Development, en modo Local Y
 // solo por el endpoint «Local»: «dotnet run» arranca en Development, así que el entorno solo no basta; por el remoto (el
