@@ -141,7 +141,7 @@ describe('AjustesPageComponent', () => {
       )!;
 
       expect(texto(bloque)).toContain('Local · tus datos, en este PC');
-      expect(texto(bloque)).not.toContain('demo');
+      expect(texto(bloque).toLowerCase()).not.toContain('demo');
     });
 
     it('en la demo dice que no se usa Claude', () => {

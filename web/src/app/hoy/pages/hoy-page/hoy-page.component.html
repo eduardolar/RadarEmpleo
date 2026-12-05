@@ -343,7 +343,7 @@
                Si no cabe en la ventana, se desplaza por dentro -->
           <aside
             #panelLateral
-            class="sticky top-6 max-h-[calc(100dvh-3rem)] overflow-y-auto rounded-2xl border border-borde-fino bg-surface-container-lowest p-5"
+            class="sticky top-[calc(1.5rem+var(--alto-aviso))] max-h-[calc(100dvh-3rem-var(--alto-aviso))] overflow-y-auto rounded-2xl border border-borde-fino bg-surface-container-lowest p-5"
             [attr.aria-labelledby]="seleccion() ? 'titulo-detalle' : 'titulo-resumen'"
           >
             @if (seleccion(); as s) {
