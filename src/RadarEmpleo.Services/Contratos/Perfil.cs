@@ -19,6 +19,7 @@ namespace RadarEmpleo.Services.Contratos;
 /// Por qué no se puede editar el perfil desde aquí, para enseñarlo tal cual: primero lo de la petición (desde el móvil, la
 /// demo, editar desactivado) y si no, <paramref name="NoGuardable"/>. Null si se puede.
 /// </param>
+/// <param name="RespuestasHabituales">La sección «Respuestas habituales de formularios» ya leída (vacía si no existe).</param>
 /// <param name="Aviso">Solo al guardar: algo que hay que decir aunque se haya guardado (otro programa lo cambió justo después). Null si nada.</param>
 public sealed record PerfilDto(
     string Titulo,
@@ -30,6 +31,7 @@ public sealed record PerfilDto(
     bool DemasiadoLargo,
     string? NoGuardable,
     string? MotivoNoEditable,
+    RespuestasHabitualesDto RespuestasHabituales,
     string? Aviso = null);
 
 /// <summary>Una sección «## » del perfil con su Markdown (sin el título).</summary>
@@ -44,6 +46,23 @@ public sealed record GuardarSeccionPerfilDto(
     [Required(ErrorMessage = "Falta el título de la sección."), MaxLength(500, ErrorMessage = "El título de la sección no puede tener más de 500 caracteres.")] string Titulo,
     [Required(AllowEmptyStrings = true, ErrorMessage = "Falta el texto de la sección."),
      MaxLength(Perfil.DocumentoPerfil.MaximoCaracteresSeccion, ErrorMessage = Perfil.DocumentoPerfil.MensajeDemasiadoLarga)] string Markdown);
+
+/// <summary>Una respuesta habitual de formulario: <c>- **Pregunta**: respuesta</c>.</summary>
+public sealed record RespuestaHabitualDto(string Pregunta, string Respuesta);
+
+/// <summary>La sección «Respuestas habituales de formularios» del perfil.</summary>
+/// <param name="Indice">Su posición en <see cref="PerfilDto.Secciones"/>, o null si el perfil aún no la tiene.</param>
+/// <param name="Respuestas">Las respuestas en el orden del archivo.</param>
+/// <param name="MotivoSoloTexto">Si tiene líneas que no son respuestas: no se puede editar como lista (se perderían). Null si se puede.</param>
+public sealed record RespuestasHabitualesDto(int? Indice, IReadOnlyList<RespuestaHabitualDto> Respuestas, string? MotivoSoloTexto);
+
+/// <summary>Cuerpo de <c>PUT /api/perfil/respuestas-habituales</c>: la lista entera como debe quedar.</summary>
+/// <param name="Hash">El <see cref="PerfilDto.Hash"/> del perfil que se editó: si el archivo ya es otro, 409.</param>
+/// <param name="Respuestas">Como mucho 40; pregunta ≤200 y respuesta ≤1.000 caracteres, en una línea.</param>
+public sealed record GuardarRespuestasHabitualesDto(
+    [Required(ErrorMessage = "Falta el hash del perfil que se ha editado."), MaxLength(100, ErrorMessage = "El hash del perfil no es válido.")] string Hash,
+    [Required(ErrorMessage = "Falta la lista de respuestas."),
+     MaxLength(Perfil.RespuestasHabituales.MaximoRespuestas, ErrorMessage = Perfil.RespuestasHabituales.MensajeDemasiadas)] IReadOnlyList<RespuestaHabitualDto> Respuestas);
 
 /// <summary>Las propuestas de una MejorarPerfil (F14b) para enseñarlas y elegir cuáles guardar.</summary>
 /// <param name="EjecucionId">La ejecución de la que salen: la de <c>POST /api/perfil/propuestas/{ejecucionId}/aplicar</c>.</param>

@@ -62,6 +62,18 @@ public sealed class PerfilService
     }
 
     /// <summary>
+    /// Deja la sección «Respuestas habituales de formularios» con <see cref="GuardarRespuestasHabitualesDto.Respuestas"/>
+    /// (la crea al final si no existe, sin tocar el resto) si el perfil sigue siendo el que se leyó.
+    /// </summary>
+    /// <exception cref="ValidacionException">Una respuesta no vale, o la sección tiene otras líneas (400).</exception>
+    /// <exception cref="ReglaNegocioException">Como <see cref="GuardarSeccionAsync"/>.</exception>
+    public Task<PerfilDto> GuardarRespuestasHabitualesAsync(GuardarRespuestasHabitualesDto dto)
+    {
+        var markdown = RespuestasHabituales.Escribir(dto.Respuestas);
+        return GuardarAsync(dto.Hash, texto => RespuestasHabituales.Poner(DocumentoPerfil.Partir(texto), markdown).Recomponer());
+    }
+
+    /// <summary>
     /// Cambia el perfil con <paramref name="transformar"/> si sigue siendo el de <paramref name="hash"/>
     /// (<see cref="IEscritorPerfil.GuardarAsync"/>) y devuelve cómo ha quedado. Lo usan guardar una sección y aplicar las
     /// propuestas de Claude.
@@ -110,6 +122,7 @@ public sealed class PerfilService
             : demasiadoLargo ? MensajeYaDemasiadoLargo
             : null;
         return new PerfilDto(perfil.Titulo, leido.FechaModificacion, perfil.Introduccion, perfil.Secciones, leido.Hash,
-            motivoNoEditable is null, demasiadoLargo, noGuardable, motivoNoEditable ?? noGuardable);
+            motivoNoEditable is null, demasiadoLargo, noGuardable, motivoNoEditable ?? noGuardable,
+            RespuestasHabituales.Leer(perfil.Secciones));
     }
 }
