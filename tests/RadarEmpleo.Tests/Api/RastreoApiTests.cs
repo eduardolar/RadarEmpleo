@@ -565,6 +565,52 @@ public sealed class RastreoApiTests : IDisposable
         Assert.True(File.Exists(Ruta("rastreos", InformeDeHoy)));
     }
 
+    /// <summary>Cancelada queda Cancelada aunque haya cambiado algo: la foto se mira después de la cancelación.</summary>
+    [Fact]
+    public async Task Rastreo_CanceladoConUnArchivoDeMas_QuedaCancelado()
+    {
+        Programar();
+        var escrito = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Falso.AntesDeResponder = async (peticion, corte) =>
+        {
+            var carpeta = Directory.CreateDirectory(Path.Combine(peticion.CarpetaTrabajo, "Candidaturas")).FullName;
+            await File.WriteAllTextAsync(Path.Combine(carpeta, "CV_Inventado.docx"), "no es un CV");
+            escrito.SetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, corte);
+        };
+
+        var id = (await LeerAsync(await PostAsync(), HttpStatusCode.Accepted)).GetProperty("id").GetInt32();
+        await escrito.Task.WaitAsync(Esperar.Tope);
+        Assert.Equal(HttpStatusCode.OK, (await _http.PostAsync($"/api/agentes/ejecuciones/{id}/cancelar",
+            new StringContent("{}", Encoding.UTF8, "application/json"))).StatusCode);
+        var cancelada = await EsperarAsync(id, "Cancelada");
+
+        Assert.Equal("Cancelada", cancelada.GetProperty("estado").GetString());
+        Assert.NotEqual(FotoCurriculum.Mensaje(["Candidaturas/CV_Inventado.docx"]), cancelada.GetProperty("error").GetString());
+    }
+
+    /// <summary>
+    /// Si al terminar no se puede volver a listar la Curriculum (aquí ha desaparecido), Error inesperado con el coste real,
+    /// no con el presupuesto entero, y sin aplicar nada. Solo fuera de Windows: el bloqueo compartido está abierto dentro y
+    /// Windows no deja borrar la carpeta.
+    /// </summary>
+    [FactFueraDeWindows("Windows no deja borrar la Curriculum con el bloqueo compartido abierto dentro")]
+    public async Task Rastreo_SiAlTerminarNoSePuedeMirarLaCurriculum_QuedaEnErrorInesperadoConElCosteReal()
+    {
+        Programar();
+        Falso.AntesDeResponder = (peticion, _) =>
+        {
+            Directory.Delete(peticion.CarpetaTrabajo, recursive: true);
+            return Task.CompletedTask;
+        };
+
+        var error = await RastrearAsync("Error");
+
+        EsError(error, MensajesEjecucion.Inesperado);
+        Assert.Equal(JsonValueKind.Null, error.GetProperty("rastreoId").ValueKind);
+        await NingunRastreoDeLaAppAsync();
+    }
+
     /// <summary>
     /// M2 de la revisión del PR 3: un enlace de fuera de los portales es la vía para sacar datos al hacer clic. Esas ofertas,
     /// y las del informe que la respuesta no trae, quedan dejadas de lado, y el resumen cuenta los enlaces de fuera.

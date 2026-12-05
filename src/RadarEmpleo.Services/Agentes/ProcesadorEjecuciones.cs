@@ -294,13 +294,6 @@ public sealed class ProcesadorEjecuciones : BackgroundService
                 await CambiarAsync(id, e => e.Interrumpir(_reloj.AhoraUtc, coste));
                 return;
             }
-            // Ha cambiado algo de Curriculum que no le tocaba: Error y su resultado no se aplica (el log, sin rutas).
-            if (foto?.Cambios() is { Count: > 0 } cambios)
-            {
-                _log.LogWarning("La ejecución {Id} deja {Numero} cambios en Curriculum que no le tocaban: no se aplica.", id, cambios.Count);
-                await CambiarAsync(id, e => e.Fallar(_reloj.AhoraUtc, FotoCurriculum.Mensaje(cambios), coste, registroDespues, perfilDespues));
-                return;
-            }
             if (cortadaEntrePartes || partes[^1].Respuesta.Fallo == FalloClaude.Cancelado)
             {
                 await CambiarAsync(id, e =>
@@ -310,6 +303,26 @@ public sealed class ProcesadorEjecuciones : BackgroundService
                 });
                 return;
             }
+            // Después de la cancelación (una cancelada queda Cancelada): si ha cambiado algo de Curriculum que no le tocaba,
+            // Error y su resultado no se aplica. El log, sin rutas.
+            IReadOnlyList<string> cambios;
+            try
+            {
+                cambios = foto?.Cambios() ?? [];
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                _log.LogError("No se ha podido revisar Curriculum al terminar la ejecución {Id} ({Fallo}).", id, DatosEnLog.Fallo(error));
+                await CambiarAsync(id, e => e.Fallar(_reloj.AhoraUtc, MensajesEjecucion.Inesperado, coste, registroDespues, perfilDespues));
+                return;
+            }
+            if (cambios.Count > 0)
+            {
+                _log.LogWarning("La ejecución {Id} deja {Numero} cambios en Curriculum que no le tocaban: no se aplica.", id, cambios.Count);
+                await CambiarAsync(id, e => e.Fallar(_reloj.AhoraUtc, FotoCurriculum.Mensaje(cambios), coste, registroDespues, perfilDespues));
+                return;
+            }
+
 
             foreach (var (peticion, respuesta) in partes.Where(p => !p.Respuesta.Correcta))
                 _log.LogInformation("La ejecución {Id}{Parte} no ha salido: {Fallo} ({Detalle}).", id,
