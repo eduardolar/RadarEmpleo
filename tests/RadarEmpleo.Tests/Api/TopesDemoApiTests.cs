@@ -216,4 +216,28 @@ public sealed class TopesDemoApiTests
     [InlineData("OPTIONS", false)]
     public void EsEscritura_SoloLoQueCambiaAlgo(string metodo, bool esperado) =>
         Assert.Equal(esperado, ProteccionDemo.EsEscritura(metodo));
+
+    [Fact]
+    public async Task EnDemo_AlResembrar_LaBdVuelveASuTamano()
+    {
+        using var fabrica = new FabricaApi("Demo");
+        var ruta = fabrica.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value.RutaBaseDatosEfectiva();
+        // Con el -wal: la BD va en modo WAL y lo último puede estar todavía allí.
+        long Tamano() => new[] { ruta, ruta + "-wal" }.Sum(archivo => File.Exists(archivo) ? new FileInfo(archivo).Length : 0);
+        var inicial = Tamano();
+        var candidaturaId = await EnLaBdAsync(fabrica, db => db.Candidaturas.Select(c => c.Id).FirstAsync());
+        await EnLaBdAsync(fabrica, db =>
+        {
+            db.Notas.AddRange(Enumerable.Range(0, 1000).Select(i =>
+                new Nota { CandidaturaId = candidaturaId, Texto = new string('x', 5000), Fecha = DateTime.UtcNow, Origen = Origen.Manual }));
+            return db.SaveChangesAsync();
+        });
+        Assert.True(Tamano() > inicial * 4, "Las notas de relleno tenían que hacer crecer la BD.");
+
+        await fabrica.Services.GetServices<IHostedService>().OfType<ResembradoDemo>().Single().ResembrarAsync(CancellationToken.None);
+
+        var final = Tamano();
+        Assert.True(final < inicial * 2, $"La BD sigue en {final} bytes; al arrancar tenía {inicial}.");
+        Assert.Equal(0, await EnLaBdAsync(fabrica, db => db.Notas.CountAsync(n => n.Texto.Length == 5000)));
+    }
 }
