@@ -16,7 +16,8 @@ internal static class BarridoTemporales
     /// <summary>Lo más reciente que se deja: ninguna ejecución de los tests dura tanto.</summary>
     public static readonly TimeSpan Antiguedad = TimeSpan.FromHours(24);
 
-    // Los tests son una biblioteca, pero nadie más la carga: aquí el inicializador de módulo es justo lo que se quiere.
+    // Los tests son un ejecutable (xUnit v3) y nadie más carga su ensamblado: aquí el inicializador de módulo es justo
+    // lo que se quiere.
 #pragma warning disable CA2255
     [ModuleInitializer]
 #pragma warning restore CA2255
