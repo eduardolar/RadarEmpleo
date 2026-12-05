@@ -156,6 +156,39 @@ namespace RadarEmpleo.Data.Migraciones
                     b.ToTable("Candidaturas");
                 });
 
+            modelBuilder.Entity("RadarEmpleo.Domain.DispositivoMovil", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("FechaAlta")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("FechaRevocado")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("HashToken")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UltimoUso")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HashToken")
+                        .IsUnique();
+
+                    b.ToTable("DispositivosMovil", (string)null);
+                });
+
             modelBuilder.Entity("RadarEmpleo.Domain.Documento", b =>
                 {
                     b.Property<int>("Id")

@@ -1,0 +1,78 @@
+using System.Security.Cryptography;
+using System.Text;
+
+namespace RadarEmpleo.Domain;
+
+/// <summary>
+/// Un móvil vinculado (F12): entra por el endpoint «Remoto» con su código en la cabecera <c>X-Radar-Token</c>. Del código
+/// solo se guarda el SHA-256 (<see cref="ReglasMovil.Hash"/>), nunca el código. Desvincularlo pone
+/// <see cref="FechaRevocado"/> y deja de valer al momento.
+/// </summary>
+public class DispositivoMovil
+{
+    public const int LargoNombre = 60;
+
+    /// <summary>SHA-256 en hexadecimal.</summary>
+    public const int LargoHash = 64;
+
+    public int Id { get; set; }
+    public string Nombre { get; set; } = "";
+    public string HashToken { get; set; } = "";
+    public DateTime FechaAlta { get; set; }
+
+    /// <summary>La última petición con su código, apuntada como mucho una vez por minuto (<see cref="ReglasMovil.TocaApuntarUso"/>).</summary>
+    public DateTime? UltimoUso { get; set; }
+
+    public DateTime? FechaRevocado { get; set; }
+}
+
+/// <summary>Reglas puras de la vinculación de los móviles: nombres, secretos, caducidad del código del QR y dirección remota.</summary>
+public static class ReglasMovil
+{
+    /// <summary>Lo que vale el código de un solo uso del QR.</summary>
+    public static readonly TimeSpan VigenciaCodigo = TimeSpan.FromMinutes(10);
+
+    /// <summary>Cada cuánto se apunta, como mucho, el último uso de un móvil (para no escribir en la BD en cada petición).</summary>
+    public static readonly TimeSpan IntervaloUltimoUso = TimeSpan.FromMinutes(1);
+
+    /// <summary>Bytes aleatorios del código del QR y del token: en base64url sin relleno, <see cref="LargoSecreto"/> caracteres.</summary>
+    public const int BytesSecreto = 32;
+
+    public const int LargoSecreto = 43;
+
+    public const string MensajeNombreVacio = "Ponle un nombre al móvil.";
+    public const string MensajeNombreLargo = "El nombre del móvil no puede tener más de 60 caracteres.";
+
+    /// <summary>El nombre sin espacios a los lados ni caracteres invisibles; 400 si se queda vacío o pasa de 60.</summary>
+    public static string NormalizarNombre(string? nombre)
+    {
+        var limpio = Textos.QuitarInvisibles(nombre ?? "").Trim();
+        if (limpio.Length == 0) throw new ValidacionException(MensajeNombreVacio, "nombre");
+        if (limpio.Length > DispositivoMovil.LargoNombre) throw new ValidacionException(MensajeNombreLargo, "nombre");
+        return limpio;
+    }
+
+    /// <summary>SHA-256 del secreto en hexadecimal en minúsculas: lo único que se guarda de un código o de un token.</summary>
+    public static string Hash(string secreto) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(secreto)));
+
+    /// <summary>
+    /// Si tiene la forma de un secreto de la app (<see cref="LargoSecreto"/> caracteres de base64url). Lo demás se rechaza
+    /// sin calcular nada ni ir a la BD.
+    /// </summary>
+    public static bool FormatoValido(string? secreto) =>
+        secreto is { Length: LargoSecreto } && secreto.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    /// <summary>Si toca apuntar el último uso: nunca se ha apuntado o hace un minuto o más.</summary>
+    public static bool TocaApuntarUso(DateTime? ultimoUso, DateTime ahoraUtc) =>
+        ultimoUso is not { } antes || ahoraUtc - antes >= IntervaloUltimoUso;
+
+    /// <summary>
+    /// La dirección del PC en la tailnet (<c>Movil:DireccionRemota</c>, p. ej. «radar-pc.tail0000.ts.net») en minúsculas,
+    /// o null si está vacía o no es un nombre de máquina (con esquema, puerto, ruta o comodín no vale).
+    /// </summary>
+    public static string? DireccionValida(string? direccion)
+    {
+        var limpia = direccion?.Trim().ToLowerInvariant();
+        return !string.IsNullOrEmpty(limpia) && limpia.Contains('.') && Uri.CheckHostName(limpia) == UriHostNameType.Dns ? limpia : null;
+    }
+}
