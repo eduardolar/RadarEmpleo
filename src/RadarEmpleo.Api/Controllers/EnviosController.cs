@@ -60,6 +60,16 @@ public class EnviosController(EnviosService envios, DisponibilidadAgentes dispon
             : CandidaturaNoEncontrada();
     }
 
+    /// <summary>
+    /// Los canales que se ofrecen para enviarla (el previsto, el sugerido por el enlace y los que admite crear). 404 si la
+    /// candidatura no existe.
+    /// </summary>
+    [HttpGet("candidaturas/{candidaturaId:int}/envios/canales")]
+    [ProducesResponseType<CanalesEnvioDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CanalesEnvioDto>> Canales(int candidaturaId, CancellationToken cancelacion) =>
+        await envios.CanalesAsync(candidaturaId, cancelacion) is { } canales ? canales : CandidaturaNoEncontrada();
+
     /// <summary>Los de la candidatura, del más nuevo al más viejo. 404 si la candidatura no existe.</summary>
     [HttpGet("candidaturas/{candidaturaId:int}/envios")]
     [ProducesResponseType<List<EnvioDto>>(StatusCodes.Status200OK)]

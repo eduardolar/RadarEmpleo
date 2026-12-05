@@ -309,8 +309,8 @@ public sealed class EnviosApiTests
         var p = await PreparadaAsync(fabrica);
         var url = $"/api/candidaturas/{p.CandidaturaId}/envios";
 
-        // Por un portal hace falta el enlace de la oferta, y esta candidatura no lo tiene.
-        await Es400(await Post(http, url, new { canal = "LinkedIn" }), Envio.CampoEnlace, Envio.MensajeSinEnlace);
+        // Sin enlace ni canal previsto, LinkedIn no se ofrece.
+        await Es400(await Post(http, url, new { canal = "LinkedIn" }), EnviosService.CampoCanal, EnviosService.MensajeCanalNoPermitido);
         await Es400(await Post(http, url, new { }), "canal", "Falta el canal del envío.");
         await Es400(await Post(http, url, new { canal = "Fax" }), "canal", "El valor de «canal» no es válido.");
         Assert.Empty(await EnviosAsync(fabrica));
@@ -964,6 +964,12 @@ public sealed class EnviosApiTests
             (await db.Candidaturas.SingleAsync(c => c.Id == p.CandidaturaId)).Enlace = "https://www.linkedin.com/jobs/view/4000000002";
             await db.SaveChangesAsync();
         }
+
+        using var canales = await http.GetAsync($"/api/candidaturas/{p.CandidaturaId}/envios/canales");
+        var losCanales = await Leer(canales);
+        Assert.Equal(("Correo", "LinkedIn"),
+            (losCanales.GetProperty("canalPrevisto").GetString(), losCanales.GetProperty("canalSugerido").GetString()));
+        Assert.Equal(["Correo", "LinkedIn"], losCanales.GetProperty("permitidos").EnumerateArray().Select(c => c.GetString()));
 
         using var creada = await Post(http, $"/api/candidaturas/{p.CandidaturaId}/envios", new { canal = "LinkedIn" });
         Assert.Equal(HttpStatusCode.Created, creada.StatusCode);

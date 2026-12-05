@@ -57,6 +57,12 @@ public sealed record YaLaHeEnviadoRequest(
     public const int TamanoMaximo = 4 * 1024;
 }
 
+/// <summary>Los canales que se ofrecen para enviar una candidatura: <c>GET /api/candidaturas/{id}/envios/canales</c>.</summary>
+/// <param name="CanalPrevisto">El de su última preparación Lista (el que dedujo la F8, o el correo); null si no hay ninguna.</param>
+/// <param name="CanalSugerido">El que dice el enlace de la oferta (LinkedIn, InfoJobs, la web de la empresa o el correo): solo una propuesta.</param>
+/// <param name="Permitidos">Los que admite crear: esos dos y siempre el correo, sin repetir.</param>
+public sealed record CanalesEnvioDto(CanalEnvio? CanalPrevisto, CanalEnvio CanalSugerido, IReadOnlyList<CanalEnvio> Permitidos);
+
 /// <summary>Una respuesta habitual de formularios del perfil, para copiarla en la hoja.</summary>
 public sealed record RespuestaHojaDto(string Pregunta, string Respuesta);
 

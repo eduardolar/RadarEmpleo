@@ -30,6 +30,8 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     private const int IntentosGuardar = 3;
 
     public const string MensajeSinCanal = "Falta el canal del envío.";
+    public const string MensajeCanalNoPermitido =
+        "Esta candidatura no se puede enviar por ese canal: elige el correo, el previsto en la preparación o el del enlace de la oferta.";
     public const string MensajeOfertaCerrada =
         "Según el último análisis, la oferta ya no admite candidaturas. Si sabes que sigue abierta, pulsa «Usar igualmente».";
     public const string MensajeResumenCambiadoPortal =
@@ -71,7 +73,7 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     /// solo falla la carta, va el CV y la respuesta lleva un aviso de por qué (<see cref="LectorAdjuntos.LeerParaBorrador"/>).
     /// Null si la candidatura no existe.
     /// </summary>
-    /// <exception cref="ValidacionException">Sin canal, o el enlace de la oferta no vale para un portal (campo <c>enlace</c>).</exception>
+    /// <exception cref="ValidacionException">Sin canal o con uno que no se ofrece (<see cref="CanalesAsync"/>), o el enlace de la oferta no vale para un portal (campo <c>enlace</c>).</exception>
     /// <exception cref="ReglaNegocioException">Los de <see cref="ReglasEnvio.Comprobar"/> (<see cref="CodigosEnvio.Activo"/>
     /// con <c>envioActivoId</c>…), por un portal con la
     /// oferta cerrada según el último análisis y sin <see cref="CrearEnvioRequest.UsarIgualmente"/>
@@ -87,6 +89,7 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         var preparaciones = await db.Preparaciones.AsNoTracking().Where(p => p.CandidaturaId == candidaturaId).ToListAsync(cancelacion);
         var envios = await db.Envios.AsNoTracking().Where(e => e.CandidaturaId == candidaturaId).ToListAsync(cancelacion);
         var preparacion = ReglasEnvio.Comprobar(candidatura, preparaciones, envios);
+        if (!Permitidos(preparacion, candidatura).Contains(canal)) throw new ValidacionException(MensajeCanalNoPermitido, CampoCanal);
         if (canal != CanalEnvio.Correo && !peticion.UsarIgualmente && await OfertaCerradaAsync(db, candidaturaId, cancelacion))
             throw new ReglaNegocioException(MensajeOfertaCerrada, CodigosPreparacion.OfertaCerrada);
         var (adjuntos, avisoCarta) = lector.LeerParaBorrador(preparacion, candidatura.Documentos);
@@ -122,6 +125,28 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         }
         return await ADtoAsync(db, envio, cancelacion, avisoCarta);
     }
+
+    /// <summary>
+    /// Los canales que se ofrecen para enviar la candidatura: el previsto de su última preparación Lista (null si no hay
+    /// ninguna), el sugerido por el enlace de la oferta y los que se admiten al crear (esos dos y siempre el correo). Null si
+    /// la candidatura no existe.
+    /// </summary>
+    public async Task<CanalesEnvioDto?> CanalesAsync(int candidaturaId, CancellationToken cancelacion = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(cancelacion);
+        var candidatura = await db.Candidaturas.AsNoTracking().FirstOrDefaultAsync(c => c.Id == candidaturaId, cancelacion);
+        if (candidatura is null) return null;
+        var lista = await db.Preparaciones.AsNoTracking()
+            .Where(p => p.CandidaturaId == candidaturaId && p.Estado == EstadoPreparacion.Lista)
+            .OrderByDescending(p => p.FechaEstado).ThenByDescending(p => p.Id).FirstOrDefaultAsync(cancelacion);
+        var sugerido = ReglasEnvio.CanalSugerido(candidatura);
+        return new CanalesEnvioDto(lista is null ? null : ReglasEnvio.CanalDe(lista), sugerido,
+            lista is null ? [CanalEnvio.Correo, sugerido] : Permitidos(lista, candidatura));
+    }
+
+    /// <summary>El previsto de la preparación, el sugerido por el enlace y el correo, sin repetir y en el orden de <see cref="CanalEnvio"/>.</summary>
+    private static List<CanalEnvio> Permitidos(Preparacion preparacion, Candidatura candidatura) =>
+        new[] { CanalEnvio.Correo, ReglasEnvio.CanalDe(preparacion), ReglasEnvio.CanalSugerido(candidatura) }.Distinct().Order().ToList();
 
     /// <summary>¿Dice el último análisis del encaje de la candidatura que la oferta está cerrada? (No descarga nada.)</summary>
     private static async Task<bool> OfertaCerradaAsync(AppDbContext db, int candidaturaId, CancellationToken cancelacion) =>

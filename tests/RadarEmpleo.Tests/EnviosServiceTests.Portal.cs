@@ -257,4 +257,22 @@ public sealed partial class EnviosServiceTests
         Assert.Equal((EstadoCandidatura.Enviada, antes.Historial.Count, 1), (despues.Estado, despues.Historial.Count, despues.Recordatorios.Count));
         Assert.Equal(EstadoEnvio.Enviada, Assert.Single(await EnviosAsync()).Estado);
     }
+
+    [Fact]
+    public async Task Canales_PrevistoSugeridoYPermitidos_YOtroCanal400SinCrearNada()
+    {
+        var p = await PreparadaConEnlaceAsync();
+
+        var canales = (await Servicio().CanalesAsync(p.CandidaturaId))!;
+
+        Assert.Equal(((CanalEnvio?)CanalEnvio.Correo, CanalEnvio.LinkedIn), (canales.CanalPrevisto, canales.CanalSugerido));
+        Assert.Equal([CanalEnvio.Correo, CanalEnvio.LinkedIn], canales.Permitidos);
+        Assert.Null(await Servicio().CanalesAsync(999));
+
+        var error = await Assert.ThrowsAsync<ValidacionException>(() =>
+            Servicio().CrearAsync(p.CandidaturaId, new CrearEnvioRequest(CanalEnvio.InfoJobs)));
+
+        Assert.Equal((EnviosService.MensajeCanalNoPermitido, "canal"), (error.Message, error.Campo));
+        Assert.Empty(await EnviosAsync());
+    }
 }
