@@ -45,4 +45,15 @@ public static class DominiosRastreo
 
     /// <summary>Las reglas de <c>--allowedTools</c>, una por dominio: <c>WebFetch(domain:…)</c>. Nunca <c>WebFetch</c> suelto.</summary>
     public static readonly string ReglasWebFetch = string.Join(',', Todos.Select(d => $"WebFetch(domain:{d})"));
+
+    /// <summary>
+    /// Las reglas de <c>--disallowedTools</c> que cierran las webs que Claude abre sin preguntar
+    /// (<see cref="WebsPreaprobadasClaude"/>): un <c>WebFetch(domain:…)</c> por servidor, salvo los de <see cref="Todos"/>,
+    /// que nunca se bloquean. Las reglas deny se miran antes que los hosts preaprobados, así que estas sí cierran.
+    /// </summary>
+    public static readonly string ReglasWebFetchDenegadas = ReglasDenegadasPara(WebsPreaprobadasClaude.Servidores);
+
+    /// <summary>Las reglas deny de <paramref name="preaprobadas"/>, sin los servidores de <see cref="Todos"/>.</summary>
+    internal static string ReglasDenegadasPara(IEnumerable<string> preaprobadas) => string.Join(',',
+        preaprobadas.Except(Todos, StringComparer.OrdinalIgnoreCase).Select(d => $"WebFetch(domain:{d})"));
 }

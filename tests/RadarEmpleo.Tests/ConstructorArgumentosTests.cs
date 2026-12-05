@@ -208,7 +208,7 @@ public class ConstructorArgumentosTests
             Con("3.00",
                 "--tools", "Write,WebFetch,WebSearch",
                 "--allowedTools", $"WebSearch,{ReglasWebFetch},Edit(./rastreos/rastreo_2026-11-16_2.md)",
-                "--disallowedTools", $"Bash,NotebookEdit,Agent,Skill,Edit(./ofertas-enviadas.md),Edit(./perfil-busqueda.md),{Lecturas}"),
+                "--disallowedTools", $"Bash,NotebookEdit,Agent,Skill,Edit(./ofertas-enviadas.md),Edit(./perfil-busqueda.md),{Lecturas},{DominiosRastreo.ReglasWebFetchDenegadas}"),
             Construir(DefinicionesTareas.Rastreo, Valores(informe: "rastreo_2026-11-16_2.md")));
         Assert.Equal(CarpetaTrabajo.Curriculum, DefinicionesTareas.Rastreo.Carpeta);
         Assert.Equal(TimeSpan.FromMinutes(30), DefinicionesTareas.Rastreo.TiempoMaximo);
@@ -247,6 +247,51 @@ public class ConstructorArgumentosTests
         Assert.DoesNotContain(DominiosRastreo.Todos, d => d.Contains("linkedin", StringComparison.OrdinalIgnoreCase));
         // WebSearch sí va libre.
         Assert.Contains("WebSearch", permitidas);
+    }
+
+    [Fact]
+    public void Rastreo_DeniegaCadaWebQueClaudeAbreSinPreguntar()
+    {
+        // Claude Code abre esas webs con WebFetch aunque no estén permitidas, salvo que una regla deny las cierre.
+        var denegadas = Valor(Construir(DefinicionesTareas.Rastreo), "--disallowedTools")!.Split(',');
+        var deWebFetch = denegadas.Where(d => d.StartsWith("WebFetch", StringComparison.Ordinal)).ToList();
+
+        Assert.Equal(WebsPreaprobadasClaude.Servidores.Select(s => $"WebFetch(domain:{s})"), deWebFetch);
+        Assert.Equal(89, deWebFetch.Count);
+        foreach (var web in new[] { "learn.microsoft.com", "cloud.google.com", "www.docker.com", "nodejs.org", "www.mongodb.com",
+                     "developer.apple.com", "docs.python.org", "github.com", "huggingface.co", "vercel.com", "www.kaggle.com", "wordpress.org" })
+            Assert.Contains($"WebFetch(domain:{web})", deWebFetch);
+        // Sin rutas: la regla deny va por servidor.
+        Assert.All(deWebFetch, d => Assert.Matches(@"\AWebFetch\(domain:[a-z0-9-]+(\.[a-z0-9-]+)+\)\z", d));
+    }
+
+    [Fact]
+    public void Rastreo_NoDeniegaNingunPortal()
+    {
+        var argumentos = Construir(DefinicionesTareas.Rastreo);
+        var denegadas = Valor(argumentos, "--disallowedTools")!.Split(',');
+        var permitidas = Valor(argumentos, "--allowedTools")!.Split(',');
+
+        Assert.Empty(denegadas.Intersect(permitidas));
+        Assert.Empty(WebsPreaprobadasClaude.Servidores.Intersect(DominiosRastreo.Todos, StringComparer.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void ReglasDenegadas_UnPortalQueTambienEstaPreaprobado_NoSeBloquea()
+    {
+        Assert.Equal("WebFetch(domain:nodejs.org),WebFetch(domain:go.dev)",
+            DominiosRastreo.ReglasDenegadasPara(["nodejs.org", "jobs.lever.co", "ES.INDEED.COM", "go.dev"]));
+    }
+
+    [Fact]
+    public void Rastreo_ConElEsquemaReal_CabeDeSobraEnLaLineaDeComandosDeWindows()
+    {
+        // CreateProcess admite 32.767 caracteres; cada argumento puede ir entre comillas y con sus comillas escapadas.
+        var argumentos = ConstructorArgumentos.Construir(DefinicionesTareas.Rastreo, Prompts.Esquema(DefinicionesTareas.Rastreo),
+            Valores(informe: "rastreo_2026-11-16_12.md"));
+        var largo = "claude.exe".Length + argumentos.Sum(a => a.Length + 3 + a.Count(c => c == '"'));
+
+        Assert.InRange(largo, 1, 16_000);
     }
 
     [Fact]
