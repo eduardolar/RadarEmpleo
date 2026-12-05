@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Http.Features;
@@ -37,7 +39,7 @@ public static class ProteccionDemo
             var porMinuto = configuracion.GetValue("Demo:PeticionesPorMinuto", PeticionesPorMinutoPorDefecto);
             opciones.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             opciones.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
-                RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "",
+                RateLimitPartition.GetFixedWindowLimiter(Clave(http.Connection.RemoteIpAddress),
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = porMinuto, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             opciones.OnRejected = (contexto, cancelacion) =>
             {
@@ -46,6 +48,15 @@ public static class ProteccionDemo
             };
         });
     }
+
+    /// <summary>
+    /// La cuenta del limitador: una por IPv4 (también si llega como IPv6 con la IPv4 dentro), y una por red /64 en IPv6,
+    /// que un cliente suele tener entera y podría ir cambiando de dirección para esquivar el límite.
+    /// </summary>
+    public static string Clave(IPAddress? ip) =>
+        ip is { AddressFamily: AddressFamily.InterNetworkV6 } v6 && !v6.IsIPv4MappedToIPv6
+            ? Convert.ToHexString(v6.GetAddressBytes(), 0, 8)
+            : ip?.MapToIPv4().ToString() ?? "";
 
     /// <summary>
     /// En la demo, al principio de la tubería: la IP del cliente sale de <c>X-Forwarded-For</c> mirando solo los

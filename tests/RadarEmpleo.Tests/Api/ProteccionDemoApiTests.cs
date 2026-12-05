@@ -57,6 +57,31 @@ public sealed class ProteccionDemoApiTests
         Assert.Equal(HttpStatusCode.TooManyRequests, (await cliente.SendAsync(Salud("198.51.100.3, 203.0.113.10"))).StatusCode);
     }
 
+    /// <summary>Las IPv6 de la misma red /64 comparten cuenta: cambiar la parte del final no esquiva el limitador.</summary>
+    [Fact]
+    public async Task EnDemo_IpsV6DeLaMismaRed64_CompartenCuenta_YOtraRedSigue()
+    {
+        using var fabrica = new FabricaApi("Demo", configuracion: ConPeticiones(2));
+        using var cliente = fabrica.CreateClient();
+
+        Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Salud("2001:db8:1:2::1"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Salud("2001:db8:1:2:aaaa::2"))).StatusCode);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await cliente.SendAsync(Salud("2001:db8:1:2:ffff:ffff:ffff:ffff"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Salud("2001:db8:1:3::1"))).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("203.0.113.10", "203.0.113.10")]
+    [InlineData("::ffff:203.0.113.10", "203.0.113.10")]
+    [InlineData("2001:db8:1:2::1", "20010DB800010002")]
+    [InlineData("2001:db8:1:2:ffff:ffff:ffff:ffff", "20010DB800010002")]
+    [InlineData("2001:db8:1:3::1", "20010DB800010003")]
+    [InlineData("::1", "0000000000000000")]
+    [InlineData(null, "")]
+    public void Clave_AgrupaLasIpv6PorRed64_YLasIpv4VanPorIp(string? ip, string esperada) =>
+        Assert.Equal(esperada, ProteccionDemo.Clave(ip is null ? null : IPAddress.Parse(ip)));
+
     [Fact]
     public async Task EnLocal_NoHayLimitador()
     {
