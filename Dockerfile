@@ -17,7 +17,7 @@ COPY web/ ./
 RUN npx ng build
 
 # --- 2. La API (.NET) ---
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS api
 WORKDIR /src
 # Services incrusta los prompts y el script de PDF; la API lleva la Curriculum inventada de datos-ejemplo.
 COPY prompts/ prompts/
