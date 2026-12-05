@@ -16,18 +16,29 @@ public static class ConfiguracionLocal
     /// las variables de entorno y los argumentos de línea de comandos de la aplicación: así pisa a
     /// appsettings.json, pero <c>--RadarEmpleo:RutaBaseDatos=…</c> o una variable de entorno siempre
     /// mandan sobre él. Si no hay ningún JSON todavía, se pone el primero. Si lo que ya hay (los appsettings, el entorno y
-    /// los argumentos) no dice modo Local, no se añade.
+    /// los argumentos) no dice modo Local, no se añade: va <see cref="ArchivoDemo"/> en su lugar.
     /// </summary>
     public static void Anadir(IConfigurationManager configuracion)
     {
-        if (!EsModoLocal(configuracion)) return;
-        var fuente = new JsonConfigurationSource
-        {
-            Path = Archivo,
-            Optional = true,
-            ReloadOnChange = true
-        };
+        if (EsModoLocal(configuracion))
+            InsertarTrasLosJson(configuracion, new JsonConfigurationSource { Path = Archivo, Optional = true, ReloadOnChange = true });
+        else
+            InsertarTrasLosJson(configuracion, new JsonConfigurationSource { Path = ArchivoDemo, Optional = true });
+    }
 
+    /// <summary>
+    /// La configuración de la demo publicada (sus rutas en el contenedor, su endpoint y su <c>AllowedHosts</c>). Va en el
+    /// mismo sitio que <see cref="Archivo"/> y solo si el modo, dicho antes (en la imagen, por una variable de entorno), no
+    /// es Local: la demo arranca en el entorno Production, así que <c>appsettings.{Entorno}.json</c> no la cargaría.
+    /// </summary>
+    public const string ArchivoDemo = "appsettings.Demo.json";
+
+    /// <summary>
+    /// Inserta <paramref name="fuente"/> justo después del último archivo JSON ya registrado: pisa a los appsettings, pero
+    /// las variables de entorno y los argumentos siguen mandando.
+    /// </summary>
+    private static void InsertarTrasLosJson(IConfigurationManager configuracion, JsonConfigurationSource fuente)
+    {
         var fuentes = configuracion.Sources;
         var ultimoJson = -1;
         for (var i = 0; i < fuentes.Count; i++)

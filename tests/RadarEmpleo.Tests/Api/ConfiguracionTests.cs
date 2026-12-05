@@ -56,6 +56,47 @@ public sealed class ConfiguracionTests : IDisposable
         Assert.DoesNotContain(configuracion.Sources, f => f is FileConfigurationSource { Path: ConfiguracionLocal.Archivo });
     }
 
+    /// <summary>En la demo va appsettings.Demo.json en el sitio del local: pisa a appsettings.json y los argumentos le mandan.</summary>
+    [Fact]
+    public void Anadir_EnDemo_CargaElDeLaDemo_YLosArgumentosMandan()
+    {
+        File.WriteAllText(Path.Combine(_carpeta, ConfiguracionLocal.ArchivoDemo),
+            """{ "RadarEmpleo": { "RutaBaseDatos": "desde-demo.db", "CarpetaCurriculum": "carpeta-demo" } }""");
+
+        var configuracion = Construir(["--RadarEmpleo:Modo=Demo", "--RadarEmpleo:RutaBaseDatos=desde-argumento.db"]);
+
+        Assert.Equal(("desde-argumento.db", "carpeta-demo"),
+            (configuracion["RadarEmpleo:RutaBaseDatos"], configuracion["RadarEmpleo:CarpetaCurriculum"]));
+    }
+
+    [Fact]
+    public void Anadir_EnLocal_NoCargaElDeLaDemo()
+    {
+        File.WriteAllText(Path.Combine(_carpeta, ConfiguracionLocal.ArchivoDemo), """{ "RadarEmpleo": { "CarpetaCurriculum": "carpeta-demo" } }""");
+
+        var configuracion = Construir([]);
+
+        Assert.Equal("carpeta-local", configuracion["RadarEmpleo:CarpetaCurriculum"]);
+        Assert.DoesNotContain(configuracion.Sources, f => f is FileConfigurationSource { Path: ConfiguracionLocal.ArchivoDemo });
+    }
+
+    /// <summary>El de la demo publicada: AllowedHosts concreto, sin modo (lo pone la imagen), sin el PC ni el móvil y sin agentes.</summary>
+    [Fact]
+    public void AppsettingsDemoDelProyecto_HostsConcretos_SinModo_SoloPublico()
+    {
+        var configuracion = new ConfigurationBuilder()
+            .SetBasePath(AppContext.BaseDirectory)
+            .AddJsonFile(ConfiguracionLocal.ArchivoDemo, optional: false)
+            .Build();
+
+        Assert.True(ConfiguracionDemo.HostsConcretos(configuracion["AllowedHosts"]));
+        Assert.Null(configuracion["RadarEmpleo:Modo"]);
+        Assert.Equal(("", ""), (configuracion["Kestrel:Endpoints:Local:Url"], configuracion["Kestrel:Endpoints:Remoto:Url"]));
+        Assert.Equal("false", configuracion["Agentes:Habilitado"], ignoreCase: true);
+        Assert.Equal(("/datos/radar.db", "/datos/Curriculum"),
+            (configuracion["RadarEmpleo:RutaBaseDatos"], configuracion["RadarEmpleo:CarpetaCurriculum"]));
+    }
+
     /// <summary>En los tests el modo llega después (como la configuración de WebApplicationFactory): se quita al crear la app.</summary>
     [Fact]
     public void QuitarEnDemo_ConElModoQueLlegaDespues_QuitaElLocal()
