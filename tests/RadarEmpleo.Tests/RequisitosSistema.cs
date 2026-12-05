@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace RadarEmpleo.Tests;
@@ -98,16 +99,21 @@ internal static class RequisitosSistema
     }
 }
 
+// Los atributos de aquí abajo pasan a xUnit el archivo y la línea del test (los rellena el compilador): así el explorador
+// de tests sabe dónde está cada uno (xUnit3003).
+
 /// <summary><c>[Fact]</c> que solo se ejecuta en Windows; en otro sistema sale omitido con el motivo.</summary>
 public sealed class FactSoloWindowsAttribute : FactAttribute
 {
-    public FactSoloWindowsAttribute(string motivo) => Skip = RequisitosSistema.SoloWindows(motivo);
+    public FactSoloWindowsAttribute(string motivo, [CallerFilePath] string? archivo = null, [CallerLineNumber] int linea = -1)
+        : base(archivo, linea) => Skip = RequisitosSistema.SoloWindows(motivo);
 }
 
 /// <summary><c>[Fact]</c> de lo que pasa fuera de Windows (en el CI, ubuntu); en Windows sale omitido con el motivo.</summary>
 public sealed class FactFueraDeWindowsAttribute : FactAttribute
 {
-    public FactFueraDeWindowsAttribute(string motivo) => Skip = OperatingSystem.IsWindows() ? $"Solo se prueba fuera de Windows: {motivo}." : null;
+    public FactFueraDeWindowsAttribute(string motivo, [CallerFilePath] string? archivo = null, [CallerLineNumber] int linea = -1)
+        : base(archivo, linea) => Skip = OperatingSystem.IsWindows() ? $"Solo se prueba fuera de Windows: {motivo}." : null;
 }
 
 /// <summary>
@@ -118,7 +124,8 @@ public sealed class FactConWordAttribute : FactAttribute
 {
     public const string Variable = "RADAR_PRUEBA_WORD";
 
-    public FactConWordAttribute() =>
+    public FactConWordAttribute([CallerFilePath] string? archivo = null, [CallerLineNumber] int linea = -1)
+        : base(archivo, linea) =>
         Skip = RequisitosSistema.SoloWindows("la conversión a PDF usa Word")
             ?? (Environment.GetEnvironmentVariable(Variable) == "1" ? null : $"Abre Word de verdad: solo con {Variable}=1 y el visto bueno de Eduardo.");
 }
@@ -126,7 +133,8 @@ public sealed class FactConWordAttribute : FactAttribute
 /// <summary><c>[Theory]</c> que solo se ejecuta en Windows; en otro sistema sale omitido con el motivo.</summary>
 public sealed class TheorySoloWindowsAttribute : TheoryAttribute
 {
-    public TheorySoloWindowsAttribute(string motivo) => Skip = RequisitosSistema.SoloWindows(motivo);
+    public TheorySoloWindowsAttribute(string motivo, [CallerFilePath] string? archivo = null, [CallerLineNumber] int linea = -1)
+        : base(archivo, linea) => Skip = RequisitosSistema.SoloWindows(motivo);
 }
 
 /// <summary>
@@ -135,18 +143,21 @@ public sealed class TheorySoloWindowsAttribute : TheoryAttribute
 /// </summary>
 public sealed class FactConEnlacesSimbolicosAttribute : FactAttribute
 {
-    public FactConEnlacesSimbolicosAttribute(string? soloWindows = null) =>
+    public FactConEnlacesSimbolicosAttribute(string? soloWindows = null, [CallerFilePath] string? archivo = null, [CallerLineNumber] int linea = -1)
+        : base(archivo, linea) =>
         Skip = (soloWindows is null ? null : RequisitosSistema.SoloWindows(soloWindows)) ?? RequisitosSistema.EnlacesSimbolicos();
 }
 
 /// <summary><c>[Fact]</c> que necesita nombres cortos (8.3): solo en Windows y en un disco que los genere.</summary>
 public sealed class FactConNombresCortosAttribute : FactAttribute
 {
-    public FactConNombresCortosAttribute() => Skip = RequisitosSistema.NombresCortos();
+    public FactConNombresCortosAttribute([CallerFilePath] string? archivo = null, [CallerLineNumber] int linea = -1)
+        : base(archivo, linea) => Skip = RequisitosSistema.NombresCortos();
 }
 
 /// <summary><c>[Fact]</c> que crea enlaces duros: solo en Windows y en un disco que los admita.</summary>
 public sealed class FactConEnlacesDurosAttribute : FactAttribute
 {
-    public FactConEnlacesDurosAttribute() => Skip = RequisitosSistema.EnlacesDuros();
+    public FactConEnlacesDurosAttribute([CallerFilePath] string? archivo = null, [CallerLineNumber] int linea = -1)
+        : base(archivo, linea) => Skip = RequisitosSistema.EnlacesDuros();
 }
