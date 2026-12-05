@@ -158,6 +158,12 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     /// candidatura en Enviada (origen Manual: la envió él) con su seguimiento y una nota, y <c>envios.md</c> regenerado.
     /// Repetirlo con el mismo resumen (doble clic) devuelve cómo está sin tocar nada. Antes relee los PDF: si han cambiado
     /// desde que se abrió la hoja, no se apunta. Null si no existe.
+    /// <para>
+    /// No exige que la candidatura siga en Preparada (el correo sí, en <see cref="ConfirmarAsync"/>): aquí la app no manda
+    /// nada, solo apunta lo que Eduardo ya ha hecho en el portal, y negarse dejaría la solicitud pendiente aunque ya haya
+    /// salido. Si la candidatura ya no puede pasar a Enviada (la ha movido a otro estado entre medias), queda como está y
+    /// solo se añade la nota (<see cref="AnotarEnviada"/>).
+    /// </para>
     /// </summary>
     /// <exception cref="ValidacionException">El texto no vale (campo <c>textoConfirmacion</c>).</exception>
     /// <exception cref="ReglaNegocioException"><see cref="CodigosEnvio.NoConfirmable"/> (no está pendiente),
