@@ -144,6 +144,53 @@ public class HtmlATextoTests
         Assert.StartsWith("x", texto);
     }
 
+    /// <summary>
+    /// Dos megas del mismo oculto repetido: cada uno buscaba su cierre recorriendo la página (con el cierre al final,
+    /// todos; sin él, los 20 del tope), unos 2 s. Ahora la búsqueda tiene un tope global, así que tarda poco más que la
+    /// misma página sin ocultar nada. Se compara con esa página en vez de poner un tope de reloj (lo que frena a la una
+    /// frena a la otra): antes salía unas 20 veces más lenta, o cientos con el cierre al final.
+    /// </summary>
+    [Theory]
+    [InlineData("<div hidden>", "", false)]
+    [InlineData("<div hidden>", "</div>", false)]
+    [InlineData("<span hidden></div>", "", false)]
+    [InlineData("<span hidden></div>", "</span>", false)]
+    [InlineData("<div style=\"display:none\">x", "", true)]
+    [InlineData("<div style=\"display:none\">x", "</div>", true)]
+    public void Convertir_DosMegasDelMismoOculto_TardaComoSinOcultos(string oculto, string final, bool conTexto)
+    {
+        const int largo = 2 * 1024 * 1024;
+        var veces = largo / oculto.Length;
+        var html = string.Concat(Enumerable.Repeat(oculto, veces)) + final;
+        // Igual de larga y con las mismas etiquetas, pero sin nada oculto.
+        var visible = html.Replace("hidden", "hiddex").Replace("display:none", "display:nonx");
+
+        var texto = TardaComoSinOcultos(html, visible);
+
+        // Pasado el tope el resto pasa como texto: las «x» se quedan, cada una en su línea.
+        Assert.Equal(conTexto ? string.Join("\n", Enumerable.Repeat("x", veces)) : "", texto);
+    }
+
+    /// <summary>
+    /// Convierte las dos páginas y comprueba que la de los ocultos no tarda más de 8 veces lo que la visible (con el tope
+    /// sale en torno a 3); devuelve el texto de la de los ocultos. Mejor tiempo de 5 rondas alternadas, como en
+    /// <see cref="TardaEnProporcion"/>.
+    /// </summary>
+    private static string TardaComoSinOcultos(string htmlOculto, string htmlVisible)
+    {
+        HtmlATexto.Convertir(htmlVisible);
+        var (visible, oculto, texto) = (TimeSpan.MaxValue, TimeSpan.MaxValue, "");
+        for (var ronda = 0; ronda < 5; ronda++)
+        {
+            visible = Menor(visible, Medir(() => HtmlATexto.Convertir(htmlVisible)));
+            oculto = Menor(oculto, Medir(() => texto = HtmlATexto.Convertir(htmlOculto)));
+        }
+
+        var tope = TimeSpan.FromTicks(visible.Ticks * 8) + TimeSpan.FromMilliseconds(5);
+        Assert.True(oculto < tope, $"Con los ocultos ha tardado {oculto} y sin ellos {visible}.");
+        return texto;
+    }
+
     [Fact]
     public void Convertir_SinTituloNiTexto_DaVacio()
     {
