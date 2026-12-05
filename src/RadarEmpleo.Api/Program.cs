@@ -191,9 +191,10 @@ using (var scope = app.Services.CreateScope())
         app.Logger.LogInformation("Base de datos actualizada. La de antes queda en {Copia}.", copia);
 
     // En la demo, la BD y su Curriculum se vuelven a sembrar con datos inventados. Una Curriculum con archivos que no lleva
-    // la marca de la demo, o con enlaces, no se toca y la demo no arranca.
-    if (ConfiguracionDemo.EsDemo(scope.ServiceProvider))
-        await scope.ServiceProvider.GetRequiredService<SembradorDemo>().SembrarAsync();
+    // la marca de la demo, o con enlaces, no se toca y la demo no arranca. Sin radar sí arranca: se apunta y se vuelve a
+    // escribir al resembrar.
+    if (ConfiguracionDemo.EsDemo(scope.ServiceProvider) && !await scope.ServiceProvider.GetRequiredService<SembradorDemo>().SembrarAsync())
+        app.Logger.LogWarning("{Aviso}", SembradorDemo.MensajeSinRadar);
 
     // Temporales del radar y del perfil que dejó una escritura cortada. Nunca debe impedir el arranque.
     try

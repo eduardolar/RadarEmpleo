@@ -1,8 +1,10 @@
 using System.Text;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using RadarEmpleo.Data;
 using RadarEmpleo.Services;
+using RadarEmpleo.Services.Curriculum;
 using RadarEmpleo.Services.Demo;
 
 // RadarEmpleo.Demo: deja en una carpeta nueva la Curriculum de la demo y su BD (radar-demo.db), con el mismo
@@ -31,7 +33,13 @@ var bd = new DbContextOptionsBuilder<AppDbContext>()
     .Options;
 await using (var db = new AppDbContext(bd)) await db.Database.MigrateAsync();
 var opciones = new OpcionesDemo(EsDemo: true, Path.Combine(salida, "Curriculum"), OpcionesDemo.DatosEjemploJuntoAlEjecutable, rutaBd);
-await new SembradorDemo(new FabricaContextos(bd), new RelojSistema(), opciones, new PreparadorCarpetaDemo(opciones)).SembrarAsync();
+var contextos = new FabricaContextos(bd);
+var reloj = new RelojSistema();
+var preparador = new PreparadorCarpetaDemo(opciones);
+var exportador = new ExportadorRadarMd(contextos, new RutasCurriculum(preparador.Carpeta), reloj, NullLogger<ExportadorRadarMd>.Instance);
+// Sin el radar, la demo generada no es la de la API: que falle (y con ella el CI).
+if (!await new SembradorDemo(contextos, reloj, opciones, preparador, exportador).SembrarAsync())
+    throw new InvalidOperationException(SembradorDemo.MensajeSinRadar);
 // Sin conexiones abiertas: el comprobador lee la BD justo después.
 SqliteConnection.ClearAllPools();
 Console.WriteLine($"Demo generada en {salida}.");

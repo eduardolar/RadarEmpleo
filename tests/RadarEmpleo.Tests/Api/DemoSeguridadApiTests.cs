@@ -136,10 +136,11 @@ public sealed class DemoSeguridadApiTests
         using var http = fabrica.CreateClient();
         var perfil = Path.Combine(fabrica.CarpetaCurriculum, "perfil-busqueda.md");
         var antes = File.ReadAllBytes(perfil);
-        // Lo sembrado por la demo (SembradorAgentesDemo): cuatro ejecuciones y tres preparaciones de ejemplo, ningún envío.
+        // Lo sembrado por la demo (SembradorAgentesDemo y SembradorEnviosDemo): cuatro ejecuciones, cinco preparaciones y los
+        // tres envíos de ejemplo, que son los 1, 2 y 3 de las URL: ninguno cambia de estado ni de resumen.
         var factory = fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>();
         var sembrado = await ContarAsync(factory);
-        Assert.Equal((4, 3, 0), sembrado);
+        Assert.Equal((4, 5, "1 Enviada, 2 EsperaTuOk, 3 SinConfirmar"), (sembrado.Ejecuciones, sembrado.Preparaciones, sembrado.Envios));
 
         foreach (var (metodo, url, agentes) in QueCambian)
         {
@@ -160,10 +161,13 @@ public sealed class DemoSeguridadApiTests
         Assert.False(Directory.Exists(fabrica.CarpetaToken));
     }
 
-    private static async Task<(int Ejecuciones, int Preparaciones, int Envios)> ContarAsync(IDbContextFactory<AppDbContext> factory)
+    /// <summary>Cuántas ejecuciones y preparaciones hay, cada envío con su estado y los resúmenes de los envíos.</summary>
+    private static async Task<(int Ejecuciones, int Preparaciones, string Envios, string Resumenes)> ContarAsync(IDbContextFactory<AppDbContext> factory)
     {
         await using var db = await factory.CreateDbContextAsync();
-        return (await db.EjecucionesAgente.CountAsync(), await db.Preparaciones.CountAsync(), await db.Envios.CountAsync());
+        var envios = await db.Envios.OrderBy(e => e.Id).ToListAsync();
+        return (await db.EjecucionesAgente.CountAsync(), await db.Preparaciones.CountAsync(),
+            string.Join(", ", envios.Select(e => $"{e.Id} {e.Estado}")), string.Join(", ", envios.Select(e => e.HashResumen)));
     }
 
     /// <summary>En la demo no hay documentación, aunque la petición diga ser del PC.</summary>

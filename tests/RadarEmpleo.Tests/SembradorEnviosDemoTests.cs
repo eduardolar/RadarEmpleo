@@ -1,0 +1,233 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using RadarEmpleo.Api.Seguridad;
+using RadarEmpleo.Data;
+using RadarEmpleo.Domain;
+using RadarEmpleo.Services;
+using RadarEmpleo.Services.Agentes;
+using RadarEmpleo.Services.Contratos;
+using RadarEmpleo.Services.Correo;
+using RadarEmpleo.Services.Curriculum;
+using RadarEmpleo.Services.Demo;
+using RadarEmpleo.Tests.Api;
+
+namespace RadarEmpleo.Tests;
+
+/// <summary>
+/// Los envíos de ejemplo de la demo (F13, PR 7, <see cref="SembradorEnviosDemo"/>): uno Enviada con la candidatura en
+/// Enviada, su seguimiento y su nota; un borrador EsperaTuOk cuya vista previa cuadra con los PDF del disco; uno
+/// SinConfirmar; ninguno en Enviando; <c>radar/envios.md</c> como lo escribe la app; la ficha los enseña por la API; al
+/// arrancar otra vez no cambian; y en la demo nada los envía ni los cambia (403). Con BD y carpetas temporales: ningún test
+/// sale a la red.
+/// </summary>
+public sealed class SembradorEnviosDemoTests : ArnesSqliteTests, IDisposable
+{
+    private readonly string _raiz = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"radar-envios-demo-{Guid.NewGuid():N}")).FullName;
+
+    private string Curriculum => Path.Combine(_raiz, "Curriculum");
+
+    private SembradorDemo Sembrador()
+    {
+        var opciones = new OpcionesDemo(true, Curriculum, FabricaApi.CarpetaDatosEjemplo, Path.Combine(_raiz, "radar-demo.db"));
+        return new SembradorDemo(Factory, Reloj, opciones, new PreparadorCarpetaDemo(opciones),
+            new ExportadorRadarMd(Factory, new RutasCurriculum(Curriculum), Reloj, NullLogger<ExportadorRadarMd>.Instance));
+    }
+
+    [Fact]
+    public async Task SiembraLosTres_ConLaFichaDelEnviado_YElBorradorConSuResumenBueno()
+    {
+        await Sembrador().SembrarAsync();
+
+        await using var db = CreateContext();
+        var envios = await db.Envios.Include(e => e.Candidatura).ThenInclude(c => c.Empresa).OrderBy(e => e.Id).ToListAsync();
+        Assert.Equal([("Sauce Energía", EstadoEnvio.Enviada, "seleccion.sauce-energia@example.com"),
+                ("Pinar Cloud", EstadoEnvio.EsperaTuOk, "talento.pinar-cloud@example.com"),
+                ("Olivo Consultores", EstadoEnvio.SinConfirmar, "empleo.olivo-consultores@example.com")],
+            envios.Select(e => (e.Candidatura.Empresa.Nombre, e.Estado, e.Destino)));
+        Assert.All(envios, e => Assert.Equal((CanalEnvio.Correo, ModoEnvio.Manual, SembradorEnviosDemo.Cuenta),
+            (e.Canal, e.Modo, e.CuentaRemitente)));
+        Assert.All(envios, e => Assert.Equal(PlantillaCorreo.Proponer(e.Candidatura.Puesto, e.Candidatura.Empresa.Nombre, "Persona Ejemplo",
+            conCarta: e.LeerAdjuntos().Count == 2), new CorreoPropuesto(e.Asunto, e.Cuerpo)));
+
+        // Enviada hace tres días, como cuando Outlook lo acepta: la candidatura pasa a Enviada ese día, con su seguimiento a
+        // una semana y la nota del correo.
+        var enviada = envios[0];
+        var salio = ReglasRecordatorio.FechaHoraUtc(new DateOnly(2026, 10, 24), new TimeOnly(11, 30));
+        Assert.Equal((salio, salio, Envio.TextoAceptado, (string?)null), (enviada.FechaEnvio, enviada.FechaEstado, enviada.TextoConfirmacion, enviada.Error));
+        var sauce = await db.Candidaturas.Include(c => c.Historial).Include(c => c.Recordatorios).Include(c => c.Notas)
+            .SingleAsync(c => c.Id == enviada.CandidaturaId);
+        Assert.Equal((EstadoCandidatura.Enviada, salio), (sauce.Estado, sauce.FechaEnvio));
+        var paso = sauce.Historial.OrderBy(h => h.Id).Last();
+        Assert.Equal((EstadoCandidatura.Preparada, EstadoCandidatura.Enviada, salio, Origen.Agente, EnviosService.ComentarioEnviada),
+            (paso.De, paso.A, paso.Fecha, paso.Origen, paso.Comentario));
+        var seguimiento = Assert.Single(sauce.Recordatorios);
+        Assert.Equal((TipoRecordatorio.Seguimiento, ReglasEstado.FechaSeguimiento(salio), false, seguimiento.Id),
+            (seguimiento.Tipo, seguimiento.FechaHora, seguimiento.Hecho, paso.SeguimientoCreadoId));
+        var nota = Assert.Single(sauce.Notas);
+        Assert.Equal((EnviosService.NotaEnviada(enviada), salio, Origen.Agente), (nota.Texto, nota.Fecha, nota.Origen));
+
+        // El borrador: el CV y la carta de la preparación Lista, y el resumen es el de lo que hay en el disco (la vista previa
+        // no dice que ha cambiado y «Enviar correo» lo aceptaría).
+        var borrador = envios[1];
+        var preparacion = await db.Preparaciones.SingleAsync(p => p.Id == borrador.PreparacionId);
+        Assert.Equal((EstadoPreparacion.Lista, borrador.CandidaturaId), (preparacion.Estado, preparacion.CandidaturaId));
+        var documentos = await db.Documentos.Where(d => d.CandidaturaId == borrador.CandidaturaId).ToListAsync();
+        var leidos = new LectorAdjuntos(new RutasCurriculum(Curriculum), new OpcionesCorreo()).Leer(preparacion, documentos);
+        Assert.Equal(["CV_Ejemplo_Persona_NET_PinarCloud.pdf", "Carta_Presentacion_Ejemplo_Persona_PinarCloud.pdf"],
+            borrador.LeerAdjuntos().Select(a => a.Nombre));
+        Assert.Equal(leidos.Select(l => l.Adjunto), borrador.LeerAdjuntos());
+        Assert.Equal(borrador.HashResumen, borrador.CalcularResumen(leidos.Select(l => l.Adjunto)));
+        Assert.Equal(((DateTime?)null, (DateTime?)null, (string?)null), (borrador.ConfirmadoEn, borrador.FechaEnvio, borrador.Error));
+
+        var sinConfirmar = envios[2];
+        Assert.Equal((EnviosService.MotivoDesconocido, (DateTime?)null, (string?)null),
+            (sinConfirmar.Error, sinConfirmar.FechaEnvio, sinConfirmar.TextoConfirmacion));
+        Assert.Equal(["CV_Ejemplo_Persona_NET_OlivoConsultores.pdf"], sinConfirmar.LeerAdjuntos().Select(a => a.Nombre));
+        Assert.Equal(EstadoCandidatura.Preparada, (await db.Candidaturas.SingleAsync(c => c.Id == sinConfirmar.CandidaturaId)).Estado);
+    }
+
+    /// <summary><c>radar/envios.md</c> lo escribe el mismo exportador que la app: el enviado y el sin confirmar, el más nuevo primero.</summary>
+    [Fact]
+    public async Task ElRadarDeEnvios_ComoLoEscribeLaApp()
+    {
+        // 27/10/2026, 11:00 en Madrid.
+        await Sembrador().SembrarAsync();
+
+        Assert.Equal("""
+            # Envíos
+
+            NO EDITAR: lo genera RadarEmpleo. `/empleo` lo pasa a `ofertas-enviadas.md`.
+
+            Generado el 2026-10-27 11:00 (hora de Madrid).
+
+            | Fecha | Empresa | Puesto | Canal | Para | Asunto | Adjuntos | Enlace |
+            |---|---|---|---|---|---|---|---|
+            | 2026-10-27 09:38 (sin confirmar) | Olivo Consultores | Analista programador/a .NET | Correo | empleo.olivo-consultores@example.com | Candidatura: Analista programador/a .NET – Persona Ejemplo | CV_Ejemplo_Persona_NET_OlivoConsultores.pdf | https://empleo.example.com/ofertas/4008 |
+            | 2026-10-24 11:30 | Sauce Energía | Desarrollador/a de integraciones .NET | Correo | seleccion.sauce-energia@example.com | Candidatura: Desarrollador/a de integraciones .NET – Persona Ejemplo | CV_Ejemplo_Persona_NET_SauceEnergia.pdf, Carta_Presentacion_Ejemplo_Persona_SauceEnergia.pdf | https://empleo.example.com/ofertas/4012 |
+
+            """.ReplaceLineEndings("\n"), File.ReadAllText(Path.Combine(Curriculum, "radar", "envios.md")));
+        Assert.True(File.Exists(Path.Combine(Curriculum, "radar", "candidaturas.md")));
+    }
+
+    /// <summary>Por el canal público de la demo, la ficha de cada una enseña su envío, sin ninguna acción.</summary>
+    [Fact]
+    public async Task LaFichaDeLaDemo_EnsenaLosTresEnvios()
+    {
+        using var demo = new FabricaApi("Demo", canal: CanalPeticion.Publico);
+        using var http = demo.CreateClient();
+        var candidaturas = (await http.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas", FabricaApi.Json))!;
+
+        var vistos = new List<(string, EstadoCandidatura, EstadoEnvio, string, int, string?, string?)>();
+        foreach (var empresa in new[] { "Sauce Energía", "Pinar Cloud", "Olivo Consultores" })
+        {
+            var candidatura = candidaturas.Single(c => c.Empresa == empresa);
+            var envio = Assert.Single((await http.GetFromJsonAsync<List<EnvioDto>>($"/api/candidaturas/{candidatura.Id}/envios", FabricaApi.Json))!);
+            Assert.Equal(JsonSerializer.Serialize(envio), JsonSerializer.Serialize(await http.GetFromJsonAsync<EnvioDto>($"/api/envios/{envio.Id}", FabricaApi.Json)));
+            Assert.Equal((false, false, false, false), (envio.PuedeEditar, envio.PuedeConfirmar, envio.PuedeCancelar, envio.PuedeMarcarEnviada));
+            Assert.Equal(envio.Adjuntos.Select(a => (a.DocumentoId, a.Nombre, a.Bytes, a.Tipo)), envio.AdjuntosDisponibles.Select(a => (a.DocumentoId, a.Nombre, a.Bytes, a.Tipo)));
+            Assert.All(envio.Adjuntos, a => Assert.True(a.Bytes > 0));
+            vistos.Add((empresa, candidatura.Estado, envio.Estado, envio.Para, envio.Adjuntos.Count, envio.TextoConfirmacion, envio.Error));
+        }
+
+        Assert.Equal([("Sauce Energía", EstadoCandidatura.Enviada, EstadoEnvio.Enviada, "seleccion.sauce-energia@example.com", 2, Envio.TextoAceptado, null),
+                ("Pinar Cloud", EstadoCandidatura.Preparada, EstadoEnvio.EsperaTuOk, "talento.pinar-cloud@example.com", 2, null, null),
+                ("Olivo Consultores", EstadoCandidatura.Preparada, EstadoEnvio.SinConfirmar, "empleo.olivo-consultores@example.com", 1, null,
+                    EnviosService.MotivoDesconocido)],
+            vistos);
+    }
+
+    /// <summary>
+    /// Ninguno se queda en Enviando: ni el arranque de la API ni otro <see cref="EnviosService.RecuperarAsync"/> (con la
+    /// exclusión de la BD tomada, así que de verdad mira) los cambia, y el radar sigue igual.
+    /// </summary>
+    [Fact]
+    public async Task ArrancarOtraVez_NoLosCambia()
+    {
+        using var demo = new FabricaApi("Demo");
+        var factory = demo.Services.GetRequiredService<IDbContextFactory<AppDbContext>>();
+        var radar = Path.Combine(demo.CarpetaCurriculum, "radar", "envios.md");
+        var antes = await FotoAsync(factory);
+        var radarAntes = File.ReadAllBytes(radar);
+
+        using var ambito = demo.Services.CreateScope();
+        var recuperados = await ambito.ServiceProvider.GetRequiredService<EnviosService>().RecuperarAsync();
+
+        Assert.True(demo.Services.GetRequiredService<GuardiaCola>().LlevaLaCola);
+        Assert.Equal(0, recuperados);
+        Assert.Equal(antes, await FotoAsync(factory));
+        Assert.Equal(radarAntes, File.ReadAllBytes(radar));
+        // Y el arranque tampoco: el sin confirmar lo sigue estando por su motivo, no porque «la app se cerró mientras enviaba».
+        await using var db = await factory.CreateDbContextAsync();
+        Assert.Equal([EstadoEnvio.Enviada, EstadoEnvio.EsperaTuOk, EstadoEnvio.SinConfirmar], await db.Envios.OrderBy(e => e.Id).Select(e => e.Estado).ToListAsync());
+        Assert.Equal(EnviosService.MotivoDesconocido, (await db.Envios.SingleAsync(e => e.Estado == EstadoEnvio.SinConfirmar)).Error);
+    }
+
+    /// <summary>
+    /// En la demo nada envía ni cambia los envíos de ejemplo, ni con lo que la app aceptaría (el resumen bueno del borrador)
+    /// y aunque la petición se haga pasar por el PC: 403 de <c>[SoloPc]</c> y todo sigue igual.
+    /// </summary>
+    [Theory]
+    [InlineData(CanalPeticion.Local, DisponibilidadAgentes.MensajeDemo)]
+    [InlineData(CanalPeticion.Publico, DisponibilidadAgentes.MensajeSoloElPc)]
+    public async Task EnLaDemo_NadaLosEnvia_NiLosCambia(CanalPeticion canal, string mensaje)
+    {
+        using var demo = new FabricaApi("Demo", canal: canal);
+        using var http = demo.CreateClient();
+        var factory = demo.Services.GetRequiredService<IDbContextFactory<AppDbContext>>();
+        var antes = await FotoAsync(factory);
+        Envio borrador, sinConfirmar;
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            borrador = await db.Envios.SingleAsync(e => e.Estado == EstadoEnvio.EsperaTuOk);
+            sinConfirmar = await db.Envios.SingleAsync(e => e.Estado == EstadoEnvio.SinConfirmar);
+        }
+
+        var peticiones = new (string Metodo, string Url, object Cuerpo)[]
+        {
+            ("POST", $"/api/envios/{borrador.Id}/confirmar", new ConfirmarEnvioRequest(borrador.HashResumen)),
+            ("PUT", $"/api/envios/{borrador.Id}/correo", new { para = "otra@example.com", asunto = "Hola", cuerpo = "Hola", adjuntosIds = Array.Empty<int>(), hashResumen = borrador.HashResumen }),
+            ("POST", $"/api/envios/{borrador.Id}/cancelar", new { }),
+            ("POST", $"/api/envios/{sinConfirmar.Id}/ya-enviada", new { }),
+            ("POST", $"/api/envios/{sinConfirmar.Id}/no-salio", new { }),
+            ("POST", $"/api/candidaturas/{sinConfirmar.CandidaturaId}/envios", new CrearEnvioRequest(CanalEnvio.Correo))
+        };
+        foreach (var (metodo, url, cuerpo) in peticiones)
+        {
+            using var peticion = new HttpRequestMessage(new HttpMethod(metodo), url)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(cuerpo, FabricaApi.Json), Encoding.UTF8, "application/json")
+            };
+            using var respuesta = await http.SendAsync(peticion);
+            var detalle = (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString();
+            Assert.Equal((url, HttpStatusCode.Forbidden, mensaje), (url, respuesta.StatusCode, detalle));
+        }
+
+        Assert.Equal(antes, await FotoAsync(factory));
+    }
+
+    /// <summary>Los envíos y las candidaturas con todo lo que puede cambiar al enviar, en un texto.</summary>
+    private static async Task<string> FotoAsync(IDbContextFactory<AppDbContext> factory)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return JsonSerializer.Serialize(new
+        {
+            Envios = await db.Envios.OrderBy(e => e.Id).Select(e => new { e.Id, e.Estado, e.Destino, e.Asunto, e.Cuerpo, e.AdjuntosJson,
+                e.HashResumen, e.FechaEstado, e.ConfirmadoEn, e.FechaEnvio, e.TextoConfirmacion, e.Error }).ToListAsync(),
+            Candidaturas = await db.Candidaturas.OrderBy(c => c.Id).Select(c => new { c.Id, c.Estado, c.FechaEnvio }).ToListAsync(),
+            Historial = await db.CambiosEstado.CountAsync(),
+            Notas = await db.Notas.CountAsync(),
+            Recordatorios = await db.Recordatorios.CountAsync()
+        });
+    }
+
+    public new void Dispose()
+    {
+        base.Dispose();
+        try { Directory.Delete(_raiz, recursive: true); } catch (IOException) { /* temporal: ya lo limpiará el sistema */ }
+    }
+}

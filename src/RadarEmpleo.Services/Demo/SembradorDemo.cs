@@ -15,21 +15,30 @@ namespace RadarEmpleo.Services.Demo;
 /// relativas a <see cref="IClock"/> en días de Madrid, así que Inicio siempre tiene algo vencido, algo para hoy y algo para
 /// los próximos días. Antes prepara la Curriculum (<see cref="PreparadorCarpetaDemo"/>). Las empresas, las personas y los
 /// enlaces son inventados (<c>example.com</c>). Nunca siembra en Local. Las ejecuciones de agentes y las preparaciones son de
-/// <see cref="SembradorAgentesDemo"/>; los envíos de ejemplo llegan después (F13, PR 7).
+/// <see cref="SembradorAgentesDemo"/>, y los envíos, de <see cref="SembradorEnviosDemo"/>. Al final, como la app después de
+/// guardar, escribe el radar (<c>radar/candidaturas.md</c> y <c>radar/envios.md</c>) con <paramref name="exportador"/>.
 /// </summary>
-public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, IClock reloj, OpcionesDemo opciones, PreparadorCarpetaDemo preparador)
+public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, IClock reloj, OpcionesDemo opciones, PreparadorCarpetaDemo preparador,
+    IExportadorRadar exportador)
 {
     public const string MensajeBdAjena =
         "La demo solo se siembra en su propia base de datos (nueva o ya sembrada por la demo): nunca en la de por defecto, con una ruta relativa ni en una con datos de otro.";
+
+    public const string MensajeSinRadar = "La demo se ha sembrado, pero no se ha podido escribir su radar (radar/candidaturas.md y radar/envios.md).";
 
     /// <summary>La marca de las BD de la demo (<c>PRAGMA application_id</c>, «RDEM»): solo se vacía una BD nueva o con ella.</summary>
     public const int MarcaBaseDatos = 0x5244454D;
 
     private static readonly string[] Portales = ["LinkedIn", "InfoJobs", "Web de la empresa", "Tecnoempleo"];
 
-    /// <summary>Prepara la carpeta y deja la BD con los datos de la demo de hoy.</summary>
+    /// <summary>
+    /// Prepara la carpeta, deja la BD con los datos de la demo de hoy y escribe el radar. Si el radar no se ha podido
+    /// escribir (el exportador ya lo dice en el log), la demo queda sembrada igual: lo decide quien llama. La API lo apunta
+    /// y sigue; la consola de <c>regenerar-datos-demo.ps1</c> falla con <see cref="MensajeSinRadar"/>.
+    /// </summary>
+    /// <returns>True si el radar también ha quedado escrito.</returns>
     /// <exception cref="InvalidOperationException">No es la demo, la BD no es de la demo o la carpeta no es de la demo.</exception>
-    public async Task SembrarAsync(CancellationToken cancelacion = default)
+    public async Task<bool> SembrarAsync(CancellationToken cancelacion = default)
     {
         if (!opciones.EsDemo) throw new InvalidOperationException(PreparadorCarpetaDemo.MensajeLocal);
         await using var db = await factory.CreateDbContextAsync(cancelacion);
@@ -42,12 +51,15 @@ public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, ICloc
         var datos = new Datos(hoy, ahora);
         List<Rastreo> rastreos;
         SembradorAgentesDemo agentes;
+        SembradorEnviosDemo envios;
         using (var nueva = preparador.Construir(hoy, ahora))
         {
             datos.Rellenar(nueva);
             rastreos = datos.Rastreos(nueva);
             agentes = new SembradorAgentesDemo(hoy, ahora, nueva);
             agentes.Rellenar(datos.Candidaturas);
+            envios = new SembradorEnviosDemo(hoy, ahora, agentes);
+            envios.Rellenar(datos.Candidaturas);
             nueva.Publicar();
         }
 
@@ -60,6 +72,7 @@ public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, ICloc
         db.Preparaciones.AddRange(agentes.Preparaciones);
         await db.SaveChangesAsync(cancelacion);
         db.EjecucionesAgente.AddRange(agentes.Ejecuciones());
+        db.Envios.AddRange(envios.Envios());
 
         // Las ofertas que ya están en el tablero, como al escanear: convertidas y enlazadas a su candidatura.
         var enElTablero = datos.Candidaturas.Where(c => c.Enlace is not null)
@@ -71,6 +84,8 @@ public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, ICloc
         db.Rastreos.AddRange(rastreos);
         await db.SaveChangesAsync(cancelacion);
         await transaccion.CommitAsync(cancelacion);
+
+        return await exportador.ExportarAsync();
     }
 
     /// <summary>
@@ -150,7 +165,8 @@ public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, ICloc
             Mover(Mover(Alta("Quimera Games", "Programador/a C# (Unity)", Modalidad.Remoto, null, Encaje.Medio, -12), Preparada, -10), Enviada, -9);
             Cv(Mover(Mover(Alta("Retama Salud", "Desarrollador/a .NET para software sanitario", Modalidad.Hibrido, "Zaragoza", Encaje.Alto, -10),
                 Preparada, -8), Enviada, -7), hoy.AddDays(-7), "RetamaSalud", -8);
-            Mover(Mover(Alta("Sauce Energía", "Desarrollador/a de integraciones .NET", Modalidad.Remoto, null, Encaje.Medio, -5), Preparada, -4), Enviada, -3);
+            // La de Sauce Energía la pasa a Enviada su correo, hace tres días (SembradorEnviosDemo).
+            Mover(Alta("Sauce Energía", "Desarrollador/a de integraciones .NET", Modalidad.Remoto, null, Encaje.Medio, -5), Preparada, -4);
             Nota(SeguimientoHecho(Mover(Alta("Tejo Seguros", "Programador/a .NET Junior", Modalidad.Presencial, "Bilbao", Encaje.Medio, -16), Enviada, -12), -5),
                 "Llamé el día del seguimiento: lo están revisando.", -5);
             SeguimientoHecho(Mover(Mover(Alta("Umbral Educación", "Desarrollador/a web (.NET y Angular)", Modalidad.Remoto, null, Encaje.Alto, -24),

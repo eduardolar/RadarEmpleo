@@ -10,7 +10,8 @@ namespace RadarEmpleo.Services.Demo;
 /// <summary>
 /// Lo que hizo Claude en la demo (F13, PR 6), sembrado con los métodos del dominio como el resto de <see cref="SembradorDemo"/>:
 /// dos análisis de encaje y un rastreo terminados con su <c>ResultadoJson</c>, tres preparaciones (Lista con sus PDF en la
-/// ficha y un aviso para revisar a mano, ConFallos y Error) y unas propuestas de «Mejorar el perfil» atadas al hash del
+/// ficha y un aviso para revisar a mano, ConFallos y Error; las dos Lista de los envíos son de <see cref="SembradorEnviosDemo"/>)
+/// y unas propuestas de «Mejorar el perfil» atadas al hash del
 /// perfil de la demo, para que no salgan como «el perfil ha cambiado». Todo inventado: «Persona Ejemplo», empresas
 /// ficticias y rutas relativas a la Curriculum (la demo enseña la preparación entera por el canal público). Lo de hoy nunca
 /// termina después de <paramref name="ahora"/> menos <see cref="Margen"/>: si se siembra de madrugada, se adelanta entero.
@@ -18,7 +19,7 @@ namespace RadarEmpleo.Services.Demo;
 internal sealed class SembradorAgentesDemo(DateOnly hoy, DateTime ahora, PreparadorCarpetaDemo.CarpetaNueva carpeta)
 {
     /// <summary>Lo más tarde que puede haber terminado algo sembrado: unos minutos antes de sembrar.</summary>
-    private static readonly TimeSpan Margen = TimeSpan.FromMinutes(15);
+    internal static readonly TimeSpan Margen = TimeSpan.FromMinutes(15);
 
     /// <summary>
     /// El CV de partida de las preparaciones: el .docx de plantilla de <c>datos-ejemplo</c>, que <see cref="PreparadorCarpetaDemo"/>
@@ -33,6 +34,7 @@ internal sealed class SembradorAgentesDemo(DateOnly hoy, DateTime ahora, Prepara
     };
 
     private readonly List<(EjecucionAgente Ejecucion, Candidatura? Candidatura)> _ejecuciones = [];
+    private readonly Dictionary<Documento, long> _bytes = [];
 
     public List<Preparacion> Preparaciones { get; } = [];
 
@@ -50,7 +52,6 @@ internal sealed class SembradorAgentesDemo(DateOnly hoy, DateTime ahora, Prepara
         Candidatura De(string empresa) => candidaturas.Single(c => c.Empresa.Nombre == empresa);
         var hashPerfil = HashDe(RutasCurriculum.ArchivoPerfil);
         var hashRegistro = HashDe(RutasCurriculum.ArchivoRegistro);
-        var semana = $"{RutasCurriculum.CarpetaCandidaturas}/{CarpetasSemana.Nombre(hoy)}";
 
         // Análisis de encaje: los de dos candidaturas detectadas, como los deja el manejador.
         Ejecucion(TareaAgente.AnalizarEncaje, DefinicionesTareas.AnalizarEncaje, De("Nubeclara Software"), -1, 0.16m, 4,
@@ -93,31 +94,36 @@ internal sealed class SembradorAgentesDemo(DateOnly hoy, DateTime ahora, Prepara
             ], [new PropuestaPerfilDescartada(30, "Esa línea no existe en el perfil.")])),
             hashRegistro, hashPerfil);
 
-        PreparacionLista(De("Pinar Cloud"), semana);
+        PreparacionLista(De("Pinar Cloud"), "PinarCloud", -1, conCarta: true, 0.58m, new InformePreparacion([],
+            ["Se podría citar el proyecto de Azure Functions del portfolio de ejemplo en el resumen."])
+        {
+            RevisarAMano = [new AvisoAMano(TipoDocumento.CV, "contacto", "El enlace del portfolio es de ejemplo: cámbialo por el tuyo antes de enviar.")]
+        });
         PreparacionConFallos(De("Marea Fintech"));
         PreparacionError(De("Nubeclara Software"));
     }
 
-    /// <summary>Lista, con el CV y la carta en PDF vinculados a la ficha, una sugerencia y un aviso para revisar a mano.</summary>
-    private void PreparacionLista(Candidatura candidatura, string semana)
+    /// <summary>
+    /// Lista hace <paramref name="dias"/> días con <paramref name="informe"/>, con el CV (y la carta) en PDF en la carpeta de
+    /// esa semana, con <paramref name="empresa"/> en el nombre, vinculados a la ficha y a la preparación. También hace las
+    /// de los envíos de ejemplo (<see cref="SembradorEnviosDemo"/>).
+    /// </summary>
+    internal Preparacion PreparacionLista(Candidatura candidatura, string empresa, int dias, bool conCarta, decimal coste, InformePreparacion informe)
     {
-        var preparacion = Nueva(candidatura, Momento(-1, 8, 30), conCarta: true);
-        Redactar(preparacion, -1, 10);
-        preparacion.Aprobar(Momento(-1, 10, 6), new InformePreparacion([],
-            ["Se podría citar el proyecto de Azure Functions del portfolio de ejemplo en el resumen."])
-        {
-            RevisarAMano = [new AvisoAMano(TipoDocumento.CV, "contacto", "El enlace del portfolio es de ejemplo: cámbialo por el tuyo antes de enviar.")]
-        }.Serializar());
-        preparacion.SumarCoste(0.58m);
-        var empresa = "PinarCloud";
-        Publicar(candidatura, preparacion, TipoDocumento.CV, $"{semana}/CV_Ejemplo_Persona_NET_{empresa}.pdf", -1);
-        Publicar(candidatura, preparacion, TipoDocumento.Carta, $"{semana}/Carta_Presentacion_Ejemplo_Persona_{empresa}.pdf", -1);
+        var preparacion = Nueva(candidatura, dias, Momento(dias, 8, 30), conCarta);
+        Redactar(preparacion, dias, 10);
+        preparacion.Aprobar(Momento(dias, 10, 6), informe.Serializar());
+        preparacion.SumarCoste(coste);
+        var semana = $"{RutasCurriculum.CarpetaCandidaturas}/{preparacion.CarpetaSemana}";
+        Publicar(candidatura, preparacion, TipoDocumento.CV, $"{semana}/CV_Ejemplo_Persona_NET_{empresa}.pdf", dias);
+        if (conCarta) Publicar(candidatura, preparacion, TipoDocumento.Carta, $"{semana}/Carta_Presentacion_Ejemplo_Persona_{empresa}.pdf", dias);
+        return preparacion;
     }
 
     /// <summary>ConFallos: se gastan las dos correcciones automáticas y el revisor sigue viendo un fallo.</summary>
     private void PreparacionConFallos(Candidatura candidatura)
     {
-        var preparacion = Nueva(candidatura, Momento(-2, 8, 30), conCarta: false);
+        var preparacion = Nueva(candidatura, -2, Momento(-2, 8, 30), conCarta: false);
         Redactar(preparacion, -2, 9);
         var informe = new InformePreparacion(
             [new FalloCandidatura(TipoDocumento.CV, "resumen", "experiencia en banca", "La oferta de ejemplo no pide banca y el perfil de ejemplo no la tiene.",
@@ -131,15 +137,16 @@ internal sealed class SembradorAgentesDemo(DateOnly hoy, DateTime ahora, Prepara
     private void PreparacionError(Candidatura candidatura)
     {
         var adelanto = Adelanto(Momento(0, 8, 41));
-        var preparacion = Nueva(candidatura, Momento(0, 8, 30) - adelanto, conCarta: false);
+        var preparacion = Nueva(candidatura, 0, Momento(0, 8, 30) - adelanto, conCarta: false);
         preparacion.EmpezarRedaccion(Momento(0, 8, 31) - adelanto);
         preparacion.Fallar(Momento(0, 8, 41) - adelanto, "Claude tardó demasiado en redactar el CV. Reinténtalo.");
         preparacion.SumarCoste(0.35m);
     }
 
-    private Preparacion Nueva(Candidatura candidatura, DateTime alta, bool conCarta)
+    /// <summary>Una preparación de hace <paramref name="dias"/> días, con la carpeta de esa semana.</summary>
+    private Preparacion Nueva(Candidatura candidatura, int dias, DateTime alta, bool conCarta)
     {
-        var preparacion = Preparacion.Nueva(candidatura.Id, CvPartida, "NET", conCarta, CarpetasSemana.Nombre(hoy), alta);
+        var preparacion = Preparacion.Nueva(candidatura.Id, CvPartida, "NET", conCarta, CarpetasSemana.Nombre(hoy.AddDays(dias)), alta);
         preparacion.Candidatura = candidatura;
         Preparaciones.Add(preparacion);
         return preparacion;
@@ -161,7 +168,11 @@ internal sealed class SembradorAgentesDemo(DateOnly hoy, DateTime ahora, Prepara
         var documento = candidatura.VincularDocumento(tipo, Path.GetFileName(ruta), ruta, OrigenDocumento.Preparacion, Momento(dias, 10, 7), HashDe(ruta));
         documento.Paginas = 1;
         preparacion.Documentos.Add(documento);
+        _bytes[documento] = new FileInfo(Path.Combine(carpeta.Ruta, ruta)).Length;
     }
+
+    /// <summary>Lo que ocupa un PDF de una preparación (<see cref="Publicar"/>), leído antes de publicar la carpeta.</summary>
+    internal long BytesDe(Documento documento) => _bytes[documento];
 
     private void Ejecucion(TareaAgente tarea, DefinicionTarea definicion, Candidatura? candidatura, int dias, decimal coste, int turnos,
         string resumen, string resultado, string hashRegistro, string hashPerfil)
@@ -189,5 +200,8 @@ internal sealed class SembradorAgentesDemo(DateOnly hoy, DateTime ahora, Prepara
     /// Cuánto hay que adelantar algo que termina en <paramref name="fin"/> para que no pase de <c>ahora - Margen</c> (cero si
     /// ya es antes). Se resta a todos sus momentos, así no cambian ni el orden ni lo que duró.
     /// </summary>
-    private TimeSpan Adelanto(DateTime fin) => fin > ahora - Margen ? fin - (ahora - Margen) : TimeSpan.Zero;
+    private TimeSpan Adelanto(DateTime fin) => Adelanto(fin, ahora);
+
+    /// <inheritdoc cref="Adelanto(DateTime)"/>
+    internal static TimeSpan Adelanto(DateTime fin, DateTime ahora) => fin > ahora - Margen ? fin - (ahora - Margen) : TimeSpan.Zero;
 }
