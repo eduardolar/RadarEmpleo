@@ -534,6 +534,8 @@
                     [empresa]="c.empresa"
                     [protegerDobleToque]="true"
                     [pasoEnvio]="pasoEnvio()"
+                    (documentoCorregido)="alCorregirDocumento()"
+                    (candidaturaCambiada)="releerCandidaturaYCorreo()"
                   />
                 }
                 @if (verBotonAnalizar() || verBotonPreparar()) {

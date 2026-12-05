@@ -1,6 +1,12 @@
 import { conPunto, duracion } from '../../agentes/utils/textos-ejecucion';
 import { ErrorApi } from '../../core/interfaces/error-api.interface';
-import { AvisoAMano, EstadoPreparacion, Preparacion } from '../interfaces/preparacion.interface';
+import { Documento } from '../../documentos/interfaces/documento.interface';
+import {
+  AvisoAMano,
+  DocumentoCorregible,
+  EstadoPreparacion,
+  Preparacion,
+} from '../interfaces/preparacion.interface';
 
 // Como en los agentes, en pantalla no sale ninguna cifra en USD: el coste solo es para la API.
 
@@ -121,17 +127,77 @@ export function tituloRevisarAMano(
     : 'Revisa a mano antes de enviar';
 }
 
+/** La indicación de los avisos «revisar a mano» cuando se puede pulsar «Ya lo he corregido» */
+export const TEXTO_CORREGIR_EN_EL_WORD =
+  'Corrígelo en el Word, guárdalo y pulsa «Ya lo he corregido»: la app vuelve a sacar el PDF (tarda unos segundos).';
+
 /**
- * Por qué no lo ha arreglado la app, dónde está el Word y qué pasa con el correo si se corrige, sin jerga. null si ya
- * no toca enviarla. El correo de la app solo adjunta el PDF revisado: uno cambiado no lo envía
+ * Los PDF de la preparación con algo que revisar a mano, el CV primero: los dos si un aviso no dice de cuál. Son los
+ * de «Ya lo he corregido» y sus .docx, los que hay que abrir
+ */
+export function pdfsConAvisos(
+  preparacion: Pick<Preparacion, 'revisarAMano' | 'documentos'>,
+): (Documento & { tipo: DocumentoCorregible })[] {
+  const conAvisos = new Set(preparacion.revisarAMano.map((aviso) => aviso.documento));
+  return (['CV', 'Carta'] as const)
+    .filter((tipo) => conAvisos.has(tipo) || conAvisos.has(null))
+    .flatMap((tipo) => {
+      const pdf = preparacion.documentos.find(
+        (d) => d.tipo === tipo && d.extension === 'pdf' && d.vigente,
+      );
+      return pdf ? [{ ...pdf, tipo }] : [];
+    });
+}
+
+/**
+ * Por qué no lo ha arreglado la app, qué Word abrir y dónde, y qué hacer al corregirlo, sin jerga. null si ya no toca
+ * enviarla. `puedeCorregir`: está «Ya lo he corregido» (sin agentes, como en la demo, no sale y no se nombra)
  */
 export function textoRevisarAMano(
-  preparacion: Pick<Preparacion, 'carpetaSemana'>,
+  preparacion: Pick<Preparacion, 'carpetaSemana' | 'revisarAMano' | 'documentos'>,
   paso: PasoEnvio = 'otro',
+  puedeCorregir = true,
 ): string | null {
-  return paso === 'hecho'
-    ? null
-    : `La app no cambia fechas, datos de contacto ni titulaciones, así que esto tienes que corregirlo tú en el Word, que está en Curriculum, carpeta «${preparacion.carpetaSemana}». Si lo corriges, el correo de la app ya no podrá adjuntar ese PDF: envía la candidatura por tu cuenta.`;
+  if (paso === 'hecho') {
+    return null;
+  }
+  const carpeta = `Curriculum, carpeta «${preparacion.carpetaSemana}»`;
+  const words = pdfsConAvisos(preparacion).map(
+    (pdf) => `«${pdf.nombreArchivo.replace(/\.pdf$/i, '.docx')}»`,
+  );
+  const donde =
+    words.length > 0 ? `Abre ${words.join(' y ')} en ${carpeta}.` : `El Word está en ${carpeta}.`;
+  const frase = `La app no cambia fechas, datos de contacto ni titulaciones. ${donde}`;
+  return puedeCorregir ? `${frase} ${TEXTO_CORREGIR_EN_EL_WORD}` : frase;
+}
+
+/** El aviso de la ficha cuando «Ya lo he corregido» sale bien */
+export const TEXTO_DOCUMENTO_CORREGIDO =
+  'Listo: la app ha vuelto a sacar el PDF de tu Word y es el que se adjunta.';
+
+/** Los 409 de «Ya lo he corregido»; DocumentoNoCorregible trae en `detail` el motivo (falta el Word, dos páginas…) */
+const TEXTO_CONFLICTO_CORREGIDO: Record<string, string> = {
+  PreparacionCambiada:
+    'El documento ha cambiado mientras tanto (quizá desde otra pestaña). Ahora ves cómo está: si aún hace falta, vuelve a pulsar «Ya lo he corregido».',
+  YaEnviada: 'Esta candidatura ya se ha enviado, así que el PDF ya no se cambia.',
+  EnvioActivo:
+    'El correo de esta candidatura se está enviando o ya ha salido, así que el PDF ya no se cambia.',
+};
+
+/**
+ * El texto de un error de «Ya lo he corregido»: el de su código si es un 409 conocido; si no, el de la API. Con
+ * PreparacionCambiada, el `detail` si viene: dice qué ha cambiado (o que el PDF ya está y basta con volver a pulsar)
+ */
+export function textoErrorCorregido(error: ErrorApi): string {
+  const codigo = error.codigo;
+  if (error.estado === 409 && codigo === 'PreparacionCambiada' && error.detalle) {
+    return error.detalle;
+  }
+  return error.estado === 409 &&
+    codigo !== undefined &&
+    Object.hasOwn(TEXTO_CONFLICTO_CORREGIDO, codigo)
+    ? TEXTO_CONFLICTO_CORREGIDO[codigo]
+    : error.mensaje;
 }
 
 /**

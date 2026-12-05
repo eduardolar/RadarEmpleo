@@ -17,6 +17,13 @@ public sealed record InformePreparacion(IReadOnlyList<FalloCandidatura> Fallos, 
     /// </summary>
     public IReadOnlyList<AvisoAMano> RevisarAMano { get; init; } = [];
 
+    /// <summary>
+    /// Los documentos que la persona ya ha dado por corregidos a mano («Ya lo he corregido», <see cref="DocumentoCorregidoService"/>):
+    /// con todos, se quitan también los avisos que no dicen de qué documento son. null (y no se escribe) hasta el primero.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<TipoDocumento>? Corregidos { get; init; }
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }

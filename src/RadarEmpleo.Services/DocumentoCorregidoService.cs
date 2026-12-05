@@ -43,7 +43,9 @@ public sealed class DocumentoCorregidoService(IDbContextFactory<AppDbContext> fa
     public const string MensajeRellenando = "La candidatura se está enviando por el portal de la oferta: el PDF ya no se cambia.";
     public const string MensajeGuardadoCruzado =
         "El PDF nuevo ya está en la carpeta, pero la ficha ha cambiado a la vez y no se ha podido guardar: pulsa otra vez «Ya lo he corregido».";
-    public const string MensajeNoSeLee = "No se ha podido leer el Word: puede que esté bloqueado. Ciérralo y vuelve a intentarlo.";
+    public const string MensajeNoSeLee = "No se ha podido leer el Word: puede que esté bloqueado. Ciérralo y vuelve a pulsar «Ya lo he corregido».";
+    public const string MensajeWordSinCambios =
+        "El Word no ha cambiado desde que la app lo preparó: guárdalo con tu corrección y vuelve a pulsar «Ya lo he corregido».";
     public const string MensajeNoSeSustituye = "No se ha podido dejar el PDF nuevo en la carpeta de la semana: puede que el PDF esté abierto. Ciérralo y vuelve a intentarlo.";
 
     /// <summary>
@@ -129,14 +131,19 @@ public sealed class DocumentoCorregidoService(IDbContextFactory<AppDbContext> fa
         if (!RutaSegura.Existe(rutas.Carpeta, relativaDocx))
             throw new ReglaNegocioException($"No está «{Path.GetFileName(relativaDocx)}» al lado del PDF, en la carpeta de la semana: " +
                                             "déjalo ahí con el mismo nombre y vuelve a intentarlo.", CodigosPreparacion.NoCorregible);
+        string docx, pdf;
         try
         {
-            return (RutaSegura.Resolver(rutas.Carpeta!, relativaDocx), RutaSegura.Resolver(rutas.Carpeta!, documento.RutaRelativa));
+            (docx, pdf) = (RutaSegura.Resolver(rutas.Carpeta!, relativaDocx), RutaSegura.Resolver(rutas.Carpeta!, documento.RutaRelativa));
         }
         catch (ValidacionException)
         {
             throw new ReglaNegocioException("Ese documento no está en un sitio válido de Curriculum.", CodigosPreparacion.NoCorregible);
         }
+        // Sin guardar, el Word es el que la app sacó: dar el PDF por corregido quitaría los avisos sin haber corregido nada.
+        if (File.GetLastWriteTimeUtc(docx) <= Fechas.AUtc(documento.FechaAlta))
+            throw new ReglaNegocioException(MensajeWordSinCambios, CodigosPreparacion.NoCorregible);
+        return (docx, pdf);
     }
 
     /// <summary>El vigente de ese tipo publicado por la preparación (el que se adjunta).</summary>
@@ -177,7 +184,7 @@ public sealed class DocumentoCorregidoService(IDbContextFactory<AppDbContext> fa
             throw new ReglaNegocioException($"No se ha podido pasar {nombre} a PDF: {error.Message}", CodigosPreparacion.NoCorregible);
         }
         if (Math.Max(paginas.PaginasWord, paginas.PaginasPdf) != PublicadorPreparacion.PaginasPublicadas)
-            throw new ReglaNegocioException($"Con la corrección, {nombre} ocupa más de una página: déjalo en una y vuelve a intentarlo.",
+            throw new ReglaNegocioException($"Con la corrección, {nombre} ocupa más de una página: déjalo en una y vuelve a pulsar «Ya lo he corregido».",
                 CodigosPreparacion.NoCorregible);
         return pdf;
     }
@@ -200,8 +207,8 @@ public sealed class DocumentoCorregidoService(IDbContextFactory<AppDbContext> fa
         documento.Encontrado = true;
         documento.Paginas = PublicadorPreparacion.PaginasPublicadas;
 
-        if (InformePreparacion.Leer(preparacion.InformeRevisorJson) is { } informe && informe.RevisarAMano.Any(a => a.Documento == tipo))
-            preparacion.CambiarInformeLista((informe with { RevisarAMano = [.. informe.RevisarAMano.Where(a => a.Documento != tipo)] }).Serializar());
+        if (InformePreparacion.Leer(preparacion.InformeRevisorJson) is { } informe)
+            preparacion.CambiarInformeLista(SinLoCorregido(informe, tipo, preparacion.ConCarta).Serializar());
 
         db.Notas.Add(new Nota
         {
@@ -223,6 +230,22 @@ public sealed class DocumentoCorregidoService(IDbContextFactory<AppDbContext> fa
             // El PDF ya es el nuevo: al volver a pulsar se guarda su hash.
             throw new ReglaNegocioException(MensajeGuardadoCruzado, CodigosPreparacion.Cambiada);
         }
+    }
+
+    /// <summary>
+    /// El informe sin los avisos de <paramref name="tipo"/>, que pasa a <see cref="InformePreparacion.Corregidos"/>. Los avisos
+    /// sin documento (pueden ser de cualquiera) solo se van cuando ya se han corregido todos los de la preparación: el CV y,
+    /// si la lleva, la carta. Se apunta en el informe porque ni la fecha ni el hash del PDF dicen si se corrigió a mano.
+    /// </summary>
+    private static InformePreparacion SinLoCorregido(InformePreparacion informe, TipoDocumento tipo, bool conCarta)
+    {
+        var corregidos = (informe.Corregidos ?? []).Append(tipo).Distinct().ToList();
+        var todos = corregidos.Contains(TipoDocumento.CV) && (!conCarta || corregidos.Contains(TipoDocumento.Carta));
+        return informe with
+        {
+            RevisarAMano = [.. informe.RevisarAMano.Where(a => a.Documento != tipo && (a.Documento is not null || !todos))],
+            Corregidos = corregidos
+        };
     }
 
     /// <summary>

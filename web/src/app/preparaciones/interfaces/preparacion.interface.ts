@@ -16,6 +16,9 @@ import { Documento, TipoDocumento } from '../../documentos/interfaces/documento.
 // - GET /api/candidaturas/{id}/preparaciones/opciones → `OpcionesPreparacion` (forma propuesta aquí).
 // - POST /api/preparaciones/{id}/cancelar | reintentar | usar-igualmente con cuerpo `{}` → la misma
 //   `Preparacion` (mismo id) ya cambiada; 409 con ProblemDetails si no se puede (el front la vuelve a pedir).
+// - POST /api/preparaciones/{id}/documentos/{cv|carta}/corregido con `CorregirDocumento` → la misma
+//   `Preparacion` con el PDF nuevo; 409 con `codigo` PreparacionCambiada, YaEnviada, EnvioActivo o
+//   DocumentoNoCorregible (este con el motivo en `detail`).
 // - 403 en todos ellos si no hay agentes disponibles desde aquí ([SoloPcConAgentes]).
 
 /** Los cuatro primeros son de trabajo (`activa`); los otros cuatro, de reposo */
@@ -31,6 +34,9 @@ export type EstadoPreparacion =
 
 /** El de la última revisión */
 export type VeredictoRevision = 'Lista' | 'Corregir';
+
+/** Los documentos que se pueden dar por corregidos a mano */
+export type DocumentoCorregible = Extract<TipoDocumento, 'CV' | 'Carta'>;
 
 /** Un fallo de la última revisión (del revisor o de las reglas de la app) */
 export interface FalloPreparacion {
@@ -106,6 +112,12 @@ export interface Preparacion {
   /** «Reintentar» en Error y «Pedir que lo corrija otra vez» en ConFallos */
   puedeReintentar: boolean;
   puedeUsarIgualmente: boolean;
+}
+
+/** Cuerpo de POST /api/preparaciones/{id}/documentos/{cv|carta}/corregido */
+export interface CorregirDocumento {
+  /** La `fechaAlta` del PDF que tiene la vista: si ya no es el vigente, la API da 409 PreparacionCambiada */
+  fechaAltaLeida: string;
 }
 
 /** Cuerpo de POST /api/candidaturas/{id}/preparaciones */

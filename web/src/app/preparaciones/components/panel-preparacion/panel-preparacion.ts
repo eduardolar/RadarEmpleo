@@ -11,6 +11,7 @@ import {
   Injector,
   input,
   linkedSignal,
+  output,
   signal,
   untracked,
   viewChild,
@@ -30,7 +31,11 @@ import { TIPO_DOCUMENTO_CON_ARTICULO } from '../../../documentos/utils/nombre-le
 import { urlArchivo } from '../../../documentos/utils/url-archivo';
 import { confirmar } from '../../../shared/components/dialogo-confirmacion/dialogo-confirmacion';
 import { senalEscritorio } from '../../../shared/utils/pantalla';
-import { EstadoPreparacion, Preparacion } from '../../interfaces/preparacion.interface';
+import {
+  DocumentoCorregible,
+  EstadoPreparacion,
+  Preparacion,
+} from '../../interfaces/preparacion.interface';
 import { PreparacionesService } from '../../services/preparaciones.service';
 import {
   documentosDe,
@@ -38,12 +43,14 @@ import {
   etiquetaListaConAvisos,
   fraseRevisarAMano,
   hayQueRevisarAMano,
+  pdfsConAvisos,
   relojPreparacion,
   soloFaltaCopiar,
   TEXTO_DURACION_PREPARACION,
   TEXTO_PERDIDA_PREPARACION,
   textoRevisarAMano,
   TEXTO_SIN_USAR_IGUALMENTE,
+  textoErrorCorregido,
   textoErrorPreparacion,
   textoGastoReintentar,
   textoEstadoPreparacion,
@@ -55,7 +62,9 @@ import {
   PasoEnvio,
 } from '../../utils/textos-preparacion';
 
-type Accion = 'cancelar' | 'reintentar' | 'usar-igualmente';
+type Accion = 'cancelar' | 'reintentar' | 'usar-igualmente' | `corregir-${DocumentoCorregible}`;
+
+const DEL_DOCUMENTO: Record<DocumentoCorregible, string> = { CV: 'del CV', Carta: 'de la carta' };
 
 const NO_SE_HA_PODIDO: Record<Accion, (p: Preparacion) => string> = {
   cancelar: () => 'No se ha podido cancelar',
@@ -64,7 +73,15 @@ const NO_SE_HA_PODIDO: Record<Accion, (p: Preparacion) => string> = {
       ? 'No se ha podido volver a copiar los documentos'
       : 'No se ha podido reintentar',
   'usar-igualmente': () => 'No se ha podido dejarla así',
+  'corregir-CV': () => `No se ha podido sacar el PDF ${DEL_DOCUMENTO.CV}`,
+  'corregir-Carta': () => `No se ha podido sacar el PDF ${DEL_DOCUMENTO.Carta}`,
 };
+
+/**
+ * Con estos 409 de «Ya lo he corregido» la ficha ya no está como se ve (se ha enviado, hay un correo en marcha o el
+ * documento ha cambiado): se vuelve a leer
+ */
+const CODIGOS_CANDIDATURA_CAMBIADA = ['YaEnviada', 'EnvioActivo', 'PreparacionCambiada'];
 
 /** El color acompaña siempre al texto de la insignia */
 const COLOR_INSIGNIA: Record<EstadoPreparacion, string> = {
@@ -126,6 +143,11 @@ export class PanelPreparacion {
   /** Qué decir del envío en el «siguiente paso» de una Lista (lo sabe la ficha) */
   readonly pasoEnvio = input<PasoEnvio>('otro');
 
+  /** «Ya lo he corregido» ha salido bien: la ficha avisa y vuelve a leer sus documentos */
+  readonly documentoCorregido = output<void>();
+  /** Un 409 dice que ya se ha enviado o hay un correo en marcha: la ficha tiene que volver a leerse */
+  readonly candidaturaCambiada = output<void>();
+
   /**
    * Con un computed: linkedSignal se recalcula cada vez que cambia lo que lee su `source` (llega otro
    * objeto con el mismo id al refrescar), no solo cuando cambia el valor
@@ -147,7 +169,7 @@ export class PanelPreparacion {
    */
   private readonly fallo = linkedSignal<
     { id: string; preparacion: number },
-    { texto: string; conflicto: boolean } | null
+    { texto: string; conflicto: boolean; corregir: boolean } | null
   >({
     source: () => ({ id: this.idYActividad(), preparacion: this.idPreparacion() }),
     computation: (actual, previo) =>
@@ -155,7 +177,17 @@ export class PanelPreparacion {
         ? previo.value
         : null,
   });
-  protected readonly errorAccion = computed(() => this.fallo()?.texto ?? null);
+  /**
+   * El error de «Ya lo he corregido» va junto a sus botones, en el bloque de lo que hay que revisar a mano; si el bloque
+   * ya no está (el refresco lo ha quitado), abajo como los demás
+   */
+  protected readonly errorCorregir = computed(() => {
+    const fallo = this.fallo();
+    return fallo?.corregir && this.lista() && this.revisarAMano().length > 0 ? fallo.texto : null;
+  });
+  protected readonly errorAccion = computed(() =>
+    this.errorCorregir() === null ? (this.fallo()?.texto ?? null) : null,
+  );
 
   protected readonly titulo = computed(() => {
     const p = this.preparacion();
@@ -300,8 +332,33 @@ export class PanelPreparacion {
     tituloRevisarAMano(this.preparacion(), this.pasoEnvio()),
   );
   protected readonly textoRevisarAMano = computed(() =>
-    textoRevisarAMano(this.preparacion(), this.pasoEnvio()),
+    textoRevisarAMano(this.preparacion(), this.pasoEnvio(), this.corregibles().length > 0),
   );
+  /**
+   * «Ya lo he corregido», uno por documento con algo que revisar a mano (los dos si un aviso no dice de cuál), con el
+   * PDF que se ve: su `fechaAlta` le dice a la API qué versión se ha corregido. Solo en una Lista sin enviar
+   */
+  protected readonly corregibles = computed(() => {
+    const p = this.preparacion();
+    if (!this.lista() || this.pasoEnvio() === 'hecho' || !this.operable()) {
+      return [];
+    }
+    return pdfsConAvisos(p).map(({ tipo, fechaAlta }) => ({
+      tipo,
+      fechaAlta,
+      nombre: TIPO_DOCUMENTO_CON_ARTICULO[tipo],
+      sacando: `Sacando el PDF ${DEL_DOCUMENTO[tipo]} (unos segundos)…`,
+    }));
+  });
+  /** El documento que se está convirtiendo (puede tardar: usa Word), para su «Sacando el PDF…» */
+  protected readonly corrigiendo = computed((): DocumentoCorregible | null => {
+    const accion = this.enVuelo();
+    return accion === 'corregir-CV' ? 'CV' : accion === 'corregir-Carta' ? 'Carta' : null;
+  });
+  protected readonly textoCorrigiendo = computed(() => {
+    const tipo = this.corrigiendo();
+    return tipo ? `Sacando el PDF ${DEL_DOCUMENTO[tipo]} (unos segundos)…` : '';
+  });
   protected readonly secciones = computed(() => {
     const p = this.preparacion();
     // Las dudas primero: son lo único que pide algo antes de enviar
@@ -441,13 +498,26 @@ export class PanelPreparacion {
     this.ejecutar('usar-igualmente', (p) => this.preparaciones.usarIgualmente(p));
   }
 
-  private ejecutar(accion: Accion, pedir: (p: Preparacion) => Observable<Preparacion>): void {
+  protected corregir(documento: { tipo: DocumentoCorregible; fechaAlta: string }): void {
+    this.ejecutar(
+      `corregir-${documento.tipo}`,
+      (p) => this.preparaciones.corregirDocumento(p, documento),
+      () => this.documentoCorregido.emit(),
+    );
+  }
+
+  private ejecutar(
+    accion: Accion,
+    pedir: (p: Preparacion) => Observable<Preparacion>,
+    alAcabar?: () => void,
+  ): void {
     // disabledInteractive deja pasar el clic mientras responde: aquí se para
     if (this.enVuelo() !== null) {
       return;
     }
     const id = this.preparacion().id;
     const vigente = () => this.preparacion().id === id;
+    const corregir = accion === 'corregir-CV' || accion === 'corregir-Carta';
     this.enVuelo.set(accion);
     this.fallo.set(null);
     // La versión de ahora, no la de antes de la confirmación: el servicio ve si una respuesta es vieja
@@ -467,13 +537,27 @@ export class PanelPreparacion {
               this.fallo.set({
                 texto: `${noSeHaPodido}. Vuelve a probar en un momento.`,
                 conflicto: false,
+                corregir,
               });
             }
           } else {
             this.fallo.set({
-              texto: `${noSeHaPodido}. ${textoErrorPreparacion(error)}`,
+              texto: `${noSeHaPodido}. ${corregir ? textoErrorCorregido(error) : textoErrorPreparacion(error)}`,
               conflicto: error.estado === 409,
+              corregir,
             });
+            if (
+              corregir &&
+              error.estado === 409 &&
+              CODIGOS_CANDIDATURA_CAMBIADA.includes(error.codigo ?? '')
+            ) {
+              this.candidaturaCambiada.emit();
+            }
+          }
+        },
+        next: () => {
+          if (vigente()) {
+            alAcabar?.();
           }
         },
         complete: () => {
