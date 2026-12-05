@@ -189,6 +189,107 @@ describe('markdownAHtml', () => {
     );
   });
 
+  describe('enlaces con un esquema que no es http, https ni mailto', () => {
+    const MODOS = [
+      { nombre: 'informe de Curriculum', opciones: {} },
+      { nombre: 'informe de rastreo', opciones: { escaparHtml: true } },
+      { nombre: 'texto de la app', opciones: { saltosDeLinea: true } },
+    ];
+
+    describe.each(MODOS)('$nombre', ({ opciones }) => {
+      it.each([
+        '[la oferta](search-ms:query=cv&crumb=location:otro.example)',
+        '[la oferta](ms-word:ofe|u|https://otro.example/cv.docx)',
+        '[la oferta](ms-excel:ofv|u|https://otro.example/a.xlsx)',
+        '[la oferta](file:///C:/Temp/cv.docx)',
+        '[la oferta](file://otro.example/compartida/cv.docx)',
+        '[la oferta](data:text/html,hola)',
+        '[la oferta](vbscript:msgbox)',
+        '[la oferta](SEARCH-MS:query=cv)',
+        '[la oferta]( Ms-Word:ofe|u|https://otro.example/cv.docx)',
+        '[la oferta](&#115;earch-ms:query=cv)',
+        '[la oferta](&#x6D;s-word:ofe)',
+        '<search-ms:query=cv>',
+        '<ms-word:ofe|u|https://otro.example/cv.docx>',
+      ])('en Markdown, %s se queda en texto, sin <a>', (markdown) => {
+        const contenido = parsear(markdownAHtml(markdown, opciones));
+
+        expect(contenido.querySelector('a')).toBeNull();
+        expect(contenido.textContent?.trim()).not.toBe('');
+      });
+    });
+
+    it.each([
+      '<a href="search-ms:query=cv">la oferta</a>',
+      '<a href="SEARCH-MS:query=cv">la oferta</a>',
+      '<a href=" ms-word:ofe|u|https://otro.example/cv.docx">la oferta</a>',
+      '<a href="&#115;earch-ms:query=cv">la oferta</a>',
+      '<a href="ms-wo&#x09;rd:ofe">la oferta</a>',
+      '<a href="ms-excel:ofv|u|https://otro.example/a.xlsx">la oferta</a>',
+      '<a href="file://otro.example/compartida/cv.docx">la oferta</a>',
+      '<a href="data:text/html,hola">la oferta</a>',
+      '<a href="vbscript:msgbox">la oferta</a>',
+      "<A HREF='search-ms:query=cv'>la oferta</A>",
+    ])('en HTML crudo, %s se queda en su texto, sin <a>', (html) => {
+      const contenido = parsear(markdownAHtml(`Mira ${html} hoy`));
+
+      expect(contenido.querySelector('a, [href]')).toBeNull();
+      expect(contenido.textContent).toBe('Mira la oferta hoy\n');
+    });
+
+    it('un <area> con esquema no admitido pierde el enlace', () => {
+      const contenido = parsear(
+        markdownAHtml('<map name="m"><area href="search-ms:query=cv" alt="cv"></map>'),
+      );
+
+      expect(contenido.querySelector('[href]')).toBeNull();
+    });
+
+    it('http, https, mailto, los relativos y las anclas siguen siendo enlaces', () => {
+      const contenido = parsear(
+        markdownAHtml(
+          '[a](https://ejemplo.com/o/1) [b](HTTP://ejemplo.com/o/2) [c](mailto:rrhh@empresa.example) [d](/ofertas/3) [e](#seccion) <a href="https://ejemplo.com/o/4">f</a>',
+        ),
+      );
+
+      expect([...contenido.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([
+        'https://ejemplo.com/o/1',
+        'HTTP://ejemplo.com/o/2',
+        'mailto:rrhh@empresa.example',
+        '/ofertas/3',
+        '#seccion',
+        'https://ejemplo.com/o/4',
+      ]);
+    });
+  });
+
+  describe('con escaparHtml (informes de rastreo)', () => {
+    const contenidoDe = (markdown: string) =>
+      parsear(markdownAHtml(markdown, { escaparHtml: true }));
+
+    it('el HTML queda escrito, no se interpreta', () => {
+      const contenido = contenidoDe(
+        'Mira <a href="https://otro.example/x">esto</a> y <b>aquello</b>\n\n<div>bloque</div>',
+      );
+
+      expect(contenido.querySelector('a, b, div')).toBeNull();
+      expect(contenido.textContent).toContain('<a href="https://otro.example/x">esto</a>');
+      expect(contenido.textContent).toContain('<div>bloque</div>');
+    });
+
+    it('el Markdown y los enlaces http(s) siguen igual, y las líneas seguidas son un párrafo', () => {
+      const html = markdownAHtml(
+        '- **Alto · Empresa A — Backend** https://ejemplo.com/o/1\n- [Otra](<https://ejemplo.com/o/2>)\n\nUna\nDos',
+        { escaparHtml: true },
+      );
+
+      expect(html).toContain('<strong>Alto · Empresa A — Backend</strong>');
+      expect(html).toContain('href="https://ejemplo.com/o/1"');
+      expect(html).toContain('href="https://ejemplo.com/o/2"');
+      expect(html).toContain('<p>Una\nDos</p>');
+    });
+  });
+
   it('sin texto devuelve una cadena vacía', () => {
     expect(markdownAHtml('')).toBe('');
     expect(markdownAHtml('   ')).toBe('');
