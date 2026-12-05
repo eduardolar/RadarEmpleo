@@ -728,6 +728,85 @@ describe('PerfilPageComponent', () => {
     );
   });
 
+  describe('respuestas habituales', () => {
+    const SECCIONES = [
+      ...PERFIL.secciones,
+      {
+        titulo: 'Respuestas habituales de formularios',
+        markdown: '- **Disponibilidad**: Inmediata',
+      },
+    ];
+    const LISTA = {
+      indice: 2,
+      respuestas: [{ pregunta: 'Disponibilidad', respuesta: 'Inmediata' }],
+      motivoSoloTexto: null,
+    };
+
+    async function abrirCon(cambios: Partial<Perfil>): Promise<HTMLElement> {
+      const elemento = await abrir();
+      http.expectOne('/api/perfil').flush(crearPerfil({ ...PERFIL, editable: true, ...cambios }));
+      await fixture.whenStable();
+      responderMejorar();
+      await fixture.whenStable();
+      return elemento;
+    }
+
+    function respuestas(elemento: HTMLElement): HTMLElement | null {
+      return elemento.querySelectorAll('details')[2]?.querySelector('app-respuestas-habituales');
+    }
+
+    it('su sección se edita como lista: sin «Editar» ni su texto', async () => {
+      const elemento = await abrirCon({ secciones: SECCIONES, respuestasHabituales: LISTA });
+
+      expect(elemento.querySelectorAll('details')).toHaveLength(3);
+      expect(elemento.querySelector('#editar-seccion-2')).toBeNull();
+      expect(elemento.querySelector('#editar-seccion-1')).not.toBeNull();
+      expect(respuestas(elemento)?.querySelector('li')?.textContent).toContain('Inmediata');
+      expect(
+        elemento.querySelectorAll('details')[2].querySelector('app-texto-markdown'),
+      ).toBeNull();
+    });
+
+    it('si tiene otras líneas, se edita como texto y dice por qué', async () => {
+      const elemento = await abrirCon({
+        secciones: SECCIONES,
+        respuestasHabituales: { ...LISTA, motivoSoloTexto: 'Edítala como texto.' },
+      });
+
+      expect(elemento.querySelector('#editar-seccion-2')).not.toBeNull();
+      expect(respuestas(elemento)?.textContent).toContain('Edítala como texto.');
+      expect(respuestas(elemento)?.querySelector('li')).toBeNull();
+    });
+
+    it('si aún no existe, desde el PC sale al final para añadir la primera', async () => {
+      const elemento = await abrirCon({});
+
+      const ultima = elemento.querySelectorAll('details')[2];
+      expect(ultima.querySelector('summary')?.textContent).toContain(
+        'Respuestas habituales de formularios',
+      );
+      expect(ultima.textContent).toContain('Todavía no tienes respuestas habituales.');
+      expect(ultima.querySelector('#anadir-respuesta')).not.toBeNull();
+    });
+
+    it('con cambios sin guardar en ellas, salir de la página y cerrar la pestaña preguntan', async () => {
+      const elemento = await abrirCon({ secciones: SECCIONES, respuestasHabituales: LISTA });
+      document.body.appendChild(elemento);
+      elemento.querySelector<HTMLButtonElement>('[aria-label="Borrar «Disponibilidad»"]')!.click();
+      await fixture.whenStable();
+
+      const salir = fixture.componentInstance.puedeSalir();
+      expect(isObservable(salir) ? await firstValueFrom(salir) : salir).toBe(false);
+      expect(abrirDialogo.mock.lastCall![1].data.mensaje).toBe(
+        'Lo que has cambiado en tus respuestas habituales se perderá.',
+      );
+      const cierre = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(cierre);
+      expect(cierre.defaultPrevented).toBe(true);
+      elemento.remove();
+    });
+  });
+
   /** El texto del recuadro de la tarjeta que dice si se puede editar */
   function textoDeLaTarjeta(elemento: HTMLElement): string | undefined {
     return elemento.querySelector('p.rounded-md > span')?.textContent?.trim();

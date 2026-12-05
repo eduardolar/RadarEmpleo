@@ -152,6 +152,9 @@
           [abierta]="abiertas().has($index)"
           [abrir]="recienGuardadas().has(seccion.titulo) ? guardados() : 0"
         >
+          @if ($index === respuestasHabituales()?.indice) {
+            <app-respuestas-habituales class="px-4 pt-1 pb-4" [editable]="sePuedeEditar()" />
+          }
           @if (enEdicion() === $index) {
             <app-editor-seccion
               class="px-4 pt-1 pb-4"
@@ -161,7 +164,7 @@
               (cerrar)="cerrarEdicion($index, $event)"
               (irA)="irA($event)"
             />
-          } @else {
+          } @else if ($index !== seccionLista()) {
             @if (sePuedeEditar()) {
               <!-- Una sola sección a la vez: las demás esperan, con el porqué a la vista -->
               <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 px-4 pt-1">
@@ -193,6 +196,12 @@
         >
           El perfil todavía no tiene secciones.
         </p>
+      }
+      @if (respuestasHabituales()?.indice === null && sePuedeEditar()) {
+        <!-- Aún no está en el perfil: al guardar la primera, la API la crea al final -->
+        <app-seccion-plegable titulo="Respuestas habituales de formularios">
+          <app-respuestas-habituales class="px-4 pt-1 pb-4" [editable]="true" />
+        </app-seccion-plegable>
       }
       @if (editorSinSitio()) {
         <!-- Su sección ya no existe: el editor sigue aquí para no perder lo escrito -->
