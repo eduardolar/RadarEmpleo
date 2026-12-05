@@ -89,6 +89,17 @@ public sealed class DisponibilidadAgentes(IClasificadorCanal clasificador, IOpti
     public bool HabilitadosVisibles(HttpContext http) =>
         DesdeElPc(http) && agentes.Value.Habilitado;
 
+    /// <summary>
+    /// Por qué no se pueden VER los resultados de los agentes (las preparaciones) desde esta petición, o null si se puede.
+    /// En la demo, sus datos de ejemplo se leen desde cualquier canal, pero solo con GET o HEAD (lo demás, <see cref="MensajeDemo"/>);
+    /// en Local, lo mismo que para usarlos (<see cref="Motivo"/>: por el móvil, 403 como siempre).
+    /// </summary>
+    public string? MotivoLectura(HttpContext http) => !EnDemo ? Motivo(http)
+        : HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method) ? null : MensajeDemo;
+
+    /// <summary>Si la app va en modo Demo (datos de ejemplo que cualquiera puede ver).</summary>
+    public bool EnDemo => radar.Value.Modo == ModoEjecucion.Demo;
+
     /// <summary>Si la petición llega por el endpoint «Local» (el PC) y no por el remoto (el móvil).</summary>
     public bool DesdeElPc(HttpContext http) => clasificador.Canal(http) == CanalPeticion.Local;
 
@@ -110,13 +121,15 @@ public sealed class DisponibilidadAgentes(IClasificadorCanal clasificador, IOpti
 /// Solo deja pasar si la petición llega por el endpoint «Local», los agentes están encendidos
 /// (<c>Agentes:Habilitado</c> y modo Local) y viene de RadarEmpleo (<see cref="DisponibilidadAgentes.Motivo"/>). Si no, 403
 /// con ProblemDetails en español. Es un filtro de autorización: va antes que el 415 de <c>[Consumes]</c> y que el
-/// 400 de la validación, así que por el móvil ni siquiera se lee el cuerpo.
+/// 400 de la validación, así que por el móvil ni siquiera se lee el cuerpo. Si la acción lleva <see cref="LecturaAgentesAttribute"/>,
+/// decide ese (puesto en la clase, este sigue cerrando todo lo que no lo lleve).
 /// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
 public sealed class SoloPcConAgentesAttribute : Attribute, IAuthorizationFilter
 {
     public void OnAuthorization(AuthorizationFilterContext contexto)
     {
+        if (contexto.ActionDescriptor.EndpointMetadata.OfType<LecturaAgentesAttribute>().Any()) return;
         var http = contexto.HttpContext;
         var motivo = http.RequestServices.GetRequiredService<DisponibilidadAgentes>().Motivo(http);
         if (motivo is null) return;
