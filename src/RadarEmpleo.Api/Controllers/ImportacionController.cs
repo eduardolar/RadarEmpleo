@@ -8,7 +8,8 @@ namespace RadarEmpleo.Api.Controllers;
 
 /// <summary>
 /// Importación del registro de candidaturas: vista previa de la tabla o de la tabla más una extracción de Claude, y
-/// aplicar. El registro nunca se escribe.
+/// aplicar. El registro nunca se escribe. En la demo no hay importación: 403 en todo (<c>[NoEnDemo]</c> o, en la extracción,
+/// <c>[SoloPcConAgentes]</c>).
 /// </summary>
 [ApiController]
 [Route("api/importacion")]
@@ -23,7 +24,9 @@ public class ImportacionController(ImportacionService importacion, Disponibilida
     /// la carpeta Curriculum, el registro o la tabla.
     /// </summary>
     [HttpPost("tabla/previsualizar")]
+    [NoEnDemo]
     [ProducesResponseType<VistaPreviaImportacionDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public Task<VistaPreviaImportacionDto> PrevisualizarTabla() => importacion.PrevisualizarTablaAsync();
 
@@ -56,6 +59,7 @@ public class ImportacionController(ImportacionService importacion, Disponibilida
     /// (<see cref="DisponibilidadAgentes.MensajeAplicarSoloPc"/>), que dice lo que sí se puede hacer.
     /// </summary>
     [HttpPost("lote/aplicar")]
+    [NoEnDemo]
     [ProducesResponseType<ResultadoAplicacionDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

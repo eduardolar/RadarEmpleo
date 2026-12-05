@@ -408,7 +408,8 @@ public sealed class ProcesadorEjecuciones : BackgroundService
     {
         var id = ejecucion.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var carpeta = definicion.Carpeta == CarpetaTrabajo.Curriculum ? _rutas.Carpeta! : Path.Combine(_opciones.CarpetaEjecuciones, id);
-        Directory.CreateDirectory(carpeta);
+        // La Curriculum no se crea nunca (si faltara, no se habría cogido el bloqueo): solo la carpeta de la ejecución.
+        if (definicion.Carpeta != CarpetaTrabajo.Curriculum) Directory.CreateDirectory(carpeta);
         Directory.CreateDirectory(_opciones.CarpetaLogs);
         // Con la fecha de alta: si la BD se vuelve a crear y los ids se repiten, no se mezclan logs de ejecuciones distintas.
         var log = $"{ClaveLog}{id}-{ejecucion.FechaAlta:yyyyMMdd-HHmmss}.log";
