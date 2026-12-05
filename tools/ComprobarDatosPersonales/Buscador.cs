@@ -37,6 +37,12 @@ public sealed class Buscador
     private const string SeparadoresCifras = " \t\r.-()/+\u00A0\u202F";
     private static readonly string[] DominiosReservados = ["example", "ejemplo"];
     private static readonly string[] TldReservados = ["test", "invalid", "example", "localhost"];
+    // Los buzones de servicio de github.com con los que GitHub firma los commits de sus bots (el «Signed-off-by» de
+    // Dependabot lleva el de soporte): no son de nadie. Solo estos dos y solo en github.com exacto; cualquier otro buzón de
+    // github.com sigue saliendo. Las de los bots en users.noreply.github.com («<id>+<login>[bot]») ni siquiera encajan en el
+    // patrón (los corchetes no caben), y las de personas ahí siguen saliendo como cualquier correo.
+    private const string DominioGitHub = "github.com";
+    private static readonly string[] BuzonesServicioGitHub = ["support", "noreply"];
     private static readonly ConcurrentDictionary<char, string> Descompuestos = new();
 
     private readonly Configuracion _config;
@@ -309,9 +315,13 @@ public sealed class Buscador
     private static bool Valido(string? validacion, Match m) => validacion switch
     {
         "dni" => DniValido(m.Value),
-        "correo" => !DominioReservado(m.Groups["dominio"].Value),
+        "correo" => !DominioReservado(m.Groups["dominio"].Value) && !ServicioGitHub(m),
         _ => true
     };
+
+    private static bool ServicioGitHub(Match m) =>
+        m.Groups["dominio"].Value.Equals(DominioGitHub, StringComparison.OrdinalIgnoreCase)
+        && BuzonesServicioGitHub.Contains(m.Value[..m.Value.IndexOf('@')], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Si permitidos.json permite ese texto exacto en ese archivo (por ejemplo, un aviso ya revisado a mano).</summary>
     public bool EstaPermitido(string archivo, string texto) => Permitido(archivo.Replace('\\', '/'), texto);

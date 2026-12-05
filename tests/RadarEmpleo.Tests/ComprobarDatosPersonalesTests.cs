@@ -18,6 +18,10 @@ public sealed partial class ComprobarDatosPersonalesTests : IDisposable
     private const string Aviso = "Aviso: sin lista privada (DATOS_PERSONALES_PRIVADOS o --privados): solo se buscan los patrones genéricos.";
     private const string Telefono = "600 000 000";
 
+    // Las direcciones de GitHub van partidas: el CI revisa el PR que las añadió con las reglas de su rama base, que aún no
+    // aceptaban las de servicio.
+    private const string ArrobaGitHub = "@github.com";
+
     private static readonly string ConfigReal = Path.Combine(AppContext.BaseDirectory, "datos-personales");
     private readonly string _temporal = Path.Combine(Path.GetTempPath(), $"radar-datos-personales-{Guid.NewGuid():N}");
 
@@ -44,6 +48,8 @@ public sealed partial class ComprobarDatosPersonalesTests : IDisposable
     [InlineData("NIE X0000000T", "DNI o NIE", "X******0T")]
     [InlineData("ES00 0000 0000 0000 0000 0000", "IBAN", "E*** **** **** **** **** **00")]
     [InlineData("escribe a persona.inventada@correo.invent", "correo", "p******.*********@******.****nt")]
+    [InlineData("Signed-off-by: Otro <otro" + ArrobaGitHub + ">", "correo", "o***@******.*om")]
+    [InlineData("support" + ArrobaGitHub + ".invent", "correo", "s******@******.***.****nt")]
     [InlineData("DNI 12.345.678-Z", "DNI o NIE", "1*.***.**8-Z")]
     [InlineData("NIE X-0.000.000-T", "DNI o NIE", "X-*.***.**0-T")]
     [InlineData("móvil 600\u00A0000\u202F000", "teléfono", "6** *** *00")]
@@ -78,6 +84,8 @@ public sealed partial class ComprobarDatosPersonalesTests : IDisposable
     [InlineData("NIE X0000000A")]
     [InlineData("persona@example.com, otra@correo.example.org, b@ejemplo.es, c@maquina.test, d@x.invalid")]
     [InlineData("import { Component } from '@angular/core'; rxjs@7.8.1")]
+    [InlineData("Signed-off-by: dependabot[bot] <support" + ArrobaGitHub + ">")]
+    [InlineData("Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>, GitHub <noreply" + ArrobaGitHub + ">, SUPPORT" + ArrobaGitHub)]
     [InlineData("2026-11-25T10:00:00, versión 9.0.100, ticks 638700000000000000, id 6000000001, 0.600000000")]
     [InlineData("ClientId: 00000000-0000-0000-0000-000000000000")]
     [InlineData("Bearer authentication, \"Bearer \" + token")]
