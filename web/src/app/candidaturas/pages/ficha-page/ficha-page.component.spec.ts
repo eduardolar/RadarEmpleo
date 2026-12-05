@@ -1810,4 +1810,29 @@ describe('FichaPageComponent', () => {
       });
     });
   });
+
+  describe('en la demo', () => {
+    const botones = () =>
+      [...elemento().querySelectorAll('button')].map((b) => b.textContent?.trim() ?? '');
+
+    it('enseña la preparación y el veredicto del revisor, sin preparar, reintentar ni usarla igualmente', async () => {
+      await crear({ estado: 'Detectada', encaje: 'Alto' }, true);
+      http
+        .expectOne('/api/sistema/info')
+        .flush(crearSistemaInfo({ modo: 'Demo', verPreparaciones: true }));
+      await fixture.whenStable();
+      preparacionesDe(1, [crearPreparacion({ id: 7, candidaturaId: 1, estado: 'ConFallos' })]);
+      await fixture.whenStable();
+
+      expect(elemento().querySelector('app-panel-preparacion')).not.toBeNull();
+      expect(elemento().querySelector('app-panel-preparacion')?.textContent).toContain(
+        'Con fallos',
+      );
+      const textos = botones();
+      for (const accion of ['Preparar CV y carta', 'Reintentar', 'Usar igualmente', 'Analizar']) {
+        expect(textos.some((t) => t.includes(accion))).toBe(false);
+      }
+      http.expectNone('/api/agentes/estado');
+    });
+  });
 });

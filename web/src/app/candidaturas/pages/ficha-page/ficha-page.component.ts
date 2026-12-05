@@ -343,6 +343,10 @@ export default class FichaPageComponent {
   protected readonly avisoGastoPreparar = AVISO_GASTO_PREPARAR;
   // Aparte del effect: volver a guardar la misma info no repite la consulta de la última
   private readonly segunInfo = computed(() => this.sistema.info()?.agentesDisponibles === true);
+  // En la demo se ven sin poder lanzar nada (en Local va con los agentes)
+  private readonly soloVerPreparaciones = computed(
+    () => this.sistema.info()?.verPreparaciones === true && !this.segunInfo(),
+  );
 
   protected readonly formularioNota = new FormGroup({
     texto: new FormControl('', {
@@ -440,10 +444,13 @@ export default class FichaPageComponent {
       const id = this.id();
       const segunInfo = this.segunInfo();
       const disponibles = this.agentes.disponibles();
+      const soloVer = this.soloVerPreparaciones();
       untracked(() => {
         if (disponibles) {
           this.comprobadoAlEntrar = true;
           this.retomarAnalisis(id);
+          this.retomarPreparacion(id);
+        } else if (soloVer) {
           this.retomarPreparacion(id);
         } else if (segunInfo && !this.comprobadoAlEntrar) {
           this.comprobadoAlEntrar = true;
