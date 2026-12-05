@@ -18,6 +18,8 @@ public static partial class RespuestasHabituales
     public const int MaximoRespuesta = 1000;
 
     public const string MensajeDemasiadas = "Como mucho puedes guardar 40 respuestas habituales.";
+    public const string MensajeDemasiadoTexto =
+        "Las respuestas habituales ocupan demasiado: como mucho 20.000 caracteres entre todas. Acorta alguna.";
     public const string MensajeOtrasLineas =
         "La sección «Respuestas habituales de formularios» tiene líneas que no son «- **Pregunta**: respuesta». Edítala como texto.";
 
@@ -65,7 +67,11 @@ public static partial class RespuestasHabituales
                 throw new ValidacionException($"La pregunta {n} está repetida.", $"respuestas[{i}].pregunta");
             lineas.Add($"- **{pregunta}**: {respuesta}");
         }
-        return string.Join("\n", lineas);
+        var markdown = string.Join("\n", lineas);
+        // El mismo tope que una sección editada como texto (DocumentoPerfil.MaximoCaracteresSeccion).
+        if (markdown.Length > DocumentoPerfil.MaximoCaracteresSeccion)
+            throw new ValidacionException(MensajeDemasiadoTexto, "respuestas");
+        return markdown;
     }
 
     /// <summary>
@@ -86,6 +92,7 @@ public static partial class RespuestasHabituales
             return documento.ReemplazarSeccion(indice, documento.Secciones[indice].Titulo, markdown);
         }
         if (markdown.Length == 0) return documento;
+        DocumentoPerfil.ValidarSeccion(markdown);
 
         var lineas = documento.Lineas;
         var salto = lineas.Select(l => l.Terminador).FirstOrDefault(t => t.Length > 0) ?? "\n";

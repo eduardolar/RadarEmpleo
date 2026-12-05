@@ -601,6 +601,44 @@ public sealed class PerfilEditarApiTests
         await AssertValidacion(respuesta, "respuestas", RespuestasHabituales.MensajeDemasiadas);
     }
 
+    /// <summary>Respuestas de 1.000 caracteres: 19 caben en los 20.000 de una sección; 21, no.</summary>
+    private static object[] RespuestasLargas(int cuantas) =>
+        Enumerable.Range(1, cuantas).Select(i => (object)new { pregunta = $"Pregunta {i}", respuesta = new string('r', 1000) }).ToArray();
+
+    [Fact]
+    public async Task GuardarRespuestas_AlCrearLaSeccionConMasDe20000Caracteres_Da400_YNoTocaNada()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+
+        var respuesta = await http.PutAsJsonAsync(UrlRespuestas, new { hash = HashDelArchivo(fabrica), respuestas = RespuestasLargas(21) });
+
+        await AssertValidacion(respuesta, "respuestas", RespuestasHabituales.MensajeDemasiadoTexto);
+        Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+        Assert.Empty(Copias(fabrica));
+    }
+
+    [Fact]
+    public async Task GuardarRespuestas_CrearCon19000Caracteres_YVolverAGuardar_Funciona()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+
+        var creada = await http.PutAsJsonAsync(UrlRespuestas, new { hash = HashDelArchivo(fabrica), respuestas = RespuestasLargas(19) });
+        Assert.Equal(HttpStatusCode.OK, creada.StatusCode);
+        var perfil = await creada.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(19, perfil.GetProperty("respuestasHabituales").GetProperty("respuestas").GetArrayLength());
+
+        var otraVez = await http.PutAsJsonAsync(UrlRespuestas,
+            new { hash = perfil.GetProperty("hash").GetString(), respuestas = RespuestasLargas(18) });
+
+        Assert.Equal(HttpStatusCode.OK, otraVez.StatusCode);
+        var guardado = await otraVez.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(18, guardado.GetProperty("respuestasHabituales").GetProperty("respuestas").GetArrayLength());
+        Assert.Equal(HashDelArchivo(fabrica), guardado.GetProperty("hash").GetString());
+    }
+
     [Fact]
     public async Task GuardarRespuestas_DesdeElMovil_Da403_YElGetLasEnsenaSinPoderEditar()
     {
