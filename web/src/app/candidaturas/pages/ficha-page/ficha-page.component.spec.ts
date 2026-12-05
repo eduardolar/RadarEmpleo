@@ -465,6 +465,27 @@ describe('FichaPageComponent', () => {
     columnas.forEach((columna) => expect(columna.classList.contains('min-w-0')).toBe(true));
   });
 
+  describe('modalidad', () => {
+    function modalidad(): string {
+      const dt = [...elemento().querySelectorAll('dt')].find(
+        (d) => d.textContent?.trim() === 'Modalidad',
+      )!;
+      return dt.nextElementSibling!.textContent!.replace(/\s+/g, ' ').trim();
+    }
+
+    it('el detalle igual a la etiqueta (sin mirar mayúsculas ni espacios) no se repite', async () => {
+      await crear({ modalidad: 'Remoto', modalidadDetalle: '  remoto ' });
+
+      expect(modalidad()).toBe('Remoto');
+    });
+
+    it('el detalle que añade algo sí sale debajo', async () => {
+      await crear({ modalidad: 'Hibrido', modalidadDetalle: 'Híbrido, 2 días en oficina' });
+
+      expect(modalidad()).toBe('Híbrido Híbrido, 2 días en oficina');
+    });
+  });
+
   describe('análisis y notas en Markdown', () => {
     /** El bloque del análisis: lo que va debajo de su título */
     function analisisPintado(): HTMLElement {
