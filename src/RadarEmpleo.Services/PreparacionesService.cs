@@ -47,8 +47,13 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
     public const string MensajeNoUltima = "Solo se puede volver a revisar la última preparación de la candidatura.";
     public const string MensajeCandidaturaNoRevisable =
         "Solo se puede volver a revisar mientras la candidatura está en Detectada o en Preparada.";
+    /// <summary>
+    /// Con un envío que ocupa (<see cref="Envio.EstadosQueOcupan"/>): por correo o, desde la F10a, por el portal de la oferta.
+    /// Solo un borrador se puede descartar; uno en marcha o que ya ha salido no deja volver a revisar.
+    /// </summary>
     public const string MensajeEnvioActivo =
-        "Esta candidatura tiene un correo preparado, en curso o enviado: para volver a revisar, cancela antes el borrador.";
+        "Esta candidatura ya tiene un envío preparado, en marcha o hecho (por correo o por el portal de la oferta): para " +
+        "volver a revisar, descarta antes el borrador. Si ya se está enviando o ha salido, no se puede.";
     public const string MensajeCorregidaAMano =
         "Has corregido a mano el CV o la carta de esta preparación: el revisor no vería tu corrección, porque revisa los " +
         "documentos que preparó la app. Para revisarla otra vez, empieza otra preparación.";
@@ -206,8 +211,9 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
     /// preparación. Antes, en este orden: que se pueda por su estado, que sea la última de la candidatura (el correo adjunta
     /// la última Lista), que no se haya corregido a mano («Ya lo he corregido»: el revisor no vería la corrección y, con
     /// fallos, «Quedármela así» volvería a dejar como vigente el documento sin corregir), que la candidatura esté en
-    /// Detectada o Preparada, que no tenga un correo que ocupe (preparado, en curso o enviado: adjunta estos documentos) y
-    /// que sigan los documentos de la vuelta. No mira la oferta ni el análisis: ya se miraron al prepararla. Null si no existe.
+    /// Detectada o Preparada, que no tenga un envío que ocupe (preparado, en marcha o hecho, por correo o por el portal:
+    /// adjunta estos documentos) y que sigan los documentos de la vuelta. No mira la oferta ni el análisis: ya se miraron
+    /// al prepararla. Null si no existe.
     /// </summary>
     /// <exception cref="ReglaNegocioException"><see cref="CodigosPreparacion.NoRevisable"/>,
     /// <see cref="CodigosPreparacion.EnvioActivo"/> (con <c>envioActivoId</c>), <see cref="CodigosPreparacion.SinDocumentos"/>
