@@ -38,6 +38,9 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         "La solicitud ha cambiado desde que abriste la hoja (en otra pestaña o un PDF en el disco): vuelve a cargarla.";
     public const string AvisoOfertaCerrada = "La oferta parece cerrada según el último análisis: compruébalo antes de solicitar.";
     public const string AvisoSinTextoCarta = "No se ha podido sacar el texto de la carta: cópialo de su Word o del PDF.";
+    public const string MensajeAdjuntoCambiadoPortal =
+        "Un PDF de esta solicitud ha cambiado desde que se revisó: descarta la solicitud y prepárala otra vez, o mueve la " +
+        "candidatura a Enviada.";
     public const string MensajeSinHoja = "Este envío es por correo: no tiene hoja de solicitud.";
     public const string MensajeResumenCambiado =
         "El correo ha cambiado desde que abriste la vista previa (en otra pestaña o un PDF en el disco): vuelve a cargarla.";
@@ -177,7 +180,17 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
                 throw new ReglaNegocioException(Envio.MensajeNoPendientePortal, CodigosEnvio.NoConfirmable);
             if (!string.Equals(envio.HashResumen, peticion.HashResumen, StringComparison.OrdinalIgnoreCase))
                 throw new ReglaNegocioException(MensajeResumenCambiadoPortal, CodigosEnvio.ResumenCambiado);
-            await ReleerAdjuntosAsync(db, envio, cancelacion);
+            try
+            {
+                await ReleerAdjuntosAsync(db, envio, cancelacion);
+            }
+            catch (ReglaNegocioException error) when (error.Codigo is CodigosEnvio.AdjuntoCambiado or CodigosEnvio.ResumenCambiado)
+            {
+                // Los mensajes del correo dicen que se vuelva a cargar la vista previa: aquí hay que decir qué hacer.
+                throw error.Codigo == CodigosEnvio.AdjuntoCambiado
+                    ? new ReglaNegocioException(MensajeAdjuntoCambiadoPortal, CodigosEnvio.AdjuntoCambiado)
+                    : new ReglaNegocioException(MensajeResumenCambiadoPortal, CodigosEnvio.ResumenCambiado);
+            }
             envio.YaLaHeEnviado(peticion.TextoConfirmacion, ahora);
             await AnotarEnviadaAsync(db, envio, ahora);
             return true;

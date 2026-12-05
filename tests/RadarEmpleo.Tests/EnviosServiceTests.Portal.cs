@@ -102,7 +102,7 @@ public sealed partial class EnviosServiceTests
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
             Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(creado.HashResumen)));
 
-        Assert.Equal(CodigosEnvio.AdjuntoCambiado, error.Codigo);
+        Es409(error, CodigosEnvio.AdjuntoCambiado, EnviosService.MensajeAdjuntoCambiadoPortal);
         Assert.Equal(EstadoEnvio.LoTerminasTu, Assert.Single(await EnviosAsync()).Estado);
         Assert.Equal(EstadoCandidatura.Preparada, (await CandidaturaAsync(p.CandidaturaId)).Estado);
     }
