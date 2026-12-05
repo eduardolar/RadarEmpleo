@@ -100,6 +100,9 @@ public static class ReglasEnvio
     public static void ComprobarPasoAEnviada(EstadoCandidatura nuevo, IEnumerable<EstadoEnvio> estadosEnvios)
     {
         if (nuevo != EstadoCandidatura.Enviada) return;
+        // TODO F10 (PR 2): los tres que llaman a esta regla (CandidaturasService.CambiarEstadoAsync, su deshacer e
+        // ImportacionService al aplicar) tienen que cerrar como Enviada el envío por portal en LoTerminasTu (D7).
+        // TODO F10c (PR 9): ni esta regla ni MensajePortalEnMarcha distinguen el canal (LinkedIn, InfoJobs, web).
         var estados = estadosEnvios.ToList();
         if (estados.Any(EstadosPortalAMedias.Contains))
             throw new ReglaNegocioException(MensajePortalEnMarcha, CodigosEnvio.PortalEnMarcha);
@@ -121,14 +124,20 @@ public static class ReglasEnvio
         [EstadoEnvio.Comprobando, EstadoEnvio.Rellenando, EstadoEnvio.NecesitaTuAyuda];
 
     /// <summary>
-    /// El canal por el que se propone enviar: el <see cref="Preparacion.CanalPrevisto"/> si lo hay; si no, LinkedIn o
-    /// InfoJobs si el enlace de la oferta es suyo (también sus subdominios, como <c>es.linkedin.com</c>), la web de la
-    /// empresa si es de un sistema de selección conocido (<see cref="SistemasSeleccion.Detectar"/>) y, en cualquier otro
-    /// caso, el correo (el flujo de la F9).
+    /// El canal de la preparación: su <see cref="Preparacion.CanalPrevisto"/> si es uno válido y, si no, el correo (el
+    /// flujo de la F9). No mira el enlace: una oferta de LinkedIn puede pedir el CV por correo.
     /// </summary>
-    public static CanalEnvio CanalDe(Preparacion preparacion, Candidatura candidatura)
+    public static CanalEnvio CanalDe(Preparacion preparacion) =>
+        preparacion.CanalPrevisto is { } previsto && Enum.IsDefined(previsto) ? previsto : CanalEnvio.Correo;
+
+    /// <summary>
+    /// Solo una propuesta para el PR 2 de la F10 (qué opción ofrecer primero): Eduardo siempre puede elegir correo.
+    /// LinkedIn o InfoJobs si el enlace de la oferta es suyo (también sus subdominios, como <c>es.linkedin.com</c>), la
+    /// web de la empresa si es de un sistema de selección conocido (<see cref="SistemasSeleccion.Detectar"/>) y, si no, el
+    /// correo.
+    /// </summary>
+    public static CanalEnvio CanalSugerido(Candidatura candidatura)
     {
-        if (preparacion.CanalPrevisto is { } previsto && Enum.IsDefined(previsto)) return previsto;
         var host = Uri.TryCreate(Enlaces.ConHttps(candidatura.Enlace), UriKind.Absolute, out var url) ? url.IdnHost : "";
         if (EsDe(host, "linkedin.com")) return CanalEnvio.LinkedIn;
         if (EsDe(host, "infojobs.net")) return CanalEnvio.InfoJobs;

@@ -272,25 +272,35 @@ public class ReglasEnvioTests
     }
 
     [Theory]
-    [InlineData(null, "https://www.linkedin.com/jobs/view/1000000001", CanalEnvio.LinkedIn)]
-    [InlineData(null, "es.linkedin.com/jobs/view/1000000001", CanalEnvio.LinkedIn)]
-    [InlineData(null, "http://www.infojobs.net/madrid/dev/of-i1234567890", CanalEnvio.InfoJobs)]
-    [InlineData(null, "https://boards.greenhouse.io/inditec/jobs/123456", CanalEnvio.WebEmpresa)]
-    [InlineData(null, "https://empleo.inditec.example/ofertas/1", CanalEnvio.Correo)]
-    [InlineData(null, "https://notlinkedin.com/jobs/view/1", CanalEnvio.Correo)]
-    [InlineData(null, "https://linkedin.com.inditec.example/jobs/view/1", CanalEnvio.Correo)]
-    [InlineData(null, null, CanalEnvio.Correo)]
-    [InlineData(null, "mailto:rrhh@inditec.example", CanalEnvio.Correo)]
-    [InlineData(CanalEnvio.Correo, "https://www.linkedin.com/jobs/view/1000000001", CanalEnvio.Correo)]
-    [InlineData(CanalEnvio.WebEmpresa, "https://www.linkedin.com/jobs/view/1000000001", CanalEnvio.WebEmpresa)]
-    [InlineData(CanalEnvio.InfoJobs, null, CanalEnvio.InfoJobs)]
-    public void CanalDe_ElPrevistoOElDelEnlace_YSiNoElCorreo(CanalEnvio? previsto, string? enlace, CanalEnvio esperado)
+    [InlineData(null, CanalEnvio.Correo)]
+    [InlineData(CanalEnvio.Correo, CanalEnvio.Correo)]
+    [InlineData(CanalEnvio.LinkedIn, CanalEnvio.LinkedIn)]
+    [InlineData(CanalEnvio.InfoJobs, CanalEnvio.InfoJobs)]
+    [InlineData(CanalEnvio.WebEmpresa, CanalEnvio.WebEmpresa)]
+    [InlineData((CanalEnvio)99, CanalEnvio.Correo)]
+    public void CanalDe_ElPrevistoSiEsValido_YSiNoElCorreo_AunqueElEnlaceSeaDeLinkedIn(CanalEnvio? previsto, CanalEnvio esperado)
     {
         var preparacion = Preparacion(1, lista: Ahora);
         preparacion.CanalPrevisto = previsto;
+
+        Assert.Equal(esperado, ReglasEnvio.CanalDe(preparacion));
+    }
+
+    [Theory]
+    [InlineData("https://www.linkedin.com/jobs/view/1000000001", CanalEnvio.LinkedIn)]
+    [InlineData("es.linkedin.com/jobs/view/1000000001", CanalEnvio.LinkedIn)]
+    [InlineData("http://www.infojobs.net/madrid/dev/of-i1234567890", CanalEnvio.InfoJobs)]
+    [InlineData("https://boards.greenhouse.io/inditec/jobs/123456", CanalEnvio.WebEmpresa)]
+    [InlineData("https://empleo.inditec.example/ofertas/1", CanalEnvio.Correo)]
+    [InlineData("https://notlinkedin.com/jobs/view/1", CanalEnvio.Correo)]
+    [InlineData("https://linkedin.com.inditec.example/jobs/view/1", CanalEnvio.Correo)]
+    [InlineData(null, CanalEnvio.Correo)]
+    [InlineData("mailto:rrhh@inditec.example", CanalEnvio.Correo)]
+    public void CanalSugerido_ElDelEnlace_YSiNoElCorreo(string? enlace, CanalEnvio esperado)
+    {
         var candidatura = Candidatura();
         candidatura.Enlace = enlace;
 
-        Assert.Equal(esperado, ReglasEnvio.CanalDe(preparacion, candidatura));
+        Assert.Equal(esperado, ReglasEnvio.CanalSugerido(candidatura));
     }
 }
