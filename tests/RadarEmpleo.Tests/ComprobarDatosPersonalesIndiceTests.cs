@@ -76,6 +76,44 @@ public sealed partial class ComprobarDatosPersonalesTests
             "2 posibles datos personales."], Lineas(salida));
     }
 
+    /// <summary>Un commit de Dependabot: su mensaje acaba con la firma de GitHub, que no es de nadie.</summary>
+    [Fact]
+    public void HistorialRango_LaFirmaDeDependabot_NoEsUnDatoPersonal_YSaleCon0()
+    {
+        var repo = Repo();
+        Escribir(repo, "a.txt", "base\n");
+        var base_ = Commit(repo, "Base");
+        Escribir(repo, "Dockerfile", "FROM node:26-bookworm-slim\n");
+        var cabeza = Commit(repo, "Bump node from 24-bookworm-slim to 26-bookworm-slim\n\nBumps node from 24-bookworm-slim to 26-bookworm-slim.\n\n" +
+            "---\nupdated-dependencies:\n- dependency-name: node\n  dependency-version: 26-bookworm-slim\n...\n\n" +
+            "Signed-off-by: dependabot[bot] <support" + ArrobaGitHub + ">\nCo-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>\n" +
+            "Committed-by: GitHub <noreply" + ArrobaGitHub + ">");
+        var salida = new StringWriter();
+
+        var codigo = Consola.Ejecutar(["historial", "--rango", $"{base_}..{cabeza}", "--repo", repo, "--config", ConfigReal], salida, null);
+
+        Assert.Equal(0, codigo);
+        Assert.Equal([Aviso, "Sin datos personales."], Lineas(salida));
+    }
+
+    /// <summary>Solo valen las direcciones de servicio de GitHub exactas: otra de @github.com o un correo normal siguen saliendo.</summary>
+    [Fact]
+    public void HistorialRango_OtraDireccionDeGitHubOUnCorreoNormal_Salen()
+    {
+        var repo = Repo();
+        Escribir(repo, "a.txt", "base\n");
+        var base_ = Commit(repo, "Base");
+        Escribir(repo, "a.txt", "otro\n");
+        var cabeza = Commit(repo, "Cambia a.txt\n\nSigned-off-by: Otro <otro" + ArrobaGitHub + ">\nSigned-off-by: Persona <persona.inventada@correo.invent>");
+        var salida = new StringWriter();
+
+        var codigo = Consola.Ejecutar(["historial", "--rango", $"{base_}..{cabeza}", "--repo", repo, "--config", ConfigReal], salida, null);
+
+        Assert.Equal(1, codigo);
+        Assert.Equal([Aviso, $"{cabeza}:(mensaje):3 · correo · o***@******.*om", $"{cabeza}:(mensaje):4 · correo · p******.*********@******.****nt",
+            "2 posibles datos personales."], Lineas(salida));
+    }
+
     [Theory]
     [InlineData("historial", "--all")]
     [InlineData("historial", "-p..HEAD")]
