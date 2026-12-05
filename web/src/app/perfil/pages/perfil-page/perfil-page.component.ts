@@ -182,6 +182,22 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
     this.guardados.update((n) => n + 1);
   }
 
+  /**
+   * Al guardar la primera respuesta la sección se crea en el perfil y su editor se vuelve a crear
+   * dentro: se abre y el foco, que se habría quedado en <body>, va a su «Añadir»
+   */
+  protected alGuardarRespuestas(titulo: string): void {
+    this.abrirSecciones([titulo]);
+    afterNextRender(
+      () => {
+        if (document.activeElement === document.body || !document.activeElement) {
+          this.elemento.nativeElement.querySelector<HTMLElement>('#anadir-respuesta')?.focus();
+        }
+      },
+      { injector: this.injector },
+    );
+  }
+
   protected reintentar(): void {
     this.perfilService.cargar();
   }

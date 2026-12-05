@@ -9,6 +9,7 @@ import {
   inject,
   Injector,
   input,
+  output,
   signal,
   untracked,
 } from '@angular/core';
@@ -101,6 +102,8 @@ export class RespuestasHabituales {
 
   /** Si desde aquí se puede guardar el perfil (lo decide la página) */
   readonly editable = input(false);
+  /** Se han guardado, con el título de su sección (al guardar la primera, la API la crea al final) */
+  readonly guardadas = output<string>();
 
   private readonly leidas = computed(() => this.perfilService.perfil()?.respuestasHabituales);
   protected readonly motivoSoloTexto = computed(() => this.leidas()?.motivoSoloTexto ?? null);
@@ -301,6 +304,11 @@ export class RespuestasHabituales {
         // Con aviso, ya lo enseña la página: «guardadas» a secas lo contradiría
         if (!guardado.aviso) {
           this.avisos.exito('Respuestas habituales guardadas.');
+        }
+        const indice = guardado.respuestasHabituales.indice;
+        const titulo = indice === null ? undefined : guardado.secciones[indice]?.titulo;
+        if (titulo !== undefined && !this.destroyRef.destroyed) {
+          this.guardadas.emit(titulo);
         }
       },
       error: (error: ErrorApi) => {

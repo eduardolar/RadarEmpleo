@@ -22,6 +22,10 @@ describe('RespuestasHabituales', () => {
   function perfilCon(respuestas: RespuestaHabitual[], cambios: Partial<Perfil> = {}): Perfil {
     return crearPerfil({
       editable: true,
+      secciones: [
+        { titulo: 'Filtros de búsqueda', markdown: '- Remoto' },
+        { titulo: 'Respuestas habituales de formularios', markdown: '' },
+      ],
       respuestasHabituales: { indice: 1, respuestas, motivoSoloTexto: null },
       ...cambios,
     });
@@ -124,6 +128,8 @@ describe('RespuestasHabituales', () => {
     await escribir('respuesta-habitual', ' 15 días ');
     await pulsar('Aceptar');
     expect(document.activeElement?.id).toBe('editar-respuesta-2');
+    let guardadas: string | undefined;
+    fixture.componentInstance.guardadas.subscribe((titulo) => (guardadas = titulo));
 
     await pulsar('Editar «Disponibilidad»');
     expect(elemento().querySelector<HTMLInputElement>('#pregunta-habitual')?.value).toBe(
@@ -146,6 +152,7 @@ describe('RespuestasHabituales', () => {
     await fixture.whenStable();
 
     expect(avisos.exito).toHaveBeenCalledWith('Respuestas habituales guardadas.');
+    expect(guardadas).toBe('Respuestas habituales de formularios');
     expect(fixture.componentInstance.hayCambiosSinGuardar()).toBe(false);
     expect(boton('Guardar').getAttribute('aria-disabled')).toBe('true');
   });

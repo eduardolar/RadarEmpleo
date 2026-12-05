@@ -153,7 +153,11 @@
           [abrir]="recienGuardadas().has(seccion.titulo) ? guardados() : 0"
         >
           @if ($index === respuestasHabituales()?.indice) {
-            <app-respuestas-habituales class="px-4 pt-1 pb-4" [editable]="sePuedeEditar()" />
+            <app-respuestas-habituales
+              class="px-4 pt-1 pb-4"
+              [editable]="sePuedeEditar()"
+              (guardadas)="alGuardarRespuestas($event)"
+            />
           }
           @if (enEdicion() === $index) {
             <app-editor-seccion
@@ -200,7 +204,11 @@
       @if (respuestasHabituales()?.indice === null && sePuedeEditar()) {
         <!-- Aún no está en el perfil: al guardar la primera, la API la crea al final -->
         <app-seccion-plegable titulo="Respuestas habituales de formularios">
-          <app-respuestas-habituales class="px-4 pt-1 pb-4" [editable]="true" />
+          <app-respuestas-habituales
+            class="px-4 pt-1 pb-4"
+            [editable]="true"
+            (guardadas)="alGuardarRespuestas($event)"
+          />
         </app-seccion-plegable>
       }
       @if (editorSinSitio()) {

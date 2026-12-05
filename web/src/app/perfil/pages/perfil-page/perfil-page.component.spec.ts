@@ -823,6 +823,46 @@ describe('PerfilPageComponent', () => {
       expect(TestBed.inject(PerfilService).borradorRespuestas()).toBeNull();
     });
 
+    it('al guardar la primera, abre su sección nueva y lleva el foco a su «Añadir»', async () => {
+      const elemento = await abrirCon({});
+      document.body.appendChild(elemento);
+      elemento.querySelector<HTMLButtonElement>('#anadir-respuesta')!.click();
+      await fixture.whenStable();
+      const escribir = (id: string, texto: string): void => {
+        const campo = elemento.querySelector<HTMLInputElement>(`#${id}`)!;
+        campo.value = texto;
+        campo.dispatchEvent(new Event('input'));
+      };
+      escribir('pregunta-habitual', 'Disponibilidad');
+      escribir('respuesta-habitual', 'Inmediata');
+      elemento
+        .querySelector<HTMLButtonElement>('app-respuestas-habituales [type="submit"]')!
+        .click();
+      await fixture.whenStable();
+      const guardar = [
+        ...elemento.querySelectorAll<HTMLButtonElement>('app-respuestas-habituales button'),
+      ].find((b) => b.textContent?.trim() === 'Guardar')!;
+      guardar.focus();
+      guardar.click();
+      http.expectOne('/api/perfil/respuestas-habituales').flush(
+        crearPerfil({
+          ...PERFIL,
+          editable: true,
+          hash: 'hash-2',
+          secciones: SECCIONES,
+          respuestasHabituales: LISTA,
+        }),
+      );
+      await fixture.whenStable();
+
+      const nueva = elemento.querySelectorAll('details')[2];
+      expect(elemento.querySelectorAll('details')).toHaveLength(3);
+      expect(nueva.open).toBe(true);
+      expect(nueva.querySelector('li')?.textContent).toContain('Inmediata');
+      expect(document.activeElement).toBe(nueva.querySelector('#anadir-respuesta'));
+      elemento.remove();
+    });
+
     it('con cambios sin guardar en ellas, salir de la página y cerrar la pestaña preguntan', async () => {
       const elemento = await abrirCon({ secciones: SECCIONES, respuestasHabituales: LISTA });
       document.body.appendChild(elemento);
