@@ -414,17 +414,27 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     private async Task AnotarEnviadaAsync(AppDbContext db, Envio envio, DateTime ahora)
     {
         var candidatura = await db.Candidaturas.Include(c => c.Recordatorios).SingleAsync(c => c.Id == envio.CandidaturaId);
-        if (candidatura.PuedePasarA(EstadoCandidatura.Enviada))
+        if (!AnotarEnviada(candidatura, envio, ahora))
+            log.LogWarning("Envío {EnvioId}: la candidatura {CandidaturaId} ya estaba en {Estado}; se deja como está.",
+                envio.Id, candidatura.Id, candidatura.Estado);
+    }
+
+    /// <summary>
+    /// Lo de <see cref="AnotarEnviadaAsync"/> sobre <paramref name="candidatura"/> (con sus recordatorios cargados), sin BD:
+    /// también lo usa el sembrador de la demo. False si la candidatura ya no podía pasar a Enviada (entonces solo va la nota).
+    /// </summary>
+    internal static bool AnotarEnviada(Candidatura candidatura, Envio envio, DateTime ahora)
+    {
+        var anotada = candidatura.PuedePasarA(EstadoCandidatura.Enviada);
+        if (anotada)
         {
             var salio = envio.FechaEnvio ?? ahora;
             var cambio = candidatura.CambiarEstado(EstadoCandidatura.Enviada, salio, Origen.Agente, comentario: ComentarioEnviada);
             // Confirmado más de una semana después de salir: el seguimiento, hoy y no ya vencido.
             if (cambio.SeguimientoCreado is { } seguimiento) seguimiento.FechaHora = ReglasEstado.FechaSeguimiento(salio, ahora);
         }
-        else
-            log.LogWarning("Envío {EnvioId}: la candidatura {CandidaturaId} ya estaba en {Estado}; se deja como está.",
-                envio.Id, candidatura.Id, candidatura.Estado);
-        db.Notas.Add(new Nota { CandidaturaId = candidatura.Id, Texto = NotaEnviada(envio), Fecha = ahora, Origen = Origen.Agente });
+        candidatura.Notas.Add(new Nota { CandidaturaId = candidatura.Id, Texto = NotaEnviada(envio), Fecha = ahora, Origen = Origen.Agente });
+        return anotada;
     }
 
     /// <summary>«Correo enviado desde RadarEmpleo. Outlook aceptó el correo.» con el destino, el asunto y los adjuntos.</summary>
