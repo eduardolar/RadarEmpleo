@@ -203,22 +203,23 @@ jobs:
         run: |
           docker run --detach --name demo --publish 127.0.0.1:10000:10000 radarempleo-demo:ci
           trap 'docker rm --force demo > /dev/null' EXIT
-          host="Host: radarempleo-demo.onrender.com"
+          host=radarempleo-demo.onrender.com
           for _ in $(seq 1 60); do
-            curl --silent --fail --header "$host" http://127.0.0.1:10000/health > /dev/null && break
+            curl --silent --fail --header "Host: $host" http://127.0.0.1:10000/health > /dev/null && break
             sleep 2
           done
-          estado() { curl --silent --output /dev/null --write-out '%{http_code}' --header "$host" "$@"; }
+          # El host va de parámetro: curl solo manda una cabecera Host (la de la segunda --header se ignoraría).
+          estado() { local h="$1"; shift; curl --silent --output /dev/null --write-out '%{http_code}' --header "Host: $h" "$@"; }
           fallos=0
           comprobar() { if [ "$1" != "$2" ]; then echo "::error title=Demo::$3: $1 (se esperaba $2)"; fallos=1; fi; }
-          comprobar "$(estado http://127.0.0.1:10000/health)" 200 "/health"
-          comprobar "$(estado http://127.0.0.1:10000/)" 200 "/"
-          comprobar "$(estado http://127.0.0.1:10000/tablero)" 200 "Recargar /tablero"
-          comprobar "$(estado http://127.0.0.1:10000/api/no-existe)" 404 "Una ruta de la API que no existe"
-          comprobar "$(estado --header 'Host: otro.example.com' http://127.0.0.1:10000/health)" 400 "Un host que no está en AllowedHosts"
+          comprobar "$(estado "$host" http://127.0.0.1:10000/health)" 200 "/health"
+          comprobar "$(estado "$host" http://127.0.0.1:10000/)" 200 "/"
+          comprobar "$(estado "$host" http://127.0.0.1:10000/tablero)" 200 "Recargar /tablero"
+          comprobar "$(estado "$host" http://127.0.0.1:10000/api/no-existe)" 404 "Una ruta de la API que no existe"
+          comprobar "$(estado otro.example.com http://127.0.0.1:10000/health)" 400 "Un host que no está en AllowedHosts"
           head -c 70000 /dev/zero | tr '\0' 'a' > "$RUNNER_TEMP/grande.txt"
-          comprobar "$(estado --request POST --header 'Content-Type: application/json' --data-binary "@$RUNNER_TEMP/grande.txt" http://127.0.0.1:10000/api/candidaturas)" 413 "Un cuerpo de más de 64 KB"
-          curl --silent --header "$host" http://127.0.0.1:10000/ | grep -q '<app-root' || { echo "::error title=Demo::/ no sirve la app de Angular"; fallos=1; }
+          comprobar "$(estado "$host" --request POST --header 'Content-Type: application/json' --data-binary "@$RUNNER_TEMP/grande.txt" http://127.0.0.1:10000/api/candidaturas)" 413 "Un cuerpo de más de 64 KB"
+          curl --silent --header "Host: $host" http://127.0.0.1:10000/ | grep -q '<app-root' || { echo "::error title=Demo::/ no sirve la app de Angular"; fallos=1; }
           if [ "$fallos" != 0 ]; then docker logs demo; fi
           exit "$fallos"
 
