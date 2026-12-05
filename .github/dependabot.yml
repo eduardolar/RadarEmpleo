@@ -1,7 +1,12 @@
-# Las acciones del CI van fijadas por SHA: Dependabot propone cada semana subirlas (con la versión en el comentario).
+# Las acciones del CI van fijadas por SHA: Dependabot propone cada semana subirlas (con la versión en el comentario). Y
+# las imágenes base del Dockerfile de la demo (node, sdk y aspnet de .NET).
 version: 2
 updates:
   - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly

@@ -3,6 +3,10 @@
 # final solo lleva el runtime de ASP.NET. Se construye desde la raíz del repo (mira .dockerignore):
 #
 #   docker build -t radarempleo-demo .
+#
+# Las imágenes base van por etiqueta, todavía sin digest (@sha256:…): una etiqueta se puede mover. Falta fijarlas con
+# el digest de cada una (sale de «docker buildx imagetools inspect <imagen>», que necesita Docker); Dependabot (ecosistema
+# docker) ya propone las subidas y, con el digest puesto, lo mantendrá al día.
 
 # --- 1. La web (Angular) ---
 FROM node:24-bookworm-slim AS web
