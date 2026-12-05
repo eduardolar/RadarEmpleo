@@ -1,0 +1,189 @@
+using Microsoft.EntityFrameworkCore;
+using RadarEmpleo.Domain;
+using RadarEmpleo.Services.Contratos;
+using RadarEmpleo.Services.Movil;
+
+namespace RadarEmpleo.Tests;
+
+/// <summary>
+/// <see cref="DispositivosMovilService"/>: el código del QR (un solo uso, 10 minutos, uno a la vez), el token (solo su hash
+/// en la BD), la validación, el último uso y desvincular.
+/// </summary>
+public class DispositivosMovilServiceTests : ArnesSqliteTests
+{
+    private const string Direccion = "radar-pc.tail0000.ts.net";
+
+    private readonly DispositivosMovilService _servicio;
+
+    public DispositivosMovilServiceTests()
+    {
+        _servicio = Nuevo(Direccion);
+    }
+
+    private DispositivosMovilService Nuevo(string? direccion) =>
+        new(Factory, Reloj, Microsoft.Extensions.Options.Options.Create(new OpcionesMovil { DireccionRemota = direccion }));
+
+    private static string Codigo(VinculoMovilDto vinculo)
+    {
+        const string prefijo = $"https://{Direccion}/vincular#c=";
+        Assert.StartsWith(prefijo, vinculo.Url, StringComparison.Ordinal);
+        return vinculo.Url[prefijo.Length..];
+    }
+
+    private async Task<ReglaNegocioException> CanjeFallido(string? codigo) =>
+        await Assert.ThrowsAsync<ReglaNegocioException>(() => _servicio.CanjearAsync(codigo));
+
+    [Fact]
+    public async Task CrearVinculoYCanjear_GuardaSoloElHashDelToken()
+    {
+        var vinculo = _servicio.CrearVinculo("  Móvil de Ana ");
+        var codigo = Codigo(vinculo);
+        Assert.True(ReglasMovil.FormatoValido(codigo));
+        Assert.Equal(AhoraInicial.AddMinutes(10), vinculo.Caduca);
+
+        var movil = await _servicio.CanjearAsync(codigo);
+
+        Assert.Equal("Móvil de Ana", movil.Nombre);
+        Assert.True(ReglasMovil.FormatoValido(movil.Token));
+        Assert.NotEqual(codigo, movil.Token);
+        await using var db = CreateContext();
+        var fila = Assert.Single(await db.DispositivosMovil.ToListAsync());
+        Assert.Equal((movil.Id, "Móvil de Ana", ReglasMovil.Hash(movil.Token), AhoraInicial, (DateTime?)null, (DateTime?)null),
+            (fila.Id, fila.Nombre, fila.HashToken, fila.FechaAlta, fila.UltimoUso, fila.FechaRevocado));
+        Assert.Equal(movil.Id, await _servicio.ValidarAsync(movil.Token));
+    }
+
+    [Fact]
+    public async Task Canjear_DosVeces_LaSegundaDiceQueYaSeHaUsado()
+    {
+        var codigo = Codigo(_servicio.CrearVinculo("Móvil"));
+        await _servicio.CanjearAsync(codigo);
+
+        var error = await CanjeFallido(codigo);
+
+        Assert.Equal((DispositivosMovilMensajes.CodigoUsado, CodigosMovil.CodigoUsado), (error.Message, error.Codigo));
+        await using var db = CreateContext();
+        Assert.Equal(1, await db.DispositivosMovil.CountAsync());
+    }
+
+    [Fact]
+    public async Task Canjear_A9MinutosY59Vale_YALos10HaCaducado()
+    {
+        var primero = Codigo(_servicio.CrearVinculo("Móvil"));
+        Reloj.Avanzar(TimeSpan.FromMinutes(10) - TimeSpan.FromSeconds(1));
+        await _servicio.CanjearAsync(primero);
+
+        var segundo = Codigo(_servicio.CrearVinculo("Otro"));
+        Reloj.Avanzar(TimeSpan.FromMinutes(10));
+        var error = await CanjeFallido(segundo);
+
+        Assert.Equal((DispositivosMovilMensajes.CodigoCaducado, CodigosMovil.CodigoCaducado), (error.Message, error.Codigo));
+        await using var db = CreateContext();
+        Assert.Equal(["Móvil"], await db.DispositivosMovil.Select(d => d.Nombre).ToListAsync());
+    }
+
+    [Fact]
+    public async Task UnCodigoNuevo_DejaSinValorElAnterior()
+    {
+        var anterior = Codigo(_servicio.CrearVinculo("Móvil"));
+        var nuevo = Codigo(_servicio.CrearVinculo("Móvil"));
+
+        var error = await CanjeFallido(anterior);
+
+        Assert.Equal((DispositivosMovilMensajes.CodigoNoValido, CodigosMovil.CodigoNoValido), (error.Message, error.Codigo));
+        Assert.Equal("Móvil", (await _servicio.CanjearAsync(nuevo)).Nombre);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("no-es-un-codigo")]
+    [InlineData("abcdefghijklmnopqrstuvwxyzABCDEFGHIJ0123-_6")]
+    public async Task Canjear_SinCodigoPendienteOConOtro_NoVale(string? codigo)
+    {
+        Assert.Equal(CodigosMovil.CodigoNoValido, (await CanjeFallido(codigo)).Codigo);
+        _servicio.CrearVinculo("Móvil");
+        Assert.Equal(CodigosMovil.CodigoNoValido, (await CanjeFallido(codigo)).Codigo);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("https://radar-pc.tail0000.ts.net")]
+    public void CrearVinculo_SinDireccionRemota_Da409(string? direccion)
+    {
+        var error = Assert.Throws<ReglaNegocioException>(() => Nuevo(direccion).CrearVinculo("Móvil"));
+
+        Assert.Equal((DispositivosMovilMensajes.SinDireccion, CodigosMovil.SinDireccion), (error.Message, error.Codigo));
+    }
+
+    [Fact]
+    public void CrearVinculo_SinNombre_Da400YNoDejaCodigo()
+    {
+        var error = Assert.Throws<ValidacionException>(() => _servicio.CrearVinculo(" "));
+
+        Assert.Equal("nombre", error.Campo);
+    }
+
+    [Fact]
+    public async Task Validar_ApuntaElUltimoUsoComoMuchoUnaVezPorMinuto()
+    {
+        var movil = await _servicio.CanjearAsync(Codigo(_servicio.CrearVinculo("Móvil")));
+
+        await _servicio.ValidarAsync(movil.Token);
+        Reloj.Avanzar(TimeSpan.FromSeconds(59));
+        await _servicio.ValidarAsync(movil.Token);
+        Assert.Equal(AhoraInicial, (await UltimoUso()));
+
+        Reloj.Avanzar(TimeSpan.FromSeconds(1));
+        await _servicio.ValidarAsync(movil.Token);
+        Assert.Equal(AhoraInicial.AddMinutes(1), await UltimoUso());
+
+        async Task<DateTime?> UltimoUso()
+        {
+            await using var db = CreateContext();
+            return (await db.DispositivosMovil.SingleAsync()).UltimoUso;
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("abcdefghijklmnopqrstuvwxyzABCDEFGHIJ0123-_6")]
+    public async Task Validar_UnTokenQueNoEsDeNingunMovil_DaNull(string? token)
+    {
+        await _servicio.CanjearAsync(Codigo(_servicio.CrearVinculo("Móvil")));
+
+        Assert.Null(await _servicio.ValidarAsync(token));
+    }
+
+    [Fact]
+    public void LosContratosConSecretos_NoLosEnsenanEnToString()
+    {
+        const string secreto = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ0123-_6";
+
+        Assert.Equal("CanjearCodigoMovilRequest { Codigo = *** }", new CanjearCodigoMovilRequest(secreto).ToString());
+        Assert.Equal("MovilVinculadoDto { Id = 3, Nombre = Móvil de Ana, Token = *** }", new MovilVinculadoDto(3, "Móvil de Ana", secreto).ToString());
+        Assert.Equal("VinculoMovilDto { Url = ***, Caduca = 2026-10-27T10:00:00.0000000Z }",
+            new VinculoMovilDto($"https://{Direccion}/vincular#c={secreto}", AhoraInicial).ToString());
+    }
+
+    [Fact]
+    public async Task Desvincular_ElTokenDejaDeValer_YSaleDeLaLista()
+    {
+        var ana = await _servicio.CanjearAsync(Codigo(_servicio.CrearVinculo("Móvil de Ana")));
+        var luis = await _servicio.CanjearAsync(Codigo(_servicio.CrearVinculo("Móvil de Luis")));
+        Reloj.Avanzar(TimeSpan.FromHours(1));
+
+        Assert.True(await _servicio.DesvincularAsync(ana.Id));
+
+        Assert.Null(await _servicio.ValidarAsync(ana.Token));
+        Assert.Equal(luis.Id, await _servicio.ValidarAsync(luis.Token));
+        var lista = await _servicio.ListarAsync();
+        Assert.Equal([new DispositivoMovilDto(luis.Id, "Móvil de Luis", AhoraInicial, AhoraInicial.AddHours(1))], lista);
+        Assert.False(await _servicio.DesvincularAsync(ana.Id));
+        Assert.False(await _servicio.DesvincularAsync(999));
+        await using var db = CreateContext();
+        Assert.Equal(AhoraInicial.AddHours(1), (await db.DispositivosMovil.SingleAsync(d => d.Id == ana.Id)).FechaRevocado);
+    }
+}

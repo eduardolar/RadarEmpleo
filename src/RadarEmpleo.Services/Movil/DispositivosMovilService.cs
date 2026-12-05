@@ -1,0 +1,142 @@
+using System.Buffers.Text;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using RadarEmpleo.Data;
+using RadarEmpleo.Domain;
+using RadarEmpleo.Services.Contratos;
+
+namespace RadarEmpleo.Services.Movil;
+
+/// <summary>Sección <c>Movil</c> de appsettings (F12).</summary>
+public sealed class OpcionesMovil
+{
+    public const string Seccion = "Movil";
+
+    /// <summary>
+    /// El nombre del PC en la tailnet, sin <c>https://</c> ni barra (p. ej. «radar-pc.tail0000.ts.net»): de ella sale la
+    /// dirección del QR. Va en <c>appsettings.Local.json</c>. Vacía: no se puede vincular ningún móvil.
+    /// </summary>
+    public string? DireccionRemota { get; set; }
+}
+
+/// <summary>Los códigos fijos (extensión <c>codigo</c> del ProblemDetails) de la vinculación de los móviles.</summary>
+public static class CodigosMovil
+{
+    /// <summary>El 401 del remoto: la petición no trae el token de un móvil vinculado (o lo han desvinculado).</summary>
+    public const string NoVinculado = "MovilNoVinculado";
+    public const string SinDireccion = "MovilSinDireccion";
+    public const string CodigoNoValido = "CodigoNoValido";
+    public const string CodigoUsado = "CodigoUsado";
+    public const string CodigoCaducado = "CodigoCaducado";
+}
+
+/// <summary>
+/// Los móviles vinculados (F12). El PC crea un código de un solo uso para el QR (<see cref="CrearVinculo"/>: uno a la vez,
+/// solo en memoria y 10 minutos); el móvil lo canjea por su token (<see cref="CanjearAsync"/>), que solo se ve esa vez. De
+/// los dos solo se guarda el SHA-256, así que el token se valida buscando su hash por el índice único
+/// (<see cref="ValidarAsync"/>), sin comparar cadenas. Es un singleton por el código pendiente.
+/// </summary>
+public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> factory, IClock reloj, IOptions<OpcionesMovil> opciones)
+{
+    private readonly Lock _cerrojo = new();
+    private CodigoPendiente? _pendiente;
+
+    private sealed class CodigoPendiente(string hash, string nombre, DateTime caduca)
+    {
+        public string Hash { get; } = hash;
+        public string Nombre { get; } = nombre;
+        public DateTime Caduca { get; } = caduca;
+        public bool Usado { get; set; }
+    }
+
+    /// <summary>
+    /// Un código nuevo para vincular un móvil con <paramref name="nombre"/>; el anterior, si lo había, deja de valer. 400 si
+    /// el nombre no vale; 409 sin <c>Movil:DireccionRemota</c>.
+    /// </summary>
+    public VinculoMovilDto CrearVinculo(string? nombre)
+    {
+        var limpio = ReglasMovil.NormalizarNombre(nombre);
+        var direccion = ReglasMovil.DireccionValida(opciones.Value.DireccionRemota)
+            ?? throw new ReglaNegocioException(DispositivosMovilMensajes.SinDireccion, CodigosMovil.SinDireccion);
+        var codigo = NuevoSecreto();
+        var caduca = reloj.AhoraUtc + ReglasMovil.VigenciaCodigo;
+        lock (_cerrojo) _pendiente = new CodigoPendiente(ReglasMovil.Hash(codigo), limpio, caduca);
+        // En el fragmento (#): el navegador no lo manda al servidor.
+        return new VinculoMovilDto($"https://{direccion}/vincular#c={codigo}", caduca);
+    }
+
+    /// <summary>Canjea el código del QR por el token de un móvil nuevo. 409 si el código no vale, ya se ha usado o ha caducado.</summary>
+    public async Task<MovilVinculadoDto> CanjearAsync(string? codigo)
+    {
+        var ahora = reloj.AhoraUtc;
+        var hash = ReglasMovil.FormatoValido(codigo) ? ReglasMovil.Hash(codigo!) : null;
+        string nombre;
+        lock (_cerrojo)
+        {
+            if (hash is null || _pendiente is not { } pendiente || !MismoHash(pendiente.Hash, hash))
+                throw new ReglaNegocioException(DispositivosMovilMensajes.CodigoNoValido, CodigosMovil.CodigoNoValido);
+            if (pendiente.Usado)
+                throw new ReglaNegocioException(DispositivosMovilMensajes.CodigoUsado, CodigosMovil.CodigoUsado);
+            if (ahora >= pendiente.Caduca)
+                throw new ReglaNegocioException(DispositivosMovilMensajes.CodigoCaducado, CodigosMovil.CodigoCaducado);
+            pendiente.Usado = true;
+            nombre = pendiente.Nombre;
+        }
+
+        var token = NuevoSecreto();
+        await using var db = await factory.CreateDbContextAsync();
+        var dispositivo = new DispositivoMovil { Nombre = nombre, HashToken = ReglasMovil.Hash(token), FechaAlta = ahora };
+        db.DispositivosMovil.Add(dispositivo);
+        await db.SaveChangesAsync();
+        return new MovilVinculadoDto(dispositivo.Id, dispositivo.Nombre, token);
+    }
+
+    /// <summary>
+    /// El id del móvil vinculado (y no desvinculado) con ese token, o null. Apunta el último uso como mucho una vez por
+    /// minuto.
+    /// </summary>
+    public async Task<int?> ValidarAsync(string? token, CancellationToken cancelacion = default)
+    {
+        if (!ReglasMovil.FormatoValido(token)) return null;
+        var hash = ReglasMovil.Hash(token!);
+        await using var db = await factory.CreateDbContextAsync(cancelacion);
+        var movil = await db.DispositivosMovil.AsNoTracking()
+            .Where(d => d.HashToken == hash && d.FechaRevocado == null)
+            .Select(d => new { d.Id, d.UltimoUso })
+            .FirstOrDefaultAsync(cancelacion);
+        if (movil is null) return null;
+
+        var ahora = reloj.AhoraUtc;
+        if (ReglasMovil.TocaApuntarUso(movil.UltimoUso, ahora))
+            await db.DispositivosMovil.Where(d => d.Id == movil.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(d => d.UltimoUso, (DateTime?)ahora), cancelacion);
+        return movil.Id;
+    }
+
+    /// <summary>Los móviles vinculados (sin los desvinculados), el último primero.</summary>
+    public async Task<List<DispositivoMovilDto>> ListarAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.DispositivosMovil.AsNoTracking()
+            .Where(d => d.FechaRevocado == null)
+            .OrderByDescending(d => d.Id)
+            .Select(d => new DispositivoMovilDto(d.Id, d.Nombre, d.FechaAlta, d.UltimoUso))
+            .ToListAsync();
+    }
+
+    /// <summary>Desvincula un móvil: su token deja de valer al momento. False si no existe o ya estaba desvinculado.</summary>
+    public async Task<bool> DesvincularAsync(int id)
+    {
+        var ahora = reloj.AhoraUtc;
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.DispositivosMovil.Where(d => d.Id == id && d.FechaRevocado == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.FechaRevocado, (DateTime?)ahora)) > 0;
+    }
+
+    private static string NuevoSecreto() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(ReglasMovil.BytesSecreto));
+
+    private static bool MismoHash(string a, string b) =>
+        CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(a), Encoding.ASCII.GetBytes(b));
+}
