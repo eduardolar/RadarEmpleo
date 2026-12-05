@@ -28,14 +28,22 @@ public sealed class TopesDemoApiTests
         return configuracion;
     }
 
-    private static Task<HttpResponseMessage> CrearAsync(HttpClient cliente, string puesto = "Puesto inventado") =>
-        cliente.PostAsJsonAsync("/api/candidaturas", new GuardarCandidaturaRequest("Empresa Inventada", puesto), FabricaApi.Json);
+    private static Task<HttpResponseMessage> CrearAsync(HttpClient cliente, string puesto = "Puesto inventado", string empresa = "Empresa Inventada") =>
+        cliente.PostAsJsonAsync("/api/candidaturas", new GuardarCandidaturaRequest(empresa, puesto), FabricaApi.Json);
 
-    private static async Task<int> CrearIdAsync(HttpClient cliente)
+    private static async Task<int> CrearIdAsync(HttpClient cliente, string empresa = "Empresa Inventada")
     {
-        var respuesta = await CrearAsync(cliente);
+        var respuesta = await CrearAsync(cliente, empresa: empresa);
         Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
         return (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+    }
+
+    /// <summary>PUT de la candidatura con otra empresa, con la versión que tiene ahora.</summary>
+    private static async Task<HttpResponseMessage> CambiarEmpresaAsync(HttpClient cliente, int id, string empresa)
+    {
+        var ficha = await cliente.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}");
+        return await cliente.PutAsJsonAsync($"/api/candidaturas/{id}", new GuardarCandidaturaRequest(empresa, "Puesto inventado",
+            FechaUltimoCambioLeida: ficha.GetProperty("fechaUltimoCambio").GetDateTime()), FabricaApi.Json);
     }
 
     private static Task<HttpResponseMessage> RecordatorioAsync(HttpClient cliente, string ruta) =>
@@ -58,7 +66,7 @@ public sealed class TopesDemoApiTests
 
     [Fact]
     public void ElMensajeDelTope_EsElDeLaDemo() =>
-        Assert.Equal("La demo admite como mucho 60 candidaturas; se vacía cada hora.", LimitesDemo.MensajeTope(60, "candidaturas"));
+        Assert.Equal("La demo admite como mucho 200 candidaturas; se vacía cada hora.", LimitesDemo.MensajeTope(200, "candidaturas"));
 
     [Fact]
     public async Task EnDemo_PasarElTopeDeCandidaturas_Da409_SinCrearla()
@@ -124,17 +132,57 @@ public sealed class TopesDemoApiTests
     }
 
     [Fact]
+    public async Task EnDemo_PasarElTopeDeEmpresas_Da409_YLasQueSeQuedanSinCandidaturaSeBorranAlLlegar()
+    {
+        const int tope = 40;
+        using var fabrica = new FabricaApi("Demo", configuracion: Config(("Demo:Topes:Empresas", tope)));
+        using var cliente = fabrica.CreateClient();
+        var sembradas = await EnLaBdAsync(fabrica, db => db.Empresas.CountAsync());
+        Assert.InRange(sembradas, 1, tope - 2);
+        var ids = new List<int>();
+        for (var i = sembradas; i < tope; i++) ids.Add(await CrearIdAsync(cliente, $"Empresa Inventada {i}"));
+        var editada = ids[^1];
+
+        await AssertTopeAsync(await CrearAsync(cliente, empresa: "Empresa Nueva"), tope, "empresas");
+        // Editar con otro nombre también crea una empresa: tampoco cabe, y la candidatura no cambia.
+        await AssertTopeAsync(await CambiarEmpresaAsync(cliente, editada, "Otra Empresa Nueva"), tope, "empresas");
+        Assert.Equal(HttpStatusCode.Created, (await CrearAsync(cliente, empresa: $"Empresa Inventada {sembradas}")).StatusCode);
+
+        // La editada se pasa a una empresa que ya existe: la suya se queda sin candidaturas y se borra al necesitar sitio.
+        Assert.Equal(HttpStatusCode.OK, (await CambiarEmpresaAsync(cliente, editada, $"Empresa Inventada {sembradas}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await CrearAsync(cliente, empresa: "Empresa Nueva")).StatusCode);
+
+        var nombres = await EnLaBdAsync(fabrica, db => db.Empresas.Select(e => e.Nombre).ToListAsync());
+        Assert.Equal(tope, nombres.Count);
+        Assert.DoesNotContain($"Empresa Inventada {tope - 1}", nombres);
+        Assert.DoesNotContain("Otra Empresa Nueva", nombres);
+        Assert.Contains("Empresa Nueva", nombres);
+    }
+
+    [Fact]
     public async Task EnLocal_NoHayTopes()
     {
-        using var fabrica = new FabricaApi(configuracion: Config(("Demo:Topes:Candidaturas", 1), ("Demo:Topes:NotasPorCandidatura", 1)));
+        using var fabrica = new FabricaApi(configuracion: Config(("Demo:Topes:Candidaturas", 1), ("Demo:Topes:Empresas", 1),
+            ("Demo:Topes:NotasPorCandidatura", 1), ("Demo:Topes:RecordatoriosPorCandidatura", 1), ("Demo:Topes:RecordatoriosSueltos", 1),
+            ("Demo:Topes:CambiosEstadoPorCandidatura", 1)));
         using var cliente = fabrica.CreateClient();
 
-        var id = await CrearIdAsync(cliente);
-        await CrearIdAsync(cliente);
+        var id = await CrearIdAsync(cliente, "Empresa Inventada Uno");
+        await CrearIdAsync(cliente, "Empresa Inventada Dos");
         for (var i = 0; i < 2; i++)
+        {
             Assert.Equal(HttpStatusCode.Created, (await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/notas", new CrearNotaRequest($"Nota {i}"))).StatusCode);
+            Assert.Equal(HttpStatusCode.Created, (await RecordatorioAsync(cliente, $"/api/candidaturas/{id}/recordatorios")).StatusCode);
+            Assert.Equal(HttpStatusCode.Created, (await RecordatorioAsync(cliente, "/api/recordatorios")).StatusCode);
+        }
+        // El alta ya apuntó un cambio: este es el segundo.
+        Assert.Equal(HttpStatusCode.OK, (await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/estado",
+            new CambiarEstadoRequest(EstadoCandidatura.Preparada), FabricaApi.Json)).StatusCode);
 
-        Assert.Equal(2, await EnLaBdAsync(fabrica, db => db.Candidaturas.CountAsync()));
+        Assert.Equal((2, 2, 2, 2, 2, 2), await EnLaBdAsync(fabrica, async db => (
+            await db.Candidaturas.CountAsync(), await db.Empresas.CountAsync(), await db.Notas.CountAsync(n => n.CandidaturaId == id),
+            await db.Recordatorios.CountAsync(r => r.CandidaturaId == id), await db.Recordatorios.CountAsync(r => r.CandidaturaId == null),
+            await db.CambiosEstado.CountAsync(c => c.CandidaturaId == id))));
     }
 
     /// <summary>Lo que haya en el radar al acabar de sembrar (o nada), para ver que un visitante no lo cambia.</summary>

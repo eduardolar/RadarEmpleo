@@ -115,7 +115,7 @@ public class CandidaturasService
         await using var db = await _factory.CreateDbContextAsync();
         await _limites.ExigirCandidaturaNuevaAsync(db);
 
-        var empresa = await EmpresasService.ObtenerOCrearAsync(db, datos.Empresa);
+        var empresa = await EmpresaAsync(db, datos.Empresa);
         var ahora = _reloj.AhoraUtc;
         var candidatura = Candidatura.Nueva(empresa, puesto, ahora, origen,
             datos.FechaDeteccion is { } f ? Fechas.AUtc(f) : null);
@@ -154,7 +154,7 @@ public class CandidaturasService
         ValidarAnalisis(datos, candidatura.Analisis);
 
         if (NombresEmpresa.Normalizar(datos.Empresa) != candidatura.Empresa.NombreNormalizado)
-            candidatura.Empresa = await EmpresasService.ObtenerOCrearAsync(db, datos.Empresa);
+            candidatura.Empresa = await EmpresaAsync(db, datos.Empresa);
 
         candidatura.Puesto = puesto;
         var enlaceAnterior = candidatura.Enlace;
@@ -168,6 +168,14 @@ public class CandidaturasService
         await EmpresasService.GuardarReutilizandoEmpresasAsync(db);
         await _exportador.ExportarAsync();
         return await DetalleAsync(db, candidatura);
+    }
+
+    /// <summary>La empresa de ese nombre, o una nueva si cabe en los topes de la demo (<see cref="EmpresasService.ObtenerOCrearAsync"/>).</summary>
+    private async Task<Empresa> EmpresaAsync(AppDbContext db, string? nombre)
+    {
+        var empresa = await EmpresasService.ObtenerOCrearAsync(db, nombre);
+        if (db.Entry(empresa).State == EntityState.Added) await _limites.ExigirEmpresaNuevaAsync(db);
+        return empresa;
     }
 
     /// <summary>

@@ -488,3 +488,11 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 - **Decisión.** Migrar a `xunit.v3` con Microsoft.Testing.Platform, con un `global.json` que lo indica y el paso «Tests» del CI adaptado. Al hacerlo desaparecen los tres paquetes de VSTest. El aviso que pide pasar el token de cancelación en cada llamada se silencia con su porqué; arreglarlo a mano, archivo por archivo, es opcional.
 - **Descartado.** Seguir en v2. La variante de v3 que sigue con VSTest, que xUnit anuncia que dejará de mantener.
 - **Consecuencias.** Es un cambio pequeño y se hace entre dos subfases, para no chocar con las que tocan muchos tests. El CI exige un mínimo de tests descubiertos, así que si un día no se ejecuta ninguno sale en rojo.
+
+<a id="d54"></a>
+## D54 · F13: los topes de filas de la demo son de todos, no de cada visitante (05/12/2026)
+
+- **Contexto.** La auditoría de seguridad vio que en la demo cualquiera podía llenar la BD y el disco hasta el siguiente resembrado: 2.000 candidaturas dejaban 22 MB y el alta pasaba de 128 ms a 2,7 s. Con un tope bajo (60 candidaturas), un solo visitante lo alcanzaba en un minuto y dejaba la demo sin poder crear nada durante una hora.
+- **Decisión.** Topes globales en `Demo:Topes`, altos para que no los alcance quien prueba la app: 200 candidaturas, 300 empresas, 60 recordatorios sueltos y, por candidatura, 20 notas, 20 recordatorios y 30 cambios de estado. Al pasarlos, 409 «La demo admite como mucho…; se vacía cada hora.». Al llegar al tope de empresas se borran antes las que no tienen ninguna candidatura (las que dejan las ediciones y los borrados). Lo que frena a un visitante es el limitador de 30 escrituras por minuto e IP; el tamaño lo acotan los topes (unos 15–40 MB como mucho) y el `VACUUM` tras cada resembrado lo devuelve a lo sembrado.
+- **Descartado.** Topes por visitante: en la demo no hay cuentas, y por IP se esquivan cambiando de red y castigan a los que comparten una. Dejar la demo en solo lectura ([D3 del plan de la F13](F13-PLAN.md)), que enseña mucho menos.
+- **Consecuencias.** Alguien con muchas IP aún puede llenar la demo hasta el siguiente resembrado, como mucho una hora. Las empresas que escribe un visitante salen en el autocompletado de los demás hasta entonces, igual que sus candidaturas salen en el tablero.

@@ -5,15 +5,17 @@ using RadarEmpleo.Domain;
 namespace RadarEmpleo.Services.Demo;
 
 /// <summary>
-/// Cuántas filas puede añadir un visitante en la demo (<c>Demo:Topes</c>). Lo sembrado cabe con holgura: unas 25
-/// candidaturas, como mucho 2 notas, 3 recordatorios y 5 cambios de estado por candidatura, y 3 recordatorios sueltos.
+/// Cuántas filas puede haber en la demo (<c>Demo:Topes</c>), entre todos los visitantes (D54). Lo sembrado cabe con
+/// holgura: unas 25 candidaturas y empresas, como mucho 2 notas, 3 recordatorios y 5 cambios de estado por candidatura, y 3
+/// recordatorios sueltos.
 /// </summary>
 public sealed class TopesDemo
 {
-    public int Candidaturas { get; init; } = 60;
+    public int Candidaturas { get; init; } = 200;
+    public int Empresas { get; init; } = 300;
     public int NotasPorCandidatura { get; init; } = 20;
     public int RecordatoriosPorCandidatura { get; init; } = 20;
-    public int RecordatoriosSueltos { get; init; } = 20;
+    public int RecordatoriosSueltos { get; init; } = 60;
     public int CambiosEstadoPorCandidatura { get; init; } = 30;
 }
 
@@ -38,6 +40,18 @@ public sealed class LimitesDemo(TopesDemo? topes)
     {
         if (topes is null) return;
         Exigir(await db.Candidaturas.CountAsync(), topes.Candidaturas, "candidaturas");
+    }
+
+    /// <summary>
+    /// Antes de guardar una empresa nueva (un alta, o una edición con otro nombre). Al llegar al tope borra antes las que
+    /// ya no tiene ninguna candidatura (las que dejan las ediciones y los borrados), y solo si sigue lleno da el 409.
+    /// </summary>
+    public async Task ExigirEmpresaNuevaAsync(AppDbContext db)
+    {
+        if (topes is null) return;
+        if (await db.Empresas.CountAsync() >= topes.Empresas)
+            await db.Empresas.Where(e => !e.Candidaturas.Any()).ExecuteDeleteAsync();
+        Exigir(await db.Empresas.CountAsync(), topes.Empresas, "empresas");
     }
 
     /// <summary>Antes de añadir una nota a la candidatura <paramref name="candidaturaId"/>.</summary>
