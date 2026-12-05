@@ -262,6 +262,29 @@ public sealed class CanalKestrelTests : IDisposable
             (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
     }
 
+    /// <summary>
+    /// Canjear el código del QR se puede llamar sin token por el remoto: no lee más de
+    /// <see cref="CanjearCodigoMovilRequest.TamanoMaximo"/>, lo que pase da 413 y no vincula nada.
+    /// </summary>
+    [Fact]
+    public async Task CanjearPorElRemoto_ConUnCuerpoDemasiadoGrande_Da413()
+    {
+        using var http = ClienteQueEspera(_puertoRemoto);
+        using var peticion = new HttpRequestMessage(HttpMethod.Post, TokenMovilMiddleware.RutaCanjear)
+        {
+            Content = new StringContent($$"""{"codigo":"{{new string('x', CanjearCodigoMovilRequest.TamanoMaximo)}}"}""", Encoding.UTF8, "application/json")
+        };
+        peticion.Headers.ExpectContinue = true;
+
+        var respuesta = await http.SendAsync(peticion);
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, respuesta.StatusCode);
+        Assert.Equal(ManejadorExcepciones.MensajeDemasiadoGrande,
+            (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+        using var local = Cliente(_puertoLocal);
+        Assert.Equal(0, (await local.GetFromJsonAsync<JsonElement>("/api/movil/dispositivos")).GetArrayLength());
+    }
+
     [Fact]
     public async Task ElOrigen_SaleDelEndpoint()
     {

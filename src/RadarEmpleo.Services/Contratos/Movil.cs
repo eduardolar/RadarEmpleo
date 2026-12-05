@@ -16,6 +16,12 @@ public sealed record CanjearCodigoMovilRequest(
     [Required(ErrorMessage = DispositivosMovilMensajes.CodigoNoValido),
      MaxLength(ReglasMovil.LargoSecreto, ErrorMessage = DispositivosMovilMensajes.CodigoNoValido)] string Codigo)
 {
+    /// <summary>
+    /// Lo más que puede ocupar el cuerpo (<c>{"codigo":"…"}</c>, 43 caracteres): lo que pase de aquí da 413 sin leerse.
+    /// Es la única ruta de <c>/api</c> que se puede llamar sin token desde el remoto.
+    /// </summary>
+    public const int TamanoMaximo = 1024;
+
     public override string ToString() => $"{nameof(CanjearCodigoMovilRequest)} {{ {nameof(Codigo)} = *** }}";
 }
 

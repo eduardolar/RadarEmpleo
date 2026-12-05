@@ -25,6 +25,7 @@ public class MovilController(DispositivosMovilService dispositivos) : Controller
 
     /// <summary>El móvil canjea el código del QR por su token, que solo se da esta vez.</summary>
     [HttpPost("canjear")]
+    [RequestSizeLimit(CanjearCodigoMovilRequest.TamanoMaximo)]
     [ProducesResponseType<MovilVinculadoDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public Task<MovilVinculadoDto> Canjear(CanjearCodigoMovilRequest peticion) => dispositivos.CanjearAsync(peticion.Codigo);
