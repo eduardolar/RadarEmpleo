@@ -75,6 +75,24 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
         Assert.Equal(1, await db.DispositivosMovil.CountAsync());
     }
 
+    /// <summary>Si no se puede guardar el móvil (la BD está bloqueada), el código no se gasta: el móvil puede reintentarlo.</summary>
+    [Fact]
+    public async Task Canjear_SiNoSePuedeGuardarElMovil_ElCodigoSigueValiendo()
+    {
+        var servicio = Nuevo(Direccion, FactoryAntesDeGuardar(() => throw new SqliteException("database is locked", 5)));
+        var codigo = Codigo(servicio.CrearVinculo("Móvil de Ana"));
+
+        await Assert.ThrowsAsync<SqliteException>(() => servicio.CanjearAsync(codigo));
+        await using (var db = CreateContext())
+            Assert.Equal(0, await db.DispositivosMovil.CountAsync());
+
+        var movil = await servicio.CanjearAsync(codigo);
+
+        Assert.Equal("Móvil de Ana", movil.Nombre);
+        Assert.Equal(movil.Id, await servicio.ValidarAsync(movil.Token));
+        Assert.Equal(CodigosMovil.CodigoUsado, (await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.CanjearAsync(codigo))).Codigo);
+    }
+
     [Fact]
     public async Task Canjear_A9MinutosY59Vale_YALos10HaCaducado()
     {

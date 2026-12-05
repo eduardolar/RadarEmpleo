@@ -77,24 +77,34 @@ public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> fac
     {
         var ahora = reloj.AhoraUtc;
         var hash = ReglasMovil.FormatoValido(codigo) ? ReglasMovil.Hash(codigo!) : null;
-        string nombre;
+        CodigoPendiente pendiente;
         lock (_cerrojo)
         {
-            if (hash is null || _pendiente is not { } pendiente || !MismoHash(pendiente.Hash, hash))
+            if (hash is null || _pendiente is null || !MismoHash(_pendiente.Hash, hash))
                 throw CanjeFallido(DispositivosMovilMensajes.CodigoNoValido, CodigosMovil.CodigoNoValido);
+            pendiente = _pendiente;
             if (pendiente.Usado)
                 throw CanjeFallido(DispositivosMovilMensajes.CodigoUsado, CodigosMovil.CodigoUsado);
             if (ahora >= pendiente.Caduca)
                 throw CanjeFallido(DispositivosMovilMensajes.CodigoCaducado, CodigosMovil.CodigoCaducado);
+            // Usado ya antes de guardar: otro canje a la vez con el mismo código da «ya usado».
             pendiente.Usado = true;
-            nombre = pendiente.Nombre;
         }
 
         var token = NuevoSecreto();
-        await using var db = await factory.CreateDbContextAsync();
-        var dispositivo = new DispositivoMovil { Nombre = nombre, HashToken = ReglasMovil.Hash(token), FechaAlta = ahora };
-        db.DispositivosMovil.Add(dispositivo);
-        await db.SaveChangesAsync();
+        var dispositivo = new DispositivoMovil { Nombre = pendiente.Nombre, HashToken = ReglasMovil.Hash(token), FechaAlta = ahora };
+        try
+        {
+            await using var db = await factory.CreateDbContextAsync();
+            db.DispositivosMovil.Add(dispositivo);
+            await db.SaveChangesAsync();
+        }
+        catch
+        {
+            // No se ha vinculado: el código vuelve a valer (si no ha caducado ni lo ha sustituido otro) para reintentarlo.
+            lock (_cerrojo) pendiente.Usado = false;
+            throw;
+        }
         return new MovilVinculadoDto(dispositivo.Id, dispositivo.Nombre, token);
     }
 
