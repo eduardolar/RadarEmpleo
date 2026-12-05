@@ -862,9 +862,9 @@ describe('PanelPreparacion', () => {
         .flush(crearSistemaInfo({ modo: 'Demo', agentesDisponibles: false }));
       fixture.detectChanges();
       expect(botones()).toEqual([]);
-      // Sin el botón, la indicación tampoco lo nombra
-      expect(elemento().querySelector('.panel-preparacion__a-mano p')?.textContent).not.toContain(
-        'Ya lo he corregido',
+      // Sin el botón por falta de agentes, la indicación dice cómo seguir sin él (como el borrador del correo)
+      expect(elemento().querySelector('.panel-preparacion__a-mano p')?.textContent?.trim()).toBe(
+        'La app no cambia fechas, datos de contacto ni titulaciones. Abre «CV_Ejemplo_Persona_NET_MarcoTalento.docx» en Curriculum, carpeta «Semana 2026-11-30 (30 nov - 6 dic)». Corrígelo en el Word, guárdalo y envíalo por tu cuenta, o pulsa «Ya lo he corregido» desde el PC con los agentes encendidos.',
       );
     });
   });

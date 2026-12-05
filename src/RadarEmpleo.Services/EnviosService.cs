@@ -36,14 +36,16 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     /// El aviso del borrador con algo que el revisor pide corregir a mano. Este correo solo adjunta el PDF revisado
     /// (<see cref="CodigosEnvio.AdjuntoCambiado"/>): tras corregir el Word, «Ya lo he corregido»
     /// (<see cref="DocumentoCorregidoService"/>) vuelve a sacar el PDF y lo deja como el revisado. Sin ese botón
-    /// (<paramref name="conBotonCorregir"/> false: la demo, el móvil o los agentes apagados; <see cref="IBotonCorregir"/>) no
-    /// se nombra, como en el front (<c>textoRevisarAMano</c>): o se envía por su cuenta o se encienden los agentes en el PC.
+    /// (<paramref name="conBotonCorregir"/> false: la demo, el móvil o los agentes apagados; <see cref="IBotonCorregir"/>), lo
+    /// mismo que el front (<c>textoRevisarAMano</c>): o se envía por su cuenta o se pulsa desde el PC con los agentes encendidos,
+    /// que vale para los tres casos.
     /// </summary>
     public static string TextoAvisoAMano(AvisoAMano aviso, bool conBotonCorregir) =>
         $"El revisor ha visto esto en partes que la app no cambia: {aviso.Frase().TrimEnd('.', ' ')}. Cierra esta ventana, " +
         (conBotonCorregir
             ? "corrígelo en el Word, guárdalo y pulsa «Ya lo he corregido» en la ficha."
-            : "corrígelo en el Word, guárdalo y envíalo por tu cuenta, o enciende los agentes en el PC para que la app vuelva a sacar el PDF.");
+            : "corrígelo en el Word, guárdalo y envíalo por tu cuenta, o pulsa «Ya lo he corregido» en la ficha desde el PC " +
+              "con los agentes encendidos.");
     public const string AvisoSoloACuentaConectada =
         "Modo prueba: de momento solo se puede enviar a tu propia cuenta de correo.";
     public const string MensajeDestinoNoPermitido =

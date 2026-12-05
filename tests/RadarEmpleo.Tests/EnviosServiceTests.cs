@@ -192,8 +192,8 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
 
     [Theory]
     [InlineData(true, " Cierra esta ventana, corrígelo en el Word, guárdalo y pulsa «Ya lo he corregido» en la ficha.")]
-    [InlineData(false, " Cierra esta ventana, corrígelo en el Word, guárdalo y envíalo por tu cuenta, o enciende los agentes en el PC " +
-        "para que la app vuelva a sacar el PDF.")]
+    [InlineData(false, " Cierra esta ventana, corrígelo en el Word, guárdalo y envíalo por tu cuenta, o pulsa «Ya lo he corregido» " +
+        "en la ficha desde el PC con los agentes encendidos.")]
     public async Task Crear_ConAlgoQueRevisarAManoEnLaPreparacion_LoDiceEnLosAvisosDelBorradorConElBotonSoloSiEsta(bool conBoton,
         string despues)
     {

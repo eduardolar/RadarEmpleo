@@ -395,7 +395,8 @@ public sealed class EnviosApiTests
         var esperado = "El revisor ha visto esto en partes que la app no cambia: en el CV, revisa el teléfono. Cierra esta ventana, " +
             (conBoton
                 ? "corrígelo en el Word, guárdalo y pulsa «Ya lo he corregido» en la ficha."
-                : "corrígelo en el Word, guárdalo y envíalo por tu cuenta, o enciende los agentes en el PC para que la app vuelva a sacar el PDF.");
+                : "corrígelo en el Word, guárdalo y envíalo por tu cuenta, o pulsa «Ya lo he corregido» en la ficha desde el PC " +
+                  "con los agentes encendidos.");
         Assert.Equal([EnviosService.AvisoSoloACuentaConectada, esperado], uno.GetProperty("avisos").EnumerateArray().Select(a => a.GetString()));
         Assert.Equal(uno.GetRawText(), Assert.Single(lista.EnumerateArray()).GetRawText());
     }
