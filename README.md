@@ -52,16 +52,19 @@ _Vídeos de la app real con datos inventados. También en MP4: [inicio](docs/dem
 - **Ficha de candidatura**: historial de estados, notas, motivo de descarte y los documentos enviados (CV y carta), que se abren dentro de la propia ficha.
 - **Importar del registro**: importa la tabla de candidaturas que llevaba a mano en Markdown, con vista previa y sin duplicar lo que ya está. Lo que apunté como texto, fuera de la tabla, lo lee Claude (ver [Con Claude](#con-claude)).
 - **Rastreos**: lee los informes semanales de ofertas y deja pasar al tablero las que interesan. Si la empresa ya tiene una candidatura, avisa antes de duplicarla.
-- **Perfil de búsqueda**: muestra los filtros y el stack con los que se valoran las ofertas.
+- **Perfil de búsqueda**: muestra los filtros y el stack con los que se valoran las ofertas, y desde el PC se edita por secciones sin pisar un cambio hecho fuera de la app.
 - **Pensada para el móvil**: navegación inferior, zonas de toque de 48 px y textos sin jerga.
 - **Diseño propio**: neobrutalismo con grises y lima, en modo claro y oscuro, con contraste AA. La guía está en [docs/DISENO.md](docs/DISENO.md).
 
 ## Con Claude
 
-La app lanza [Claude Code](https://claude.com/claude-code) en el propio PC para dos tareas fijas. No hay ningún cuadro donde escribirle: cada tarea tiene su plantilla, y Claude propone y decido yo.
+La app lanza [Claude Code](https://claude.com/claude-code) en el propio PC para unas tareas fijas. No hay ningún cuadro donde escribirle: cada tarea tiene su plantilla, y Claude propone y decido yo.
 
 - **Analizar el encaje, desde la ficha**: «Analizar encaje con Claude» descarga la oferta, la compara con mi perfil de búsqueda y rellena el encaje, la pega y el análisis. Lo que hubiera antes se guarda en una nota. Si la oferta ya no está publicada, no gasta nada y me propone descartarla; nunca la descarta sola.
 - **Extraer el texto libre del registro, en Importación**: buena parte de mi registro son frases sueltas, no filas de una tabla. «Extraer el texto libre con Claude» las lee por partes y las enseña junto a la tabla, cada una marcada como «Leída con Claude», con sus dudas aparte. No se añade nada hasta que pulso «Aplicar».
+- **Buscar ofertas nuevas, en Rastreos**: «Lanzar rastreo» busca ofertas que encajen con mi perfil y las deja en la bandeja, igual que el rastreo de cada semana.
+- **Preparar el CV y la carta, desde la ficha**: un Claude propone los textos adaptados a la oferta, otro los revisa y la app escribe el Word y el PDF de una página en la carpeta de la semana, sin tocar el CV original.
+- **Mejorar el perfil**: Claude propone cambios al perfil de búsqueda y acepto uno a uno los que quiero.
 - **Agentes**: una página con las últimas tareas (hecha, en curso, no ha salido), con «Cancelar» y «Reintentar».
 - **El uso, en Ajustes**: cuánto llevo usado hoy, como porcentaje de un tope diario, y la versión de Claude Code.
 
@@ -70,8 +73,8 @@ Cómo está acotado:
 - **Solo desde el PC**: por la entrada del móvil, la API responde 403 a todo lo de agentes, y en el móvil y en la demo ni siquiera salen los botones.
 - **El uso sale de la suscripción de Claude Code**, no de una clave de API: no se cobra aparte. Por eso la app habla de «uso estimado» y no de dinero.
 - **Con límites**: una tarea a la vez, con tiempo máximo y tope de uso por tarea y por día.
-- **Claude no toca nada**: en estas dos tareas va sin herramientas (no abre webs ni lee o escribe archivos). La oferta la descarga la app, con protección contra direcciones internas, y todo le llega como datos, no como órdenes. Su respuesta tiene que cumplir un esquema y se valida otra vez antes de guardarla.
-- **Mis archivos, intactos**: la app calcula el hash del registro y del perfil antes y después de cada tarea, y avisa en rojo si alguno ha cambiado.
+- **Claude no toca nada**: va sin herramientas (no abre webs ni lee o escribe archivos), salvo en el rastreo, que puede buscar en la web, abrir solo una lista de portales de empleo y escribir su informe. La oferta la descarga la app, con protección contra direcciones internas, y todo le llega como datos, no como órdenes. Su respuesta tiene que cumplir un esquema y se valida otra vez antes de guardarla.
+- **Mis archivos, intactos**: la app calcula el hash del registro y del perfil antes y después de cada tarea, y avisa en rojo si alguno ha cambiado. El perfil solo cambia cuando lo guardo yo desde la app.
 
 Los agentes vienen apagados. Se encienden con `"Agentes": { "Habilitado": true }` en `appsettings.Local.json` y necesitan Claude Code instalado (probado con la versión 2.1.185). Para probar las pantallas sin gastar hay un ejecutor falso con respuestas de ejemplo (`"Ejecutor": "Falso"`, que solo arranca con una base de datos que no sea la de por defecto).
 
@@ -115,7 +118,7 @@ Requisitos: .NET 10 SDK y Node 24.
 
 1. Prepara una carpeta de prueba: copia `datos-ejemplo` a donde quieras y renombra dentro `registro-ejemplo.md` a `ofertas-enviadas.md` y `perfil-ejemplo.md` a `perfil-busqueda.md`, que son los nombres que lee la app.
 
-2. Crea `src/RadarEmpleo.Api/appsettings.Local.json` (está en `.gitignore`) apuntando a esa carpeta:
+2. Crea `src/RadarEmpleo.Api/appsettings.Local.json` (está en `.gitignore`) apuntando a esa carpeta. Puedes partir de `src/RadarEmpleo.Api/appsettings.Local.example.json`, que explica cada opción:
 
     ```json
     {
@@ -166,13 +169,13 @@ dotnet test RadarEmpleo.slnx
 cd web && npx ng test --watch=false
 ```
 
-## Preparar y enviar (en desarrollo)
+## Preparar y enviar
 
-La siguiente parte del proyecto se encarga del trabajo repetitivo de cada candidatura (adaptar el CV y la carta a la oferta y rellenar el formulario). La idea no es mandar currículums en masa, sino ahorrarme tiempo en las ofertas que elijo yo:
+Esta parte se encarga del trabajo repetitivo de cada candidatura (adaptar el CV y la carta a la oferta y enviarla). Preparar el CV y la carta y enviarlos por correo ya funcionan; enviar por los portales está en desarrollo. La idea no es mandar currículums en masa, sino ahorrarme tiempo en las ofertas que elijo yo:
 
 - **Una a una**: decido yo a qué oferta me presento. La app no se presenta a nada por su cuenta.
 - **CV y carta para esa oferta**: un agente los adapta y otro los revisa (que no haya nada inventado, que no queden restos de otra empresa y que quepan en una página). Antes de usarlos los leo yo.
-- **El último clic es mío**: la app rellena el formulario y se para justo antes de enviar. Me enseña un resumen de lo que va a mandar y lo confirmo yo.
+- **El último clic es mío**: el correo solo sale cuando pulso «Enviar correo» después de ver la vista previa. En los portales, la app rellenará el formulario y se parará justo antes de enviar, con un resumen de lo que va a mandar para que lo confirme yo.
 - **LinkedIn e InfoJobs, siempre a mano**: el modo automático es opcional y está desactivado por defecto. Solo existe para el correo y para webs de empresa sin cuenta, con un máximo de 3 envíos al día y nunca a la misma empresa dos veces en un mes. En LinkedIn e InfoJobs no existe.
 - **Con límites**: tope de gasto al día, una tarea a la vez, y la app nunca modifica mis propios archivos del registro.
 
@@ -180,7 +183,7 @@ El diseño completo y sus salvaguardas están en [docs/PLAN-AMPLIACION.md](docs/
 
 ## Estado
 
-En desarrollo, por fases. Hechas: tablero y fichas, importación del registro, documentos, rastreos, perfil, la pantalla Inicio con recordatorios, estadísticas, ajustes, las tareas con Claude (analizar el encaje, leer el texto libre del registro, lanzar el rastreo, preparar el CV y la carta y mejorar el perfil) y el envío por correo con vista previa (el código está terminado; falta la prueba real con Outlook y, hasta entonces, solo envía a la propia cuenta). Lo siguiente es enviar por los portales (ver [Preparar y enviar](#preparar-y-enviar-en-desarrollo)). El plan completo está en [docs/PLAN.md](docs/PLAN.md) y [docs/PLAN-AMPLIACION.md](docs/PLAN-AMPLIACION.md).
+En desarrollo, por fases. Hechas: tablero y fichas, importación del registro, documentos, rastreos, perfil, la pantalla Inicio con recordatorios, estadísticas, ajustes, editar el perfil, las tareas con Claude (analizar el encaje, leer el texto libre del registro, lanzar el rastreo, preparar el CV y la carta y mejorar el perfil) y el envío por correo con vista previa (el código está terminado; falta la prueba real con Outlook y, hasta entonces, solo envía a la propia cuenta). En marcha: la demo pública con datos inventados. Después, enviar por los portales (ver [Preparar y enviar](#preparar-y-enviar)). El plan completo está en [docs/PLAN.md](docs/PLAN.md) y [docs/PLAN-AMPLIACION.md](docs/PLAN-AMPLIACION.md).
 
 ## Autor
 
