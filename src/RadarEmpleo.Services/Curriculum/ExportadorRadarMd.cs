@@ -208,8 +208,9 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
                 string.Join(", ", Envio.LeerAdjuntos(e.AdjuntosJson).Select(a => a.Nombre)),
                 e.Enlace
             };
-            // TODO F10 (PR 2): al añadir el texto de confirmación de un portal (lo pega Eduardo), escapar también «[» y
-            // «]» además de «|» (Celda), para que no forme un enlace de Markdown.
+            // TODO F10 (pendiente de Eduardo): la tabla no tiene columna de texto libre para el texto de confirmación de un
+            // portal, y añadirla cambia el formato que lee /empleo. Si se añade, escapar también «[» y «]» además de «|»
+            // (Celda), para que no forme un enlace de Markdown.
             texto.Append($"| {string.Join(" | ", celdas.Select(Celda))} |\n");
         }
         return texto.ToString();
