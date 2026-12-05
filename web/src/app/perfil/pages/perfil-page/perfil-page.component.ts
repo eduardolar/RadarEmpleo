@@ -223,7 +223,11 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
           this.perfilService.descartarBorradorRespuestas();
         } else {
           // Se queda a seguir escribiendo: el foco, de vuelta al cuadro y no al enlace pulsado
-          editor?.enfocar();
+          if (editor?.hayCambiosSinGuardar()) {
+            editor.enfocar();
+          } else {
+            this.respuestas()?.enfocar();
+          }
         }
       }),
     );

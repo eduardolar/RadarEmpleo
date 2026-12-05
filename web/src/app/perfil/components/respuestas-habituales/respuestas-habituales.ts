@@ -190,6 +190,12 @@ export class RespuestasHabituales {
     );
   }
 
+  /** Para seguir donde se estaba (al quedarse en la página tras «¿Salir sin guardar?») */
+  enfocar(): void {
+    const selector = this.abierta() !== null ? '#pregunta-habitual' : '#guardar-respuestas';
+    this.elemento.nativeElement.querySelector<HTMLElement>(selector)?.focus();
+  }
+
   protected anadir(): void {
     if (this.ocupado() || this.llena()) {
       return;
@@ -210,7 +216,7 @@ export class RespuestasHabituales {
     this.ponerLista(this.lista().filter((_, i) => i !== indice));
     // El foco a la que ocupa su sitio, a la anterior o, si no queda ninguna, a «Añadir»
     const siguiente = Math.min(indice, this.lista().length - 1);
-    this.enfocar(siguiente >= 0 ? `#editar-respuesta-${siguiente}` : '#anadir-respuesta');
+    this.enfocarEn(siguiente >= 0 ? `#editar-respuesta-${siguiente}` : '#anadir-respuesta');
   }
 
   /** «Aceptar» de la respuesta abierta: cambia la lista, que aún falta guardar */
@@ -222,7 +228,7 @@ export class RespuestasHabituales {
     this.formulario.updateValueAndValidity();
     if (this.formulario.invalid) {
       this.formulario.markAllAsTouched();
-      this.enfocar(
+      this.enfocarEn(
         this.formulario.controls.pregunta.invalid ? '#pregunta-habitual' : '#respuesta-habitual',
       );
       return;
@@ -235,7 +241,7 @@ export class RespuestasHabituales {
     lista[indice] = respuesta;
     this.abierta.set(null);
     this.ponerLista(lista);
-    this.enfocar(`#editar-respuesta-${indice}`);
+    this.enfocarEn(`#editar-respuesta-${indice}`);
   }
 
   protected cerrarRespuesta(): void {
@@ -244,7 +250,7 @@ export class RespuestasHabituales {
       return;
     }
     this.abierta.set(null);
-    this.enfocar(
+    this.enfocarEn(
       indice < this.lista().length ? `#editar-respuesta-${indice}` : '#anadir-respuesta',
     );
   }
@@ -279,7 +285,7 @@ export class RespuestasHabituales {
           this.abierta.set(null);
           this.errorGuardar.set(null);
           this.perfilService.descartarBorradorRespuestas();
-          this.enfocar('#anadir-respuesta');
+          this.enfocarEn('#anadir-respuesta');
         }
       });
   }
@@ -367,7 +373,7 @@ export class RespuestasHabituales {
 
   private mostrarError(mensaje: string): void {
     this.errorGuardar.set(mensaje);
-    this.enfocar('[data-error-respuestas]');
+    this.enfocarEn('[data-error-respuestas]');
   }
 
   private abrir(indice: number, respuesta: RespuestaHabitual, enfocar = true): void {
@@ -376,7 +382,7 @@ export class RespuestasHabituales {
     this.formulario.reset(respuesta);
     this.abierta.set(indice);
     if (enfocar) {
-      this.enfocar('#pregunta-habitual');
+      this.enfocarEn('#pregunta-habitual');
     }
   }
 
@@ -404,7 +410,7 @@ export class RespuestasHabituales {
     return repetida ? { repetida: 'Ya tienes otra respuesta con esta pregunta.' } : null;
   }
 
-  private enfocar(selector: string): void {
+  private enfocarEn(selector: string): void {
     afterNextRender(
       () => this.elemento.nativeElement.querySelector<HTMLElement>(selector)?.focus(),
       { injector: this.injector },

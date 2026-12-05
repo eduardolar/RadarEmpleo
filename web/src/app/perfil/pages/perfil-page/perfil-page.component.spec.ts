@@ -874,6 +874,9 @@ describe('PerfilPageComponent', () => {
       expect(abrirDialogo.mock.lastCall![1].data.mensaje).toBe(
         'Lo que has cambiado en tus respuestas habituales se perderá.',
       );
+      // Al quedarse, el foco vuelve a sus respuestas y no al enlace pulsado
+      await fixture.whenStable();
+      expect(document.activeElement?.id).toBe('guardar-respuestas');
       const cierre = new Event('beforeunload', { cancelable: true });
       window.dispatchEvent(cierre);
       expect(cierre.defaultPrevented).toBe(true);
