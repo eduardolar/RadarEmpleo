@@ -120,7 +120,7 @@ public class PreparacionesController(PreparacionesService preparaciones, Documen
     /// <summary>
     /// «Volver a revisar»: en Lista o con fallos del revisor, revisa otra vez sus documentos (solo Revisar, con el tope de la
     /// preparación): 200 con ella, en Revisando. 409 <c>PreparacionNoRevisable</c> (por su estado, no es la última de la
-    /// candidatura o la candidatura ya no está en Detectada ni Preparada), <c>EnvioActivo</c> (con <c>envioActivoId</c>: hay
+    /// candidatura, se ha corregido a mano o la candidatura ya no está en Detectada ni Preparada), <c>EnvioActivo</c> (con <c>envioActivoId</c>: hay
     /// que cancelar antes el borrador), <c>SinDocumentos</c> o los de reintentar (topes, agentes, otra en marcha).
     /// </summary>
     [HttpPost("preparaciones/{id:int}/volver-a-revisar")]

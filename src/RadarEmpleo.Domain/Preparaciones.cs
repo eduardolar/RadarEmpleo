@@ -79,8 +79,8 @@ public static class CodigosPreparacion
     public const string NoPublicada = "PreparacionNoPublicada";
     /// <summary>«Ya lo he corregido» no se puede: falta el Word, no ocupa una página, no se puede pasar a PDF… (el <c>detail</c> dice por qué).</summary>
     public const string NoCorregible = "DocumentoNoCorregible";
-    /// <summary>«Volver a revisar» una que no está Lista ni con fallos del revisor, que no es la última de su candidatura o
-    /// cuya candidatura ya no está en Detectada ni en Preparada.</summary>
+    /// <summary>«Volver a revisar» una que no está Lista ni con fallos del revisor, que no es la última de su candidatura,
+    /// que se ha corregido a mano («Ya lo he corregido») o cuya candidatura ya no está en Detectada ni en Preparada.</summary>
     public const string NoRevisable = "PreparacionNoRevisable";
     /// <summary>«Volver a revisar» con un correo preparado, en curso o enviado: el 409 lleva además <c>envioActivoId</c>.</summary>
     public const string EnvioActivo = CodigosEnvio.Activo;

@@ -49,6 +49,9 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
         "Solo se puede volver a revisar mientras la candidatura está en Detectada o en Preparada.";
     public const string MensajeEnvioActivo =
         "Esta candidatura tiene un correo preparado, en curso o enviado: para volver a revisar, cancela antes el borrador.";
+    public const string MensajeCorregidaAMano =
+        "Has corregido a mano el CV o la carta de esta preparación: el revisor no vería tu corrección, porque revisa los " +
+        "documentos que preparó la app. Para revisarla otra vez, empieza otra preparación.";
 
     /// <summary>Lo que va en el sitio de la persona en los nombres previstos si falta en la configuración.</summary>
     public const string MarcadorPersona = "Persona";
@@ -201,9 +204,10 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
     /// «Volver a revisar»: en Lista o con fallos del revisor, revisa otra vez los documentos de su vuelta actual (solo
     /// Revisar, sin redactar ni corregir: <see cref="OrquestadorPreparacion.VolverARevisarAsync"/>), con el mismo tope de la
     /// preparación. Antes, en este orden: que se pueda por su estado, que sea la última de la candidatura (el correo adjunta
-    /// la última Lista), que la candidatura esté en Detectada o Preparada, que no tenga un correo que ocupe (preparado, en
-    /// curso o enviado: adjunta estos documentos) y que sigan los documentos de la vuelta. No mira la oferta ni el análisis:
-    /// ya se miraron al prepararla. Null si no existe.
+    /// la última Lista), que no se haya corregido a mano («Ya lo he corregido»: el revisor no vería la corrección y, con
+    /// fallos, «Quedármela así» volvería a dejar como vigente el documento sin corregir), que la candidatura esté en
+    /// Detectada o Preparada, que no tenga un correo que ocupe (preparado, en curso o enviado: adjunta estos documentos) y
+    /// que sigan los documentos de la vuelta. No mira la oferta ni el análisis: ya se miraron al prepararla. Null si no existe.
     /// </summary>
     /// <exception cref="ReglaNegocioException"><see cref="CodigosPreparacion.NoRevisable"/>,
     /// <see cref="CodigosPreparacion.EnvioActivo"/> (con <c>envioActivoId</c>), <see cref="CodigosPreparacion.SinDocumentos"/>
@@ -217,6 +221,8 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
             throw new ReglaNegocioException(Preparacion.MensajeNoRevisable, CodigosPreparacion.NoRevisable);
         if (await db.Preparaciones.Where(p => p.CandidaturaId == preparacion.CandidaturaId).MaxAsync(p => p.Id, cancelacion) != id)
             throw new ReglaNegocioException(MensajeNoUltima, CodigosPreparacion.NoRevisable);
+        if (InformePreparacion.Leer(preparacion.InformeRevisorJson)?.Corregidos is { Count: > 0 })
+            throw new ReglaNegocioException(MensajeCorregidaAMano, CodigosPreparacion.NoRevisable);
         if (preparacion.Candidatura.Estado is not (EstadoCandidatura.Detectada or EstadoCandidatura.Preparada))
             throw new ReglaNegocioException(MensajeCandidaturaNoRevisable, CodigosPreparacion.NoRevisable);
         if (await db.Envios.Where(e => e.CandidaturaId == preparacion.CandidaturaId && Envio.EstadosQueOcupan.Contains(e.Estado))

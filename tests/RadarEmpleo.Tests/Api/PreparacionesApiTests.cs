@@ -972,6 +972,26 @@ public sealed class PreparacionesApiTests
         await SinCambiosAsync(fabrica, prep);
     }
 
+    [Fact]
+    public async Task VolverARevisar_UnaCorregidaAMano_409NoRevisable()
+    {
+        // «Ya lo he corregido» deja el PDF corregido en la semana y lo apunta en el informe: el revisor no lo vería y, con
+        // fallos, «Quedármela así» volvería a publicar el de la app, sin corregir, como el que se adjunta.
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        var prep = await PreparacionAsync(fabrica, candidatura, p =>
+        {
+            HastaLista(p);
+            p.CambiarInformeLista(new InformePreparacion([], []) { Corregidos = [TipoDocumento.CV] }.Serializar());
+        });
+        DocumentosParaRevisar(fabrica, prep);
+
+        await Conflicto(await VolverARevisar(http, prep), CodigosPreparacion.NoRevisable, PreparacionesService.MensajeCorregidaAMano);
+
+        await SinCambiosAsync(fabrica, prep);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
