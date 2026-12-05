@@ -101,6 +101,9 @@ ConfiguracionCorreo.Registrar(builder.Services, builder.Configuration);
 builder.Services.AddSingleton<LectorAdjuntos>();
 // Un solo «Enviar correo» a la vez en todo el proceso.
 builder.Services.AddSingleton<GuardiaEnvios>();
+// Los avisos del borrador solo nombran «Ya lo he corregido» si quien pregunta tiene el botón.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IBotonCorregir, BotonCorregirPeticion>();
 builder.Services.AddScoped<EnviosService>();
 // «Ya lo he corregido»: vuelve a sacar el PDF de un .docx corregido a mano.
 builder.Services.AddScoped<DocumentoCorregidoService>();
