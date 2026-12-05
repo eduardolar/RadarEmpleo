@@ -6,6 +6,8 @@ import { provideRouter, Router } from '@angular/router';
 import { of, Subject } from 'rxjs';
 import { crearConectado, crearEstadoCorreo } from '../../../correo/utils/estado-correo-de-prueba';
 import { EstadoCorreo } from '../../../correo/interfaces/estado-correo.interface';
+import { SistemaService } from '../../../core/services/sistema.service';
+import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { AvisosService } from '../../../shared/services/avisos.service';
 import { Envio } from '../../interfaces/envio.interface';
 import { EnviosService } from '../../services/envios.service';
@@ -232,6 +234,28 @@ describe('DialogoEnviarCorreo', () => {
 
     await escribir('para', '');
     expect(elemento().querySelector('#resumen-envio')).toBeNull();
+  });
+
+  it('con un PDF cambiado (sin detail) solo nombra «Ya lo he corregido» con los agentes disponibles', async () => {
+    const prefijo =
+      'Un PDF ha cambiado en la carpeta desde que se revisó, así que no se envía. Si has corregido el Word, ';
+    for (const [agentesDisponibles, final] of [
+      [true, 'cierra esta ventana y pulsa «Ya lo he corregido» en la ficha.'],
+      [
+        false,
+        'envíalo por tu cuenta, o pulsa «Ya lo he corregido» en la ficha desde el PC con los agentes encendidos.',
+      ],
+    ] as const) {
+      TestBed.resetTestingModule();
+      await crear();
+      TestBed.inject(SistemaService).cargarInfo();
+      http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ agentesDisponibles }));
+      http
+        .expectOne(URL_CREAR)
+        .flush({ codigo: 'AdjuntoCambiado' }, { status: 409, statusText: 'Conflict' });
+      await fixture.whenStable();
+      expect(elemento().querySelector('[role="alert"]')!.textContent!.trim()).toBe(prefijo + final);
+    }
   });
 
   it('desde el móvil dice que se envía desde el ordenador', async () => {
