@@ -1,7 +1,10 @@
+using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using RadarEmpleo.Api.Seguridad;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services;
 using RadarEmpleo.Services.Agentes;
@@ -102,21 +105,34 @@ public sealed class SembradorAgentesDemoTests : ArnesSqliteTests, IDisposable
         Assert.Null(guardadas.Aplicadas);
     }
 
+    /// <summary>
+    /// Por el canal público de la demo: la preparación Lista se lee entera por <c>GET /api/preparaciones/{id}</c> y su PDF se
+    /// abre por <c>/api/documentos/{id}/archivo</c>; las propuestas (que la API solo da al PC) no salen como «el perfil ha cambiado».
+    /// </summary>
     [Fact]
-    public async Task EnLaApiDeLaDemo_LaPreparacionYLasPropuestasSeLeenConSusServicios()
+    public async Task EnLaApiDeLaDemo_LaPreparacionSeLeeEntera_SuPdfSeAbre_YLasPropuestasValen()
     {
-        using var demo = new FabricaApi("Demo");
+        using var demo = new FabricaApi("Demo", canal: CanalPeticion.Publico);
         using var http = demo.CreateClient();
-        await http.GetAsync("/api/candidaturas");
-        using var ambito = demo.Services.CreateScope();
 
-        var preparaciones = ambito.ServiceProvider.GetRequiredService<PreparacionesService>();
-        var lista = (await preparaciones.ObtenerAsync(1))!;
-        Assert.Equal((EstadoPreparacion.Lista, 2, 1), (lista.Estado, lista.Documentos.Count, lista.RevisarAMano.Count));
+        var respuesta = await http.GetAsync("/api/preparaciones/1");
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        var lista = (await respuesta.Content.ReadFromJsonAsync<PreparacionDto>(FabricaApi.Json))!;
+        Assert.Equal((EstadoPreparacion.Lista, VeredictoRevision.Lista, 2), (lista.Estado, lista.Veredicto, lista.Documentos.Count));
         Assert.Equal(["Se podría citar el proyecto de Azure Functions del portfolio de ejemplo en el resumen."], lista.Sugerencias);
+        Assert.Equal([new AvisoAManoDto(TipoDocumento.CV, "contacto", "El enlace del portfolio es de ejemplo: cámbialo por el tuyo antes de enviar.")],
+            lista.RevisarAMano);
+        Assert.Equal(["Resumen orientado a .NET y a la nube.", "Proyecto de ejemplo con Azure Functions el primero."], lista.Cambios);
+        Assert.Equal(["Las prácticas con APIs REST cubren la parte de integraciones."], lista.Puentes);
         Assert.Equal(["¿La oferta pide carné de conducir? No lo dice."], lista.Dudas);
-        Assert.All(lista.Documentos, d => Assert.False(Path.IsPathRooted(d.RutaRelativa)));
+        Assert.All(lista.Documentos, d => Assert.StartsWith("Candidaturas/Semana ", d.RutaRelativa));
 
+        var cv = lista.Documentos.Single(d => d.Tipo == TipoDocumento.CV);
+        using var pdf = await http.GetAsync($"/api/documentos/{cv.Id}/archivo");
+        Assert.Equal((HttpStatusCode.OK, "application/pdf"), (pdf.StatusCode, pdf.Content.Headers.ContentType?.MediaType));
+        Assert.Equal(File.ReadAllBytes(Path.Combine(FabricaApi.CarpetaDatosEjemplo, PreparadorCarpetaDemo.CvDeEjemplo)), await pdf.Content.ReadAsByteArrayAsync());
+
+        using var ambito = demo.Services.CreateScope();
         var propuestas = (await ambito.ServiceProvider.GetRequiredService<PropuestasPerfilService>().ObtenerAsync(null, null))!;
         Assert.Equal((false, true, (string?)null, 3), (propuestas.PerfilCambiado, propuestas.Aplicables, propuestas.MotivoNoAplicables, propuestas.Propuestas.Count));
     }
