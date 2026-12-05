@@ -93,6 +93,15 @@ public class EnvioPortalTests
         Assert.Equal(enlace, Nuevo(CanalEnvio.WebEmpresa, enlace).Destino);
     }
 
+    [Fact]
+    public void NuevoPorPortal_ConUnEnlaceDeLinkedInLargo_GuardaElCortoConSuId()
+    {
+        var largo = "https://es.linkedin.com/jobs/view/backend-net-at-inditec-1000000001?trk=" + new string('x', 250);
+
+        Assert.Equal("https://www.linkedin.com/jobs/view/1000000001", Nuevo(CanalEnvio.LinkedIn, largo).Destino);
+        Assert.Equal(Enlace + "?trk=corto", Nuevo(CanalEnvio.LinkedIn, Enlace + "?trk=corto").Destino);
+    }
+
     [Theory]
     [InlineData(CanalEnvio.LinkedIn, "La enviaste tú por LinkedIn.")]
     [InlineData(CanalEnvio.InfoJobs, "La enviaste tú por InfoJobs.")]

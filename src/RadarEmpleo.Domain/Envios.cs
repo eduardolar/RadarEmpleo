@@ -449,7 +449,10 @@ public class Envio
         JsonSerializer.Serialize(adjuntos.OrderBy(a => a.DocumentoId)
             .Select(a => a with { Sha256 = a.Sha256.ToLowerInvariant() }), OpcionesJson);
 
-    /// <summary>El enlace de la oferta con https, sin espacios alrededor: el que se abre para solicitar.</summary>
+    /// <summary>
+    /// El enlace de la oferta con https, sin espacios alrededor: el que se abre para solicitar. Si pasa de
+    /// <see cref="LargoDestino"/> y es una oferta de LinkedIn, se guarda corto: <c>https://www.linkedin.com/jobs/view/{id}</c>.
+    /// </summary>
     /// <exception cref="ValidacionException">Falta, no es una dirección web, lleva usuario o contraseña, tiene controles o
     /// invisibles, o pasa de <see cref="LargoDestino"/>.</exception>
     private static string EnlacePortal(string? enlace)
@@ -459,6 +462,9 @@ public class Envio
         if (conHttps is null || conHttps.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)) || Textos.PrimerInvisible(conHttps) is not null
             || !Uri.TryCreate(conHttps, UriKind.Absolute, out var url) || url.UserInfo.Length > 0)
             throw new ValidacionException(MensajeEnlaceNoValido, CampoEnlace);
+        // Una oferta de LinkedIn con muchos parámetros de seguimiento: basta su id.
+        if (conHttps.Length > LargoDestino && LinkedIn.IdOferta(conHttps) is { } id)
+            conHttps = $"https://{LinkedIn.HostInvitado}/jobs/view/{id}";
         if (conHttps.Length > LargoDestino) throw new ValidacionException(MensajeEnlaceLargo, CampoEnlace);
         return conHttps;
     }
