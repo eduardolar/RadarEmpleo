@@ -1,6 +1,6 @@
 # RadarEmpleo — Plan de arquitectura (v1)
 
-Preparado por el arquitecto el 27/10/2026. Pendiente de que Eduardo tome las decisiones del apartado 9 antes de empezar a programar.
+Preparado por el arquitecto el 27/10/2026. Eduardo tomó las decisiones del apartado 9 antes de empezar a programar (ver `DECISIONES.md`). Desde el 06/11 las fases siguen `PLAN-AMPLIACION.md`; el estado al día está al final del apartado 8 y en `HISTORIA.md`.
 
 ## 1. Resumen
 
@@ -161,11 +161,18 @@ Flujo más corto: Rastreos → «Detectada» → abrir ficha → vincular CV sug
 | F3 | Importación determinista, `ExportadorRadarMd`, página de Importación | 1,5 | Todas las filas de la tabla del registro en la vista previa (27 el 01/11; los ~41 envíos que solo constan en texto libre quedan para la F6, «Extraer registro»); aplicar dos veces sin duplicados; `Get-FileHash` del registro igual antes y después; aparece `radar\candidaturas.md` |
 | F4 | Documentos, perfil y bandeja de rastreos | 1,5 | Abrir el PDF del CV de Marco Talento; pasar una oferta de ejemplo a Detectada |
 | F5 | Recordatorios, Hoy y estadísticas (con `IClock`) | 1,5 | Aparecen el 3/11 y el 17/11 de LinkedIn; un seguimiento real en Hoy |
-| F6 | Agentes: ejecutor, cola, prompts y esquemas, filtro de puerto, sincronización por hash. **Ahora es la F7 de `PLAN-AMPLIACION.md`, en tres partes: F7a (ejecutor y cola), hecha el 16/11/2026; F7b (analizar encaje, extraer el registro y sus pantallas), hecha el 24/11/2026; F7c (lanzar rastreo), pendiente** | 2 | Extraer registro propone ~45-50 candidaturas; Analizar encaje rellena la pega; 403 por el puerto 5181 |
-| F7 | Móvil: Capacitor, interceptor, Ajustes, CORS, Tailscale, APK | 1,5 | Con datos móviles, ver el tablero y apuntar una nota que aparece en el PC |
-| F8 | Demo y portfolio: Modo Demo, Dockerfile, Render, APK de demo, script de datos personales en CI, README y GIF | 1,5 | URL pública con datos inventados; CI en verde; el script no encuentra datos personales |
+| F6 | Agentes: ejecutor, cola, prompts y esquemas, filtro de puerto, sincronización por hash. **Ahora es la F7 de `PLAN-AMPLIACION.md`, en tres partes: F7a (ejecutor y cola), hecha el 16/11/2026; F7b (analizar encaje, extraer el registro y sus pantallas), hecha el 24/11/2026; F7c (lanzar rastreo), hecha el 02/12/2026** | 2 | Extraer registro propone ~45-50 candidaturas; Analizar encaje rellena la pega; 403 por el puerto 5181 |
+| F7 | Móvil (**ahora es la F12 de `PLAN-AMPLIACION.md`, pendiente**): Capacitor, interceptor, Ajustes, CORS, Tailscale, APK | 1,5 | Con datos móviles, ver el tablero y apuntar una nota que aparece en el PC |
+| F8 | Demo y portfolio (**ahora es la F13 de `PLAN-AMPLIACION.md`, en marcha; el comprobador de datos personales ya corre en el CI desde el 04/12/2026, trabajo «Datos personales» de `ci.yml`**): Modo Demo, Dockerfile, Render, APK de demo, script de datos personales en CI, README y GIF | 1,5 | URL pública con datos inventados; CI en verde; el script no encuentra datos personales |
 
 Las fases F4-F8 de esta tabla las sustituyen las F4-F16 de `PLAN-AMPLIACION.md` (apartado 12). **Estado a 24/11/2026:** la **F7b está hecha** (PR #5 a #38, con la auditoría de tests entre medias): la ficha analiza el encaje con Claude, Importación lee con Claude el texto libre del registro, y hay página de agentes y uso del día en Ajustes. La prueba real de la extracción propuso 68 candidaturas nuevas del texto libre (el plan esperaba unas 45-50 entre la tabla y el texto) y Eduardo la dio por buena. El detalle está en `F7-PLAN.md`, «Cierre de la F7b (24/11/2026)». **Estado a 04/12/2026 (F9):** el **código del envío por correo está cerrado** (Outlook con Microsoft Graph, conexión en Ajustes, vista previa, panel en la ficha, «sin confirmar» con «Sí, salió» / «No salió» y la regla de que no se marca Enviada a mano con el correo a medias). Falta la **prueba real** con la app registrada en Microsoft Entra (un correo de Eduardo a sí mismo, con su permiso) y, si sale bien, apagar el modo prueba (`Correo:SoloACuentaConectada`). El detalle está en `F9-PLAN.md`.
+
+**Estado a 05/12/2026:**
+
+- **Hechas:** F7c (rastreo desde la app, PR #48, #52 a #55 y #58), F8 (preparar CV y carta, con la prueba real y el campo para pegar el texto de la oferta en la ficha, #133) y F14 (perfil desde la app, #109).
+- **F9:** código cerrado (#115), más «Ya lo he corregido» en la API (#134), que vuelve a sacar el PDF del Word corregido a mano; su pantalla está pendiente. Falta la prueba real con la app registrada en Microsoft Entra.
+- **F13 (demo pública):** hechos el comprobador de datos personales en el CI (#118, #119, #123, #125), la demo cerrada (#117), los datos de ejemplo (#128, #138), la lectura en la demo (#129, #141) y el aviso fijo de la demo (#140). Faltan los envíos de ejemplo, publicarla (Docker y Render) y el cierre. El detalle está en `F13-PLAN.md`.
+- **Pendientes:** F10, F11, F12 (móvil), F15 y F16.
 
 ## 9. Decisiones de Eduardo antes de empezar
 
