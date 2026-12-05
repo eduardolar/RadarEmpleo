@@ -17,7 +17,9 @@ Plan del arquitecto del 04/12/2026, hecho sobre `main` (bc5f638). Sustituye a la
 | 8a | Lectura de preparaciones y solo lectura de documentos e importación (API) | Hecho: #129 (y #132, arreglo de su test) |
 | 8b | La web en solo lectura en la demo | Hecho: #141 |
 | 10 | Aviso fijo de la demo y sus textos | Hecho: #140 |
-| 3, 7, 9 y 11 | Auditoría del historial, envíos de ejemplo, publicar y cierre | Pendientes en `main` |
+| 9 | Publicar (`wwwroot`, Docker, Render, limitador, cuerpo de 64 KB) | Hecho: #148 |
+| 9b | Lo que faltaba del PR 9, de la auditoría de seguridad: topes de filas en Demo (`Demo:Topes`, 409 «La demo admite como mucho…»), limitador aparte de 30 escrituras por minuto e IP, el radar sin escribir en la demo y `VACUUM` tras sembrar | En revisión: `f13-demo-topes` |
+| 3, 7 y 11 | Auditoría del historial, envíos de ejemplo y cierre | Pendientes en `main` |
 
 Las decisiones que salieron al construir están en [DECISIONES.md](DECISIONES.md#d40) (D40 y D41).
 
@@ -172,7 +174,7 @@ Total aproximado: 3.000 líneas de código y 3.100 de tests. **La estimación de
 | Datos personales ya publicados (el repo es público desde el 11/11) | Auditoría (PR 3) y D2. Lo que ya se haya clonado o archivado (GH Archive, Software Heritage) no se recupera: si salen datos sensibles, cambiar lo que se pueda cambiar (correo, token, ClientId) |
 | El comprobador da falsos positivos y el equipo llena `permitidos.json` | Excepción con motivo obligatorio y revisada en el PR; los patrones más finos (letra del DNI, dominios reservados) |
 | El comprobador no ve lo que hay dentro de imágenes y vídeos | Revisión a ojo de cada vídeo nuevo; grabar siempre con la carpeta de la demo |
-| Abuso: textos ofensivos, BD que crece, peticiones en ráfaga | Limitador por IP, cuerpo de 64 KB, tope de filas en Demo, resembrado cada hora y disco efímero |
+| Abuso: textos ofensivos, BD que crece, peticiones en ráfaga | Limitador por IP (y otro más estricto para las escrituras), cuerpo de 64 KB, topes de filas en Demo, sin exportar el radar, resembrado cada hora con `VACUUM` y disco efímero |
 | La IP real detrás del proxy de Render (para el limitador) | `ForwardedHeaders` solo en Demo, con el número de saltos fijo; comprobarlo en el PR 9 (puede haber Cloudflare delante) |
 | Arranque en frío (30-60 s) y quien la abre se va | Despertarla desde el escaparate; los vídeos siguen siendo lo principal |
 | Las condiciones del plan gratuito cambian | Dockerfile estándar y Cloud Run de plan B |
