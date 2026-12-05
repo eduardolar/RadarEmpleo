@@ -167,7 +167,7 @@ public sealed class EjecutorClaudeFalso : IEjecutorClaude
         if (!RutasTemporales.EstaBajo(destino, carpetaTemporal) || !File.Exists(origen)) return false;
         try
         {
-            Directory.CreateDirectory(carpeta);
+            Curriculum.RutasCurriculum.CrearSubcarpeta(peticion.CarpetaTrabajo, carpeta);
             File.Copy(origen, destino, overwrite: false);
             if (ahoraUtc is { } ahora) File.SetLastWriteTimeUtc(destino, ahora);
             return true;

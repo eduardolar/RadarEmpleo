@@ -51,6 +51,8 @@ public sealed class PreparadorCarpetaDemo(OpcionesDemo opciones, ILogger<Prepara
     public const string MensajeLocal = "La demo solo se prepara y se siembra en modo Demo: en Local nunca se borra ni se rellena nada.";
     public const string MensajeIdRoto =
         "El id de la demo (.radar-demo-id, junto a su base de datos) no es válido: no se toca la carpeta y la demo no arranca.";
+    public const string MensajeSinProc =
+        "La demo comprueba dónde queda cada archivo que escribe y este sistema no lo dice (falta /proc/self/fd): no se escribe nada y la demo no arranca.";
     public const string MensajeSinDeshacer =
         "No se ha podido cambiar la carpeta Curriculum de la demo por la nueva ni dejar la de antes en su sitio.";
 
@@ -65,7 +67,7 @@ public sealed class PreparadorCarpetaDemo(OpcionesDemo opciones, ILogger<Prepara
     private readonly ILogger<PreparadorCarpetaDemo>? _registro = registro;
 
     /// <summary>Solo para los tests: se llama justo después de apartar la carpeta vieja y antes de poner la nueva.</summary>
-    public Action? AlApartarLaVieja { get; init; }
+    internal Action? AlApartarLaVieja { get; init; }
 
     /// <summary>La Curriculum de la demo, con la ruta completa y sin barra al final.</summary>
     /// <exception cref="InvalidOperationException">No está configurada.</exception>
@@ -343,7 +345,7 @@ public sealed class PreparadorCarpetaDemo(OpcionesDemo opciones, ILogger<Prepara
             try
             {
                 _rutaReal ??= RutaRealCarpeta(Ruta);
-                if (RutaRealArchivo(flujo) is { } real && !real.StartsWith(_rutaReal + Path.DirectorySeparatorChar,
+                if (!RutaRealArchivo(flujo).StartsWith(_rutaReal + Path.DirectorySeparatorChar,
                         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
                 {
                     // Vacío y creado por esta clase: no se borra (por su ruta se podría acabar borrando otro).
@@ -364,14 +366,15 @@ public sealed class PreparadorCarpetaDemo(OpcionesDemo opciones, ILogger<Prepara
             OperatingSystem.IsWindows() ? ArchivosWindows.RutaFinalCarpeta(carpeta) : RutasProtegidas.RutaReal(carpeta);
 
         /// <summary>
-        /// Dónde está de verdad un archivo abierto: en Windows, por su manejador; en Linux, por <c>/proc/self/fd</c>. Null si
-        /// el sistema no lo dice (entonces valen las comprobaciones de las carpetas).
+        /// Dónde está de verdad un archivo abierto: en Windows, por su manejador; en Linux, por <c>/proc/self/fd</c>. Si el
+        /// sistema no lo dice, falla: sin saberlo no se escribe.
         /// </summary>
-        private static string? RutaRealArchivo(FileStream flujo)
+        /// <exception cref="InvalidOperationException">No hay <c>/proc/self/fd</c> (ni es Windows).</exception>
+        private static string RutaRealArchivo(FileStream flujo)
         {
             if (OperatingSystem.IsWindows()) return ArchivosWindows.RutaFinal(flujo.SafeFileHandle);
             var descriptor = new FileInfo($"/proc/self/fd/{flujo.SafeFileHandle.DangerousGetHandle()}");
-            return descriptor.Exists ? descriptor.LinkTarget : null;
+            return (descriptor.Exists ? descriptor.LinkTarget : null) ?? throw new InvalidOperationException(MensajeSinProc);
         }
 
         /// <summary>

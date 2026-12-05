@@ -92,10 +92,18 @@ public sealed class RutasCurriculum
     /// Crea una subcarpeta de la Curriculum (con las de en medio), pero solo si la Curriculum ya existe: la app nunca vuelve
     /// a crear la raíz. La demo cambia su Curriculum por otra con dos renombrados, y una raíz creada entre medias lo rompería.
     /// </summary>
-    /// <exception cref="DirectoryNotFoundException">No hay carpeta configurada o no existe.</exception>
-    public void CrearSubcarpeta(string carpeta)
+    /// <exception cref="DirectoryNotFoundException">No hay carpeta configurada o no está en el disco.</exception>
+    public void CrearSubcarpeta(string carpeta) => CrearSubcarpeta(Carpeta, carpeta);
+
+    /// <summary>
+    /// Crea <paramref name="carpeta"/> (con las de en medio) solo si <paramref name="raiz"/> está en el disco: lo mira con
+    /// <see cref="Directory.Exists(string)"/> justo antes de crearla, así que la raíz nunca se vuelve a crear (salvo que
+    /// desaparezca justo entre las dos llamadas).
+    /// </summary>
+    /// <exception cref="DirectoryNotFoundException">No hay raíz o no está en el disco.</exception>
+    public static void CrearSubcarpeta(string? raiz, string carpeta)
     {
-        if (!HayCarpeta) throw new DirectoryNotFoundException(MensajeSinCarpeta);
+        if (raiz is null || !Directory.Exists(raiz)) throw new DirectoryNotFoundException(MensajeSinCarpeta);
         Directory.CreateDirectory(carpeta);
     }
 }
