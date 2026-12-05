@@ -34,6 +34,38 @@ public static class ResumenEnvio
         ArgumentNullException.ThrowIfNull(destino);
         ArgumentNullException.ThrowIfNull(asunto);
         ArgumentNullException.ThrowIfNull(cuerpo);
+        return Sha256DelJson(adjuntos, json =>
+        {
+            json.WriteString("de", de.Trim().ToLowerInvariant());
+            json.WriteString("para", destino.Trim().ToLowerInvariant());
+            json.WriteString("asunto", asunto);
+            json.WriteString("cuerpo", ValidacionCorreo.NormalizarCuerpo(cuerpo));
+        });
+    }
+
+    /// <summary>
+    /// El resumen de un envío por portal (F10a): el SHA-256, en hexadecimal en minúsculas, de
+    /// <c>{"canal":…,"enlace":…,"adjuntos":[…]}</c>, con los adjuntos como en <see cref="Hash"/>. El enlace va tal cual
+    /// (la ruta de una URL distingue mayúsculas): es el que ya ha normalizado <see cref="Envio.NuevoPorPortal"/>. Si
+    /// cambia un PDF, cambia el resumen.
+    /// </summary>
+    /// <exception cref="ArgumentException">El canal es el correo (ese va por <see cref="Hash"/>), el enlace está vacío o
+    /// un adjunto no es válido (como en <see cref="Hash"/>).</exception>
+    public static string HashPortal(CanalEnvio canal, string enlace, IEnumerable<AdjuntoEnvio> adjuntos)
+    {
+        if (canal == CanalEnvio.Correo || !Enum.IsDefined(canal))
+            throw new ArgumentException("El resumen por portal es solo para LinkedIn, InfoJobs o la web de la empresa.", nameof(canal));
+        ArgumentException.ThrowIfNullOrWhiteSpace(enlace);
+        return Sha256DelJson(adjuntos, json =>
+        {
+            json.WriteString("canal", canal.ToString());
+            json.WriteString("enlace", enlace);
+        });
+    }
+
+    /// <summary>Comprueba y ordena los adjuntos, y devuelve el SHA-256 del objeto con <paramref name="campos"/> y después «adjuntos».</summary>
+    private static string Sha256DelJson(IEnumerable<AdjuntoEnvio> adjuntos, Action<Utf8JsonWriter> campos)
+    {
         var ordenados = adjuntos.OrderBy(a => a.DocumentoId).ToList();
         foreach (var adjunto in ordenados) Comprobar(adjunto);
         if (ordenados.Select(a => a.DocumentoId).Distinct().Count() != ordenados.Count)
@@ -43,10 +75,7 @@ public static class ResumenEnvio
         using (var json = new Utf8JsonWriter(memoria, OpcionesJson))
         {
             json.WriteStartObject();
-            json.WriteString("de", de.Trim().ToLowerInvariant());
-            json.WriteString("para", destino.Trim().ToLowerInvariant());
-            json.WriteString("asunto", asunto);
-            json.WriteString("cuerpo", ValidacionCorreo.NormalizarCuerpo(cuerpo));
+            campos(json);
             json.WriteStartArray("adjuntos");
             foreach (var adjunto in ordenados)
             {

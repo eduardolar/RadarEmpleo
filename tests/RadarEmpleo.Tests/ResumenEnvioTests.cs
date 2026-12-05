@@ -123,4 +123,49 @@ public class ResumenEnvioTests
     {
         Assert.Equal(esperado, ResumenEnvio.EsHash(texto));
     }
+
+    private const string Enlace = "https://www.linkedin.com/jobs/view/1000000001";
+
+    private static string HashPortal(CanalEnvio canal = CanalEnvio.LinkedIn, string enlace = Enlace, params AdjuntoEnvio[] adjuntos) =>
+        ResumenEnvio.HashPortal(canal, enlace, adjuntos.Length == 0 ? [Cv, Carta] : adjuntos);
+
+    [Fact]
+    public void HashPortal_EsElSha256DelJsonCanonico_ConEsteTextoExacto()
+    {
+        const string json = """{"canal":"LinkedIn","enlace":"https://www.linkedin.com/jobs/view/1000000001","adjuntos":[{"documentoId":7,"nombre":"CV_Ana_NET.pdf","bytes":120000,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"documentoId":9,"nombre":"Carta_Inditec.pdf","bytes":50000,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}""";
+
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json))), HashPortal());
+        Assert.Equal(HashPortal(), HashPortal(adjuntos: [Carta, Cv with { Sha256 = HashCv.ToUpperInvariant() }]));
+    }
+
+    [Fact]
+    public void HashPortal_CambiaConElCanalElEnlaceOCualquierPdf_YNoEsElDeUnCorreo()
+    {
+        var hashes = new[]
+        {
+            HashPortal(),
+            HashPortal(CanalEnvio.InfoJobs),
+            HashPortal(CanalEnvio.WebEmpresa),
+            HashPortal(enlace: Enlace + "/"),
+            // La ruta de una URL distingue mayúsculas: no se normaliza.
+            HashPortal(enlace: "https://www.linkedin.com/jobs/VIEW/1000000001"),
+            HashPortal(adjuntos: [Cv]),
+            HashPortal(adjuntos: [Cv with { Sha256 = new string('c', 64) }, Carta]),
+            HashPortal(adjuntos: [Cv, Carta with { Bytes = 50_001 }]),
+            Hash()
+        };
+
+        Assert.Equal(hashes.Length, hashes.Distinct().Count());
+        Assert.All(hashes, h => Assert.True(ResumenEnvio.EsHash(h) && h == h.ToLowerInvariant()));
+    }
+
+    [Fact]
+    public void HashPortal_PorCorreoSinEnlaceOConUnAdjuntoMal_LanzaArgumentException()
+    {
+        Assert.Throws<ArgumentException>(() => HashPortal(CanalEnvio.Correo));
+        Assert.Throws<ArgumentException>(() => HashPortal((CanalEnvio)99));
+        Assert.Throws<ArgumentException>(() => HashPortal(enlace: " "));
+        Assert.Throws<ArgumentException>(() => HashPortal(adjuntos: [Cv, Cv with { Nombre = "Otro.pdf" }]));
+        Assert.Throws<ArgumentException>(() => HashPortal(adjuntos: [Cv with { Sha256 = "x" }]));
+    }
 }
