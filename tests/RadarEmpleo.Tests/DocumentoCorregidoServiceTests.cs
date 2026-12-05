@@ -280,6 +280,30 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
         await NadaCambiadoAsync(p);
     }
 
+    [Theory]
+    [InlineData(false, DocumentoCorregidoService.MensajePortalPendiente)]
+    [InlineData(true, DocumentoCorregidoService.MensajePortalEnviada)]
+    public async Task Con_una_solicitud_por_el_portal_abierta_o_enviada_da_409_EnvioActivo_con_su_mensaje(bool enviada, string mensaje)
+    {
+        var p = await PreparadaAsync();
+        int envioId;
+        await using (var db = CreateContext())
+        {
+            var envio = Envio.NuevoPorPortal(p.CandidaturaId, p.PreparacionId, CanalEnvio.LinkedIn, "https://www.linkedin.com/jobs/view/4000000004",
+                [new AdjuntoEnvio(p.CvId, "CV.pdf", 100, new string('a', 64))], AhoraInicial);
+            if (enviada) envio.YaLaHeEnviado(null, AhoraInicial);
+            db.Envios.Add(envio);
+            await db.SaveChangesAsync();
+            envioId = envio.Id;
+        }
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
+            Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion));
+
+        Assert.Equal((CodigosEnvio.Activo, mensaje, (object?)envioId), (error.Codigo, error.Message, error.Extensiones!["envioActivoId"]));
+        await NadaCambiadoAsync(p);
+    }
+
     [Fact]
     public async Task Con_la_candidatura_ya_enviada_da_409_YaEnviada()
     {

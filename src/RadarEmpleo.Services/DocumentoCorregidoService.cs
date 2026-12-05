@@ -41,6 +41,10 @@ public sealed class DocumentoCorregidoService(IDbContextFactory<AppDbContext> fa
     public const string MensajeCambiado = "El documento ha cambiado desde que lo abriste. Recarga la página y vuelve a intentarlo.";
     public const string MensajeEnvioEnMarcha = "El correo de esta candidatura ya se está enviando, ha salido o está sin confirmar: el PDF ya no se cambia.";
     public const string MensajeRellenando = "La candidatura se está enviando por el portal de la oferta: el PDF ya no se cambia.";
+    public const string MensajePortalPendiente =
+        "Hay una solicitud por el portal abierta con este PDF: si aún no la has enviado, descártala en la ficha, corrige el PDF y " +
+        "vuelve a abrirla; si ya la has enviado, pulsa «Ya la he enviado».";
+    public const string MensajePortalEnviada = "La candidatura ya se ha enviado por el portal de la oferta: el PDF ya no se cambia.";
     public const string MensajeGuardadoCruzado =
         "El PDF nuevo ya está en la carpeta, pero la ficha ha cambiado a la vez y no se ha podido guardar: pulsa otra vez «Ya lo he corregido».";
     public const string MensajeNoSeLee = "No se ha podido leer el Word: puede que esté bloqueado. Ciérralo y vuelve a pulsar «Ya lo he corregido».";
@@ -111,7 +115,7 @@ public sealed class DocumentoCorregidoService(IDbContextFactory<AppDbContext> fa
         if (preparacion.Estado != EstadoPreparacion.Lista)
             throw new ReglaNegocioException(MensajeNoLista, CodigosPreparacion.Cambiada);
         if (envios.Where(e => e.Ocupa && e.Estado != EstadoEnvio.EsperaTuOk).MaxBy(e => e.Id) is { } activo)
-            throw new ReglaNegocioException(activo.Estado == EstadoEnvio.Rellenando ? MensajeRellenando : MensajeEnvioEnMarcha, CodigosEnvio.Activo)
+            throw new ReglaNegocioException(MensajeEnvioActivo(activo), CodigosEnvio.Activo)
             {
                 Extensiones = new Dictionary<string, object?> { ["envioActivoId"] = activo.Id }
             };
@@ -145,6 +149,16 @@ public sealed class DocumentoCorregidoService(IDbContextFactory<AppDbContext> fa
             throw new ReglaNegocioException(MensajeWordSinCambios, CodigosPreparacion.NoCorregible);
         return (docx, pdf);
     }
+
+    /// <summary>Por qué <paramref name="activo"/> impide cambiar el PDF, según su canal y su estado.</summary>
+    private static string MensajeEnvioActivo(Envio activo) => activo switch
+    {
+        { Estado: EstadoEnvio.Rellenando } => MensajeRellenando,
+        { Canal: CanalEnvio.Correo } => MensajeEnvioEnMarcha,
+        { Estado: EstadoEnvio.LoTerminasTu } => MensajePortalPendiente,
+        { Estado: EstadoEnvio.Enviada } => MensajePortalEnviada,
+        _ => MensajeRellenando
+    };
 
     /// <summary>El vigente de ese tipo publicado por la preparación (el que se adjunta).</summary>
     private static Documento? Documento(Preparacion preparacion, TipoDocumento tipo) =>
