@@ -782,6 +782,35 @@ momento.» con «Reintentar».
   vale. Vuelve a extraer el texto libre si lo necesitas.», vuelve a la tabla y el foco va al botón
   de extraer.
 
+### Texto de la oferta (F8)
+
+Para cuando la app no puede leer la oferta (LinkedIn pide iniciar sesión): se pega su texto y el
+análisis del encaje y la preparación lo usan en lugar de la página. Es el componente
+`app-panel-texto-oferta`, un bloque más de la ficha (tarjeta sin borde grueso, con su `h2`), entre
+«Datos / Recordatorios» y «Historial y notas». **Todo con borde o de texto**: el relleno de la ficha
+sigue siendo el del cambio de estado.
+
+- **Sin texto, plegado.** La ayuda («¿La app no puede abrir la oferta? Pasa a menudo con LinkedIn.
+  Ábrela tú, copia el texto del anuncio y pégalo aquí…»), «Abrir la oferta» si hay enlace (como en
+  la cabecera) y el botón con borde **«Pegar el texto de la oferta»**, que abre el campo con el
+  foco dentro. En una descartada o cerrada sin texto, el bloque no sale.
+- **El campo.** Etiqueta arriba, 6 filas, Cancelar (de texto) y «Guardar el texto» (con borde); en
+  el móvil, a todo el ancho. Cerca del máximo, el contador en monoespaciada «18 500 de 20 000»; pasado,
+  en rojo y con «· sobran N». Los errores (el 400 y el 413) salen debajo del campo. Lo que se está
+  pegando no se cierra aunque llegue otro texto del servidor: entonces avisa «Mientras tanto se ha
+  guardado otro texto. Si guardas el tuyo, lo reemplaza.», con «Ver el guardado».
+- **Con texto.** En una caja gris, plegado a 6 líneas con «Ver todo» / «Ver menos» (el relleno va
+  fuera del recorte, para que no asome media 7.ª línea), y Editar y Quitar (rojo, de texto) junto
+  al título. **Quitar** avisa «Texto de la oferta quitado.» con «Deshacer» durante 8 s.
+- **Al guardar**, el foco va al título del bloque y, si se puede analizar, el aviso sugiere
+  hacerlo («Ya puedes analizar el encaje.» o «Vuelve a analizar el encaje para que lo tenga en
+  cuenta.») con **«Ir al análisis»**, que solo lleva al botón: no lanza nada.
+- **409.** Como al editar la ficha: aviso rojo dentro del bloque con «Recargar la ficha»; se va
+  solo en cuanto llega la ficha nueva.
+- **Enlace.** Al editar la ficha, si el enlace escrito es otra oferta, el campo avisa «Si cambias
+  el enlace, se quitará el texto de la oferta que pegaste.»; al guardar, si la API lo ha quitado,
+  el aviso lo dice y pide pegar el de la nueva.
+
 ### Texto en Markdown (análisis y notas)
 
 El análisis de la ficha y las notas de una candidatura (en la ficha y en el detalle de Hoy) se

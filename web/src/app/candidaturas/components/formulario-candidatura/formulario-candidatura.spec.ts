@@ -63,6 +63,40 @@ describe('FormularioCandidatura', () => {
   }
 
   describe('enlace', () => {
+    describe('con texto de la oferta pegado', () => {
+      const AVISO = 'Si cambias el enlace, se quitará el texto de la oferta que pegaste.';
+      const LINKEDIN = 'https://www.linkedin.com/jobs/view/4012345678';
+
+      async function crearConTexto(): Promise<void> {
+        await crear({ inicial: crearDetalle({ enlace: LINKEDIN, textoOferta: 'Oferta' }) });
+      }
+
+      it('avisa en cuanto el enlace es otro', async () => {
+        await crearConTexto();
+        expect(elemento().textContent).not.toContain(AVISO);
+
+        await escribir('enlace', 'https://www.linkedin.com/jobs/view/4099999999');
+
+        expect(elemento().querySelector('mat-hint')?.textContent).toContain(AVISO);
+      });
+
+      it('no avisa si es la misma oferta escrita de otra forma', async () => {
+        await crearConTexto();
+
+        await escribir('enlace', 'linkedin.com/jobs/view/dev-at-acme-4012345678/?trk=x');
+
+        expect(elemento().textContent).not.toContain(AVISO);
+      });
+
+      it('sin texto pegado no avisa', async () => {
+        await crear({ inicial: crearDetalle({ enlace: LINKEDIN }) });
+
+        await escribir('enlace', 'https://acme.com/otra');
+
+        expect(elemento().textContent).not.toContain(AVISO);
+      });
+    });
+
     it('sin esquema le pone https:// y detecta el portal igual', async () => {
       await crear({ rapido: true });
       await escribir('enlace', 'www.linkedin.com/jobs/1');

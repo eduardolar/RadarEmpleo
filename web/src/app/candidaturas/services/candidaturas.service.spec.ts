@@ -314,6 +314,34 @@ describe('CandidaturasService', () => {
         expect(service.cargandoDetalle()).toBe(false);
       });
 
+      it('al guardar el texto de la oferta se cancela la recarga y la ficha queda con la respuesta', () => {
+        const antigua = fichaConRecargaEnCamino();
+
+        service
+          .guardarTextoOferta(1, {
+            textoOferta: 'Buscamos Angular',
+            fechaUltimoCambioLeida: '2026-10-27T08:00:00Z',
+          })
+          .subscribe();
+        const peticion = http.expectOne('/api/candidaturas/1/texto-oferta');
+        expect(peticion.request.method).toBe('PUT');
+        expect(peticion.request.body).toEqual({
+          textoOferta: 'Buscamos Angular',
+          fechaUltimoCambioLeida: '2026-10-27T08:00:00Z',
+        });
+        peticion.flush(
+          crearDetalle({
+            id: 1,
+            textoOferta: 'Buscamos Angular',
+            fechaUltimoCambio: '2026-10-28T08:00:00Z',
+          }),
+        );
+
+        expect(antigua.cancelled).toBe(true);
+        expect(service.detalle()?.textoOferta).toBe('Buscamos Angular');
+        expect(service.detalle()?.fechaUltimoCambio).toBe('2026-10-28T08:00:00Z');
+      });
+
       it('al añadir una nota se cancela la recarga en camino', () => {
         const antigua = fichaConRecargaEnCamino();
 
