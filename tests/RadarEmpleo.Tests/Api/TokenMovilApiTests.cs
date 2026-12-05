@@ -271,6 +271,9 @@ public sealed partial class TokenMovilApiTests
         using var fabrica = Fabrica(registro: registro);
         using var http = fabrica.CreateClient();
         var (codigo, movil) = await Vincular(http);
+        // El intento fallido deja un aviso en el log, sin el código.
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await Enviar(http, HttpMethod.Post, "/api/movil/canjear", CanalPeticion.Remoto, json: $$"""{"codigo":"{{codigo}}"}""")).StatusCode);
 
         Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, movil.Token)).StatusCode);
         await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, movil.Token[..^1] + (movil.Token[^1] == 'A' ? "B" : "A")));
@@ -279,6 +282,7 @@ public sealed partial class TokenMovilApiTests
 
         var mensajes = registro.Mensajes();
         Assert.Contains("Petición sin un móvil vinculado por el canal remoto: GET /api/candidaturas.", mensajes);
+        Assert.Contains("Intento fallido de vincular un móvil: CodigoUsado.", mensajes);
         // Lo ha registrado todo (también el SQL de EF y los argumentos de las acciones), pero sin el token ni el código.
         Assert.Contains(mensajes, m => m.Contains("DispositivosMovil", StringComparison.Ordinal));
         Assert.Contains(mensajes, m => m.Contains("CanjearCodigoMovilRequest { Codigo = *** }", StringComparison.Ordinal));

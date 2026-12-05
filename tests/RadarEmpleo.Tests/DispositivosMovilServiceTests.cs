@@ -70,6 +70,7 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
         var error = await CanjeFallido(codigo);
 
         Assert.Equal((DispositivosMovilMensajes.CodigoUsado, CodigosMovil.CodigoUsado), (error.Message, error.Codigo));
+        Assert.Equal(["Intento fallido de vincular un móvil: CodigoUsado."], _registro.Mensajes);
         await using var db = CreateContext();
         Assert.Equal(1, await db.DispositivosMovil.CountAsync());
     }
@@ -86,6 +87,7 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
         var error = await CanjeFallido(segundo);
 
         Assert.Equal((DispositivosMovilMensajes.CodigoCaducado, CodigosMovil.CodigoCaducado), (error.Message, error.Codigo));
+        Assert.Equal(["Intento fallido de vincular un móvil: CodigoCaducado."], _registro.Mensajes);
         await using var db = CreateContext();
         Assert.Equal(["Móvil"], await db.DispositivosMovil.Select(d => d.Nombre).ToListAsync());
     }
@@ -100,6 +102,8 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
 
         Assert.Equal((DispositivosMovilMensajes.CodigoNoValido, CodigosMovil.CodigoNoValido), (error.Message, error.Codigo));
         Assert.Equal("Móvil", (await _servicio.CanjearAsync(nuevo)).Nombre);
+        // El aviso dice el motivo, nunca el código.
+        Assert.Equal(["Intento fallido de vincular un móvil: CodigoNoValido."], _registro.Mensajes);
     }
 
     [Theory]
@@ -112,6 +116,7 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
         Assert.Equal(CodigosMovil.CodigoNoValido, (await CanjeFallido(codigo)).Codigo);
         _servicio.CrearVinculo("Móvil");
         Assert.Equal(CodigosMovil.CodigoNoValido, (await CanjeFallido(codigo)).Codigo);
+        Assert.Equal(Enumerable.Repeat("Intento fallido de vincular un móvil: CodigoNoValido.", 2), _registro.Mensajes);
     }
 
     [Theory]

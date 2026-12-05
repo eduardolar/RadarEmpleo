@@ -69,7 +69,10 @@ public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> fac
         return new VinculoMovilDto($"https://{direccion}/vincular#c={codigo}", caduca);
     }
 
-    /// <summary>Canjea el código del QR por el token de un móvil nuevo. 409 si el código no vale, ya se ha usado o ha caducado.</summary>
+    /// <summary>
+    /// Canjea el código del QR por el token de un móvil nuevo. 409 si el código no vale, ya se ha usado o ha caducado (y un
+    /// aviso en el log con el motivo, nunca con el código).
+    /// </summary>
     public async Task<MovilVinculadoDto> CanjearAsync(string? codigo)
     {
         var ahora = reloj.AhoraUtc;
@@ -78,11 +81,11 @@ public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> fac
         lock (_cerrojo)
         {
             if (hash is null || _pendiente is not { } pendiente || !MismoHash(pendiente.Hash, hash))
-                throw new ReglaNegocioException(DispositivosMovilMensajes.CodigoNoValido, CodigosMovil.CodigoNoValido);
+                throw CanjeFallido(DispositivosMovilMensajes.CodigoNoValido, CodigosMovil.CodigoNoValido);
             if (pendiente.Usado)
-                throw new ReglaNegocioException(DispositivosMovilMensajes.CodigoUsado, CodigosMovil.CodigoUsado);
+                throw CanjeFallido(DispositivosMovilMensajes.CodigoUsado, CodigosMovil.CodigoUsado);
             if (ahora >= pendiente.Caduca)
-                throw new ReglaNegocioException(DispositivosMovilMensajes.CodigoCaducado, CodigosMovil.CodigoCaducado);
+                throw CanjeFallido(DispositivosMovilMensajes.CodigoCaducado, CodigosMovil.CodigoCaducado);
             pendiente.Usado = true;
             nombre = pendiente.Nombre;
         }
@@ -152,6 +155,13 @@ public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> fac
         await using var db = await factory.CreateDbContextAsync();
         return await db.DispositivosMovil.Where(d => d.Id == id && d.FechaRevocado == null)
             .ExecuteUpdateAsync(s => s.SetProperty(d => d.FechaRevocado, (DateTime?)ahora)) > 0;
+    }
+
+    /// <summary>El 409 de un canje que no vale, con su aviso en el log: el motivo, sin el código.</summary>
+    private ReglaNegocioException CanjeFallido(string mensaje, string codigo)
+    {
+        log.LogWarning("Intento fallido de vincular un móvil: {Motivo}.", codigo);
+        return new ReglaNegocioException(mensaje, codigo);
     }
 
     private static string NuevoSecreto() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(ReglasMovil.BytesSecreto));
