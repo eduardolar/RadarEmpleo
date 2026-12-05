@@ -165,7 +165,7 @@ Requisitos: .NET 10 SDK y Node 24.
 ## Tests
 
 ```bash
-dotnet test RadarEmpleo.slnx
+dotnet test --solution RadarEmpleo.slnx
 cd web && npx ng test --watch=false
 ```
 

@@ -39,7 +39,7 @@ flowchart LR
 | [`RadarEmpleo.Services`](../src/RadarEmpleo.Services) | Casos de uso: candidaturas, importación, documentos, rastreos, perfil y todo lo de agentes (cola, procesador, manejadores de cada tarea, prompts). También leer y editar .docx y el conversor a PDF. | Domain, Data |
 | [`RadarEmpleo.Api`](../src/RadarEmpleo.Api) | Controllers, filtros de seguridad, errores como ProblemDetails y configuración. | Services |
 | [`web/`](../web/src/app) | Angular standalone, una carpeta por funcionalidad (`pages/`, `components/`, `services/`, `interfaces/`, `utils/`). | la API |
-| [`tests/RadarEmpleo.Tests`](../tests/RadarEmpleo.Tests) | xUnit: reglas puras, servicios contra SQLite en memoria y la API real con `WebApplicationFactory`. | todo |
+| [`tests/RadarEmpleo.Tests`](../tests/RadarEmpleo.Tests) | xUnit v3: reglas puras, servicios contra SQLite en memoria y la API real con `WebApplicationFactory`. | todo |
 
 Las reglas que importan van en Domain y son funciones puras con sus tests. Por ejemplo, qué transiciones de estado valen, cuánto cuenta una ejecución para el tope o qué texto de un CV no se puede inventar. Los servicios las usan y la API solo traduce: una `ReglaNegocioException` sale como 409 y una `ValidacionException` como 400, siempre con ProblemDetails.
 
