@@ -95,7 +95,8 @@ export class PropuestasPerfilService {
 
   /**
    * Al entrar en la página: la última tanda terminada, si aún hay algo que decidir. Las ya guardadas,
-   * las descartadas aquí y las vacías no se enseñan; si no hay ninguna (404), nada. La de un perfil que
+   * las descartadas aquí y las vacías no se enseñan; si no hay ninguna (204, o 404 de una API antigua),
+   * nada. La de un perfil que
    * ha cambiado se enseña una sola vez, con el porqué, para no quitarla sin explicación
    */
   cargarUltimas(): void {
@@ -243,9 +244,14 @@ export class PropuestasPerfilService {
     this.peticion?.unsubscribe();
     this._cargando.set(true);
     this._error.set(null);
-    this.peticion = this.http.get<PropuestasPerfil>(url).subscribe({
+    this.peticion = this.http.get<PropuestasPerfil | null>(url).subscribe({
       next: (propuestas) => {
         this._cargando.set(false);
+        // Sin ninguna tanda la última llega vacía (204): no hay nada que enseñar
+        if (propuestas === null) {
+          this._propuestas.set(null);
+          return;
+        }
         const ya = propuestas.fechaAplicadas !== null;
         const hash = this.perfilService.perfil()?.hash ?? null;
         this.hashAlLeer.set(hash);
@@ -264,7 +270,7 @@ export class PropuestasPerfilService {
         this._cargando.set(false);
         this._propuestas.set(null);
         const error = convertirErrorApi(respuesta);
-        // Al entrar, sin ninguna tanda (404) o con la última ilegible (409) no hay nada que decir
+        // Al entrar, sin ninguna tanda (404 de una API antigua) o con la última ilegible (409) no hay nada que decir
         const alEntrar = url === URL_PROPUESTAS;
         const sinNada = error.estado === 404 || error.codigo === CODIGOS_PROPUESTAS.sinPropuestas;
         if (!alEntrar || !sinNada) {

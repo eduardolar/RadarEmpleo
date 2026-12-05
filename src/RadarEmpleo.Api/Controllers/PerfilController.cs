@@ -15,9 +15,6 @@ namespace RadarEmpleo.Api.Controllers;
 [Produces("application/json")]
 public class PerfilController(PerfilService perfil, PropuestasPerfilService propuestas, DisponibilidadAgentes disponibilidad) : ControllerBase
 {
-    /// <summary>El <c>detail</c> del 404 de la última mejora cuando todavía no hay ninguna.</summary>
-    public const string MensajeSinMejoras = "Todavía no hay propuestas de Claude para el perfil.";
-
     /// <summary>El <c>detail</c> del 404 de una mejora que no existe.</summary>
     public const string MensajeMejoraNoEncontrada = "Ya no se encuentran estas propuestas de Claude.";
 
@@ -54,15 +51,15 @@ public class PerfilController(PerfilService perfil, PropuestasPerfilService prop
 
     /// <summary>
     /// Las propuestas de la última «Mejorar el perfil» que terminó bien, con su «antes», las descartadas y si todavía se
-    /// pueden guardar. 404 si no hay ninguna.
+    /// pueden guardar. 204 sin cuerpo si todavía no hay ninguna (no es un error: al abrir Perfil y Ajustes es lo normal).
     /// </summary>
     [HttpGet("propuestas")]
     [ProducesResponseType<PropuestasPerfilDto>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<ActionResult<PropuestasPerfilDto>> UltimasPropuestas(CancellationToken cancelacion) =>
         await propuestas.ObtenerAsync(null, disponibilidad.MotivoEditarPerfil(HttpContext), cancelacion) is { } dto
             ? dto
-            : RespuestasValidacion.NoEncontrado(MensajeSinMejoras);
+            : NoContent();
 
     /// <summary>
     /// Las propuestas de la ejecución <paramref name="ejecucionId"/> de «Mejorar el perfil». 404 si no existe o es de otra
