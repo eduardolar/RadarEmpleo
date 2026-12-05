@@ -169,4 +169,51 @@ public sealed class TopesDemoApiTests
 
         Assert.Contains("Puesto del radar", Radar(fabrica)[0]);
     }
+
+    private static HttpRequestMessage Peticion(HttpMethod metodo, string ruta, string ip, object? cuerpo = null)
+    {
+        var peticion = new HttpRequestMessage(metodo, ruta);
+        peticion.Headers.Add("X-Forwarded-For", ip);
+        if (cuerpo is not null) peticion.Content = JsonContent.Create(cuerpo, options: FabricaApi.Json);
+        return peticion;
+    }
+
+    [Fact]
+    public async Task EnDemo_LasEscriturasTienenSuLimite_YLasLecturasNoCuentan()
+    {
+        using var fabrica = new FabricaApi("Demo", configuracion: new Dictionary<string, string?>
+        {
+            ["Demo:EscriturasPorMinuto"] = "2",
+            ["Demo:PeticionesPorMinuto"] = "100"
+        });
+        using var cliente = fabrica.CreateClient();
+        var nueva = new GuardarCandidaturaRequest("Empresa Inventada", "Puesto inventado");
+        var antes = await EnLaBdAsync(fabrica, db => db.Candidaturas.CountAsync());
+
+        for (var i = 0; i < 5; i++)
+            Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Peticion(HttpMethod.Get, "/api/candidaturas", "203.0.113.10"))).StatusCode);
+        for (var i = 0; i < 2; i++)
+            Assert.Equal(HttpStatusCode.Created, (await cliente.SendAsync(Peticion(HttpMethod.Post, "/api/candidaturas", "203.0.113.10", nueva))).StatusCode);
+
+        var rechazada = await cliente.SendAsync(Peticion(HttpMethod.Post, "/api/candidaturas", "203.0.113.10", nueva));
+        Assert.Equal(HttpStatusCode.TooManyRequests, rechazada.StatusCode);
+        Assert.Equal(ProteccionDemo.MensajeDemasiadas, (await rechazada.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+        Assert.Equal(HttpStatusCode.TooManyRequests,
+            (await cliente.SendAsync(Peticion(HttpMethod.Delete, "/api/recordatorios/1", "203.0.113.10"))).StatusCode);
+        // Las lecturas de la misma IP siguen, y otra IP tiene su propia cuenta de escrituras.
+        Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Peticion(HttpMethod.Get, "/api/candidaturas", "203.0.113.10"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await cliente.SendAsync(Peticion(HttpMethod.Post, "/api/candidaturas", "203.0.113.20", nueva))).StatusCode);
+        Assert.Equal(antes + 3, await EnLaBdAsync(fabrica, db => db.Candidaturas.CountAsync()));
+    }
+
+    [Theory]
+    [InlineData("POST", true)]
+    [InlineData("put", true)]
+    [InlineData("PATCH", true)]
+    [InlineData("DELETE", true)]
+    [InlineData("GET", false)]
+    [InlineData("HEAD", false)]
+    [InlineData("OPTIONS", false)]
+    public void EsEscritura_SoloLoQueCambiaAlgo(string metodo, bool esperado) =>
+        Assert.Equal(esperado, ProteccionDemo.EsEscritura(metodo));
 }
