@@ -70,7 +70,7 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
     /// Candidatura Preparada con su preparación Lista, sus PDF publicados y los .docx al lado, guardados después de publicar
     /// (corregidos a mano) salvo con <paramref name="docxGuardado"/> a false.
     /// </summary>
-    private async Task<Preparada> PreparadaAsync(bool conDocx = true, bool docxGuardado = true)
+    private async Task<Preparada> PreparadaAsync(bool conDocx = true, bool docxGuardado = true, string informe = Informe)
     {
         await using var db = CreateContext();
         var empresa = new Empresa { Nombre = "Inditec", NombreNormalizado = "inditec" };
@@ -81,7 +81,7 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
         var preparacion = Preparacion.Nueva(candidatura.Id, "CV_Ana.docx", "NET", true, Semana, FechaPublicacion);
         preparacion.EmpezarRedaccion(FechaPublicacion);
         preparacion.PasarARevision(FechaPublicacion, null, null, null);
-        preparacion.Aprobar(FechaPublicacion, Informe);
+        preparacion.Aprobar(FechaPublicacion, informe);
         db.Preparaciones.Add(preparacion);
         await db.SaveChangesAsync();
 
@@ -153,6 +153,31 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
         // El PDF nuevo es adjuntable: el lector lo acepta con su hash.
         var leidos = Lector().Leer(preparacion, await db.Documentos.AsNoTracking().ToListAsync());
         Assert.Equal(Hash(PdfNuevo), leidos.Single(l => l.Tipo == TipoDocumento.CV).Adjunto.Sha256);
+    }
+
+    [Fact]
+    public async Task Los_avisos_sin_documento_se_quitan_cuando_ya_se_han_corregido_el_cv_y_la_carta()
+    {
+        const string ConAvisoSinDocumento = """
+            {"fallos":[],"sugerencias":[],"revisarAMano":[{"documento":"CV","tramo":null,"texto":"La fecha del título."},{"documento":null,"tramo":null,"texto":"Revisa el teléfono."}]}
+            """;
+        var p = await PreparadaAsync(informe: ConAvisoSinDocumento);
+        Reloj.Avanzar(TimeSpan.FromHours(2));
+
+        Assert.True(await Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion));
+        // Falta la carta: el aviso sin documento puede ser suyo
+        Assert.Equal([new AvisoAMano(null, null, "Revisa el teléfono.")], (await InformeAsync()).RevisarAMano);
+
+        Assert.True(await Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.Carta, FechaPublicacion));
+        var informe = await InformeAsync();
+        Assert.Empty(informe.RevisarAMano);
+        Assert.Equal([TipoDocumento.CV, TipoDocumento.Carta], informe.Corregidos);
+    }
+
+    private async Task<InformePreparacion> InformeAsync()
+    {
+        await using var db = CreateContext();
+        return InformePreparacion.Leer((await db.Preparaciones.AsNoTracking().SingleAsync()).InformeRevisorJson)!;
     }
 
     [Fact]

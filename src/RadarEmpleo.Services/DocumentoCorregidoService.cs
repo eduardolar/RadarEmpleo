@@ -207,8 +207,8 @@ public sealed class DocumentoCorregidoService(IDbContextFactory<AppDbContext> fa
         documento.Encontrado = true;
         documento.Paginas = PublicadorPreparacion.PaginasPublicadas;
 
-        if (InformePreparacion.Leer(preparacion.InformeRevisorJson) is { } informe && informe.RevisarAMano.Any(a => a.Documento == tipo))
-            preparacion.CambiarInformeLista((informe with { RevisarAMano = [.. informe.RevisarAMano.Where(a => a.Documento != tipo)] }).Serializar());
+        if (InformePreparacion.Leer(preparacion.InformeRevisorJson) is { } informe)
+            preparacion.CambiarInformeLista(SinLoCorregido(informe, tipo, preparacion.ConCarta).Serializar());
 
         db.Notas.Add(new Nota
         {
@@ -230,6 +230,22 @@ public sealed class DocumentoCorregidoService(IDbContextFactory<AppDbContext> fa
             // El PDF ya es el nuevo: al volver a pulsar se guarda su hash.
             throw new ReglaNegocioException(MensajeGuardadoCruzado, CodigosPreparacion.Cambiada);
         }
+    }
+
+    /// <summary>
+    /// El informe sin los avisos de <paramref name="tipo"/>, que pasa a <see cref="InformePreparacion.Corregidos"/>. Los avisos
+    /// sin documento (pueden ser de cualquiera) solo se van cuando ya se han corregido todos los de la preparación: el CV y,
+    /// si la lleva, la carta. Se apunta en el informe porque ni la fecha ni el hash del PDF dicen si se corrigió a mano.
+    /// </summary>
+    private static InformePreparacion SinLoCorregido(InformePreparacion informe, TipoDocumento tipo, bool conCarta)
+    {
+        var corregidos = (informe.Corregidos ?? []).Append(tipo).Distinct().ToList();
+        var todos = corregidos.Contains(TipoDocumento.CV) && (!conCarta || corregidos.Contains(TipoDocumento.Carta));
+        return informe with
+        {
+            RevisarAMano = [.. informe.RevisarAMano.Where(a => a.Documento != tipo && (a.Documento is not null || !todos))],
+            Corregidos = corregidos
+        };
     }
 
     /// <summary>
