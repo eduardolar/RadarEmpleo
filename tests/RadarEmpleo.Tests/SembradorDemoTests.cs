@@ -91,8 +91,8 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
         Assert.Equal(Enum.GetValues<TipoRecordatorio>(), (await db.Recordatorios.Select(r => r.Tipo).Distinct().ToListAsync()).Order());
         Assert.All(candidaturas, c => Assert.EndsWith(".example.com", new Uri(c.Enlace!).Host));
 
-        // Los CV de la ficha están en su sitio, con su hash.
-        var documentos = candidaturas.SelectMany(c => c.Documentos).ToList();
+        // Los CV de la ficha están en su sitio, con su hash (los de las preparaciones son de SembradorAgentesDemoTests).
+        var documentos = candidaturas.SelectMany(c => c.Documentos).Where(d => d.Origen == OrigenDocumento.Manual).ToList();
         Assert.Equal(4, documentos.Count);
         var hash = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(FabricaApi.CarpetaDatosEjemplo, PreparadorCarpetaDemo.CvDeEjemplo))));
         Assert.All(documentos, d => Assert.Equal((true, hash), (File.Exists(Path.Combine(Curriculum, d.RutaRelativa)), d.HashSha256)));
@@ -150,6 +150,8 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
             Recordatorios = await db.Recordatorios.OrderBy(r => r.Id).Select(r => new { r.Id, r.CandidaturaId, r.Tipo, r.Titulo, r.FechaHora, r.Hecho, r.FechaHecho }).ToListAsync(),
             Notas = await db.Notas.OrderBy(n => n.Id).Select(n => new { n.Id, n.CandidaturaId, n.Texto, n.Fecha }).ToListAsync(),
             Documentos = await db.Documentos.OrderBy(d => d.Id).Select(d => new { d.Id, d.CandidaturaId, d.RutaRelativa, d.HashSha256 }).ToListAsync(),
+            Preparaciones = await db.Preparaciones.OrderBy(p => p.Id).Select(p => new { p.Id, p.CandidaturaId, p.Estado, p.Vuelta, p.InformeRevisorJson, p.FechaEstado }).ToListAsync(),
+            Ejecuciones = await db.EjecucionesAgente.OrderBy(e => e.Id).Select(e => new { e.Id, e.Tarea, e.CandidaturaId, e.ParametrosJson, e.ResultadoJson, e.Fin }).ToListAsync(),
             Ofertas = await db.OfertasRastreo.OrderBy(o => o.Id).Select(o => new { o.Id, o.RastreoId, o.Enlace, o.Estado, o.CandidaturaId }).ToListAsync(),
             Archivos = Directory.GetFiles(Curriculum, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
                 .Select(a => $"{Path.GetRelativePath(Curriculum, a)} {Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(a)))}").ToList()

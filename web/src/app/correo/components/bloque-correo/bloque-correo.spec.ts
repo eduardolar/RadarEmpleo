@@ -472,7 +472,9 @@ describe('BloqueCorreo', () => {
   it('en la demo no pregunta nada', () => {
     pintar(null, { modo: 'Demo' });
 
-    expect(estadoVisible()).toContain('En la demo no se conecta ningún correo.');
+    expect(estadoVisible()).toContain(
+      'En la demo no se conecta ningún correo ni se envía nada a las empresas.',
+    );
     expect(botones()).toEqual([]);
     http.expectNone(URL_ESTADO);
   });

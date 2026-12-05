@@ -1,6 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ModoEjecucion } from '../../../core/interfaces/sistema-info.interface';
+import { SistemaService } from '../../../core/services/sistema.service';
+import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { AvisosService } from '../../../shared/services/avisos.service';
 import { PropuestasPerfil } from '../../interfaces/propuestas-perfil.interface';
 import { PerfilService } from '../../services/perfil.service';
@@ -40,7 +43,10 @@ describe('RevisionPropuestas', () => {
   let fallos: number;
   let descartes: number;
 
-  async function abrir(tanda: PropuestasPerfil = TANDA): Promise<void> {
+  async function abrir(
+    tanda: PropuestasPerfil = TANDA,
+    modo: ModoEjecucion = 'Local',
+  ): Promise<void> {
     localStorage.clear();
     avisos = { exito: vi.fn(), error: vi.fn() };
     TestBed.configureTestingModule({
@@ -52,6 +58,10 @@ describe('RevisionPropuestas', () => {
       ],
     });
     http = TestBed.inject(HttpTestingController);
+    if (modo === 'Demo') {
+      TestBed.inject(SistemaService).cargarInfo();
+      http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ modo }));
+    }
     fixture = TestBed.createComponent(RevisionPropuestas);
     document.body.appendChild(fixture.nativeElement);
     guardadas = [];
@@ -91,6 +101,23 @@ describe('RevisionPropuestas', () => {
     http.expectOne(URL_APLICAR).flush({ detail, codigo }, { status: 409, statusText: 'Conflict' });
     await fixture.whenStable();
   }
+
+  it('en la demo se leen todas, sin casillas ni guardar ni descartar', async () => {
+    await abrir(
+      {
+        ...TANDA,
+        aplicables: false,
+        motivoNoAplicables: 'En la demo el perfil solo se puede leer.',
+      },
+      'Demo',
+    );
+
+    expect(texto()).toContain('Claude propuso 3 cambios el 4 dic 2026, 11:00.');
+    expect(texto()).toContain('En la demo el perfil solo se puede leer.');
+    expect(tarjetas().length).toBe(3);
+    expect(casillas()).toEqual([]);
+    expect(elemento().querySelectorAll('button').length).toBe(0);
+  });
 
   it('agrupa por sección con lo de ahora y lo que quedaría; las casillas nombran sección y texto', async () => {
     await abrir();

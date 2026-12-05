@@ -202,6 +202,17 @@ public class Envio
         Error = null;
     }
 
+    /// <summary>
+    /// Cambia solo los adjuntos del borrador (un PDF corregido a mano tiene otro hash), y con ellos el <see cref="HashResumen"/>.
+    /// A diferencia de <see cref="EditarCorreo"/>, conserva el <see cref="Error"/> de un intento anterior.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">No está en EsperaTuOk (<see cref="CodigosEnvio.NoEditable"/>) o sin adjuntos.</exception>
+    public void CambiarAdjuntos(IReadOnlyCollection<AdjuntoEnvio> adjuntos)
+    {
+        if (!PuedeEditar) throw new ReglaNegocioException(MensajeNoEditable, CodigosEnvio.NoEditable);
+        Guardar(CuentaRemitente, Destino, Asunto, Cuerpo, adjuntos);
+    }
+
     /// <summary>Los adjuntos guardados.</summary>
     public IReadOnlyList<AdjuntoEnvio> LeerAdjuntos() => LeerAdjuntos(AdjuntosJson);
 

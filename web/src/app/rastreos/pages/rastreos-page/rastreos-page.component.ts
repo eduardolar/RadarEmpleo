@@ -140,15 +140,18 @@ export default class RastreosPageComponent {
 
   /**
    * El titular del último escaneo. Sin ofertas nuevas («No hay nada nuevo.») se calla cuando el escaneo
-   * lo ha pedido el final del rastreo de Claude o mientras Claude busca (en cola o en curso): al lado
-   * de «3 ofertas nuevas…» o de «Claude está buscando…» diría lo contrario
+   * lo ha pedido el final del rastreo de Claude, mientras Claude busca (en cola o en curso) o si el
+   * rastreo abierto tiene ofertas por mirar: al lado de «3 ofertas nuevas…», de «Claude está
+   * buscando…» o de las tarjetas pendientes diría lo contrario
    */
   protected readonly titularEscaneo = computed(() => {
     const resultado = this.resultado();
     if (resultado === null) {
       return null;
     }
-    const callado = resultado.ofertasNuevas === 0 && (this.escaneoDelRastreo() || this.enMarcha());
+    const callado =
+      resultado.ofertasNuevas === 0 &&
+      (this.escaneoDelRastreo() || this.enMarcha() || this.grupos().pendientes.length > 0);
     return callado ? null : textoEscaneo(resultado);
   });
 

@@ -6,6 +6,7 @@ import { of, Subject } from 'rxjs';
 import { CandidaturaDetalle } from '../../../candidaturas/interfaces/candidatura.interface';
 import { crearDetalle } from '../../../candidaturas/utils/candidatura-de-prueba';
 import { SistemaService } from '../../../core/services/sistema.service';
+import { ModoEjecucion } from '../../../core/interfaces/sistema-info.interface';
 import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { AvisosService } from '../../../shared/services/avisos.service';
 import { Envio } from '../../interfaces/envio.interface';
@@ -17,6 +18,7 @@ import {
   MAXIMO_ENVIANDO_MS,
   PanelEnvio,
   ERROR_NO_SALIO_API,
+  TEXTO_DEMO_ENVIO,
   TEXTO_NO_SALIO,
   TEXTO_NO_SALIO_CONFIRMADO,
   TEXTO_PANEL_SIN_CONFIRMAR,
@@ -45,6 +47,7 @@ interface Opciones {
   preparacionLista?: boolean;
   conCarta?: boolean;
   desdeElPc?: boolean;
+  modo?: ModoEjecucion;
   /** Con reloj simulado (no vale whenStable) */
   reloj?: boolean;
 }
@@ -87,7 +90,9 @@ describe('PanelEnvio', () => {
     TestBed.inject(SistemaService).cargarInfo();
     http
       .expectOne('/api/sistema/info')
-      .flush(crearSistemaInfo({ desdeElPc: opciones.desdeElPc ?? true }));
+      .flush(
+        crearSistemaInfo({ desdeElPc: opciones.desdeElPc ?? true, modo: opciones.modo ?? 'Local' }),
+      );
     enviadas = [];
     fixture = TestBed.createComponent(PanelEnvio);
     fixture.componentRef.setInput(
@@ -488,6 +493,44 @@ describe('PanelEnvio', () => {
 
       expect(texto()).toContain('Enviado por correo a rrhh@acme.example');
       expect(texto()).not.toContain(TEXTO_SOLO_PC);
+    });
+  });
+
+  describe('en la demo', () => {
+    const demo = { modo: 'Demo' } satisfies Opciones;
+
+    it('sin correo no enseña nada: no se ofrece escribirlo', async () => {
+      await crear([], demo);
+
+      expect(elemento().querySelector('.panel-envio')).toBeNull();
+      expect(botones()).toEqual([]);
+    });
+
+    it('un borrador se ve sin botones aunque la API diga que se puede editar', async () => {
+      await crear([crearEnvio()], demo);
+
+      expect(texto()).toContain('Borrador sin enviar');
+      expect(botones()).toEqual([]);
+      expect(texto()).toContain(TEXTO_DEMO_ENVIO);
+      expect(texto()).not.toContain(TEXTO_SOLO_PC);
+    });
+
+    it('sin confirmar se ve sin «Sí, salió» ni «No salió»', async () => {
+      await crear([crearEnvio({ estado: 'SinConfirmar', puedeMarcarEnviada: true })], demo);
+
+      expect(texto()).toContain('Sin confirmar');
+      expect(botones()).toEqual([]);
+      expect(texto()).not.toContain(TEXTO_PANEL_SIN_CONFIRMAR);
+    });
+
+    it('enviado se ve igual que en Local', async () => {
+      await crear([crearEnvio({ estado: 'Enviada' })], {
+        ...demo,
+        candidatura: { estado: 'Enviada' },
+      });
+
+      expect(texto()).toContain('Enviado por correo a rrhh@acme.example');
+      expect(botones()).toEqual([]);
     });
   });
 });

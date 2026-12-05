@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { EjecucionAgente } from '../../../agentes/interfaces/ejecucion.interface';
 import { INTERVALO_SEGUIMIENTO_MS } from '../../../agentes/services/agentes.service';
 import { crearEjecucion, crearEstadoAgentes } from '../../../agentes/utils/ejecucion-de-prueba';
+import { SistemaService } from '../../../core/services/sistema.service';
 import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { AvisosService } from '../../../shared/services/avisos.service';
 import { FilaVistaPrevia, VistaPreviaImportacion } from '../../interfaces/importacion.interface';
@@ -17,7 +18,7 @@ import {
   EXPLICACION_YA_EXISTEN,
 } from '../../utils/resumen-importacion';
 import { ImportacionService } from '../../services/importacion.service';
-import ImportacionPageComponent from './importacion-page.component';
+import ImportacionPageComponent, { TEXTO_DEMO_IMPORTACION } from './importacion-page.component';
 
 const URL_PREVISUALIZAR = '/api/importacion/tabla/previsualizar';
 const URL_APLICAR = '/api/importacion/lote/aplicar';
@@ -64,6 +65,47 @@ describe('ImportacionPageComponent', () => {
   function elemento(): HTMLElement {
     return fixture.nativeElement as HTMLElement;
   }
+
+  describe('en la demo', () => {
+    async function crearEnDemo(): Promise<void> {
+      avisos = { exito: vi.fn(), error: vi.fn() };
+      TestBed.configureTestingModule({
+        imports: [ImportacionPageComponent],
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          provideRouter([]),
+          { provide: AvisosService, useValue: avisos },
+        ],
+      });
+      http = TestBed.inject(HttpTestingController);
+      TestBed.inject(SistemaService).cargarInfo();
+      http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ modo: 'Demo' }));
+      fixture = TestBed.createComponent(ImportacionPageComponent);
+      await fixture.whenStable();
+    }
+
+    it('no lee el registro: explica que no se importa y no ofrece ningún botón', async () => {
+      await crearEnDemo();
+
+      http.expectNone(URL_PREVISUALIZAR);
+      expect(elemento().textContent).toContain(TEXTO_DEMO_IMPORTACION);
+      expect(elemento().querySelectorAll('button').length).toBe(0);
+    });
+
+    it('si ha pedido el registro antes de saber que es la demo, su 403 no sale como error', async () => {
+      await crear(true);
+      http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ modo: 'Demo' }));
+      http
+        .expectOne(URL_PREVISUALIZAR)
+        .flush({ detail: 'No.' }, { status: 403, statusText: 'Forbidden' });
+      await fixture.whenStable();
+
+      expect(elemento().querySelector('[role="alert"]')).toBeNull();
+      expect(elemento().textContent).toContain(TEXTO_DEMO_IMPORTACION);
+      expect(elemento().querySelectorAll('button').length).toBe(0);
+    });
+  });
 
   async function responderVista(vista: VistaPreviaImportacion): Promise<void> {
     http.expectOne(URL_PREVISUALIZAR).flush(vista);

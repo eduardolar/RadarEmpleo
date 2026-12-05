@@ -7,6 +7,7 @@ import { firstValueFrom, isObservable, of } from 'rxjs';
 import { AvisosService } from '../../../shared/services/avisos.service';
 import { PerfilService } from '../../services/perfil.service';
 import { Perfil } from '../../interfaces/perfil.interface';
+import { SistemaService } from '../../../core/services/sistema.service';
 import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { PropuestasPerfil } from '../../interfaces/propuestas-perfil.interface';
 import { crearPerfil } from '../../utils/perfil-de-prueba';
@@ -610,6 +611,27 @@ describe('PerfilPageComponent', () => {
     expect(elemento.querySelector('app-mejorar-perfil')).toBeNull();
     http.expectNone('/api/sistema/info');
     http.expectNone('/api/perfil/propuestas');
+  });
+
+  it('en la demo enseña las propuestas de Claude sin botones para guardarlas ni descartarlas', async () => {
+    const motivo = 'En la demo el perfil solo se puede leer.';
+    const elemento = await abrir();
+    TestBed.inject(SistemaService).cargarInfo();
+    http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ modo: 'Demo' }));
+    http.expectOne('/api/perfil').flush(crearPerfil({ ...PERFIL, motivoNoEditable: motivo }));
+    await fixture.whenStable();
+    http.expectOne('/api/perfil/propuestas').flush(
+      crearPropuestas({
+        propuestas: [crearPropuesta({ id: 1 })],
+        aplicables: false,
+        motivoNoAplicables: motivo,
+      }),
+    );
+    await fixture.whenStable();
+
+    expect(elemento.querySelectorAll('app-propuesta-perfil')).toHaveLength(1);
+    expect(elemento.textContent).toContain('Claude propuso 1 cambio');
+    expect(elemento.querySelectorAll('button, input[type=checkbox]')).toHaveLength(0);
   });
 
   describe('propuestas de Claude', () => {

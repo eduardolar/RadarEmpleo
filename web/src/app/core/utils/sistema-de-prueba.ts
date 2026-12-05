@@ -11,6 +11,8 @@ export function crearSistemaInfo(cambios: Partial<SistemaInfo> = {}): SistemaInf
     desdeElPc: true,
     correoDisponible: false,
     nombreArchivos: null,
+    // Como la API en Local: se ven si se pueden lanzar
+    verPreparaciones: cambios.agentesDisponibles ?? false,
     ...cambios,
   };
 }

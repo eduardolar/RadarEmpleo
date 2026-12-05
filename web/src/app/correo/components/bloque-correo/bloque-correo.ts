@@ -57,7 +57,7 @@ export class BloqueCorreo {
   protected readonly rechazado = this.correo.rechazado;
   protected readonly operando = this.correo.operando;
 
-  protected readonly demo = computed(() => this.sistema.info()?.modo === 'Demo');
+  protected readonly demo = this.sistema.demo;
   protected readonly desdeElPc = computed(() => this.sistema.info()?.desdeElPc !== false);
 
   protected readonly descripcion = computed(() => {

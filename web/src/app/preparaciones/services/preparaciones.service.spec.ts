@@ -96,6 +96,27 @@ describe('PreparacionesService', () => {
 
       http.expectNone(() => true);
     });
+
+    it('en la demo pide las de la candidatura para verlas, pero no deja preparar ni tocarlas', () => {
+      TestBed.inject(SistemaService).cargarInfo();
+      http
+        .expectOne('/api/sistema/info')
+        .flush(crearSistemaInfo({ modo: 'Demo', verPreparaciones: true }));
+      let lista: Preparacion[] | undefined;
+      let emitido = false;
+      const conFallos = crearPreparacion({ estado: 'ConFallos' });
+
+      service.cargarDeCandidatura(12).subscribe((l) => (lista = l));
+      http.expectOne('/api/candidaturas/12/preparaciones').flush([conFallos]);
+      service.preparar(12, PEDIDO).subscribe(() => (emitido = true));
+      service.reintentar(conFallos).subscribe(() => (emitido = true));
+
+      http.expectNone(() => true);
+      expect(lista).toEqual([conFallos]);
+      expect(service.ultimaDe(12)).toEqual(conFallos);
+      expect(emitido).toBe(false);
+      expect(service.disponibles()).toBe(false);
+    });
   });
 
   describe('opciones', () => {

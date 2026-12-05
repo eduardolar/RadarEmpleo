@@ -18,6 +18,8 @@ export const MAXIMOS_CANDIDATURA = {
 export const MAXIMO_COMENTARIO = 1000;
 export const MAXIMO_MOTIVO_TEXTO = 1000;
 export const MAXIMO_NOTA = 5000;
+/** El de Candidatura.LargoTextoOferta, contado ya limpio en la API: aquí solo orienta, quien decide es ella */
+export const MAXIMO_TEXTO_OFERTA = 20000;
 
 export const CAMPOS_CANDIDATURA = {
   empresa: { nombre: 'La empresa', obligatorio: 'La empresa es obligatoria.' },
@@ -43,3 +45,4 @@ export const CAMPO_NOTA: CampoFormulario = {
   nombre: 'La nota',
   obligatorio: 'El texto de la nota es obligatorio.',
 };
+export const CAMPO_TEXTO_OFERTA: CampoFormulario = { nombre: 'El texto de la oferta' };

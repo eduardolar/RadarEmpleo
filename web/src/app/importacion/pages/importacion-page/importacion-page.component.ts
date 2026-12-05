@@ -80,6 +80,9 @@ interface GrupoElegible {
   sinNadaQueMarcar: boolean;
 }
 
+export const TEXTO_DEMO_IMPORTACION =
+  'En la demo no se importa nada: sus candidaturas ya están en la app y el registro no se lee.';
+
 @Component({
   imports: [
     CabeceraPagina,
@@ -111,6 +114,9 @@ export default class ImportacionPageComponent {
   protected readonly vista = this.importacion.vistaPrevia;
   protected readonly cargando = this.importacion.cargando;
   protected readonly error = this.importacion.error;
+  /** En la demo no se importa (la API da 403): la página solo lo explica */
+  protected readonly demo = this.sistema.demo;
+  protected readonly textoDemo = TEXTO_DEMO_IMPORTACION;
   protected readonly aplicando = this.importacion.aplicando;
 
   /** Solo de esta visita a la página: al volver a entrar ya no viene al caso */
@@ -271,7 +277,9 @@ export default class ImportacionPageComponent {
   };
 
   constructor() {
-    this.importacion.previsualizar();
+    if (!this.demo()) {
+      this.importacion.previsualizar();
+    }
     // Su aviso retendría la página cerrada; si está guardando, la lectura del final aún la necesita
     this.destroyRef.onDestroy(() => {
       if (!this.aplicando()) {

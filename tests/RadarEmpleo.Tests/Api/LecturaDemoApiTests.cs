@@ -123,7 +123,7 @@ public sealed class LecturaDemoApiTests
         using var fabrica = new FabricaApi("Demo", canal: canal);
         using var http = fabrica.CreateClient();
         var s = await SembrarAsync(fabrica);
-        // La demo arranca con sus datos inventados sembrados: se compara con lo que había, no con una BD vacía.
+        // La demo ya arranca con sus datos inventados (SembradorDemo): se compara con lo que había antes.
         (int Candidaturas, int Documentos) antes;
         await using (var dbAntes = await BdAsync(fabrica))
             antes = (await dbAntes.Candidaturas.CountAsync(), await dbAntes.Documentos.CountAsync());
@@ -145,7 +145,8 @@ public sealed class LecturaDemoApiTests
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"/api/documentos/sugeridos?candidaturaId={s.Candidatura}")).StatusCode);
         await using var db = await BdAsync(fabrica);
         var documento = await db.Documentos.SingleAsync(d => d.Id == s.Documento);
-        Assert.Equal((antes, CvEjemplo), ((await db.Candidaturas.CountAsync(), await db.Documentos.CountAsync()), documento.RutaRelativa));
+        Assert.Equal((antes, CvEjemplo),
+            ((await db.Candidaturas.CountAsync(), await db.Documentos.CountAsync()), documento.RutaRelativa));
     }
 
     /// <summary>En Local, desde el móvil, quitar y vincular documentos y previsualizar la importación siguen funcionando.</summary>

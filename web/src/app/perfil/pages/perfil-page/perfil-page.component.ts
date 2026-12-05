@@ -28,6 +28,7 @@ import { MejorarPerfil } from '../../components/mejorar-perfil/mejorar-perfil';
 import { Perfil } from '../../interfaces/perfil.interface';
 import { PerfilService } from '../../services/perfil.service';
 import { seccionDelBorrador } from '../../utils/seccion-del-borrador';
+import { SistemaService } from '../../../core/services/sistema.service';
 
 /** Dónde está el editor y si su sección sigue ahí (si no, avisa y no deja guardar) */
 interface Edicion {
@@ -56,6 +57,7 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
   private readonly dialog = inject(MatDialog);
   private readonly avisos = inject(AvisosService);
   private readonly injector = inject(Injector);
+  private readonly sistema = inject(SistemaService);
   private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly editor = viewChild(EditorSeccion);
 
@@ -65,6 +67,8 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
   protected readonly aviso = this.perfilService.aviso;
 
   /** Se puede editar desde aquí (desde el PC) y el archivo se deja guardar */
+  // En la demo no se edita, pero las propuestas de Claude se enseñan (en solo lectura)
+  protected readonly verPropuestas = computed(() => this.sePuedeEditar() || this.sistema.demo());
   protected readonly sePuedeEditar = computed(() => {
     const perfil = this.perfil();
     return !!perfil?.editable && !perfil.noGuardable;
