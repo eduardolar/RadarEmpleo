@@ -201,6 +201,14 @@ export function textoErrorCorregido(error: ErrorApi): string {
 }
 
 /**
+ * DocumentoNoCorregible con su `detail` ya dice qué hacer (guardar el Word, dejarlo en una página…) y casi siempre
+ * ni se ha llegado a sacar el PDF: va sin el «No se ha podido sacar el PDF…» delante
+ */
+export function errorCorregidoSeExplicaSolo(error: ErrorApi): boolean {
+  return error.estado === 409 && error.codigo === 'DocumentoNoCorregible' && !!error.detalle;
+}
+
+/**
  * Cada aviso para leerlo en el panel: «En el CV, pon…». La primera letra del texto pasa a minúscula solo si el resto
  * de la primera palabra ya lo es: «PDF» y «LinkedIn» se quedan como están
  */

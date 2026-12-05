@@ -39,6 +39,7 @@ import {
 import { PreparacionesService } from '../../services/preparaciones.service';
 import {
   documentosDe,
+  errorCorregidoSeExplicaSolo,
   ETIQUETA_ESTADO_PREPARACION,
   etiquetaListaConAvisos,
   fraseRevisarAMano,
@@ -541,8 +542,14 @@ export class PanelPreparacion {
               });
             }
           } else {
+            const explicacion = corregir
+              ? textoErrorCorregido(error)
+              : textoErrorPreparacion(error);
             this.fallo.set({
-              texto: `${noSeHaPodido}. ${corregir ? textoErrorCorregido(error) : textoErrorPreparacion(error)}`,
+              texto:
+                corregir && errorCorregidoSeExplicaSolo(error)
+                  ? explicacion
+                  : `${noSeHaPodido}. ${explicacion}`,
               conflicto: error.estado === 409,
               corregir,
             });
