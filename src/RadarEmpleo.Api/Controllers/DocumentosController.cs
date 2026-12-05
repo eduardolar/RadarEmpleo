@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
+using RadarEmpleo.Api.Seguridad;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services;
 using RadarEmpleo.Services.Contratos;
@@ -8,7 +9,7 @@ namespace RadarEmpleo.Api.Controllers;
 
 /// <summary>
 /// Documentos de la ficha: sugerencias, quitar el vínculo y el archivo para verlo (se vinculan desde
-/// <c>POST /api/candidaturas/{id}/documentos</c>). La app nunca borra ni cambia un archivo.
+/// <c>POST /api/candidaturas/{id}/documentos</c>). La app nunca borra ni cambia un archivo. En la demo, solo se leen.
 /// </summary>
 [ApiController]
 [Route("api/documentos")]
@@ -33,7 +34,9 @@ public class DocumentosController(DocumentosService documentos) : ControllerBase
 
     /// <summary>Quita el documento de la ficha. El archivo NO se borra: sigue en su carpeta.</summary>
     [HttpDelete("{id:int}")]
+    [NoEnDemo]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Quitar(int id) =>
         await documentos.QuitarAsync(id) ? NoContent() : NotFound();

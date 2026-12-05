@@ -13,8 +13,8 @@ namespace RadarEmpleo.Tests.Api;
 
 /// <summary>
 /// La demo de solo lectura (F13, PR 8a): las preparaciones se ven desde cualquier canal (<c>[LecturaAgentes]</c>) sin poder
-/// lanzar nada, <c>/api/sistema/info</c> lo dice con <c>verPreparaciones</c>. En Local, todo como antes: por el móvil las
-/// preparaciones siguen dando 403.
+/// lanzar nada, <c>/api/sistema/info</c> lo dice con <c>verPreparaciones</c>, y los documentos y la importación no cambian
+/// nada (<c>[NoEnDemo]</c>). En Local, todo como antes: por el móvil las preparaciones siguen dando 403 y lo demás funciona.
 /// </summary>
 public sealed class LecturaDemoApiTests
 {
@@ -109,6 +109,54 @@ public sealed class LecturaDemoApiTests
         // En la demo se ven, pero nunca se lanzan.
         Assert.Equal((esperado, esperado && modo == "Local"),
             (info.GetProperty("verPreparaciones").GetBoolean(), info.GetProperty("agentesDisponibles").GetBoolean()));
+    }
+
+    /// <summary>
+    /// En la demo, los documentos y la importación son de solo lectura (pendiente A1 de la auditoría del PR 4): se ven la
+    /// ficha, las sugerencias y el archivo, pero vincular, quitar, previsualizar e importar dan 403 sin tocar la BD.
+    /// </summary>
+    [Theory]
+    [InlineData(CanalPeticion.Local)]
+    [InlineData(CanalPeticion.Publico)]
+    public async Task EnDemo_DocumentosEImportacion_SonDeSoloLectura(CanalPeticion canal)
+    {
+        using var fabrica = new FabricaApi("Demo", canal: canal);
+        using var http = fabrica.CreateClient();
+        var s = await SembrarAsync(fabrica);
+
+        var cambian = new (string Metodo, string Url, string Cuerpo)[]
+        {
+            ("POST", $"/api/candidaturas/{s.Candidatura}/documentos", $$"""{"rutaRelativa":"{{CvEjemplo}}","tipo":"Carta"}"""),
+            ("DELETE", $"/api/documentos/{s.Documento}", ""),
+            ("POST", "/api/importacion/tabla/previsualizar", ""),
+            ("POST", "/api/importacion/lote/aplicar", $$"""{"origen":"Tabla","hashRegistro":"{{new string('a', 64)}}","claves":["x"]}""")
+        };
+        foreach (var (metodo, url, cuerpo) in cambian)
+        {
+            using var peticion = new HttpRequestMessage(new HttpMethod(metodo), url) { Content = new StringContent(cuerpo, Encoding.UTF8, "application/json") };
+            Assert.Equal((url, DisponibilidadAgentes.MensajeDemo), (url, await ProhibidoAsync(await http.SendAsync(peticion))));
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"/api/documentos/{s.Documento}/archivo")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"/api/documentos/sugeridos?candidaturaId={s.Candidatura}")).StatusCode);
+        await using var db = await BdAsync(fabrica);
+        var documento = await db.Documentos.SingleAsync();
+        Assert.Equal((1, s.Documento, CvEjemplo), (await db.Candidaturas.CountAsync(), documento.Id, documento.RutaRelativa));
+    }
+
+    /// <summary>En Local, desde el móvil, quitar y vincular documentos y previsualizar la importación siguen funcionando.</summary>
+    [Fact]
+    public async Task EnLocal_PorElMovil_DocumentosEImportacionSiguen()
+    {
+        using var fabrica = new FabricaApi(canal: CanalPeticion.Remoto);
+        using var http = fabrica.CreateClient();
+        var s = await SembrarAsync(fabrica);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await http.DeleteAsync($"/api/documentos/{s.Documento}")).StatusCode);
+        var vincular = await http.PostAsync($"/api/candidaturas/{s.Candidatura}/documentos",
+            new StringContent($$"""{"rutaRelativa":"{{CvEjemplo}}"}""", Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.Created, vincular.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.PostAsync("/api/importacion/tabla/previsualizar", null)).StatusCode);
     }
 
     private static async Task<AppDbContext> BdAsync(FabricaApi fabrica) =>
