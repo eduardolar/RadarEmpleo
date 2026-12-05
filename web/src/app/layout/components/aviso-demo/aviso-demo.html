@@ -1,0 +1,30 @@
+<!-- Arriba y pegada al borde al bajar (sticky): abajo taparía la barra de pestañas del móvil.
+     Lima con texto de tinta, igual de día y de noche (#111827 sobre #a3e635: 11,9:1, AA de sobra).
+     Su host es «contents»: así se pega en todo el alto de la página y no solo en su caja.
+     z-20: por encima de los «⋮» de las tarjetas y las flechas del tablero (z-10); no se solapa con el
+     menú lateral (z-20), que queda a su izquierda. Su alto está en --alto-aviso (styles.css).
+     No es role="status": está desde que carga y no hace falta anunciarla -->
+@if (demo()) {
+  <aside
+    aria-label="Aviso de la demo"
+    data-aviso-demo
+    class="sticky top-0 z-20 border-b-2 border-on-fosforito bg-fosforito px-5 py-2 text-on-fosforito sm:px-6 md:ml-60"
+  >
+    <p class="flex items-start gap-2 text-sm leading-snug font-bold">
+      <svg
+        class="mt-px h-4 w-4 shrink-0"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 16v-4M12 8h.01" />
+      </svg>
+      <span>{{ texto }}</span>
+    </p>
+  </aside>
+}

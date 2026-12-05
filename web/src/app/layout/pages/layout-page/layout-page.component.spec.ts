@@ -1,6 +1,9 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, Injectable } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { CARGAR_AVISOS_PREPARACION } from '../../utils/cargar-avisos-preparacion';
 import LayoutPageComponent from './layout-page.component';
 
@@ -26,6 +29,8 @@ describe('LayoutPageComponent', () => {
       imports: [LayoutPageComponent],
       providers: [
         provideRouter([{ path: '**', component: Pagina }]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
         { provide: CARGAR_AVISOS_PREPARACION, useValue: cargar },
       ],
     });
@@ -72,6 +77,37 @@ describe('LayoutPageComponent', () => {
     await vueltas();
     expect(cargar).toHaveBeenCalledTimes(2);
     expect(creado).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+  });
+
+  it('en modo Demo enseña el aviso fijo de la demo, antes del contenido', async () => {
+    const fixture = TestBed.createComponent(LayoutPageComponent);
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/sistema/info')
+      .flush(crearSistemaInfo({ modo: 'Demo' }));
+    await fixture.whenStable();
+
+    const raiz = fixture.nativeElement as HTMLElement;
+    const aviso = raiz.querySelector('aside[aria-label="Aviso de la demo"]');
+    expect(aviso?.textContent).toContain('Demo con datos inventados: se restablece cada hora.');
+    // Antes de <main>: el lector de pantalla lo lee al empezar y no tapa la barra de abajo
+    const principal = raiz.querySelector('main');
+    expect(
+      aviso &&
+        principal &&
+        aviso.compareDocumentPosition(principal) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fixture.destroy();
+  });
+
+  it('en modo Local no hay aviso de la demo', async () => {
+    const fixture = TestBed.createComponent(LayoutPageComponent);
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController).expectOne('/api/sistema/info').flush(crearSistemaInfo());
+    await fixture.whenStable();
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('aside')).toBeNull();
     fixture.destroy();
   });
 });

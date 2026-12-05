@@ -719,6 +719,55 @@ public sealed class EnviosApiTests
         Assert.Equal((EstadoCandidatura.Preparada, (DateTime?)null, 0), (candidatura.Estado, candidatura.FechaEnvio, candidatura.Recordatorios.Count));
     }
 
+    [Theory]
+    [InlineData(false, ReglasEnvio.MensajeBorradorSinEnviar)]
+    [InlineData(true, ReglasEnvio.MensajeCorreoSinConfirmar)]
+    public async Task ArrastrarAEnviadaEnElTablero_ConElCorreoAMedias_409CorreoEnMarchaSinApunteNiSeguimiento(bool sinConfirmar,
+        string mensaje)
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var (p, listo) = await ListoAsync(fabrica, http);
+        if (sinConfirmar) await SinConfirmarAsync(fabrica, http, listo);
+
+        // Lo que manda el tablero al soltarla en Enviada, con el comentario opcional del diálogo.
+        await Es409(await Post(http, $"/api/candidaturas/{p.CandidaturaId}/estado",
+            new { estado = "Enviada", comentario = "Enviada desde el tablero." }), "CorreoEnMarcha", mensaje);
+
+        await using var db = await BdAsync(fabrica);
+        var candidatura = await db.Candidaturas.AsNoTracking().Include(c => c.Recordatorios).Include(c => c.Historial)
+            .SingleAsync(c => c.Id == p.CandidaturaId);
+        Assert.Equal((EstadoCandidatura.Preparada, (DateTime?)null, 0, EstadoCandidatura.Preparada),
+            (candidatura.Estado, candidatura.FechaEnvio, candidatura.Recordatorios.Count, candidatura.Historial.MaxBy(c => c.Id)!.A));
+    }
+
+    [Fact]
+    public async Task DeshacerHastaEnviada_ConElCorreoSinConfirmar_409CorreoEnMarchaYSigueComoEstaba()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var (p, listo) = await ListoAsync(fabrica, http);
+        await SinConfirmarAsync(fabrica, http, listo);
+        // Datos de antes de la regla: la candidatura llegó a Enviada con el correo sin confirmar.
+        await using (var db = await BdAsync(fabrica))
+        {
+            var enviada = await db.Candidaturas.Include(c => c.Recordatorios).Include(c => c.Historial)
+                .SingleAsync(c => c.Id == p.CandidaturaId);
+            enviada.CambiarEstado(EstadoCandidatura.Enviada, Ahora, Origen.Manual);
+            await db.SaveChangesAsync();
+        }
+        var entrevista = await Leer(await Post(http, $"/api/candidaturas/{p.CandidaturaId}/estado", new { estado = "Entrevista" }));
+        var cambioId = entrevista.GetProperty("historial").EnumerateArray().Last().GetProperty("id").GetInt32();
+
+        await Es409(await Post(http, $"/api/candidaturas/{p.CandidaturaId}/estado/deshacer", new { cambioId }),
+            "CorreoEnMarcha", ReglasEnvio.MensajeCorreoSinConfirmar);
+
+        await using var despues = await BdAsync(fabrica);
+        var candidatura = await despues.Candidaturas.AsNoTracking().Include(c => c.Historial).SingleAsync(c => c.Id == p.CandidaturaId);
+        Assert.Equal((EstadoCandidatura.Entrevista, cambioId), (candidatura.Estado, candidatura.Historial.MaxBy(c => c.Id)!.Id));
+        Assert.Equal(EstadoEnvio.SinConfirmar, Assert.Single(await EnviosAsync(fabrica)).Estado);
+    }
+
     [Fact]
     public async Task Cancelar_UnBorrador_LoDescartaYDejaCrearOtro()
     {

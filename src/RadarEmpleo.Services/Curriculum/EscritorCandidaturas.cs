@@ -16,6 +16,11 @@ public sealed record ArchivoEscrito(TipoDocumento Tipo, string RutaRelativa);
 /// y con estas reglas: solo archivos nuevos (nunca sobrescribe), solo .docx y .pdf, solo en la carpeta de la
 /// semana (la crea si falta), pasando por <see cref="RutaSegura"/> (sin «..» ni enlaces por el camino), y nunca
 /// mueve ni borra nada, ni siquiera lo suyo si una copia falla a medias.
+/// <para>
+/// La única excepción a «nunca sobrescribe» es <see cref="DocumentoCorregidoService"/> («Ya lo he corregido»): a petición
+/// de la persona, sustituye el PDF vigente que publicó la propia app por el que saca del .docx corregido, de forma atómica
+/// (temporal al lado y mover encima), y el .docx no lo toca.
+/// </para>
 /// </summary>
 /// <param name="nombreArchivos">El valor de <c>Preparacion:NombreArchivos</c> (la persona de los nombres).</param>
 public sealed class EscritorCandidaturas(RutasCurriculum rutas, IClock reloj, string? nombreArchivos)

@@ -20,12 +20,25 @@
             <dd class="font-semibold text-on-surface">
               {{ info.modo }}
               <span class="font-normal text-on-surface-variant">
-                · {{ info.modo === 'Demo' ? 'datos inventados' : 'tus datos, en este PC' }}
+                ·
+                {{
+                  info.modo === 'Demo'
+                    ? 'datos inventados, se restablecen cada hora'
+                    : 'tus datos, en este PC'
+                }}
               </span>
             </dd>
             <dt class="text-sm text-on-surface-variant">Versión</dt>
             <dd class="font-mono text-on-surface">{{ info.version }}</dd>
           </dl>
+          @if (info.modo === 'Demo') {
+            <!-- Lo que cambia en la demo, en frases: sin botones, como el resto del bloque -->
+            <p class="mt-3 text-sm text-on-surface-variant">
+              Puedes mover y editar candidaturas para probar la app. En la demo no se guarda nada
+              para siempre: cada hora todo vuelve a estar como al principio. Tampoco se usa Claude
+              ni se envía ningún correo.
+            </p>
+          }
         }
       }
       @case ('sin-conexion') {

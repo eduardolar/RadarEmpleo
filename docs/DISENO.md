@@ -276,6 +276,9 @@ principal. Cada bloque es una tarjeta de borde fino (`border-borde-fino`, sin so
   de Claude» son un `dl` a dos columnas, con las etiquetas del mismo ancho para que los valores
   empiecen en la misma columna, y sin botones, salvo los de texto para reintentar. «Correo» no es un
   `dl`: es un estado en frases con sus botones (con borde; el único relleno es el de copiar el código).
+  En la demo, el modo dice «Demo · datos inventados, se restablecen cada hora» y debajo, en
+  frases, que se puede mover y editar candidaturas, que no se guarda nada para siempre y que no se
+  usa Claude ni se envía ningún correo.
 
 ### Botones
 
@@ -310,6 +313,16 @@ desplegable y no hay un diálogo abierto) y, si no se ha comentado, «Añadir no
 Entrevista, en su lugar, «Apuntar la entrevista», que abre en la ficha el diálogo de recordatorio con
 ese tipo. Deshecho el cambio,
 el foco vuelve a la tarjeta en el tablero o al bloque «Cambiar estado» en la ficha.
+
+### Aviso de la demo
+
+En modo Demo, una franja fija arriba del contenido (a la derecha del menú lateral en escritorio)
+dice «Demo con datos inventados: se restablece cada hora.». Va arriba y pegada al borde al bajar
+(`sticky`), nunca abajo: en el móvil taparía la barra de pestañas. Lima con texto de tinta y una
+raya de 2 px de tinta debajo, igual de día y de noche (#111827 sobre #a3e635, 11,9:1), con el
+icono de información y el texto en negrita de 14 px. Es un `aside` con `aria-label="Aviso de la
+demo"`, antes de `<main>`, sin `role="status"`: está desde que carga y no se anuncia. En Local, o
+mientras no se sabe el modo, no sale.
 
 ### Estados vacíos
 
@@ -782,6 +795,35 @@ momento.» con «Reintentar».
   vale. Vuelve a extraer el texto libre si lo necesitas.», vuelve a la tabla y el foco va al botón
   de extraer.
 
+### Texto de la oferta (F8)
+
+Para cuando la app no puede leer la oferta (LinkedIn pide iniciar sesión): se pega su texto y el
+análisis del encaje y la preparación lo usan en lugar de la página. Es el componente
+`app-panel-texto-oferta`, un bloque más de la ficha (tarjeta sin borde grueso, con su `h2`), entre
+«Datos / Recordatorios» y «Historial y notas». **Todo con borde o de texto**: el relleno de la ficha
+sigue siendo el del cambio de estado.
+
+- **Sin texto, plegado.** La ayuda («¿La app no puede abrir la oferta? Pasa a menudo con LinkedIn.
+  Ábrela tú, copia el texto del anuncio y pégalo aquí…»), «Abrir la oferta» si hay enlace (como en
+  la cabecera) y el botón con borde **«Pegar el texto de la oferta»**, que abre el campo con el
+  foco dentro. En una descartada o cerrada sin texto, el bloque no sale.
+- **El campo.** Etiqueta arriba, 6 filas, Cancelar (de texto) y «Guardar el texto» (con borde); en
+  el móvil, a todo el ancho. Cerca del máximo, el contador en monoespaciada «18 500 de 20 000»; pasado,
+  en rojo y con «· sobran N». Los errores (el 400 y el 413) salen debajo del campo. Lo que se está
+  pegando no se cierra aunque llegue otro texto del servidor: entonces avisa «Mientras tanto se ha
+  guardado otro texto. Si guardas el tuyo, lo reemplaza.», con «Ver el guardado».
+- **Con texto.** En una caja gris, plegado a 6 líneas con «Ver todo» / «Ver menos» (el relleno va
+  fuera del recorte, para que no asome media 7.ª línea), y Editar y Quitar (rojo, de texto) junto
+  al título. **Quitar** avisa «Texto de la oferta quitado.» con «Deshacer» durante 8 s.
+- **Al guardar**, el foco va al título del bloque y, si se puede analizar, el aviso sugiere
+  hacerlo («Ya puedes analizar el encaje.» o «Vuelve a analizar el encaje para que lo tenga en
+  cuenta.») con **«Ir al análisis»**, que solo lleva al botón: no lanza nada.
+- **409.** Como al editar la ficha: aviso rojo dentro del bloque con «Recargar la ficha»; se va
+  solo en cuanto llega la ficha nueva.
+- **Enlace.** Al editar la ficha, si el enlace escrito es otra oferta, el campo avisa «Si cambias
+  el enlace, se quitará el texto de la oferta que pegaste.»; al guardar, si la API lo ha quitado,
+  el aviso lo dice y pide pegar el de la nueva.
+
 ### Texto en Markdown (análisis y notas)
 
 El análisis de la ficha y las notas de una candidatura (en la ficha y en el detalle de Hoy) se
@@ -874,7 +916,8 @@ sin Claude. Todo lo que cambia algo se hace **solo desde el PC**; el móvil lo v
 - **Hay que volver a conectar** (Caducado: Microsoft pide iniciar sesión otra vez, p. ej. tras
   meses sin usarlo) o Error: el motivo y «Volver a conectar». Nunca un error técnico.
 - Mientras siga el **modo prueba**, una línea más: los correos solo van a su propia dirección, no a
-  las empresas. En la demo, «Apagado».
+  las empresas. En la demo, «Apagado» y «En la demo no se conecta ningún correo ni se envía nada a
+  las empresas.»
 
 **Envío, en la ficha.** En Preparada, con la preparación Lista y desde el PC, el panel del correo
 dice «Tu CV y tu carta están listos.» y su botón relleno «Revisar y enviar por correo» es la acción

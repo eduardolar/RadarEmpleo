@@ -311,8 +311,8 @@
             <dt class="etiqueta text-on-surface-variant">Modalidad</dt>
             <dd class="mt-0.5">
               {{ etiquetas.modalidad[c.modalidad] }}
-              @if (c.modalidadDetalle) {
-                <span class="block text-xs text-on-surface-variant">{{ c.modalidadDetalle }}</span>
+              @if (modalidadDetalle(); as detalle) {
+                <span class="block text-xs text-on-surface-variant">{{ detalle }}</span>
               }
             </dd>
           </div>
@@ -497,7 +497,33 @@
                   />
                 }
                 @if (resumenAnalisis(); as resumen) {
-                  <p class="text-sm text-on-surface-variant">{{ resumen }}</p>
+                  <p id="resumen-analisis" class="text-sm text-on-surface-variant">{{ resumen }}</p>
+                }
+                <!-- El último análisis no pudo leer la oferta (LinkedIn pide iniciar sesión) -->
+                @if (c.ofertaLeida === false) {
+                  @if (c.textoOferta) {
+                    <div role="status" class="flex flex-wrap items-center gap-x-3 text-sm">
+                      <p>
+                        Ya has pegado el texto: vuelve a analizar el encaje para que lo tenga en
+                        cuenta.
+                      </p>
+                      @if (verBotonAnalizar()) {
+                        <button mat-button type="button" class="-ml-3" (click)="irAlAnalisis()">
+                          Ir al análisis
+                        </button>
+                      }
+                    </div>
+                  } @else if (!fueraDelProceso()) {
+                    <button
+                      mat-stroked-button
+                      type="button"
+                      class="min-h-12"
+                      aria-describedby="resumen-analisis"
+                      (click)="pegarTextoOferta()"
+                    >
+                      Pegar el texto de la oferta
+                    </button>
+                  }
                 }
                 <!-- Ocupa el sitio del botón de preparar y recibe el foco al pedirla -->
                 @if (preparacion(); as p) {
@@ -632,6 +658,12 @@
         }
       </section>
     </div>
+
+    <app-panel-texto-oferta
+      [candidatura]="c"
+      [fueraDelProceso]="fueraDelProceso()"
+      (guardado)="alGuardarTextoOferta()"
+    />
 
     <section
       aria-labelledby="titulo-historial"

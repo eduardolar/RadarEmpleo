@@ -255,6 +255,8 @@ public class CandidaturasService
     /// vuelve al estado anterior y borra el apunte del historial y, si lo hubo, el seguimiento que programó.
     /// Si no se puede, lanza <see cref="ReglaNegocioException"/>; si otra petición la cambia entre medias,
     /// salta el control de concurrencia. Los deshacer van de uno en uno (<see cref="CerrojoDeshacer"/>).
+    /// Como al cambiar de estado, no vuelve a Enviada con el correo de la app a medias
+    /// (<see cref="ReglasEnvio.ComprobarPasoAEnviada"/>, 409 <see cref="CodigosEnvio.CorreoEnMarcha"/>).
     /// Devuelve la ficha actualizada o null si no existe.
     /// </summary>
     public async Task<CandidaturaDetalleDto?> DeshacerCambioEstadoAsync(int id, DeshacerCambioEstadoRequest peticion)
@@ -274,6 +276,9 @@ public class CandidaturasService
             if (candidatura is null) return null;
 
             var deshecho = candidatura.DeshacerUltimoCambio(cambioId, _reloj.AhoraUtc);
+            // Volver a Enviada tampoco se puede con el correo a medias (antes de guardar nada).
+            ReglasEnvio.ComprobarPasoAEnviada(candidatura.Estado,
+                await db.Envios.Where(e => e.CandidaturaId == id).Select(e => e.Estado).ToListAsync());
             db.CambiosEstado.Remove(deshecho.Cambio);
             // El recordatorio tiene la clave ajena opcional: sacarlo de la colección solo lo desligaría.
             if (deshecho.SeguimientoQuitado is { } seguimiento) db.Recordatorios.Remove(seguimiento);

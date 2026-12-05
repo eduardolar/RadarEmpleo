@@ -131,3 +131,14 @@ public sealed record PreparacionDto(
     decimal CosteUsd, string? Error, EstadoPreparacion? EstadoAlFallar,
     DateTime FechaAlta, DateTime? Inicio, DateTime FechaEstado, DateTime? Fin,
     bool PuedeCancelar, bool PuedeReintentar, bool PuedeUsarIgualmente);
+
+/// <summary>
+/// «Ya lo he corregido»: <c>POST /api/preparaciones/{id}/documentos/{tipo}/corregido</c>.
+/// </summary>
+/// <param name="FechaAltaLeida">La <c>fechaAlta</c> del documento (<see cref="DocumentoDto.FechaAlta"/>) que se tenía
+/// abierto: es su versión. Obligatoria (400 si falta); si ya no es la misma, 409 <c>PreparacionCambiada</c>.</param>
+public sealed record CorregirDocumentoRequest(DateTime? FechaAltaLeida)
+{
+    /// <summary>Lo más que puede ocupar la petición; lo que pase de aquí da 413 sin leerse.</summary>
+    public const int TamanoMaximo = 1024;
+}
