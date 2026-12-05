@@ -145,6 +145,7 @@ export default class FichaPageComponent {
   });
   private readonly botonPreparar = viewChild('botonPreparar', { read: ElementRef<HTMLElement> });
   private readonly panelPreparacion = viewChild(PanelPreparacion);
+  private readonly panelTextoOferta = viewChild(PanelTextoOferta);
 
   /** Viene de la ruta /candidaturas/:id (withComponentInputBinding) */
   readonly id = input.required({ transform: numberAttribute });
@@ -661,7 +662,12 @@ export default class FichaPageComponent {
     );
   }
 
-  private irAlAnalisis(): void {
+  /** El análisis no pudo leer la oferta: lleva al bloque del texto pegado con el campo abierto */
+  protected pegarTextoOferta(): void {
+    this.panelTextoOferta()?.pegarDesdeFuera();
+  }
+
+  protected irAlAnalisis(): void {
     const boton = this.destroyRef.destroyed ? undefined : this.botonAnalizar()?.nativeElement;
     // jsdom no implementa scrollIntoView
     boton?.scrollIntoView?.({ block: 'center' });

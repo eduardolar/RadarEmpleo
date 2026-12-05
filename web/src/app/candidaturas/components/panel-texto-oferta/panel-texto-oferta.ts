@@ -190,6 +190,17 @@ export class PanelTextoOferta {
     this.despues(() => this.campo()?.nativeElement.focus());
   }
 
+  /** Desde fuera (el análisis no pudo leer la oferta): el bloque a la vista y el campo abierto */
+  pegarDesdeFuera(): void {
+    if (!this.abierto()) {
+      this.abrir();
+    } else {
+      this.despues(() => this.campo()?.nativeElement.focus());
+    }
+    // jsdom no implementa scrollIntoView
+    this.despues(() => this.campo()?.nativeElement.scrollIntoView?.({ block: 'center' }));
+  }
+
   protected cancelar(): void {
     // El aviso de un 409 al guardar pide volver a pulsar «Guardar el texto», que ya no está
     if (this.enConflicto()?.al === 'guardar') {

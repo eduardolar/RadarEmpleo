@@ -1050,6 +1050,59 @@ describe('FichaPageComponent', () => {
       });
     });
 
+    describe('si el último análisis no pudo leer la oferta', () => {
+      const YA_PEGADO =
+        'Ya has pegado el texto: vuelve a analizar el encaje para que lo tenga en cuenta.';
+
+      it('sin texto pegado ofrece pegarlo: abre el campo del bloque con el foco', async () => {
+        await crear({ estado: 'Enviada', ofertaLeida: false }, true);
+        await conAgentes();
+        const pegar = [...elemento().querySelectorAll('button')].filter(
+          (b) => b.textContent?.trim() === 'Pegar el texto de la oferta',
+        );
+        // El de debajo del análisis y el del propio bloque
+        expect(pegar).toHaveLength(2);
+        expect(pegar[0].hasAttribute('mat-stroked-button')).toBe(true);
+
+        pegar[0].click();
+        await pasan(MARGEN_PINTADO_MS);
+
+        expect(document.activeElement).toBe(
+          elemento().querySelector('[formcontrolname="textoOferta"]'),
+        );
+        expect(elemento().textContent).not.toContain(YA_PEGADO);
+      });
+
+      it('con el texto ya pegado pide volver a analizar e «Ir al análisis» lleva al botón', async () => {
+        await crear({ estado: 'Enviada', ofertaLeida: false, textoOferta: 'Oferta' }, true);
+        await conAgentes();
+
+        const estado = [...elemento().querySelectorAll('[role="status"]')].find((e) =>
+          e.textContent?.includes(YA_PEGADO),
+        )!;
+        expect(estado).toBeDefined();
+        expect(botonTexto('Pegar el texto de la oferta')).toBeUndefined();
+
+        botonTexto('Ir al análisis')!.click();
+
+        expect(document.activeElement).toBe(botonAnalizar());
+        http.expectNone('/api/agentes/analizar/1');
+      });
+
+      it('si la leyó (o no hay análisis), no dice nada', async () => {
+        await crear({ estado: 'Enviada', ofertaLeida: true }, true);
+        await conAgentes();
+
+        expect(elemento().textContent).not.toContain(YA_PEGADO);
+        // Solo el del bloque del texto de la oferta
+        expect(
+          [...elemento().querySelectorAll('button')].filter(
+            (b) => b.textContent?.trim() === 'Pegar el texto de la oferta',
+          ),
+        ).toHaveLength(1);
+      });
+    });
+
     it('sin agentes disponibles no sale; con ellos va con borde y el único relleno es el del estado', async () => {
       await crear({ estado: 'Enviada', encaje: 'SinValorar' }, true);
       expect(botonAnalizar()).toBeUndefined();
