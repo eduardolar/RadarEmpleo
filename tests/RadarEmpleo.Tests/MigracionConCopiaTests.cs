@@ -27,7 +27,7 @@ public sealed class MigracionConCopiaTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_carpeta, recursive: true); } catch (IOException) { /* temporal: ya lo limpiará el sistema */ }
+        try { Directory.Delete(_carpeta, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* temporal: ya lo limpiará el barrido */ }
     }
 
     private string Copia => _ruta + ".antes-de-20261202200000.bak";
