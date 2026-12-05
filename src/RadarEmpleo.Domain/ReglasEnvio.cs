@@ -12,6 +12,7 @@ public static class ReglasEnvio
     public const int DiasAvisoMismaEmpresa = 30;
 
     public const string MensajeActivo = "Esta candidatura ya tiene un correo preparado, enviándose o enviado.";
+    public const string MensajeActivoPortal = "Esta candidatura ya tiene una solicitud por el portal pendiente o enviada.";
     public const string MensajeYaEnviada = "Esta candidatura ya está enviada.";
     public const string MensajeNoPreparada = "Solo se puede enviar una candidatura que está en «Preparada».";
     /// <summary>Al pulsar «Enviar correo», la candidatura ha salido de Preparada con el borrador abierto.</summary>
@@ -21,6 +22,8 @@ public static class ReglasEnvio
     public const string MensajeSinPreparacionLista = "Primero hace falta una preparación lista: el CV revisado es lo que se adjunta.";
     public const string MensajeBorradorSinEnviar = "Hay un correo sin enviar para esta candidatura: ábrelo en la ficha y envíalo o descártalo.";
     public const string MensajeCorreoSinConfirmar = "Antes, di en la ficha de la candidatura si el correo salió o no.";
+    public const string MensajePortalEnMarcha =
+        "Hay una solicitud por el portal a medias para esta candidatura: termínala o descártala en la ficha.";
 
     /// <summary>
     /// Comprueba que se puede preparar un envío para <paramref name="candidatura"/> y devuelve la preparación de la que
@@ -34,7 +37,7 @@ public static class ReglasEnvio
     public static Preparacion Comprobar(Candidatura candidatura, IEnumerable<Preparacion> preparaciones, IEnumerable<Envio> envios)
     {
         if (envios.Where(e => e.CandidaturaId == candidatura.Id && e.Ocupa).MaxBy(e => e.Id) is { } activo)
-            throw new ReglaNegocioException(MensajeActivo, CodigosEnvio.Activo)
+            throw new ReglaNegocioException(activo.Canal == CanalEnvio.Correo ? MensajeActivo : MensajeActivoPortal, CodigosEnvio.Activo)
             {
                 Extensiones = new Dictionary<string, object?> { ["envioActivoId"] = activo.Id }
             };
@@ -87,16 +90,19 @@ public static class ReglasEnvio
     /// Pasar la candidatura a Enviada a mano («Marcar enviada», «Mover a…», arrastrando en el tablero o al importar el registro)
     /// no se puede mientras su correo está a medias: con un borrador (<see cref="EstadoEnvio.EsperaTuOk"/>), porque se
     /// quedaría sin enviar, y enviándose o <see cref="EstadoEnvio.SinConfirmar"/>, porque antes hay que decir si salió (si
-    /// salió, ya la pasa a Enviada el propio envío). El envío no pasa por aquí. A cualquier otro estado, o sin correo a
-    /// medias, no hace nada.
+    /// salió, ya la pasa a Enviada el propio envío). Tampoco con el agente en el portal (<see cref="EstadosPortalAMedias"/>,
+    /// F10c). Uno por portal en <see cref="EstadoEnvio.LoTerminasTu"/> no lo impide: lo envía Eduardo, así que el servicio
+    /// lo cierra como Enviada (D7 de la F10). El envío no pasa por aquí. A cualquier otro estado, o sin nada a medias, no
+    /// hace nada.
     /// </summary>
     /// <param name="estadosEnvios">Los estados de los envíos de la candidatura que se mueve.</param>
-    /// <exception cref="ReglaNegocioException">Con <see cref="CodigosEnvio.CorreoEnMarcha"/>.</exception>
+    /// <exception cref="ReglaNegocioException">Con <see cref="CodigosEnvio.CorreoEnMarcha"/> o <see cref="CodigosEnvio.PortalEnMarcha"/>.</exception>
     public static void ComprobarPasoAEnviada(EstadoCandidatura nuevo, IEnumerable<EstadoEnvio> estadosEnvios)
     {
         if (nuevo != EstadoCandidatura.Enviada) return;
-        // TODO F10: un portal rellenándose (Rellenando) también debería impedirlo, con su propio texto.
         var estados = estadosEnvios.ToList();
+        if (estados.Any(EstadosPortalAMedias.Contains))
+            throw new ReglaNegocioException(MensajePortalEnMarcha, CodigosEnvio.PortalEnMarcha);
         if (estados.Contains(EstadoEnvio.EsperaTuOk))
             throw new ReglaNegocioException(MensajeBorradorSinEnviar, CodigosEnvio.CorreoEnMarcha);
         if (estados.Any(e => e is EstadoEnvio.Enviando or EstadoEnvio.SinConfirmar))
@@ -106,4 +112,30 @@ public static class ReglasEnvio
     /// <summary>Los estados de un correo a medias, los que impiden pasar a Enviada a mano (<see cref="ComprobarPasoAEnviada"/>).</summary>
     public static readonly IReadOnlyList<EstadoEnvio> EstadosCorreoAMedias =
         [EstadoEnvio.EsperaTuOk, EstadoEnvio.Enviando, EstadoEnvio.SinConfirmar];
+
+    /// <summary>
+    /// Los de un envío por portal con el agente trabajando o esperando a Eduardo (F10c): también impiden pasar a Enviada a
+    /// mano (<see cref="ComprobarPasoAEnviada"/>). <see cref="EstadoEnvio.LoTerminasTu"/> no está: ese lo cierra el servicio.
+    /// </summary>
+    public static readonly IReadOnlyList<EstadoEnvio> EstadosPortalAMedias =
+        [EstadoEnvio.Comprobando, EstadoEnvio.Rellenando, EstadoEnvio.NecesitaTuAyuda];
+
+    /// <summary>
+    /// El canal por el que se propone enviar: el <see cref="Preparacion.CanalPrevisto"/> si lo hay; si no, LinkedIn o
+    /// InfoJobs si el enlace de la oferta es suyo (también sus subdominios, como <c>es.linkedin.com</c>), la web de la
+    /// empresa si es de un sistema de selección conocido (<see cref="SistemasSeleccion.Detectar"/>) y, en cualquier otro
+    /// caso, el correo (el flujo de la F9).
+    /// </summary>
+    public static CanalEnvio CanalDe(Preparacion preparacion, Candidatura candidatura)
+    {
+        if (preparacion.CanalPrevisto is { } previsto && Enum.IsDefined(previsto)) return previsto;
+        var host = Uri.TryCreate(Enlaces.ConHttps(candidatura.Enlace), UriKind.Absolute, out var url) ? url.IdnHost : "";
+        if (EsDe(host, "linkedin.com")) return CanalEnvio.LinkedIn;
+        if (EsDe(host, "infojobs.net")) return CanalEnvio.InfoJobs;
+        return SistemasSeleccion.Detectar(candidatura.Enlace) is not null ? CanalEnvio.WebEmpresa : CanalEnvio.Correo;
+    }
+
+    private static bool EsDe(string host, string dominio) =>
+        host.Equals(dominio, StringComparison.OrdinalIgnoreCase)
+        || host.EndsWith("." + dominio, StringComparison.OrdinalIgnoreCase);
 }
