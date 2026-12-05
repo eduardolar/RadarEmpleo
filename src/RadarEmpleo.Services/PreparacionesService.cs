@@ -49,11 +49,13 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
         "Solo se puede volver a revisar mientras la candidatura está en Detectada o en Preparada.";
     /// <summary>
     /// Con un envío que ocupa (<see cref="Envio.EstadosQueOcupan"/>): por correo o, desde la F10a, por el portal de la oferta.
-    /// Solo un borrador se puede descartar; uno en marcha o que ya ha salido no deja volver a revisar.
+    /// Solo se pueden descartar el borrador del correo (EsperaTuOk) y la solicitud por el portal que aún no se ha hecho
+    /// (LoTerminasTu, <see cref="Envio.PuedeCancelar"/>); uno en marcha o que ya ha salido no deja volver a revisar.
     /// </summary>
     public const string MensajeEnvioActivo =
         "Esta candidatura ya tiene un envío preparado, en marcha o hecho (por correo o por el portal de la oferta): para " +
-        "volver a revisar, descarta antes el borrador. Si ya se está enviando o ha salido, no se puede.";
+        "volver a revisar, descarta antes el borrador del correo o la solicitud por el portal. Si ya se está enviando o ha " +
+        "salido, no se puede.";
     public const string MensajeCorregidaAMano =
         "Has corregido a mano el CV o la carta de esta preparación: el revisor no vería tu corrección, porque revisa los " +
         "documentos que preparó la app. Para revisarla otra vez, empieza otra preparación.";

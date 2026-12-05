@@ -951,6 +951,31 @@ public sealed class PreparacionesApiTests
     }
 
     [Fact]
+    public async Task VolverARevisar_ConUnaSolicitudPorElPortalPendiente_409ConSuId()
+    {
+        // F10a: Eduardo solicita con la hoja de solicitud y los PDF de esta preparación; hasta que la descarte, no se revisa.
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        var prep = await PreparacionAsync(fabrica, candidatura, HastaLista);
+        DocumentosParaRevisar(fabrica, prep);
+        int envioId;
+        await using (var db = await BdAsync(fabrica))
+        {
+            var envio = Envio.NuevoPorPortal(candidatura, prep, CanalEnvio.WebEmpresa, "https://acme.example/empleo/1",
+                [new AdjuntoEnvio(20, "CV_Acme.pdf", 120_000, new string('a', 64))], Ahora);
+            db.Envios.Add(envio);
+            await db.SaveChangesAsync();
+            envioId = envio.Id;
+        }
+
+        var problema = await Conflicto(await VolverARevisar(http, prep), CodigosPreparacion.EnvioActivo, PreparacionesService.MensajeEnvioActivo);
+
+        Assert.Equal(envioId, problema.GetProperty("envioActivoId").GetInt32());
+        await SinCambiosAsync(fabrica, prep);
+    }
+
+    [Fact]
     public async Task VolverARevisar_UnaQueNoEsLaUltimaDeLaCandidatura_409()
     {
         using var fabrica = Fabrica();
