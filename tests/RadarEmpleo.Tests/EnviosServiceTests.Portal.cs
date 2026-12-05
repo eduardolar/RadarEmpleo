@@ -197,7 +197,7 @@ public sealed partial class EnviosServiceTests
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().HojaAsync(borrador.Id));
 
-        Assert.Equal(((string?)null, EnviosService.MensajeSinHoja), (error.Codigo, error.Message));
+        Es409(error, CodigosEnvio.NoEsPortal, EnviosService.MensajeSinHoja);
     }
 
     [Fact]

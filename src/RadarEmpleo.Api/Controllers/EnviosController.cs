@@ -189,8 +189,8 @@ public class EnviosController(EnviosService envios, DisponibilidadAgentes dispon
 
     /// <summary>
     /// La hoja de una solicitud por portal: el enlace, los PDF, la carta como texto, las respuestas habituales y los avisos.
-    /// Se puede ver desde cualquier sitio (también el móvil, con <c>puedeDecirQueLaEnviaste</c> a false). 409 si el envío es
-    /// por correo.
+    /// Se puede ver desde cualquier sitio (también el móvil, con <c>puedeDecirQueLaEnviaste</c> a false). 409 <c>EnvioNoEsPortal</c> si
+    /// el envío es por correo.
     /// </summary>
     [HttpGet("envios/{id:int}/hoja")]
     [ProducesResponseType<HojaSolicitudDto>(StatusCodes.Status200OK)]

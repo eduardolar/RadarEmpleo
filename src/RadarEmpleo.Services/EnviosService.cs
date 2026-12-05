@@ -442,12 +442,12 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     /// La hoja de una solicitud por portal: el enlace, los PDF, la carta sin formato (de su .docx), las respuestas habituales
     /// y los avisos del envío, más «la oferta parece cerrada» si lo dice el último análisis. Null si no existe.
     /// </summary>
-    /// <exception cref="ReglaNegocioException">El envío es por correo (<see cref="MensajeSinHoja"/>).</exception>
+    /// <exception cref="ReglaNegocioException">El envío es por correo (<see cref="CodigosEnvio.NoEsPortal"/>).</exception>
     public async Task<HojaSolicitudDto?> HojaAsync(int id, CancellationToken cancelacion = default)
     {
         await using var db = await factory.CreateDbContextAsync(cancelacion);
         if (await db.Envios.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, cancelacion) is not { } envio) return null;
-        if (envio.Canal == CanalEnvio.Correo) throw new ReglaNegocioException(MensajeSinHoja);
+        if (envio.Canal == CanalEnvio.Correo) throw new ReglaNegocioException(MensajeSinHoja, CodigosEnvio.NoEsPortal);
         var dto = await ADtoAsync(db, envio, cancelacion);
         var avisos = dto.Avisos.ToList();
         if (await OfertaCerradaAsync(db, envio.CandidaturaId, cancelacion)) avisos.Add(AvisoOfertaCerrada);
