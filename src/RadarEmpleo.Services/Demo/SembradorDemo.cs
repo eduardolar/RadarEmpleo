@@ -31,9 +31,14 @@ public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, ICloc
 
     private static readonly string[] Portales = ["LinkedIn", "InfoJobs", "Web de la empresa", "Tecnoempleo"];
 
-    /// <summary>Prepara la carpeta y deja la BD con los datos de la demo de hoy.</summary>
+    /// <summary>
+    /// Prepara la carpeta, deja la BD con los datos de la demo de hoy y escribe el radar. Si el radar no se ha podido
+    /// escribir (el exportador ya lo dice en el log), la demo queda sembrada igual: lo decide quien llama. La API lo apunta
+    /// y sigue; la consola de <c>regenerar-datos-demo.ps1</c> falla con <see cref="MensajeSinRadar"/>.
+    /// </summary>
+    /// <returns>True si el radar también ha quedado escrito.</returns>
     /// <exception cref="InvalidOperationException">No es la demo, la BD no es de la demo o la carpeta no es de la demo.</exception>
-    public async Task SembrarAsync(CancellationToken cancelacion = default)
+    public async Task<bool> SembrarAsync(CancellationToken cancelacion = default)
     {
         if (!opciones.EsDemo) throw new InvalidOperationException(PreparadorCarpetaDemo.MensajeLocal);
         await using var db = await factory.CreateDbContextAsync(cancelacion);
@@ -80,7 +85,7 @@ public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, ICloc
         await db.SaveChangesAsync(cancelacion);
         await transaccion.CommitAsync(cancelacion);
 
-        if (!await exportador.ExportarAsync()) throw new InvalidOperationException(MensajeSinRadar);
+        return await exportador.ExportarAsync();
     }
 
     /// <summary>

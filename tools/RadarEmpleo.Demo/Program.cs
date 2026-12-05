@@ -37,7 +37,9 @@ var contextos = new FabricaContextos(bd);
 var reloj = new RelojSistema();
 var preparador = new PreparadorCarpetaDemo(opciones);
 var exportador = new ExportadorRadarMd(contextos, new RutasCurriculum(preparador.Carpeta), reloj, NullLogger<ExportadorRadarMd>.Instance);
-await new SembradorDemo(contextos, reloj, opciones, preparador, exportador).SembrarAsync();
+// Sin el radar, la demo generada no es la de la API: que falle (y con ella el CI).
+if (!await new SembradorDemo(contextos, reloj, opciones, preparador, exportador).SembrarAsync())
+    throw new InvalidOperationException(SembradorDemo.MensajeSinRadar);
 // Sin conexiones abiertas: el comprobador lee la BD justo después.
 SqliteConnection.ClearAllPools();
 Console.WriteLine($"Demo generada en {salida}.");

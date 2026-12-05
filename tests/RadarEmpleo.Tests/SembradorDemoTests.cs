@@ -3,10 +3,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using RadarEmpleo.Api.Configuracion;
 using RadarEmpleo.Domain;
+using RadarEmpleo.Services;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Curriculum;
 using RadarEmpleo.Services.Demo;
@@ -28,12 +30,13 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
     /// <summary>La BD de los tests es en memoria; esta ruta solo dice dónde está su carpeta, la de la Curriculum.</summary>
     private string RutaBd => Path.Combine(_raiz, "radar-demo.db");
 
-    private SembradorDemo Sembrador(bool esDemo = true, string? datosEjemplo = null, Action? alApartarLaVieja = null, string? curriculum = null)
+    private SembradorDemo Sembrador(bool esDemo = true, string? datosEjemplo = null, Action? alApartarLaVieja = null, string? curriculum = null,
+        IExportadorRadar? exportador = null)
     {
         var opciones = new OpcionesDemo(esDemo, curriculum ?? Curriculum, datosEjemplo ?? FabricaApi.CarpetaDatosEjemplo, RutaBd);
         var preparador = new PreparadorCarpetaDemo(opciones) { AlApartarLaVieja = alApartarLaVieja };
         return new SembradorDemo(Factory, Reloj, opciones, preparador,
-            new ExportadorRadarMd(Factory, new RutasCurriculum(preparador.Carpeta), Reloj, NullLogger<ExportadorRadarMd>.Instance));
+            exportador ?? new ExportadorRadarMd(Factory, new RutasCurriculum(preparador.Carpeta), Reloj, NullLogger<ExportadorRadarMd>.Instance));
     }
 
     /// <summary>El id de la demo, el de junto a su BD.</summary>
@@ -470,6 +473,52 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
         await using var db = CreateContext();
         Assert.Equal(["Mi puesto"], await db.Candidaturas.Select(c => c.Puesto).ToListAsync());
         Assert.Equal(0, await db.Recordatorios.CountAsync());
+    }
+
+    /// <summary>Si no se puede escribir el radar, la demo queda sembrada igual y lo dice el resultado (lanza quien llama).</summary>
+    [Fact]
+    public async Task SinRadar_LaDemoQuedaSembrada_YDevuelveFalse()
+    {
+        Assert.False(await Sembrador(exportador: new ExportadorFalso { Resultado = false }).SembrarAsync());
+
+        await using var db = CreateContext();
+        Assert.Equal((25, 3), (await db.Candidaturas.CountAsync(), await db.Envios.CountAsync()));
+        Assert.False(Directory.Exists(Path.Combine(Curriculum, "radar")));
+        Assert.True(await Sembrador().SembrarAsync());
+        Assert.True(File.Exists(Path.Combine(Curriculum, "radar", "envios.md")));
+    }
+
+    /// <summary>
+    /// El log del resembrado de cada hora: «se ha vuelto a sembrar», que sin radar lo dice así (es un aviso, no un fallo:
+    /// la BD sí se ha resembrado), y el fallo solo cuando no se ha podido sembrar.
+    /// </summary>
+    [Fact]
+    public async Task ElResembrado_DiceEnElLogQueSeHaSembradoAunqueFalteElRadar()
+    {
+        var registro = new RegistroEnMemoria<ResembradoDemo>();
+
+        await new ResembradoDemo(Sembrador(), registro).ResembrarAsync(CancellationToken.None);
+        await new ResembradoDemo(Sembrador(exportador: new ExportadorFalso { Resultado = false }), registro).ResembrarAsync(CancellationToken.None);
+        await new ResembradoDemo(Sembrador(esDemo: false), registro).ResembrarAsync(CancellationToken.None);
+
+        Assert.Equal([ResembradoDemo.MensajeSembrada, ResembradoDemo.MensajeSembradaSinRadar,
+                ResembradoDemo.MensajeFallo.Replace("{Fallo}", DatosEnLog.Fallo(new InvalidOperationException(PreparadorCarpetaDemo.MensajeLocal)))],
+            registro.Mensajes);
+    }
+
+    /// <summary>La API en Demo arranca aunque no pueda escribir el radar, y lo apunta en el log.</summary>
+    [Fact]
+    public async Task LaApiEnDemo_SinRadar_ArrancaIgual()
+    {
+        using var demo = new FabricaApi("Demo", servicios: s =>
+        {
+            s.RemoveAll<IExportadorRadar>();
+            s.AddSingleton<IExportadorRadar>(new ExportadorFalso { Resultado = false });
+        });
+        using var http = demo.CreateClient();
+
+        Assert.Equal(25, (await http.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas", FabricaApi.Json))!.Count);
+        Assert.False(Directory.Exists(Path.Combine(demo.CarpetaCurriculum, "radar")));
     }
 
     [Fact]
