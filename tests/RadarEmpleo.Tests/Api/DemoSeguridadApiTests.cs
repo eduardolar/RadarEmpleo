@@ -498,7 +498,7 @@ public sealed class ArranqueDemoTests
 
     public static TheoryData<string?> RutasDeVerdad => new()
     {
-        null,
+        (string?)null,
         "",
         "   ",
         Path.Combine(ConfiguracionAgentes.CarpetaDatosPorDefecto(), "radar.db"),

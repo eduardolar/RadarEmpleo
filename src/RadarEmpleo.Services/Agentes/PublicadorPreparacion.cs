@@ -33,7 +33,7 @@ public sealed record Publicacion(IReadOnlyList<string> Pdf, bool CandidaturaPrep
 /// </summary>
 public sealed class PublicadorPreparacion(IDbContextFactory<AppDbContext> factory, IClock reloj, RutasCurriculum rutas,
     OpcionesPreparacion opcionesPreparacion, OpcionesEjecutor opciones, IExportadorRadar exportador, ColaEjecuciones cola,
-    ILogger<PublicadorPreparacion> log)
+    ILogger<PublicadorPreparacion> log, EscriturasDeLaApp? escrituras = null)
 {
     /// <summary>
     /// Las páginas de lo que se publica: las reglas de la app (<see cref="ReglasCandidatura"/>) solo dejan pasar al revisor,
@@ -138,7 +138,7 @@ public sealed class PublicadorPreparacion(IDbContextFactory<AppDbContext> factor
         string[] hashes;
         try
         {
-            escritos = new EscritorCandidaturas(rutas, reloj, opcionesPreparacion.NombreArchivos)
+            escritos = new EscritorCandidaturas(rutas, reloj, opcionesPreparacion.NombreArchivos, escrituras)
                 .Escribir(preparacion.Stack, candidatura.Empresa.Nombre, archivos, preparacion.CarpetaSemana, reutilizarIguales: true);
             // Aquí también: si el original desaparece o se bloquea justo ahora, es lo mismo que no poder copiarlo.
             hashes = [.. archivos.Select(a => Hash(a.Origen))];

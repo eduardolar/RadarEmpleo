@@ -35,7 +35,7 @@ Datos de partida (leídos el 27/10): `ofertas-enviadas.md` tiene 358 líneas, un
 | API | ASP.NET Core Web API con controladores | net10.0 |
 | ORM | EF Core + SQLite (`Microsoft.EntityFrameworkCore.Sqlite` y `.Design`) | `10.0.*` (última 10.0.14) |
 | Documentación API | `Microsoft.AspNetCore.OpenApi` + Scalar.AspNetCore | Scalar: comprobar al empezar |
-| Tests API | xUnit como en Siessta + `Microsoft.AspNetCore.Mvc.Testing` | 10.0.14; si la plantilla trae xUnit v3, usar esa |
+| Tests API | xUnit v3 (con Microsoft.Testing.Platform) + `Microsoft.AspNetCore.Mvc.Testing` | xunit.v3 4.0.4; Mvc.Testing 10.0.14 |
 | Front | Angular standalone, signals, zoneless | CLI 22.2.0, paquetes `^22.2.0` |
 | Estilos | Tailwind 4 (como StickerApp) | `^4.3.3` |
 | Componentes | Angular Material + CDK | 22.2.4 |

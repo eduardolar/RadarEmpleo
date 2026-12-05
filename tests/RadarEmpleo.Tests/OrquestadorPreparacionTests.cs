@@ -141,9 +141,9 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         (_cola, _procesador, _orquestador) = Montar(opciones);
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _procesador.StopAsync(CancellationToken.None);
         _procesador.Dispose();

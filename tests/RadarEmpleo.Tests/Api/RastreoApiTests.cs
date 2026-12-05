@@ -307,8 +307,10 @@ public sealed class RastreoApiTests : IDisposable
 
         var error = await RastrearAsync("Error");
 
-        EsError(error, "Claude ha terminado sin dejar el informe.");
-        Assert.Equal(ManejadorRastreo.MensajeSinInforme, error.GetProperty("error").GetString());
+        // Con otro nombre, además, ha escrito lo que no le tocaba: eso es lo primero que se dice.
+        EsError(error, caso == InformeMalo.EnOtroArchivo
+            ? FotoCurriculum.Mensaje(["rastreos/rastreo_2026-11-17.md"])
+            : "Claude ha terminado sin dejar el informe.");
         Assert.True(error.GetProperty("puedeReintentar").GetBoolean());
         Assert.Equal(JsonValueKind.Null, error.GetProperty("rastreoId").ValueKind);
         await NingunRastreoDeLaAppAsync();
@@ -511,8 +513,12 @@ public sealed class RastreoApiTests : IDisposable
         await NingunRastreoDeLaAppAsync();
     }
 
+    /// <summary>
+    /// Tocar el registro o el perfil ya no es solo un aviso: como cualquier otro archivo de Curriculum que no es su
+    /// informe, deja el rastreo en Error, sin aplicar el informe. Los avisos rojos siguen saliendo.
+    /// </summary>
     [Fact]
-    public async Task Rastreo_SiTocaElRegistroOElPerfil_SaleElAvisoRojo()
+    public async Task Rastreo_SiTocaElRegistroOElPerfil_QuedaEnErrorSinAplicarElInformeYConElAvisoRojo()
     {
         Programar();
         Falso.AntesDeResponder = async (peticion, _) =>
@@ -521,12 +527,121 @@ public sealed class RastreoApiTests : IDisposable
             await File.AppendAllTextAsync(Path.Combine(peticion.CarpetaTrabajo, RutasCurriculum.ArchivoPerfil), "\nUna línea de más.\n");
         };
 
-        var ok = await RastrearAsync("Ok");
+        var error = await RastrearAsync("Error");
 
-        Assert.Equal("Ok", ok.GetProperty("estado").GetString());
-        Assert.True(ok.GetProperty("registroCambiado").GetBoolean());
-        Assert.True(ok.GetProperty("perfilCambiado").GetBoolean());
-        Assert.NotEqual(JsonValueKind.Null, ok.GetProperty("rastreoId").ValueKind);
+        EsError(error, FotoCurriculum.Mensaje([RutasCurriculum.ArchivoRegistro, RutasCurriculum.ArchivoPerfil]));
+        Assert.True(error.GetProperty("registroCambiado").GetBoolean());
+        Assert.True(error.GetProperty("perfilCambiado").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, error.GetProperty("rastreoId").ValueKind);
+        await NingunRastreoDeLaAppAsync();
+    }
+
+    /// <summary>
+    /// Hallazgo de la auditoría de seguridad: con Write, Claude podría dejar o cambiar un CV o una carta en Candidaturas. Al
+    /// terminar se vuelve a mirar toda la Curriculum: con un archivo de más, Error con su ruta relativa y el informe sin
+    /// aplicar (ni rastreo de la app ni resultado), aunque la respuesta y el informe sean buenos.
+    /// </summary>
+    [Fact]
+    public async Task Rastreo_SiEscribeUnArchivoDeMasEnCandidaturas_QuedaEnErrorConSuRutaYNoAplicaElInforme()
+    {
+        Programar();
+        Falso.AntesDeResponder = async (peticion, _) =>
+        {
+            var carpeta = Directory.CreateDirectory(Path.Combine(peticion.CarpetaTrabajo, "Candidaturas", "Semana 16-11")).FullName;
+            await File.WriteAllTextAsync(Path.Combine(carpeta, "CV_Inventado.docx"), "no es un CV");
+        };
+
+        var error = await RastrearAsync("Error");
+
+        EsError(error, FotoCurriculum.Mensaje(["Candidaturas/Semana 16-11/CV_Inventado.docx"]));
+        Assert.DoesNotContain(_fabrica.CarpetaCurriculum, error.GetProperty("error").GetString());
+        Assert.False(error.GetProperty("registroCambiado").GetBoolean());
+        Assert.False(error.GetProperty("perfilCambiado").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, error.GetProperty("rastreoId").ValueKind);
+        await NingunRastreoDeLaAppAsync();
+        await using var db = await BdAsync();
+        Assert.Null((await db.EjecucionesAgente.SingleAsync()).ResultadoJson);
+        // El informe se queda donde lo dejó (la app nunca borra nada en Curriculum); el siguiente «Buscar» lo aparta entero.
+        Assert.True(File.Exists(Ruta("rastreos", InformeDeHoy)));
+    }
+
+    /// <summary>
+    /// Lo que escribe la propia app mientras busca («Dar por lista», «Ya lo he corregido», el radar) no tumba el rastreo:
+    /// se apunta con su hash en <see cref="EscriturasDeLaApp"/>. Con otro contenido en esa misma ruta, sí.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Rastreo_ConLoQueEscribeLaAppMientrasBusca_SoloSaleBienSiCasaElContenido(bool casa)
+    {
+        Programar();
+        const string relativa = "Candidaturas/Semana 16-11/CV_Publicado.pdf";
+        Falso.AntesDeResponder = async (peticion, _) =>
+        {
+            _fabrica.Services.GetRequiredService<EscriturasDeLaApp>().Apuntar(relativa, EscriturasDeLaApp.Hash("pdf de la app"u8));
+            Directory.CreateDirectory(Path.Combine(peticion.CarpetaTrabajo, "Candidaturas", "Semana 16-11"));
+            await File.WriteAllTextAsync(Path.Combine(peticion.CarpetaTrabajo, "Candidaturas", "Semana 16-11", "CV_Publicado.pdf"),
+                casa ? "pdf de la app" : "pdf colado");
+        };
+
+        var ejecucion = await RastrearAsync(casa ? "Ok" : "Error");
+
+        if (casa)
+        {
+            Assert.Equal("Ok", ejecucion.GetProperty("estado").GetString());
+            Assert.NotEqual(JsonValueKind.Null, ejecucion.GetProperty("rastreoId").ValueKind);
+        }
+        else
+        {
+            EsError(ejecucion, FotoCurriculum.Mensaje([relativa]));
+            await NingunRastreoDeLaAppAsync();
+        }
+    }
+
+    /// <summary>Cancelada queda Cancelada aunque haya cambiado algo: la foto se mira después de la cancelación.</summary>
+    [Fact]
+    public async Task Rastreo_CanceladoConUnArchivoDeMas_QuedaCancelado()
+    {
+        Programar();
+        var escrito = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Falso.AntesDeResponder = async (peticion, corte) =>
+        {
+            var carpeta = Directory.CreateDirectory(Path.Combine(peticion.CarpetaTrabajo, "Candidaturas")).FullName;
+            await File.WriteAllTextAsync(Path.Combine(carpeta, "CV_Inventado.docx"), "no es un CV");
+            escrito.SetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, corte);
+        };
+
+        var id = (await LeerAsync(await PostAsync(), HttpStatusCode.Accepted)).GetProperty("id").GetInt32();
+        await escrito.Task.WaitAsync(Esperar.Tope);
+        Assert.Equal(HttpStatusCode.OK, (await _http.PostAsync($"/api/agentes/ejecuciones/{id}/cancelar",
+            new StringContent("{}", Encoding.UTF8, "application/json"))).StatusCode);
+        var cancelada = await EsperarAsync(id, "Cancelada");
+
+        Assert.Equal("Cancelada", cancelada.GetProperty("estado").GetString());
+        Assert.NotEqual(FotoCurriculum.Mensaje(["Candidaturas/CV_Inventado.docx"]), cancelada.GetProperty("error").GetString());
+    }
+
+    /// <summary>
+    /// Si al terminar no se puede volver a listar la Curriculum (aquí ha desaparecido), Error inesperado con el coste real,
+    /// no con el presupuesto entero, y sin aplicar nada. Solo fuera de Windows: el bloqueo compartido está abierto dentro y
+    /// Windows no deja borrar la carpeta.
+    /// </summary>
+    [FactFueraDeWindows("Windows no deja borrar la Curriculum con el bloqueo compartido abierto dentro")]
+    public async Task Rastreo_SiAlTerminarNoSePuedeMirarLaCurriculum_QuedaEnErrorInesperadoConElCosteReal()
+    {
+        Programar();
+        Falso.AntesDeResponder = (peticion, _) =>
+        {
+            Directory.Delete(peticion.CarpetaTrabajo, recursive: true);
+            return Task.CompletedTask;
+        };
+
+        var error = await RastrearAsync("Error");
+
+        EsError(error, MensajesEjecucion.Inesperado);
+        Assert.Equal(JsonValueKind.Null, error.GetProperty("rastreoId").ValueKind);
+        await NingunRastreoDeLaAppAsync();
     }
 
     /// <summary>
