@@ -107,6 +107,10 @@ public sealed class TopesDemoApiTests
             Assert.Equal(HttpStatusCode.OK, (await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/estado", new CambiarEstadoRequest(estado), FabricaApi.Json)).StatusCode);
         await AssertTopeAsync(await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/estado", new CambiarEstadoRequest(EstadoCandidatura.Cerrada), FabricaApi.Json),
             3, "cambios de estado por candidatura");
+        // Una transición que no vale da su propio 409, aunque se haya llegado al tope.
+        var mismoEstado = await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/estado", new CambiarEstadoRequest(EstadoCandidatura.Detectada), FabricaApi.Json);
+        Assert.Equal(HttpStatusCode.Conflict, mismoEstado.StatusCode);
+        Assert.Equal("La candidatura ya está en «Detectada».", (await mismoEstado.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
 
         Assert.Equal((2, 2, 3, EstadoCandidatura.Detectada), await EnLaBdAsync(fabrica, async db => (
             await db.Notas.CountAsync(n => n.CandidaturaId == id),
