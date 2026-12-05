@@ -497,7 +497,7 @@
                   />
                 }
                 @if (resumenAnalisis(); as resumen) {
-                  <p class="text-sm text-on-surface-variant">{{ resumen }}</p>
+                  <p id="resumen-analisis" class="text-sm text-on-surface-variant">{{ resumen }}</p>
                 }
                 <!-- El último análisis no pudo leer la oferta (LinkedIn pide iniciar sesión) -->
                 @if (c.ofertaLeida === false) {
@@ -513,11 +513,12 @@
                         </button>
                       }
                     </div>
-                  } @else {
+                  } @else if (!fueraDelProceso()) {
                     <button
                       mat-stroked-button
                       type="button"
                       class="min-h-12"
+                      aria-describedby="resumen-analisis"
                       (click)="pegarTextoOferta()"
                     >
                       Pegar el texto de la oferta

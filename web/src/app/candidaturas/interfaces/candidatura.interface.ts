@@ -72,9 +72,9 @@ export interface CandidaturaDetalle {
   textoOferta: string | null;
   /**
    * Si el último análisis pudo leer la oferta: false si no (sigue así tras pegar el texto, hasta volver a
-   * analizar); null sin análisis, con la oferta cerrada o sin encaje. Opcional hasta que la API lo mande
+   * analizar); null sin análisis, con la oferta cerrada o sin encaje
    */
-  ofertaLeida?: boolean | null;
+  ofertaLeida: boolean | null;
   estado: EstadoCandidatura;
   fechaDeteccion: string;
   fechaEnvio: string | null;
