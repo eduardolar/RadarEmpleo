@@ -127,6 +127,15 @@ public sealed class PropuestasPerfilApiTests
         Assert.Equal(codigoFijo, problema.TryGetProperty("codigo", out var c) ? c.GetString() : null);
     }
 
+    /// <summary>Sin ninguna mejora terminada bien, la última da 204 sin cuerpo (ni tipo de contenido).</summary>
+    private static async Task AssertSinPropuestas(HttpClient http)
+    {
+        using var respuesta = await http.GetAsync("/api/perfil/propuestas");
+        Assert.Equal(HttpStatusCode.NoContent, respuesta.StatusCode);
+        Assert.Equal("", await respuesta.Content.ReadAsStringAsync());
+        Assert.Null(respuesta.Content.Headers.ContentType);
+    }
+
     /// <param name="enConflicto">Los ids de <c>propuestasEnConflicto</c>, o null si el 400 no la trae.</param>
     private static async Task AssertValidacion(HttpResponseMessage respuesta, string mensaje, int[]? enConflicto = null)
     {
@@ -201,16 +210,16 @@ public sealed class PropuestasPerfilApiTests
     }
 
     [Fact]
-    public async Task VerOAplicar_SinNinguna_QueNoExiste_DeOtraTarea_OQueTerminoMal_Da404O409()
+    public async Task VerOAplicar_SinNinguna_Da204_YQueNoExiste_DeOtraTarea_OQueTerminoMal_Da404O409()
     {
         using var fabrica = Fabrica();
         using var http = fabrica.CreateClient();
-        await AssertProblema(await http.GetAsync("/api/perfil/propuestas"), HttpStatusCode.NotFound, PerfilController.MensajeSinMejoras);
+        await AssertSinPropuestas(http);
 
         var fallida = await SembrarAsync(fabrica, null);
         var rastreo = await SembrarAsync(fabrica, Propuestas(fabrica), TareaAgente.Rastreo);
 
-        await AssertProblema(await http.GetAsync("/api/perfil/propuestas"), HttpStatusCode.NotFound, PerfilController.MensajeSinMejoras);
+        await AssertSinPropuestas(http);
         await AssertProblema(await http.GetAsync("/api/perfil/propuestas/999"), HttpStatusCode.NotFound, PerfilController.MensajeMejoraNoEncontrada);
         await AssertProblema(await http.GetAsync($"/api/perfil/propuestas/{rastreo}"), HttpStatusCode.NotFound,
             PerfilController.MensajeMejoraNoEncontrada);
