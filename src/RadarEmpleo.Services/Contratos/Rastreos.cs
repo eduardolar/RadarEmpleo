@@ -74,7 +74,8 @@ public sealed record RastreoDeLaAppDto(int RastreoId, int Ofertas);
 /// Un rastreo de la app ya marcado y revisado (<see cref="Rastreos.RastreosService.MarcarDeLaAppYApartarAsync"/>).
 /// </summary>
 /// <param name="Pendientes">Las ofertas que quedan pendientes: las nuevas que se dan por buenas.</param>
-/// <param name="ApartadasPorEnlace">Las que la app ha dejado de lado porque su enlace no es de un portal de la lista.</param>
+/// <param name="ApartadasPorEnlace">Las que la app ha dejado de lado porque su enlace no es de un portal de la lista o lleva datos
+/// de más tras la «?» o la «#» (<see cref="Agentes.DominiosRastreo.EnlaceConDatos"/>).</param>
 /// <param name="ApartadasPorOtroMotivo">Las que ha dejado de lado por no estar en la respuesta o por no acabar bien el rastreo.</param>
 public sealed record RastreoRevisadoDto(int RastreoId, int Pendientes, int ApartadasPorEnlace, int ApartadasPorOtroMotivo);
 

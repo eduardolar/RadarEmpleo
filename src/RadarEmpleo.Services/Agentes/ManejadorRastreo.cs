@@ -153,7 +153,7 @@ public sealed class ManejadorRastreo(IDbContextFactory<AppDbContext> factory, IL
     /// <summary>
     /// «12 ofertas nuevas en el rastreo de hoy.» (las que quedan pendientes) y, si los hay, «2 portales sin revisar.»,
     /// «3 enlaces de fuera de los portales: míralos con cuidado.», «2 ofertas apartadas porque su enlace no es de un portal
-    /// conocido: míralas antes de descartarlas.» y «1 oferta apartada que no estaba en la respuesta de Claude: mírala
+    /// conocido o lleva datos de más: míralas antes de descartarlas.» y «1 oferta apartada que no estaba en la respuesta de Claude: mírala
     /// antes de descartarla.». Pura.
     /// </summary>
     public static string Resumen(int ofertas, int portalesSinRevisar, int enlacesDeFuera, int apartadasPorEnlace, int apartadasSinRespuesta)
@@ -179,8 +179,8 @@ public sealed class ManejadorRastreo(IDbContextFactory<AppDbContext> factory, IL
         texto += apartadasPorEnlace switch
         {
             0 => "",
-            1 => " 1 oferta apartada porque su enlace no es de un portal conocido: mírala antes de descartarla.",
-            var n => $" {n} ofertas apartadas porque su enlace no es de un portal conocido: míralas antes de descartarlas."
+            1 => " 1 oferta apartada porque su enlace no es de un portal conocido o lleva datos de más: mírala antes de descartarla.",
+            var n => $" {n} ofertas apartadas porque su enlace no es de un portal conocido o lleva datos de más: míralas antes de descartarlas."
         };
         return texto + apartadasSinRespuesta switch
         {
