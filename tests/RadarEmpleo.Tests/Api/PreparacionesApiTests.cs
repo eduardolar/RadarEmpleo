@@ -1045,6 +1045,43 @@ public sealed class PreparacionesApiTests
     }
 
     [Fact]
+    public async Task VolverARevisar_SiChocaConOtraEnMarcha_409ActivaConSuId_YNoCambiaNada()
+    {
+        // La carrera con «Preparar»: otra de la misma candidatura se pone en marcha mientras se comprueba. El índice de
+        // «una activa por candidatura» la para al guardar (aquí la otra es anterior, para que esta siga siendo la última).
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        var otra = await PreparacionAsync(fabrica, candidatura);
+        var prep = await PreparacionAsync(fabrica, candidatura, HastaLista);
+        DocumentosParaRevisar(fabrica, prep);
+
+        var problema = await Conflicto(await VolverARevisar(http, prep), CodigosPreparacion.Activa, PreparacionesService.MensajeActiva);
+
+        Assert.Equal(otra, problema.GetProperty("preparacionActivaId").GetInt32());
+        await SinCambiosAsync(fabrica, prep);
+        await using var db = await BdAsync(fabrica);
+        Assert.Empty(db.EjecucionesAgente);
+    }
+
+    [Fact]
+    public async Task VolverARevisar_SiChocaConOtraQueYaHaTerminado_409DeQueHaCambiado()
+    {
+        // El índice salta, pero al mirar ya no hay ninguna en marcha.
+        using var fabrica = Fabrica(fallo: new FalloAlGuardar<EjecucionAgente>(() =>
+            new DbUpdateException("Choque.", new SqliteException("UNIQUE constraint failed: Preparaciones.CandidaturaId", 19, 2067))));
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        var prep = await PreparacionAsync(fabrica, candidatura, HastaLista);
+        DocumentosParaRevisar(fabrica, prep);
+
+        var problema = await Conflicto(await VolverARevisar(http, prep), CodigosPreparacion.Cambiada, OrquestadorPreparacion.MensajeCambiada);
+
+        Assert.False(problema.TryGetProperty("preparacionActivaId", out _));
+        await SinCambiosAsync(fabrica, prep);
+    }
+
+    [Fact]
     public async Task VolverARevisar_SinSitioEnElTopeDeLaPreparacion_409YNoCambiaNada()
     {
         using var fabrica = Fabrica();
