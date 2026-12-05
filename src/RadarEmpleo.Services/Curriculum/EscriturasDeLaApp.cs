@@ -16,6 +16,13 @@ namespace RadarEmpleo.Services.Curriculum;
 /// («Ya lo he corregido») y <see cref="ExportadorRadarMd"/> (<c>radar\*.md</c>). No hace falta en
 /// <see cref="EscritorPerfil"/>: solo escribe con el bloqueo compartido, que una tarea de Claude tiene cogido mientras corre.
 /// </para>
+/// <para>
+/// Vive solo en memoria (un singleton por proceso) y se pierde al reiniciar la API. No importa: solo sirve para comparar
+/// con una foto del mismo proceso, y una tarea nunca sobrevive a un reinicio (al arrancar, lo que estaba en curso queda en
+/// Error sin relanzarse, <see cref="Agentes.ProcesadorEjecuciones.RecuperarAsync"/>), así que no hay foto vieja que
+/// comparar con apuntes perdidos. Lo que escriba otra copia de la API (otra ventana) a la vez no está aquí: la foto lo
+/// cuenta como ajeno y la tarea queda en Error sin aplicar nada, que es el lado seguro.
+/// </para>
 /// </summary>
 public sealed class EscriturasDeLaApp
 {
