@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
+import { SistemaService } from '../../../core/services/sistema.service';
 import { SeccionPlegable } from '../../../shared/components/seccion-plegable/seccion-plegable';
 import { FechaMadridPipe } from '../../../shared/pipes/fecha-madrid.pipe';
 import { AvisosService } from '../../../shared/services/avisos.service';
@@ -41,6 +42,8 @@ export interface PropuestasGuardadas {
 })
 export class RevisionPropuestas {
   private readonly servicio = inject(PropuestasPerfilService);
+  /** En la demo se leen, sin guardarlas ni descartarlas */
+  protected readonly demo = inject(SistemaService).demo;
   private readonly avisos = inject(AvisosService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
