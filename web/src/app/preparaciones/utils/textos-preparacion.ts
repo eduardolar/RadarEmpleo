@@ -134,6 +134,29 @@ export function textoRevisarAMano(
     : `La app no cambia fechas, datos de contacto ni titulaciones, así que esto tienes que corregirlo tú en el Word, que está en Curriculum, carpeta «${preparacion.carpetaSemana}». Si lo corriges, el correo de la app ya no podrá adjuntar ese PDF: envía la candidatura por tu cuenta.`;
 }
 
+/** El aviso de la ficha cuando «Ya lo he corregido» sale bien */
+export const TEXTO_DOCUMENTO_CORREGIDO =
+  'Listo: la app ha vuelto a sacar el PDF de tu Word y es el que se adjunta.';
+
+/** Los 409 de «Ya lo he corregido»; DocumentoNoCorregible trae en `detail` el motivo (falta el Word, dos páginas…) */
+const TEXTO_CONFLICTO_CORREGIDO: Record<string, string> = {
+  PreparacionCambiada:
+    'El documento ha cambiado mientras tanto (quizá desde otra pestaña). Ahora ves cómo está: si aún hace falta, vuelve a pulsar «Ya lo he corregido».',
+  YaEnviada: 'Esta candidatura ya se ha enviado, así que el PDF ya no se cambia.',
+  EnvioActivo:
+    'El correo de esta candidatura se está enviando o ya ha salido, así que el PDF ya no se cambia.',
+};
+
+/** El texto de un error de «Ya lo he corregido»: el de su código si es un 409 conocido; si no, el de la API */
+export function textoErrorCorregido(error: ErrorApi): string {
+  const codigo = error.codigo;
+  return error.estado === 409 &&
+    codigo !== undefined &&
+    Object.hasOwn(TEXTO_CONFLICTO_CORREGIDO, codigo)
+    ? TEXTO_CONFLICTO_CORREGIDO[codigo]
+    : error.mensaje;
+}
+
 /**
  * Cada aviso para leerlo en el panel: «En el CV, pon…». La primera letra del texto pasa a minúscula solo si el resto
  * de la primera palabra ya lo es: «PDF» y «LinkedIn» se quedan como están

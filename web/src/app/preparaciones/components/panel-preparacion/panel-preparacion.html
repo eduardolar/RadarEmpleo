@@ -94,6 +94,37 @@
           <li class="[overflow-wrap:anywhere]">{{ aviso }}</li>
         }
       </ul>
+      @if (corregibles().length > 0) {
+        <div class="panel-preparacion__corregir mt-3 flex flex-wrap gap-3">
+          @for (doc of corregibles(); track doc.tipo) {
+            <!-- Mientras Word saca el PDF (unos segundos), ninguno se puede pulsar: es una operación a la vez -->
+            <button
+              mat-stroked-button
+              type="button"
+              class="min-h-12"
+              disabledInteractive
+              [disabled]="ocupada()"
+              [attr.data-tipo]="doc.tipo"
+              [attr.aria-label]="
+                (corrigiendo() === doc.tipo ? doc.sacando : 'Ya lo he corregido: ' + doc.nombre) +
+                ' · ' +
+                empresa()
+              "
+              (click)="corregir(doc)"
+            >
+              @if (corrigiendo() === doc.tipo) {
+                Sacando el PDF…
+              } @else {
+                Ya lo he corregido ({{ doc.nombre }})
+              }
+            </button>
+          }
+        </div>
+        <!-- Siempre en el DOM: una región que aparece ya con texto no siempre se anuncia -->
+        <p class="panel-preparacion__corrigiendo sr-only" role="status">
+          {{ textoCorrigiendo() }}
+        </p>
+      }
     </div>
   </ng-template>
 

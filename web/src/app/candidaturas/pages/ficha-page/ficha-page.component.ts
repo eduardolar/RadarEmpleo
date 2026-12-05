@@ -49,6 +49,7 @@ import { PreparacionesService } from '../../../preparaciones/services/preparacio
 import {
   AVISO_GASTO_PREPARAR,
   soloFaltaCopiar,
+  TEXTO_DOCUMENTO_CORREGIDO,
   textoEstadoPreparacion,
   textoListaPara,
   hayQueRevisarAMano,
@@ -690,6 +691,22 @@ export default class FichaPageComponent {
     // jsdom no implementa scrollIntoView
     boton?.scrollIntoView?.({ block: 'center' });
     boton?.focus({ preventScroll: true });
+  }
+
+  /** «Ya lo he corregido»: el PDF tiene otro hash y otra fecha, y el borrador del correo, otro resumen */
+  protected alCorregirDocumento(): void {
+    this.avisos.exito(TEXTO_DOCUMENTO_CORREGIDO);
+    this.releerCandidaturaYCorreo();
+  }
+
+  /** Lo vuelve a leer todo: la candidatura se ha enviado o tiene un correo en marcha que la ficha no ve */
+  protected releerCandidaturaYCorreo(): void {
+    const id = this.id();
+    this.candidaturasService.cargarDetalle(id);
+    this.envios
+      .cargarDeCandidatura(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ error: () => undefined });
   }
 
   /** Ha salido el correo: la candidatura ya está en Enviada (el aviso ya lo ha dado quien lo envió) */

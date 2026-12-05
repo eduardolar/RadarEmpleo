@@ -16,7 +16,11 @@ import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { Preparacion } from '../../../preparaciones/interfaces/preparacion.interface';
 import { PreparacionesService } from '../../../preparaciones/services/preparaciones.service';
 import { crearPreparacion } from '../../../preparaciones/utils/preparacion-de-prueba';
-import { TEXTO_PERDIDA_PREPARACION } from '../../../preparaciones/utils/textos-preparacion';
+import {
+  TEXTO_DOCUMENTO_CORREGIDO,
+  TEXTO_PERDIDA_PREPARACION,
+} from '../../../preparaciones/utils/textos-preparacion';
+import { crearDocumento } from '../../../documentos/utils/documento-de-prueba';
 import { DialogoRecordatorio } from '../../../recordatorios/components/dialogo-recordatorio/dialogo-recordatorio';
 import { crearRecordatorio } from '../../../recordatorios/utils/recordatorio-de-prueba';
 import { AccionAviso, AvisosService } from '../../../shared/services/avisos.service';
@@ -1962,6 +1966,48 @@ describe('FichaPageComponent', () => {
         http.expectOne('/api/candidaturas/1').flush(crearDetalle({ id: 1, estado: 'Enviada' }));
         await pasan(MARGEN_PINTADO_MS);
         expect(estadoActual().textContent).toContain('Enviada');
+      });
+
+      describe('«Ya lo he corregido»', () => {
+        const conAvisos = () =>
+          crearPreparacion({
+            id: 7,
+            candidaturaId: 1,
+            estado: 'Lista',
+            veredicto: 'Lista',
+            documentos: [crearDocumento({ candidaturaId: 1, fechaAlta: '2026-12-01T10:05:00Z' })],
+            revisarAMano: [{ documento: 'CV', tramo: null, texto: 'La fecha.' }],
+          });
+
+        it('al salir bien avisa y vuelve a leer la ficha y el correo', async () => {
+          await entrar('Preparada', [conAvisos()]);
+          boton('Ya lo he corregido (el CV)').click();
+          http
+            .expectOne('/api/preparaciones/7/documentos/cv/corregido')
+            .flush({ ...conAvisos(), revisarAMano: [] });
+          await pasan(MARGEN_PINTADO_MS);
+
+          expect(avisos.exito).toHaveBeenCalledWith(TEXTO_DOCUMENTO_CORREGIDO);
+          http.expectOne('/api/candidaturas/1').flush(crearDetalle({ id: 1, estado: 'Preparada' }));
+          http.expectOne('/api/candidaturas/1/envios').flush([]);
+          await pasan(MARGEN_PINTADO_MS);
+        });
+
+        it('con un 409 YaEnviada no avisa de nada bueno y vuelve a leer la ficha y el correo', async () => {
+          await entrar('Preparada', [conAvisos()]);
+          boton('Ya lo he corregido (el CV)').click();
+          http
+            .expectOne('/api/preparaciones/7/documentos/cv/corregido')
+            .flush({ codigo: 'YaEnviada' }, { status: 409, statusText: 'Conflict' });
+          await pasan(MARGEN_PINTADO_MS);
+
+          expect(avisos.exito).not.toHaveBeenCalled();
+          http.expectOne('/api/preparaciones/7').flush(conAvisos());
+          http.expectOne('/api/candidaturas/1').flush(crearDetalle({ id: 1, estado: 'Enviada' }));
+          http.expectOne('/api/candidaturas/1/envios').flush([]);
+          await pasan(MARGEN_PINTADO_MS);
+          expect(estadoActual().textContent).toContain('Enviada');
+        });
       });
     });
   });

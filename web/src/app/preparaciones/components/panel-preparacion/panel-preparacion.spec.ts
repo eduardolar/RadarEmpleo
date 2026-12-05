@@ -632,6 +632,127 @@ describe('PanelPreparacion', () => {
     });
   });
 
+  describe('ya lo he corregido', () => {
+    const CV = crearDocumento({ id: 31, tipo: 'CV', fechaAlta: '2026-12-01T10:05:00Z' });
+    const CARTA = crearDocumento({ id: 32, tipo: 'Carta', fechaAlta: '2026-12-01T10:06:00Z' });
+    const LISTA_CON_AVISOS: Partial<Preparacion> = {
+      estado: 'Lista',
+      veredicto: 'Lista',
+      documentos: [CV, CARTA, crearDocumento({ id: 33, tipo: 'CV', extension: 'docx' })],
+      revisarAMano: [{ documento: 'CV', tramo: 'p4.t1', texto: 'La fecha.' }],
+    };
+    const BOTON_CV = 'Ya lo he corregido (el CV)';
+    const BOTON_CARTA = 'Ya lo he corregido (la carta)';
+    const corrigiendo = () =>
+      elemento().querySelector('.panel-preparacion__corrigiendo')?.textContent?.trim();
+
+    it('sale solo junto al documento con avisos y manda la fechaAlta del PDF que se ve', () => {
+      crear(LISTA_CON_AVISOS);
+      const corregidos: void[] = [];
+      fixture.componentInstance.documentoCorregido.subscribe(() => corregidos.push(undefined));
+
+      expect(botones()).toEqual([BOTON_CV]);
+      expect(boton(BOTON_CV).getAttribute('aria-label')).toBe('Ya lo he corregido: el CV · Acme');
+      boton(BOTON_CV).click();
+      fixture.detectChanges();
+
+      const peticion = http.expectOne('/api/preparaciones/1/documentos/cv/corregido');
+      expect(peticion.request.body).toEqual({ fechaAltaLeida: '2026-12-01T10:05:00Z' });
+      // Mientras Word saca el PDF, deshabilitado y diciendo qué hace
+      expect(botones()).toEqual(['Sacando el PDF…']);
+      expect(boton('Sacando el PDF…').getAttribute('aria-disabled')).toBe('true');
+      expect(corrigiendo()).toBe('Sacando el PDF del CV…');
+      expect(boton('Sacando el PDF…').getAttribute('aria-label')).toBe(
+        'Sacando el PDF del CV… · Acme',
+      );
+      // Otro clic (disabledInteractive lo deja pasar) no manda nada más
+      boton('Sacando el PDF…').click();
+      http.expectNone('/api/preparaciones/1/documentos/cv/corregido');
+      expect(corregidos).toEqual([]);
+
+      peticion.flush(crearPreparacion({ ...LISTA_CON_AVISOS, revisarAMano: [] }));
+      fixture.detectChanges();
+
+      expect(corregidos).toHaveLength(1);
+      expect(alerta()).toBeUndefined();
+    });
+
+    it('un aviso sin documento pone el botón en los dos; el de la carta va a /carta', () => {
+      crear({
+        ...LISTA_CON_AVISOS,
+        revisarAMano: [{ documento: null, tramo: null, texto: 'La fecha.' }],
+      });
+
+      expect(botones()).toEqual([BOTON_CV, BOTON_CARTA]);
+      boton(BOTON_CARTA).click();
+      fixture.detectChanges();
+
+      expect(botones()).toEqual([BOTON_CV, 'Sacando el PDF…']);
+      // El otro también espera: es una operación a la vez
+      expect(boton(BOTON_CV).getAttribute('aria-disabled')).toBe('true');
+      http
+        .expectOne('/api/preparaciones/1/documentos/carta/corregido')
+        .flush(crearPreparacion({ ...LISTA_CON_AVISOS }));
+    });
+
+    it.each([
+      [
+        'PreparacionCambiada',
+        'El documento ha cambiado mientras tanto (quizá desde otra pestaña). Ahora ves cómo está: si aún hace falta, vuelve a pulsar «Ya lo he corregido».',
+        false,
+      ],
+      ['YaEnviada', 'Esta candidatura ya se ha enviado, así que el PDF ya no se cambia.', true],
+      [
+        'EnvioActivo',
+        'El correo de esta candidatura se está enviando o ya ha salido, así que el PDF ya no se cambia.',
+        true,
+      ],
+      ['DocumentoNoCorregible', 'No está «CV_Ejemplo.docx» al lado del PDF.', false],
+    ])('un 409 %s se explica sin jerga', (codigo, texto, releeLaFicha) => {
+      crear(LISTA_CON_AVISOS);
+      let releida = false;
+      fixture.componentInstance.candidaturaCambiada.subscribe(() => (releida = true));
+
+      boton(BOTON_CV).click();
+      http
+        .expectOne('/api/preparaciones/1/documentos/cv/corregido')
+        .flush(
+          { detail: 'No está «CV_Ejemplo.docx» al lado del PDF.', codigo },
+          { status: 409, statusText: 'Conflict' },
+        );
+      fixture.detectChanges();
+
+      expect(alerta()).toBe(`No se ha podido sacar el PDF del CV. ${texto}`);
+      expect(releida).toBe(releeLaFicha);
+      expect(botones()).toEqual([BOTON_CV]);
+      expect(boton(BOTON_CV).getAttribute('aria-disabled')).toBeNull();
+      http.expectOne('/api/preparaciones/1').flush(crearPreparacion(LISTA_CON_AVISOS));
+    });
+
+    it('no sale ya enviada, sin avisos, sin agentes (la demo) ni fuera de una Lista', () => {
+      crear(LISTA_CON_AVISOS);
+      fixture.componentRef.setInput('pasoEnvio', 'hecho');
+      fixture.detectChanges();
+      expect(botones()).toEqual([]);
+
+      fixture.componentRef.setInput('pasoEnvio', 'otro');
+      cambiar({ ...LISTA_CON_AVISOS, revisarAMano: [] });
+      expect(botones()).toEqual([]);
+
+      cambiar({ ...LISTA_CON_AVISOS, estado: 'ConFallos', vuelta: 2 });
+      expect(botones()).not.toContain(BOTON_CV);
+
+      cambiar(LISTA_CON_AVISOS);
+      expect(botones()).toEqual([BOTON_CV]);
+      TestBed.inject(SistemaService).cargarInfo();
+      http
+        .expectOne('/api/sistema/info')
+        .flush(crearSistemaInfo({ modo: 'Demo', agentesDisponibles: false }));
+      fixture.detectChanges();
+      expect(botones()).toEqual([]);
+    });
+  });
+
   it('perdida: lo dice, sin pasos ni botones', () => {
     crear({ estado: 'Redactando' }, true);
 
