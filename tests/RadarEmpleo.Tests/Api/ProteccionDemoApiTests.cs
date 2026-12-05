@@ -141,7 +141,9 @@ public sealed class ProteccionDemoApiTests
     [InlineData("radar-demo.ejemplo.es;")]
     public void EnDemo_SinAllowedHostsConcreto_NoArrancaNiCreaLaBd(string hosts)
     {
-        var bd = Path.Combine(Path.GetTempPath(), $"radar-demo-{Guid.NewGuid():N}", "radar.db");
+        // La BD en el temporal, como la Curriculum de la fábrica: así la Curriculum queda dentro de la carpeta de la BD y
+        // vale también fuera de Windows (allí no hay temporal del perfil), y lo que falla es AllowedHosts.
+        var bd = Path.Combine(Path.GetTempPath(), $"radar-demo-{Guid.NewGuid():N}.db");
         using var fabrica = new FabricaApi("Demo", configuracion: new Dictionary<string, string?>
         {
             ["RadarEmpleo:RutaBaseDatos"] = bd,
