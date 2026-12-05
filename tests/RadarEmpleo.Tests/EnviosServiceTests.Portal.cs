@@ -235,4 +235,26 @@ public sealed partial class EnviosServiceTests
         var envio = Assert.Single(await EnviosAsync());
         Assert.Equal((EstadoEnvio.Enviada, "La enviaste tú por LinkedIn."), (envio.Estado, envio.TextoConfirmacion));
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DeshacerLaEnviada_QueCerroLaSolicitud_409YaEnviadaSinTocarNada(bool porYaLaHeEnviado)
+    {
+        var p = await PreparadaConEnlaceAsync();
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        var candidaturas = new CandidaturasService(Factory, Reloj, Exportador);
+        if (porYaLaHeEnviado) await Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(creado.HashResumen));
+        else await candidaturas.CambiarEstadoAsync(p.CandidaturaId, new CambiarEstadoRequest(EstadoCandidatura.Enviada));
+        var antes = await CandidaturaAsync(p.CandidaturaId);
+        var cambioId = antes.Historial.MaxBy(h => h.Id)!.Id;
+
+        Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() =>
+                candidaturas.DeshacerCambioEstadoAsync(p.CandidaturaId, new DeshacerCambioEstadoRequest(cambioId))),
+            CodigosEnvio.YaEnviada, ReglasEnvio.MensajePortalYaEnviada);
+
+        var despues = await CandidaturaAsync(p.CandidaturaId);
+        Assert.Equal((EstadoCandidatura.Enviada, antes.Historial.Count, 1), (despues.Estado, despues.Historial.Count, despues.Recordatorios.Count));
+        Assert.Equal(EstadoEnvio.Enviada, Assert.Single(await EnviosAsync()).Estado);
+    }
 }

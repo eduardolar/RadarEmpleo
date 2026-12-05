@@ -22,6 +22,7 @@ public static class ReglasEnvio
     public const string MensajeSinPreparacionLista = "Primero hace falta una preparación lista: el CV revisado es lo que se adjunta.";
     public const string MensajeBorradorSinEnviar = "Hay un correo sin enviar para esta candidatura: ábrelo en la ficha y envíalo o descártalo.";
     public const string MensajeCorreoSinConfirmar = "Antes, di en la ficha de la candidatura si el correo salió o no.";
+    public const string MensajePortalYaEnviada = "La solicitud por el portal ya consta como enviada: no se puede deshacer.";
     public const string MensajePortalEnMarcha =
         "Hay una solicitud por el portal a medias para esta candidatura: termínala o descártala en la ficha.";
 
@@ -123,6 +124,19 @@ public static class ReglasEnvio
         var cerrados = envios.Where(e => e.PuedeDecirQueLaEnviaste).ToList();
         foreach (var envio in cerrados) envio.YaLaHeEnviado(null, ahoraUtc);
         return cerrados;
+    }
+
+    /// <summary>
+    /// Deshacer el paso a Enviada (<paramref name="deshecho"/>) no se puede si con él quedó enviada una solicitud por portal
+    /// (por «Ya la he enviado» o por D7): está en Enviada con su <see cref="Envio.FechaEnvio"/> igual o posterior al cambio, y
+    /// volver atrás la dejaría Enviada para siempre con la candidatura sin enviar. A cualquier otro estado, nada.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException"><see cref="CodigosEnvio.YaEnviada"/>.</exception>
+    public static void ComprobarDeshacer(CambioEstado deshecho, IEnumerable<Envio> envios)
+    {
+        if (deshecho.A != EstadoCandidatura.Enviada) return;
+        if (envios.Any(e => e.Canal != CanalEnvio.Correo && e.Estado == EstadoEnvio.Enviada && e.FechaEnvio >= deshecho.Fecha))
+            throw new ReglaNegocioException(MensajePortalYaEnviada, CodigosEnvio.YaEnviada);
     }
 
     /// <summary>Los estados de un correo a medias, los que impiden pasar a Enviada a mano (<see cref="ComprobarPasoAEnviada"/>).</summary>
