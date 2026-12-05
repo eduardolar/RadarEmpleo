@@ -211,4 +211,96 @@ public class ReglasEnvioTests
     [InlineData(EstadoCandidatura.Detectada)]
     public void ComprobarPasoAEnviada_AOtroEstado_DejaAunqueHayaUnBorradorOUnoSinConfirmar(EstadoCandidatura nuevo) =>
         ReglasEnvio.ComprobarPasoAEnviada(nuevo, [EstadoEnvio.EsperaTuOk, EstadoEnvio.SinConfirmar]);
+
+    private static Envio PorPortal(int id, int candidaturaId = 12)
+    {
+        var e = RadarEmpleo.Domain.Envio.NuevoPorPortal(candidaturaId, 1, CanalEnvio.LinkedIn,
+            "https://www.linkedin.com/jobs/view/1000000001", [Cv], Ahora.AddDays(-1));
+        e.Id = id;
+        return e;
+    }
+
+    [Fact]
+    public void Comprobar_ConUnaSolicitudPorElPortalPendienteOEnviada_Da409EnvioActivoConSuTexto()
+    {
+        var pendiente = PorPortal(9);
+        var enviada = PorPortal(10, candidaturaId: 13);
+        enviada.YaLaHeEnviado(null, Ahora);
+
+        foreach (var (candidatura, envio) in new[] { (Candidatura(), pendiente), (Candidatura(id: 13), enviada) })
+        {
+            var error = Assert.Throws<ReglaNegocioException>(() =>
+                ReglasEnvio.Comprobar(candidatura, [Preparacion(1, lista: Ahora, candidaturaId: candidatura.Id)], [Envio(8, EstadoEnvio.Cancelada), envio]));
+
+            Assert.Equal(("Esta candidatura ya tiene una solicitud por el portal pendiente o enviada.", CodigosEnvio.Activo),
+                (error.Message, error.Codigo));
+            Assert.Equal(new Dictionary<string, object?> { ["envioActivoId"] = envio.Id }, error.Extensiones);
+        }
+    }
+
+    [Fact]
+    public void Comprobar_ConLaSolicitudPorElPortalDescartada_DejaPrepararOtro()
+    {
+        var descartada = PorPortal(9);
+        descartada.Cancelar(Ahora);
+        var lista = Preparacion(1, lista: Ahora);
+
+        Assert.Same(lista, ReglasEnvio.Comprobar(Candidatura(), [lista], [descartada]));
+    }
+
+    [Theory]
+    [InlineData(EstadoEnvio.Comprobando)]
+    [InlineData(EstadoEnvio.Rellenando)]
+    [InlineData(EstadoEnvio.NecesitaTuAyuda)]
+    public void ComprobarPasoAEnviada_ConElAgenteEnElPortal_Da409PortalEnMarcha(EstadoEnvio estado)
+    {
+        var error = Assert.Throws<ReglaNegocioException>(() =>
+            ReglasEnvio.ComprobarPasoAEnviada(EstadoCandidatura.Enviada, [EstadoEnvio.Cancelada, estado]));
+
+        Assert.Equal((CodigosEnvio.PortalEnMarcha,
+                "Hay una solicitud por el portal a medias para esta candidatura: termínala o descártala en la ficha."),
+            (error.Codigo, error.Message));
+        Assert.Null(error.Extensiones);
+        ReglasEnvio.ComprobarPasoAEnviada(EstadoCandidatura.Descartada, [estado]);
+    }
+
+    [Fact]
+    public void ComprobarPasoAEnviada_ConUnaSolicitudQueTerminasTu_Deja()
+    {
+        // D7 de la F10: la envía Eduardo, así que pasarla a Enviada a mano es decir «Ya la he enviado» (lo cierra el servicio).
+        ReglasEnvio.ComprobarPasoAEnviada(EstadoCandidatura.Enviada, [EstadoEnvio.LoTerminasTu]);
+    }
+
+    [Theory]
+    [InlineData(null, CanalEnvio.Correo)]
+    [InlineData(CanalEnvio.Correo, CanalEnvio.Correo)]
+    [InlineData(CanalEnvio.LinkedIn, CanalEnvio.LinkedIn)]
+    [InlineData(CanalEnvio.InfoJobs, CanalEnvio.InfoJobs)]
+    [InlineData(CanalEnvio.WebEmpresa, CanalEnvio.WebEmpresa)]
+    [InlineData((CanalEnvio)99, CanalEnvio.Correo)]
+    public void CanalDe_ElPrevistoSiEsValido_YSiNoElCorreo_AunqueElEnlaceSeaDeLinkedIn(CanalEnvio? previsto, CanalEnvio esperado)
+    {
+        var preparacion = Preparacion(1, lista: Ahora);
+        preparacion.CanalPrevisto = previsto;
+
+        Assert.Equal(esperado, ReglasEnvio.CanalDe(preparacion));
+    }
+
+    [Theory]
+    [InlineData("https://www.linkedin.com/jobs/view/1000000001", CanalEnvio.LinkedIn)]
+    [InlineData("es.linkedin.com/jobs/view/1000000001", CanalEnvio.LinkedIn)]
+    [InlineData("http://www.infojobs.net/madrid/dev/of-i1234567890", CanalEnvio.InfoJobs)]
+    [InlineData("https://boards.greenhouse.io/inditec/jobs/123456", CanalEnvio.WebEmpresa)]
+    [InlineData("https://empleo.inditec.example/ofertas/1", CanalEnvio.Correo)]
+    [InlineData("https://notlinkedin.com/jobs/view/1", CanalEnvio.Correo)]
+    [InlineData("https://linkedin.com.inditec.example/jobs/view/1", CanalEnvio.Correo)]
+    [InlineData(null, CanalEnvio.Correo)]
+    [InlineData("mailto:rrhh@inditec.example", CanalEnvio.Correo)]
+    public void CanalSugerido_ElDelEnlace_YSiNoElCorreo(string? enlace, CanalEnvio esperado)
+    {
+        var candidatura = Candidatura();
+        candidatura.Enlace = enlace;
+
+        Assert.Equal(esperado, ReglasEnvio.CanalSugerido(candidatura));
+    }
 }
