@@ -310,6 +310,69 @@ describe('PreparacionesService', () => {
       expect(service.usarIgualmenteDisponible()).toBe(true);
     });
 
+    describe('ya lo he corregido', () => {
+      const CV = { tipo: 'CV' as const, fechaAlta: '2026-12-01T10:05:00Z' };
+      const CARTA = { tipo: 'Carta' as const, fechaAlta: '2026-12-01T10:06:00Z' };
+      const AVISO = { documento: 'CV' as const, tramo: null, texto: 'La fecha.' };
+
+      it.each([
+        [CV, 'cv'],
+        [CARTA, 'carta'],
+      ])('POST con la fechaAlta que se ve a /documentos/%#/corregido', (documento, ruta) => {
+        const lista = crearPreparacion({ id: 5, estado: 'Lista', revisarAMano: [AVISO] });
+        const corregida = crearPreparacion({ id: 5, estado: 'Lista', revisarAMano: [] });
+        const terminadas: Preparacion[] = [];
+        service.terminada$.subscribe((p) => terminadas.push(p));
+        let respuesta: Preparacion | undefined;
+
+        service.corregirDocumento(lista, documento).subscribe((p) => (respuesta = p));
+        // Un doble clic no manda otra conversión mientras la primera espera a Word
+        service.corregirDocumento(lista, documento).subscribe();
+
+        const peticion = http.expectOne(`${URL_PREPARACIONES}/5/documentos/${ruta}/corregido`);
+        expect(peticion.request.method).toBe('POST');
+        expect(peticion.request.body).toEqual({ fechaAltaLeida: documento.fechaAlta });
+        expect(service.ocupada(5)).toBe(true);
+        peticion.flush(corregida);
+
+        expect(respuesta).toEqual(corregida);
+        expect(service.ocupada(5)).toBe(false);
+        expect(service.preparaciones().get(5)).toEqual(corregida);
+        // Sigue Lista: no es «terminar» otra vez (la ficha no repite el aviso de Lista)
+        expect(terminadas).toEqual([]);
+      });
+
+      it('con un 409 da el error y vuelve a pedir la preparación', () => {
+        const lista = crearPreparacion({ estado: 'Lista', revisarAMano: [AVISO] });
+        let error: ErrorApi | undefined;
+
+        service.corregirDocumento(lista, CV).subscribe({ error: (e: ErrorApi) => (error = e) });
+        http
+          .expectOne(`${URL_PREPARACIONES}/1/documentos/cv/corregido`)
+          .flush(
+            { detail: 'No está el Word.', codigo: 'DocumentoNoCorregible' },
+            { status: 409, statusText: 'Conflict' },
+          );
+
+        expect(error).toMatchObject({ estado: 409, codigo: 'DocumentoNoCorregible' });
+        seguimiento().flush(lista);
+        expect(service.preparaciones().get(1)).toEqual(lista);
+      });
+
+      it('sin agentes disponibles no manda nada', () => {
+        TestBed.inject(SistemaService).cargarInfo();
+        http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ agentesDisponibles: false }));
+        let emitido = false;
+
+        service
+          .corregirDocumento(crearPreparacion({ estado: 'Lista' }), CV)
+          .subscribe(() => (emitido = true));
+
+        http.expectNone(() => true);
+        expect(emitido).toBe(false);
+      });
+    });
+
     it('una operación a la vez por preparación', () => {
       const preparacion = crearPreparacion({ id: 5, estado: 'Redactando' });
       let segunda = false;

@@ -21,7 +21,10 @@ import { CandidaturaDetalle } from '../../candidaturas/interfaces/candidatura.in
 import { ErrorApi } from '../../core/interfaces/error-api.interface';
 import { SistemaService } from '../../core/services/sistema.service';
 import { conErrorApi, convertirErrorApi } from '../../core/utils/error-api';
+import { Documento } from '../../documentos/interfaces/documento.interface';
 import {
+  CorregirDocumento,
+  DocumentoCorregible,
   OpcionesPreparacion,
   Preparacion,
   PrepararCandidatura,
@@ -234,7 +237,23 @@ export class PreparacionesService {
     return this.operar(preparacion, 'usar-igualmente');
   }
 
-  /** ¿Hay una cancelación, un reintento o un «usarla igualmente» de esa preparación esperando a la API? */
+  /**
+   * «Ya lo he corregido»: la API vuelve a sacar el PDF del Word corregido a mano y lo deja como el que se
+   * adjunta. `documento` es el PDF que tiene la vista: su `fechaAlta` le dice a la API qué versión se vio
+   */
+  corregirDocumento(
+    preparacion: Preparacion,
+    documento: Pick<Documento, 'fechaAlta'> & { tipo: DocumentoCorregible },
+  ): Observable<Preparacion> {
+    const cuerpo: CorregirDocumento = { fechaAltaLeida: documento.fechaAlta };
+    return this.operar(
+      preparacion,
+      `documentos/${documento.tipo === 'Carta' ? 'carta' : 'cv'}/corregido`,
+      cuerpo,
+    );
+  }
+
+  /** ¿Hay una cancelación, un reintento, un «usarla igualmente» o un «ya lo he corregido» de esa preparación esperando a la API? */
   ocupada(id: number): boolean {
     return this.operaciones.has(claveOperacion(id));
   }
@@ -255,12 +274,13 @@ export class PreparacionesService {
    */
   private operar(
     preparacion: Preparacion,
-    accion: 'cancelar' | 'reintentar' | 'usar-igualmente',
+    accion: 'cancelar' | 'reintentar' | 'usar-igualmente' | `documentos/${string}/corregido`,
+    cuerpo: object = {},
   ): Observable<Preparacion> {
     return this.enviar(
       claveOperacion(preparacion.id),
       `${URL_PREPARACIONES}/${preparacion.id}/${accion}`,
-      {},
+      cuerpo,
       preparacion,
     ).pipe(
       tap({
