@@ -132,6 +132,13 @@ export const TEXTO_CORREGIR_EN_EL_WORD =
   'Corrígelo en el Word, guárdalo y pulsa «Ya lo he corregido»: la app vuelve a sacar el PDF (tarda unos segundos).';
 
 /**
+ * La de una Lista cuyo botón falta porque no hay agentes (la demo, el móvil, apagados): lo mismo que dice el borrador del
+ * correo en ese caso (`EnviosService.TextoAvisoAMano` de la API)
+ */
+export const TEXTO_CORREGIR_SIN_AGENTES =
+  'Corrígelo en el Word, guárdalo y envíalo por tu cuenta, o pulsa «Ya lo he corregido» desde el PC con los agentes encendidos.';
+
+/**
  * Los PDF de la preparación con algo que revisar a mano, el CV primero: los dos si un aviso no dice de cuál. Son los
  * de «Ya lo he corregido» y sus .docx, los que hay que abrir
  */
@@ -151,12 +158,14 @@ export function pdfsConAvisos(
 
 /**
  * Por qué no lo ha arreglado la app, qué Word abrir y dónde, y qué hacer al corregirlo, sin jerga. null si ya no toca
- * enviarla. `puedeCorregir`: está «Ya lo he corregido» (sin agentes, como en la demo, no sale y no se nombra)
+ * enviarla. `puedeCorregir`: está «Ya lo he corregido». `sinAgentes`: no está solo porque faltan los agentes (en una
+ * Lista con su Word): entonces se dice cómo seguir sin él (`TEXTO_CORREGIR_SIN_AGENTES`); si no, no se nombra
  */
 export function textoRevisarAMano(
   preparacion: Pick<Preparacion, 'carpetaSemana' | 'revisarAMano' | 'documentos'>,
   paso: PasoEnvio = 'otro',
   puedeCorregir = true,
+  sinAgentes = false,
 ): string | null {
   if (paso === 'hecho') {
     return null;
@@ -168,7 +177,10 @@ export function textoRevisarAMano(
   const donde =
     words.length > 0 ? `Abre ${words.join(' y ')} en ${carpeta}.` : `El Word está en ${carpeta}.`;
   const frase = `La app no cambia fechas, datos de contacto ni titulaciones. ${donde}`;
-  return puedeCorregir ? `${frase} ${TEXTO_CORREGIR_EN_EL_WORD}` : frase;
+  if (puedeCorregir) {
+    return `${frase} ${TEXTO_CORREGIR_EN_EL_WORD}`;
+  }
+  return sinAgentes && words.length > 0 ? `${frase} ${TEXTO_CORREGIR_SIN_AGENTES}` : frase;
 }
 
 /** El aviso de la ficha cuando «Ya lo he corregido» sale bien */

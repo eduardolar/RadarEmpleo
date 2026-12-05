@@ -19,7 +19,7 @@ namespace RadarEmpleo.Services;
 /// </summary>
 public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, IClock reloj, IConexionCorreo conexion,
     LectorAdjuntos lector, OpcionesCorreo opciones, IEnviadorCorreo enviador, GuardiaEnvios guardia, IExportadorRadar exportador,
-    GuardiaCola guardiaCola, ILogger<EnviosService> log)
+    GuardiaCola guardiaCola, IBotonCorregir botonCorregir, ILogger<EnviosService> log)
 {
     public const string CampoCanal = "canal";
 
@@ -35,11 +35,17 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     /// <summary>
     /// El aviso del borrador con algo que el revisor pide corregir a mano. Este correo solo adjunta el PDF revisado
     /// (<see cref="CodigosEnvio.AdjuntoCambiado"/>): tras corregir el Word, «Ya lo he corregido»
-    /// (<see cref="DocumentoCorregidoService"/>) vuelve a sacar el PDF y lo deja como el revisado.
+    /// (<see cref="DocumentoCorregidoService"/>) vuelve a sacar el PDF y lo deja como el revisado. Sin ese botón
+    /// (<paramref name="conBotonCorregir"/> false: la demo, el móvil o los agentes apagados; <see cref="IBotonCorregir"/>), lo
+    /// mismo que el front (<c>textoRevisarAMano</c>): o se envía por su cuenta o se pulsa desde el PC con los agentes encendidos,
+    /// que vale para los tres casos.
     /// </summary>
-    public static string TextoAvisoAMano(AvisoAMano aviso) =>
+    public static string TextoAvisoAMano(AvisoAMano aviso, bool conBotonCorregir) =>
         $"El revisor ha visto esto en partes que la app no cambia: {aviso.Frase().TrimEnd('.', ' ')}. Cierra esta ventana, " +
-        "corrígelo en el Word, guárdalo y pulsa «Ya lo he corregido» en la ficha.";
+        (conBotonCorregir
+            ? "corrígelo en el Word, guárdalo y pulsa «Ya lo he corregido» en la ficha."
+            : "corrígelo en el Word, guárdalo y envíalo por tu cuenta, o pulsa «Ya lo he corregido» en la ficha desde el PC " +
+              "con los agentes encendidos.");
     public const string AvisoSoloACuentaConectada =
         "Modo prueba: de momento solo se puede enviar a tu propia cuenta de correo.";
     public const string MensajeDestinoNoPermitido =
@@ -533,12 +539,15 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         _ => null
     };
 
-    /// <summary>Lo que el revisor de su preparación pide corregir a mano (<see cref="InformePreparacion.RevisarAMano"/>), uno por línea.</summary>
-    private static async Task<IEnumerable<string>> AvisosAManoAsync(AppDbContext db, Envio e, CancellationToken cancelacion)
+    /// <summary>
+    /// Lo que el revisor de su preparación pide corregir a mano (<see cref="InformePreparacion.RevisarAMano"/>), uno por línea,
+    /// con o sin «Ya lo he corregido» según quien pregunta (<see cref="IBotonCorregir"/>).
+    /// </summary>
+    private async Task<IEnumerable<string>> AvisosAManoAsync(AppDbContext db, Envio e, CancellationToken cancelacion)
     {
         var informe = await db.Preparaciones.AsNoTracking().Where(p => p.Id == e.PreparacionId && p.CandidaturaId == e.CandidaturaId)
             .Select(p => p.InformeRevisorJson).FirstOrDefaultAsync(cancelacion);
-        return (InformePreparacion.Leer(informe)?.RevisarAMano ?? []).Select(TextoAvisoAMano);
+        return (InformePreparacion.Leer(informe)?.RevisarAMano ?? []).Select(a => TextoAvisoAMano(a, botonCorregir.Disponible));
     }
 
     /// <param name="avisoCarta">El de un borrador recién creado sin la carta (solo sale en esa respuesta).</param>

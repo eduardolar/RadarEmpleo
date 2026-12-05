@@ -62,6 +62,13 @@ const CON_DETALLE: readonly string[] = [
   CODIGOS_ENVIO.adjuntosDemasiadoGrandes,
 ];
 
+/**
+ * AdjuntoCambiado sin «Ya lo he corregido» en la ficha (la demo, el móvil o los agentes apagados): como el aviso
+ * «revisar a mano» del borrador en ese caso
+ */
+export const TEXTO_ADJUNTO_CAMBIADO_SIN_BOTON =
+  'Un PDF ha cambiado en la carpeta desde que se revisó, así que no se envía. Si has corregido el Word, envíalo por tu cuenta, o pulsa «Ya lo he corregido» en la ficha desde el PC con los agentes encendidos.';
+
 /** Con «Sí, salió» o «No salió», EnvioNoConfirmable no es que ya no espere el OK */
 const NO_SIN_CONFIRMAR = 'Solo se puede decir si salió de un correo que está sin confirmar.';
 
@@ -71,9 +78,14 @@ const YA_NO_PREPARADA =
 
 /**
  * El mensaje de un error de los envíos: el de su `codigo` si es conocido; si no, el de la API.
- * `operacion`, la que ha fallado, afina el de EnvioNoConfirmable
+ * `operacion`, la que ha fallado, afina el de EnvioNoConfirmable. `conBotonCorregir`: hay «Ya lo he corregido» en la
+ * ficha (`agentesDisponibles`); sin él, AdjuntoCambiado no lo da como si estuviera
  */
-export function textoErrorEnvio(error: ErrorApi, operacion?: OperacionEnvio): string {
+export function textoErrorEnvio(
+  error: ErrorApi,
+  operacion?: OperacionEnvio,
+  conBotonCorregir = false,
+): string {
   const codigo = error.codigo;
   if (
     codigo === CODIGOS_ENVIO.noConfirmable &&
@@ -89,6 +101,9 @@ export function textoErrorEnvio(error: ErrorApi, operacion?: OperacionEnvio): st
   }
   if (codigo !== undefined && error.detalle && CON_DETALLE.includes(codigo)) {
     return error.detalle;
+  }
+  if (codigo === CODIGOS_ENVIO.adjuntoCambiado && !conBotonCorregir) {
+    return TEXTO_ADJUNTO_CAMBIADO_SIN_BOTON;
   }
   if (codigo !== undefined && Object.hasOwn(MENSAJE_CODIGO_ENVIO, codigo)) {
     return MENSAJE_CODIGO_ENVIO[codigo as CodigoEnvio];

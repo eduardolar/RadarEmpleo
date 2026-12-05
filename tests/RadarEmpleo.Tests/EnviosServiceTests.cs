@@ -33,6 +33,7 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
     private readonly EnviadorCorreoFalso _enviador = new();
     private readonly GuardiaEnvios _guardia = new();
     private readonly RegistroEnMemoria<EnviosService> _log = new();
+    private readonly BotonFijo _botonCorregir = new();
 
     public EnviosServiceTests()
     {
@@ -76,10 +77,17 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
         public void Caducar(TokenCorreo token) => Caducadas.Add(token);
     }
 
+    /// <summary>«Ya lo he corregido» como diga el test (por defecto, está: el PC con los agentes encendidos).</summary>
+    private sealed class BotonFijo : IBotonCorregir
+    {
+        public bool Disponible { get; set; } = true;
+    }
+
     /// <param name="guardiaCola">Por defecto, sin exclusión: esta API lleva siempre la BD.</param>
     private EnviosService Servicio(TestDbContextFactory? factory = null, GuardiaCola? guardiaCola = null) =>
         new(factory ?? Factory, Reloj, _conexion, new LectorAdjuntos(new RutasCurriculum(_carpeta), _opciones), _opciones,
-            _enviador, _guardia, Exportador, guardiaCola ?? new GuardiaCola(new OpcionesEjecutor("claude", [], _base, 5m, "")), _log);
+            _enviador, _guardia, Exportador, guardiaCola ?? new GuardiaCola(new OpcionesEjecutor("claude", [], _base, 5m, "")),
+            _botonCorregir, _log);
 
     /// <summary>Lo que se crea en el disco y en la ficha para una candidatura con su preparación Lista.</summary>
     private sealed record Preparada(int CandidaturaId, int PreparacionId, int CvId, int? CartaId, int EmpresaId);
@@ -182,10 +190,15 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
         Assert.Equal((dto.Id, Cuenta, dto.HashResumen), (guardado.Id, guardado.CuentaRemitente, guardado.HashResumen));
     }
 
-    [Fact]
-    public async Task Crear_ConAlgoQueRevisarAManoEnLaPreparacion_LoDiceEnLosAvisosDelBorrador()
+    [Theory]
+    [InlineData(true, " Cierra esta ventana, corrígelo en el Word, guárdalo y pulsa «Ya lo he corregido» en la ficha.")]
+    [InlineData(false, " Cierra esta ventana, corrígelo en el Word, guárdalo y envíalo por tu cuenta, o pulsa «Ya lo he corregido» " +
+        "en la ficha desde el PC con los agentes encendidos.")]
+    public async Task Crear_ConAlgoQueRevisarAManoEnLaPreparacion_LoDiceEnLosAvisosDelBorradorConElBotonSoloSiEsta(bool conBoton,
+        string despues)
     {
         _opciones.SoloACuentaConectada = false;
+        _botonCorregir.Disponible = conBoton;
         var informe = new InformePreparacion([], [])
         {
             RevisarAMano = [new AvisoAMano(TipoDocumento.CV, "p3.t1", "Pon «metodologías ágiles» en vez de «Scrum»."), new AvisoAMano(null, null, "Revisa la fecha.")]
@@ -194,9 +207,8 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
 
         var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
 
-        const string Despues = " Cierra esta ventana, corrígelo en el Word, guárdalo y pulsa «Ya lo he corregido» en la ficha.";
-        Assert.Equal(["El revisor ha visto esto en partes que la app no cambia: en el CV, pon «metodologías ágiles» en vez de «Scrum»." + Despues,
-            "El revisor ha visto esto en partes que la app no cambia: revisa la fecha." + Despues], dto.Avisos);
+        Assert.Equal(["El revisor ha visto esto en partes que la app no cambia: en el CV, pon «metodologías ágiles» en vez de «Scrum»." + despues,
+            "El revisor ha visto esto en partes que la app no cambia: revisa la fecha." + despues], dto.Avisos);
     }
 
     [Theory]

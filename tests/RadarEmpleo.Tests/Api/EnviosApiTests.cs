@@ -11,6 +11,7 @@ using RadarEmpleo.Api.Seguridad;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services;
+using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Correo;
 
@@ -43,8 +44,8 @@ public sealed class EnviosApiTests
     private sealed record Preparada(int CandidaturaId, int PreparacionId, int CvId, int CartaId);
 
     private static FabricaApi Fabrica(CanalPeticion canal = CanalPeticion.Local, string modo = "Local",
-        IReadOnlyDictionary<string, string?>? configuracion = null) =>
-        new(modo: modo, canal: canal, configuracion: configuracion, servicios: s =>
+        IReadOnlyDictionary<string, string?>? configuracion = null, bool agentes = false) =>
+        new(modo: modo, canal: canal, agentes: agentes, configuracion: configuracion, servicios: s =>
         {
             s.RemoveAll<IClock>();
             s.AddSingleton<IClock>(new RelojFijo(Ahora));
@@ -68,9 +69,11 @@ public sealed class EnviosApiTests
 
     /// <summary>
     /// Una candidatura de Acme Software (Preparada si <paramref name="preparada"/>) con, si <paramref name="lista"/>, su
-    /// preparación Lista y el CV y la carta en PDF en la carpeta de la semana, vinculados con su hash.
+    /// preparación Lista (con el informe del revisor <paramref name="informe"/>) y el CV y la carta en PDF en la carpeta de
+    /// la semana, vinculados con su hash.
     /// </summary>
-    private static async Task<Preparada> PreparadaAsync(FabricaApi fabrica, bool preparada = true, bool lista = true)
+    private static async Task<Preparada> PreparadaAsync(FabricaApi fabrica, bool preparada = true, bool lista = true,
+        string? informe = null)
     {
         await using var db = await BdAsync(fabrica);
         var candidatura = Candidatura.Nueva(new Empresa { Nombre = "Acme Software", NombreNormalizado = "acme software" }, "Backend .NET",
@@ -83,7 +86,7 @@ public sealed class EnviosApiTests
         var preparacion = Preparacion.Nueva(candidatura.Id, "CV_Persona.docx", "NET", true, Semana, Ahora.AddDays(-1));
         preparacion.EmpezarRedaccion(Ahora.AddDays(-1));
         preparacion.PasarARevision(Ahora.AddDays(-1), null, null, null);
-        preparacion.Aprobar(Ahora.AddDays(-1), null);
+        preparacion.Aprobar(Ahora.AddDays(-1), informe);
         db.Preparaciones.Add(preparacion);
         await db.SaveChangesAsync();
 
@@ -361,6 +364,40 @@ public sealed class EnviosApiTests
         var lista = await http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{p.CandidaturaId}/envios");
 
         Assert.Equal(("EsperaTuOk", borrador.HashResumen, (false, false, false, false)), (Estado(uno), Hash(uno), Puede(uno)));
+        Assert.Equal(uno.GetRawText(), Assert.Single(lista.EnumerateArray()).GetRawText());
+    }
+
+    public static TheoryData<CanalPeticion, string, bool, bool> QuienVeElAvisoAMano => new()
+    {
+        { CanalPeticion.Local, "Local", true, true },
+        { CanalPeticion.Local, "Local", false, false },
+        { CanalPeticion.Remoto, "Local", true, false },
+        { CanalPeticion.Publico, "Demo", false, false }
+    };
+
+    [Theory]
+    [MemberData(nameof(QuienVeElAvisoAMano))]
+    public async Task Obtener_ConAlgoQueRevisarAMano_SoloNombraYaLoHeCorregidoDesdeElPcConLosAgentes(CanalPeticion canal, string modo,
+        bool agentes, bool conBoton)
+    {
+        using var fabrica = Fabrica(canal, modo, agentes: agentes);
+        using var http = fabrica.CreateClient();
+        var informe = new InformePreparacion([], [])
+        {
+            RevisarAMano = [new AvisoAMano(TipoDocumento.CV, "contacto", "Revisa el teléfono.")]
+        }.Serializar();
+        var p = await PreparadaAsync(fabrica, informe: informe);
+        var borrador = await BorradorAsync(fabrica, p);
+
+        var uno = await http.GetFromJsonAsync<JsonElement>($"/api/envios/{borrador.Id}");
+        var lista = await http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{p.CandidaturaId}/envios");
+
+        var esperado = "El revisor ha visto esto en partes que la app no cambia: en el CV, revisa el teléfono. Cierra esta ventana, " +
+            (conBoton
+                ? "corrígelo en el Word, guárdalo y pulsa «Ya lo he corregido» en la ficha."
+                : "corrígelo en el Word, guárdalo y envíalo por tu cuenta, o pulsa «Ya lo he corregido» en la ficha desde el PC " +
+                  "con los agentes encendidos.");
+        Assert.Equal([EnviosService.AvisoSoloACuentaConectada, esperado], uno.GetProperty("avisos").EnumerateArray().Select(a => a.GetString()));
         Assert.Equal(uno.GetRawText(), Assert.Single(lista.EnumerateArray()).GetRawText());
     }
 

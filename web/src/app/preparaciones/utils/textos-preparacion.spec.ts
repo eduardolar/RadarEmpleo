@@ -435,11 +435,28 @@ describe('lo que hay que revisar a mano', () => {
     expect(textoRevisarAMano(conCv, 'hecho')).toBeNull();
   });
 
-  it('sin PDF en la ficha dice la carpeta; sin el botón (la demo, con fallos) no lo nombra', () => {
+  it('sin PDF en la ficha dice la carpeta; sin el botón (con fallos) no lo nombra', () => {
     const sinPdf = crearPreparacion({ carpetaSemana: 'S', revisarAMano: A_MANO, documentos: [] });
-    expect(textoRevisarAMano(sinPdf, 'otro', false)).toBe(
-      'La app no cambia fechas, datos de contacto ni titulaciones. El Word está en Curriculum, carpeta «S».',
+    const soloCarpeta =
+      'La app no cambia fechas, datos de contacto ni titulaciones. El Word está en Curriculum, carpeta «S».';
+    expect(textoRevisarAMano(sinPdf, 'otro', false)).toBe(soloCarpeta);
+    // Sin el Word en la ficha, ni con agentes saldría el botón: tampoco se nombra
+    expect(textoRevisarAMano(sinPdf, 'otro', false, true)).toBe(soloCarpeta);
+  });
+
+  it('sin el botón por falta de agentes (la demo), dice que se envíe por su cuenta o se pulse desde el PC con ellos', () => {
+    const conCv = crearPreparacion({
+      carpetaSemana: 'S',
+      revisarAMano: [{ documento: 'CV', tramo: null, texto: 'La fecha.' }],
+      documentos: [crearDocumento({ tipo: 'CV', nombreArchivo: 'CV_Ejemplo.pdf' })],
+    });
+    expect(textoRevisarAMano(conCv, 'otro', false, true)).toBe(
+      'La app no cambia fechas, datos de contacto ni titulaciones. Abre «CV_Ejemplo.docx» en Curriculum, carpeta «S». Corrígelo en el Word, guárdalo y envíalo por tu cuenta, o pulsa «Ya lo he corregido» desde el PC con los agentes encendidos.',
     );
+    expect(textoRevisarAMano(conCv, 'otro', false)).toBe(
+      'La app no cambia fechas, datos de contacto ni titulaciones. Abre «CV_Ejemplo.docx» en Curriculum, carpeta «S».',
+    );
+    expect(textoRevisarAMano(conCv, 'hecho', false, true)).toBeNull();
   });
 
   it('cada aviso con su documento y la primera letra en minúscula', () => {

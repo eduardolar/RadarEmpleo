@@ -29,6 +29,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router } from '@angular/router';
 import { filter, Observable, startWith, switchMap } from 'rxjs';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
+import { SistemaService } from '../../../core/services/sistema.service';
 import { CorreoService } from '../../../correo/services/correo.service';
 import { urlArchivo } from '../../../documentos/utils/url-archivo';
 import {
@@ -146,6 +147,11 @@ export class DialogoEnviarCorreo {
   private readonly destroyRef = inject(DestroyRef);
   private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly sistema = inject(SistemaService);
+  /** Si en la ficha está «Ya lo he corregido» (lo que dice AdjuntoCambiado) */
+  private readonly conBotonCorregir = computed(
+    () => this.sistema.info()?.agentesDisponibles === true,
+  );
   private readonly encabezado = viewChild.required<ElementRef<HTMLElement>>('encabezado');
   /** «Enviar correo» o «Guardar la vista previa», el que esté */
   private readonly principal = viewChild('principal', { read: ElementRef<HTMLElement> });
@@ -243,7 +249,7 @@ export class DialogoEnviarCorreo {
     if (this.desaparecido() || error?.estado === 404) {
       return TEXTO_NO_EXISTE;
     }
-    return error ? textoErrorEnvio(error, 'crear') : '';
+    return error ? textoErrorEnvio(error, 'crear', this.conBotonCorregir()) : '';
   });
   /** Sin `codigo` (sin red, 404, ya creando…) se puede volver a probar */
   protected readonly puedeReintentar = computed(
@@ -559,7 +565,7 @@ export class DialogoEnviarCorreo {
     // Con un 409 o sin respuesta, el servicio vuelve a pedir el envío: lo que cambie se verá solo
     this.errorEnvio.set(
       error.codigo !== CODIGOS_ENVIO.resumenCambiado
-        ? textoErrorEnvio(error, operacion)
+        ? textoErrorEnvio(error, operacion, this.conBotonCorregir())
         : habiaCambios
           ? TEXTO_RESUMEN_CAMBIADO
           : TEXTO_RESUMEN_CAMBIADO_SIN_CAMBIOS,
