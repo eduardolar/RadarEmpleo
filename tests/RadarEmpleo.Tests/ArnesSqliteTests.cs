@@ -102,6 +102,27 @@ public sealed class AntesDeConsultar(string contiene, Func<Task> accion) : DbCom
 }
 
 /// <summary>
+/// Ejecuta una acción justo antes de la primera escritura directa (<c>ExecuteUpdate</c>/<c>ExecuteDelete</c>) cuyo SQL
+/// contenga el texto dado, una sola vez: simula que otra petición escribe a la vez o que la BD está bloqueada (si la acción
+/// lanza).
+/// </summary>
+public sealed class AntesDeEscribir(string contiene, Func<Task> accion) : DbCommandInterceptor
+{
+    private Func<Task>? _pendiente = accion;
+
+    public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
+        CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+    {
+        if (_pendiente is { } pendiente && command.CommandText.Contains(contiene, StringComparison.Ordinal))
+        {
+            _pendiente = null;
+            await pendiente();
+        }
+        return result;
+    }
+}
+
+/// <summary>
 /// Arnés base para tests de servicios sobre SQLite EN MEMORIA (copiado de Siessta). QUÉ DA: una única
 /// conexión <c>DataSource=:memory:</c> abierta y compartida (mientras siga abierta, la BD en memoria vive
 /// y todos los contextos ven el mismo esquema y datos), el esquema ya creado con <c>EnsureCreated</c>,
@@ -163,6 +184,10 @@ public abstract class ArnesSqliteTests : IDisposable
     /// <summary>Factory sobre la misma BD que ejecuta <paramref name="accion"/> antes de la primera consulta con ese SQL (ver <see cref="AntesDeConsultar"/>).</summary>
     protected TestDbContextFactory FactoryAntesDeConsultar(string contiene, Func<Task> accion) =>
         new(new DbContextOptionsBuilder<AppDbContext>(Options).AddInterceptors(new AntesDeConsultar(contiene, accion)).Options);
+
+    /// <summary>Factory sobre la misma BD que ejecuta <paramref name="accion"/> antes de la primera escritura directa con ese SQL (ver <see cref="AntesDeEscribir"/>).</summary>
+    protected TestDbContextFactory FactoryAntesDeEscribir(string contiene, Func<Task> accion) =>
+        new(new DbContextOptionsBuilder<AppDbContext>(Options).AddInterceptors(new AntesDeEscribir(contiene, accion)).Options);
 
     /// <summary>
     /// <see cref="RecordatoriosService"/> sobre <paramref name="factory"/> (por defecto, <see cref="Factory"/>),

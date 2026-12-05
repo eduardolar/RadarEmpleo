@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
@@ -38,7 +39,8 @@ public static class CodigosMovil
 /// los dos solo se guarda el SHA-256, así que el token se valida buscando su hash por el índice único
 /// (<see cref="ValidarAsync"/>), sin comparar cadenas. Es un singleton por el código pendiente.
 /// </summary>
-public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> factory, IClock reloj, IOptions<OpcionesMovil> opciones)
+public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> factory, IClock reloj, IOptions<OpcionesMovil> opciones,
+    ILogger<DispositivosMovilService> log)
 {
     private readonly Lock _cerrojo = new();
     private CodigoPendiente? _pendiente;
@@ -95,7 +97,7 @@ public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> fac
 
     /// <summary>
     /// El id del móvil vinculado (y no desvinculado) con ese token, o null. Apunta el último uso como mucho una vez por
-    /// minuto.
+    /// minuto (<see cref="ApuntarUsoAsync"/>).
     /// </summary>
     public async Task<int?> ValidarAsync(string? token, CancellationToken cancelacion = default)
     {
@@ -109,10 +111,27 @@ public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> fac
         if (movil is null) return null;
 
         var ahora = reloj.AhoraUtc;
-        if (ReglasMovil.TocaApuntarUso(movil.UltimoUso, ahora))
-            await db.DispositivosMovil.Where(d => d.Id == movil.Id)
-                .ExecuteUpdateAsync(s => s.SetProperty(d => d.UltimoUso, (DateTime?)ahora), cancelacion);
+        if (ReglasMovil.TocaApuntarUso(movil.UltimoUso, ahora)) await ApuntarUsoAsync(db, movil.Id, ahora, cancelacion);
         return movil.Id;
+    }
+
+    /// <summary>
+    /// Apunta el último uso del móvil si no se ha apuntado en el último minuto. La condición va en la misma escritura: dos
+    /// peticiones a la vez no lo apuntan dos veces. Si no se puede (la BD está bloqueada), lo deja en el log y la petición
+    /// sigue: apuntar el uso nunca la tumba.
+    /// </summary>
+    private async Task ApuntarUsoAsync(AppDbContext db, int id, DateTime ahora, CancellationToken cancelacion)
+    {
+        var limite = ahora - ReglasMovil.IntervaloUltimoUso;
+        try
+        {
+            await db.DispositivosMovil.Where(d => d.Id == id && (d.UltimoUso == null || d.UltimoUso <= limite))
+                .ExecuteUpdateAsync(s => s.SetProperty(d => d.UltimoUso, (DateTime?)ahora), cancelacion);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogWarning(e, "No se ha podido apuntar el último uso del móvil {Id}; la petición sigue.", id);
+        }
     }
 
     /// <summary>Los móviles vinculados (sin los desvinculados), el último primero.</summary>

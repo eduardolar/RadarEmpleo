@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Contratos;
@@ -14,14 +15,21 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
     private const string Direccion = "radar-pc.tail0000.ts.net";
 
     private readonly DispositivosMovilService _servicio;
+    private readonly RegistroEnMemoria<DispositivosMovilService> _registro = new();
 
     public DispositivosMovilServiceTests()
     {
         _servicio = Nuevo(Direccion);
     }
 
-    private DispositivosMovilService Nuevo(string? direccion) =>
-        new(Factory, Reloj, Microsoft.Extensions.Options.Options.Create(new OpcionesMovil { DireccionRemota = direccion }));
+    private DispositivosMovilService Nuevo(string? direccion, TestDbContextFactory? factory = null) =>
+        new(factory ?? Factory, Reloj, Microsoft.Extensions.Options.Options.Create(new OpcionesMovil { DireccionRemota = direccion }), _registro);
+
+    private async Task<DateTime?> UltimoUso()
+    {
+        await using var db = CreateContext();
+        return (await db.DispositivosMovil.SingleAsync()).UltimoUso;
+    }
 
     private static string Codigo(VinculoMovilDto vinculo)
     {
@@ -138,12 +146,42 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
         Reloj.Avanzar(TimeSpan.FromSeconds(1));
         await _servicio.ValidarAsync(movil.Token);
         Assert.Equal(AhoraInicial.AddMinutes(1), await UltimoUso());
+    }
 
-        async Task<DateTime?> UltimoUso()
+    /// <summary>
+    /// Otra petición del mismo móvil apunta el uso entre la lectura y la escritura: la condición va en la escritura, así que
+    /// no se vuelve a apuntar dentro del mismo minuto.
+    /// </summary>
+    [Fact]
+    public async Task Validar_SiOtraPeticionAcabaDeApuntarElUso_NoLoVuelveAApuntar()
+    {
+        var movil = await _servicio.CanjearAsync(Codigo(_servicio.CrearVinculo("Móvil")));
+        var otraPeticion = AhoraInicial.AddSeconds(-30);
+        var servicio = Nuevo(Direccion, FactoryAntesDeEscribir("UPDATE", async () =>
         {
             await using var db = CreateContext();
-            return (await db.DispositivosMovil.SingleAsync()).UltimoUso;
-        }
+            await db.DispositivosMovil.ExecuteUpdateAsync(s => s.SetProperty(d => d.UltimoUso, (DateTime?)otraPeticion));
+        }));
+
+        Assert.Equal(movil.Id, await servicio.ValidarAsync(movil.Token));
+
+        Assert.Equal(otraPeticion, await UltimoUso());
+    }
+
+    /// <summary>Si la BD está bloqueada al apuntar el uso, la petición sigue (el móvil vale) y queda un aviso en el log.</summary>
+    [Fact]
+    public async Task Validar_ConLaBdBloqueadaAlApuntarElUso_ValeIgualYLoDejaEnElLog()
+    {
+        var movil = await _servicio.CanjearAsync(Codigo(_servicio.CrearVinculo("Móvil")));
+        var servicio = Nuevo(Direccion, FactoryAntesDeEscribir("UPDATE", () => throw new SqliteException("database is locked", 5)));
+
+        Assert.Equal(movil.Id, await servicio.ValidarAsync(movil.Token));
+
+        Assert.Null(await UltimoUso());
+        var aviso = Assert.Single(_registro.Mensajes);
+        Assert.StartsWith($"No se ha podido apuntar el último uso del móvil {movil.Id}; la petición sigue. Microsoft.Data.Sqlite.SqliteException",
+            aviso, StringComparison.Ordinal);
+        Assert.DoesNotContain(movil.Token, aviso, StringComparison.Ordinal);
     }
 
     [Theory]
