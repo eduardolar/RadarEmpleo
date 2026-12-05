@@ -59,7 +59,7 @@ En una frase, sin viñetas: los portales que no has podido leer y por qué; o «
 La app lee cada oferta de su línea, así que cada una va **en una sola línea**, con ese orden exacto:
 - la viñeta «- » y, en negrita, el encaje («Alto», «Medio» o «Tiro largo»), un punto medio «·», la empresa, una raya «—» y el puesto;
 - si el nombre de la empresa lleva una raya «—», cámbiala por un guion «-»;
-- entre paréntesis, los detalles; después «Pega:» y la pega; y **al final, la dirección https de la oferta**, la que has abierto, sin nada detrás;
+- entre paréntesis, los detalles; después «Pega:» y la pega; y **al final, la dirección https de la oferta**, la que has abierto, sin nada detrás y sin lo que va tras «?» o «#» (seguimiento, búsqueda, origen), salvo el identificador de la oferta en los portales que lo llevan ahí: el `jk` de Indeed, el `jl` de Glassdoor o el `gh_jid` de Greenhouse;
 - no pongas ninguna otra dirección en la línea de la oferta, solo la del final;
 - de mejor a peor encaje, y como mucho 15.
 
@@ -69,7 +69,7 @@ Fuera de «Recomendadas» no pongas viñetas, enlaces ni rayas «—». Si no ha
 
 Cuando el informe esté escrito, responde solo con el objeto del esquema, en español:
 - `resumen`: una o dos frases (como mucho 300 caracteres) con cuántas ofertas propones y cómo ha ido.
-- `ofertas`: las mismas del informe y en el mismo orden, cada una con `empresa`, `puesto`, `enlace` (la dirección https que has abierto), `encaje` («Alto», «Medio» o «TiroLargo») y `pega` (la misma del informe, o null si no hay).
+- `ofertas`: las mismas del informe y en el mismo orden, cada una con `empresa`, `puesto`, `enlace` (la dirección https que has abierto, exactamente la misma del informe: sin lo que va tras «?» o «#», salvo el identificador de la oferta), `encaje` («Alto», «Medio» o «TiroLargo») y `pega` (la misma del informe, o null si no hay).
 - `portalesSinRevisar`: los nombres de los portales que no has podido leer (lista vacía si los has leído todos).
 
 <<<RASTREO

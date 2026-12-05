@@ -118,11 +118,16 @@ builder.Services.AddSingleton<SembradorDemo>();
 builder.Services.AddSingleton<IHostedService>(ConfiguracionDemo.Resembrado);
 
 // --- Canal por el NOMBRE del endpoint: cada conexión de «Local», «Remoto» o «Publico» (la demo) lleva su marca ---
-builder.WebHost.ConfigureKestrel((contexto, kestrel) => kestrel
-    .Configure(ConfiguracionDemo.SeccionKestrel(contexto.Configuration))
-    .Endpoint("Local", e => e.ListenOptions.Use(ClasificadorCanalKestrel.MarcarCanal(CanalPeticion.Local)))
-    .Endpoint("Remoto", e => e.ListenOptions.Use(ClasificadorCanalKestrel.MarcarCanal(CanalPeticion.Remoto)))
-    .Endpoint("Publico", e => e.ListenOptions.Use(ClasificadorCanalKestrel.MarcarCanal(CanalPeticion.Publico))));
+// Sin la cabecera «Server: Kestrel»: no dice con qué servidor está hecha.
+builder.WebHost.ConfigureKestrel((contexto, kestrel) =>
+{
+    kestrel.AddServerHeader = false;
+    kestrel
+        .Configure(ConfiguracionDemo.SeccionKestrel(contexto.Configuration))
+        .Endpoint("Local", e => e.ListenOptions.Use(ClasificadorCanalKestrel.MarcarCanal(CanalPeticion.Local)))
+        .Endpoint("Remoto", e => e.ListenOptions.Use(ClasificadorCanalKestrel.MarcarCanal(CanalPeticion.Remoto)))
+        .Endpoint("Publico", e => e.ListenOptions.Use(ClasificadorCanalKestrel.MarcarCanal(CanalPeticion.Publico)));
+});
 
 // --- API: controladores, enums como texto en JSON, ProblemDetails, 400 en español y 409 para reglas de negocio ---
 // Enums SOLO como texto: con allowIntegerValues: false, {"estado":99} o "modalidad":42 dan 400 en vez
@@ -223,7 +228,7 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
-// Lo primero: la política de contenido también va en las respuestas de error.
+// Lo primero: las cabeceras de seguridad también van en las respuestas de error.
 app.UseCabecerasSeguridad();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
