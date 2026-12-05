@@ -194,7 +194,7 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
 
         var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
 
-        const string Despues = " Corrígelo en el Word y pulsa «Ya lo he corregido»: la app vuelve a sacar el PDF.";
+        const string Despues = " Cierra esta ventana, corrígelo en el Word, guárdalo y pulsa «Ya lo he corregido» en la ficha.";
         Assert.Equal(["El revisor ha visto esto en partes que la app no cambia: en el CV, pon «metodologías ágiles» en vez de «Scrum»." + Despues,
             "El revisor ha visto esto en partes que la app no cambia: revisa la fecha." + Despues], dto.Avisos);
     }

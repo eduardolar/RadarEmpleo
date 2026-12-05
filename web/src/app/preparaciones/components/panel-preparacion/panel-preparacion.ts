@@ -43,6 +43,7 @@ import {
   etiquetaListaConAvisos,
   fraseRevisarAMano,
   hayQueRevisarAMano,
+  pdfsConAvisos,
   relojPreparacion,
   soloFaltaCopiar,
   TEXTO_DURACION_PREPARACION,
@@ -329,22 +330,12 @@ export class PanelPreparacion {
     if (!this.lista() || this.pasoEnvio() === 'hecho' || !this.operable()) {
       return [];
     }
-    const conAvisos = new Set(p.revisarAMano.map((aviso) => aviso.documento));
-    return (['CV', 'Carta'] as const)
-      .filter((tipo) => conAvisos.has(tipo) || conAvisos.has(null))
-      .flatMap((tipo) => {
-        const pdf = p.documentos.find((d) => d.tipo === tipo && d.extension === 'pdf');
-        return pdf
-          ? [
-              {
-                tipo,
-                fechaAlta: pdf.fechaAlta,
-                nombre: TIPO_DOCUMENTO_CON_ARTICULO[tipo],
-                sacando: `Sacando el PDF ${DEL_DOCUMENTO[tipo]}…`,
-              },
-            ]
-          : [];
-      });
+    return pdfsConAvisos(p).map(({ tipo, fechaAlta }) => ({
+      tipo,
+      fechaAlta,
+      nombre: TIPO_DOCUMENTO_CON_ARTICULO[tipo],
+      sacando: `Sacando el PDF ${DEL_DOCUMENTO[tipo]}…`,
+    }));
   });
   /** El documento que se está convirtiendo (puede tardar: usa Word), para su «Sacando el PDF…» */
   protected readonly corrigiendo = computed((): DocumentoCorregible | null => {

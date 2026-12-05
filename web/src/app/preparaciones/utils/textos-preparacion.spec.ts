@@ -5,6 +5,7 @@ import {
   FalloPreparacion,
   Preparacion,
 } from '../interfaces/preparacion.interface';
+import { crearDocumento } from '../../documentos/utils/documento-de-prueba';
 import { crearPreparacion } from './preparacion-de-prueba';
 import {
   documentosDe,
@@ -391,16 +392,32 @@ describe('lo que hay que revisar a mano', () => {
     );
   });
 
-  it('el texto dice dónde está el Word y que se pulse «Ya lo he corregido»; ya enviada, no dice nada', () => {
-    expect(textoRevisarAMano({ carpetaSemana: 'Semana 2026-11-30 (30 nov - 6 dic)' })).toBe(
-      'La app no cambia fechas, datos de contacto ni titulaciones: el Word está en Curriculum, carpeta «Semana 2026-11-30 (30 nov - 6 dic)». Corrígelo en el Word y pulsa «Ya lo he corregido»: la app vuelve a sacar el PDF.',
+  it('el texto dice qué Word abrir y dónde, y que se guarde y se pulse «Ya lo he corregido»', () => {
+    const conCv = crearPreparacion({
+      carpetaSemana: 'Semana 2026-11-30 (30 nov - 6 dic)',
+      revisarAMano: [{ documento: 'CV', tramo: null, texto: 'La fecha.' }],
+      documentos: [
+        crearDocumento({ tipo: 'CV', nombreArchivo: 'CV_Ejemplo_NET_Acme.pdf' }),
+        crearDocumento({ id: 2, tipo: 'Carta', nombreArchivo: 'Carta_Ejemplo_Acme.pdf' }),
+      ],
+    });
+    expect(textoRevisarAMano(conCv)).toBe(
+      'La app no cambia fechas, datos de contacto ni titulaciones. Abre «CV_Ejemplo_NET_Acme.docx» en Curriculum, carpeta «Semana 2026-11-30 (30 nov - 6 dic)». Corrígelo en el Word, guárdalo y pulsa «Ya lo he corregido»: la app vuelve a sacar el PDF (tarda unos segundos).',
     );
-    expect(textoRevisarAMano({ carpetaSemana: 'S' }, 'hecho')).toBeNull();
+    // Un aviso sin documento nombra los dos
+    expect(
+      textoRevisarAMano({
+        ...conCv,
+        revisarAMano: [{ documento: null, tramo: null, texto: 'La fecha.' }],
+      }),
+    ).toContain('Abre «CV_Ejemplo_NET_Acme.docx» y «Carta_Ejemplo_Acme.docx» en Curriculum');
+    expect(textoRevisarAMano(conCv, 'hecho')).toBeNull();
   });
 
-  it('sin el botón (la demo, con fallos) no lo nombra', () => {
-    expect(textoRevisarAMano({ carpetaSemana: 'S' }, 'otro', false)).toBe(
-      'La app no cambia fechas, datos de contacto ni titulaciones: el Word está en Curriculum, carpeta «S».',
+  it('sin PDF en la ficha dice la carpeta; sin el botón (la demo, con fallos) no lo nombra', () => {
+    const sinPdf = crearPreparacion({ carpetaSemana: 'S', revisarAMano: A_MANO, documentos: [] });
+    expect(textoRevisarAMano(sinPdf, 'otro', false)).toBe(
+      'La app no cambia fechas, datos de contacto ni titulaciones. El Word está en Curriculum, carpeta «S».',
     );
   });
 

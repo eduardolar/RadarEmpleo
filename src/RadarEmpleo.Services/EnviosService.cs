@@ -38,8 +38,8 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     /// (<see cref="DocumentoCorregidoService"/>) vuelve a sacar el PDF y lo deja como el revisado.
     /// </summary>
     public static string TextoAvisoAMano(AvisoAMano aviso) =>
-        $"El revisor ha visto esto en partes que la app no cambia: {aviso.Frase().TrimEnd('.', ' ')}. Corrígelo en el Word y " +
-        "pulsa «Ya lo he corregido»: la app vuelve a sacar el PDF.";
+        $"El revisor ha visto esto en partes que la app no cambia: {aviso.Frase().TrimEnd('.', ' ')}. Cierra esta ventana, " +
+        "corrígelo en el Word, guárdalo y pulsa «Ya lo he corregido» en la ficha.";
     public const string AvisoSoloACuentaConectada =
         "Modo prueba: de momento solo se puede enviar a tu propia cuenta de correo.";
     public const string MensajeDestinoNoPermitido =

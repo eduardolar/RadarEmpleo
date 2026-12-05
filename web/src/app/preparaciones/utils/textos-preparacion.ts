@@ -1,6 +1,12 @@
 import { conPunto, duracion } from '../../agentes/utils/textos-ejecucion';
 import { ErrorApi } from '../../core/interfaces/error-api.interface';
-import { AvisoAMano, EstadoPreparacion, Preparacion } from '../interfaces/preparacion.interface';
+import { Documento } from '../../documentos/interfaces/documento.interface';
+import {
+  AvisoAMano,
+  DocumentoCorregible,
+  EstadoPreparacion,
+  Preparacion,
+} from '../interfaces/preparacion.interface';
 
 // Como en los agentes, en pantalla no sale ninguna cifra en USD: el coste solo es para la API.
 
@@ -123,22 +129,44 @@ export function tituloRevisarAMano(
 
 /** La indicación de los avisos «revisar a mano» cuando se puede pulsar «Ya lo he corregido» */
 export const TEXTO_CORREGIR_EN_EL_WORD =
-  'Corrígelo en el Word y pulsa «Ya lo he corregido»: la app vuelve a sacar el PDF.';
+  'Corrígelo en el Word, guárdalo y pulsa «Ya lo he corregido»: la app vuelve a sacar el PDF (tarda unos segundos).';
 
 /**
- * Por qué no lo ha arreglado la app, dónde está el Word y qué hacer al corregirlo, sin jerga. null si ya no toca
+ * Los PDF de la preparación con algo que revisar a mano, el CV primero: los dos si un aviso no dice de cuál. Son los
+ * de «Ya lo he corregido» y sus .docx, los que hay que abrir
+ */
+export function pdfsConAvisos(
+  preparacion: Pick<Preparacion, 'revisarAMano' | 'documentos'>,
+): (Documento & { tipo: DocumentoCorregible })[] {
+  const conAvisos = new Set(preparacion.revisarAMano.map((aviso) => aviso.documento));
+  return (['CV', 'Carta'] as const)
+    .filter((tipo) => conAvisos.has(tipo) || conAvisos.has(null))
+    .flatMap((tipo) => {
+      const pdf = preparacion.documentos.find((d) => d.tipo === tipo && d.extension === 'pdf');
+      return pdf ? [{ ...pdf, tipo }] : [];
+    });
+}
+
+/**
+ * Por qué no lo ha arreglado la app, qué Word abrir y dónde, y qué hacer al corregirlo, sin jerga. null si ya no toca
  * enviarla. `puedeCorregir`: está «Ya lo he corregido» (sin agentes, como en la demo, no sale y no se nombra)
  */
 export function textoRevisarAMano(
-  preparacion: Pick<Preparacion, 'carpetaSemana'>,
+  preparacion: Pick<Preparacion, 'carpetaSemana' | 'revisarAMano' | 'documentos'>,
   paso: PasoEnvio = 'otro',
   puedeCorregir = true,
 ): string | null {
   if (paso === 'hecho') {
     return null;
   }
-  const porQue = `La app no cambia fechas, datos de contacto ni titulaciones: el Word está en Curriculum, carpeta «${preparacion.carpetaSemana}».`;
-  return puedeCorregir ? `${porQue} ${TEXTO_CORREGIR_EN_EL_WORD}` : porQue;
+  const carpeta = `Curriculum, carpeta «${preparacion.carpetaSemana}»`;
+  const words = pdfsConAvisos(preparacion).map(
+    (pdf) => `«${pdf.nombreArchivo.replace(/\.pdf$/i, '.docx')}»`,
+  );
+  const donde =
+    words.length > 0 ? `Abre ${words.join(' y ')} en ${carpeta}.` : `El Word está en ${carpeta}.`;
+  const frase = `La app no cambia fechas, datos de contacto ni titulaciones. ${donde}`;
+  return puedeCorregir ? `${frase} ${TEXTO_CORREGIR_EN_EL_WORD}` : frase;
 }
 
 /** El aviso de la ficha cuando «Ya lo he corregido» sale bien */

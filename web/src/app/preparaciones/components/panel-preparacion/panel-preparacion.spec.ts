@@ -296,7 +296,7 @@ describe('PanelPreparacion', () => {
       const aMano = elemento().querySelector('.panel-preparacion__a-mano')!;
       expect(aMano.querySelector('h4')?.textContent?.trim()).toBe('Revisa a mano antes de enviar');
       expect(aMano.querySelector('p')?.textContent?.trim()).toBe(
-        'La app no cambia fechas, datos de contacto ni titulaciones: el Word está en Curriculum, carpeta «Semana 2026-11-30 (30 nov - 6 dic)». Corrígelo en el Word y pulsa «Ya lo he corregido»: la app vuelve a sacar el PDF.',
+        'La app no cambia fechas, datos de contacto ni titulaciones. Abre «CV_Ejemplo_Persona_NET_MarcoTalento.docx» en Curriculum, carpeta «Semana 2026-11-30 (30 nov - 6 dic)». Corrígelo en el Word, guárdalo y pulsa «Ya lo he corregido»: la app vuelve a sacar el PDF (tarda unos segundos).',
       );
       expect([...aMano.querySelectorAll('li')].map((li) => li.textContent!.trim())).toEqual([
         'En el CV, pon «metodologías ágiles» en vez de «Scrum».',
