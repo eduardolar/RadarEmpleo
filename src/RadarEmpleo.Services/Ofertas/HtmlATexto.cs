@@ -16,7 +16,8 @@ namespace RadarEmpleo.Services.Ofertas;
 /// a los lectores de pantalla y suele ser texto que sí se ve. Es lo barato, no un navegador: no interpreta las hojas de
 /// estilo ni las clases, así que un texto oculto de otra forma (una clase, letra de tamaño 0, fuera de la pantalla)
 /// sigue pasando; por eso el texto va al prompt como DATOS. Si la etiqueta oculta no tiene su cierre, no se quita nada
-/// (mejor que pase que comerse la oferta), y <c>html</c> y <c>body</c> no se quitan nunca.
+/// (mejor que pase que comerse la oferta), y <c>html</c> y <c>body</c> no se quitan nunca. Buscar los cierres tiene un
+/// tope (<see cref="MaximoOcultosSinCierre"/> y <see cref="VecesPaginaBuscandoOcultos"/>): pasado, el resto pasa como texto.
 /// </para>
 /// </summary>
 public static class HtmlATexto
@@ -34,6 +35,16 @@ public static class HtmlATexto
     /// </summary>
     public const int MaximoOcultosSinCierre = 20;
 
+    /// <summary>
+    /// Cuánto se puede recorrer en total buscando dónde acaban los ocultos, en veces el tamaño de la página (más un
+    /// suelo para las pequeñas). Los que sí cierran también cuentan: miles de <c>&lt;div hidden&gt;</c> con un solo
+    /// <c>&lt;/div&gt;</c> al final cierran todos y cada uno recorrería la página entera. Pasado el tope, como con
+    /// <see cref="MaximoOcultosSinCierre"/>, ya no se mira si algo está oculto y el resto pasa como texto.
+    /// </summary>
+    public const int VecesPaginaBuscandoOcultos = 2;
+
+    private const int SueloBuscandoOcultos = 64 * 1024;
+
     private static readonly HashSet<string> Bloques =
     [
         "p", "div", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "tr", "table", "section", "article", "header",
@@ -47,6 +58,7 @@ public static class HtmlATexto
         var cierres = new Dictionary<string, int>();
         var titulo = "";
         var ocultosSinCierre = 0;
+        var presupuestoOcultos = (long)VecesPaginaBuscandoOcultos * html.Length + SueloBuscandoOcultos;
         var i = 0;
         while (i < html.Length)
         {
@@ -84,10 +96,10 @@ public static class HtmlATexto
                 salida.Append(' ');
                 continue;
             }
-            if (!cierre && ocultosSinCierre < MaximoOcultosSinCierre && nombre is not ("!" or "html" or "body") && !Vacios.Contains(nombre)
-                && EstaOculta(html, atributos, fin))
+            if (!cierre && ocultosSinCierre < MaximoOcultosSinCierre && presupuestoOcultos > 0 && nombre is not ("!" or "html" or "body")
+                && !Vacios.Contains(nombre) && EstaOculta(html, atributos, fin))
             {
-                var finOculto = FinDelOculto(html, nombre, fin, cierres);
+                var finOculto = FinDelOculto(html, nombre, fin, cierres, ref presupuestoOcultos);
                 if (finOculto >= 0)
                 {
                     i = finOculto;
@@ -251,20 +263,35 @@ public static class HtmlATexto
     /// <summary>
     /// Dónde acaba el elemento oculto <paramref name="nombre"/> abierto antes de <paramref name="desde"/>: tras su
     /// cierre, contando los del mismo nombre que se abran dentro. Lo que no es texto (un script con un «&lt;/div&gt;»
-    /// escrito dentro) se salta entero. -1 si no tiene cierre.
+    /// escrito dentro) se salta entero. -1 si no tiene cierre o si para encontrarlo hay que recorrer más de lo que queda
+    /// de <paramref name="presupuesto"/>, al que se resta lo recorrido (y se queda a 0 o menos si no llega).
     /// </summary>
-    private static int FinDelOculto(string html, string nombre, int desde, Dictionary<string, int> cierres)
+    private static int FinDelOculto(string html, string nombre, int desde, Dictionary<string, int> cierres, ref long presupuesto)
+    {
+        // Sin ningún «</nombre» por delante no puede cerrar: no hace falta recorrer nada.
+        if (BuscarCierre(html, nombre, desde, cierres) < 0) return -1;
+        var (fin, hasta) = RecorrerHastaElCierre(html, nombre, desde, cierres, desde + presupuesto);
+        presupuesto -= hasta - desde;
+        return fin;
+    }
+
+    /// <summary>
+    /// <see cref="FinDelOculto"/> sin el presupuesto: el fin (o -1) y hasta dónde ha recorrido. Deja de buscar en cuanto
+    /// pasa de <paramref name="limite"/>.
+    /// </summary>
+    private static (int Fin, int Hasta) RecorrerHastaElCierre(string html, string nombre, int desde, Dictionary<string, int> cierres, long limite)
     {
         var hondo = 1;
         var i = desde;
         while (true)
         {
+            if (i > limite) return (-1, i);
             var menor = html.IndexOf('<', i);
-            if (menor < 0) return -1;
+            if (menor < 0) return (-1, html.Length);
             if (string.CompareOrdinal(html, menor, "<!--", 0, 4) == 0)
             {
                 var finComentario = html.IndexOf("-->", menor + 4, StringComparison.Ordinal);
-                if (finComentario < 0) return -1;
+                if (finComentario < 0) return (-1, html.Length);
                 i = finComentario + 3;
                 continue;
             }
@@ -278,13 +305,13 @@ public static class HtmlATexto
             {
                 var inicioCierre = BuscarCierre(html, etiqueta.Nombre, i, cierres);
                 var finCierre = inicioCierre < 0 ? -1 : html.IndexOf('>', inicioCierre);
-                if (finCierre < 0) return -1;
+                if (finCierre < 0) return (-1, html.Length);
                 i = finCierre + 1;
                 continue;
             }
             if (etiqueta.Nombre != nombre) continue;
             if (!etiqueta.Cierre) hondo++;
-            else if (--hondo == 0) return i;
+            else if (--hondo == 0) return (i, i);
         }
     }
 
