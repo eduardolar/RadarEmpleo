@@ -29,7 +29,19 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     /// <summary>Veces que se intenta guardar cómo ha acabado un envío si otra petición cambia la candidatura entre medias.</summary>
     private const int IntentosGuardar = 3;
 
-    public const string MensajeSoloCorreo = "De momento las candidaturas solo se pueden enviar por correo.";
+    public const string MensajeSinCanal = "Falta el canal del envío.";
+    public const string MensajeCanalNoPermitido =
+        "Esta candidatura no se puede enviar por ese canal: elige el correo, el previsto en la preparación o el del enlace de la oferta.";
+    public const string MensajeOfertaCerrada =
+        "Según el último análisis, la oferta ya no admite candidaturas. Si sabes que sigue abierta, pulsa «Usar igualmente».";
+    public const string MensajeResumenCambiadoPortal =
+        "La solicitud ha cambiado desde que abriste la hoja (en otra pestaña o un PDF en el disco): vuelve a cargarla.";
+    public const string AvisoOfertaCerrada = "La oferta parece cerrada según el último análisis: compruébalo antes de solicitar.";
+    public const string AvisoSinTextoCarta = "No se ha podido sacar el texto de la carta: cópialo de su Word o del PDF.";
+    public const string MensajeAdjuntoCambiadoPortal =
+        "Un PDF de esta solicitud ha cambiado desde que se revisó: descarta la solicitud y prepárala otra vez, o mueve la " +
+        "candidatura a Enviada.";
+    public const string MensajeSinHoja = "Este envío es por correo: no tiene hoja de solicitud.";
     public const string MensajeResumenCambiado =
         "El correo ha cambiado desde que abriste la vista previa (en otra pestaña o un PDF en el disco): vuelve a cargarla.";
     /// <summary>
@@ -58,17 +70,20 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     public const string ComentarioEnviada = "Enviada por correo desde RadarEmpleo";
 
     /// <summary>
-    /// Crea el borrador del correo en EsperaTuOk: los PDF de la última preparación Lista, el destino del último envío a la
-    /// misma empresa (o el de la preparación, o vacío) y el asunto y el cuerpo de <see cref="PlantillaCorreo"/>. Si solo
-    /// falla la carta, va el CV y la respuesta lleva un aviso de por qué (<see cref="LectorAdjuntos.LeerParaBorrador"/>).
+    /// Por <c>Correo</c>, crea el borrador en EsperaTuOk: los PDF de la última preparación Lista, el destino del último envío a
+    /// la misma empresa (o el de la preparación, o vacío) y el asunto y el cuerpo de <see cref="PlantillaCorreo"/>. Por un
+    /// portal, la solicitud en LoTerminasTu con el enlace de la candidatura y los mismos PDF (F10a): Eduardo la envía él. Si
+    /// solo falla la carta, va el CV y la respuesta lleva un aviso de por qué (<see cref="LectorAdjuntos.LeerParaBorrador"/>).
     /// Null si la candidatura no existe.
     /// </summary>
-    /// <exception cref="ValidacionException">El canal no es <c>Correo</c>.</exception>
+    /// <exception cref="ValidacionException">Sin canal o con uno que no se ofrece (<see cref="CanalesAsync"/>), o el enlace de la oferta no vale para un portal (campo <c>enlace</c>).</exception>
     /// <exception cref="ReglaNegocioException">Los de <see cref="ReglasEnvio.Comprobar"/> (<see cref="CodigosEnvio.Activo"/>
-    /// con <c>envioActivoId</c>…) y lo que falle con el CV (<see cref="LectorAdjuntos.Leer"/>).</exception>
+    /// con <c>envioActivoId</c>…), por un portal con la
+    /// oferta cerrada según el último análisis y sin <see cref="CrearEnvioRequest.UsarIgualmente"/>
+    /// (<see cref="CodigosPreparacion.OfertaCerrada"/>) y lo que falle con el CV (<see cref="LectorAdjuntos.Leer"/>).</exception>
     public async Task<EnvioDto?> CrearAsync(int candidaturaId, CrearEnvioRequest peticion, CancellationToken cancelacion = default)
     {
-        if (peticion.Canal != CanalEnvio.Correo) throw new ValidacionException(MensajeSoloCorreo, CampoCanal);
+        if (peticion.Canal is not { } canal || !Enum.IsDefined(canal)) throw new ValidacionException(MensajeSinCanal, CampoCanal);
         await using var db = await factory.CreateDbContextAsync(cancelacion);
         var candidatura = await db.Candidaturas.AsNoTracking().Include(c => c.Empresa).Include(c => c.Documentos)
             .FirstOrDefaultAsync(c => c.Id == candidaturaId, cancelacion);
@@ -77,13 +92,25 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         var preparaciones = await db.Preparaciones.AsNoTracking().Where(p => p.CandidaturaId == candidaturaId).ToListAsync(cancelacion);
         var envios = await db.Envios.AsNoTracking().Where(e => e.CandidaturaId == candidaturaId).ToListAsync(cancelacion);
         var preparacion = ReglasEnvio.Comprobar(candidatura, preparaciones, envios);
+        if (!Permitidos(preparacion, candidatura).Contains(canal)) throw new ValidacionException(MensajeCanalNoPermitido, CampoCanal);
+        if (canal != CanalEnvio.Correo && !peticion.UsarIgualmente && await OfertaCerradaAsync(db, candidaturaId, cancelacion))
+            throw new ReglaNegocioException(MensajeOfertaCerrada, CodigosPreparacion.OfertaCerrada);
         var (adjuntos, avisoCarta) = lector.LeerParaBorrador(preparacion, candidatura.Documentos);
 
-        var (de, nombre) = CuentaConectada();
-        var correo = PlantillaCorreo.Proponer(candidatura.Puesto, candidatura.Empresa.Nombre, nombre,
-            conCarta: adjuntos.Any(a => a.Tipo == TipoDocumento.Carta));
-        var envio = Envio.Nuevo(candidaturaId, preparacion.Id, de, await DestinoPropuestoAsync(db, candidatura, preparacion, cancelacion),
-            correo.Asunto, correo.Cuerpo, adjuntos.Select(a => a.Adjunto).ToList(), reloj.AhoraUtc);
+        Envio envio;
+        if (canal == CanalEnvio.Correo)
+        {
+            var (de, nombre) = CuentaConectada();
+            var correo = PlantillaCorreo.Proponer(candidatura.Puesto, candidatura.Empresa.Nombre, nombre,
+                conCarta: adjuntos.Any(a => a.Tipo == TipoDocumento.Carta));
+            envio = Envio.Nuevo(candidaturaId, preparacion.Id, de, await DestinoPropuestoAsync(db, candidatura, preparacion, cancelacion),
+                correo.Asunto, correo.Cuerpo, adjuntos.Select(a => a.Adjunto).ToList(), reloj.AhoraUtc);
+        }
+        else
+        {
+            envio = Envio.NuevoPorPortal(candidaturaId, preparacion.Id, canal, candidatura.Enlace,
+                adjuntos.Select(a => a.Adjunto).ToList(), reloj.AhoraUtc);
+        }
         db.Envios.Add(envio);
         try
         {
@@ -96,10 +123,78 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
             var otros = await db.Envios.AsNoTracking().Where(e => e.CandidaturaId == candidaturaId).ToListAsync(cancelacion);
             ReglasEnvio.Comprobar(candidatura, preparaciones, otros);
             // El otro ya no ocupa (se ha descartado justo después): sigue siendo que no se ha podido crear este.
-            throw new ReglaNegocioException(ReglasEnvio.MensajeActivo, CodigosEnvio.Activo);
+            throw new ReglaNegocioException(canal == CanalEnvio.Correo ? ReglasEnvio.MensajeActivo : ReglasEnvio.MensajeActivoPortal,
+                CodigosEnvio.Activo);
         }
         return await ADtoAsync(db, envio, cancelacion, avisoCarta);
     }
+
+    /// <summary>
+    /// Los canales que se ofrecen para enviar la candidatura: el previsto de su última preparación Lista (null si no hay
+    /// ninguna), el sugerido por el enlace de la oferta y los que se admiten al crear (esos dos y siempre el correo). Null si
+    /// la candidatura no existe.
+    /// </summary>
+    public async Task<CanalesEnvioDto?> CanalesAsync(int candidaturaId, CancellationToken cancelacion = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(cancelacion);
+        var candidatura = await db.Candidaturas.AsNoTracking().FirstOrDefaultAsync(c => c.Id == candidaturaId, cancelacion);
+        if (candidatura is null) return null;
+        var lista = await db.Preparaciones.AsNoTracking()
+            .Where(p => p.CandidaturaId == candidaturaId && p.Estado == EstadoPreparacion.Lista)
+            .OrderByDescending(p => p.FechaEstado).ThenByDescending(p => p.Id).FirstOrDefaultAsync(cancelacion);
+        var sugerido = ReglasEnvio.CanalSugerido(candidatura);
+        return new CanalesEnvioDto(lista is null ? null : ReglasEnvio.CanalDe(lista), sugerido,
+            lista is null ? [CanalEnvio.Correo, sugerido] : Permitidos(lista, candidatura));
+    }
+
+    /// <summary>El previsto de la preparación, el sugerido por el enlace y el correo, sin repetir y en el orden de <see cref="CanalEnvio"/>.</summary>
+    private static List<CanalEnvio> Permitidos(Preparacion preparacion, Candidatura candidatura) =>
+        new[] { CanalEnvio.Correo, ReglasEnvio.CanalDe(preparacion), ReglasEnvio.CanalSugerido(candidatura) }.Distinct().Order().ToList();
+
+    /// <summary>¿Dice el último análisis del encaje de la candidatura que la oferta está cerrada? (No descarga nada.)</summary>
+    private static async Task<bool> OfertaCerradaAsync(AppDbContext db, int candidaturaId, CancellationToken cancelacion) =>
+        await AgentesService.UltimoAnalisisAsync(db, candidaturaId, cancelacion) is { } analisis
+        && AgentesService.EstadoOfertaDe(analisis) == EstadoOferta.Cerrada;
+
+    /// <summary>
+    /// «Ya la he enviado» de una solicitud por portal: LoTerminasTu → Enviada con el texto pegado (o «La enviaste tú por …»), la
+    /// candidatura en Enviada (origen Manual: la envió él) con su seguimiento y una nota, y <c>envios.md</c> regenerado.
+    /// Repetirlo con el mismo resumen (doble clic) devuelve cómo está sin tocar nada. Antes relee los PDF: si han cambiado
+    /// desde que se abrió la hoja, no se apunta. Null si no existe.
+    /// <para>
+    /// No exige que la candidatura siga en Preparada (el correo sí, en <see cref="ConfirmarAsync"/>): aquí la app no manda
+    /// nada, solo apunta lo que Eduardo ya ha hecho en el portal, y negarse dejaría la solicitud pendiente aunque ya haya
+    /// salido. Si la candidatura ya no puede pasar a Enviada (la ha movido a otro estado entre medias), queda como está y
+    /// solo se añade la nota (<see cref="AnotarEnviada"/>).
+    /// </para>
+    /// </summary>
+    /// <exception cref="ValidacionException">El texto no vale (campo <c>textoConfirmacion</c>).</exception>
+    /// <exception cref="ReglaNegocioException"><see cref="CodigosEnvio.NoConfirmable"/> (no está pendiente),
+    /// <see cref="CodigosEnvio.ResumenCambiado"/>, <see cref="CodigosEnvio.AdjuntoCambiado"/> y los demás de
+    /// <see cref="LectorAdjuntos.Leer"/>: en todos sigue como estaba.</exception>
+    public Task<EnvioDto?> YaLaHeEnviadoAsync(int id, YaLaHeEnviadoRequest peticion, CancellationToken cancelacion = default) =>
+        GuardarCambioAsync(id, async (db, envio, ahora) =>
+        {
+            if (envio.Canal != CanalEnvio.Correo && envio.EsConfirmacionRepetida(peticion.HashResumen)) return false;
+            if (!envio.PuedeDecirQueLaEnviaste)
+                throw new ReglaNegocioException(Envio.MensajeNoPendientePortal, CodigosEnvio.NoConfirmable);
+            if (!string.Equals(envio.HashResumen, peticion.HashResumen, StringComparison.OrdinalIgnoreCase))
+                throw new ReglaNegocioException(MensajeResumenCambiadoPortal, CodigosEnvio.ResumenCambiado);
+            try
+            {
+                await ReleerAdjuntosAsync(db, envio, cancelacion);
+            }
+            catch (ReglaNegocioException error) when (error.Codigo is CodigosEnvio.AdjuntoCambiado or CodigosEnvio.ResumenCambiado)
+            {
+                // Los mensajes del correo dicen que se vuelva a cargar la vista previa: aquí hay que decir qué hacer.
+                throw error.Codigo == CodigosEnvio.AdjuntoCambiado
+                    ? new ReglaNegocioException(MensajeAdjuntoCambiadoPortal, CodigosEnvio.AdjuntoCambiado)
+                    : new ReglaNegocioException(MensajeResumenCambiadoPortal, CodigosEnvio.ResumenCambiado);
+            }
+            envio.YaLaHeEnviado(peticion.TextoConfirmacion, ahora);
+            await AnotarEnviadaAsync(db, envio, ahora);
+            return true;
+        }, exportar: true, cancelacion);
 
     /// <summary>
     /// Cambia el borrador (para, asunto, cuerpo y si va la carta), con la cuenta conectada ahora en «De» y los PDF releídos,
@@ -356,6 +451,36 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         return cortados.Count;
     }
 
+    /// <summary>
+    /// La hoja de una solicitud por portal: el enlace, los PDF, la carta sin formato (de su .docx), las respuestas habituales
+    /// y los avisos del envío, más «la oferta parece cerrada» si lo dice el último análisis. Null si no existe.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">El envío es por correo (<see cref="CodigosEnvio.NoEsPortal"/>).</exception>
+    public async Task<HojaSolicitudDto?> HojaAsync(int id, CancellationToken cancelacion = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(cancelacion);
+        if (await db.Envios.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, cancelacion) is not { } envio) return null;
+        if (envio.Canal == CanalEnvio.Correo) throw new ReglaNegocioException(MensajeSinHoja, CodigosEnvio.NoEsPortal);
+        var dto = await ADtoAsync(db, envio, cancelacion);
+        var avisos = dto.Avisos.ToList();
+        if (await OfertaCerradaAsync(db, envio.CandidaturaId, cancelacion)) avisos.Add(AvisoOfertaCerrada);
+
+        string? textoCarta = null;
+        if (dto.Adjuntos.FirstOrDefault(a => a.Tipo == TipoAdjunto.Carta) is { } carta)
+        {
+            var documento = await db.Documentos.AsNoTracking()
+                .FirstAsync(d => d.Id == carta.DocumentoId && d.CandidaturaId == envio.CandidaturaId, cancelacion);
+            var semana = await db.Preparaciones.AsNoTracking()
+                .Where(p => p.Id == envio.PreparacionId && p.CandidaturaId == envio.CandidaturaId)
+                .Select(p => p.CarpetaSemana).FirstOrDefaultAsync(cancelacion);
+            textoCarta = semana is null ? null : lector.TextoCarta(documento, semana);
+            if (textoCarta is null) avisos.Add(AvisoSinTextoCarta);
+        }
+        // TODO F10 (PR 3): las respuestas habituales de formularios del perfil (DocumentoPerfil) cuando esté su sección.
+        return new HojaSolicitudDto(envio.Id, envio.Canal, envio.Destino, dto.Adjuntos, textoCarta, [], avisos, envio.HashResumen,
+            envio.PuedeDecirQueLaEnviaste);
+    }
+
     public async Task<EnvioDto?> ObtenerAsync(int id, CancellationToken cancelacion = default)
     {
         await using var db = await factory.CreateDbContextAsync(cancelacion);
@@ -435,7 +560,10 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         if (anotada)
         {
             var salio = envio.FechaEnvio ?? ahora;
-            var cambio = candidatura.CambiarEstado(EstadoCandidatura.Enviada, salio, Origen.Agente, comentario: ComentarioEnviada);
+            // Por un portal la envía Eduardo (Manual); por correo, la app.
+            var cambio = envio.Canal == CanalEnvio.Correo
+                ? candidatura.CambiarEstado(EstadoCandidatura.Enviada, salio, Origen.Agente, comentario: ComentarioEnviada)
+                : candidatura.CambiarEstado(EstadoCandidatura.Enviada, salio, Origen.Manual, comentario: ComentarioPortal(envio.Canal));
             // Confirmado más de una semana después de salir: el seguimiento, hoy y no ya vencido.
             if (cambio.SeguimientoCreado is { } seguimiento) seguimiento.FechaHora = ReglasEstado.FechaSeguimiento(salio, ahora);
         }
@@ -443,10 +571,18 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         return anotada;
     }
 
-    /// <summary>«Correo enviado desde RadarEmpleo. Outlook aceptó el correo.» con el destino, el asunto y los adjuntos.</summary>
-    public static string NotaEnviada(Envio envio) =>
-        $"Correo enviado desde RadarEmpleo. {envio.TextoConfirmacion}\nPara: {envio.Destino}\nAsunto: {envio.Asunto}\n" +
-        $"Adjuntos: {string.Join(", ", envio.LeerAdjuntos().Select(a => a.Nombre))}";
+    /// <summary>
+    /// «Correo enviado desde RadarEmpleo. Outlook aceptó el correo.» con el destino, el asunto y los adjuntos; por un portal,
+    /// «Enviada por LinkedIn (la enviaste tú desde RadarEmpleo).» con el texto de confirmación, el enlace y los adjuntos.
+    /// </summary>
+    public static string NotaEnviada(Envio envio) => envio.Canal == CanalEnvio.Correo
+        ? $"Correo enviado desde RadarEmpleo. {envio.TextoConfirmacion}\nPara: {envio.Destino}\nAsunto: {envio.Asunto}\n" +
+          $"Adjuntos: {string.Join(", ", envio.LeerAdjuntos().Select(a => a.Nombre))}"
+        : $"{ComentarioPortal(envio.Canal)}.\nConfirmación: {envio.TextoConfirmacion}\nEnlace: {envio.Destino}\n" +
+          $"Adjuntos: {string.Join(", ", envio.LeerAdjuntos().Select(a => a.Nombre))}";
+
+    /// <summary>«Enviada por LinkedIn (la enviaste tú desde RadarEmpleo)»: el comentario del historial de una por portal.</summary>
+    public static string ComentarioPortal(CanalEnvio canal) => $"Enviada por {Envio.NombrePortal(canal)} (la enviaste tú desde RadarEmpleo)";
 
     /// <summary>
     /// Lee el envío, le aplica <paramref name="cambio"/> (que devuelve false si no hay nada que guardar) y lo guarda con lo
@@ -583,6 +719,6 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         return new EnvioDto(e.Id, e.CandidaturaId, e.PreparacionId, e.Canal, e.Modo, e.Estado,
             e.Destino, e.Asunto, e.Cuerpo, adjuntos, disponibles, e.HashResumen, avisos, e.Error, e.CuentaRemitente.Length == 0 ? null : e.CuentaRemitente,
             e.FechaAlta, e.FechaEstado, e.ConfirmadoEn, e.FechaEnvio, e.TextoConfirmacion,
-            e.PuedeEditar, e.PuedeConfirmar, e.PuedeCancelar, e.PuedeMarcarEnviada);
+            e.PuedeEditar, e.PuedeConfirmar, e.PuedeCancelar, e.PuedeMarcarEnviada, e.PuedeDecirQueLaEnviaste);
     }
 }

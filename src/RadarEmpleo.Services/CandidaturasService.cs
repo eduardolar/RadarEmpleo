@@ -248,8 +248,8 @@ public class CandidaturasService
         if (candidatura.PuedePasarA(estado))
         {
             await _limites.ExigirCambioEstadoNuevoAsync(db, id);
-            ReglasEnvio.ComprobarPasoAEnviada(estado,
-                await db.Envios.Where(e => e.CandidaturaId == id).Select(e => e.Estado).ToListAsync());
+            // Con la hoja de un portal abierta (LoTerminasTu), ese envío se cierra como Enviada en el mismo guardado (D7).
+            ReglasEnvio.PasoAEnviada(estado, await db.Envios.Where(e => e.CandidaturaId == id).ToListAsync(), _reloj.AhoraUtc);
         }
 
         candidatura.CambiarEstado(
@@ -272,7 +272,8 @@ public class CandidaturasService
     /// Si no se puede, lanza <see cref="ReglaNegocioException"/>; si otra petición la cambia entre medias,
     /// salta el control de concurrencia. Los deshacer van de uno en uno (<see cref="CerrojoDeshacer"/>).
     /// Como al cambiar de estado, no vuelve a Enviada con el correo de la app a medias
-    /// (<see cref="ReglasEnvio.ComprobarPasoAEnviada"/>, 409 <see cref="CodigosEnvio.CorreoEnMarcha"/>).
+    /// (<see cref="ReglasEnvio.ComprobarPasoAEnviada"/>, 409 <see cref="CodigosEnvio.CorreoEnMarcha"/>), ni sale de una
+    /// Enviada que cerró una solicitud por portal (<see cref="ReglasEnvio.ComprobarDeshacer"/>, 409 <see cref="CodigosEnvio.YaEnviada"/>).
     /// Devuelve la ficha actualizada o null si no existe.
     /// </summary>
     public async Task<CandidaturaDetalleDto?> DeshacerCambioEstadoAsync(int id, DeshacerCambioEstadoRequest peticion)
@@ -293,8 +294,10 @@ public class CandidaturasService
 
             var deshecho = candidatura.DeshacerUltimoCambio(cambioId, _reloj.AhoraUtc);
             // Volver a Enviada tampoco se puede con el correo a medias (antes de guardar nada).
-            ReglasEnvio.ComprobarPasoAEnviada(candidatura.Estado,
-                await db.Envios.Where(e => e.CandidaturaId == id).Select(e => e.Estado).ToListAsync());
+            var envios = await db.Envios.Where(e => e.CandidaturaId == id).ToListAsync();
+            // Ni deshacer una Enviada que dejó enviada una solicitud por portal: esa no vuelve atrás.
+            ReglasEnvio.ComprobarDeshacer(deshecho.Cambio, envios);
+            ReglasEnvio.PasoAEnviada(candidatura.Estado, envios, _reloj.AhoraUtc);
             db.CambiosEstado.Remove(deshecho.Cambio);
             // El recordatorio tiene la clave ajena opcional: sacarlo de la colección solo lo desligaría.
             if (deshecho.SeguimientoQuitado is { } seguimiento) db.Recordatorios.Remove(seguimiento);

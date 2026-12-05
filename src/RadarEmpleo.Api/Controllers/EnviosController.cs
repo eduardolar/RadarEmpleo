@@ -34,14 +34,15 @@ public class EnviosController(EnviosService envios, DisponibilidadAgentes dispon
 
     /// <summary>
     /// Crea el borrador del correo (EsperaTuOk) con los PDF de la última preparación Lista, el destino propuesto y la
-    /// plantilla: 201 con él y su <c>Location</c>. 400 si el canal no es <c>Correo</c>; 404 si la candidatura no existe;
-    /// 409 <c>EnvioActivo</c> (con <c>envioActivoId</c>), <c>YaEnviada</c>, <c>CandidaturaNoPreparada</c>,
+    /// plantilla; por un portal, la solicitud que envía Eduardo (LoTerminasTu): 201 con él y su <c>Location</c>. 400 sin
+    /// canal o con un enlace que no vale (campo <c>enlace</c>); 404 si la candidatura no existe; 409 <c>CorreoSinConfigurar</c>
+    /// (solo por correo: un portal no lo necesita), <c>OfertaCerrada</c> (por un portal, sin <c>usarIgualmente</c>),
+    /// <c>EnvioActivo</c> (con <c>envioActivoId</c>), <c>YaEnviada</c>, <c>CandidaturaNoPreparada</c>,
     /// <c>SinPreparacionLista</c>, <c>PreparacionActiva</c>, <c>SinAdjuntos</c>, <c>AdjuntoCambiado</c> o
     /// <c>AdjuntosDemasiadoGrandes</c>.
     /// </summary>
     [HttpPost("candidaturas/{candidaturaId:int}/envios")]
     [SoloPc]
-    [CorreoActivado]
     [RequestSizeLimit(CrearEnvioRequest.TamanoMaximo)]
     [ProducesResponseType<EnvioDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -49,10 +50,25 @@ public class EnviosController(EnviosService envios, DisponibilidadAgentes dispon
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
-    public async Task<ActionResult<EnvioDto>> Crear(int candidaturaId, CrearEnvioRequest peticion) =>
-        await envios.CrearAsync(candidaturaId, peticion) is { } envio
+    public async Task<ActionResult<EnvioDto>> Crear(int candidaturaId, CrearEnvioRequest peticion, [FromServices] OpcionesCorreo opciones)
+    {
+        // El correo hace falta solo para el correo: un portal no lo usa (por eso aquí no va [CorreoActivado]).
+        if (peticion.Canal == CanalEnvio.Correo && !opciones.Configurado)
+            throw new ReglaNegocioException(ConexionCorreo.MensajeSinConfigurar, CodigosCorreo.SinConfigurar);
+        return await envios.CrearAsync(candidaturaId, peticion) is { } envio
             ? CreatedAtRoute(RutaObtener, new { id = envio.Id }, envio)
             : CandidaturaNoEncontrada();
+    }
+
+    /// <summary>
+    /// Los canales que se ofrecen para enviarla (el previsto, el sugerido por el enlace y los que admite crear). 404 si la
+    /// candidatura no existe.
+    /// </summary>
+    [HttpGet("candidaturas/{candidaturaId:int}/envios/canales")]
+    [ProducesResponseType<CanalesEnvioDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CanalesEnvioDto>> Canales(int candidaturaId, CancellationToken cancelacion) =>
+        await envios.CanalesAsync(candidaturaId, cancelacion) is { } canales ? canales : CandidaturaNoEncontrada();
 
     /// <summary>Los de la candidatura, del más nuevo al más viejo. 404 si la candidatura no existe.</summary>
     [HttpGet("candidaturas/{candidaturaId:int}/envios")]
@@ -152,6 +168,38 @@ public class EnviosController(EnviosService envios, DisponibilidadAgentes dispon
     [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
     public async Task<ActionResult<EnvioDto>> Cancelar(int id, PeticionVacia cuerpo) =>
         await envios.CancelarAsync(id) is { } envio ? envio : NoEncontrado();
+
+    /// <summary>
+    /// «Ya la he enviado» de una solicitud por portal: 200 con ella en Enviada (y la candidatura en Enviada con su seguimiento
+    /// y la nota). Repetirlo con el mismo resumen (doble clic) da 200 sin tocar nada. 400 sin resumen o con un texto que no
+    /// vale (campo <c>textoConfirmacion</c>); 409 <c>EnvioNoConfirmable</c>, <c>ResumenCambiado</c>, <c>AdjuntoCambiado</c>
+    /// o los demás de los adjuntos, y en todos sigue como estaba.
+    /// </summary>
+    [HttpPost("envios/{id:int}/ya-la-he-enviado")]
+    [SoloPc]
+    [RequestSizeLimit(YaLaHeEnviadoRequest.TamanoMaximo)]
+    [ProducesResponseType<EnvioDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
+    public async Task<ActionResult<EnvioDto>> YaLaHeEnviado(int id, YaLaHeEnviadoRequest peticion) =>
+        await envios.YaLaHeEnviadoAsync(id, peticion) is { } envio ? envio : NoEncontrado();
+
+    /// <summary>
+    /// La hoja de una solicitud por portal: el enlace, los PDF, la carta como texto, las respuestas habituales y los avisos.
+    /// Se puede ver desde cualquier sitio (también el móvil, con <c>puedeDecirQueLaEnviaste</c> a false). 409 <c>EnvioNoEsPortal</c> si
+    /// el envío es por correo.
+    /// </summary>
+    [HttpGet("envios/{id:int}/hoja")]
+    [ProducesResponseType<HojaSolicitudDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<HojaSolicitudDto>> Hoja(int id, CancellationToken cancelacion) =>
+        await envios.HojaAsync(id, cancelacion) is { } hoja
+            ? disponibilidad.MotivoSoloPc(HttpContext) is null ? hoja : hoja.SoloLectura()
+            : NoEncontrado();
 
     /// <summary>Desde donde no se puede cambiar nada (el móvil, la demo, otra web), sin acciones.</summary>
     private EnvioDto ParaQuienPregunta(EnvioDto envio) =>

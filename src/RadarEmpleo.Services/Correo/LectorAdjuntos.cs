@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Curriculum;
+using RadarEmpleo.Services.Documentos;
 
 namespace RadarEmpleo.Services.Correo;
 
@@ -182,12 +183,37 @@ public sealed class LectorAdjuntos(RutasCurriculum rutas, OpcionesCorreo opcione
         return new AdjuntoLeido(new AdjuntoEnvio(documento.Id, nombre, contenido.Length, hash), documento.Tipo, contenido);
     }
 
+    /// <summary>
+    /// El texto de la carta (<paramref name="cartaPdf"/>) sin formato, sacado del .docx que la preparación deja al lado del PDF
+    /// con el mismo nombre (<see cref="LecturaDocx.TextoPlano"/>), con las mismas reglas de ruta que los PDF. Se abre solo
+    /// para leer y sin bloquear a Word. Null si no está, no se puede leer o no es apto.
+    /// </summary>
+    public string? TextoCarta(Documento cartaPdf, string carpetaSemana)
+    {
+        if (!rutas.HayCarpeta || !cartaPdf.RutaRelativa.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) return null;
+        var raiz = rutas.Carpeta!;
+        var carpeta = Carpeta(carpetaSemana);
+        try
+        {
+            var ruta = RutaSegura.Resolver(raiz, cartaPdf.RutaRelativa[..^4] + ".docx");
+            if (!EnLaCarpeta(RutaSegura.Relativa(raiz, ruta), carpeta, ".docx")) return null;
+            using var archivo = new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            if (!EnLaCarpeta(RutaSegura.ComprobarAbierto(raiz, archivo), carpeta, ".docx")) return null;
+            var lectura = LectorDocx.Tramos(archivo);
+            return lectura.Apto && lectura.TextoPlano() is { Length: > 0 } texto ? texto : null;
+        }
+        catch (Exception error) when (error is ValidacionException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>¿Está <paramref name="relativa"/> justo dentro de <paramref name="carpeta"/>, sin subcarpetas?</summary>
-    private static bool EnLaCarpeta(string relativa, string carpeta)
+    private static bool EnLaCarpeta(string relativa, string carpeta, string extension = ".pdf")
     {
         var barra = relativa.LastIndexOf('/');
         return barra > 0 && RutaSegura.Comparador.Equals(relativa[..barra], carpeta)
-               && relativa[(barra + 1)..].EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
+               && relativa[(barra + 1)..].EndsWith(extension, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>El 409 de un documento que no se puede adjuntar; su nombre solo sale si es el de un PDF sin nada raro.</summary>

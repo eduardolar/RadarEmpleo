@@ -36,7 +36,8 @@ public sealed class EnviosApiTests
     [
         "id", "candidaturaId", "preparacionId", "canal", "modo", "estado", "para", "asunto", "cuerpo", "adjuntos",
         "adjuntosDisponibles", "hashResumen", "avisos", "error", "cuentaRemitente", "fechaAlta", "fechaEstado", "confirmadoEn",
-        "fechaEnvio", "textoConfirmacion", "puedeEditar", "puedeConfirmar", "puedeCancelar", "puedeMarcarEnviada"
+        "fechaEnvio", "textoConfirmacion", "puedeEditar", "puedeConfirmar", "puedeCancelar", "puedeMarcarEnviada",
+        "puedeDecirQueLaEnviaste"
     ];
 
     private static readonly string[] CamposAdjunto = ["documentoId", "nombre", "bytes", "tipo"];
@@ -308,7 +309,8 @@ public sealed class EnviosApiTests
         var p = await PreparadaAsync(fabrica);
         var url = $"/api/candidaturas/{p.CandidaturaId}/envios";
 
-        await Es400(await Post(http, url, new { canal = "LinkedIn" }), EnviosService.CampoCanal, EnviosService.MensajeSoloCorreo);
+        // Sin enlace ni canal previsto, LinkedIn no se ofrece.
+        await Es400(await Post(http, url, new { canal = "LinkedIn" }), EnviosService.CampoCanal, EnviosService.MensajeCanalNoPermitido);
         await Es400(await Post(http, url, new { }), "canal", "Falta el canal del envío.");
         await Es400(await Post(http, url, new { canal = "Fax" }), "canal", "El valor de «canal» no es válido.");
         Assert.Empty(await EnviosAsync(fabrica));
@@ -948,6 +950,88 @@ public sealed class EnviosApiTests
         Assert.Empty(fabrica.EnviadorCorreo.Mensajes);
     }
 
+
+    [Fact]
+    public async Task PorLinkedIn_CrearSinCorreoConfigurado_HojaYYaLaHeEnviadoPorHttp_YDesdeElMovilSoloVer()
+    {
+        // Un portal no necesita el correo: sin ClientId se crea igual.
+        var sinClientId = new Dictionary<string, string?> { ["Correo:ClientId"] = "" };
+        using var fabrica = Fabrica(configuracion: sinClientId);
+        using var http = fabrica.CreateClient();
+        var p = await PreparadaAsync(fabrica);
+        await using (var db = await BdAsync(fabrica))
+        {
+            (await db.Candidaturas.SingleAsync(c => c.Id == p.CandidaturaId)).Enlace = "https://www.linkedin.com/jobs/view/4000000002";
+            await db.SaveChangesAsync();
+        }
+
+        using var canales = await http.GetAsync($"/api/candidaturas/{p.CandidaturaId}/envios/canales");
+        var losCanales = await Leer(canales);
+        Assert.Equal(("Correo", "LinkedIn"),
+            (losCanales.GetProperty("canalPrevisto").GetString(), losCanales.GetProperty("canalSugerido").GetString()));
+        Assert.Equal(["Correo", "LinkedIn"], losCanales.GetProperty("permitidos").EnumerateArray().Select(c => c.GetString()));
+
+        using var creada = await Post(http, $"/api/candidaturas/{p.CandidaturaId}/envios", new { canal = "LinkedIn" });
+        Assert.Equal(HttpStatusCode.Created, creada.StatusCode);
+        var envio = await Leer(creada);
+        Assert.Equal(("LoTerminasTu", true), (Estado(envio), envio.GetProperty("puedeDecirQueLaEnviaste").GetBoolean()));
+
+        using var movil = Fabrica(CanalPeticion.Remoto, configuracion: sinClientId);
+        using var http2 = movil.CreateClient();
+        // Desde el móvil: crear y decir que se envió, 403; la hoja (de otra BD: 404) se puede pedir.
+        using var crearMovil = await Post(http2, $"/api/candidaturas/{p.CandidaturaId}/envios", new { canal = "LinkedIn" });
+        Assert.Equal(HttpStatusCode.Forbidden, crearMovil.StatusCode);
+        using var yaMovil = await Post(http2, $"/api/envios/{Id(envio)}/ya-la-he-enviado", new { hashResumen = new string('a', 64) });
+        Assert.Equal(HttpStatusCode.Forbidden, yaMovil.StatusCode);
+        using var hojaMovil = await http2.GetAsync($"/api/envios/{Id(envio)}/hoja");
+        Assert.Equal(HttpStatusCode.NotFound, hojaMovil.StatusCode);
+
+        using var hoja = await http.GetAsync($"/api/envios/{Id(envio)}/hoja");
+        Assert.Equal(HttpStatusCode.OK, hoja.StatusCode);
+        var laHoja = await Leer(hoja);
+        Assert.Equal(["adjuntos", "avisos", "canal", "enlace", "envioId", "hashResumen", "puedeDecirQueLaEnviaste", "respuestasHabituales",
+            "textoCarta"], laHoja.EnumerateObject().Select(c => c.Name).Order());
+        Assert.Equal((envio.GetProperty("hashResumen").GetString(), true),
+            (laHoja.GetProperty("hashResumen").GetString(), laHoja.GetProperty("puedeDecirQueLaEnviaste").GetBoolean()));
+        Assert.Equal(("LinkedIn", "https://www.linkedin.com/jobs/view/4000000002", 2),
+            (laHoja.GetProperty("canal").GetString(), laHoja.GetProperty("enlace").GetString(), laHoja.GetProperty("adjuntos").GetArrayLength()));
+
+        await Es409(await Post(http, $"/api/envios/{Id(envio)}/ya-la-he-enviado", new { hashResumen = new string('a', 64) }),
+            "ResumenCambiado", EnviosService.MensajeResumenCambiadoPortal);
+        var hash = envio.GetProperty("hashResumen").GetString();
+        foreach (var _ in new[] { 1, 2 })
+        {
+            using var enviada = await Post(http, $"/api/envios/{Id(envio)}/ya-la-he-enviado", new { hashResumen = hash, textoConfirmacion = "Solicitud enviada" });
+            Assert.Equal(HttpStatusCode.OK, enviada.StatusCode);
+            var dto = await Leer(enviada);
+            Assert.Equal(("Enviada", "Solicitud enviada"), (Estado(dto), dto.GetProperty("textoConfirmacion").GetString()));
+        }
+        await using var despues = await BdAsync(fabrica);
+        var candidatura = await despues.Candidaturas.AsNoTracking().Include(c => c.Notas).SingleAsync(c => c.Id == p.CandidaturaId);
+        Assert.Equal((EstadoCandidatura.Enviada, 1), (candidatura.Estado, candidatura.Notas.Count));
+    }
+
+    [Fact]
+    public async Task Hoja_DesdeElMovil_SeVeSinAcciones()
+    {
+        using var fabrica = Fabrica(CanalPeticion.Remoto);
+        var p = await PreparadaAsync(fabrica);
+        await using (var db = await BdAsync(fabrica))
+        {
+            (await db.Candidaturas.SingleAsync(c => c.Id == p.CandidaturaId)).Enlace = "https://www.linkedin.com/jobs/view/4000000003";
+            await db.SaveChangesAsync();
+        }
+        using var scope = fabrica.Services.CreateScope();
+        var envio = (await scope.ServiceProvider.GetRequiredService<EnviosService>()
+            .CrearAsync(p.CandidaturaId, new CrearEnvioRequest(CanalEnvio.LinkedIn)))!;
+
+        using var respuesta = await fabrica.CreateClient().GetAsync($"/api/envios/{envio.Id}/hoja");
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        var hoja = await Leer(respuesta);
+        Assert.Equal(("https://www.linkedin.com/jobs/view/4000000003", envio.HashResumen, false),
+            (hoja.GetProperty("enlace").GetString(), hoja.GetProperty("hashResumen").GetString(), hoja.GetProperty("puedeDecirQueLaEnviaste").GetBoolean()));
+    }
 
     [Theory]
     [InlineData(0)]

@@ -292,8 +292,8 @@ public class ImportacionService
         if (candidatura is null || candidatura.Estado != comparada.EstadoActual)
             throw new ReglaNegocioException(MensajeCambiadasEnOtraPestana);
         // Por si el correo se ha creado entre la comparación y ahora: la comparación ya lo da como conflicto.
-        ReglasEnvio.ComprobarPasoAEnviada(fila.Estado,
-            await db.Envios.Where(e => e.CandidaturaId == candidatura.Id).Select(e => e.Estado).ToListAsync());
+        // Uno por portal en LoTerminasTu se cierra como Enviada con la candidatura (D7 de la F10).
+        ReglasEnvio.PasoAEnviada(fila.Estado, await db.Envios.Where(e => e.CandidaturaId == candidatura.Id).ToListAsync(), ahora);
 
         candidatura.CambiarEstado(fila.Estado, ahora, Origen.Registro, fila.MotivoDescarte, fila.MotivoDescarteTexto, fila.Nota);
     }

@@ -81,6 +81,8 @@ public static class CodigosEnvio
     /// Eduardo termina él (<see cref="EstadoEnvio.LoTerminasTu"/>) no lo impide: se cierra como Enviada (D7 de la F10).
     /// </summary>
     public const string PortalEnMarcha = "PortalEnMarcha";
+    /// <summary>Pedir la hoja de solicitud de un envío por correo: solo la tienen los de un portal.</summary>
+    public const string NoEsPortal = "EnvioNoEsPortal";
 }
 
 /// <summary>
