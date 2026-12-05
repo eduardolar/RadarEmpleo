@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
 using RadarEmpleo.Api.Configuracion;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Contratos;
@@ -30,7 +31,9 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
     private SembradorDemo Sembrador(bool esDemo = true, string? datosEjemplo = null, Action? alApartarLaVieja = null, string? curriculum = null)
     {
         var opciones = new OpcionesDemo(esDemo, curriculum ?? Curriculum, datosEjemplo ?? FabricaApi.CarpetaDatosEjemplo, RutaBd);
-        return new SembradorDemo(Factory, Reloj, opciones, new PreparadorCarpetaDemo(opciones) { AlApartarLaVieja = alApartarLaVieja });
+        var preparador = new PreparadorCarpetaDemo(opciones) { AlApartarLaVieja = alApartarLaVieja };
+        return new SembradorDemo(Factory, Reloj, opciones, preparador,
+            new ExportadorRadarMd(Factory, new RutasCurriculum(preparador.Carpeta), Reloj, NullLogger<ExportadorRadarMd>.Instance));
     }
 
     /// <summary>El id de la demo, el de junto a su BD.</summary>
@@ -87,7 +90,8 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
             candidaturas.GroupBy(c => c.Estado).OrderBy(g => g.Key).ToDictionary(g => g.Key, g => g.Count()));
         Assert.All(candidaturas.Where(c => c.Estado == EstadoCandidatura.Descartada), c => Assert.NotNull(c.MotivoDescarte));
         Assert.Equal(63, await db.CambiosEstado.CountAsync());
-        Assert.Equal(4, await db.Notas.CountAsync());
+        // Y la del correo que salió (SembradorEnviosDemo).
+        Assert.Equal(5, await db.Notas.CountAsync());
         Assert.Equal(Enum.GetValues<TipoRecordatorio>(), (await db.Recordatorios.Select(r => r.Tipo).Distinct().ToListAsync()).Order());
         Assert.All(candidaturas, c => Assert.EndsWith(".example.com", new Uri(c.Enlace!).Host));
 
@@ -130,10 +134,12 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
             var candidatura = await db.Candidaturas.Include(c => c.Recordatorios).FirstAsync();
             candidatura.CambiarEstado(EstadoCandidatura.Cerrada, Reloj.AhoraUtc, Origen.Manual);
             db.Candidaturas.Add(Candidatura.Nueva(new Empresa { Nombre = "Visitante", NombreNormalizado = "visitante" }, "Puesto", Reloj.AhoraUtc, Origen.Manual));
+            (await db.Envios.SingleAsync(e => e.Estado == EstadoEnvio.EsperaTuOk)).Cancelar(Reloj.AhoraUtc);
             await db.SaveChangesAsync();
         }
         Directory.CreateDirectory(Path.Combine(Curriculum, "radar"));
         File.WriteAllText(Path.Combine(Curriculum, "radar", "candidaturas.md"), "de un visitante");
+        File.WriteAllText(Path.Combine(Curriculum, "radar", "envios.md"), "de un visitante");
         await Sembrador().SembrarAsync();
 
         Assert.Equal(primera, await FotoAsync());
@@ -153,6 +159,8 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
             Preparaciones = await db.Preparaciones.OrderBy(p => p.Id).Select(p => new { p.Id, p.CandidaturaId, p.Estado, p.Vuelta, p.InformeRevisorJson, p.FechaEstado }).ToListAsync(),
             Ejecuciones = await db.EjecucionesAgente.OrderBy(e => e.Id).Select(e => new { e.Id, e.Tarea, e.CandidaturaId, e.ParametrosJson, e.ResultadoJson, e.Fin }).ToListAsync(),
             Ofertas = await db.OfertasRastreo.OrderBy(o => o.Id).Select(o => new { o.Id, o.RastreoId, o.Enlace, o.Estado, o.CandidaturaId }).ToListAsync(),
+            Envios = await db.Envios.OrderBy(e => e.Id).Select(e => new { e.Id, e.CandidaturaId, e.PreparacionId, e.Estado, e.CuentaRemitente, e.Destino,
+                e.Asunto, e.Cuerpo, e.AdjuntosJson, e.HashResumen, e.FechaAlta, e.FechaEstado, e.ConfirmadoEn, e.FechaEnvio, e.TextoConfirmacion, e.Error }).ToListAsync(),
             Archivos = Directory.GetFiles(Curriculum, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
                 .Select(a => $"{Path.GetRelativePath(Curriculum, a)} {Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(a)))}").ToList()
         };

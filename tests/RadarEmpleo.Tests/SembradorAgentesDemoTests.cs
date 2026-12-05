@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using RadarEmpleo.Api.Seguridad;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services;
@@ -29,7 +30,8 @@ public sealed class SembradorAgentesDemoTests : ArnesSqliteTests, IDisposable
     private SembradorDemo Sembrador()
     {
         var opciones = new OpcionesDemo(true, Curriculum, FabricaApi.CarpetaDatosEjemplo, Path.Combine(_raiz, "radar-demo.db"));
-        return new SembradorDemo(Factory, Reloj, opciones, new PreparadorCarpetaDemo(opciones));
+        return new SembradorDemo(Factory, Reloj, opciones, new PreparadorCarpetaDemo(opciones),
+            new ExportadorRadarMd(Factory, new RutasCurriculum(Curriculum), Reloj, NullLogger<ExportadorRadarMd>.Instance));
     }
 
     [Fact]
@@ -41,9 +43,15 @@ public sealed class SembradorAgentesDemoTests : ArnesSqliteTests, IDisposable
         await using var db = CreateContext();
         var preparaciones = await db.Preparaciones.Include(p => p.Candidatura).ThenInclude(c => c.Empresa).Include(p => p.Documentos)
             .OrderBy(p => p.Id).ToListAsync();
-        Assert.Equal([("Pinar Cloud", EstadoPreparacion.Lista), ("Marea Fintech", EstadoPreparacion.ConFallos), ("Nubeclara Software", EstadoPreparacion.Error)],
-            preparaciones.Select(p => (p.Candidatura.Empresa.Nombre, p.Estado)));
-        Assert.All(preparaciones, p => Assert.Equal((SembradorAgentesDemo.CvPartida, "Semana 2026-11-30 (30 nov - 6 dic)"), (p.CvPartidaRuta, p.CarpetaSemana)));
+        // Las dos últimas son las de los envíos de ejemplo (SembradorEnviosDemo), en la carpeta de la semana pasada.
+        Assert.Equal([("Pinar Cloud", EstadoPreparacion.Lista, "Semana 2026-11-30 (30 nov - 6 dic)"),
+                ("Marea Fintech", EstadoPreparacion.ConFallos, "Semana 2026-11-30 (30 nov - 6 dic)"),
+                ("Nubeclara Software", EstadoPreparacion.Error, "Semana 2026-11-30 (30 nov - 6 dic)"),
+                ("Sauce Energía", EstadoPreparacion.Lista, "Semana 2026-11-23 (23 - 29 nov)"),
+                ("Olivo Consultores", EstadoPreparacion.Lista, "Semana 2026-11-23 (23 - 29 nov)")],
+            preparaciones.Select(p => (p.Candidatura.Empresa.Nombre, p.Estado, p.CarpetaSemana)));
+        Assert.All(preparaciones, p => Assert.Equal(SembradorAgentesDemo.CvPartida, p.CvPartidaRuta));
+        Assert.Equal([2, 1], preparaciones[3..].Select(p => p.Documentos.Count));
         Assert.True(File.Exists(Path.Combine(Curriculum, SembradorAgentesDemo.CvPartida)));
 
         var lista = preparaciones[0];
@@ -141,8 +149,11 @@ public sealed class SembradorAgentesDemoTests : ArnesSqliteTests, IDisposable
         fechas.AddRange((await db.Recordatorios.Select(r => r.FechaHecho).ToListAsync()).Select(f => ("recordatorio hecho", f)));
         fechas.AddRange((await db.Rastreos.Select(r => r.FechaEscaneo).ToListAsync()).Select(f => ("escaneo", (DateTime?)f)));
         fechas.AddRange((await db.OfertasRastreo.Select(o => o.FechaEstado).ToListAsync()).Select(f => ("oferta del rastreo", (DateTime?)f)));
+        var envios = await db.Envios.OrderBy(e => e.Id).ToListAsync();
+        fechas.AddRange(envios.SelectMany(e => new[] { ("envío alta", (DateTime?)e.FechaAlta), ("envío estado", e.FechaEstado),
+            ("envío confirmado", e.ConfirmadoEn), ("envío salió", e.FechaEnvio) }));
 
-        Assert.Equal((4, 3), (ejecuciones.Count, preparaciones.Count));
+        Assert.Equal((4, 5, 3), (ejecuciones.Count, preparaciones.Count, envios.Count));
         Assert.DoesNotContain(fechas, f => f.Fecha > ahora);
         // Lo de hoy, adelantado entero: acaba 15 minutos antes de ahora y dura lo mismo (el rastreo, 2 min; el Error, 11).
         var rastreo = ejecuciones[2];
@@ -152,6 +163,11 @@ public sealed class SembradorAgentesDemoTests : ArnesSqliteTests, IDisposable
             (error.Estado, error.Fin, error.Inicio - error.FechaAlta, error.Fin - error.FechaAlta));
         Assert.All(ejecuciones, e => Assert.True(e.FechaAlta <= e.Inicio && e.Inicio <= e.Fin));
         Assert.All(preparaciones, p => Assert.True(p.FechaAlta <= p.Inicio && p.Inicio <= p.Fin));
+        // El sin confirmar es de hoy: adelantado entero, como el Error, y siempre después de su preparación.
+        var sinConfirmar = envios[2];
+        Assert.Equal((EstadoEnvio.SinConfirmar, ahora.AddMinutes(-15), TimeSpan.FromMinutes(8)),
+            (sinConfirmar.Estado, sinConfirmar.FechaEstado, sinConfirmar.ConfirmadoEn - sinConfirmar.FechaAlta));
+        Assert.All(envios, e => Assert.True(preparaciones.Single(p => p.Id == e.PreparacionId).Fin < e.FechaAlta));
     }
 
     /// <summary>A media tarde no hace falta adelantar nada: lo de hoy sale a su hora de Madrid.</summary>
