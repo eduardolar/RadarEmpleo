@@ -143,7 +143,7 @@ public sealed class SembradorAgentesDemoTests : ArnesSqliteTests, IDisposable
         fechas.AddRange((await db.OfertasRastreo.Select(o => o.FechaEstado).ToListAsync()).Select(f => ("oferta del rastreo", (DateTime?)f)));
 
         Assert.Equal((4, 3), (ejecuciones.Count, preparaciones.Count));
-        Assert.Empty(fechas.Where(f => f.Fecha > ahora));
+        Assert.DoesNotContain(fechas, f => f.Fecha > ahora);
         // Lo de hoy, adelantado entero: acaba 15 minutos antes de ahora y dura lo mismo (el rastreo, 2 min; el Error, 11).
         var rastreo = ejecuciones[2];
         Assert.Equal((TareaAgente.Rastreo, ahora.AddMinutes(-15), TimeSpan.FromMinutes(2)), (rastreo.Tarea, rastreo.Fin, rastreo.Fin - rastreo.Inicio));
