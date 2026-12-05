@@ -93,6 +93,7 @@
     {"archivo": "tests/RadarEmpleo.Tests/SistemasSeleccionTests.cs", "texto": "yo@jobs.lever.co", "motivo": "Enlace con usuario en la URL: el dominio tiene que ser el del portal."},
     {"archivo": "web/src/app/correo/utils/textos-correo.spec.ts", "texto": "alguien@microsoft.com", "motivo": "Enlace con usuario en la URL que se rechaza: el dominio tiene que ser el de Microsoft."},
     {"archivo": "web/src/app/correo/utils/textos-correo.spec.ts", "texto": "clave@microsoft.com", "motivo": "Enlace con usuario y clave en la URL que se rechaza: el dominio tiene que ser el de Microsoft."},
-    {"archivo": "Curriculum/Candidaturas/*/CV_Ejemplo_Persona_NET_*.pdf", "texto": "PDF: revisar a mano (texto que no se puede leer)", "motivo": "Las copias del CV inventado en la Curriculum de la demo generada (comprobador en modo carpeta): regenerar-datos-demo.ps1 comprueba que son idénticas byte a byte al de datos-ejemplo."}
+    {"archivo": "Curriculum/Candidaturas/*/CV_Ejemplo_Persona_NET_*.pdf", "texto": "PDF: revisar a mano (texto que no se puede leer)", "motivo": "Las copias del CV inventado en la Curriculum de la demo generada (comprobador en modo carpeta): regenerar-datos-demo.ps1 comprueba que son idénticas byte a byte al de datos-ejemplo."},
+    {"archivo": "Curriculum/Candidaturas/*/Carta_Presentacion_Ejemplo_Persona_*.pdf", "texto": "PDF: revisar a mano (texto que no se puede leer)", "motivo": "La carta de la preparación de ejemplo en la Curriculum de la demo generada: es otra copia del CV inventado y regenerar-datos-demo.ps1 comprueba que es idéntica byte a byte al de datos-ejemplo."}
   ]
 }
