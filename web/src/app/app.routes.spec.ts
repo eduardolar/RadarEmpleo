@@ -196,8 +196,10 @@ describe('Navegación', () => {
     const pagina = harness.routeNativeElement!;
 
     pagina.querySelector<HTMLAnchorElement>('main a[href="/ajustes"]')!.click();
-    // El bloque del correo pregunta su estado al entrar: hasta que conteste, la página no está estable
-    await vi.waitFor(() => http.expectOne('/api/correo/estado').flush(crearEstadoCorreo()));
+    // whenStable espera a que acabe la navegación (con la descarga de Ajustes), y el bloque del correo
+    // pide su estado al crearse. Un waitFor de 1 s se rendía antes con el PC cargado
+    await harness.fixture.whenStable();
+    http.expectOne('/api/correo/estado').flush(crearEstadoCorreo());
     await harness.fixture.whenStable();
 
     expect(TestBed.inject(Router).url).toBe('/ajustes');
