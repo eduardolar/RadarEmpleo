@@ -91,6 +91,27 @@ public sealed class EscritorCandidaturasTests : IDisposable
         Assert.All(JuegoCompleto(), a => Assert.True(File.Exists(a.Origen)));
     }
 
+    /// <summary>
+    /// Para la foto de un Rastreo en marcha: apunta cada archivo que copia con el hash de su contenido; lo que reutiliza
+    /// (ya estaba igual) no lo apunta, porque no lo escribe.
+    /// </summary>
+    [Fact]
+    public void Escribir_ApuntaLoQueCopiaConSuHashYNoLoQueReutiliza()
+    {
+        var cv = Escritor().Escribir("NET", "Acme", [Archivo(TipoDocumento.CV, "cv.pdf")])[0].RutaRelativa;
+        var escrituras = new EscriturasDeLaApp();
+        var escritor = new EscritorCandidaturas(new RutasCurriculum(_raiz), _reloj, Persona, escrituras);
+
+        var escritos = escritor.Escribir("NET", "Acme", [Archivo(TipoDocumento.CV, "cv.docx"), Archivo(TipoDocumento.CV, "cv.pdf")],
+            reutilizarIguales: true);
+
+        Assert.Equal([Relativa + "CV_Ejemplo_Persona_NET_Acme.docx", cv], escritos.Select(e => e.RutaRelativa));
+        Assert.Equal(EscriturasDeLaApp.HashDe(Path.Combine(_raiz, escritos[0].RutaRelativa)), escrituras.HashDesde(escritos[0].RutaRelativa, 0));
+        Assert.Null(escrituras.HashDesde(cv, 0));
+        // Antes y después de copiar.
+        Assert.Equal(2, escrituras.Marca);
+    }
+
     [Fact]
     public void Escribir_DomingoPorLaNocheEnUtc_UsaLaSemanaDeMadrid()
     {

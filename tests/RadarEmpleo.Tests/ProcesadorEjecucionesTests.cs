@@ -183,9 +183,9 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         new(_factory, _reloj, _rutas, _opciones, cola, _bloqueo, ejecutor ?? _falso, new LectorCurriculum(_rutas),
             _servicios.GetRequiredService<IServiceScopeFactory>(), guardia ?? _guardia, log ?? NullLogger<ProcesadorEjecuciones>.Instance);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _procesador.StopAsync(CancellationToken.None);
         _procesador.Dispose();

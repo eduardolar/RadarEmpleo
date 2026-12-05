@@ -32,8 +32,10 @@ jobs:
       - name: Compilar
         run: dotnet build RadarEmpleo.slnx --no-restore --configuration Release
 
+      # Con Microsoft.Testing.Platform (global.json). Falla si se descubren menos tests de los esperados: subirlo según
+      # crezca la suite.
       - name: Tests
-        run: dotnet test RadarEmpleo.slnx --no-build --configuration Release --logger "console;verbosity=normal"
+        run: dotnet test --solution RadarEmpleo.slnx --no-build --configuration Release --output Detailed --minimum-expected-tests 5000
 
   # Busca datos personales en el PR (F13): sus archivos, sus commits con sus mensajes, y su título y su descripción. El
   # comprobador y su configuración salen siempre de la rama base: un PR no puede cambiar las reglas con las que se le

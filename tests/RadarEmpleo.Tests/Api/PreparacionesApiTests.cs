@@ -308,7 +308,7 @@ public sealed class PreparacionesApiTests
         get
         {
             var datos = new TheoryData<string, string>();
-            foreach (var fila in ImpedimentosDeLaCandidatura) datos.Add((string)fila[0], (string)fila[1]);
+            foreach (var fila in ImpedimentosDeLaCandidatura) datos.Add(fila.Data.Item1, fila.Data.Item2);
             datos.Add(CodigosPreparacion.SinCvPartida, PreparacionesService.MensajeSinCvPartida);
             datos.Add(CodigosPreparacion.CvsIlegibles, PreparacionesService.MensajeCvsIlegibles);
             datos.Add(CodigosPreparacion.TopeDiario, MensajesEjecucion.TopeDiario);
