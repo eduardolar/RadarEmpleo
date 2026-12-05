@@ -97,7 +97,9 @@ public static class DominiosRastreo
     /// No se quitan (decisión del 05/12): los formatos de los portales cambian y quitar un parámetro que no conocemos
     /// puede romper el enlace de la oferta; la oferta se aparta con un aviso y Eduardo decide. El prompt del Rastreo pide
     /// el enlace sin nada de esto. Un enlace que no es de la lista da false: ese ya se aparta por ser de fuera.
-    /// Límite aceptado: un parámetro de seguimiento puede llevar una palabra corta de datos (su valor no se puede fijar).
+    /// Límites aceptados: un parámetro de seguimiento puede llevar una palabra corta de datos (su valor no se puede fijar),
+    /// y los datos metidos en la ruta («https://jobs.lever.co/acme/salario-32000») no se detectan: la ruta de cada
+    /// portal no tiene una forma que se pueda comprobar.
     /// </summary>
     public static bool EnlaceConDatos(string? enlace)
     {
