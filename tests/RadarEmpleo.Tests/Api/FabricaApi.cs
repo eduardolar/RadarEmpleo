@@ -1,3 +1,5 @@
+using System.Buffers.Text;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Hosting;
@@ -6,7 +8,10 @@ using Microsoft.Data.Sqlite;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using RadarEmpleo.Data;
+using RadarEmpleo.Domain;
 using RadarEmpleo.Api.Seguridad;
 using RadarEmpleo.Services.Correo;
 using RadarEmpleo.Services.Curriculum;
@@ -30,6 +35,9 @@ public sealed class FabricaApi : WebApplicationFactory<Program>
     private readonly bool _agentes;
     private readonly IReadOnlyDictionary<string, string?> _configuracion;
     private readonly Action<IServiceCollection>? _servicios;
+    private readonly bool _movilVinculado;
+    private readonly Lock _cerrojoToken = new();
+    private string? _tokenMovil;
 
     /// <summary>Opciones JSON como las de la API (camelCase y enums como texto).</summary>
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -42,6 +50,9 @@ public sealed class FabricaApi : WebApplicationFactory<Program>
     /// probar los 409) o la que se pasó al constructor.
     /// </summary>
     public string CarpetaCurriculum { get; }
+
+    /// <summary>La BD temporal de este test (para mirar sus bytes).</summary>
+    public string RutaBaseDatos => _rutaBd;
 
     /// <summary>Carpeta de las copias del perfil de este test (dentro de la de datos temporal: se borra al terminar).</summary>
     public string CarpetaCopiasPerfil => Path.Combine(_carpetaDatos, "copias-perfil");
@@ -76,9 +87,14 @@ public sealed class FabricaApi : WebApplicationFactory<Program>
     /// <param name="agentes">Agentes:Habilitado. Siempre con el ejecutor falso: nunca se lanza Claude.</param>
     /// <param name="configuracion">Claves de configuración de más (pisan a las de por defecto).</param>
     /// <param name="servicios">Registros de más (por ejemplo, el <c>ManejadorDePrueba</c>).</param>
+    /// <param name="movilVinculado">En modo Local y con un canal que no es el Local: true para que los clientes de
+    /// <see cref="WebApplicationFactory{TEntryPoint}.CreateClient()"/> lleven el token de un móvil vinculado
+    /// (<see cref="TokenMovil"/>), como el móvil de verdad; false para probar el 401 sin token.</param>
     public FabricaApi(string modo = "Local", string? carpetaCurriculum = null, CanalPeticion? canal = CanalPeticion.Local,
-        bool agentes = false, IReadOnlyDictionary<string, string?>? configuracion = null, Action<IServiceCollection>? servicios = null)
+        bool agentes = false, IReadOnlyDictionary<string, string?>? configuracion = null, Action<IServiceCollection>? servicios = null,
+        bool movilVinculado = true)
     {
+        _movilVinculado = movilVinculado;
         _modo = modo;
         _canal = canal;
         _agentes = agentes;
@@ -159,6 +175,34 @@ public sealed class FabricaApi : WebApplicationFactory<Program>
             }
             _servicios?.Invoke(servicios);
         });
+    }
+
+    /// <summary>
+    /// El token de un móvil vinculado de esta API (lo crea la primera vez, directamente en la BD y solo con su hash, como
+    /// <c>DispositivosMovilService</c>): para las peticiones por el remoto, que sin él dan 401.
+    /// </summary>
+    public string TokenMovil
+    {
+        get
+        {
+            lock (_cerrojoToken)
+            {
+                if (_tokenMovil is not null) return _tokenMovil;
+                var token = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(ReglasMovil.BytesSecreto));
+                using var db = Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContext();
+                db.DispositivosMovil.Add(new DispositivoMovil { Nombre = "Móvil de los tests", HashToken = ReglasMovil.Hash(token), FechaAlta = DateTime.UtcNow });
+                db.SaveChanges();
+                return _tokenMovil = token;
+            }
+        }
+    }
+
+    /// <summary>Por un canal que no es el Local (en modo Local), los clientes llevan el token del móvil si <c>movilVinculado</c>.</summary>
+    protected override void ConfigureClient(HttpClient client)
+    {
+        base.ConfigureClient(client);
+        if (_movilVinculado && _modo == "Local" && _canal is { } canal && canal != CanalPeticion.Local)
+            client.DefaultRequestHeaders.Add(TokenMovilMiddleware.Cabecera, TokenMovil);
     }
 
     /// <summary>Clasificador de prueba: todas las peticiones llegan por el mismo canal.</summary>
