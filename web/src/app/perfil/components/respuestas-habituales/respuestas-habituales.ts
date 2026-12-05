@@ -112,7 +112,11 @@ export class RespuestasHabituales {
   readonly guardadas = output<string>();
 
   private readonly leidas = computed(() => this.perfilService.perfil()?.respuestasHabituales);
-  protected readonly motivoSoloTexto = computed(() => this.leidas()?.motivoSoloTexto ?? null);
+  /** Sin poder editar (el móvil, la demo) no se pide que la edite como texto */
+  protected readonly motivoSoloTexto = computed(() => {
+    const motivo = this.leidas()?.motivoSoloTexto ?? null;
+    return motivo && !this.editable() ? motivo.replace(/\s*Edítala como texto\.\s*$/, '') : motivo;
+  });
   private readonly originales = computed(() => this.leidas()?.respuestas ?? []);
 
   /** La respuesta abierta en el formulario (su posición; la de después de la última si es nueva) */

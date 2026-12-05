@@ -116,6 +116,13 @@ describe('RespuestasHabituales', () => {
     expect(elemento().querySelector('[role="note"]')?.textContent).toContain('Edítala como texto.');
     expect(elemento().querySelector('li')).toBeNull();
     expect(elemento().querySelector('button')).toBeNull();
+
+    // En el móvil no se puede editar como texto: no se pide
+    fixture.componentRef.setInput('editable', false);
+    await fixture.whenStable();
+    expect(elemento().querySelector('[role="note"]')?.textContent?.trim()).toBe(
+      'La sección tiene líneas que no son respuestas.',
+    );
   });
 
   it('añade, edita y borra en la lista y «Guardar» la manda entera con el hash', async () => {
