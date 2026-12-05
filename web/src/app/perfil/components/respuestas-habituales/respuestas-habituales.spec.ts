@@ -301,6 +301,31 @@ describe('RespuestasHabituales', () => {
     peticion.flush(perfilCon([RESPUESTAS[1]], { hash: 'hash-3' }));
   });
 
+  it('si tras un 409 las respuestas han cambiado fuera, lo avisa y al guardar manda la lista propia', async () => {
+    await crear(perfilCon(RESPUESTAS), true);
+    await pulsar('Borrar «Disponibilidad»');
+    await pulsar('Guardar');
+    guardado().flush(
+      { detail: 'El perfil ha cambiado.', codigo: 'PerfilCambiado' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    const fuera = [...RESPUESTAS, { pregunta: 'Idiomas', respuesta: 'Inglés B2' }];
+    http.expectOne('/api/perfil').flush(perfilCon(fuera, { hash: 'hash-2' }));
+    await fixture.whenStable();
+
+    expect(elemento().querySelector('[role="status"]')?.textContent).toContain(
+      'Estas respuestas han cambiado fuera de la app mientras las editabas.',
+    );
+    expect(elemento().querySelectorAll('li').length).toBe(1);
+
+    await pulsar('Guardar');
+    const peticion = guardado();
+    expect(peticion.request.body).toEqual({ hash: 'hash-2', respuestas: [RESPUESTAS[1]] });
+    peticion.flush(perfilCon([RESPUESTAS[1]], { hash: 'hash-3' }));
+    await fixture.whenStable();
+    expect(elemento().querySelector('[role="status"]')?.textContent?.trim()).toBe('');
+  });
+
   it('un 400 de una respuesta la abre con el mensaje junto a su campo', async () => {
     await crear(perfilCon(RESPUESTAS), true);
     await pulsar('Borrar «Disponibilidad»');
