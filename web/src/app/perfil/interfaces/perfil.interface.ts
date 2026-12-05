@@ -67,6 +67,13 @@ export interface BorradorSeccion {
   markdown: string;
 }
 
+/** La lista de respuestas habituales sin guardar, para no perderla si el editor desaparece */
+export interface BorradorRespuestas {
+  /** Las respuestas leídas cuando se empezó a cambiar la lista */
+  base: RespuestaHabitual[];
+  lista: RespuestaHabitual[];
+}
+
 /** La extensión «codigo» de los 409 al guardar una sección */
 export const CODIGOS_PERFIL = {
   /** El archivo ya no es el que se leyó: hay que volver a leerlo */

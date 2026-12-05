@@ -204,6 +204,7 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
       tap((sale) => {
         if (sale) {
           this.perfilService.descartarBorrador();
+          this.perfilService.descartarBorradorRespuestas();
         } else {
           // Se queda a seguir escribiendo: el foco, de vuelta al cuadro y no al enlace pulsado
           editor?.enfocar();

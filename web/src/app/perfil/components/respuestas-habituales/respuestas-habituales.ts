@@ -9,7 +9,6 @@ import {
   inject,
   Injector,
   input,
-  linkedSignal,
   signal,
   untracked,
 } from '@angular/core';
@@ -35,7 +34,11 @@ import {
   mensajeError,
   obligatorio,
 } from '../../../shared/utils/validadores';
-import { CODIGOS_PERFIL, RespuestaHabitual } from '../../interfaces/perfil.interface';
+import {
+  BorradorRespuestas,
+  CODIGOS_PERFIL,
+  RespuestaHabitual,
+} from '../../interfaces/perfil.interface';
 import { PerfilService } from '../../services/perfil.service';
 
 // Los mismos topes que la API (RespuestasHabituales.cs)
@@ -47,12 +50,6 @@ export const MAXIMO_TOTAL = 20000;
 /** Tras un «el perfil ha cambiado»: la lista escrita vale tal cual con el hash nuevo */
 const PERFIL_CAMBIADO =
   'Mientras editabas, el perfil ha cambiado fuera de la app. Ya tienes la versión nueva y tu lista sigue aquí: pulsa «Guardar» otra vez.';
-
-/** Lo que se está editando: la lista sin guardar y de qué lista se partió */
-interface Estado {
-  base: RespuestaHabitual[];
-  lista: RespuestaHabitual[];
-}
 
 function iguales(a: RespuestaHabitual[], b: RespuestaHabitual[]): boolean {
   return (
@@ -110,23 +107,16 @@ export class RespuestasHabituales {
   protected readonly abierta = signal<number | null>(null);
 
   /**
-   * Al volver a leer el perfil la lista se pone al día, salvo si había cambios sin guardar (tras un
-   * 409 se vuelve a pulsar «Guardar» con lo escrito) o una respuesta abierta
+   * Sin cambios la lista sigue al perfil leído; con cambios (o una respuesta abierta) manda el
+   * borrador del servicio, que sobrevive a un 409 y a que la sección cambie de sitio
    */
-  private readonly estado = linkedSignal<RespuestaHabitual[], Estado>({
-    source: this.originales,
-    computation: (originales, previo) =>
-      previo &&
-      (!iguales(previo.value.lista, previo.source) || untracked(() => this.abierta() !== null))
-        ? previo.value
-        : { base: originales, lista: originales },
-  });
-  protected readonly lista = computed(() => this.estado().lista);
+  private readonly borrador = this.perfilService.borradorRespuestas;
+  protected readonly lista = computed(() => this.borrador()?.lista ?? this.originales());
 
   protected readonly hayCambios = computed(() => !iguales(this.lista(), this.originales()));
   /** Mientras se editaba, la sección ha cambiado fuera: guardar pisa lo que hay ahora */
   protected readonly cambiadaFuera = computed(
-    () => this.hayCambios() && !iguales(this.estado().base, this.originales()),
+    () => this.hayCambios() && !iguales(this.borrador()?.base ?? [], this.originales()),
   );
   protected readonly llena = computed(() => this.lista().length >= MAXIMO_RESPUESTAS);
   protected readonly total = computed(() =>
@@ -173,6 +163,15 @@ export class RespuestasHabituales {
   protected readonly maximoRespuestas = MAXIMO_RESPUESTAS;
   protected readonly maximoPregunta = MAXIMO_PREGUNTA;
   protected readonly maximoRespuesta = conMillares(MAXIMO_RESPUESTA);
+
+  constructor() {
+    // Sin cambios no hay nada que recuperar: el borrador dejaría la lista quieta en la próxima visita
+    this.destroyRef.onDestroy(() => {
+      if (!this.guardando() && !this.hayCambios()) {
+        this.perfilService.descartarBorradorRespuestas();
+      }
+    });
+  }
 
   /** Hay algo que se perdería al salir; mientras guarda también, por si el guardado falla */
   hayCambiosSinGuardar(): boolean {
@@ -269,7 +268,7 @@ export class RespuestasHabituales {
         if (descarta) {
           this.abierta.set(null);
           this.errorGuardar.set(null);
-          this.estado.set({ base: this.originales(), lista: this.originales() });
+          this.perfilService.descartarBorradorRespuestas();
           this.enfocar('#anadir-respuesta');
         }
       });
@@ -293,8 +292,7 @@ export class RespuestasHabituales {
     this.perfilService.guardarRespuestasHabituales(perfil.hash, lista).subscribe({
       next: (guardado) => {
         this.guardando.set(false);
-        const nuevas = guardado.respuestasHabituales.respuestas;
-        this.estado.set({ base: nuevas, lista: nuevas });
+        this.perfilService.descartarBorradorRespuestas();
         // Con aviso, ya lo enseña la página: «guardadas» a secas lo contradiría
         if (!guardado.aviso) {
           this.avisos.exito('Respuestas habituales guardadas.');
@@ -304,10 +302,14 @@ export class RespuestasHabituales {
         this.guardando.set(false);
         // Sí se ha guardado: el servicio vuelve a leer el perfil y la página enseña el aviso
         if (error.codigo === CODIGOS_PERFIL.guardadoSinComprobar) {
+          this.perfilService.descartarBorradorRespuestas();
           return;
         }
         if (this.destroyRef.destroyed) {
-          this.avisos.error('No se han guardado tus respuestas habituales.');
+          // Al volver a la página, la lista sigue en el borrador del servicio
+          this.avisos.error(
+            'No se han guardado tus respuestas habituales. Al volver al perfil las recuperarás.',
+          );
           return;
         }
         this.alFallar(error, lista);
@@ -356,6 +358,8 @@ export class RespuestasHabituales {
   }
 
   private abrir(indice: number, respuesta: RespuestaHabitual, enfocar = true): void {
+    // Con una respuesta abierta la lista no se mueve aunque se vuelva a leer el perfil
+    this.ponerLista(this.lista());
     this.formulario.reset(respuesta);
     this.abierta.set(indice);
     if (enfocar) {
@@ -365,7 +369,11 @@ export class RespuestasHabituales {
 
   private ponerLista(lista: RespuestaHabitual[]): void {
     this.errorGuardar.set(null);
-    this.estado.update((estado) => ({ ...estado, lista }));
+    const borrador: BorradorRespuestas = {
+      base: this.borrador()?.base ?? this.originales(),
+      lista,
+    };
+    this.perfilService.guardarBorradorRespuestas(borrador);
   }
 
   private validarPregunta(valor: string): ValidationErrors | null {

@@ -269,6 +269,26 @@ describe('RespuestasHabituales', () => {
     expect(elemento().querySelector('form')).toBeNull();
   });
 
+  it('si el editor se vuelve a crear, recupera la lista sin guardar; sin cambios, no deja borrador', async () => {
+    await crear(perfilCon(RESPUESTAS), true);
+    await pulsar('Borrar «Disponibilidad»');
+
+    fixture.destroy();
+    fixture = TestBed.createComponent(RespuestasHabituales);
+    fixture.componentRef.setInput('editable', true);
+    await fixture.whenStable();
+    expect(elemento().querySelectorAll('li').length).toBe(1);
+    expect(fixture.componentInstance.hayCambiosSinGuardar()).toBe(true);
+
+    await pulsar('Guardar');
+    guardado().flush(perfilCon([RESPUESTAS[1]], { hash: 'hash-2' }));
+    expect(TestBed.inject(PerfilService).borradorRespuestas()).toBeNull();
+
+    await pulsar('Editar «¿Tienes carnet de conducir?»');
+    fixture.destroy();
+    expect(TestBed.inject(PerfilService).borradorRespuestas()).toBeNull();
+  });
+
   it('«Descartar cambios» vuelve a la lista leída', async () => {
     await crear(perfilCon(RESPUESTAS), true);
     await pulsar('Borrar «Disponibilidad»');

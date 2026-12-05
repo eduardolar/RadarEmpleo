@@ -5,6 +5,7 @@ import { environment } from '../../../environments/environment';
 import { ErrorApi } from '../../core/interfaces/error-api.interface';
 import { convertirErrorApi } from '../../core/utils/error-api';
 import {
+  BorradorRespuestas,
   BorradorSeccion,
   CODIGOS_PERFIL,
   GuardarSeccionPerfil,
@@ -39,6 +40,13 @@ export class PerfilService {
    */
   private readonly _borrador = signal<BorradorSeccion | null>(null);
   readonly borrador = this._borrador.asReadonly();
+
+  /**
+   * La lista de respuestas habituales sin guardar: su editor se vuelve a crear si la sección cambia
+   * de sitio al volver a leer el perfil (tras un 409 o al crearse)
+   */
+  private readonly _borradorRespuestas = signal<BorradorRespuestas | null>(null);
+  readonly borradorRespuestas = this._borradorRespuestas.asReadonly();
 
   private peticion?: Subscription;
 
@@ -125,5 +133,14 @@ export class PerfilService {
   /** Al guardar bien, cancelar o salir de la página aceptando perder lo escrito */
   descartarBorrador(): void {
     this._borrador.set(null);
+  }
+
+  guardarBorradorRespuestas(borrador: BorradorRespuestas): void {
+    this._borradorRespuestas.set(borrador);
+  }
+
+  /** Al guardar bien, descartar o salir de la página aceptando perder los cambios */
+  descartarBorradorRespuestas(): void {
+    this._borradorRespuestas.set(null);
   }
 }

@@ -789,6 +789,40 @@ describe('PerfilPageComponent', () => {
       expect(ultima.querySelector('#anadir-respuesta')).not.toBeNull();
     });
 
+    it('si tras un 409 la sección cambia de sitio, la lista sin guardar sigue y salir pregunta', async () => {
+      const elemento = await abrirCon({ secciones: SECCIONES, respuestasHabituales: LISTA });
+      elemento.querySelector<HTMLButtonElement>('[aria-label="Borrar «Disponibilidad»"]')!.click();
+      await fixture.whenStable();
+      [...elemento.querySelectorAll<HTMLButtonElement>('app-respuestas-habituales button')]
+        .find((b) => b.textContent?.trim() === 'Guardar')!
+        .click();
+      http
+        .expectOne('/api/perfil/respuestas-habituales')
+        .flush(
+          { detail: 'El perfil ha cambiado.', codigo: 'PerfilCambiado' },
+          { status: 409, statusText: 'Conflict' },
+        );
+      http.expectOne('/api/perfil').flush(
+        crearPerfil({
+          ...PERFIL,
+          editable: true,
+          hash: 'hash-2',
+          secciones: [SECCIONES[2], ...PERFIL.secciones],
+          respuestasHabituales: { ...LISTA, indice: 0 },
+        }),
+      );
+      await fixture.whenStable();
+
+      const primera = elemento.querySelectorAll('details')[0];
+      expect(primera.querySelector('app-respuestas-habituales li')).toBeNull();
+      expect(primera.textContent).toContain('Todavía no tienes respuestas habituales.');
+      abrirDialogo.mockReturnValue({ afterClosed: () => of(true) });
+      const salir = fixture.componentInstance.puedeSalir();
+      expect(isObservable(salir) ? await firstValueFrom(salir) : salir).toBe(true);
+      expect(abrirDialogo).toHaveBeenCalled();
+      expect(TestBed.inject(PerfilService).borradorRespuestas()).toBeNull();
+    });
+
     it('con cambios sin guardar en ellas, salir de la página y cerrar la pestaña preguntan', async () => {
       const elemento = await abrirCon({ secciones: SECCIONES, respuestasHabituales: LISTA });
       document.body.appendChild(elemento);

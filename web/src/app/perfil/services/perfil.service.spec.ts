@@ -76,6 +76,16 @@ describe('PerfilService', () => {
     expect(service.borrador()).toBeNull();
   });
 
+  it('guarda y descarta el borrador de las respuestas habituales', () => {
+    const borrador = { base: [], lista: [{ pregunta: 'Preaviso', respuesta: '15 días' }] };
+
+    service.guardarBorradorRespuestas(borrador);
+    expect(service.borradorRespuestas()).toEqual(borrador);
+
+    service.descartarBorradorRespuestas();
+    expect(service.borradorRespuestas()).toBeNull();
+  });
+
   it('al pedirlo otra vez cancela la petición en curso', () => {
     service.cargar();
     const primera = http.expectOne('/api/perfil');
