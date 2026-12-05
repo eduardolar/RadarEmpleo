@@ -196,27 +196,27 @@ describe('markdownAHtml', () => {
       { nombre: 'texto de la app', opciones: { saltosDeLinea: true } },
     ];
 
-    it.each([
-      '[la oferta](search-ms:query=cv&crumb=location:otro.example)',
-      '[la oferta](ms-word:ofe|u|https://otro.example/cv.docx)',
-      '[la oferta](ms-excel:ofv|u|https://otro.example/a.xlsx)',
-      '[la oferta](file:///C:/Users/x)',
-      '[la oferta](file://otro.example/compartida/cv.docx)',
-      '[la oferta](data:text/html,hola)',
-      '[la oferta](vbscript:msgbox)',
-      '[la oferta](SEARCH-MS:query=cv)',
-      '[la oferta]( Ms-Word:ofe|u|https://otro.example/cv.docx)',
-      '[la oferta](&#115;earch-ms:query=cv)',
-      '[la oferta](&#x6D;s-word:ofe)',
-      '<search-ms:query=cv>',
-      '<ms-word:ofe|u|https://otro.example/cv.docx>',
-    ])('en Markdown, %s se queda en texto, sin <a>', (markdown) => {
-      for (const { opciones } of MODOS) {
+    describe.each(MODOS)('$nombre', ({ opciones }) => {
+      it.each([
+        '[la oferta](search-ms:query=cv&crumb=location:otro.example)',
+        '[la oferta](ms-word:ofe|u|https://otro.example/cv.docx)',
+        '[la oferta](ms-excel:ofv|u|https://otro.example/a.xlsx)',
+        '[la oferta](file:///C:/Users/x)',
+        '[la oferta](file://otro.example/compartida/cv.docx)',
+        '[la oferta](data:text/html,hola)',
+        '[la oferta](vbscript:msgbox)',
+        '[la oferta](SEARCH-MS:query=cv)',
+        '[la oferta]( Ms-Word:ofe|u|https://otro.example/cv.docx)',
+        '[la oferta](&#115;earch-ms:query=cv)',
+        '[la oferta](&#x6D;s-word:ofe)',
+        '<search-ms:query=cv>',
+        '<ms-word:ofe|u|https://otro.example/cv.docx>',
+      ])('en Markdown, %s se queda en texto, sin <a>', (markdown) => {
         const contenido = parsear(markdownAHtml(markdown, opciones));
 
         expect(contenido.querySelector('a')).toBeNull();
         expect(contenido.textContent?.trim()).not.toBe('');
-      }
+      });
     });
 
     it.each([
