@@ -202,7 +202,8 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
 
         Assert.Equal(EscriturasDeLaApp.HashDe(Radar), escrituras.HashDesde("radar/candidaturas.md", 0));
         Assert.Equal(EscriturasDeLaApp.HashDe(_rutas.RadarEnvios!), escrituras.HashDesde("radar/envios.md", 0));
-        Assert.Equal(2, escrituras.Marca);
+        // Cada uno, antes y después de escribirlo.
+        Assert.Equal(4, escrituras.Marca);
     }
 
     [Fact]

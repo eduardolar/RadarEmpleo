@@ -80,10 +80,13 @@ public sealed class EscritorCandidaturas(RutasCurriculum rutas, IClock reloj, st
             // Otra vez justo antes de copiar: entre medias pueden haber cambiado la carpeta por un enlace.
             var ruta = RutaSegura.Resolver(raiz, destinos[i].RutaRelativa);
             if (iguales.Contains(Path.GetFileName(ruta))) continue;
-            escrituras?.Apuntar(destinos[i].RutaRelativa, EscriturasDeLaApp.HashDe(archivos[i].Origen));
+            // Antes y después de copiar (ver EscriturasDeLaApp).
+            var hash = escrituras is null ? null : EscriturasDeLaApp.HashDe(archivos[i].Origen);
+            if (hash is not null) escrituras!.Apuntar(destinos[i].RutaRelativa, hash);
             try
             {
                 File.Copy(archivos[i].Origen, ruta, overwrite: false);
+                if (hash is not null) escrituras!.Apuntar(destinos[i].RutaRelativa, hash);
             }
             catch (IOException) when (File.Exists(ruta) || Directory.Exists(ruta))
             {

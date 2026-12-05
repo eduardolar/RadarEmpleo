@@ -118,6 +118,23 @@ public sealed class FotoCurriculumTests : IDisposable
         Assert.Equal(["Candidaturas/Semana 2/Carta_Publicada.pdf", "radar/envios.md"], foto.Cambios());
     }
 
+    /// <summary>
+    /// La foto se toma justo entre el primer apunte de un escritor y su escritura: el apunte de después (el que hacen los
+    /// escritores cuando la escritura sale bien) es el que vale, y no cuenta como ajeno.
+    /// </summary>
+    [Fact]
+    public void ApuntadoAntesDeLaFotoYEscritoDespues_ConElApunteDeDespues_NoCuenta()
+    {
+        const string ruta = "Candidaturas/Semana 2/CV_Publicado.pdf";
+        var hash = EscriturasDeLaApp.Hash("pdf publicado"u8);
+        _escrituras.Apuntar(ruta, hash);
+        var foto = Tomar();
+        Escribir(ruta, "pdf publicado", DateTime.UtcNow);
+        _escrituras.Apuntar(ruta, hash);
+
+        Assert.Empty(foto.Cambios());
+    }
+
     [Fact]
     public void LoApuntadoAntesDeLaFoto_SiCuenta()
     {

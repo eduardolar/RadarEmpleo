@@ -253,12 +253,15 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
         _rutas.CrearSubcarpeta(Path.GetDirectoryName(destino)!);
 
         var temporal = $"{destino}.{Guid.NewGuid():N}.tmp";
-        // Antes de escribir, con el hash de lo que se va a dejar (ver EscriturasDeLaApp).
-        _escrituras?.Apuntar(RutaSegura.Relativa(_rutas.Carpeta!, destino), EscriturasDeLaApp.Hash(Utf8SinBom.GetBytes(contenido)));
+        // Antes y después de escribir, con el hash de lo que se deja (ver EscriturasDeLaApp).
+        var relativa = RutaSegura.Relativa(_rutas.Carpeta!, destino);
+        var hash = EscriturasDeLaApp.Hash(Utf8SinBom.GetBytes(contenido));
+        _escrituras?.Apuntar(relativa, hash);
         try
         {
             await File.WriteAllTextAsync(temporal, contenido, Utf8SinBom);
             File.Move(temporal, destino, overwrite: true);
+            _escrituras?.Apuntar(relativa, hash);
         }
         finally
         {

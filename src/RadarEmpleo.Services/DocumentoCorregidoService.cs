@@ -270,13 +270,15 @@ public sealed class DocumentoCorregidoService(IDbContextFactory<AppDbContext> fa
     /// <summary>Deja <paramref name="contenido"/> en <paramref name="destino"/>: primero en un temporal al lado y luego lo mueve encima.</summary>
     private void Sustituir(string destino, string rutaRelativa, byte[] contenido)
     {
-        // Antes de escribir: la foto de un Rastreo en marcha no lo toma por ajeno si tiene justo este contenido.
-        escrituras?.Apuntar(rutaRelativa, EscriturasDeLaApp.Hash(contenido));
+        // Antes y después de escribir: la foto de un Rastreo en marcha no lo toma por ajeno si tiene justo este contenido.
+        var hash = EscriturasDeLaApp.Hash(contenido);
+        escrituras?.Apuntar(rutaRelativa, hash);
         var temporal = $"{destino}.{Guid.NewGuid():N}.tmp";
         try
         {
             File.WriteAllBytes(temporal, contenido);
             File.Move(temporal, destino, overwrite: true);
+            escrituras?.Apuntar(rutaRelativa, hash);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

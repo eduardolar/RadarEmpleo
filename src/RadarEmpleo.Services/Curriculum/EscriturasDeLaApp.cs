@@ -7,9 +7,10 @@ namespace RadarEmpleo.Services.Curriculum;
 /// Lo que la propia app escribe en Curriculum, en memoria y por orden de llegada: la ruta relativa (con «/») y el hash
 /// SHA-256 de lo que deja. Sirve para que la foto de una tarea que puede escribir (<see cref="Agentes.FotoCurriculum"/>) no
 /// cuente como ajeno lo que ha hecho la app mientras tanto, pero solo si el archivo tiene exactamente ese contenido: así
-/// Claude no puede colar otro en una ruta que la app ha usado. Se apunta ANTES de escribir (con el hash de lo que se va a
-/// escribir): si se apuntara después, una foto entre medias lo daría por ajeno; si la escritura falla, el apunte no casa
-/// con nada.
+/// Claude no puede colar otro en una ruta que la app ha usado. Cada escritor apunta el mismo hash dos veces: ANTES de
+/// escribir, por si una foto se toma mientras escribe (vería el archivo nuevo sin apuntar), y otra vez DESPUÉS de que la
+/// escritura salga bien, por si la foto se ha tomado entre el primer apunte y la escritura (la foto solo acepta lo apuntado
+/// después de tomarla). Si la escritura falla, el primer apunte no casa con nada.
 /// <para>
 /// Lo apuntan <see cref="EscritorCandidaturas"/> (publicar una preparación), <see cref="DocumentoCorregidoService"/>
 /// («Ya lo he corregido») y <see cref="ExportadorRadarMd"/> (<c>radar\*.md</c>). No hace falta en

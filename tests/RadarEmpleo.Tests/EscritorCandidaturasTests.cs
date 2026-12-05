@@ -108,7 +108,8 @@ public sealed class EscritorCandidaturasTests : IDisposable
         Assert.Equal([Relativa + "CV_Ejemplo_Persona_NET_Acme.docx", cv], escritos.Select(e => e.RutaRelativa));
         Assert.Equal(EscriturasDeLaApp.HashDe(Path.Combine(_raiz, escritos[0].RutaRelativa)), escrituras.HashDesde(escritos[0].RutaRelativa, 0));
         Assert.Null(escrituras.HashDesde(cv, 0));
-        Assert.Equal(1, escrituras.Marca);
+        // Antes y después de copiar.
+        Assert.Equal(2, escrituras.Marca);
     }
 
     [Fact]
