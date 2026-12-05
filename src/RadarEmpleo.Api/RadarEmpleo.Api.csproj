@@ -31,6 +31,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- La Curriculum inventada de la demo: PreparadorCarpetaDemo la copia al arrancar en modo Demo. -->
+    <None Include="..\..\datos-ejemplo\registro-ejemplo.md;..\..\datos-ejemplo\perfil-ejemplo.md" LinkBase="datos-ejemplo" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\datos-ejemplo\Candidaturas\**\*" LinkBase="datos-ejemplo\Candidaturas" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\datos-ejemplo\rastreos\*.md" LinkBase="datos-ejemplo\rastreos" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\RadarEmpleo.Services\RadarEmpleo.Services.csproj" />
     <ProjectReference Include="..\RadarEmpleo.Data\RadarEmpleo.Data.csproj" />
     <ProjectReference Include="..\RadarEmpleo.Domain\RadarEmpleo.Domain.csproj" />
