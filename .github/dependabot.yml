@@ -10,3 +10,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Sin saltos de versión mayor (node 26, dotnet/sdk y dotnet/aspnet 11…): la app es net10.0, y aspnet 11 no
+    # arranca una app de .NET 10. El salto mayor se hace a mano, a la vez que el TargetFramework de los proyectos y las
+    # versiones del CI (ci.yml). Con «*» valen todas las imágenes: Dependabot llama a las de MCR «dotnet/sdk» y
+    # «dotnet/aspnet», sin el registro, y así no depende de ese nombre.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
