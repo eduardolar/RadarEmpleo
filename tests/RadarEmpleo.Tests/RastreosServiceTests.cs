@@ -716,6 +716,45 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
         Assert.Equal(OrigenRastreo.TareaLunes, (await RastreoAsync(ClaveApp)).Origen);
     }
 
+    private const string DeLeverConDatos = "https://jobs.lever.co/empresa-ficticia/4108?d=salario-minimo-32000";
+    private const string DeIndeedConSuId = "https://es.indeed.com/viewjob?jk=0123456789abcdef";
+
+    [Fact]
+    public async Task MarcarDeLaAppYApartar_UnEnlaceDeLaListaConDatosEnLaDireccion_SeApartaConSuAvisoYSinTocarlo()
+    {
+        EscribirInforme(ClaveApp, "# Rastreo desde la app\n\n- **Alto · Empresa H — Backend** " + DeLeverConDatos + "\n"
+            + "- **Alto · Empresa I — Backend** " + DeIndeedConSuId + "\n");
+        await _rastreos.EscanearAsync();
+        var ejecucionId = await EjecucionRastreoAsync();
+        var rastreo = await RastreoAsync(ClaveApp);
+
+        var revisado = await _rastreos.MarcarDeLaAppYApartarAsync(ClaveApp, ejecucionId, [DeLeverConDatos, DeIndeedConSuId]);
+
+        // Cuenta con las apartadas por el enlace. El enlace se guarda tal cual: se avisa, no se quita nada.
+        Assert.Equal(new RastreoRevisadoDto(rastreo.Id, 1, 1, 0), revisado);
+        Assert.Equal(
+        [
+            (DeLeverConDatos, EstadoOfertaRastreo.Ignorada, "El enlace lleva datos de más en la dirección (tras «?» o «#»): ábrelo con cuidado."),
+            (DeIndeedConSuId, EstadoOfertaRastreo.Pendiente, null)
+        ], await OfertasDeAsync(ClaveApp));
+    }
+
+    [Fact]
+    public async Task Escanear_ElInformeDeUnaEjecucionEnCurso_ApartaAlNacerLasDeEnlaceConDatos()
+    {
+        EscribirInformeDeLaApp(ClaveApp, "# Rastreo desde la app\n\n- **Alto · Empresa H — Backend** " + DeLeverConDatos + "\n"
+            + "- **Alto · Empresa A — Backend** " + DeLever + "\n");
+        await EjecucionConInformeAsync(ClaveApp, EstadoEjecucion.EnCurso);
+
+        await _rastreos.EscanearAsync();
+
+        Assert.Equal(
+        [
+            (DeLeverConDatos, EstadoOfertaRastreo.Ignorada, RastreosService.MotivoEnlaceConDatos),
+            (DeLever, EstadoOfertaRastreo.Pendiente, null)
+        ], await OfertasDeAsync(ClaveApp));
+    }
+
     /// <summary>
     /// M1 de la revisión del PR 4: el informe que se queda en la carpeta cuando su ejecución no acaba bien. Al leerlo, la
     /// app sabe que es suyo (lo apuntó en la ejecución) y ninguna de sus ofertas nace pendiente.

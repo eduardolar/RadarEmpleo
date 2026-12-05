@@ -143,12 +143,14 @@ public static class DefinicionesTareas
     // F7c (decisiones de Eduardo del 29/11): un solo agente con su prompt, sin Read, Grep, Glob ni ToolSearch. WebSearch
     // libre; WebFetch nunca suelto, siempre con «domain:» y solo en los de DominiosRastreo (sin LinkedIn). Escribe solo su
     // informe: «Edit(...)» es la regla que cubre Write (paso 0, C6). Sin MCP por --strict-mcp-config. El modelo se cambia
-    // con Agentes:ModeloRastreo.
+    // con Agentes:ModeloRastreo. Las webs que Claude abre sin preguntar (WebsPreaprobadasClaude) van
+    // denegadas una a una: si no, WebFetch las abriría aunque no estén en la lista.
     public static readonly DefinicionTarea Rastreo = new(
         TareaAgente.Rastreo, 3.00m, TimeSpan.FromMinutes(30), CarpetaTrabajo.Curriculum,
         Herramientas: "Write,WebFetch,WebSearch",
         Permitidas: $"WebSearch,{DominiosRastreo.ReglasWebFetch},Edit(./rastreos/{MarcaNombreInforme})",
-        Denegadas: $"Bash,NotebookEdit,Agent,Skill,Edit(./ofertas-enviadas.md),Edit(./perfil-busqueda.md),{LecturasDenegadas}",
+        Denegadas: $"Bash,NotebookEdit,Agent,Skill,Edit(./ofertas-enviadas.md),Edit(./perfil-busqueda.md),{LecturasDenegadas},"
+            + DominiosRastreo.ReglasWebFetchDenegadas,
         Modelo: null,
         NombrePrompt: "rastreo");
 

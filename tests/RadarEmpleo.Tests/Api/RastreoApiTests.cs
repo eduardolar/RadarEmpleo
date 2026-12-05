@@ -429,7 +429,7 @@ public sealed class RastreoApiTests : IDisposable
         Assert.Equal("Ok", ok.GetProperty("estado").GetString());
         Assert.Equal(
             "1 oferta nueva en el rastreo de hoy. 1 portal sin revisar. " +
-            "1 oferta apartada porque su enlace no es de un portal conocido: mírala antes de descartarla. " +
+            "1 oferta apartada porque su enlace no es de un portal conocido o lleva datos de más: mírala antes de descartarla. " +
             "1 oferta apartada que no estaba en la respuesta de Claude: mírala antes de descartarla.",
             ok.GetProperty("resumen").GetString());
         var rastreo = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{ok.GetProperty("rastreoId").GetInt32()}", FabricaApi.Json))!;
@@ -566,7 +566,7 @@ public sealed class RastreoApiTests : IDisposable
         // De fuera: la 9001 (en el informe y en la salida, una vez), la de «otro.example» y la 9003 de la salida.
         Assert.Equal(
             "1 oferta nueva en el rastreo de hoy. 3 enlaces de fuera de los portales: míralos con cuidado. " +
-            "1 oferta apartada porque su enlace no es de un portal conocido: mírala antes de descartarla. " +
+            "1 oferta apartada porque su enlace no es de un portal conocido o lleva datos de más: mírala antes de descartarla. " +
             "1 oferta apartada que no estaba en la respuesta de Claude: mírala antes de descartarla.",
             ok.GetProperty("resumen").GetString());
         var rastreo = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{ok.GetProperty("rastreoId").GetInt32()}", FabricaApi.Json))!;
