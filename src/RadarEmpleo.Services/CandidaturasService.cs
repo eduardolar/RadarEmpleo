@@ -4,6 +4,7 @@ using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Curriculum;
+using RadarEmpleo.Services.Demo;
 using RadarEmpleo.Services.Ofertas;
 
 namespace RadarEmpleo.Services;
@@ -38,16 +39,19 @@ public class CandidaturasService
     private readonly IClock _reloj;
     private readonly IExportadorRadar _exportador;
     private readonly RutasCurriculum? _rutas;
+    private readonly LimitesDemo _limites;
 
     /// <param name="rutas">Carpeta Curriculum, para decir en la ficha si cada documento sigue en su sitio.
     /// Sin ella, todos salen como no encontrados.</param>
+    /// <param name="limites">Los topes de filas de la demo; sin ellos, ninguno.</param>
     public CandidaturasService(IDbContextFactory<AppDbContext> factory, IClock reloj, IExportadorRadar exportador,
-        RutasCurriculum? rutas = null)
+        RutasCurriculum? rutas = null, LimitesDemo? limites = null)
     {
         _factory = factory;
         _reloj = reloj;
         _exportador = exportador;
         _rutas = rutas;
+        _limites = limites ?? LimitesDemo.Ninguno;
     }
 
     /// <summary>
@@ -109,6 +113,7 @@ public class CandidaturasService
         ValidarAnalisis(datos, anterior: null);
         ValidacionException.ExigirDefinido(origen, "origen");
         await using var db = await _factory.CreateDbContextAsync();
+        await _limites.ExigirCandidaturaNuevaAsync(db);
 
         var empresa = await EmpresasService.ObtenerOCrearAsync(db, datos.Empresa);
         var ahora = _reloj.AhoraUtc;
@@ -231,6 +236,7 @@ public class CandidaturasService
         await using var db = await _factory.CreateDbContextAsync();
         var candidatura = await CargarCompletaAsync(db, id, seguimiento: true);
         if (candidatura is null) return null;
+        await _limites.ExigirCambioEstadoNuevoAsync(db, id);
         // Solo si la transición vale: una no permitida da su propio 409, que dice mejor qué pasa.
         if (candidatura.PuedePasarA(estado))
             ReglasEnvio.ComprobarPasoAEnviada(estado,
@@ -360,6 +366,7 @@ public class CandidaturasService
         ValidacionException.ExigirDefinido(origen, "origen");
         await using var db = await _factory.CreateDbContextAsync();
         if (!await db.Candidaturas.AnyAsync(c => c.Id == candidaturaId)) return null;
+        await _limites.ExigirNotaNuevaAsync(db, candidaturaId);
 
         var nota = new Nota
         {

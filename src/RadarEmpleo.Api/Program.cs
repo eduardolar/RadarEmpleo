@@ -116,6 +116,8 @@ builder.Services.AddSingleton(ConfiguracionDemo.OpcionesSiembra);
 builder.Services.AddSingleton<PreparadorCarpetaDemo>();
 builder.Services.AddSingleton<SembradorDemo>();
 builder.Services.AddSingleton<IHostedService>(ConfiguracionDemo.Resembrado);
+// Los topes de filas de la demo (en Local, ninguno).
+builder.Services.AddSingleton(ConfiguracionDemo.Limites);
 
 // --- Canal por el NOMBRE del endpoint: cada conexión de «Local», «Remoto» o «Publico» (la demo) lleva su marca ---
 builder.WebHost.ConfigureKestrel((contexto, kestrel) => kestrel

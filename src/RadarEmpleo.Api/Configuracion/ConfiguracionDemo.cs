@@ -154,6 +154,15 @@ public static class ConfiguracionDemo
     }
 
     /// <summary>
+    /// Los topes de filas (<see cref="LimitesDemo"/>), solo en la demo, con los de <c>Demo:Topes</c> (o los de por
+    /// defecto); en Local, ninguno.
+    /// </summary>
+    public static LimitesDemo Limites(IServiceProvider servicios) =>
+        EsDemo(servicios)
+            ? new LimitesDemo(servicios.GetRequiredService<IConfiguration>().GetSection("Demo:Topes").Get<TopesDemo>() ?? new TopesDemo())
+            : LimitesDemo.Ninguno;
+
+    /// <summary>
     /// Al arrancar en la demo, antes de abrir la BD: el entorno Production (en Development se enseñan los errores y la
     /// documentación), una BD propia (nunca la de por defecto ni otra ruta a la misma, por
     /// <see cref="ConfiguracionAgentes.EsLaDeVerdad"/>), una Curriculum propia (<see cref="RutasProtegidas.EsCurriculumDeLaDemo"/>), sin

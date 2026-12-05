@@ -1,0 +1,139 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using RadarEmpleo.Api.Configuracion;
+using RadarEmpleo.Data;
+using RadarEmpleo.Domain;
+using RadarEmpleo.Services.Contratos;
+using RadarEmpleo.Services.Curriculum;
+using RadarEmpleo.Services.Demo;
+
+namespace RadarEmpleo.Tests.Api;
+
+/// <summary>
+/// Lo que impide llenar la demo hasta el siguiente resembrado: topes de filas (409), un limitador aparte para las
+/// escrituras (429; las lecturas no cuentan), el radar sin escribir y la BD compactada al resembrar. En Local, nada.
+/// </summary>
+public sealed class TopesDemoApiTests
+{
+    /// <summary>Las claves de más, con el limitador de escrituras holgado salvo que el test diga otra cosa.</summary>
+    private static Dictionary<string, string?> Config(params (string Clave, int Valor)[] claves)
+    {
+        var configuracion = new Dictionary<string, string?> { ["Demo:EscriturasPorMinuto"] = "1000" };
+        foreach (var (clave, valor) in claves) configuracion[clave] = valor.ToString();
+        return configuracion;
+    }
+
+    private static Task<HttpResponseMessage> CrearAsync(HttpClient cliente, string puesto = "Puesto inventado") =>
+        cliente.PostAsJsonAsync("/api/candidaturas", new GuardarCandidaturaRequest("Empresa Inventada", puesto), FabricaApi.Json);
+
+    private static async Task<int> CrearIdAsync(HttpClient cliente)
+    {
+        var respuesta = await CrearAsync(cliente);
+        Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
+        return (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+    }
+
+    private static Task<HttpResponseMessage> RecordatorioAsync(HttpClient cliente, string ruta) =>
+        cliente.PostAsJsonAsync(ruta, new GuardarRecordatorioRequest(TipoRecordatorio.Otro, "Llamar a la empresa inventada",
+            DateOnly.FromDateTime(DateTime.UtcNow).AddDays(3)), FabricaApi.Json);
+
+    private static async Task<T> EnLaBdAsync<T>(FabricaApi fabrica, Func<AppDbContext, Task<T>> consulta)
+    {
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        return await consulta(db);
+    }
+
+    private static async Task AssertTopeAsync(HttpResponseMessage respuesta, int tope, string que)
+    {
+        Assert.Equal(HttpStatusCode.Conflict, respuesta.StatusCode);
+        var problema = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(LimitesDemo.MensajeTope(tope, que), problema.GetProperty("detail").GetString());
+        Assert.Equal(LimitesDemo.CodigoTope, problema.GetProperty("codigo").GetString());
+    }
+
+    [Fact]
+    public void ElMensajeDelTope_EsElDeLaDemo() =>
+        Assert.Equal("La demo admite como mucho 60 candidaturas; se vacía cada hora.", LimitesDemo.MensajeTope(60, "candidaturas"));
+
+    [Fact]
+    public async Task EnDemo_PasarElTopeDeCandidaturas_Da409_SinCrearla()
+    {
+        const int tope = 40;
+        using var fabrica = new FabricaApi("Demo", configuracion: Config(("Demo:Topes:Candidaturas", tope)));
+        using var cliente = fabrica.CreateClient();
+        var sembradas = await EnLaBdAsync(fabrica, db => db.Candidaturas.CountAsync());
+        Assert.InRange(sembradas, 1, tope - 1);
+
+        for (var i = sembradas; i < tope; i++)
+            Assert.Equal(HttpStatusCode.Created, (await CrearAsync(cliente, $"Puesto {i}")).StatusCode);
+
+        await AssertTopeAsync(await CrearAsync(cliente, "Uno de más"), tope, "candidaturas");
+        Assert.Equal(tope, await EnLaBdAsync(fabrica, db => db.Candidaturas.CountAsync()));
+        Assert.False(await EnLaBdAsync(fabrica, db => db.Candidaturas.AnyAsync(c => c.Puesto == "Uno de más")));
+    }
+
+    [Fact]
+    public async Task EnDemo_PasarLosTopesPorCandidatura_Da409_SinGuardarNada()
+    {
+        using var fabrica = new FabricaApi("Demo", configuracion: Config(("Demo:Topes:NotasPorCandidatura", 2),
+            ("Demo:Topes:RecordatoriosPorCandidatura", 2), ("Demo:Topes:CambiosEstadoPorCandidatura", 3)));
+        using var cliente = fabrica.CreateClient();
+        var id = await CrearIdAsync(cliente);
+
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(HttpStatusCode.Created, (await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/notas", new CrearNotaRequest($"Nota {i}"))).StatusCode);
+            Assert.Equal(HttpStatusCode.Created, (await RecordatorioAsync(cliente, $"/api/candidaturas/{id}/recordatorios")).StatusCode);
+        }
+        await AssertTopeAsync(await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/notas", new CrearNotaRequest("De más")), 2, "notas por candidatura");
+        await AssertTopeAsync(await RecordatorioAsync(cliente, $"/api/candidaturas/{id}/recordatorios"), 2, "recordatorios por candidatura");
+
+        // El alta ya apunta un cambio (a Detectada): dos más llegan al tope de 3.
+        Assert.Equal(1, await EnLaBdAsync(fabrica, db => db.CambiosEstado.CountAsync(c => c.CandidaturaId == id)));
+        foreach (var estado in new[] { EstadoCandidatura.Cerrada, EstadoCandidatura.Detectada })
+            Assert.Equal(HttpStatusCode.OK, (await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/estado", new CambiarEstadoRequest(estado), FabricaApi.Json)).StatusCode);
+        await AssertTopeAsync(await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/estado", new CambiarEstadoRequest(EstadoCandidatura.Cerrada), FabricaApi.Json),
+            3, "cambios de estado por candidatura");
+
+        Assert.Equal((2, 2, 3, EstadoCandidatura.Detectada), await EnLaBdAsync(fabrica, async db => (
+            await db.Notas.CountAsync(n => n.CandidaturaId == id),
+            await db.Recordatorios.CountAsync(r => r.CandidaturaId == id),
+            await db.CambiosEstado.CountAsync(c => c.CandidaturaId == id),
+            (await db.Candidaturas.SingleAsync(c => c.Id == id)).Estado)));
+    }
+
+    [Fact]
+    public async Task EnDemo_PasarElTopeDeRecordatoriosSueltos_Da409()
+    {
+        const int tope = 6;
+        using var fabrica = new FabricaApi("Demo", configuracion: Config(("Demo:Topes:RecordatoriosSueltos", tope)));
+        using var cliente = fabrica.CreateClient();
+        var sembrados = await EnLaBdAsync(fabrica, db => db.Recordatorios.CountAsync(r => r.CandidaturaId == null));
+        Assert.InRange(sembrados, 0, tope - 1);
+
+        for (var i = sembrados; i < tope; i++)
+            Assert.Equal(HttpStatusCode.Created, (await RecordatorioAsync(cliente, "/api/recordatorios")).StatusCode);
+
+        await AssertTopeAsync(await RecordatorioAsync(cliente, "/api/recordatorios"), tope, "recordatorios sin candidatura");
+        Assert.Equal(tope, await EnLaBdAsync(fabrica, db => db.Recordatorios.CountAsync(r => r.CandidaturaId == null)));
+    }
+
+    [Fact]
+    public async Task EnLocal_NoHayTopes()
+    {
+        using var fabrica = new FabricaApi(configuracion: Config(("Demo:Topes:Candidaturas", 1), ("Demo:Topes:NotasPorCandidatura", 1)));
+        using var cliente = fabrica.CreateClient();
+
+        var id = await CrearIdAsync(cliente);
+        await CrearIdAsync(cliente);
+        for (var i = 0; i < 2; i++)
+            Assert.Equal(HttpStatusCode.Created, (await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/notas", new CrearNotaRequest($"Nota {i}"))).StatusCode);
+
+        Assert.Equal(2, await EnLaBdAsync(fabrica, db => db.Candidaturas.CountAsync()));
+    }
+}
