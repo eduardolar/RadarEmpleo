@@ -23,10 +23,11 @@ Además es mi proyecto de portfolio, con el stack que piden las ofertas a las qu
 | F7b | 15/11 – 25/11 | Analizar el encaje y leer el texto libre con Claude | #5–#47 |
 | Auditoría de tests | 23/11 – 25/11 | Que ningún test pase sin probar nada | #16–#20, #45 |
 | F7c | 29/11 – 02/12 | Lanzar el rastreo de ofertas desde la app | #48, #52–#55, #58 |
-| F8 | 29/11 – 04/12 | Preparar el CV y la carta para una oferta, y la prueba real | #56–#107, #116, #120, #121 (salteados) |
+| F8 | 29/11 – 05/12 | Preparar el CV y la carta para una oferta, la prueba real y el texto de la oferta | #56–#107, #116, #120, #121, #127, #133, #135, #139 (salteados) |
 | F14 | 30/11 – 04/12 | Editar el perfil desde la app y que Claude proponga mejoras | #60, #62, #72, #75, #78, #79, #84, #87, #100–#109 (salteados) |
-| F9 | 04/12 | Enviar la candidatura por correo (falta la prueba real) | #85–#115 (salteados) |
-| F13 | 04/12 – en marcha | Demo cerrada y comprobador de datos personales | #117–#119 |
+| F9 | 04/12 – 05/12 | Enviar la candidatura por correo (falta la prueba real) | #85–#115 (salteados), #130, #134 |
+| F13 | 04/12 – en marcha | Demo cerrada, comprobador de datos personales y datos de ejemplo | #117–#119, #123, #125, #128, #129, #132, #138, #140, #141 |
+| Mantenimiento | 05/12 | Angular 22.3 y dos fallos que vio el tester | #136, #137 |
 
 ### F0–F2: el plan y el esqueleto (27/10 – 01/11)
 
@@ -167,6 +168,12 @@ A mitad de la F7b paré para revisar la batería de tests:
 
 **Las ofertas de LinkedIn (#120).** Nunca se leían: piden iniciar sesión, y el análisis y la redacción trabajaban solo con los datos de la ficha. Había dos caminos, leer la ficha pública para invitados o pegar el texto a mano, y elegí los dos ([D42](DECISIONES.md#d42)). La revisión de seguridad de esta pieza miró SSRF, inyección en el prompt y textos enormes. El campo para pegar el texto en la ficha va en un PR aparte.
 
+**El texto de la oferta en la ficha (05/12, #127 y #133).** La ficha sabe ahora si el último análisis pudo leer la oferta (`ofertaLeida`). Si no pudo, bajo el resumen sale «Pegar el texto de la oferta», que abre el bloque nuevo de la ficha con el foco en el campo; si ya está pegado, recuerda volver a analizar. Cambiar el enlace por otro de la misma oferta de LinkedIn (mismo id, distinta forma de la dirección) ya no borra el texto pegado, y la API y la web reconocen la misma oferta con la misma regla. Pasó tres vueltas de revisión: entre otras cosas, quitar el texto se puede deshacer y avisa si la candidatura ha cambiado entre medias.
+
+**Lo último de la auditoría de seguridad (#139).** Una página de 2 MB con miles de elementos ocultos repetidos tardaba unos 2 segundos de CPU en pasar a texto. Ahora buscar dónde acaban los ocultos tiene un tope para toda la página, y pasado el tope el resto se trata como texto. Con 2 MB baja de unos 2 s a unos 200 ms. El test no mide contra un reloj fijo, sino contra la misma página sin ocultos, para no fallar en una máquina lenta.
+
+El #135 dejó en lenguaje llano los últimos textos de la API: el aviso de «Mejorar el perfil» ya no habla de «##» y el resumen del rastreo deja la primera persona («2 ofertas apartadas…»).
+
 **Lo que salió en las revisiones de D3 y E3:**
 - **Reintentar no debe volver a pagar.** Si, tras aprobar el revisor, fallaba la copia de los documentos a la carpeta de candidaturas, «Reintentar» repetía la revisión: volvía a gastar, podía perder la aprobación o quedarse parado por el tope. Ahora se guarda el veredicto y Reintentar solo copia, sin gasto ([D31](DECISIONES.md#d31)). Además, cancelar en mitad de la publicación dejaba archivos sueltos, así que publicar pasa a hacerse dentro del cerrojo de la cola.
 - **Un aviso que pesaba 170 kB.** El aviso global de «tu preparación ha terminado» se cargaba en el arranque y engordaba la primera pantalla unos 170 kB; se pasó a cargar aparte con `import()`. La revisión siguiente vio que ese `import()` sin `.catch` hacía que los tests acabaran con error aunque todos pasaran (NG0205, por cargar después de destruir el inyector). También salió que el aviso de Material solo muestra uno a la vez: un aviso de preparación podía cerrar un «Deshacer» que estaba en pantalla. Ahora los avisos que llegan solos esperan su turno, como mucho tres, y no caducan.
@@ -231,6 +238,10 @@ A mitad de la F7b paré para revisar la batería de tests:
 
 **Con el #115, la F9 queda cerrada en el código el 04/12.** Falta la prueba real con la app registrada en Entra ID.
 
+**Deshacer tampoco se salta la regla (05/12, #130).** Arrastrar a Enviada con el correo a medias ya daba 409, pero «Deshacer» (por ejemplo, de Entrevista a Enviada) podía devolverla a Enviada sin mirar el correo. Ahora comprueba lo mismo antes de guardar nada.
+
+**«Ya lo he corregido» (05/12, #134, la API).** Cuando el revisor deja cosas para revisar a mano ([D43](DECISIONES.md#d43)), se corrige el Word y el correo no podía adjuntar ese PDF. Con este botón la app vuelve a sacar el PDF del Word corregido, comprueba que tenga una página, lo pone en lugar del anterior, quita los avisos de ese documento y lo deja en el borrador del correo. Es la única vez que la app sustituye un archivo en la carpeta Curriculum ([D44](DECISIONES.md#d44)). La pantalla va en otro PR.
+
 ### F13: la demo cerrada y el comprobador de datos personales (04/12 – en marcha)
 
 **Qué se busca.** Publicar una demo de la app con datos inventados sin que se pueda colar nada mío: ni un archivo de la carpeta Curriculum, ni la BD de verdad, ni un dato personal en el repositorio, que es público. El plan del arquitecto, en 11 PR, está en [F13-PLAN.md](F13-PLAN.md).
@@ -253,20 +264,34 @@ El README del comprobador dice lo que no ve (homoglifos, base64, imágenes…), 
 
 **Problema: un test que fallaba a veces (#122).** El test de principio a fin del rastreo salía en rojo de vez en cuando en el CI; le pasó al propio #117, que pasó al relanzarlo. El 202 de la API trae la ejecución tal como está al responder, y el Claude falso, sin ninguna espera, a veces terminaba antes. No era un fallo de la app, porque un rastreo de verdad tarda minutos. Ahora el falso espera a que el test haya mirado el 202, sin pausas ni reintentos, y se ejecutó 30 veces seguidas sin fallar.
 
-## Estado a 04/12/2026
+**El comprobador, en el CI (#123, #125).** Primero se limpió el árbol: el nombre que llevan los archivos que prepara la app sale de la configuración (`Preparacion:NombreArchivos`), los correos de los tests pasan a dominios reservados y cada excepción va en `permitidos.json` con su texto exacto. Después, el trabajo «Datos personales» del CI revisa en cada PR el árbol, los commits, sus mensajes, el título y la descripción, siempre con el comprobador de la rama base y no con el del PR. La lista privada llega por un entorno de GitHub; sin ella, avisa de que hay que revisarlo a mano.
+
+**Los datos de ejemplo (#128, #138).** La demo se siembra al arrancar y cada hora: candidaturas en todos los estados, recordatorios, un rastreo, análisis de encaje, preparaciones (una lista con su CV y carta, otra con fallos y otra con error) y propuestas para el perfil, todo inventado y con fechas relativas a hoy. La carpeta de la demo se monta aparte y se cambia de una vez, sin pasar por ningún enlace, y la BD solo se vacía si lleva la marca de la demo. El auditor repitió 300 veces cada carrera con enlaces y no salió nada fuera.
+
+**Solo lectura en la demo (#129, #141).** En la demo se ven las preparaciones, los documentos, el correo y las propuestas del perfil, pero no se puede lanzar nada, vincular documentos ni importar: la API responde 403 antes de leer la petición y la web no enseña esos botones.
+
+**El aviso de la demo (#140).** Una franja fija arriba dice «Demo con datos inventados: se restablece cada hora.», y Ajustes y el correo explican lo que la demo no hace. La revisión pidió que los «⋮» y las flechas del tablero no pasaran por encima de la franja y que su alto se restara donde hay cosas pegadas arriba.
+
+**Problema: dos PR en verde que juntos rompían main (#132).** El #128 hizo que la demo arrancara con datos, y el #129 traía un test que contaba un solo documento y una sola candidatura. Cada uno pasaba solo; fusionados uno detrás de otro, main quedó en rojo. El test pasó a comparar con lo que había antes de la petición.
+
+### Mantenimiento (05/12)
+
+Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vulnerabilidad alta en el servidor de desarrollo; `npm audit` queda a cero. Y el tester, en la regresión de main, vio dos fallos menores (#137): la ficha repetía la modalidad («Remoto / Remoto») y Rastreos decía «No hay nada nuevo.» con ofertas aún por mirar.
+
+## Estado a 05/12/2026
 
 **Hecho y en uso:**
 - tablero, fichas, Deshacer, importación con vista previa, documentos, rastreos, perfil (lectura y edición por secciones desde el PC), Inicio con recordatorios, estadísticas y Ajustes;
-- tres tareas con Claude: analizar el encaje, leer el texto libre del registro y buscar ofertas nuevas;
+- las tareas con Claude: analizar el encaje, leer el texto libre del registro, buscar ofertas nuevas, preparar el CV y la carta y mejorar el perfil;
 - `/agentes` con el historial de tareas y el uso del día.
 
-**F8 cerrada**, con la prueba real hecha y sus arreglos (#116, #121), y las ofertas de LinkedIn (#120). Falta el campo para pegar el texto de la oferta en la ficha.
+**F8 cerrada**, con la prueba real hecha y sus arreglos (#116, #121), las ofertas de LinkedIn (#120) y el campo para pegar el texto de la oferta (#133).
 
 **F14 cerrada** (#109).
 
-**F9 cerrada en el código** (#115). Falta la prueba real con la app registrada en Entra ID.
+**F9 cerrada en el código** (#115), con «Ya lo he corregido» en la API (#134); falta su pantalla. Falta la prueba real con la app registrada en Entra ID.
 
-**F13 en marcha.** Están la demo cerrada y el comprobador; falta meter el comprobador en el CI y publicar la demo.
+**F13 en marcha.** Están la demo cerrada, el comprobador en el CI, los datos de ejemplo, la solo lectura y el aviso. Faltan los correos de ejemplo, publicarla y el cierre.
 
 **Pruebas reales pendientes**, cada una con su tope y mi OK: el encaje con dos ofertas reales (una abierta y otra cerrada), la evaluación completa de las 20 ofertas, el primer rastreo desde la app y el primer correo.
 

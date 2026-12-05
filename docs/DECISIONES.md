@@ -49,6 +49,7 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 | [D41](#d41) | Un comprobador propio de datos personales, con la lista privada fuera del repo | 04/12/2026 |
 | [D42](#d42) | Ofertas de LinkedIn: la ficha para invitados y, además, el texto pegado | 04/12/2026 |
 | [D43](#d43) | Lo que el revisor ve mal en una parte fija se revisa a mano, y el correo no adjunta un PDF cambiado | 04/12/2026 |
+| [D44](#d44) | «Ya lo he corregido»: la app saca el PDF del Word corregido y sustituye el suyo en su sitio | 05/12/2026 |
 
 ---
 
@@ -395,3 +396,12 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 - **Decisión.** Un año o un nivel de idioma solo fijan una línea corta de datos (menos de 20 palabras), salvo rangos de fechas o titulaciones; al reescribir un párrafo se comprueba que conserva sus años, niveles y cantidades. Lo que queda mal en una parte fija sale en una lista «revisar a mano», con el documento y el trozo citado, y la preparación queda «Lista, con avisos» sin gastar otra vuelta. Si se corrige el PDF a mano, el correo de la app ya no lo adjunta, porque solo manda el PDF con la huella revisada ([D33](#d33)): esa candidatura se envía por otro lado.
 - **Descartado.** Dejar que Claude toque las partes fijas, o aceptar en el correo un PDF cambiado después de la revisión.
 - **Consecuencias.** Se adaptan más textos y lo que no se puede arreglar solo queda a la vista, en la ficha, el panel y el borrador del correo. PR #121.
+- **Completada por [D44](#d44)**: corregido el Word, la app puede sacar ella misma el PDF nuevo y adjuntarlo.
+
+<a id="d44"></a>
+## D44 · «Ya lo he corregido»: la app saca el PDF del Word corregido y sustituye el suyo en su sitio (05/12/2026)
+
+- **Contexto.** Con [D43](#d43), lo que el revisor deja para revisar a mano se corrige en el Word, y el correo no adjunta un PDF que no tenga la huella revisada. Así, cualquier corrección a mano dejaba la candidatura fuera del correo de la app.
+- **Decisión.** Un botón «Ya lo he corregido» por documento. La app convierte a PDF el Word corregido en una carpeta temporal, exige una página y, con el turno de los envíos, sustituye el PDF que publicó ella misma de forma atómica, guarda su huella nueva, quita los avisos de ese documento y lo pone en el borrador del correo. Solo desde el PC y con la versión leída del documento (409 si ha cambiado). Es la única excepción a «la app nunca sobrescribe nada en Curriculum», y está escrita en `EscritorCandidaturas`.
+- **Descartado.** Crear un PDF nuevo con «_2» al lado.
+- **Consecuencias.** El PDF viejo no puede salir: se compara la huella del disco con la de la BD y el resumen del correo cambia. El Word no se toca. PR #134; la pantalla va aparte.
