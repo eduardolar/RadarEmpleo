@@ -250,14 +250,19 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
 
     /// <summary>
     /// Por qué no se pueden revisar otra vez sus documentos (los que lee Revisar: las copias de partida y la propuesta de
-    /// la vuelta actual), o null si están: la limpieza se ha llevado la carpeta o falta algo dentro.
+    /// la vuelta actual), o null si están: la limpieza se ha llevado la carpeta o falta algo dentro. Desde ConFallos hacen
+    /// falta además el .docx y el .pdf de la vuelta: si la revisión sale sin fallos, se publican (desde Lista ya lo están).
     /// </summary>
     private string? FaltanDocumentos(Preparacion preparacion)
     {
         var carpeta = new CarpetaPreparacion(ejecutor.CarpetaPreparaciones, preparacion.Id);
         if (!carpeta.Existe) return CarpetaPreparacion.MensajeBorrada;
-        var partidas = preparacion.ConCarta ? new[] { TipoDocumento.CV, TipoDocumento.Carta } : [TipoDocumento.CV];
-        return partidas.All(t => File.Exists(carpeta.Partida(t))) && carpeta.LeerPropuesta(preparacion.Vuelta) is not null
+        var tipos = preparacion.ConCarta ? new[] { TipoDocumento.CV, TipoDocumento.Carta } : [TipoDocumento.CV];
+        var aPublicar = preparacion.Estado == EstadoPreparacion.ConFallos
+            ? tipos.SelectMany(t => new[] { carpeta.Docx(preparacion.Vuelta, t), carpeta.Pdf(preparacion.Vuelta, t) })
+            : [];
+        return tipos.All(t => File.Exists(carpeta.Partida(t))) && aPublicar.All(File.Exists)
+               && carpeta.LeerPropuesta(preparacion.Vuelta) is not null
             ? null : ManejadorRevisar.MensajeSinDocumentos;
     }
 

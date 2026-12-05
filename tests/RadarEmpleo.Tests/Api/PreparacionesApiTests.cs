@@ -863,13 +863,21 @@ public sealed class PreparacionesApiTests
         p.Aprobar(Ahora, """{"fallos":[],"sugerencias":[]}""");
     }
 
-    /// <summary>Lo que lee Revisar de su carpeta: las copias de partida y la propuesta de la vuelta actual.</summary>
+    /// <summary>
+    /// Lo que lee Revisar de su carpeta: las copias de partida y la propuesta de la vuelta actual, con el .docx y el .pdf
+    /// que escribió la vuelta (desde ConFallos se publican si sale sin fallos).
+    /// </summary>
     private static CarpetaPreparacion DocumentosParaRevisar(FabricaApi fabrica, int preparacionId, int vuelta = 0)
     {
         var carpeta = new CarpetaPreparacion(fabrica.Services.GetRequiredService<OpcionesEjecutor>().CarpetaPreparaciones, preparacionId);
         carpeta.GuardarPartida(TipoDocumento.CV, [1]);
         carpeta.GuardarPartida(TipoDocumento.Carta, [2]);
         carpeta.EmpezarVuelta(vuelta, new PropuestaGuardada([], []));
+        foreach (var tipo in new[] { TipoDocumento.CV, TipoDocumento.Carta })
+        {
+            File.WriteAllText(carpeta.Docx(vuelta, tipo), $"docx {tipo}");
+            File.WriteAllText(carpeta.Pdf(vuelta, tipo), $"pdf {tipo}");
+        }
         return carpeta;
     }
 
@@ -1009,6 +1017,31 @@ public sealed class PreparacionesApiTests
             carpetaBorrada ? CarpetaPreparacion.MensajeBorrada : ManejadorRevisar.MensajeSinDocumentos);
 
         await SinCambiosAsync(fabrica, prep);
+    }
+
+    [Theory]
+    [InlineData("Lista", true)]
+    [InlineData("ConFallos", false)]
+    public async Task VolverARevisar_SinElPdfDeLaVuelta_SoloImportaDesdeConFallos(string estado, bool sePuede)
+    {
+        // Desde ConFallos, si la revisión sale sin fallos hay que publicarlo: mejor un 409 ahora que gastar 0,50 y acabar en Error.
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        var lista = estado == "Lista";
+        var prep = await PreparacionAsync(fabrica, candidatura, lista ? HastaLista : p => ConFallos(p));
+        var vuelta = lista ? 0 : 2;
+        File.Delete(DocumentosParaRevisar(fabrica, prep, vuelta).Pdf(vuelta, TipoDocumento.Carta));
+
+        var respuesta = await VolverARevisar(http, prep);
+
+        if (sePuede)
+        {
+            Assert.Equal("Revisando", (await LeerAsync(respuesta, HttpStatusCode.OK)).GetProperty("estado").GetString());
+            return;
+        }
+        await Conflicto(respuesta, CodigosPreparacion.SinDocumentos, ManejadorRevisar.MensajeSinDocumentos);
+        await SinCambiosAsync(fabrica, prep, EstadoPreparacion.ConFallos);
     }
 
     [Fact]
