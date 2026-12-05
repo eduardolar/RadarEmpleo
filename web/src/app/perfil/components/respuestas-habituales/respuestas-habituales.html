@@ -1,0 +1,176 @@
+@if (motivoSoloTexto(); as motivo) {
+  <p role="note" class="rounded-md bg-fosforito-suave p-3 text-sm text-on-surface">{{ motivo }}</p>
+} @else {
+  <div class="flex flex-col gap-3">
+    @if (editable()) {
+      <p class="text-sm text-on-surface-variant">
+        Lo que copias en los formularios de los portales. Cambia lo que necesites y pulsa «Guardar»
+        al terminar.
+      </p>
+    }
+    <!-- Siempre en la página: los lectores de pantalla solo anuncian regiones que ya existían -->
+    <div role="status" class="empty:-mt-3">
+      @if (cambiadaFuera()) {
+        <p class="rounded-md bg-fosforito-suave p-3 text-sm text-on-surface">
+          Estas respuestas han cambiado fuera de la app mientras las editabas. Si guardas, tu lista
+          sustituye a la que hay ahora.
+        </p>
+      }
+    </div>
+    @if (errorGuardar(); as mensaje) {
+      <!-- Se lleva el foco aquí al fallar: así se lee y se sigue desde el sitio -->
+      <p
+        data-error-respuestas
+        tabindex="-1"
+        role="alert"
+        class="rounded-md bg-error-container p-3 text-sm text-on-error-container focus:outline-none"
+      >
+        {{ mensaje }}
+      </p>
+    }
+
+    @if (lista().length === 0 && abierta() === null) {
+      <p class="text-sm text-on-surface-variant">Todavía no tienes respuestas habituales.</p>
+    }
+    <ul class="flex flex-col gap-2 empty:hidden">
+      @for (respuesta of lista(); track $index) {
+        <li class="rounded-md bg-surface-container p-3">
+          @if (abierta() === $index) {
+            <ng-container *ngTemplateOutlet="formularioRespuesta" />
+          } @else {
+            <p class="font-semibold text-on-surface">{{ respuesta.pregunta }}</p>
+            <p class="text-sm text-on-surface">{{ respuesta.respuesta }}</p>
+            @if (editable()) {
+              <div class="mt-1 flex flex-wrap justify-end gap-2">
+                <button
+                  mat-button
+                  type="button"
+                  id="editar-respuesta-{{ $index }}"
+                  disabledInteractive
+                  [disabled]="ocupado()"
+                  [attr.aria-label]="'Editar «' + respuesta.pregunta + '»'"
+                  (click)="editar($index)"
+                >
+                  Editar
+                </button>
+                <button
+                  mat-button
+                  type="button"
+                  disabledInteractive
+                  [disabled]="ocupado()"
+                  [attr.aria-label]="'Borrar «' + respuesta.pregunta + '»'"
+                  (click)="borrar($index)"
+                >
+                  Borrar
+                </button>
+              </div>
+            }
+          }
+        </li>
+      }
+      @if (abierta() !== null && abierta() === lista().length) {
+        <li class="rounded-md bg-surface-container p-3">
+          <ng-container *ngTemplateOutlet="formularioRespuesta" />
+        </li>
+      }
+    </ul>
+
+    @if (editable()) {
+      <p id="total-respuestas" class="text-end text-xs text-on-surface-variant">
+        {{ lista().length }} de {{ maximoRespuestas }} respuestas ·
+        <span [class.text-error]="pasaDelTotal()">{{ textoTotal() }}</span>
+      </p>
+      <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+        @if (abierta() !== null) {
+          <span id="respuestas-espera" class="text-sm text-on-surface-variant">
+            Antes acepta o cancela la respuesta abierta.
+          </span>
+        } @else if (llena()) {
+          <span id="respuestas-espera" class="text-sm text-on-surface-variant">
+            Ya tienes {{ maximoRespuestas }}, el máximo. Borra una para añadir otra.
+          </span>
+        }
+        <button
+          mat-stroked-button
+          type="button"
+          id="anadir-respuesta"
+          disabledInteractive
+          [disabled]="ocupado() || llena()"
+          [attr.aria-describedby]="abierta() !== null || llena() ? 'respuestas-espera' : null"
+          (click)="anadir()"
+        >
+          Añadir
+        </button>
+        @if (hayCambios()) {
+          <button
+            mat-button
+            type="button"
+            disabledInteractive
+            [disabled]="guardando()"
+            (click)="descartar()"
+          >
+            Descartar cambios
+          </button>
+        }
+        <button
+          mat-flat-button
+          type="button"
+          disabledInteractive
+          [disabled]="ocupado() || !hayCambios()"
+          [attr.aria-describedby]="abierta() !== null ? 'respuestas-espera' : 'total-respuestas'"
+          (click)="guardar()"
+        >
+          {{ textoGuardar() }}
+        </button>
+      </div>
+    }
+  </div>
+}
+
+<ng-template #formularioRespuesta>
+  <form
+    [formGroup]="formulario"
+    class="flex flex-col gap-3"
+    aria-label="Respuesta habitual"
+    (ngSubmit)="aceptar()"
+    (keydown.escape)="alPulsarEscape($event)"
+  >
+    <mat-form-field floatLabel="always" appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Pregunta</mat-label>
+      <input
+        matInput
+        id="pregunta-habitual"
+        formControlName="pregunta"
+        placeholder="Disponibilidad para incorporarte"
+      />
+      <mat-hint align="end">
+        {{ formulario.controls.pregunta.value.length }} de {{ maximoPregunta }}
+      </mat-hint>
+      <mat-error>{{ mensajeError(formulario.controls.pregunta.errors, campoPregunta) }}</mat-error>
+    </mat-form-field>
+    <mat-form-field floatLabel="always" appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Respuesta</mat-label>
+      <textarea
+        matInput
+        id="respuesta-habitual"
+        formControlName="respuesta"
+        cdkTextareaAutosize
+        cdkAutosizeMinRows="2"
+        cdkAutosizeMaxRows="8"
+        placeholder="Inmediata"
+        (keydown.enter)="alPulsarIntro($event)"
+      ></textarea>
+      <mat-hint>En una sola línea: Intro la acepta.</mat-hint>
+      <mat-hint align="end">
+        {{ formulario.controls.respuesta.value.length }} de {{ maximoRespuesta }}
+      </mat-hint>
+      <mat-error>
+        {{ mensajeError(formulario.controls.respuesta.errors, campoRespuesta) }}
+      </mat-error>
+    </mat-form-field>
+    <div class="flex flex-wrap justify-end gap-2">
+      <button mat-button type="button" (click)="cerrarRespuesta()">Cancelar</button>
+      <button mat-stroked-button type="submit">Aceptar</button>
+    </div>
+  </form>
+</ng-template>
