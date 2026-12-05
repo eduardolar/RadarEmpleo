@@ -58,7 +58,7 @@ describe('PerfilPageComponent', () => {
     if (tanda) {
       propuestas.flush(tanda);
     } else {
-      propuestas.flush({ detail: 'No hay.' }, { status: 404, statusText: 'Not Found' });
+      propuestas.flush(null, { status: 204, statusText: 'No Content' });
     }
     http.expectOne('/api/sistema/info').flush(crearSistemaInfo());
   }
@@ -571,7 +571,7 @@ describe('PerfilPageComponent', () => {
       // Lo de los agentes ya se sabe de la primera visita: solo vuelve a pedir la última tanda
       http
         .expectOne('/api/perfil/propuestas')
-        .flush({ detail: 'No hay.' }, { status: 404, statusText: 'Not Found' });
+        .flush(null, { status: 204, statusText: 'No Content' });
       await pulsar(botonEditar(1));
 
       expect(elemento.querySelector('textarea')?.value).toBe('- Híbrido');

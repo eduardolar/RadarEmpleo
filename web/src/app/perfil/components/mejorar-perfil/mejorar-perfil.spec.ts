@@ -85,7 +85,7 @@ describe('MejorarPerfil', () => {
     if (tanda) {
       peticion.flush(tanda);
     } else {
-      peticion.flush({ detail: 'No hay.' }, { status: 404, statusText: 'Not Found' });
+      peticion.flush(null, { status: 204, statusText: 'No Content' });
     }
   }
 

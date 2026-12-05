@@ -76,7 +76,17 @@ describe('PropuestasPerfilService', () => {
       expect(service.marcadas().size).toBe(0);
     });
 
-    it('al entrar, la última: sin ninguna (404) no hay error', () => {
+    it('al entrar, la última: sin ninguna (204 sin cuerpo) no hay tanda ni error', () => {
+      conTanda();
+      service.cargarUltimas();
+      http.expectOne(URL).flush(null, { status: 204, statusText: 'No Content' });
+
+      expect(service.cargando()).toBe(false);
+      expect(service.propuestas()).toBeNull();
+      expect(service.error()).toBeNull();
+    });
+
+    it('al entrar, la última: sin ninguna (404 de una API antigua) no hay error', () => {
       service.cargarUltimas();
       http.expectOne(URL).flush({ detail: 'No hay.' }, { status: 404, statusText: 'Not Found' });
 
