@@ -1,0 +1,16 @@
+# Solo entra en la imagen lo que hace falta para compilarla (lista blanca). Nada de bin/obj, node_modules, la BD, el
+# historial de git ni appsettings.Local.json (las rutas personales).
+*
+!src/
+!web/
+!prompts/
+!datos-ejemplo/
+!scripts/convertir-pdf.ps1
+**/bin/
+**/obj/
+**/node_modules/
+web/dist/
+web/.angular/
+**/appsettings.Local.json
+**/*.db
+**/*.user

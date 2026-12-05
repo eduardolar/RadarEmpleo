@@ -158,7 +158,7 @@ public static class ConfiguracionDemo
     /// documentación), una BD propia (nunca la de por defecto ni otra ruta a la misma, por
     /// <see cref="ConfiguracionAgentes.EsLaDeVerdad"/>), una Curriculum propia (<see cref="RutasProtegidas.EsCurriculumDeLaDemo"/>), sin
     /// más endpoint que «Publico» (ni el del PC ni el del móvil), sin <c>urls</c>, <c>http_ports</c>, <c>https_ports</c> ni
-    /// <c>preferHostingUrls</c>, y con los agentes apagados. Lo que escucha de verdad se comprueba otra vez con el servidor
+    /// <c>preferHostingUrls</c>, con <c>AllowedHosts</c> concreto y con los agentes apagados. Lo que escucha de verdad se comprueba otra vez con el servidor
     /// en marcha (<see cref="ComprobacionEscuchaDemo"/>). En Local no mira nada.
     /// </summary>
     /// <exception cref="InvalidOperationException">La demo no puede arrancar así.</exception>
@@ -180,9 +180,22 @@ public static class ConfiguracionDemo
             throw new InvalidOperationException(MensajePublicoSinUrl);
         if (EscuchasDelHost.FirstOrDefault(clave => !string.IsNullOrWhiteSpace(configuracion[clave])) is { } escucha)
             throw new InvalidOperationException(MensajeEscuchaDelHost(escucha));
-        if (bool.TryParse(configuracion["preferHostingUrls"], out var preferir) && preferir)
+        // Todo lo que no sea vacío o «false» se rechaza: «1» o «yes» también podrían leerse como verdadero.
+        if (configuracion["preferHostingUrls"] is { } preferir && !string.IsNullOrWhiteSpace(preferir)
+            && !preferir.Trim().Equals(bool.FalseString, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException(MensajeEscuchaDelHost("preferHostingUrls"));
+        if (!HostsConcretos(configuracion["AllowedHosts"])) throw new InvalidOperationException(MensajeHostsPermitidos);
         if (agentes.Habilitado) throw new InvalidOperationException(MensajeAgentes);
+    }
+
+    public const string MensajeHostsPermitidos =
+        "En la demo, AllowedHosts tiene que decir los nombres concretos por los que se entra (separados por «;»), nunca «*» ni vacío.";
+
+    /// <summary>¿Dice <c>AllowedHosts</c> solo nombres concretos? Ni vacío, ni «*», ni comodines como «*.onrender.com».</summary>
+    public static bool HostsConcretos(string? hosts)
+    {
+        var nombres = (hosts ?? "").Split(';', StringSplitOptions.TrimEntries);
+        return !string.IsNullOrWhiteSpace(hosts) && nombres.All(nombre => nombre.Length > 0 && !nombre.Contains('*'));
     }
 
     /// <summary>¿Es la carpeta Curriculum una de la demo? La misma comprobación que repite el preparador en cada resembrado.</summary>

@@ -1,0 +1,22 @@
+# La demo publicada en Render (F13), plan gratuito con Docker. Se crea desde el panel de Render con este Blueprint; el
+# disco es efímero: cada despliegue arranca con la BD y la Curriculum inventadas recién sembradas.
+#
+# AllowedHosts está en src/RadarEmpleo.Api/appsettings.Demo.json («radarempleo-demo.onrender.com»). Si Render da otro
+# nombre al servicio, cámbialo ahí (o pon la variable AllowedHosts aquí): con un host que no está, todo da 400, y la demo
+# no arranca con «*».
+services:
+  - type: web
+    name: radarempleo-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    # Nada se publica solo: con «checksPass», cada fusión en main se desplegaría sin el sí de Eduardo. Se despliega a mano
+    # desde el panel de Render. Ojo: el Blueprint solo se vuelve a sincronizar cuando cambia este render.yaml. Antes de
+    # abrirla, un despliegue de prueba para ver qué X-Forwarded-For llega y ajustar Demo:SaltosProxy (PR 11).
+    autoDeployTrigger: "off"
+    # Sin healthCheckPath: el /health de Render llegaría con un Host que no está en AllowedHosts (comprobarlo en el PR 11).
+    envVars:
+      # El puerto en el que escucha la imagen (Kestrel__Endpoints__Publico__Url del Dockerfile).
+      - key: PORT
+        value: "10000"

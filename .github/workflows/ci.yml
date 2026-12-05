@@ -177,3 +177,56 @@ jobs:
 
       - name: Compilar
         run: npx ng build
+
+  # La imagen de la demo publicada (F13): se construye, se arranca un momento para ver que sirve la app y la API, y los
+  # datos inventados que siembra se regeneran y pasan el comprobador de datos personales en modo «carpeta».
+  docker:
+    name: Imagen de la demo
+    if: github.event.action != 'edited'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Construir la imagen
+        run: docker build --tag radarempleo-demo:ci .
+
+      - name: Sin appsettings.Local.json y con la web en wwwroot
+        run: docker run --rm --entrypoint sh radarempleo-demo:ci -c 'test ! -e appsettings.Local.json && test -f wwwroot/index.html'
+
+      - name: Arrancar la demo y probarla
+        run: |
+          docker run --detach --name demo --publish 127.0.0.1:10000:10000 radarempleo-demo:ci
+          trap 'docker rm --force demo > /dev/null' EXIT
+          host=radarempleo-demo.onrender.com
+          for _ in $(seq 1 60); do
+            curl --silent --fail --header "Host: $host" http://127.0.0.1:10000/health > /dev/null && break
+            sleep 2
+          done
+          # El host va de parámetro: curl solo manda una cabecera Host (la de la segunda --header se ignoraría).
+          estado() { local h="$1"; shift; curl --silent --output /dev/null --write-out '%{http_code}' --header "Host: $h" "$@"; }
+          fallos=0
+          comprobar() { if [ "$1" != "$2" ]; then echo "::error title=Demo::$3: $1 (se esperaba $2)"; fallos=1; fi; }
+          comprobar "$(estado "$host" http://127.0.0.1:10000/health)" 200 "/health"
+          comprobar "$(estado "$host" http://127.0.0.1:10000/)" 200 "/"
+          comprobar "$(estado "$host" http://127.0.0.1:10000/tablero)" 200 "Recargar /tablero"
+          comprobar "$(estado "$host" http://127.0.0.1:10000/api/no-existe)" 404 "Una ruta de la API que no existe"
+          comprobar "$(estado otro.example.com http://127.0.0.1:10000/health)" 400 "Un host que no está en AllowedHosts"
+          head -c 70000 /dev/zero | tr '\0' 'a' > "$RUNNER_TEMP/grande.txt"
+          comprobar "$(estado "$host" --request POST --header 'Content-Type: application/json' --data-binary "@$RUNNER_TEMP/grande.txt" http://127.0.0.1:10000/api/candidaturas)" 413 "Un cuerpo de más de 64 KB"
+          # Por trozos no hay Content-Length: lo corta Kestrel, aunque el endpoint tenga un [RequestSizeLimit] de 1 MB.
+          { printf '{"textoOferta":"'; head -c 102400 /dev/zero | tr '\0' 'a'; printf '"}'; } > "$RUNNER_TEMP/trozos.json"
+          comprobar "$(estado "$host" --request PUT --header 'Content-Type: application/json' --header 'Transfer-Encoding: chunked' --data-binary "@$RUNNER_TEMP/trozos.json" http://127.0.0.1:10000/api/candidaturas/1/texto-oferta)" 413 "Un cuerpo por trozos de más de 64 KB"
+          curl --silent --header "Host: $host" http://127.0.0.1:10000/ | grep -q '<app-root' || { echo "::error title=Demo::/ no sirve la app de Angular"; fallos=1; }
+          if [ "$fallos" != 0 ]; then docker logs demo; fi
+          exit "$fallos"
+
+      # En el temporal del sistema (/tmp), no en RUNNER_TEMP: está dentro del perfil del runner y la consola no escribe ahí.
+      - name: Regenerar los datos de la demo y buscar datos personales
+        shell: pwsh
+        run: ./scripts/regenerar-datos-demo.ps1 (Join-Path ([IO.Path]::GetTempPath()) "radar-datos-demo-$([guid]::NewGuid().ToString('N'))")
