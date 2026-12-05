@@ -48,7 +48,7 @@ public class TextoOfertaPegadoTests : ArnesSqliteTests
     {
         var error = Assert.Throws<ValidacionException>(() => TextoOfertaPegado.Normalizar(new string('a', Candidatura.LargoTextoOferta + 1)));
 
-        Assert.Equal(("El texto pegado es demasiado largo: pega solo el de la oferta (máximo 20 000 caracteres).", "textoOferta"),
+        Assert.Equal(("El texto es demasiado largo: pega solo el anuncio, sin el resto de la página (máximo 20 000 caracteres).", "textoOferta"),
             (error.Message, error.Campo));
     }
 
@@ -110,6 +110,8 @@ public class TextoOfertaPegadoTests : ArnesSqliteTests
     [InlineData("https://www.linkedin.com/jobs/view/1000000001")]
     [InlineData("http://www.linkedin.com/jobs/view/1000000001/")]
     [InlineData("www.LinkedIn.com/jobs/view/1000000001")]
+    [InlineData("https://www.linkedin.com/jobs/collections/recommended/?currentJobId=1000000001")]
+    [InlineData("https://es.linkedin.com/jobs/view/desarrollador-net-en-acme-1000000001/?trackingId=abc")]
     public async Task EditarLaFichaConElMismoEnlace_NoBorraElTextoPegado(string enlace)
     {
         var creada = await CrearAsync();
@@ -124,6 +126,8 @@ public class TextoOfertaPegadoTests : ArnesSqliteTests
 
     [Theory]
     [InlineData("https://www.linkedin.com/jobs/view/1000000002")]
+    [InlineData("https://www.linkedin.com/jobs/collections/recommended/?currentJobId=1000000002")]
+    [InlineData("https://www.linkedin.com/jobs/collections/recommended/")]
     [InlineData("https://empleo.ejemplo.es/ofertas/1")]
     [InlineData(null)]
     public async Task EditarLaFichaConOtroEnlace_BorraElTextoPegado(string? enlace)

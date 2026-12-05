@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
+using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Curriculum;
 using RadarEmpleo.Services.Ofertas;
@@ -93,7 +94,7 @@ public class CandidaturasService
     {
         await using var db = await _factory.CreateDbContextAsync();
         var candidatura = await CargarCompletaAsync(db, id, seguimiento: false);
-        return candidatura is null ? null : ADetalle(candidatura);
+        return candidatura is null ? null : await DetalleAsync(db, candidatura);
     }
 
     /// <summary>
@@ -119,16 +120,17 @@ public class CandidaturasService
         await EmpresasService.GuardarReutilizandoEmpresasAsync(db);
         await _exportador.ExportarAsync();
 
-        // La entidad recién guardada ya tiene todo lo que pinta la ficha (sin abrir otro contexto).
-        return ADetalle(candidatura);
+        // La entidad recién guardada ya tiene todo lo que pinta la ficha (sin abrir otro contexto) y aún no tiene análisis.
+        return ADetalle(candidatura, ofertaLeida: null);
     }
 
     /// <summary>
     /// Edita los datos (no el estado). Si cambia el nombre de la empresa, se resuelve de nuevo
     /// (reutilizar o crear). Devuelve null si no existe. Con <see cref="GuardarCandidaturaRequest.FechaUltimoCambioLeida"/>,
     /// se compara con la de la BD antes de tocar nada: si ya no es la misma, lanza <see cref="ReglaNegocioException"/>
-    /// con <see cref="MensajeCambiadaEnOtraPestana"/> (409) y no se guarda nada, ni siquiera una empresa nueva. Si cambia el
-    /// enlace, se borra el texto de la oferta pegado (<see cref="Candidatura.TextoOferta"/>): era el de la otra oferta.
+    /// con <see cref="MensajeCambiadaEnOtraPestana"/> (409) y no se guarda nada, ni siquiera una empresa nueva. Si el
+    /// enlace pasa a ser el de otra oferta (<see cref="Enlaces.MismaOferta"/>), se borra el texto de la oferta pegado
+    /// (<see cref="Candidatura.TextoOferta"/>): era el de la otra.
     /// </summary>
     public async Task<CandidaturaDetalleDto?> EditarAsync(int id, GuardarCandidaturaRequest datos)
     {
@@ -150,17 +152,17 @@ public class CandidaturasService
             candidatura.Empresa = await EmpresasService.ObtenerOCrearAsync(db, datos.Empresa);
 
         candidatura.Puesto = puesto;
-        var enlaceAnterior = Enlaces.ParaComparar(candidatura.Enlace);
+        var enlaceAnterior = candidatura.Enlace;
         CopiarDatos(datos, candidatura);
-        // El texto pegado es el de la oferta del enlace: con otro enlace ya no vale.
-        if (Enlaces.ParaComparar(candidatura.Enlace) != enlaceAnterior) candidatura.TextoOferta = null;
+        // El texto pegado es el de la oferta del enlace: con otra oferta ya no vale (con la misma escrita de otra forma, sí).
+        if (!Enlaces.MismaOferta(enlaceAnterior, candidatura.Enlace)) candidatura.TextoOferta = null;
         if (datos.FechaDeteccion is { } f) candidatura.FechaDeteccion = Fechas.AUtc(f);
         // Solo la última modificación: FechaEstado (los «días en el estado») no se toca al editar.
         candidatura.FechaUltimoCambio = _reloj.AhoraUtc;
 
         await EmpresasService.GuardarReutilizandoEmpresasAsync(db);
         await _exportador.ExportarAsync();
-        return ADetalle(candidatura);
+        return await DetalleAsync(db, candidatura);
     }
 
     /// <summary>
@@ -181,7 +183,7 @@ public class CandidaturasService
         candidatura.TextoOferta = texto;
         candidatura.FechaUltimoCambio = _reloj.AhoraUtc;
         await db.SaveChangesAsync();
-        return ADetalle(candidatura);
+        return await DetalleAsync(db, candidatura);
     }
 
     /// <summary>
@@ -244,7 +246,7 @@ public class CandidaturasService
 
         await db.SaveChangesAsync();
         await _exportador.ExportarAsync();
-        return ADetalle(candidatura);
+        return await DetalleAsync(db, candidatura);
     }
 
     /// <summary>
@@ -263,11 +265,12 @@ public class CandidaturasService
 
         // Dos «Deshacer» a la vez (doble clic, dos pestañas) no deben deshacer dos pasos: el segundo lee ya
         // el historial sin el apunte y da 409. El token de concurrencia lo cubre igual entre procesos.
+        await using var db = await _factory.CreateDbContextAsync();
+        Candidatura? candidatura;
         await CerrojoDeshacer.WaitAsync();
         try
         {
-            await using var db = await _factory.CreateDbContextAsync();
-            var candidatura = await CargarCompletaAsync(db, id, seguimiento: true);
+            candidatura = await CargarCompletaAsync(db, id, seguimiento: true);
             if (candidatura is null) return null;
 
             var deshecho = candidatura.DeshacerUltimoCambio(cambioId, _reloj.AhoraUtc);
@@ -277,12 +280,13 @@ public class CandidaturasService
 
             await db.SaveChangesAsync();
             await _exportador.ExportarAsync();
-            return ADetalle(candidatura);
         }
         finally
         {
             CerrojoDeshacer.Release();
         }
+        // Lo del último análisis no lo toca el deshacer: se lee ya sin el cerrojo.
+        return await DetalleAsync(db, candidatura);
     }
 
     /// <summary>
@@ -458,9 +462,13 @@ public class CandidaturasService
         c.Id, c.EmpresaId, c.Empresa.Nombre, c.Puesto, c.Enlace, c.Portal, c.Modalidad, c.Ubicacion,
         c.Encaje, c.Pega, c.Estado, c.FechaDeteccion, c.FechaEnvio, c.FechaEstado, c.FechaUltimoCambio, c.MotivoDescarte, c.Origen);
 
-    private CandidaturaDetalleDto ADetalle(Candidatura c) => new(
+    /// <summary>La ficha de <paramref name="c"/> con lo que dice su último análisis del encaje (<see cref="AgentesService.UltimoAnalisisAsync"/>).</summary>
+    private async Task<CandidaturaDetalleDto> DetalleAsync(AppDbContext db, Candidatura c) =>
+        ADetalle(c, await AgentesService.UltimoAnalisisAsync(db, c.Id) is { } analisis ? AgentesService.OfertaLeidaDe(analisis) : null);
+
+    private CandidaturaDetalleDto ADetalle(Candidatura c, bool? ofertaLeida) => new(
         c.Id, c.EmpresaId, c.Empresa.Nombre, c.Puesto, c.Enlace, c.Portal, c.Modalidad, c.ModalidadDetalle,
-        c.Ubicacion, c.Encaje, c.Pega, c.Analisis, c.Salario, c.TextoOferta, c.Estado, c.FechaDeteccion, c.FechaEnvio,
+        c.Ubicacion, c.Encaje, c.Pega, c.Analisis, c.Salario, c.TextoOferta, ofertaLeida, c.Estado, c.FechaDeteccion, c.FechaEnvio,
         c.FechaEstado, c.FechaUltimoCambio, c.MotivoDescarte, c.MotivoDescarteTexto, c.Origen, c.SeccionOrigen,
         ReglasEstado.EstadosPosibles(c.Estado),
         c.Historial.OrderBy(h => h.Fecha).ThenBy(h => h.Id)

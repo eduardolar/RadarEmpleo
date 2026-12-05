@@ -77,4 +77,30 @@ public class EnlacesTests
     {
         Assert.Null(Enlaces.ParaComparar(enlace));
     }
+
+    [Theory]
+    [InlineData("https://www.linkedin.com/jobs/view/1000000001", "https://www.linkedin.com/jobs/collections/recommended/?currentJobId=1000000001")]
+    [InlineData("https://www.linkedin.com/jobs/view/1000000001/?trackingId=abc&refId=x", "https://es.linkedin.com/jobs/view/desarrollador-net-en-acme-1000000001")]
+    [InlineData("http://www.linkedin.com/jobs/view/1000000001", "www.linkedin.com/jobs/search/?currentJobId=1000000001&keywords=net")]
+    [InlineData("https://empleo.ejemplo.es/ofertas/1/", "HTTPS://empleo.ejemplo.es/ofertas/1")]
+    [InlineData(null, "")]
+    [InlineData("", "mailto:rrhh@acme.example")]
+    public void MismaOferta_LaMismaEscritaDistinto_True(string? uno, string? otro)
+    {
+        Assert.True(Enlaces.MismaOferta(uno, otro));
+        Assert.True(Enlaces.MismaOferta(otro, uno));
+    }
+
+    [Theory]
+    [InlineData("https://www.linkedin.com/jobs/view/1000000001", "https://www.linkedin.com/jobs/view/1000000002")]
+    [InlineData("https://www.linkedin.com/jobs/view/1000000001", "https://www.linkedin.com/jobs/collections/recommended/?currentJobId=1000000002")]
+    [InlineData("https://www.linkedin.com/jobs/view/1000000001", "https://empleo.ejemplo.es/ofertas/1000000001")]
+    [InlineData("https://www.linkedin.com/jobs/view/1000000001", "https://www.linkedin.com/jobs/collections/recommended/")]
+    [InlineData("https://www.linkedin.com/jobs/view/1000000001", null)]
+    [InlineData("https://empleo.ejemplo.es/ofertas/1", "https://empleo.ejemplo.es/ofertas/1?ref=linkedin")]
+    public void MismaOferta_OtraOferta_False(string? uno, string? otro)
+    {
+        Assert.False(Enlaces.MismaOferta(uno, otro));
+        Assert.False(Enlaces.MismaOferta(otro, uno));
+    }
 }
