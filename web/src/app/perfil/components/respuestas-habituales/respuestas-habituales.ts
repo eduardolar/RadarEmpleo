@@ -250,6 +250,11 @@ export class RespuestasHabituales {
       return;
     }
     this.abierta.set(null);
+    // Sin cambios, la lista vuelve a seguir al perfil (pudo releerse con la respuesta abierta)
+    const borrador = this.borrador();
+    if (borrador && iguales(borrador.lista, borrador.base)) {
+      this.perfilService.descartarBorradorRespuestas();
+    }
     this.enfocarEn(
       indice < this.lista().length ? `#editar-respuesta-${indice}` : '#anadir-respuesta',
     );

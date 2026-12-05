@@ -213,6 +213,20 @@ describe('RespuestasHabituales', () => {
     expect(fixture.componentInstance.hayCambiosSinGuardar()).toBe(false);
   });
 
+  it('con una respuesta abierta la lista no se mueve al releer; al cerrarla sin cambios, se pone al día', async () => {
+    await crear(perfilCon(RESPUESTAS), true);
+    await pulsar('Editar «Disponibilidad»');
+
+    TestBed.inject(PerfilService).cargar();
+    http.expectOne('/api/perfil').flush(perfilCon([RESPUESTAS[1]], { hash: 'hash-2' }));
+    await fixture.whenStable();
+    expect(elemento().querySelectorAll('li').length).toBe(2);
+
+    await pulsar('Cancelar');
+    expect(elemento().querySelectorAll('li').length).toBe(1);
+    expect(fixture.componentInstance.hayCambiosSinGuardar()).toBe(false);
+  });
+
   it('con 40 respuestas no deja añadir otra', async () => {
     const llena = Array.from({ length: 40 }, (_, i) => ({ pregunta: `P${i}`, respuesta: 'R' }));
     await crear(perfilCon(llena), true);
