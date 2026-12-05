@@ -914,4 +914,194 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         Assert.Equal(EstadoEjecucion.Cancelada, Assert.Single(await EjecucionesAsync(id)).Estado);
         Assert.Equal(0, await ProcesarTodoAsync());
     }
+
+    // --- Volver a revisar ---
+
+    /// <summary>Una preparación que redacta y revisa a la primera (0,01 + 0,01) y queda Lista en el paso 2.</summary>
+    private async Task<int> ListaAsync()
+    {
+        var id = await NuevaAsync();
+        await _orquestador.EmpezarAsync(id);
+        Assert.Equal(2, await ProcesarTodoAsync());
+        Assert.Equal(EstadoPreparacion.Lista, (await LeerAsync(id)).Estado);
+        return id;
+    }
+
+    [Fact]
+    public async Task VolverARevisar_DesdeLista_EncolaSoloRevisarYVuelveALista_ConElCosteSumado()
+    {
+        var id = await ListaAsync();
+        _reloj.Avanzar(TimeSpan.FromMinutes(1));
+
+        var preparacion = await _orquestador.VolverARevisarAsync(id);
+
+        Assert.NotNull(preparacion);
+        Assert.Equal((EstadoPreparacion.Revisando, 3, 0, (EstadoPreparacion?)EstadoPreparacion.Lista),
+            (preparacion.Estado, preparacion.Paso, preparacion.Vuelta, preparacion.EstadoAntesDeRevisar));
+        var nueva = (await EjecucionesAsync(id))[^1];
+        Assert.Equal((TareaAgente.Revisar, EstadoEjecucion.EnCola, 3, PresupuestoRevisar), (nueva.Tarea, nueva.Estado, nueva.Paso, nueva.PresupuestoUsd));
+
+        Assert.Equal(1, await ProcesarTodoAsync());
+
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.Lista, 3, 0, 0.03m, (EstadoPreparacion?)null, (string?)null),
+            (p.Estado, p.Paso, p.Vuelta, p.CosteUsd, p.EstadoAntesDeRevisar, p.AvisoRevision));
+        Assert.Equal(3, (await EjecucionesAsync(id)).Count);
+    }
+
+    [Fact]
+    public async Task VolverARevisar_SiEncuentraFallos_QuedaEnConFallosSinCorregirSola()
+    {
+        var id = await ListaAsync();
+        _revisiones.Enqueue(false);
+
+        await _orquestador.VolverARevisarAsync(id);
+        Assert.Equal(1, await ProcesarTodoAsync());
+
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.ConFallos, 0, VeredictoRevision.Corregir, (EstadoPreparacion?)null),
+            (p.Estado, p.Vuelta, p.Veredicto, p.EstadoAntesDeRevisar));
+        Assert.Equal(3, (await EjecucionesAsync(id)).Count);
+    }
+
+    [Fact]
+    public async Task VolverARevisar_SiFallaClaude_VuelveAListaConElAviso_SinPasarPorError()
+    {
+        var id = await ListaAsync();
+        _falso.Programar(TareaAgente.Revisar, new RespuestaFalsa(ModoFalso.Error, CosteUsd: 0.05m));
+
+        await _orquestador.VolverARevisarAsync(id);
+        Assert.Equal(1, await ProcesarTodoAsync());
+
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.Lista, VeredictoRevision.Lista, (string?)null, (EstadoPreparacion?)null, MensajesEjecucion.ErrorDeClaude, 0.07m),
+            (p.Estado, p.Veredicto, p.Error, p.EstadoAlFallar, p.AvisoRevision, p.CosteUsd));
+        Assert.Equal(EstadoEjecucion.Error, (await EjecucionesAsync(id))[^1].Estado);
+    }
+
+    [Fact]
+    public async Task VolverARevisar_SiSeCancela_VuelveAListaConElAviso()
+    {
+        var id = await ListaAsync();
+        await _orquestador.VolverARevisarAsync(id);
+
+        var preparacion = await _orquestador.CancelarAsync(id);
+
+        Assert.NotNull(preparacion);
+        Assert.Equal((EstadoPreparacion.Lista, Preparacion.MensajeRevisionCancelada, 0.02m),
+            (preparacion.Estado, preparacion.AvisoRevision, preparacion.CosteUsd));
+        Assert.Equal(EstadoEjecucion.Cancelada, (await EjecucionesAsync(id))[^1].Estado);
+        Assert.Equal(0, await ProcesarTodoAsync());
+    }
+
+    [Theory]
+    [InlineData("0.52", true)] // 0,02 gastado + 0,50 de presupuesto de Revisar: justo cabe
+    [InlineData("0.51", false)]
+    public async Task VolverARevisar_NoSeSaltaElTopeDeLaPreparacion_YSiNoCabeNoCambiaNada(string tope, bool cabe)
+    {
+        var id = await ListaAsync();
+        CambiarTopes(preparacion: decimal.Parse(tope, System.Globalization.CultureInfo.InvariantCulture));
+
+        if (cabe)
+        {
+            Assert.Equal(EstadoPreparacion.Revisando, (await _orquestador.VolverARevisarAsync(id))!.Estado);
+            return;
+        }
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.VolverARevisarAsync(id));
+
+        Assert.Equal((MensajesEjecucion.TopePreparacion, CodigosPreparacion.TopePreparacion), (error.Message, error.Codigo));
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.Lista, 2, (EstadoPreparacion?)null), (p.Estado, p.Paso, p.EstadoAntesDeRevisar));
+        Assert.Equal(2, (await EjecucionesAsync(id)).Count);
+    }
+
+    [Fact]
+    public async Task VolverARevisar_SinSitioEnElTopeDeHoy_Lanza409_YNoCambiaNada()
+    {
+        var id = await ListaAsync();
+        CambiarTopes(diario: 0.51m);
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.VolverARevisarAsync(id));
+
+        Assert.Equal((MensajesEjecucion.TopeDiario, CodigosPreparacion.TopeDiario), (error.Message, error.Codigo));
+        Assert.Equal((EstadoPreparacion.Lista, 2), ((await LeerAsync(id)).Estado, (await LeerAsync(id)).Paso));
+        Assert.Equal(2, (await EjecucionesAsync(id)).Count);
+    }
+
+    [Fact]
+    public async Task VolverARevisar_UnaActivaOConFallosDeReglas_Lanza409_YUnaQueNoExisteEsNull()
+    {
+        var activa = await NuevaAsync();
+        await _orquestador.EmpezarAsync(activa);
+        var deReglas = await NuevaAsync(p =>
+        {
+            p.EmpezarRedaccion(Ahora);
+            foreach (var _ in Enumerable.Range(0, 3)) p.AnotarFallos(Ahora, """{"fallos":[]}""");
+        }, await OtraCandidaturaAsync());
+
+        foreach (var id in new[] { activa, deReglas })
+        {
+            var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.VolverARevisarAsync(id));
+            Assert.Equal((Preparacion.MensajeNoRevisable, CodigosPreparacion.NoRevisable), (error.Message, error.Codigo));
+        }
+        Assert.Single(await EjecucionesAsync(activa));
+        Assert.Empty(await EjecucionesAsync(deReglas));
+        Assert.Null(await _orquestador.VolverARevisarAsync(999));
+    }
+
+    [Fact]
+    public async Task VolverARevisar_SiAlCerrarChocaSiempre_ElCierreDeEmergenciaLaDevuelveAListaConElAviso()
+    {
+        var id = await ListaAsync();
+        _falso.Programar(TareaAgente.Revisar, new RespuestaFalsa(ModoFalso.Error, CosteUsd: 0.05m));
+        await _orquestador.VolverARevisarAsync(id);
+        _choques.Pendientes = int.MaxValue;
+
+        Assert.Equal(1, await ProcesarTodoAsync());
+
+        Assert.Equal(3, _choques.Provocados);
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.Lista, (string?)null, (EstadoPreparacion?)null, (EstadoPreparacion?)null, MensajesEjecucion.ErrorDeClaude, 0.07m),
+            (p.Estado, p.Error, p.EstadoAlFallar, p.EstadoAntesDeRevisar, p.AvisoRevision, p.CosteUsd));
+    }
+
+    [Fact]
+    public async Task VolverARevisar_SiAlCerrarChocaSiempreYSeHabiaCancelado_VuelveAListaConElAvisoDeCancelada()
+    {
+        var id = await ListaAsync();
+        await _orquestador.VolverARevisarAsync(id);
+        var ejecucionId = (await EjecucionesAsync(id))[^1].Id;
+        _falso.AntesDeResponder = async (_, _) =>
+        {
+            await _cola.CancelarAsync(ejecucionId);
+            _choques.Pendientes = int.MaxValue;
+        };
+        // Claude ya ha respondido, pero el manejador no llega a guardar la revisión.
+        _alAplicar = _ => Task.FromResult(new ResultadoTarea("Hecho Revisar.", null));
+
+        Assert.Equal(1, await ProcesarTodoAsync());
+
+        Assert.Equal(3, _choques.Provocados);
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.Lista, (EstadoPreparacion?)null, Preparacion.MensajeRevisionCancelada),
+            (p.Estado, p.EstadoAntesDeRevisar, p.AvisoRevision));
+    }
+
+    [Fact]
+    public async Task AlArrancar_UnaQueRevisabaOtraVez_VuelveComoEstabaConElAviso()
+    {
+        var id = await NuevaAsync(p =>
+        {
+            p.EmpezarRedaccion(Ahora);
+            p.PasarARevision(Ahora, null, null, null);
+            p.Aprobar(Ahora, null);
+            p.VolverARevisar(Ahora);
+        });
+
+        Assert.True(await _procesador.RecuperarAsync());
+
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.Lista, (string?)null, (EstadoPreparacion?)null, Preparacion.MensajeInterrumpida),
+            (p.Estado, p.Error, p.EstadoAntesDeRevisar, p.AvisoRevision));
+    }
 }
