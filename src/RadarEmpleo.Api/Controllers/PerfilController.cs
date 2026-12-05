@@ -50,6 +50,21 @@ public class PerfilController(PerfilService perfil, PropuestasPerfilService prop
     public Task<PerfilDto> GuardarSeccion(int indice, GuardarSeccionPerfilDto seccion) => perfil.GuardarSeccionAsync(indice, seccion);
 
     /// <summary>
+    /// Deja la sección «Respuestas habituales de formularios» con la lista enviada (la crea al final si no existe) y devuelve
+    /// el perfil como ha quedado. 400, 403 y 409 como <see cref="GuardarSeccion"/>.
+    /// </summary>
+    /// <remarks>Sin cancelación ni <c>[Consumes]</c>, como <see cref="GuardarSeccion"/>.</remarks>
+    [HttpPut("respuestas-habituales")]
+    [SoloPc]
+    [EditarPerfilActivado]
+    [ProducesResponseType<PerfilDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public Task<PerfilDto> GuardarRespuestasHabituales(GuardarRespuestasHabitualesDto respuestas) =>
+        perfil.GuardarRespuestasHabitualesAsync(respuestas);
+
+    /// <summary>
     /// Las propuestas de la última «Mejorar el perfil» que terminó bien, con su «antes», las descartadas y si todavía se
     /// pueden guardar. 204 sin cuerpo si todavía no hay ninguna (no es un error: al abrir Perfil y Ajustes es lo normal).
     /// </summary>

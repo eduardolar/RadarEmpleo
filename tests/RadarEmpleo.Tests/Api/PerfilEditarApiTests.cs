@@ -516,4 +516,106 @@ public sealed class PerfilEditarApiTests
             "Falta tu perfil de búsqueda (perfil-busqueda.md) en la carpeta Curriculum. Ponlo ahí y vuelve a intentarlo.", CodigosPerfil.NoGuardable);
         Assert.False(File.Exists(RutaPerfil(fabrica)));
     }
+
+    // --- PUT respuestas habituales (F10, PR 3) ---
+
+    private const string UrlRespuestas = "/api/perfil/respuestas-habituales";
+
+    [Fact]
+    public async Task GuardarRespuestas_SinLaSeccion_LaCreaAlFinal_SinTocarElRestoDelArchivo()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+        var leido = await http.GetFromJsonAsync<JsonElement>("/api/perfil");
+        Assert.Equal(JsonValueKind.Null, leido.GetProperty("respuestasHabituales").GetProperty("indice").ValueKind);
+
+        var respuesta = await http.PutAsJsonAsync(UrlRespuestas, new
+        {
+            hash = HashDelArchivo(fabrica),
+            respuestas = new[] { new { pregunta = "Disponibilidad", respuesta = "Inmediata" } }
+        });
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        var despues = File.ReadAllBytes(RutaPerfil(fabrica));
+        // Lo de fuera de la sección queda byte a byte: el archivo nuevo empieza por el de antes y su hash es el mismo.
+        Assert.Equal(TextoCurriculum.Hash(antes), TextoCurriculum.Hash(despues[..antes.Length]));
+        Assert.Equal("\n## Respuestas habituales de formularios\n\n- **Disponibilidad**: Inmediata\n",
+            Encoding.UTF8.GetString(despues[antes.Length..]));
+        var perfil = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        var habituales = perfil.GetProperty("respuestasHabituales");
+        Assert.Equal(3, habituales.GetProperty("indice").GetInt32());
+        Assert.Equal("Disponibilidad", habituales.GetProperty("respuestas")[0].GetProperty("pregunta").GetString());
+        Assert.Equal("Inmediata", habituales.GetProperty("respuestas")[0].GetProperty("respuesta").GetString());
+        Assert.Equal(HashDelArchivo(fabrica), perfil.GetProperty("hash").GetString());
+        Assert.Single(Copias(fabrica));
+    }
+
+    [Fact]
+    public async Task GuardarRespuestas_SiElPerfilHaCambiado_Da409_YNoPisaElCambio()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var hashLeido = HashDelArchivo(fabrica);
+        File.AppendAllText(RutaPerfil(fabrica), "- Añadido a mano.\n");
+        var cambiado = File.ReadAllBytes(RutaPerfil(fabrica));
+
+        var respuesta = await http.PutAsJsonAsync(UrlRespuestas,
+            new { hash = hashLeido, respuestas = new[] { new { pregunta = "Carnet", respuesta = "B" } } });
+
+        await AssertConflicto(respuesta, "El perfil ha cambiado desde que lo abriste; se está leyendo de nuevo.", CodigosPerfil.Cambiado);
+        Assert.Equal(cambiado, File.ReadAllBytes(RutaPerfil(fabrica)));
+        Assert.Empty(Copias(fabrica));
+    }
+
+    [Fact]
+    public async Task GuardarRespuestas_ConUnaRespuestaDemasiadoLarga_Da400ConElCampo_YNoTocaNada()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+
+        var respuesta = await http.PutAsJsonAsync(UrlRespuestas, new
+        {
+            hash = HashDelArchivo(fabrica),
+            respuestas = new[] { new { pregunta = "Carnet", respuesta = "B" }, new { pregunta = "Idiomas", respuesta = new string('a', 1001) } }
+        });
+
+        await AssertValidacion(respuesta, "respuestas[1].respuesta", "La respuesta 2 no puede pasar de 1.000 caracteres.");
+        Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+        Assert.Empty(Copias(fabrica));
+    }
+
+    [Fact]
+    public async Task GuardarRespuestas_ConMasDe40_Da400()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+
+        var respuesta = await http.PutAsJsonAsync(UrlRespuestas, new
+        {
+            hash = HashDelArchivo(fabrica),
+            respuestas = Enumerable.Range(1, 41).Select(i => new { pregunta = $"P{i}", respuesta = "r" }).ToArray()
+        });
+
+        await AssertValidacion(respuesta, "respuestas", RespuestasHabituales.MensajeDemasiadas);
+    }
+
+    [Fact]
+    public async Task GuardarRespuestas_DesdeElMovil_Da403_YElGetLasEnsenaSinPoderEditar()
+    {
+        using var fabrica = Fabrica(CanalPeticion.Remoto);
+        File.AppendAllText(RutaPerfil(fabrica), "\n## Respuestas habituales de formularios\n\n- **Carnet**: B\n");
+        using var http = fabrica.CreateClient();
+        var antes = File.ReadAllBytes(RutaPerfil(fabrica));
+
+        var perfil = await http.GetFromJsonAsync<JsonElement>("/api/perfil");
+        var respuesta = await http.PutAsJsonAsync(UrlRespuestas,
+            new { hash = HashDelArchivo(fabrica), respuestas = Array.Empty<object>() });
+
+        Assert.False(perfil.GetProperty("editable").GetBoolean());
+        Assert.Equal("Carnet", perfil.GetProperty("respuestasHabituales").GetProperty("respuestas")[0].GetProperty("pregunta").GetString());
+        await AssertProhibido(respuesta, DisponibilidadAgentes.MensajeSoloElPc);
+        Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
+    }
 }
