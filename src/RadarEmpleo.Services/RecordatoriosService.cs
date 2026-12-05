@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Contratos;
+using RadarEmpleo.Services.Demo;
 using RadarEmpleo.Services.Estadisticas;
 
 namespace RadarEmpleo.Services;
@@ -28,12 +29,16 @@ public class RecordatoriosService
     private readonly IDbContextFactory<AppDbContext> _factory;
     private readonly IClock _reloj;
     private readonly EstadisticasService _estadisticas;
+    private readonly LimitesDemo _limites;
 
-    public RecordatoriosService(IDbContextFactory<AppDbContext> factory, IClock reloj, EstadisticasService estadisticas)
+    /// <param name="limites">Los topes de filas de la demo; sin ellos, ninguno.</param>
+    public RecordatoriosService(IDbContextFactory<AppDbContext> factory, IClock reloj, EstadisticasService estadisticas,
+        LimitesDemo? limites = null)
     {
         _factory = factory;
         _reloj = reloj;
         _estadisticas = estadisticas;
+        _limites = limites ?? LimitesDemo.Ninguno;
     }
 
     /// <summary>Un recordatorio por su id; null si no existe.</summary>
@@ -59,6 +64,7 @@ public class RecordatoriosService
             if (estado is null) return null;
             if (ReglasEstado.EsFinal(estado.Value)) throw new ReglaNegocioException(MensajeCandidaturaFinal);
         }
+        await _limites.ExigirRecordatorioNuevoAsync(db, candidaturaId);
 
         var recordatorio = new Recordatorio { CandidaturaId = candidaturaId };
         Copiar(validos, recordatorio);

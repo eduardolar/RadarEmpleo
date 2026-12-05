@@ -10,7 +10,7 @@ namespace RadarEmpleo.Api.Configuracion;
 
 /// <summary>
 /// Lo que protege la demo publicada del abuso (F13, PR 9): la IP real que pone el proxy de Render (con un número fijo de
-/// saltos), un limitador de peticiones por IP (ráfaga → 429) y un cuerpo de 64 KB como mucho (→ 413). Solo en la demo:
+/// saltos), un limitador de peticiones por IP y otro más estricto para las escrituras (ráfaga → 429) y un cuerpo de 64 KB como mucho (→ 413). Solo en la demo:
 /// en Local no se añade nada.
 /// </summary>
 public static class ProteccionDemo
@@ -21,6 +21,9 @@ public static class ProteccionDemo
     /// <summary>Peticiones por minuto y por IP si la configuración no dice otra cosa.</summary>
     public const int PeticionesPorMinutoPorDefecto = 300;
 
+    /// <summary>Escrituras (POST, PUT, PATCH y DELETE) por minuto y por IP si la configuración no dice otra cosa.</summary>
+    public const int EscriturasPorMinutoPorDefecto = 30;
+
     /// <summary>Proxies de confianza delante de la app si la configuración no dice otra cosa (el de Render).</summary>
     public const int SaltosProxyPorDefecto = 1;
 
@@ -28,8 +31,9 @@ public static class ProteccionDemo
     public const string MensajeCuerpoGrande = "La petición es demasiado grande para la demo.";
 
     /// <summary>
-    /// Registra el limitador: una ventana de un minuto por IP con <c>Demo:PeticionesPorMinuto</c> peticiones. Se lee al
-    /// resolver las opciones, para que valga también la configuración de los tests.
+    /// Registra el limitador: una ventana de un minuto por IP con <c>Demo:PeticionesPorMinuto</c> peticiones y, encadenada,
+    /// otra con <c>Demo:EscriturasPorMinuto</c> solo para lo que cambia algo (las lecturas no cuentan en ella), con la misma
+    /// clave por IP. Se lee al resolver las opciones, para que valga también la configuración de los tests.
     /// </summary>
     public static void Registrar(IServiceCollection servicios)
     {
@@ -38,9 +42,12 @@ public static class ProteccionDemo
         {
             var porMinuto = configuracion.GetValue("Demo:PeticionesPorMinuto", PeticionesPorMinutoPorDefecto);
             opciones.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            opciones.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
-                RateLimitPartition.GetFixedWindowLimiter(Clave(http.Connection.RemoteIpAddress),
-                    _ => new FixedWindowRateLimiterOptions { PermitLimit = porMinuto, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            var escriturasPorMinuto = configuracion.GetValue("Demo:EscriturasPorMinuto", EscriturasPorMinutoPorDefecto);
+            opciones.GlobalLimiter = PartitionedRateLimiter.CreateChained(
+                PartitionedRateLimiter.Create<HttpContext, string>(http => PorMinuto(Clave(http.Connection.RemoteIpAddress), porMinuto)),
+                PartitionedRateLimiter.Create<HttpContext, string>(http => EsEscritura(http.Request.Method)
+                    ? PorMinuto(Clave(http.Connection.RemoteIpAddress), escriturasPorMinuto)
+                    : RateLimitPartition.GetNoLimiter("")));
             opciones.OnRejected = (contexto, cancelacion) =>
             {
                 contexto.HttpContext.Response.Headers.RetryAfter = "60";
@@ -48,6 +55,14 @@ public static class ProteccionDemo
             };
         });
     }
+
+    private static RateLimitPartition<string> PorMinuto(string clave, int permitidas) =>
+        RateLimitPartition.GetFixedWindowLimiter(clave,
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = permitidas, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
+
+    /// <summary>¿Cambia algo la petición? POST, PUT, PATCH y DELETE (GET, HEAD y OPTIONS no).</summary>
+    public static bool EsEscritura(string metodo) =>
+        HttpMethods.IsPost(metodo) || HttpMethods.IsPut(metodo) || HttpMethods.IsPatch(metodo) || HttpMethods.IsDelete(metodo);
 
     /// <summary>
     /// La cuenta del limitador: una por IPv4 (también si llega como IPv6 con la IPv4 dentro), y una por red /64 en IPv6,

@@ -4,6 +4,7 @@ using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Curriculum;
+using RadarEmpleo.Services.Demo;
 using RadarEmpleo.Services.Ofertas;
 
 namespace RadarEmpleo.Services;
@@ -38,16 +39,19 @@ public class CandidaturasService
     private readonly IClock _reloj;
     private readonly IExportadorRadar _exportador;
     private readonly RutasCurriculum? _rutas;
+    private readonly LimitesDemo _limites;
 
     /// <param name="rutas">Carpeta Curriculum, para decir en la ficha si cada documento sigue en su sitio.
     /// Sin ella, todos salen como no encontrados.</param>
+    /// <param name="limites">Los topes de filas de la demo; sin ellos, ninguno.</param>
     public CandidaturasService(IDbContextFactory<AppDbContext> factory, IClock reloj, IExportadorRadar exportador,
-        RutasCurriculum? rutas = null)
+        RutasCurriculum? rutas = null, LimitesDemo? limites = null)
     {
         _factory = factory;
         _reloj = reloj;
         _exportador = exportador;
         _rutas = rutas;
+        _limites = limites ?? LimitesDemo.Ninguno;
     }
 
     /// <summary>
@@ -109,8 +113,9 @@ public class CandidaturasService
         ValidarAnalisis(datos, anterior: null);
         ValidacionException.ExigirDefinido(origen, "origen");
         await using var db = await _factory.CreateDbContextAsync();
+        await _limites.ExigirCandidaturaNuevaAsync(db);
 
-        var empresa = await EmpresasService.ObtenerOCrearAsync(db, datos.Empresa);
+        var empresa = await EmpresaAsync(db, datos.Empresa);
         var ahora = _reloj.AhoraUtc;
         var candidatura = Candidatura.Nueva(empresa, puesto, ahora, origen,
             datos.FechaDeteccion is { } f ? Fechas.AUtc(f) : null);
@@ -149,7 +154,7 @@ public class CandidaturasService
         ValidarAnalisis(datos, candidatura.Analisis);
 
         if (NombresEmpresa.Normalizar(datos.Empresa) != candidatura.Empresa.NombreNormalizado)
-            candidatura.Empresa = await EmpresasService.ObtenerOCrearAsync(db, datos.Empresa);
+            candidatura.Empresa = await EmpresaAsync(db, datos.Empresa);
 
         candidatura.Puesto = puesto;
         var enlaceAnterior = candidatura.Enlace;
@@ -163,6 +168,14 @@ public class CandidaturasService
         await EmpresasService.GuardarReutilizandoEmpresasAsync(db);
         await _exportador.ExportarAsync();
         return await DetalleAsync(db, candidatura);
+    }
+
+    /// <summary>La empresa de ese nombre, o una nueva si cabe en los topes de la demo (<see cref="EmpresasService.ObtenerOCrearAsync"/>).</summary>
+    private async Task<Empresa> EmpresaAsync(AppDbContext db, string? nombre)
+    {
+        var empresa = await EmpresasService.ObtenerOCrearAsync(db, nombre);
+        if (db.Entry(empresa).State == EntityState.Added) await _limites.ExigirEmpresaNuevaAsync(db);
+        return empresa;
     }
 
     /// <summary>
@@ -233,8 +246,11 @@ public class CandidaturasService
         if (candidatura is null) return null;
         // Solo si la transición vale: una no permitida da su propio 409, que dice mejor qué pasa.
         if (candidatura.PuedePasarA(estado))
+        {
+            await _limites.ExigirCambioEstadoNuevoAsync(db, id);
             ReglasEnvio.ComprobarPasoAEnviada(estado,
                 await db.Envios.Where(e => e.CandidaturaId == id).Select(e => e.Estado).ToListAsync());
+        }
 
         candidatura.CambiarEstado(
             estado,
@@ -360,6 +376,7 @@ public class CandidaturasService
         ValidacionException.ExigirDefinido(origen, "origen");
         await using var db = await _factory.CreateDbContextAsync();
         if (!await db.Candidaturas.AnyAsync(c => c.Id == candidaturaId)) return null;
+        await _limites.ExigirNotaNuevaAsync(db, candidaturaId);
 
         var nota = new Nota
         {

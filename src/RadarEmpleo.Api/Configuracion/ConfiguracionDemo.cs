@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 using RadarEmpleo.Services;
 using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Correo;
+using RadarEmpleo.Services.Curriculum;
 using RadarEmpleo.Services.Demo;
 using RadarEmpleo.Services.Ofertas;
 using RadarEmpleo.Services.Pdf;
@@ -151,6 +152,31 @@ public static class ConfiguracionDemo
     {
         public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Los topes de filas (<see cref="LimitesDemo"/>), solo en la demo, con los de <c>Demo:Topes</c> (o los de por
+    /// defecto); en Local, ninguno.
+    /// </summary>
+    public static LimitesDemo Limites(IServiceProvider servicios) =>
+        EsDemo(servicios)
+            ? new LimitesDemo(servicios.GetRequiredService<IConfiguration>().GetSection("Demo:Topes").Get<TopesDemo>() ?? new TopesDemo())
+            : LimitesDemo.Ninguno;
+
+    /// <summary>
+    /// <see cref="CandidaturasService"/> con el radar (<c>radar\candidaturas.md</c> y <c>radar\envios.md</c>) solo en Local.
+    /// En la demo, los cambios de un visitante no lo vuelven a escribir entero (<see cref="SinRadar"/>): allí nadie lo lee, y
+    /// el que deja el sembrador al sembrar se queda como está.
+    /// </summary>
+    public static CandidaturasService Candidaturas(IServiceProvider servicios) =>
+        ActivatorUtilities.CreateInstance<CandidaturasService>(servicios,
+            EsDemo(servicios) ? new SinRadar() : servicios.GetRequiredService<IExportadorRadar>());
+
+    /// <summary>El radar de las escrituras de la demo: no escribe ni borra nada, y para quien pregunta está al día.</summary>
+    public sealed class SinRadar : IExportadorRadar
+    {
+        public Task<bool> ExportarAsync() => Task.FromResult(true);
+        public int LimpiarTemporalesHuerfanos() => 0;
     }
 
     /// <summary>

@@ -45,7 +45,8 @@ builder.Services.AddDbContextFactory<AppDbContext>((sp, o) =>
 
 // --- Servicios de la aplicación ---
 builder.Services.AddSingleton<IClock, RelojSistema>();
-builder.Services.AddScoped<CandidaturasService>();
+// En la demo, sin volver a escribir el radar en cada cambio de un visitante.
+builder.Services.AddScoped(ConfiguracionDemo.Candidaturas);
 builder.Services.AddScoped<EmpresasService>();
 builder.Services.AddScoped<ImportacionService>();
 builder.Services.AddScoped<DocumentosService>();
@@ -116,6 +117,8 @@ builder.Services.AddSingleton(ConfiguracionDemo.OpcionesSiembra);
 builder.Services.AddSingleton<PreparadorCarpetaDemo>();
 builder.Services.AddSingleton<SembradorDemo>();
 builder.Services.AddSingleton<IHostedService>(ConfiguracionDemo.Resembrado);
+// Los topes de filas de la demo (en Local, ninguno).
+builder.Services.AddSingleton(ConfiguracionDemo.Limites);
 
 // --- Canal por el NOMBRE del endpoint: cada conexión de «Local», «Remoto» o «Publico» (la demo) lleva su marca ---
 // Sin la cabecera «Server: Kestrel»: no dice con qué servidor está hecha.
@@ -200,9 +203,13 @@ using (var scope = app.Services.CreateScope())
 
     // En la demo, la BD y su Curriculum se vuelven a sembrar con datos inventados. Una Curriculum con archivos que no lleva
     // la marca de la demo, o con enlaces, no se toca y la demo no arranca. Sin radar sí arranca: se apunta y se vuelve a
-    // escribir al resembrar.
-    if (ConfiguracionDemo.EsDemo(scope.ServiceProvider) && !await scope.ServiceProvider.GetRequiredService<SembradorDemo>().SembrarAsync())
-        app.Logger.LogWarning("{Aviso}", SembradorDemo.MensajeSinRadar);
+    // escribir al resembrar. Después se compacta la BD.
+    if (ConfiguracionDemo.EsDemo(scope.ServiceProvider))
+    {
+        if (!await scope.ServiceProvider.GetRequiredService<SembradorDemo>().SembrarAsync())
+            app.Logger.LogWarning("{Aviso}", SembradorDemo.MensajeSinRadar);
+        await ResembradoDemo.CompactarAsync(factory, app.Logger);
+    }
 
     // Temporales del radar y del perfil que dejó una escritura cortada. Nunca debe impedir el arranque.
     try
