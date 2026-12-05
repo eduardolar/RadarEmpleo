@@ -40,6 +40,9 @@ public sealed class DocumentoCorregidoService(IDbContextFactory<AppDbContext> fa
     public const string MensajeSinDocumento = "Esta preparación no tiene ese documento en la ficha.";
     public const string MensajeCambiado = "El documento ha cambiado desde que lo abriste. Recarga la página y vuelve a intentarlo.";
     public const string MensajeEnvioEnMarcha = "El correo de esta candidatura ya se está enviando, ha salido o está sin confirmar: el PDF ya no se cambia.";
+    public const string MensajeRellenando = "La candidatura se está enviando por el portal de la oferta: el PDF ya no se cambia.";
+    public const string MensajeGuardadoCruzado =
+        "El PDF nuevo ya está en la carpeta, pero la ficha ha cambiado a la vez y no se ha podido guardar: pulsa otra vez «Ya lo he corregido».";
     public const string MensajeNoSeLee = "No se ha podido leer el Word: puede que esté bloqueado. Ciérralo y vuelve a intentarlo.";
     public const string MensajeNoSeSustituye = "No se ha podido dejar el PDF nuevo en la carpeta de la semana: puede que el PDF esté abierto. Ciérralo y vuelve a intentarlo.";
 
@@ -106,7 +109,7 @@ public sealed class DocumentoCorregidoService(IDbContextFactory<AppDbContext> fa
         if (preparacion.Estado != EstadoPreparacion.Lista)
             throw new ReglaNegocioException(MensajeNoLista, CodigosPreparacion.Cambiada);
         if (envios.Where(e => e.Ocupa && e.Estado != EstadoEnvio.EsperaTuOk).MaxBy(e => e.Id) is { } activo)
-            throw new ReglaNegocioException(MensajeEnvioEnMarcha, CodigosEnvio.Activo)
+            throw new ReglaNegocioException(activo.Estado == EstadoEnvio.Rellenando ? MensajeRellenando : MensajeEnvioEnMarcha, CodigosEnvio.Activo)
             {
                 Extensiones = new Dictionary<string, object?> { ["envioActivoId"] = activo.Id }
             };
@@ -218,7 +221,7 @@ public sealed class DocumentoCorregidoService(IDbContextFactory<AppDbContext> fa
         catch (DbUpdateConcurrencyException)
         {
             // El PDF ya es el nuevo: al volver a pulsar se guarda su hash.
-            throw new ReglaNegocioException(OrquestadorPreparacion.MensajeCambiada, CodigosPreparacion.Cambiada);
+            throw new ReglaNegocioException(MensajeGuardadoCruzado, CodigosPreparacion.Cambiada);
         }
     }
 
@@ -233,7 +236,7 @@ public sealed class DocumentoCorregidoService(IDbContextFactory<AppDbContext> fa
         {
             var elegidos = borrador.LeerAdjuntos().Select(a => a.DocumentoId).ToList();
             var adjuntos = lector.Leer(preparacion, preparacion.Candidatura.Documentos, elegidos).Select(a => a.Adjunto).ToList();
-            borrador.EditarCorreo(borrador.CuentaRemitente, borrador.Destino, borrador.Asunto, borrador.Cuerpo, adjuntos);
+            borrador.CambiarAdjuntos(adjuntos);
         }
         catch (Exception error) when (error is ReglaNegocioException or ValidacionException)
         {

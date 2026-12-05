@@ -164,6 +164,46 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
     }
 
     [Fact]
+    public async Task El_borrador_conserva_el_error_de_un_intento_anterior_y_no_queda_nada_en_la_carpeta_temporal()
+    {
+        var p = await PreparadaAsync();
+        await BorradorAsync(p);
+        await using (var db = CreateContext())
+        {
+            var envio = await db.Envios.SingleAsync();
+            envio.EmpezarEnvio(Cuenta, AhoraInicial);
+            envio.Rechazar("Outlook no lo ha aceptado.", AhoraInicial);
+            await db.SaveChangesAsync();
+        }
+
+        Assert.True(await Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion));
+
+        await using var otra = CreateContext();
+        var borrador = await otra.Envios.AsNoTracking().SingleAsync();
+        Assert.Equal((EstadoEnvio.EsperaTuOk, "Outlook no lo ha aceptado."), (borrador.Estado, borrador.Error));
+        Assert.Equal(Hash(PdfNuevo), borrador.LeerAdjuntos().Single().Sha256);
+        var temporal = Path.GetDirectoryName(_conversor.Llamadas.Single().Docx)!;
+        Assert.StartsWith(Path.Combine(Path.GetTempPath(), "RadarEmpleo-corregido"), temporal, StringComparison.OrdinalIgnoreCase);
+        Assert.False(Directory.Exists(temporal));
+    }
+
+    [FactSoloWindows("En Linux un archivo abierto no impide sustituirlo.")]
+    public async Task Con_el_pdf_abierto_en_otro_programa_da_409_y_deja_el_original_intacto()
+    {
+        var p = await PreparadaAsync();
+
+        ReglaNegocioException error;
+        using (new FileStream(Ruta(RutaCv), FileMode.Open, FileAccess.Read, FileShare.None))
+            error = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
+                Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion));
+
+        Assert.Equal(CodigosPreparacion.NoCorregible, error.Codigo);
+        Assert.Equal(DocumentoCorregidoService.MensajeNoSeSustituye, error.Message);
+        await NadaCambiadoAsync(p);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(_conversor.Llamadas.Single().Docx)));
+    }
+
+    [Fact]
     public async Task Sin_el_docx_al_lado_da_409_y_no_cambia_nada()
     {
         var p = await PreparadaAsync(conDocx: false);
