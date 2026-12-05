@@ -281,6 +281,7 @@ describe('PanelPreparacion', () => {
           { documento: null, tramo: null, texto: 'La fecha de la carta es de hace un mes.' },
         ],
         sugerencias: ['Nombra Angular en el titular.'],
+        documentos: [crearDocumento({ id: 31, tipo: 'CV' })],
       });
 
       expect(anuncio()).toBe(
@@ -295,7 +296,7 @@ describe('PanelPreparacion', () => {
       const aMano = elemento().querySelector('.panel-preparacion__a-mano')!;
       expect(aMano.querySelector('h4')?.textContent?.trim()).toBe('Revisa a mano antes de enviar');
       expect(aMano.querySelector('p')?.textContent?.trim()).toBe(
-        'La app no cambia fechas, datos de contacto ni titulaciones, así que esto tienes que corregirlo tú en el Word, que está en Curriculum, carpeta «Semana 2026-11-30 (30 nov - 6 dic)». Si lo corriges, el correo de la app ya no podrá adjuntar ese PDF: envía la candidatura por tu cuenta.',
+        'La app no cambia fechas, datos de contacto ni titulaciones: el Word está en Curriculum, carpeta «Semana 2026-11-30 (30 nov - 6 dic)». Corrígelo en el Word y pulsa «Ya lo he corregido»: la app vuelve a sacar el PDF.',
       );
       expect([...aMano.querySelectorAll('li')].map((li) => li.textContent!.trim())).toEqual([
         'En el CV, pon «metodologías ágiles» en vez de «Scrum».',
@@ -750,6 +751,10 @@ describe('PanelPreparacion', () => {
         .flush(crearSistemaInfo({ modo: 'Demo', agentesDisponibles: false }));
       fixture.detectChanges();
       expect(botones()).toEqual([]);
+      // Sin el botón, la indicación tampoco lo nombra
+      expect(elemento().querySelector('.panel-preparacion__a-mano p')?.textContent).not.toContain(
+        'Ya lo he corregido',
+      );
     });
   });
 

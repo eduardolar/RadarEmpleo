@@ -34,11 +34,12 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         "El correo ha cambiado desde que abriste la vista previa (en otra pestaña o un PDF en el disco): vuelve a cargarla.";
     /// <summary>
     /// El aviso del borrador con algo que el revisor pide corregir a mano. Este correo solo adjunta el PDF revisado
-    /// (<see cref="CodigosEnvio.AdjuntoCambiado"/>): si se corrige, hay que enviarla por otro lado.
+    /// (<see cref="CodigosEnvio.AdjuntoCambiado"/>): tras corregir el Word, «Ya lo he corregido»
+    /// (<see cref="DocumentoCorregidoService"/>) vuelve a sacar el PDF y lo deja como el revisado.
     /// </summary>
     public static string TextoAvisoAMano(AvisoAMano aviso) =>
-        $"El revisor ha visto esto en partes que la app no cambia: {aviso.Frase().TrimEnd('.', ' ')}. Si lo corriges, envía la " +
-        "candidatura por tu cuenta, porque este correo solo adjunta el PDF revisado.";
+        $"El revisor ha visto esto en partes que la app no cambia: {aviso.Frase().TrimEnd('.', ' ')}. Corrígelo en el Word y " +
+        "pulsa «Ya lo he corregido»: la app vuelve a sacar el PDF.";
     public const string AvisoSoloACuentaConectada =
         "Modo prueba: de momento solo se puede enviar a tu propia cuenta de correo.";
     public const string MensajeDestinoNoPermitido =

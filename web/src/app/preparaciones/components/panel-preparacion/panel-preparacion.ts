@@ -318,7 +318,7 @@ export class PanelPreparacion {
     tituloRevisarAMano(this.preparacion(), this.pasoEnvio()),
   );
   protected readonly textoRevisarAMano = computed(() =>
-    textoRevisarAMano(this.preparacion(), this.pasoEnvio()),
+    textoRevisarAMano(this.preparacion(), this.pasoEnvio(), this.corregibles().length > 0),
   );
   /**
    * «Ya lo he corregido», uno por documento con algo que revisar a mano (los dos si un aviso no dice de cuál), con el

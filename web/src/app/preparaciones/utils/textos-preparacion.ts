@@ -121,17 +121,24 @@ export function tituloRevisarAMano(
     : 'Revisa a mano antes de enviar';
 }
 
+/** La indicación de los avisos «revisar a mano» cuando se puede pulsar «Ya lo he corregido» */
+export const TEXTO_CORREGIR_EN_EL_WORD =
+  'Corrígelo en el Word y pulsa «Ya lo he corregido»: la app vuelve a sacar el PDF.';
+
 /**
- * Por qué no lo ha arreglado la app, dónde está el Word y qué pasa con el correo si se corrige, sin jerga. null si ya
- * no toca enviarla. El correo de la app solo adjunta el PDF revisado: uno cambiado no lo envía
+ * Por qué no lo ha arreglado la app, dónde está el Word y qué hacer al corregirlo, sin jerga. null si ya no toca
+ * enviarla. `puedeCorregir`: está «Ya lo he corregido» (sin agentes, como en la demo, no sale y no se nombra)
  */
 export function textoRevisarAMano(
   preparacion: Pick<Preparacion, 'carpetaSemana'>,
   paso: PasoEnvio = 'otro',
+  puedeCorregir = true,
 ): string | null {
-  return paso === 'hecho'
-    ? null
-    : `La app no cambia fechas, datos de contacto ni titulaciones, así que esto tienes que corregirlo tú en el Word, que está en Curriculum, carpeta «${preparacion.carpetaSemana}». Si lo corriges, el correo de la app ya no podrá adjuntar ese PDF: envía la candidatura por tu cuenta.`;
+  if (paso === 'hecho') {
+    return null;
+  }
+  const porQue = `La app no cambia fechas, datos de contacto ni titulaciones: el Word está en Curriculum, carpeta «${preparacion.carpetaSemana}».`;
+  return puedeCorregir ? `${porQue} ${TEXTO_CORREGIR_EN_EL_WORD}` : porQue;
 }
 
 /** El aviso de la ficha cuando «Ya lo he corregido» sale bien */

@@ -391,11 +391,17 @@ describe('lo que hay que revisar a mano', () => {
     );
   });
 
-  it('el texto dice dónde está el Word; ya enviada, no dice nada', () => {
+  it('el texto dice dónde está el Word y que se pulse «Ya lo he corregido»; ya enviada, no dice nada', () => {
     expect(textoRevisarAMano({ carpetaSemana: 'Semana 2026-11-30 (30 nov - 6 dic)' })).toBe(
-      'La app no cambia fechas, datos de contacto ni titulaciones, así que esto tienes que corregirlo tú en el Word, que está en Curriculum, carpeta «Semana 2026-11-30 (30 nov - 6 dic)». Si lo corriges, el correo de la app ya no podrá adjuntar ese PDF: envía la candidatura por tu cuenta.',
+      'La app no cambia fechas, datos de contacto ni titulaciones: el Word está en Curriculum, carpeta «Semana 2026-11-30 (30 nov - 6 dic)». Corrígelo en el Word y pulsa «Ya lo he corregido»: la app vuelve a sacar el PDF.',
     );
     expect(textoRevisarAMano({ carpetaSemana: 'S' }, 'hecho')).toBeNull();
+  });
+
+  it('sin el botón (la demo, con fallos) no lo nombra', () => {
+    expect(textoRevisarAMano({ carpetaSemana: 'S' }, 'otro', false)).toBe(
+      'La app no cambia fechas, datos de contacto ni titulaciones: el Word está en Curriculum, carpeta «S».',
+    );
   });
 
   it('cada aviso con su documento y la primera letra en minúscula', () => {
