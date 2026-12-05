@@ -4,16 +4,20 @@ Plan del arquitecto del 04/12/2026, hecho sobre `main` (bc5f638). Sustituye a la
 
 **Hecho cuando:** hay una URL pública con datos inventados, el CI está en verde y el script no encuentra datos personales.
 
-## Estado a 04/12/2026
+## Estado a 05/12/2026
 
 | PR | Qué | Estado |
 |---|---|---|
 | 1 | Comprobador de datos personales | Hecho: #118 |
 | 1b | El comprobador lee zips, PDF y los binarios del historial (salió del PR 1 al pasar del tope de líneas) | Hecho: #119 |
 | 4 | Demo cerrada por construcción | Hecho: #117 (además, `appsettings.Local.json` no se carga en Demo y solo arranca en Production) |
-| 2 | Limpiar el árbol y el comprobador en el CI (rama `f13-2-comprobador-ci`) | En revisión |
-| 5 | Sembrador base de la demo | En revisión |
-| 3, 6–11 | Resto | Pendientes |
+| 2 | Limpiar el árbol y el comprobador en el CI | Hecho: #123 y #125 (trabajo «Datos personales» en `ci.yml`) |
+| 5 | Sembrador base de la demo | Hecho: #128 |
+| 6 | Preparaciones, análisis y propuestas de ejemplo | Hecho: #138 |
+| 8a | Lectura de preparaciones y solo lectura de documentos e importación (API) | Hecho: #129 (y #132, arreglo de su test) |
+| 8b | La web en solo lectura en la demo | Hecho: #141 |
+| 10 | Aviso fijo de la demo y sus textos | Hecho: #140 |
+| 3, 7, 9 y 11 | Auditoría del historial, envíos de ejemplo, publicar y cierre | Pendientes en `main` |
 
 Las decisiones que salieron al construir están en [DECISIONES.md](DECISIONES.md#d40) (D40 y D41).
 

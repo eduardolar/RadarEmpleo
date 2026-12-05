@@ -1,7 +1,7 @@
 # RadarEmpleo · web
 
 Front de RadarEmpleo: Angular 22 (standalone, signals, zoneless), Tailwind 4 y Angular Material.
-Se usa en el navegador del PC y, a partir de la F7, en Android con Capacitor.
+Se usa en el navegador del PC, con un diseño pensado también para pantallas de móvil. La app de Android con Capacitor va en la F12 y todavía no existe.
 
 ## Requisitos
 
