@@ -149,6 +149,8 @@ builder.Services.AddHealthChecks().AddCheck<ComprobacionBaseDatos>("base-datos")
 // En la demo, con el servidor ya escuchando: solo por «Publico».
 builder.Services.AddHostedService<ComprobacionEscuchaDemo>();
 builder.Services.AddOpenApi();
+// En la demo publicada: un limitador de peticiones por IP (se usa solo en Demo, más abajo).
+ProteccionDemo.Registrar(builder.Services);
 
 var app = builder.Build();
 
@@ -219,6 +221,8 @@ using (var scope = app.Services.CreateScope())
 app.UseCabecerasSeguridad();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+// En la demo: la IP real detrás del proxy, el cuerpo de 64 KB como mucho y el limitador por IP. En Local, nada.
+ProteccionDemo.Usar(app);
 
 // Documentación de la API: /openapi/v1.json y la interfaz de Scalar en /scalar. Solo en Development, en modo Local Y
 // solo por el endpoint «Local»: «dotnet run» arranca en Development, así que el entorno solo no basta; por el remoto (el

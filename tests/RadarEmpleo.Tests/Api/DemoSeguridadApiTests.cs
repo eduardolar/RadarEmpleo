@@ -416,7 +416,11 @@ public sealed class ArranqueDemoTests
     private const string Produccion = "Production";
     /// <summary>La configuración de Kestrel de una demo bien montada: solo «Publico».</summary>
     private static readonly IConfiguration SinLocal = new ConfigurationBuilder()
-        .AddInMemoryCollection(new Dictionary<string, string?> { ["Kestrel:Endpoints:Publico:Url"] = "http://0.0.0.0:6198" }).Build();
+        .AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Kestrel:Endpoints:Publico:Url"] = "http://0.0.0.0:6198",
+            ["AllowedHosts"] = "radar-demo.ejemplo.es"
+        }).Build();
 
     [Fact]
     public void EnDemo_SinUrlDePublico_NoArranca()
@@ -439,6 +443,8 @@ public sealed class ArranqueDemoTests
     [InlineData("https_ports", "8443", "https_ports")]
     [InlineData("preferHostingUrls", "true", "preferHostingUrls")]
     [InlineData("preferHostingUrls", "True", "preferHostingUrls")]
+    [InlineData("preferHostingUrls", "1", "preferHostingUrls")]
+    [InlineData("preferHostingUrls", "yes", "preferHostingUrls")]
     public void EnDemo_ConOtraEscuchaDelHost_NoArranca(string clave, string valor, string esperada)
     {
         var configuracion = new ConfigurationBuilder().AddConfiguration(SinLocal)
@@ -451,6 +457,8 @@ public sealed class ArranqueDemoTests
 
     [Theory]
     [InlineData("preferHostingUrls", "false")]
+    [InlineData("preferHostingUrls", " False ")]
+    [InlineData("preferHostingUrls", "")]
     [InlineData("urls", "")]
     [InlineData("http_ports", " ")]
     public void EnDemo_ConLasEscuchasDelHostVaciasOApagadas_Arranca(string clave, string valor) =>
@@ -519,7 +527,8 @@ public sealed class ArranqueDemoTests
         {
             ["Kestrel:Endpoints:Publico:Url"] = "http://0.0.0.0:6198",
             ["Kestrel:Endpoints:Local:Url"] = "",
-            ["Kestrel:Endpoints:Remoto:Url"] = " "
+            ["Kestrel:Endpoints:Remoto:Url"] = " ",
+            ["AllowedHosts"] = "radar-demo.ejemplo.es"
         }).Build();
 
         ConfiguracionDemo.ExigirArranqueSeguro(Demo(), SinAgentes, configuracion, Produccion);
