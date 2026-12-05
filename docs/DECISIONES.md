@@ -50,6 +50,15 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 | [D42](#d42) | Ofertas de LinkedIn: la ficha para invitados y, además, el texto pegado | 04/12/2026 |
 | [D43](#d43) | Lo que el revisor ve mal en una parte fija se revisa a mano, y el correo no adjunta un PDF cambiado | 04/12/2026 |
 | [D44](#d44) | «Ya lo he corregido»: la app saca el PDF del Word corregido y sustituye el suyo en su sitio | 05/12/2026 |
+| [D45](#d45) | F10: en LinkedIn, InfoJobs y las webs con cuenta, la app prepara la hoja y solicito yo | 05/12/2026 |
+| [D46](#d46) | F10: Claude propone las respuestas del formulario solo con mis datos, y lo sensible nunca | 05/12/2026 |
+| [D47](#d47) | F10: navegador solo en webs sin cuenta, aislado y después de unas pruebas | 05/12/2026 |
+| [D48](#d48) | «Volver a revisar»: solo el revisor, dentro del tope, y si falla todo queda como estaba | 05/12/2026 |
+| [D49](#d49) | F12: el móvil usa la misma web, instalada como PWA y servida por la API | 05/12/2026 |
+| [D50](#d50) | F12: el móvil entra por Tailscale con HTTPS, nunca por internet, y la API comprueba el canal | 05/12/2026 |
+| [D51](#d51) | F12: un código por móvil, vinculado con un QR de un solo uso | 05/12/2026 |
+| [D52](#d52) | F12: qué hace el móvil sin el PC y qué solo puede mirar | 05/12/2026 |
+| [D53](#d53) | Los tests pasan a xUnit v3 con Microsoft.Testing.Platform | 05/12/2026 |
 
 ---
 
@@ -84,6 +93,7 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 - **Decisión.** Se replanificó todo ([PLAN-AMPLIACION.md](PLAN-AMPLIACION.md)). Yo elijo cada oferta. En manual, la app se para antes del último clic. LinkedIn e InfoJobs nunca van en automático. La app no escribe en mi registro: deja `radar/envios.md` y `/empleo` lo pasa al registro.
 - **Descartado.** Mandar candidaturas en masa. Copiar de otros proyectos el envío sin revisión, el relleno con datos que no hay o la creación de cuentas.
 - **Consecuencias.** El README lo explica en «Preparar y enviar», para que nadie lea «un agente envía candidaturas» como envíos automáticos en masa.
+- **Matizada por [D45](#d45)**: en LinkedIn, InfoJobs y las webs con cuenta la app ya no rellena nada; prepara la hoja y el envío lo hago yo entero.
 
 <a id="d05"></a>
 ## D05 · Partir la F7 y empezar con un «paso 0» con Claude de verdad (14/11/2026)
@@ -108,6 +118,7 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 - **Decisión.** En las tareas de análisis, Claude va con `--tools ""`: no abre webs ni lee o escribe archivos. La app descarga la oferta con protección contra direcciones internas, y todo le llega como datos entre delimitadores. Desde el #51, cada bloque lleva una clave al azar. La salida tiene que cumplir un esquema JSON y se vuelve a validar en C# antes de guardarla.
 - **Descartado.** Dejar que Claude navegue o lea el perfil con Read, como hacían los agentes de `/empleo`.
 - **Consecuencias.** El riesgo pasa a la descarga (SSRF, descargas enormes), que la app controla con `ConectorSeguro` y `DireccionesBloqueadas`. Lo peor que puede hacer una oferta maliciosa es engañar al análisis, y eso lo veo y lo corrijo.
+- **Excepción prevista en [D47](#d47)**: si se hace la F10c, las tareas de rellenar un formulario llevarán un navegador aislado; las demás siguen sin herramientas.
 
 <a id="d08"></a>
 ## D08 · En pantalla, uso estimado en porcentaje y nunca dólares (14/11/2026)
@@ -402,6 +413,78 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 ## D44 · «Ya lo he corregido»: la app saca el PDF del Word corregido y sustituye el suyo en su sitio (05/12/2026)
 
 - **Contexto.** Con [D43](#d43), lo que el revisor deja para revisar a mano se corrige en el Word, y el correo no adjunta un PDF que no tenga la huella revisada. Así, cualquier corrección a mano dejaba la candidatura fuera del correo de la app.
-- **Decisión.** Un botón «Ya lo he corregido» por documento. La app convierte a PDF el Word corregido en una carpeta temporal, exige una página y, con el turno de los envíos, sustituye el PDF que publicó ella misma de forma atómica, guarda su huella nueva, quita los avisos de ese documento y lo pone en el borrador del correo. Solo desde el PC y con la versión leída del documento (409 si ha cambiado). Es la única excepción a «la app nunca sobrescribe nada en Curriculum», y está escrita en `EscritorCandidaturas`. Aplicada en el #134, pendiente de que Eduardo la confirme; si prefiere «_2», se cambia.
+- **Decisión.** Un botón «Ya lo he corregido» por documento. La app convierte a PDF el Word corregido en una carpeta temporal, exige una página y, con el turno de los envíos, sustituye el PDF que publicó ella misma de forma atómica, guarda su huella nueva, quita los avisos de ese documento y lo pone en el borrador del correo. Solo desde el PC y con la versión leída del documento (409 si ha cambiado). Es la única excepción a «la app nunca sobrescribe nada en Curriculum», y está escrita en `EscritorCandidaturas`. Aplicada en el #134 y confirmada el 05/12/2026.
 - **Descartado.** Crear un PDF nuevo con «_2» al lado.
-- **Consecuencias.** El PDF viejo no puede salir: se compara la huella del disco con la de la BD y el resumen del correo cambia. El Word no se toca. PR #134; la pantalla va aparte.
+- **Consecuencias.** El PDF viejo no puede salir: se compara la huella del disco con la de la BD y el resumen del correo cambia. El Word no se toca. PR #134 (API) y #149 (pantalla).
+
+<a id="d45"></a>
+## D45 · F10: en LinkedIn, InfoJobs y las webs con cuenta, la app prepara la hoja y solicito yo (05/12/2026)
+
+- **Contexto.** El plan de noviembre era que un agente con mi Chrome rellenase LinkedIn, InfoJobs y las webs de empresa y se parase antes del último clic. Al planificar la F10 salieron dos problemas: nunca se había probado que Chrome funcionara desde `claude -p` (la F4 no dejó informe) y las condiciones de uso de LinkedIn prohíben robots y automatismos, también para solicitar ofertas. Lo más probable es que las de InfoJobs digan lo mismo.
+- **Decisión.** Envío asistido, sin IA y sin navegador. «Enviar por el portal» abre una hoja de solicitud con el enlace, el CV y la carta en PDF, la carta como texto para copiar y mis respuestas habituales. Solicito yo en mi navegador y pulso «Ya la he enviado», con el texto de confirmación del portal si quiero pegarlo. La candidatura pasa a Enviada con seguimiento a 7 días, como en la F9. En las webs con cuenta (Workday y parecidas) la app nunca toca sesiones ni contraseñas. Si arrastro a Enviada una candidatura con la hoja abierta, se cierra como enviada por mí. El agente `enviador-candidaturas` no se hace: la app lleva su propio prompt.
+- **Descartado.** Que el agente rellene LinkedIn e InfoJobs y se pare antes del último clic, porque arriesga mi cuenta. Quitar los portales de la F10. Subir una captura a mano como prueba.
+- **Consecuencias.** La app no toca ningún portal para solicitar, así que cumple las condiciones de todos. El trabajo a mano es copiar y pegar. El modo automático (F11) queda solo para el correo. Plan en [F10-PLAN.md](F10-PLAN.md).
+
+<a id="d46"></a>
+## D46 · F10: Claude propone las respuestas del formulario solo con mis datos, y lo sensible nunca (05/12/2026)
+
+- **Contexto.** Lo que más tiempo lleva al solicitar por un portal son las preguntas del formulario, y una respuesta inventada no se puede retirar después de enviar.
+- **Decisión.** Pego las preguntas en la hoja y una tarea nueva sin herramientas (`ResponderFormulario`, tope de 0,30 USD y 3 minutos, con sonnet) propone respuestas sacadas solo del perfil, del CV y de mis respuestas habituales, cada una con la cita de dónde sale. La app comprueba en C# que la cita está en esa fuente; si no está, la pregunta sale como «Necesita tu respuesta». El salario, el permiso de trabajo, la discapacidad, la edad, la nacionalidad y los consentimientos nunca los contesta Claude: solo se copian de mis respuestas habituales, marcados «Revísala». Las respuestas habituales son una sección de `perfil-busqueda.md`, editable en la app, para que `/empleo` también las lea.
+- **Descartado.** Que Claude proponga lo sensible desde el perfil. Guardar las respuestas habituales en un archivo aparte o en la BD.
+- **Consecuencias.** Cada «Necesita tu respuesta» trae un botón para guardar mi respuesta en el perfil, así la siguiente vez ya está. Reutiliza el patrón de AnalizarEncaje ([D07](#d07)) y el escritor del perfil con hash de la F14.
+
+<a id="d47"></a>
+## D47 · F10: navegador solo en webs sin cuenta, aislado y después de unas pruebas (05/12/2026)
+
+- **Contexto.** En las webs de empresa sin cuenta (Greenhouse, Lever y otras) rellenar con un agente sí podría tener sentido, pero nadie ha probado que funcione sin persona delante, y usar mi Chrome dejaría mi correo y mi LinkedIn al alcance de una página con instrucciones escondidas.
+- **Decisión.** Primero la F10a (hoja) y la F10b (respuestas). La F10c, con navegador, solo si antes pasan unas pruebas de viabilidad contra un formulario local, con un tope de 3 USD en total. Si se hace, será un Chromium sin cabeza y aislado (Playwright MCP), sin mis sesiones, limitado al dominio de la oferta y solo en una lista fija de webs sin cuenta; nunca LinkedIn ni InfoJobs. Topes: rellenar 1,50 USD y 10 minutos, confirmar 1,00 y 5 minutos, y 3 USD por envío, todo dentro del tope diario. La prueba real de la F10 es una candidatura por LinkedIn o InfoJobs en asistido y una pregunta nueva con la F10b.
+- **Descartado.** Claude in Chrome en mi navegador, porque me quita el foco y le da acceso a mis sesiones.
+- **Consecuencias.** La F10c se decide con datos cuando acaben la F10a y la F10b. Si las pruebas fallan, se queda el asistido y nunca se finge una confirmación.
+
+<a id="d48"></a>
+## D48 · «Volver a revisar»: solo el revisor, dentro del tope, y si falla todo queda como estaba (05/12/2026)
+
+- **Contexto.** Después de cambiar el prompt del revisor no había forma de pasar otra vez la revisión sobre una preparación terminada sin empezar otra desde cero.
+- **Decisión.** Un botón «Volver a revisar» en una preparación Lista o Con fallos (por fallos del revisor, no de las reglas) que lanza solo el revisor, sobre los documentos de su vuelta en la app. No redacta ni corrige sola: si encuentra fallos, queda Con fallos y decido yo. Cuenta contra el mismo tope de 4,50 USD de la preparación, sin excepción ([D12](#d12)). Si falla o se cancela, la preparación vuelve a como estaba, con un aviso. Solo vale para la última preparación de la candidatura, y no se puede con un correo preparado o en marcha: antes hay que cancelar el borrador (409 `EnvioActivo`).
+- **Descartado.** Revisar también los Word publicados y editados a mano (es otra subfase, más grande). Un margen de gasto aparte para las revisiones. Dejarla en Error si falla. Revisar cualquier preparación antigua. Anular el borrador del correo sin preguntar. Corregir sola si quedan vueltas.
+- **Consecuencias.** No sirve para lo que se corrige a mano en Word: eso va por «Ya lo he corregido» ([D44](#d44)). Una preparación que ya gastó sus dos correcciones no cabe en el tope y no se puede volver a revisar. Plan en [VOLVER-A-REVISAR-PLAN.md](VOLVER-A-REVISAR-PLAN.md).
+
+<a id="d49"></a>
+## D49 · F12: el móvil usa la misma web, instalada como PWA y servida por la API (05/12/2026)
+
+- **Contexto.** El plan de octubre llevaba el móvil con Capacitor, una app Android aparte. Eso pide el SDK de Android, firmar el APK, abrir CORS e instalar un APK nuevo con cada cambio del front.
+- **Decisión.** El móvil usa la misma web de Angular, servida por la propia API e instalada como PWA. Va siempre en la misma versión que el PC, sin CORS y sin herramientas nuevas. Capacitor queda para una fase aparte, solo si lo quiero para el portfolio. La demo pública también se podrá instalar como PWA.
+- **Descartado.** Capacitor ya en la F12.
+- **Consecuencias.** Los avisos tienen que salir del PC por Web Push, así que el PC tiene que estar encendido a la hora del aviso. El «APK de demo» de la F13 (su D9) lo sustituye la demo instalable. Plan en [F12-PLAN.md](F12-PLAN.md).
+
+<a id="d50"></a>
+## D50 · F12: el móvil entra por Tailscale con HTTPS, nunca por internet, y la API comprueba el canal (05/12/2026)
+
+- **Contexto.** La PWA necesita HTTPS con un certificado válido, y el móvil tiene que llegar al PC también fuera de casa.
+- **Decisión.** `tailscale serve` con HTTPS hacia el endpoint «Remoto» ([D03](#d03)), como ya se eligió en octubre. Funnel nunca: una petición que llegue por Funnel recibe 403. Antes de activar HTTPS, la máquina lleva un nombre neutro, porque el certificado publica ese nombre en los registros públicos de certificados. La API comprueba además que «Local» llega con un `Host` de la propia máquina y sin cabeceras de proxy, y que «Remoto» llega con el nombre configurado.
+- **Descartado.** La wifi de casa: sin HTTPS no funciona la PWA, obliga a abrir el firewall y no sirve fuera de casa.
+- **Consecuencias.** Aunque alguien apunte `tailscale serve` por error al puerto del PC, el móvil no pasa por «el PC» ni puede usar Claude. Las cabeceras exactas se comprueban con Tailscale de verdad antes de programar esa parte.
+
+<a id="d51"></a>
+## D51 · F12: un código por móvil, vinculado con un QR de un solo uso (05/12/2026)
+
+- **Contexto.** Hoy cualquier proceso del PC que llegue al endpoint «Remoto» puede leer y cambiar candidaturas. Era un pendiente de la F7a.
+- **Decisión.** Cada móvil tiene su propio código. En Ajustes del PC, «Vincular un móvil» enseña un QR con un código de un solo uso que caduca a los 10 minutos; el móvil lo canjea y recibe su código, que en la BD solo se guarda con hash. Sin caducidad automática. Desde el PC se ve el último uso de cada móvil y se puede desvincular o cambiar el código, con efecto inmediato. Por el remoto, todo `/api` sin código válido da 401.
+- **Descartado.** Un código fijo en el archivo de configuración, que para cambiarlo obliga a editar y reiniciar. Hacerlo caducar cada 90 días, que obliga a volver a escanear sin ganar mucho con Tailscale delante.
+- **Consecuencias.** El código nunca se ve en la pantalla del PC ni en una foto del QR, y no sale en el log.
+
+<a id="d52"></a>
+## D52 · F12: qué hace el móvil sin el PC y qué solo puede mirar (05/12/2026)
+
+- **Contexto.** Desde el móvil se apunta y se consulta, pero lo que gasta Claude o envía correo sigue siendo solo del PC ([D03](#d03), [D04](#d04)).
+- **Decisión.** Sin conexión con el PC, el móvil enseña lo último que vio, hasta 7 días, y avisa de la hora; los cambios no se guardan para después. Un aviso al día por Web Push a las 9:00, solo con números, sin empresas ni puestos. Las preparaciones del CV y la carta se ven en lectura; del PDF del CV, solo el nombre. El `PATCH` pendiente desde la F0 no se hace: el PUT con la versión leída ya evita pisar cambios ([D27](#d27)).
+- **Descartado.** Una cola de cambios sin conexión, que chocaría con los cambios del PC. Avisar por correo. Descargar el PDF en el móvil, de momento.
+- **Consecuencias.** Lo que se muestra en la pantalla bloqueada no dice nada de nadie. Los avisos son lo primero que se recorta si hay prisa.
+
+<a id="d53"></a>
+## D53 · Los tests pasan a xUnit v3 con Microsoft.Testing.Platform (05/12/2026)
+
+- **Contexto.** La versión 2 de xUnit solo recibe arreglos críticos, y el SDK de tests, el adaptador y coverlet iban una versión mayor por detrás.
+- **Decisión.** Migrar a `xunit.v3` con Microsoft.Testing.Platform, con un `global.json` que lo indica y el paso «Tests» del CI adaptado. Al hacerlo desaparecen los tres paquetes de VSTest. El aviso que pide pasar el token de cancelación en cada llamada se silencia con su porqué; arreglarlo a mano, archivo por archivo, es opcional.
+- **Descartado.** Seguir en v2. La variante de v3 que sigue con VSTest, que xUnit anuncia que dejará de mantener.
+- **Consecuencias.** Es un cambio pequeño y se hace entre dos subfases, para no chocar con las que tocan muchos tests. El CI exige un mínimo de tests descubiertos, así que si un día no se ejecuta ninguno sale en rojo.

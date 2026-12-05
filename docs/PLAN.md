@@ -162,7 +162,7 @@ Flujo más corto: Rastreos → «Detectada» → abrir ficha → vincular CV sug
 | F4 | Documentos, perfil y bandeja de rastreos | 1,5 | Abrir el PDF del CV de Marco Talento; pasar una oferta de ejemplo a Detectada |
 | F5 | Recordatorios, Hoy y estadísticas (con `IClock`) | 1,5 | Aparecen el 3/11 y el 17/11 de LinkedIn; un seguimiento real en Hoy |
 | F6 | Agentes: ejecutor, cola, prompts y esquemas, filtro de puerto, sincronización por hash. **Ahora es la F7 de `PLAN-AMPLIACION.md`, en tres partes: F7a (ejecutor y cola), hecha el 16/11/2026; F7b (analizar encaje, extraer el registro y sus pantallas), hecha el 24/11/2026; F7c (lanzar rastreo), hecha el 02/12/2026** | 2 | Extraer registro propone ~45-50 candidaturas; Analizar encaje rellena la pega; 403 por el puerto 5181 |
-| F7 | Móvil (**ahora es la F12 de `PLAN-AMPLIACION.md`, pendiente**): Capacitor, interceptor, Ajustes, CORS, Tailscale, APK | 1,5 | Con datos móviles, ver el tablero y apuntar una nota que aparece en el PC |
+| F7 | Móvil (**ahora es la F12 de `PLAN-AMPLIACION.md`, con plan aprobado el 05/12/2026 en `F12-PLAN.md`: PWA servida por la API en lugar de Capacitor, sin CORS ni APK**): Capacitor, interceptor, Ajustes, CORS, Tailscale, APK | 1,5 | Con datos móviles, ver el tablero y apuntar una nota que aparece en el PC |
 | F8 | Demo y portfolio (**ahora es la F13 de `PLAN-AMPLIACION.md`, en marcha; el comprobador de datos personales ya corre en el CI desde el 04/12/2026, trabajo «Datos personales» de `ci.yml`**): Modo Demo, Dockerfile, Render, APK de demo, script de datos personales en CI, README y GIF | 1,5 | URL pública con datos inventados; CI en verde; el script no encuentra datos personales |
 
 Las fases F4-F8 de esta tabla las sustituyen las F4-F16 de `PLAN-AMPLIACION.md` (apartado 12). **Estado a 24/11/2026:** la **F7b está hecha** (PR #5 a #38, con la auditoría de tests entre medias): la ficha analiza el encaje con Claude, Importación lee con Claude el texto libre del registro, y hay página de agentes y uso del día en Ajustes. La prueba real de la extracción propuso 68 candidaturas nuevas del texto libre (el plan esperaba unas 45-50 entre la tabla y el texto) y Eduardo la dio por buena. El detalle está en `F7-PLAN.md`, «Cierre de la F7b (24/11/2026)». **Estado a 04/12/2026 (F9):** el **código del envío por correo está cerrado** (Outlook con Microsoft Graph, conexión en Ajustes, vista previa, panel en la ficha, «sin confirmar» con «Sí, salió» / «No salió» y la regla de que no se marca Enviada a mano con el correo a medias). Falta la **prueba real** con la app registrada en Microsoft Entra (un correo de Eduardo a sí mismo, con su permiso) y, si sale bien, apagar el modo prueba (`Correo:SoloACuentaConectada`). El detalle está en `F9-PLAN.md`.
@@ -170,8 +170,9 @@ Las fases F4-F8 de esta tabla las sustituyen las F4-F16 de `PLAN-AMPLIACION.md` 
 **Estado a 05/12/2026:**
 
 - **Hechas:** F7c (rastreo desde la app, PR #48, #52 a #55 y #58), F8 (preparar CV y carta, con la prueba real y el campo para pegar el texto de la oferta en la ficha, #133) y F14 (perfil desde la app, #109).
-- **F9:** código cerrado (#115), más «Ya lo he corregido» en la API (#134), que vuelve a sacar el PDF del Word corregido a mano; su pantalla está pendiente. Falta la prueba real con la app registrada en Microsoft Entra.
-- **F13 (demo pública):** hechos el comprobador de datos personales en el CI (#118, #119, #123, #125), la demo cerrada (#117), los datos de ejemplo (#128, #138), la lectura en la demo (#129, #141) y el aviso fijo de la demo (#140). Faltan los envíos de ejemplo, publicarla (Docker y Render) y el cierre. El detalle está en `F13-PLAN.md`.
+- **F9:** código cerrado (#115), más «Ya lo he corregido» (#134 la API y #149 la pantalla), que vuelve a sacar el PDF del Word corregido a mano. Falta la prueba real con la app registrada en Microsoft Entra.
+- **F13 (demo pública):** hechos el comprobador de datos personales en el CI (#118, #119, #123, #125), la demo cerrada (#117), los datos de ejemplo (#128, #138), la lectura en la demo (#129, #141) y el aviso fijo de la demo (#140). Está lista para publicarse en Render con Docker (#148), sin desplegar todavía. Faltan los envíos de ejemplo y el cierre. El detalle está en `F13-PLAN.md`.
+- **Planes aprobados el 05/12/2026, sin empezar:** F10 (envío por portal asistido, `F10-PLAN.md`), F12 (móvil como PWA, `F12-PLAN.md`), «Volver a revisar» una preparación (`VOLVER-A-REVISAR-PLAN.md`) y el paso de los tests a xUnit v3 (decisiones D45 a D53 en `DECISIONES.md`).
 - **Pendientes:** F10, F11, F12 (móvil), F15 y F16.
 
 ## 9. Decisiones de Eduardo antes de empezar
@@ -198,7 +199,7 @@ Las fases F4-F8 de esta tabla las sustituyen las F4-F16 de `PLAN-AMPLIACION.md` 
 
 Anotados al corregir la revisión de las fases 0 y 1; se harán en la fase indicada.
 
-- **Concurrencia y móvil (F12):** columna `Version` (token de concurrencia) en Candidatura para no pisar cambios entre el PC y el móvil, y un `PATCH` para ediciones parciales desde el móvil. (Desde la F3, `FechaUltimoCambio` ya es token de concurrencia y un choque da 409. **Hecho en la F7b (PR #32):** al editar, el front manda la versión que leyó y una ficha vieja da 409 dentro del diálogo, sin pisar nada. Falta el `PATCH`.)
+- **Concurrencia y móvil (F12):** columna `Version` (token de concurrencia) en Candidatura para no pisar cambios entre el PC y el móvil, y ~~un `PATCH` para ediciones parciales desde el móvil~~. (Desde la F3, `FechaUltimoCambio` ya es token de concurrencia y un choque da 409. **Hecho en la F7b (PR #32):** al editar, el front manda la versión que leyó y una ficha vieja da 409 dentro del diálogo, sin pisar nada. **El `PATCH` no se hace** (05/12/2026, D52 de `DECISIONES.md`): el móvil usa el mismo diálogo y el PUT con la versión leída.)
 - ~~**Origen fijado en el servidor (F6/F7)**~~ **Hecho en la F7a:** el `Origen` (Manual, Movil, Agente…) lo decide la API según el endpoint por el que llega la petición; lo que mande el cliente se ignora.
 - **Empresas:** endpoint para renombrar una empresa o fusionar/limpiar duplicadas y huérfanas.
 - **Modo Demo (F8):** ocultar Scalar y `/openapi` en modo Demo.
@@ -228,7 +229,7 @@ Anotados al corregir la revisión de las fases 0 y 1; se harán en la fase indic
 
 ### Pendientes de la revisión de la F7a (para la F12)
 - **Token del móvil:** exigir `X-Radar-Token` en todo lo que llega por el endpoint «Remoto» (5181).
-- **`/openapi` y `/scalar` por el remoto:** que no se sirvan por el endpoint «Remoto» (hoy solo se ocultarán en modo Demo).
+- ~~**`/openapi` y `/scalar` por el remoto**~~ **Hecho (PR #49):** fuera del endpoint «Local» dan 404, y en la demo y en Production no se sirven.
 
 ### Pendientes al cerrar la F7b (24/11/2026)
 La lista completa, agrupada por destino, está en `F7-PLAN.md`, «Cierre de la F7b», «Pendientes que siguen abiertos». En resumen:
