@@ -64,6 +64,9 @@ public static partial class RespuestasHabituales
             Comprobar(respuesta, MaximoRespuesta, $"respuestas[{i}].respuesta", $"La respuesta {n}");
             if (pregunta.Contains('*'))
                 throw new ValidacionException($"La pregunta {n} no puede llevar asteriscos.", $"respuestas[{i}].pregunta");
+            // «**Pregunta\**» escaparía el asterisco de cierre y la negrita no se cerraría.
+            if (pregunta.EndsWith('\\'))
+                throw new ValidacionException($"La pregunta {n} no puede acabar en una barra invertida («\\»).", $"respuestas[{i}].pregunta");
             if (!vistas.Add(pregunta))
                 throw new ValidacionException($"La pregunta {n} está repetida.", $"respuestas[{i}].pregunta");
             lineas.Add($"- **{pregunta}**: {respuesta}");

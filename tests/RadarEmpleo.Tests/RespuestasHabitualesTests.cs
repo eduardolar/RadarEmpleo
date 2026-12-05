@@ -49,6 +49,8 @@ public sealed class RespuestasHabitualesTests
     [InlineData("P", "  ", "respuestas[0].respuesta", "La respuesta 1 está vacía.")]
     [InlineData("P", "uno\ndos", "respuestas[0].respuesta", "La respuesta 1 tiene que ir en una sola línea.")]
     [InlineData("**P**", "x", "respuestas[0].pregunta", "La pregunta 1 no puede llevar asteriscos.")]
+    [InlineData("Ruta C:\\", "x", "respuestas[0].pregunta", "La pregunta 1 no puede acabar en una barra invertida («\\»).")]
+    [InlineData("Barra\\:", "x", "respuestas[0].pregunta", "La pregunta 1 no puede acabar en una barra invertida («\\»).")]
     [InlineData("P​", "x", "respuestas[0].pregunta",
         "La pregunta 1 tiene un carácter invisible, de los que se cuelan al copiar de una web o un PDF. Escríbela a mano.")]
     public void Escribir_ConAlgoQueNoVale_Da400ConElCampo(string pregunta, string respuesta, string campo, string mensaje)
