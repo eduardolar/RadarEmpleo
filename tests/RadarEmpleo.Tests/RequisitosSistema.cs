@@ -10,6 +10,7 @@ internal static class RequisitosSistema
 {
     private static readonly Lazy<bool> HayEnlacesSimbolicos = new(ProbarEnlacesSimbolicos);
     private static readonly Lazy<bool> HayNombresCortos = new(ProbarNombresCortos);
+    private static readonly Lazy<bool> HayEnlacesDuros = new(ProbarEnlacesDuros);
 
     /// <summary>Null en Windows; si no, el motivo de la omisión.</summary>
     public static string? SoloWindows(string motivo) =>
@@ -20,6 +21,18 @@ internal static class RequisitosSistema
         HayEnlacesSimbolicos.Value ? null
         : OperatingSystem.IsWindows() ? "Windows no deja crear enlaces simbólicos: activa el modo de desarrollador."
         : "Este sistema no deja crear enlaces simbólicos en la carpeta temporal.";
+
+    /// <summary>Null si se pueden crear enlaces duros en la carpeta temporal (solo Windows los cuenta); si no, el motivo.</summary>
+    public static string? EnlacesDuros() =>
+        SoloWindows("los enlaces duros solo se cuentan en Windows")
+        ?? (HayEnlacesDuros.Value ? null : "El disco de la carpeta temporal no deja crear enlaces duros.");
+
+    /// <summary>Crea <paramref name="enlace"/> como otro nombre (enlace duro) de <paramref name="destino"/>. Solo Windows.</summary>
+    public static bool CrearEnlaceDuro(string enlace, string destino) => CreateHardLink(enlace, destino, IntPtr.Zero);
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateHardLink(string enlace, string destino, IntPtr seguridad);
 
     /// <summary>Null si el disco de la carpeta temporal da nombres cortos (8.3); si no, el motivo de la omisión.</summary>
     public static string? NombresCortos() =>
@@ -51,6 +64,14 @@ internal static class RequisitosSistema
             {
                 return false;
             }
+        });
+
+    private static bool ProbarEnlacesDuros() =>
+        OperatingSystem.IsWindows() && ConCarpetaDePrueba(carpeta =>
+        {
+            var destino = Path.Combine(carpeta, "destino.txt");
+            File.WriteAllText(destino, "x");
+            return CrearEnlaceDuro(Path.Combine(carpeta, "enlace.txt"), destino);
         });
 
     private static bool ProbarNombresCortos() =>
@@ -122,4 +143,10 @@ public sealed class FactConEnlacesSimbolicosAttribute : FactAttribute
 public sealed class FactConNombresCortosAttribute : FactAttribute
 {
     public FactConNombresCortosAttribute() => Skip = RequisitosSistema.NombresCortos();
+}
+
+/// <summary><c>[Fact]</c> que crea enlaces duros: solo en Windows y en un disco que los admita.</summary>
+public sealed class FactConEnlacesDurosAttribute : FactAttribute
+{
+    public FactConEnlacesDurosAttribute() => Skip = RequisitosSistema.EnlacesDuros();
 }

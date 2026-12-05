@@ -131,9 +131,32 @@ public static class ConfiguracionDemo
     }
 
     /// <summary>
+    /// Lo que necesita el sembrador de la demo. Solo es demo con <see cref="ModoEjecucion.Demo"/> (aquí no se falla cerrado
+    /// como en <see cref="EsDemo"/>: lo seguro es no sembrar), con la Curriculum (que se vuelve a validar en cada resembrado),
+    /// los datos de ejemplo que acompañan a la API y la ruta de la BD.
+    /// </summary>
+    public static OpcionesDemo OpcionesSiembra(IServiceProvider servicios)
+    {
+        var radar = servicios.GetRequiredService<IOptions<OpcionesRadar>>().Value;
+        return new OpcionesDemo(radar.Modo == ModoEjecucion.Demo, radar.CarpetaCurriculum, OpcionesDemo.DatosEjemploJuntoAlEjecutable,
+            radar.RutaBaseDatosEfectiva());
+    }
+
+    /// <summary>El resembrado de cada hora (<see cref="ResembradoDemo"/>), solo en la demo: en Local no se construye.</summary>
+    public static IHostedService Resembrado(IServiceProvider servicios) =>
+        EsDemo(servicios) ? ActivatorUtilities.CreateInstance<ResembradoDemo>(servicios) : new SinResembrado();
+
+    /// <summary>El sitio del resembrado en Local: no arranca nada.</summary>
+    public sealed class SinResembrado : IHostedService
+    {
+        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    /// <summary>
     /// Al arrancar en la demo, antes de abrir la BD: el entorno Production (en Development se enseñan los errores y la
     /// documentación), una BD propia (nunca la de por defecto ni otra ruta a la misma, por
-    /// <see cref="ConfiguracionAgentes.EsLaDeVerdad"/>), una Curriculum propia (<see cref="CurriculumDeLaDemo"/>), sin
+    /// <see cref="ConfiguracionAgentes.EsLaDeVerdad"/>), una Curriculum propia (<see cref="RutasProtegidas.EsCurriculumDeLaDemo"/>), sin
     /// más endpoint que «Publico» (ni el del PC ni el del móvil), sin <c>urls</c>, <c>http_ports</c>, <c>https_ports</c> ni
     /// <c>preferHostingUrls</c>, y con los agentes apagados. Lo que escucha de verdad se comprueba otra vez con el servidor
     /// en marcha (<see cref="ComprobacionEscuchaDemo"/>). En Local no mira nada.
@@ -162,32 +185,9 @@ public static class ConfiguracionDemo
         if (agentes.Habilitado) throw new InvalidOperationException(MensajeAgentes);
     }
 
-    /// <summary>
-    /// ¿Es la carpeta Curriculum una de la demo? No vacía; nunca dentro de una <c>Desktop\Curriculum</c> ni de la carpeta
-    /// de datos de Eduardo; y dentro de la carpeta de la BD de la demo (no ella misma) y fuera del perfil del usuario. En
-    /// Windows, donde el temporal está dentro del perfil, vale también dentro de la carpeta temporal del perfil registrado
-    /// (<see cref="ConfiguracionAgentes.TemporalDelPerfilRegistrado"/>, sin enlaces por el camino): nunca la de
-    /// <see cref="Path.GetTempPath"/>, que sale de <c>TMP</c> y <c>TEMP</c>. Se compara como
-    /// <see cref="ConfiguracionAgentes.EsLaDeVerdad"/>: con los enlaces resueltos y por identidad de archivo.
-    /// </summary>
-    private static bool CurriculumDeLaDemo(OpcionesRadar radar)
-    {
-        if (string.IsNullOrWhiteSpace(radar.CarpetaCurriculum)) return false;
-        var curriculum = Path.GetFullPath(Environment.ExpandEnvironmentVariables(radar.CarpetaCurriculum.Trim()));
-        var perfiles = ConfiguracionAgentes.PerfilesUsuario();
-        var prohibidas = perfiles.Select(perfil => Path.Combine(perfil, "Desktop"))
-            .Append(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolderOption.DoNotVerify))
-            .Where(escritorio => escritorio.Length > 0)
-            .Select(escritorio => Path.Combine(escritorio, "Curriculum"))
-            .Concat(ConfiguracionAgentes.CarpetasDatosPosibles());
-        if (prohibidas.Any(prohibida => ConfiguracionAgentes.EstaDentro(curriculum, prohibida))) return false;
-        if (ConfiguracionAgentes.TemporalDelPerfilRegistrado() is { } temporal && ConfiguracionAgentes.EstaBajoTemporal(curriculum, temporal))
-            return true;
-
-        var carpetaBd = Path.GetDirectoryName(radar.RutaBaseDatosEfectiva())!;
-        return ConfiguracionAgentes.EstaDentro(curriculum, carpetaBd) && !ConfiguracionAgentes.EstaDentro(carpetaBd, curriculum)
-            && !perfiles.Any(perfil => ConfiguracionAgentes.EstaDentro(curriculum, perfil));
-    }
+    /// <summary>¿Es la carpeta Curriculum una de la demo? La misma comprobación que repite el preparador en cada resembrado.</summary>
+    private static bool CurriculumDeLaDemo(OpcionesRadar radar) =>
+        RutasProtegidas.EsCurriculumDeLaDemo(radar.CarpetaCurriculum, radar.RutaBaseDatosEfectiva());
 
     /// <summary>
     /// La sección <c>Kestrel</c> con la que se configura el servidor. En la demo, sin los endpoints con <c>Url</c> vacía:

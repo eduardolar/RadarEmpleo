@@ -245,9 +245,9 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
         return limpio.Length == 0 ? SinDato : limpio.Replace(@"\", @"\\").Replace("|", @"\|");
     }
 
-    private static async Task EscribirAsync(string destino, string contenido)
+    private async Task EscribirAsync(string destino, string contenido)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(destino)!);
+        _rutas.CrearSubcarpeta(Path.GetDirectoryName(destino)!);
 
         var temporal = $"{destino}.{Guid.NewGuid():N}.tmp";
         try
