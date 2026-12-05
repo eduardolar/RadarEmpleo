@@ -239,6 +239,8 @@ public class ImportacionService
         ErroresBaseDatos.EsViolacionUnica(error, out var detalle)
         && detalle.Contains("Candidaturas.ClaveImportacion", StringComparison.Ordinal);
 
+    // TODO F10c (PR 9): la vista previa solo mira EstadosCorreoAMedias; con el agente en el portal
+    // (ReglasEnvio.EstadosPortalAMedias) la fila debería salir también como conflicto, no fallar al aplicar.
     private static Task<List<CandidaturaExistente>> LeerExistentesAsync(AppDbContext db) =>
         db.Candidaturas.AsNoTracking()
             .Select(c => new CandidaturaExistente(c.Id, c.ClaveImportacion, c.Empresa.NombreNormalizado, c.Puesto, c.Estado,
