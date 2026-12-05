@@ -9,7 +9,7 @@ namespace RadarEmpleo.Api.Controllers;
 
 /// <summary>
 /// Preparar el CV y la carta de una candidatura con Claude (F8): lo que propone el diálogo, pedirla, verla, cancelarla,
-/// reintentarla y usarla igualmente. Como los demás endpoints de agentes, solo desde el PC y con los agentes encendidos (<c>[SoloPcConAgentes]</c>:
+/// reintentarla, volver a revisarla y usarla igualmente. Como los demás endpoints de agentes, solo desde el PC y con los agentes encendidos (<c>[SoloPcConAgentes]</c>:
 /// 403 si no, antes de leer el cuerpo); verlas (los GET con <c>[LecturaAgentes]</c>), también en la demo. Los 409 llevan su <c>codigo</c> (<see cref="CodigosPreparacion"/>) y el de una
 /// preparación ya en marcha, además, <c>preparacionActivaId</c>. Lo que llega en la petición nunca va al prompt: la ruta
 /// del CV tiene que ser una de las que ofrece la app y el stack, solo letras y números. Los POST no se cortan si el
@@ -116,6 +116,22 @@ public class PreparacionesController(PreparacionesService preparaciones, Documen
     [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
     public async Task<ActionResult<PreparacionDto>> Reintentar(int id, PeticionVacia cuerpo) =>
         await preparaciones.ReintentarAsync(id) is { } preparacion ? preparacion : NoEncontrada();
+
+    /// <summary>
+    /// «Volver a revisar»: en Lista o con fallos del revisor, revisa otra vez sus documentos (solo Revisar, con el tope de la
+    /// preparación): 200 con ella, en Revisando. 409 <c>PreparacionNoRevisable</c> (por su estado, no es la última de la
+    /// candidatura o la candidatura ya no está en Detectada ni Preparada), <c>EnvioActivo</c> (con <c>envioActivoId</c>: hay
+    /// que cancelar antes el borrador), <c>SinDocumentos</c> o los de reintentar (topes, agentes, otra en marcha).
+    /// </summary>
+    [HttpPost("preparaciones/{id:int}/volver-a-revisar")]
+    [RequestSizeLimit(PeticionVacia.TamanoMaximo)]
+    [ProducesResponseType<PreparacionDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
+    public async Task<ActionResult<PreparacionDto>> VolverARevisar(int id, PeticionVacia cuerpo) =>
+        await preparaciones.VolverARevisarAsync(id) is { } preparacion ? preparacion : NoEncontrada();
 
     /// <summary>
     /// «Usarla igualmente»: da por buena una preparación que ha quedado con fallos del revisor. Queda Lista, el CV y la carta

@@ -411,7 +411,8 @@ public class PreparacionTests
             Documentos: [new DocumentoDto(8, 12, TipoDocumento.CV, "CV.pdf", "Candidaturas/S/CV.pdf", "Candidaturas/S", "pdf", true,
                 OrigenDocumento.Preparacion, true, Ahora)],
             CosteUsd: 1.25m, Error: null, EstadoAlFallar: null, FechaAlta: Ahora, Inicio: Ahora, FechaEstado: Luego, Fin: Luego,
-            PuedeCancelar: false, PuedeReintentar: true, PuedeUsarIgualmente: true);
+            PuedeCancelar: false, PuedeReintentar: true, PuedeUsarIgualmente: true,
+            PuedeVolverARevisar: true, RevisandoOtraVez: false, AvisoRevision: "Claude no ha respondido a tiempo.");
 
         var json = JsonSerializer.Serialize(dto, FabricaApi.Json);
 
@@ -429,7 +430,8 @@ public class PreparacionTests
             "carpeta":"Candidaturas/S","extension":"pdf","encontrado":true,"origen":"Preparacion","vigente":true,"fechaAlta":"2026-11-30T09:00:00Z"}],
             "costeUsd":1.25,"error":null,"estadoAlFallar":null,"fechaAlta":"2026-11-30T09:00:00Z","inicio":"2026-11-30T09:00:00Z",
             "fechaEstado":"2026-11-30T09:05:00Z","fin":"2026-11-30T09:05:00Z",
-            "puedeCancelar":false,"puedeReintentar":true,"puedeUsarIgualmente":true}
+            "puedeCancelar":false,"puedeReintentar":true,"puedeUsarIgualmente":true,
+            "puedeVolverARevisar":true,"revisandoOtraVez":false,"avisoRevision":"Claude no ha respondido a tiempo."}
             """.ReplaceLineEndings("");
         Assert.Equal(esperado, json);
     }

@@ -144,7 +144,7 @@ public sealed class ManejadorRevisarTests : IDisposable
     private OrquestadorPreparacion Orquestador() => new(_factory, _reloj, _cola);
 
     private PreparacionesService Servicio() => new(_factory, _reloj, Orquestador(), Lector(), new RutasCurriculum(_curriculum),
-        new OpcionesPreparacion("Ejemplo_Persona"), Publicador());
+        new OpcionesPreparacion("Ejemplo_Persona"), Publicador(), _opciones);
 
     private ManejadorRevisar Manejador() => new(_factory, _reloj, Lector(), Comprobador(), Publicador(), _opciones,
         NullLogger<ManejadorRevisar>.Instance);
