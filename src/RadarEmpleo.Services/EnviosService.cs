@@ -464,7 +464,8 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
             if (textoCarta is null) avisos.Add(AvisoSinTextoCarta);
         }
         // TODO F10 (PR 3): las respuestas habituales de formularios del perfil (DocumentoPerfil) cuando esté su sección.
-        return new HojaSolicitudDto(envio.Id, envio.Canal, envio.Destino, dto.Adjuntos, textoCarta, [], avisos);
+        return new HojaSolicitudDto(envio.Id, envio.Canal, envio.Destino, dto.Adjuntos, textoCarta, [], avisos, envio.HashResumen,
+            envio.PuedeDecirQueLaEnviaste);
     }
 
     public async Task<EnvioDto?> ObtenerAsync(int id, CancellationToken cancelacion = default)

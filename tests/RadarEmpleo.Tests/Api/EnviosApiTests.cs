@@ -989,8 +989,10 @@ public sealed class EnviosApiTests
         using var hoja = await http.GetAsync($"/api/envios/{Id(envio)}/hoja");
         Assert.Equal(HttpStatusCode.OK, hoja.StatusCode);
         var laHoja = await Leer(hoja);
-        Assert.Equal(["adjuntos", "avisos", "canal", "enlace", "envioId", "respuestasHabituales", "textoCarta"],
-            laHoja.EnumerateObject().Select(c => c.Name).Order());
+        Assert.Equal(["adjuntos", "avisos", "canal", "enlace", "envioId", "hashResumen", "puedeDecirQueLaEnviaste", "respuestasHabituales",
+            "textoCarta"], laHoja.EnumerateObject().Select(c => c.Name).Order());
+        Assert.Equal((envio.GetProperty("hashResumen").GetString(), true),
+            (laHoja.GetProperty("hashResumen").GetString(), laHoja.GetProperty("puedeDecirQueLaEnviaste").GetBoolean()));
         Assert.Equal(("LinkedIn", "https://www.linkedin.com/jobs/view/4000000002", 2),
             (laHoja.GetProperty("canal").GetString(), laHoja.GetProperty("enlace").GetString(), laHoja.GetProperty("adjuntos").GetArrayLength()));
 
@@ -1007,6 +1009,28 @@ public sealed class EnviosApiTests
         await using var despues = await BdAsync(fabrica);
         var candidatura = await despues.Candidaturas.AsNoTracking().Include(c => c.Notas).SingleAsync(c => c.Id == p.CandidaturaId);
         Assert.Equal((EstadoCandidatura.Enviada, 1), (candidatura.Estado, candidatura.Notas.Count));
+    }
+
+    [Fact]
+    public async Task Hoja_DesdeElMovil_SeVeSinAcciones()
+    {
+        using var fabrica = Fabrica(CanalPeticion.Remoto);
+        var p = await PreparadaAsync(fabrica);
+        await using (var db = await BdAsync(fabrica))
+        {
+            (await db.Candidaturas.SingleAsync(c => c.Id == p.CandidaturaId)).Enlace = "https://www.linkedin.com/jobs/view/4000000003";
+            await db.SaveChangesAsync();
+        }
+        using var scope = fabrica.Services.CreateScope();
+        var envio = (await scope.ServiceProvider.GetRequiredService<EnviosService>()
+            .CrearAsync(p.CandidaturaId, new CrearEnvioRequest(CanalEnvio.LinkedIn)))!;
+
+        using var respuesta = await fabrica.CreateClient().GetAsync($"/api/envios/{envio.Id}/hoja");
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        var hoja = await Leer(respuesta);
+        Assert.Equal(("https://www.linkedin.com/jobs/view/4000000003", envio.HashResumen, false),
+            (hoja.GetProperty("enlace").GetString(), hoja.GetProperty("hashResumen").GetString(), hoja.GetProperty("puedeDecirQueLaEnviaste").GetBoolean()));
     }
 
     [Theory]

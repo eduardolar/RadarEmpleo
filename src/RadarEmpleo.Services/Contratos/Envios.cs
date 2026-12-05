@@ -72,8 +72,15 @@ public sealed record RespuestaHojaDto(string Pregunta, string Respuesta);
 /// <param name="Enlace">El de la oferta, con https: se abre en otra pestaña, nunca solo.</param>
 /// <param name="TextoCarta">La carta sin formato, sacada de su .docx; null sin carta o si no se ha podido leer (con su aviso).</param>
 /// <param name="Avisos">En español, para enseñarlos tal cual (la misma empresa hace poco, la oferta cerrada, la carta).</param>
+/// <param name="HashResumen">El que se devuelve en «Ya la he enviado».</param>
+/// <param name="PuedeDecirQueLaEnviaste">Pendiente (LoTerminasTu); la API lo pone a false fuera del PC.</param>
 public sealed record HojaSolicitudDto(int EnvioId, CanalEnvio Canal, string Enlace, IReadOnlyList<AdjuntoEnvioDto> Adjuntos,
-    string? TextoCarta, IReadOnlyList<RespuestaHojaDto> RespuestasHabituales, IReadOnlyList<string> Avisos);
+    string? TextoCarta, IReadOnlyList<RespuestaHojaDto> RespuestasHabituales, IReadOnlyList<string> Avisos, string HashResumen,
+    bool PuedeDecirQueLaEnviaste)
+{
+    /// <summary>La misma hoja sin acciones: como la ve quien no puede cambiar nada (el móvil, la demo, otra web).</summary>
+    public HojaSolicitudDto SoloLectura() => this with { PuedeDecirQueLaEnviaste = false };
+}
 
 /// <summary>Qué es un adjunto: el front sabe cuál es la carta sin mirar el nombre.</summary>
 public enum TipoAdjunto
