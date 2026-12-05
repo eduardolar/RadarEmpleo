@@ -193,13 +193,13 @@ public class ReglasInformeRastreoTests
     [InlineData(3, 2, 0, 0, 0, "3 ofertas nuevas en el rastreo de hoy. 2 portales sin revisar.")]
     [InlineData(3, 0, 1, 0, 0, "3 ofertas nuevas en el rastreo de hoy. 1 enlace de fuera de los portales: míralo con cuidado.")]
     [InlineData(1, 2, 3, 2, 0,
-        "1 oferta nueva en el rastreo de hoy. 2 portales sin revisar. 3 enlaces de fuera de los portales: míralos con cuidado. He apartado 2 ofertas porque su enlace no es de un portal conocido: míralas antes de descartarlas.")]
+        "1 oferta nueva en el rastreo de hoy. 2 portales sin revisar. 3 enlaces de fuera de los portales: míralos con cuidado. 2 ofertas apartadas porque su enlace no es de un portal conocido: míralas antes de descartarlas.")]
     [InlineData(0, 0, 1, 1, 0,
-        "Ninguna oferta nueva en el rastreo de hoy. 1 enlace de fuera de los portales: míralo con cuidado. He apartado 1 oferta porque su enlace no es de un portal conocido: mírala antes de descartarla.")]
+        "Ninguna oferta nueva en el rastreo de hoy. 1 enlace de fuera de los portales: míralo con cuidado. 1 oferta apartada porque su enlace no es de un portal conocido: mírala antes de descartarla.")]
     [InlineData(2, 0, 0, 0, 1,
-        "2 ofertas nuevas en el rastreo de hoy. He apartado 1 oferta que no estaba en la respuesta de Claude: mírala antes de descartarla.")]
+        "2 ofertas nuevas en el rastreo de hoy. 1 oferta apartada que no estaba en la respuesta de Claude: mírala antes de descartarla.")]
     [InlineData(2, 0, 1, 1, 3,
-        "2 ofertas nuevas en el rastreo de hoy. 1 enlace de fuera de los portales: míralo con cuidado. He apartado 1 oferta porque su enlace no es de un portal conocido: mírala antes de descartarla. He apartado 3 ofertas que no estaban en la respuesta de Claude: míralas antes de descartarlas.")]
+        "2 ofertas nuevas en el rastreo de hoy. 1 enlace de fuera de los portales: míralo con cuidado. 1 oferta apartada porque su enlace no es de un portal conocido: mírala antes de descartarla. 3 ofertas apartadas que no estaban en la respuesta de Claude: míralas antes de descartarlas.")]
     public void Resumen_DiceLasOfertasYSoloLoQueHay(int ofertas, int portales, int deFuera, int porEnlace, int sinRespuesta, string esperado)
     {
         var resumen = ManejadorRastreo.Resumen(ofertas, portales, deFuera, porEnlace, sinRespuesta);

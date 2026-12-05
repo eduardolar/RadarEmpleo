@@ -109,6 +109,7 @@ public sealed class DemoSeguridadApiTests
         ("POST", "/api/preparaciones/1/cancelar", true),
         ("POST", "/api/preparaciones/1/reintentar", true),
         ("POST", "/api/preparaciones/1/usar-igualmente", true),
+        ("POST", "/api/preparaciones/1/documentos/cv/corregido", true),
         ("POST", "/api/correo/conectar", false),
         ("POST", "/api/correo/cancelar-conexion", false),
         ("POST", "/api/correo/desconectar", false),

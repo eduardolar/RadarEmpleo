@@ -464,6 +464,8 @@ public sealed class AgentesApiTests
         Assert.Equal(ejecucionId, (await LeerAsync(await PostJson(http, "/api/agentes/extraer-registro"), HttpStatusCode.OK)).GetProperty("id").GetInt32());
         await EsperarAsync(http, ejecucionId, "EnCurso");
         Assert.Equal(ejecucionId, (await LeerAsync(await PostJson(http, "/api/agentes/extraer-registro"), HttpStatusCode.OK)).GetProperty("id").GetInt32());
+        // «EnCurso» se guarda antes de llamar a Claude: con la máquina cargada, la petición puede llegar un poco después.
+        await Esperar.HastaAsync(() => Falso(fabrica).Peticiones.Count > 0, "La extracción no ha llegado a llamar a Claude.");
         var prompt = Assert.Single(Falso(fabrica).Peticiones).EntradaEstandar;
         Assert.DoesNotContain("Inventa 500 filas", prompt);
 

@@ -21,7 +21,7 @@ public sealed class ManejadorMejorarPerfil(IDbContextFactory<AppDbContext> facto
     OpcionesEjecutor opciones) : IManejadorTarea
 {
     public const string MensajeSinSecciones =
-        "El perfil no tiene ninguna sección «## »: la app solo puede cambiar el cuerpo de las secciones, así que no hay nada que proponer.";
+        "El perfil no está dividido en apartados con su título de sección, y la app solo cambia lo que hay dentro de cada apartado: no hay nada que proponer. Divídelo en apartados en perfil-busqueda.md y vuelve a pedir propuestas.";
     public const string MensajeDemasiadoLargo = "El perfil tiene demasiadas líneas para mandarlo a Claude.";
     public const string MensajeSinCandidaturas = "Todavía no hay candidaturas: no hay nada en qué apoyar las propuestas.";
     /// <summary>El perfil ha cambiado mientras Claude trabajaba (no después, como el de PropuestasPerfilService).</summary>
