@@ -20,7 +20,6 @@ import {
   FormGroup,
   ReactiveFormsModule,
   ValidationErrors,
-  Validators,
 } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -70,6 +69,13 @@ function limpiarPregunta(pregunta: string): string {
 function unaLinea(control: AbstractControl): ValidationErrors | null {
   return /[\r\n]/.test(control.value as string)
     ? { lineas: 'Tiene que ir en una sola línea.' }
+    : null;
+}
+
+/** Sin los espacios de los extremos, que la API quita */
+function validarRespuesta(control: AbstractControl): ValidationErrors | null {
+  return (control.value as string).trim().length > MAXIMO_RESPUESTA
+    ? { larga: `La respuesta no puede pasar de ${conMillares(MAXIMO_RESPUESTA)} caracteres.` }
     : null;
 }
 
@@ -149,23 +155,15 @@ export class RespuestasHabituales {
   protected readonly formulario = new FormGroup({
     pregunta: new FormControl('', {
       nonNullable: true,
-      validators: [
-        obligatorio,
-        Validators.maxLength(MAXIMO_PREGUNTA),
-        unaLinea,
-        (control) => this.validarPregunta(control.value as string),
-      ],
+      validators: [unaLinea, (control) => this.validarPregunta(control.value as string)],
     }),
     respuesta: new FormControl('', {
       nonNullable: true,
-      validators: [obligatorio, Validators.maxLength(MAXIMO_RESPUESTA), unaLinea],
+      validators: [obligatorio, unaLinea, validarRespuesta],
     }),
   });
   protected readonly mensajeError = mensajeError;
-  protected readonly campoPregunta = {
-    nombre: 'La pregunta',
-    obligatorio: 'La pregunta está vacía.',
-  };
+  protected readonly campoPregunta = { nombre: 'La pregunta' };
   protected readonly campoRespuesta = {
     nombre: 'La respuesta',
     obligatorio: 'La respuesta está vacía.',
@@ -400,8 +398,15 @@ export class RespuestasHabituales {
     this.perfilService.guardarBorradorRespuestas(borrador);
   }
 
+  /** Mira la pregunta ya limpia, como la guarda la API */
   private validarPregunta(valor: string): ValidationErrors | null {
     const pregunta = limpiarPregunta(valor);
+    if (pregunta === '') {
+      return { vacia: 'La pregunta está vacía.' };
+    }
+    if (pregunta.length > MAXIMO_PREGUNTA) {
+      return { larga: `La pregunta no puede pasar de ${MAXIMO_PREGUNTA} caracteres.` };
+    }
     if (pregunta.includes('*')) {
       return { asteriscos: 'La pregunta no puede llevar asteriscos.' };
     }

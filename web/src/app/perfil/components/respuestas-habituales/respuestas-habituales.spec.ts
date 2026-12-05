@@ -163,7 +163,8 @@ describe('RespuestasHabituales', () => {
 
     const casos: [string, string][] = [
       ['', 'La pregunta está vacía.'],
-      ['a'.repeat(201), 'La pregunta no puede tener más de 200 caracteres.'],
+      [' : ', 'La pregunta está vacía.'],
+      ['a'.repeat(201), 'La pregunta no puede pasar de 200 caracteres.'],
       ['**Carnet**', 'La pregunta no puede llevar asteriscos.'],
       ['Carnet \\', 'La pregunta no puede acabar en «\\».'],
       ['disponibilidad', 'Ya tienes otra respuesta con esta pregunta.'],
@@ -176,6 +177,15 @@ describe('RespuestasHabituales', () => {
       expect(document.activeElement?.id).toBe('pregunta-habitual');
     }
     expect(elemento().querySelectorAll('li').length).toBe(3);
+
+    // Se mide sin lo que la API quita: espacios y «:» del final
+    await escribir('pregunta-habitual', ` ${'a'.repeat(200)}: `);
+    await escribir('respuesta-habitual', ` ${'r'.repeat(1000)} `);
+    expect(elemento().querySelector('mat-error')).toBeNull();
+    await escribir('respuesta-habitual', 'r'.repeat(1001));
+    expect(elemento().querySelector('mat-error')?.textContent?.trim()).toBe(
+      'La respuesta no puede pasar de 1.000 caracteres.',
+    );
 
     await pulsar('Cancelar');
     expect(document.activeElement?.id).toBe('anadir-respuesta');
