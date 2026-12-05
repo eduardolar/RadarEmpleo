@@ -10,7 +10,7 @@ namespace RadarEmpleo.Services.Ofertas;
 /// </summary>
 public static class TextoOfertaPegado
 {
-    public const string MensajeLargo = "El texto pegado es demasiado largo: pega solo el de la oferta (máximo 20 000 caracteres).";
+    public const string MensajeLargo = "El texto es demasiado largo: pega solo el anuncio, sin el resto de la página (máximo 20 000 caracteres).";
 
     /// <summary>El texto normalizado, o null si no queda nada.</summary>
     /// <exception cref="ValidacionException">Ya normalizado, pasa de <see cref="Candidatura.LargoTextoOferta"/> (campo <c>textoOferta</c>).</exception>
