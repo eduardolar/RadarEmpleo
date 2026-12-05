@@ -191,6 +191,13 @@
   }
 }
 
+/* El alto de la barra de pestañas del móvil (layout/components/barra-inferior), sin la zona de gestos:
+   borde de 2 px + py-1 + pestañas de 4 rem (icono, texto y py-1.5 pasan del min-h-14). Medido en
+   Chrome a 390×844: 74 px */
+:root {
+  --alto-barra-inferior: calc(4.5rem + 2px);
+}
+
 /* Títulos de página y de sección con la fuente de marca, pesados y apretados; los de las tarjetas
    (h3) siguen en Roboto, que son datos (el puesto) */
 @layer base {
@@ -401,15 +408,15 @@
 
 /* Móvil (por debajo de md, donde está la barra inferior) */
 @media (width < 48rem) {
-  /* Lo que recibe el foco o se trae a la vista no queda debajo de la barra inferior (4 rem + borde de
-     2 px) ni de la zona de gestos (WCAG 2.4.11) */
+  /* Lo que recibe el foco o se trae a la vista no queda debajo de la barra inferior ni de la zona
+     de gestos (WCAG 2.4.11) */
   :root {
-    scroll-padding-bottom: calc(4rem + 2px + env(safe-area-inset-bottom));
+    scroll-padding-bottom: calc(var(--alto-barra-inferior) + env(safe-area-inset-bottom));
   }
 
-  /* El snackbar sale por encima de la barra inferior (4 rem + borde) y de la zona de gestos */
+  /* El snackbar sale por encima de la barra inferior y de la zona de gestos */
   .cdk-overlay-pane .mat-mdc-snack-bar-container {
-    margin-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    margin-bottom: calc(var(--alto-barra-inferior) + env(safe-area-inset-bottom));
   }
 
   /* Diálogo a pantalla completa (panelClass: 'dialogo-movil-completo'). !important porque el ancho
