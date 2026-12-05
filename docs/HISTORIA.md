@@ -170,6 +170,8 @@ A mitad de la F7b paré para revisar la batería de tests:
 
 **El texto de la oferta en la ficha (05/12, #127 y #133).** La ficha sabe ahora si el último análisis pudo leer la oferta (`ofertaLeida`). Si no pudo, bajo el resumen sale «Pegar el texto de la oferta», que abre el bloque nuevo de la ficha con el foco en el campo; si ya está pegado, recuerda volver a analizar. Cambiar el enlace por otro de la misma oferta de LinkedIn (mismo id, distinta forma de la dirección) ya no borra el texto pegado, y la API y la web reconocen la misma oferta con la misma regla. Pasó tres vueltas de revisión: entre otras cosas, quitar el texto se puede deshacer y avisa si la candidatura ha cambiado entre medias.
 
+Los dos PR se rehicieron: los primeros (#124 y #131) tenían en un test direcciones con forma de correo, y el trabajo «Datos personales» del CI revisa cada commit del PR. Como no se hace force-push, salieron ramas nuevas con el arreglo metido en el commit que lo introducía.
+
 **Lo último de la auditoría de seguridad (#139).** Una página de 2 MB con miles de elementos ocultos repetidos tardaba unos 2 segundos de CPU en pasar a texto. Ahora buscar dónde acaban los ocultos tiene un tope para toda la página, y pasado el tope el resto se trata como texto. Con 2 MB baja de unos 2 s a unos 200 ms. El test no mide contra un reloj fijo, sino contra la misma página sin ocultos, para no fallar en una máquina lenta.
 
 El #135 dejó en lenguaje llano los últimos textos de la API: el aviso de «Mejorar el perfil» ya no habla de «##» y el resumen del rastreo deja la primera persona («2 ofertas apartadas…»).
