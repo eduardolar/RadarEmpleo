@@ -9,7 +9,7 @@
 # docker) ya propone las subidas y, con el digest puesto, lo mantendrá al día.
 
 # --- 1. La web (Angular) ---
-FROM node:24-bookworm-slim AS web
+FROM node:26-bookworm-slim AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
