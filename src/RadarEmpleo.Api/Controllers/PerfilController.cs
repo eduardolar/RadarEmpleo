@@ -21,6 +21,9 @@ public class PerfilController(PerfilService perfil, PropuestasPerfilService prop
     /// <summary>Lo más que ocupa el cuerpo de aplicar: un hash y hasta 15 números.</summary>
     public const int TamanoMaximoAplicar = 4096;
 
+    /// <summary>Lo más que ocupa el cuerpo de guardar las respuestas habituales: 40 de 1.200 caracteres, con holgura para el JSON.</summary>
+    public const int TamanoMaximoRespuestas = 128 * 1024;
+
     /// <summary>
     /// El perfil partido en secciones «## », con su hash y si desde aquí se puede editar (y si no, por qué). Devuelve 409
     /// si falta la carpeta Curriculum o el perfil.
@@ -53,16 +56,22 @@ public class PerfilController(PerfilService perfil, PropuestasPerfilService prop
     /// Deja la sección «Respuestas habituales de formularios» con la lista enviada (la crea al final si no existe) y devuelve
     /// el perfil como ha quedado. 400, 403 y 409 como <see cref="GuardarSeccion"/>.
     /// </summary>
-    /// <remarks>Sin cancelación ni <c>[Consumes]</c>, como <see cref="GuardarSeccion"/>.</remarks>
+    /// <remarks>
+    /// Sin cancelación ni <c>[Consumes]</c>, como <see cref="GuardarSeccion"/>. El parámetro no se llama «respuestas»: el
+    /// error de la propiedad <c>Respuestas</c> tendría la misma clave y <c>RespuestasValidacion</c> lo tomaría por un cuerpo
+    /// que falta.
+    /// </remarks>
     [HttpPut("respuestas-habituales")]
+    [RequestSizeLimit(TamanoMaximoRespuestas)]
     [SoloPc]
     [EditarPerfilActivado]
     [ProducesResponseType<PerfilDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public Task<PerfilDto> GuardarRespuestasHabituales(GuardarRespuestasHabitualesDto respuestas) =>
-        perfil.GuardarRespuestasHabitualesAsync(respuestas);
+    [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
+    public Task<PerfilDto> GuardarRespuestasHabituales(GuardarRespuestasHabitualesDto lista) =>
+        perfil.GuardarRespuestasHabitualesAsync(lista);
 
     /// <summary>
     /// Las propuestas de la última «Mejorar el perfil» que terminó bien, con su «antes», las descartadas y si todavía se

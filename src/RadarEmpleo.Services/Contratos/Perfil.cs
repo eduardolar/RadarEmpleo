@@ -61,7 +61,8 @@ public sealed record RespuestasHabitualesDto(int? Indice, IReadOnlyList<Respuest
 /// <param name="Respuestas">Como mucho 40; pregunta ≤200 y respuesta ≤1.000 caracteres, en una línea.</param>
 public sealed record GuardarRespuestasHabitualesDto(
     [Required(ErrorMessage = "Falta el hash del perfil que se ha editado."), MaxLength(100, ErrorMessage = "El hash del perfil no es válido.")] string Hash,
-    [Required(ErrorMessage = "Falta la lista de respuestas.")] IReadOnlyList<RespuestaHabitualDto> Respuestas);
+    [Required(ErrorMessage = "Falta la lista de respuestas."),
+     MaxLength(Perfil.RespuestasHabituales.MaximoRespuestas, ErrorMessage = Perfil.RespuestasHabituales.MensajeDemasiadas)] IReadOnlyList<RespuestaHabitualDto> Respuestas);
 
 /// <summary>Las propuestas de una MejorarPerfil (F14b) para enseñarlas y elegir cuáles guardar.</summary>
 /// <param name="EjecucionId">La ejecución de la que salen: la de <c>POST /api/perfil/propuestas/{ejecucionId}/aplicar</c>.</param>
