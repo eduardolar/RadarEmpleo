@@ -551,6 +551,33 @@ public class ImportacionServiceTests : ArnesSqliteTests
         Assert.DoesNotContain(ficha.Historial, h => h.A == EstadoCandidatura.Entrevista);
     }
 
+    [Fact]
+    public async Task Aplicar_AEnviadaConLaHojaDeUnPortalAbierta_LaAvanzaYCierraLaSolicitudComoEnviada()
+    {
+        UsarFilas("| 2026-10-25 | Acme | Backend | Remoto | Preparada | — |");
+        await AplicarTodoAsync();
+        var id = (await FichaAsync("Backend")).Id;
+        await using (var db = CreateContext())
+        {
+            var preparacion = Preparacion.Nueva(id, "CV.docx", "NET", false, "Semana", Reloj.AhoraUtc);
+            db.Preparaciones.Add(preparacion);
+            await db.SaveChangesAsync();
+            db.Envios.Add(Envio.NuevoPorPortal(id, preparacion.Id, CanalEnvio.InfoJobs, "https://www.infojobs.example/oferta/1",
+                [new AdjuntoEnvio(1, "CV.pdf", 100, new string('a', 64))], Reloj.AhoraUtc));
+            await db.SaveChangesAsync();
+        }
+        UsarFilas("| 2026-10-25 | Acme | Backend | Remoto | Enviada | — |");
+
+        var fila = Assert.Single((await _importacion.PrevisualizarTablaAsync()).Filas);
+        await AplicarTodoAsync();
+
+        Assert.Equal(ResultadoFila.AvanzaEstado, fila.Resultado);
+        Assert.Equal(EstadoCandidatura.Enviada, (await FichaAsync("Backend")).Estado);
+        await using var despues = CreateContext();
+        var envio = await despues.Envios.AsNoTracking().SingleAsync();
+        Assert.Equal((EstadoEnvio.Enviada, "La enviaste tú por InfoJobs."), (envio.Estado, envio.TextoConfirmacion));
+    }
+
     /// <summary>Un borrador de correo de la app (EsperaTuOk) para la candidatura <paramref name="candidaturaId"/>.</summary>
     private async Task CrearBorradorCorreoAsync(int candidaturaId)
     {

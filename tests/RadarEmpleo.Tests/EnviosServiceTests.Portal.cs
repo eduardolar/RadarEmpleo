@@ -147,4 +147,92 @@ public sealed partial class EnviosServiceTests
         Assert.Equal((EstadoEnvio.Enviada, "La enviaste tú por LinkedIn.", (DateTime?)AhoraInicial),
             (envio.Estado, envio.TextoConfirmacion, envio.FechaEnvio));
     }
+
+    [Fact]
+    public async Task CrearPorLinkedIn_ConLaOfertaCerradaSegunElUltimoAnalisis_409YConUsarIgualmenteSeCrea()
+    {
+        var p = await PreparadaConEnlaceAsync();
+        await using (var db = CreateContext())
+        {
+            var analisis = EjecucionAgente.Nueva(TareaAgente.AnalizarEncaje, "{}", 0.5m, 300, null, AhoraInicial, p.CandidaturaId);
+            analisis.Empezar(AhoraInicial, null, null);
+            analisis.Terminar(AhoraInicial, 0m, 0, null, "Cerrada.", """{"estadoOferta":"Cerrada","motivoOferta":"404","ofertaLeida":false}""", null, null);
+            db.EjecucionesAgente.Add(analisis);
+            await db.SaveChangesAsync();
+        }
+
+        Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn)),
+            CodigosPreparacion.OfertaCerrada, EnviosService.MensajeOfertaCerrada);
+        Assert.Empty(await EnviosAsync());
+
+        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn with { UsarIgualmente = true }))!;
+
+        Assert.Equal(EstadoEnvio.LoTerminasTu, dto.Estado);
+        Assert.Equal([EnviosService.AvisoOfertaCerrada, EnviosService.AvisoSinTextoCarta], (await Servicio().HojaAsync(dto.Id))!.Avisos);
+    }
+
+    [Fact]
+    public async Task Hoja_ConLaCartaEnWord_DaSuTextoSinFormatoNiLoOculto()
+    {
+        var p = await PreparadaConEnlaceAsync();
+        using var docx = DocxDePrueba.Crear(
+            DocxDePrueba.P(DocxDePrueba.R("Estimado equipo de Inditec:")) +
+            DocxDePrueba.P(DocxDePrueba.R("Me "), DocxDePrueba.R("interesa", "<w:b/>"), DocxDePrueba.R(" el puesto."),
+                DocxDePrueba.R(" Texto escondido", "<w:vanish/>")) +
+            DocxDePrueba.P(DocxDePrueba.R("Un saludo.")));
+        Escribir($"{CarpetaSemana}/Carta_Presentacion_Ana_Ejemplo_Inditec_{p.CandidaturaId}.docx", docx.ToArray());
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+
+        var hoja = (await Servicio().HojaAsync(creado.Id))!;
+
+        Assert.Equal("Estimado equipo de Inditec:\n\nMe interesa el puesto.\n\nUn saludo.", hoja.TextoCarta);
+        Assert.Empty(hoja.Avisos);
+    }
+
+    [Fact]
+    public async Task Hoja_DeUnCorreo_409()
+    {
+        var p = await PreparadaAsync();
+        var borrador = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().HojaAsync(borrador.Id));
+
+        Assert.Equal(((string?)null, EnviosService.MensajeSinHoja), (error.Codigo, error.Message));
+    }
+
+    [Fact]
+    public void TextoPlano_PegaLosTramosDeCadaParrafoConSusBordesYSaltaLosVacios()
+    {
+        var lectura = new LecturaDocx(
+        [
+            new Tramo("p1.t1", "Hola", false, Despues: " "), new Tramo("p1.t2", "mundo", false),
+            new Tramo("p2.t1", "", true, Antes: "  "),
+            new Tramo("p3.t1", "Adiós", false, Antes: "\t")
+        ], [], null);
+
+        Assert.Equal("Hola mundo\n\nAdiós", lectura.TextoPlano());
+    }
+
+    [Fact]
+    public async Task DeshacerHastaEnviada_ConLaHojaAbierta_LaCierraComoEnviada()
+    {
+        var p = await PreparadaConEnlaceAsync();
+        await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn);
+        // Datos de antes de la regla: la candidatura llegó a Enviada con la solicitud aún pendiente.
+        await using (var db = CreateContext())
+        {
+            var enviada = await db.Candidaturas.Include(c => c.Recordatorios).Include(c => c.Historial).SingleAsync(c => c.Id == p.CandidaturaId);
+            enviada.CambiarEstado(EstadoCandidatura.Enviada, AhoraInicial, Origen.Manual);
+            await db.SaveChangesAsync();
+        }
+        var candidaturas = new CandidaturasService(Factory, Reloj, Exportador);
+        var entrevista = (await candidaturas.CambiarEstadoAsync(p.CandidaturaId, new CambiarEstadoRequest(EstadoCandidatura.Entrevista)))!;
+
+        var detalle = (await candidaturas.DeshacerCambioEstadoAsync(p.CandidaturaId,
+            new DeshacerCambioEstadoRequest(entrevista.Historial.MaxBy(h => h.Id)!.Id)))!;
+
+        Assert.Equal(EstadoCandidatura.Enviada, detalle.Estado);
+        var envio = Assert.Single(await EnviosAsync());
+        Assert.Equal((EstadoEnvio.Enviada, "La enviaste tú por LinkedIn."), (envio.Estado, envio.TextoConfirmacion));
+    }
 }

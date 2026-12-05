@@ -951,6 +951,58 @@ public sealed class EnviosApiTests
     }
 
 
+    [Fact]
+    public async Task PorLinkedIn_CrearSinCorreoConfigurado_HojaYYaLaHeEnviadoPorHttp_YDesdeElMovilSoloVer()
+    {
+        // Un portal no necesita el correo: sin ClientId se crea igual.
+        var sinClientId = new Dictionary<string, string?> { ["Correo:ClientId"] = "" };
+        using var fabrica = Fabrica(configuracion: sinClientId);
+        using var http = fabrica.CreateClient();
+        var p = await PreparadaAsync(fabrica);
+        await using (var db = await BdAsync(fabrica))
+        {
+            (await db.Candidaturas.SingleAsync(c => c.Id == p.CandidaturaId)).Enlace = "https://www.linkedin.com/jobs/view/4000000002";
+            await db.SaveChangesAsync();
+        }
+
+        using var creada = await Post(http, $"/api/candidaturas/{p.CandidaturaId}/envios", new { canal = "LinkedIn" });
+        Assert.Equal(HttpStatusCode.Created, creada.StatusCode);
+        var envio = await Leer(creada);
+        Assert.Equal(("LoTerminasTu", true), (Estado(envio), envio.GetProperty("puedeDecirQueLaEnviaste").GetBoolean()));
+
+        using var movil = Fabrica(CanalPeticion.Remoto, configuracion: sinClientId);
+        using var http2 = movil.CreateClient();
+        // Desde el móvil: crear y decir que se envió, 403; la hoja (de otra BD: 404) se puede pedir.
+        using var crearMovil = await Post(http2, $"/api/candidaturas/{p.CandidaturaId}/envios", new { canal = "LinkedIn" });
+        Assert.Equal(HttpStatusCode.Forbidden, crearMovil.StatusCode);
+        using var yaMovil = await Post(http2, $"/api/envios/{Id(envio)}/ya-la-he-enviado", new { hashResumen = new string('a', 64) });
+        Assert.Equal(HttpStatusCode.Forbidden, yaMovil.StatusCode);
+        using var hojaMovil = await http2.GetAsync($"/api/envios/{Id(envio)}/hoja");
+        Assert.Equal(HttpStatusCode.NotFound, hojaMovil.StatusCode);
+
+        using var hoja = await http.GetAsync($"/api/envios/{Id(envio)}/hoja");
+        Assert.Equal(HttpStatusCode.OK, hoja.StatusCode);
+        var laHoja = await Leer(hoja);
+        Assert.Equal(["adjuntos", "avisos", "canal", "enlace", "envioId", "respuestasHabituales", "textoCarta"],
+            laHoja.EnumerateObject().Select(c => c.Name).Order());
+        Assert.Equal(("LinkedIn", "https://www.linkedin.com/jobs/view/4000000002", 2),
+            (laHoja.GetProperty("canal").GetString(), laHoja.GetProperty("enlace").GetString(), laHoja.GetProperty("adjuntos").GetArrayLength()));
+
+        await Es409(await Post(http, $"/api/envios/{Id(envio)}/ya-la-he-enviado", new { hashResumen = new string('a', 64) }),
+            "ResumenCambiado", EnviosService.MensajeResumenCambiadoPortal);
+        var hash = envio.GetProperty("hashResumen").GetString();
+        foreach (var _ in new[] { 1, 2 })
+        {
+            using var enviada = await Post(http, $"/api/envios/{Id(envio)}/ya-la-he-enviado", new { hashResumen = hash, textoConfirmacion = "Solicitud enviada" });
+            Assert.Equal(HttpStatusCode.OK, enviada.StatusCode);
+            var dto = await Leer(enviada);
+            Assert.Equal(("Enviada", "Solicitud enviada"), (Estado(dto), dto.GetProperty("textoConfirmacion").GetString()));
+        }
+        await using var despues = await BdAsync(fabrica);
+        var candidatura = await despues.Candidaturas.AsNoTracking().Include(c => c.Notas).SingleAsync(c => c.Id == p.CandidaturaId);
+        Assert.Equal((EstadoCandidatura.Enviada, 1), (candidatura.Estado, candidatura.Notas.Count));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(2)]
