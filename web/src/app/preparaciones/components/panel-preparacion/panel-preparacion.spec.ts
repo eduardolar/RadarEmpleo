@@ -818,6 +818,9 @@ describe('PanelPreparacion', () => {
         // Sin animación: respeta prefers-reduced-motion
         expect(scroll.mock.calls[0][0]).not.toHaveProperty('behavior');
         http.expectOne('/api/preparaciones/1').flush(crearPreparacion(LISTA_CON_AVISOS));
+        fixture.detectChanges();
+        // El refresco no lo vuelve a mover: solo al salir el error
+        expect(scroll).toHaveBeenCalledTimes(1);
       } finally {
         delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
       }
