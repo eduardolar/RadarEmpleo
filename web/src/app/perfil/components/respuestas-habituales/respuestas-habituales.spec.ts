@@ -182,6 +182,37 @@ describe('RespuestasHabituales', () => {
     expect(elemento().querySelectorAll('li').length).toBe(2);
   });
 
+  it('Intro en la respuesta la acepta sin meter un salto de línea', async () => {
+    await crear(perfilCon(RESPUESTAS), true);
+    await pulsar('Editar «Disponibilidad»');
+    await escribir('respuesta-habitual', 'En un mes');
+
+    const intro = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    elemento().querySelector('#respuesta-habitual')!.dispatchEvent(intro);
+    await fixture.whenStable();
+
+    expect(intro.defaultPrevented).toBe(true);
+    expect(elemento().querySelector('form')).toBeNull();
+    expect(elemento().querySelector('li')?.textContent).toContain('En un mes');
+    expect(document.activeElement?.id).toBe('editar-respuesta-0');
+  });
+
+  it('Esc cierra la respuesta sin cambiarla y el foco vuelve a su «Editar»', async () => {
+    await crear(perfilCon(RESPUESTAS), true);
+    await pulsar('Editar «¿Tienes carnet de conducir?»');
+    await escribir('pregunta-habitual', 'Carnet');
+
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    elemento().querySelector('#pregunta-habitual')!.dispatchEvent(esc);
+    await fixture.whenStable();
+
+    expect(esc.defaultPrevented).toBe(true);
+    expect(elemento().querySelector('form')).toBeNull();
+    expect(elemento().querySelectorAll('li')[1].textContent).toContain('¿Tienes carnet');
+    expect(document.activeElement?.id).toBe('editar-respuesta-1');
+    expect(fixture.componentInstance.hayCambiosSinGuardar()).toBe(false);
+  });
+
   it('con 40 respuestas no deja añadir otra', async () => {
     const llena = Array.from({ length: 40 }, (_, i) => ({ pregunta: `P${i}`, respuesta: 'R' }));
     await crear(perfilCon(llena), true);
