@@ -105,16 +105,27 @@ public class ReglasInformeRastreoTests
     [InlineData("<a href=\"&#115;earch-ms:query=cv\">x</a>", "search-ms:query=cv")]
     [InlineData("<a href=\"ms-word&#58;ofe\">x</a>", "ms-word:ofe")]
     [InlineData("Escribe a mailto:rrhh@empresa.example", "mailto:rrhh@empresa.example")]
+    [InlineData("Carpeta en smb://otro.example/compartida/cv.docx", "smb://otro.example/compartida/cv.docx")]
+    [InlineData("<ftp://otro.example/cv_2026.docx>", "ftp://otro.example/cv_2026.docx")]
+    [InlineData("[x](ms-officecmd:abrir)", "ms-officecmd:abrir")]
     public void EnlacesDeFuera_CualquierOtroEsquema_EsDeFuera(string texto, string esperado)
     {
         Assert.Equal([esperado], ReglasInformeRastreo.EnlacesDeFuera([$"- **Alto · A — B** {DeLever}\n{texto}"]));
     }
 
-    [Fact]
-    public void EnlacesDeFuera_LosDosPuntosDeUnaFrase_NoSonEnlaces()
+    [Theory]
+    [InlineData("- **Alto:** remoto. Pega: sin salario. Horario: 9:00-14:00, a las 11:30h. Nota:")]
+    [InlineData("**Encaje:**_medio_ (C#: sí)")]
+    [InlineData("Salario:40k")]
+    [InlineData("Modalidad:remoto")]
+    [InlineData("Ref:ABC123")]
+    [InlineData("Stack:C#")]
+    [InlineData("Java/Kotlin:senior")]
+    [InlineData("Madrid (UTC+1:00)")]
+    [InlineData("Búsqueda:remoto, Fichero:cv")]
+    public void EnlacesDeFuera_LosDosPuntosDeUnaFrase_NoSonEnlaces(string texto)
     {
-        Assert.Empty(ReglasInformeRastreo.EnlacesDeFuera(
-            ["- **Alto:** remoto. Pega: sin salario. Horario: 9:00-14:00, a las 11:30h. Nota:", "**Encaje:**_medio_ (C#: sí)"]));
+        Assert.Empty(ReglasInformeRastreo.EnlacesDeFuera([texto]));
     }
 
     [Theory]

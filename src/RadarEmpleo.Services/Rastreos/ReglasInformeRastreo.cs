@@ -85,9 +85,9 @@ public static partial class ReglasInformeRastreo
     // Los mismos que AnalizadorRastreo: la puntuación con la que acaba una frase no es parte del enlace.
     private static readonly char[] FinalesDeEnlace = ['.', ',', ';', ':', '!', '?', '»', '”', '’', '*', '_'];
 
-    // Un esquema («https:», «ms-word:») pegado a lo que sigue. Detrás de los dos puntos tiene que venir algo que no sea
-    // espacio ni puntuación: así «Pega: sin salario» o «**Alto:**» no son enlaces.
-    [GeneratedRegex(@"(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*:(?=[^\s<>()\[\]""'`*_:.,;!?])[^\s<>()\[\]""'`]+",
+    // Un enlace: un esquema seguido de «//» («https://», «smb://»), o uno de los que abren algo sin «//» («ms-word:»,
+    // «search-ms:», «file:»...) pegado a lo que sigue. Así «Pega: sin salario», «Salario:40k» o «Stack:C#» no son enlaces.
+    [GeneratedRegex(@"(?<![a-z0-9+.-])(?:[a-z][a-z0-9+.-]*://(?=[^\s<>()\[\]""'`*_])|(?:file|data|vbscript|javascript|jscript|livescript|search-ms|search|ms-[a-z0-9-]+|mailto|tel|callto|sip|sips|skype|smb|ftp|sftp|ldap|telnet|news|nntp|jar|view-source|res|mhtml|shell):(?=[^\s<>()\[\]""'`*_:.,;!?]))[^\s<>()\[\]""'`]*",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex EnlaceConEsquema();
 }
