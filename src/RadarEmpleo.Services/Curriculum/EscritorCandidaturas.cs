@@ -23,7 +23,9 @@ public sealed record ArchivoEscrito(TipoDocumento Tipo, string RutaRelativa);
 /// </para>
 /// </summary>
 /// <param name="nombreArchivos">El valor de <c>Preparacion:NombreArchivos</c> (la persona de los nombres).</param>
-public sealed class EscritorCandidaturas(RutasCurriculum rutas, IClock reloj, string? nombreArchivos)
+/// <param name="escrituras">Donde se apunta lo que se copia (<see cref="EscriturasDeLaApp"/>), para que la foto de un Rastreo
+/// en marcha no lo tome por ajeno.</param>
+public sealed class EscritorCandidaturas(RutasCurriculum rutas, IClock reloj, string? nombreArchivos, EscriturasDeLaApp? escrituras = null)
 {
     public const string MensajeSemanaNoValida = "La carpeta de la semana no es válida.";
 
@@ -78,9 +80,13 @@ public sealed class EscritorCandidaturas(RutasCurriculum rutas, IClock reloj, st
             // Otra vez justo antes de copiar: entre medias pueden haber cambiado la carpeta por un enlace.
             var ruta = RutaSegura.Resolver(raiz, destinos[i].RutaRelativa);
             if (iguales.Contains(Path.GetFileName(ruta))) continue;
+            // Antes y después de copiar (ver EscriturasDeLaApp).
+            var hash = escrituras is null ? null : EscriturasDeLaApp.HashDe(archivos[i].Origen);
+            if (hash is not null) escrituras!.Apuntar(destinos[i].RutaRelativa, hash);
             try
             {
                 File.Copy(archivos[i].Origen, ruta, overwrite: false);
+                if (hash is not null) escrituras!.Apuntar(destinos[i].RutaRelativa, hash);
             }
             catch (IOException) when (File.Exists(ruta) || Directory.Exists(ruta))
             {

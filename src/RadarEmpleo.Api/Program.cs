@@ -60,6 +60,8 @@ builder.Services.AddSingleton(sp =>
     new RutasCurriculum(sp.GetRequiredService<IOptions<OpcionesRadar>>().Value.CarpetaCurriculum));
 builder.Services.AddSingleton<ILectorCurriculum, LectorCurriculum>();
 builder.Services.AddSingleton<IExportadorRadar, ExportadorRadarMd>();
+// Lo que la app escribe en Curriculum, para que la foto de un Rastreo no lo tome por ajeno (FotoCurriculum).
+builder.Services.AddSingleton<EscriturasDeLaApp>();
 // El perfil es el único archivo original de Curriculum que la app escribe; sus copias van junto a la BD.
 builder.Services.AddSingleton(sp =>
     new OpcionesEscritorPerfil(sp.GetRequiredService<IOptions<OpcionesRadar>>().Value.CarpetaCopiasPerfilEfectiva()));

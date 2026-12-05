@@ -94,6 +94,58 @@ public class ReglasInformeRastreoTests
         Assert.Empty(ReglasInformeRastreo.EnlacesDeFuera([]));
     }
 
+    [Theory]
+    [InlineData(@"search-ms:query=cv&crumb=location:\\otro.example\cv", @"search-ms:query=cv&crumb=location:\\otro.example\cv")]
+    [InlineData("[la oferta](ms-word:ofe|u|https://otro.example/cv.docx)", "ms-word:ofe|u|https://otro.example/cv.docx")]
+    [InlineData("<a href=\"ms-excel:ofv|u|https://otro.example/a.xlsx\">la oferta</a>", "ms-excel:ofv|u|https://otro.example/a.xlsx")]
+    [InlineData("Ver file://otro.example/compartida/cv.docx.", "file://otro.example/compartida/cv.docx")]
+    [InlineData("[x](data:text/html,hola)", "data:text/html,hola")]
+    [InlineData("[x](vbscript:msgbox)", "vbscript:msgbox")]
+    [InlineData("[x](SEARCH-MS:query=cv)", "SEARCH-MS:query=cv")]
+    [InlineData("<a href=\"&#115;earch-ms:query=cv\">x</a>", "search-ms:query=cv")]
+    [InlineData("<a href=\"ms-word&#58;ofe\">x</a>", "ms-word:ofe")]
+    [InlineData("<a href=\"ms-word&#58ofe\">x</a>", "ms-word:ofe")]
+    [InlineData("<a href=\"ms-word&#x3Aofe\">x</a>", "ms-word:ofe")]
+    [InlineData("<a href=\"ms-word&colon;ofe\">x</a>", "ms-word:ofe")]
+    [InlineData("<a href=\"&#115earch-ms&colon;query=cv\">x</a>", "search-ms:query=cv")]
+    [InlineData("<a href=\"ms-wo&Tab;rd:ofe\">x</a>", "ms-word:ofe")]
+    [InlineData("<a href=\"file&colon;&sol;&sol;otro.example/cv\">x</a>", "file://otro.example/cv")]
+    [InlineData("Escribe a mailto:rrhh@empresa.example", "mailto:rrhh@empresa.example")]
+    [InlineData("Carpeta en smb://otro.example/compartida/cv.docx", "smb://otro.example/compartida/cv.docx")]
+    [InlineData("<ftp://otro.example/cv_2026.docx>", "ftp://otro.example/cv_2026.docx")]
+    [InlineData("[x](ms-officecmd:abrir)", "ms-officecmd:abrir")]
+    public void EnlacesDeFuera_CualquierOtroEsquema_EsDeFuera(string texto, string esperado)
+    {
+        Assert.Equal([esperado], ReglasInformeRastreo.EnlacesDeFuera([$"- **Alto · A — B** {DeLever}\n{texto}"]));
+    }
+
+    [Theory]
+    [InlineData("- **Alto:** remoto. Pega: sin salario. Horario: 9:00-14:00, a las 11:30h. Nota:")]
+    [InlineData("**Encaje:**_medio_ (C#: sí)")]
+    [InlineData("Salario:40k")]
+    [InlineData("Modalidad:remoto")]
+    [InlineData("Ref:ABC123")]
+    [InlineData("Stack:C#")]
+    [InlineData("Java/Kotlin:senior")]
+    [InlineData("Madrid (UTC+1:00)")]
+    [InlineData("Búsqueda:remoto, Fichero:cv")]
+    public void EnlacesDeFuera_LosDosPuntosDeUnaFrase_NoSonEnlaces(string texto)
+    {
+        Assert.Empty(ReglasInformeRastreo.EnlacesDeFuera([texto]));
+    }
+
+    [Theory]
+    [InlineData("search-ms:query=cv")]
+    [InlineData("ms-word:ofe|u|https://jobs.lever.co/empresa-ficticia/1")]
+    [InlineData("file://jobs.lever.co/x")]
+    public void MotivoParaApartar_UnEnlaceConOtroEsquema_SeAparta(string enlace)
+    {
+        var deLaSalida = ReglasInformeRastreo.ParaCruzar([enlace, DeLever]);
+
+        Assert.Equal(ReglasInformeRastreo.MotivoEnlaceDeFuera, ReglasInformeRastreo.MotivoParaApartar(enlace, deLaSalida));
+        Assert.Equal(ReglasInformeRastreo.MotivoEnlaceDeFuera, ReglasInformeRastreo.MotivoParaApartar(enlace, null));
+    }
+
     [Fact]
     public void MotivoParaApartar_PrimeroElEnlaceDeFuera_LuegoSiHaySalidaYSiEstaEnElla()
     {

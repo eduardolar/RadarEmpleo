@@ -28,10 +28,13 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
     private readonly RutasCurriculum _rutas;
     private readonly IClock _reloj;
     private readonly ILogger<ExportadorRadarMd> _registro;
+    private readonly EscriturasDeLaApp? _escrituras;
     private readonly SemaphoreSlim _turno = new(1, 1);
 
-    public ExportadorRadarMd(IDbContextFactory<AppDbContext> factory, RutasCurriculum rutas, IClock reloj, ILogger<ExportadorRadarMd> registro)
+    public ExportadorRadarMd(IDbContextFactory<AppDbContext> factory, RutasCurriculum rutas, IClock reloj, ILogger<ExportadorRadarMd> registro,
+        EscriturasDeLaApp? escrituras = null)
     {
+        _escrituras = escrituras;
         _factory = factory;
         _rutas = rutas;
         _reloj = reloj;
@@ -205,6 +208,8 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
                 string.Join(", ", Envio.LeerAdjuntos(e.AdjuntosJson).Select(a => a.Nombre)),
                 e.Enlace
             };
+            // TODO F10 (PR 2): al añadir el texto de confirmación de un portal (lo pega Eduardo), escapar también «[» y
+            // «]» además de «|» (Celda), para que no forme un enlace de Markdown.
             texto.Append($"| {string.Join(" | ", celdas.Select(Celda))} |\n");
         }
         return texto.ToString();
@@ -250,10 +255,15 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
         _rutas.CrearSubcarpeta(Path.GetDirectoryName(destino)!);
 
         var temporal = $"{destino}.{Guid.NewGuid():N}.tmp";
+        // Antes y después de escribir, con el hash de lo que se deja (ver EscriturasDeLaApp).
+        var relativa = RutaSegura.Relativa(_rutas.Carpeta!, destino);
+        var hash = EscriturasDeLaApp.Hash(Utf8SinBom.GetBytes(contenido));
+        _escrituras?.Apuntar(relativa, hash);
         try
         {
             await File.WriteAllTextAsync(temporal, contenido, Utf8SinBom);
             File.Move(temporal, destino, overwrite: true);
+            _escrituras?.Apuntar(relativa, hash);
         }
         finally
         {
