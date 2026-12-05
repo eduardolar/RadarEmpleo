@@ -12,10 +12,14 @@ namespace RadarEmpleo.Services.Demo;
 /// dos análisis de encaje y un rastreo terminados con su <c>ResultadoJson</c>, tres preparaciones (Lista con sus PDF en la
 /// ficha y un aviso para revisar a mano, ConFallos y Error) y unas propuestas de «Mejorar el perfil» atadas al hash del
 /// perfil de la demo, para que no salgan como «el perfil ha cambiado». Todo inventado: «Persona Ejemplo», empresas
-/// ficticias y rutas relativas a la Curriculum (la demo enseña la preparación entera por el canal público).
+/// ficticias y rutas relativas a la Curriculum (la demo enseña la preparación entera por el canal público). Lo de hoy nunca
+/// termina después de <paramref name="ahora"/> menos <see cref="Margen"/>: si se siembra de madrugada, se adelanta entero.
 /// </summary>
-internal sealed class SembradorAgentesDemo(DateOnly hoy, PreparadorCarpetaDemo.CarpetaNueva carpeta)
+internal sealed class SembradorAgentesDemo(DateOnly hoy, DateTime ahora, PreparadorCarpetaDemo.CarpetaNueva carpeta)
 {
+    /// <summary>Lo más tarde que puede haber terminado algo sembrado: unos minutos antes de sembrar.</summary>
+    private static readonly TimeSpan Margen = TimeSpan.FromMinutes(15);
+
     /// <summary>
     /// El CV de partida de las preparaciones: el .docx de plantilla de <c>datos-ejemplo</c>, que <see cref="PreparadorCarpetaDemo"/>
     /// ya copia con el resto de <c>Candidaturas</c>.
@@ -97,7 +101,7 @@ internal sealed class SembradorAgentesDemo(DateOnly hoy, PreparadorCarpetaDemo.C
     /// <summary>Lista, con el CV y la carta en PDF vinculados a la ficha, una sugerencia y un aviso para revisar a mano.</summary>
     private void PreparacionLista(Candidatura candidatura, string semana)
     {
-        var preparacion = Nueva(candidatura, -1, conCarta: true);
+        var preparacion = Nueva(candidatura, Momento(-1, 8, 30), conCarta: true);
         Redactar(preparacion, -1, 10);
         preparacion.Aprobar(Momento(-1, 10, 6), new InformePreparacion([],
             ["Se podría citar el proyecto de Azure Functions del portfolio de ejemplo en el resumen."])
@@ -113,7 +117,7 @@ internal sealed class SembradorAgentesDemo(DateOnly hoy, PreparadorCarpetaDemo.C
     /// <summary>ConFallos: se gastan las dos correcciones automáticas y el revisor sigue viendo un fallo.</summary>
     private void PreparacionConFallos(Candidatura candidatura)
     {
-        var preparacion = Nueva(candidatura, -2, conCarta: false);
+        var preparacion = Nueva(candidatura, Momento(-2, 8, 30), conCarta: false);
         Redactar(preparacion, -2, 9);
         var informe = new InformePreparacion(
             [new FalloCandidatura(TipoDocumento.CV, "resumen", "experiencia en banca", "La oferta de ejemplo no pide banca y el perfil de ejemplo no la tiene.",
@@ -123,19 +127,19 @@ internal sealed class SembradorAgentesDemo(DateOnly hoy, PreparadorCarpetaDemo.C
         preparacion.SumarCoste(1.12m);
     }
 
-    /// <summary>Error: la redacción tardó demasiado. Se puede reintentar.</summary>
+    /// <summary>Error (hoy): la redacción tardó demasiado. Se puede reintentar.</summary>
     private void PreparacionError(Candidatura candidatura)
     {
-        var preparacion = Nueva(candidatura, 0, conCarta: false);
-        preparacion.EmpezarRedaccion(Momento(0, 8, 31));
-        preparacion.Fallar(Momento(0, 8, 41), "Claude tardó demasiado en redactar el CV. Reinténtalo.");
+        var adelanto = Adelanto(Momento(0, 8, 41));
+        var preparacion = Nueva(candidatura, Momento(0, 8, 30) - adelanto, conCarta: false);
+        preparacion.EmpezarRedaccion(Momento(0, 8, 31) - adelanto);
+        preparacion.Fallar(Momento(0, 8, 41) - adelanto, "Claude tardó demasiado en redactar el CV. Reinténtalo.");
         preparacion.SumarCoste(0.35m);
     }
 
-    private Preparacion Nueva(Candidatura candidatura, int dias, bool conCarta)
+    private Preparacion Nueva(Candidatura candidatura, DateTime alta, bool conCarta)
     {
-        var preparacion = Preparacion.Nueva(candidatura.Id, CvPartida, "NET", conCarta, CarpetasSemana.Nombre(hoy),
-            Momento(dias, 8, 30));
+        var preparacion = Preparacion.Nueva(candidatura.Id, CvPartida, "NET", conCarta, CarpetasSemana.Nombre(hoy), alta);
         preparacion.Candidatura = candidatura;
         Preparaciones.Add(preparacion);
         return preparacion;
@@ -163,6 +167,7 @@ internal sealed class SembradorAgentesDemo(DateOnly hoy, PreparadorCarpetaDemo.C
         string resumen, string resultado, string hashRegistro, string hashPerfil)
     {
         var inicio = Momento(dias, 7, 45 + _ejecuciones.Count);
+        inicio -= Adelanto(inicio.AddMinutes(2));
         var ejecucion = EjecucionAgente.Nueva(tarea, "{}", definicion.PresupuestoUsd, (int)definicion.TiempoMaximo.TotalSeconds,
             definicion.Modelo, inicio);
         ejecucion.Candidatura = candidatura;
@@ -179,4 +184,10 @@ internal sealed class SembradorAgentesDemo(DateOnly hoy, PreparadorCarpetaDemo.C
 
     private DateTime Momento(int dias, int hora, int minuto) =>
         ReglasRecordatorio.FechaHoraUtc(hoy.AddDays(dias), new TimeOnly(hora, minuto));
+
+    /// <summary>
+    /// Cuánto hay que adelantar algo que termina en <paramref name="fin"/> para que no pase de <c>ahora - Margen</c> (cero si
+    /// ya es antes). Se resta a todos sus momentos, así no cambian ni el orden ni lo que duró.
+    /// </summary>
+    private TimeSpan Adelanto(DateTime fin) => fin > ahora - Margen ? fin - (ahora - Margen) : TimeSpan.Zero;
 }

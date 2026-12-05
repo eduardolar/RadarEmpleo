@@ -105,6 +105,71 @@ public sealed class SembradorAgentesDemoTests : ArnesSqliteTests, IDisposable
         Assert.Null(guardadas.Aplicadas);
     }
 
+    public static TheoryData<DateTime> Madrugadas => new()
+    {
+        // Las 03:00 y las 00:05 en Madrid de un miércoles de invierno, y las 03:00 de los días del cambio de hora.
+        new DateTime(2026, 12, 2, 2, 0, 0, DateTimeKind.Utc),
+        new DateTime(2026, 12, 1, 23, 5, 0, DateTimeKind.Utc),
+        new DateTime(2026, 3, 29, 1, 0, 0, DateTimeKind.Utc),
+        new DateTime(2026, 10, 25, 2, 0, 0, DateTimeKind.Utc)
+    };
+
+    /// <summary>
+    /// La demo se vuelve a sembrar cada hora: de madrugada, nada de lo que ya pasó (ejecuciones, preparaciones, cambios de
+    /// estado, notas, documentos, recordatorios hechos, rastreos) queda después de ahora, y cada inicio sigue antes de su fin.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Madrugadas))]
+    public async Task DeMadrugada_NadaDeLoQueYaPasoQuedaEnElFuturo(DateTime ahora)
+    {
+        Reloj.AhoraUtc = ahora;
+        await Sembrador().SembrarAsync();
+
+        await using var db = CreateContext();
+        var ejecuciones = await db.EjecucionesAgente.OrderBy(e => e.Id).ToListAsync();
+        var preparaciones = await db.Preparaciones.OrderBy(p => p.Id).ToListAsync();
+        var fechas = new List<(string Que, DateTime? Fecha)>();
+        fechas.AddRange(ejecuciones.SelectMany(e => new[] { ("ejecución alta", (DateTime?)e.FechaAlta), ("ejecución inicio", e.Inicio),
+            ("ejecución fin", e.Fin), ("ejecución proceso", e.InicioProceso) }));
+        fechas.AddRange(preparaciones.SelectMany(p => new[] { ("preparación alta", (DateTime?)p.FechaAlta), ("preparación inicio", p.Inicio),
+            ("preparación estado", p.FechaEstado), ("preparación fin", p.Fin) }));
+        fechas.AddRange((await db.Candidaturas.ToListAsync()).SelectMany(c => new[] { ("detección", (DateTime?)c.FechaDeteccion),
+            ("envío", c.FechaEnvio), ("estado", c.FechaEstado), ("último cambio", c.FechaUltimoCambio) }));
+        fechas.AddRange((await db.CambiosEstado.Select(c => c.Fecha).ToListAsync()).Select(f => ("cambio de estado", (DateTime?)f)));
+        fechas.AddRange((await db.Notas.Select(n => n.Fecha).ToListAsync()).Select(f => ("nota", (DateTime?)f)));
+        fechas.AddRange((await db.Documentos.Select(d => d.FechaAlta).ToListAsync()).Select(f => ("documento", (DateTime?)f)));
+        fechas.AddRange((await db.Recordatorios.Select(r => r.FechaHecho).ToListAsync()).Select(f => ("recordatorio hecho", f)));
+        fechas.AddRange((await db.Rastreos.Select(r => r.FechaEscaneo).ToListAsync()).Select(f => ("escaneo", (DateTime?)f)));
+        fechas.AddRange((await db.OfertasRastreo.Select(o => o.FechaEstado).ToListAsync()).Select(f => ("oferta del rastreo", (DateTime?)f)));
+
+        Assert.Equal((4, 3), (ejecuciones.Count, preparaciones.Count));
+        Assert.Empty(fechas.Where(f => f.Fecha > ahora));
+        // Lo de hoy, adelantado entero: acaba 15 minutos antes de ahora y dura lo mismo (el rastreo, 2 min; el Error, 11).
+        var rastreo = ejecuciones[2];
+        Assert.Equal((TareaAgente.Rastreo, ahora.AddMinutes(-15), TimeSpan.FromMinutes(2)), (rastreo.Tarea, rastreo.Fin, rastreo.Fin - rastreo.Inicio));
+        var error = preparaciones[2];
+        Assert.Equal((EstadoPreparacion.Error, ahora.AddMinutes(-15), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(11)),
+            (error.Estado, error.Fin, error.Inicio - error.FechaAlta, error.Fin - error.FechaAlta));
+        Assert.All(ejecuciones, e => Assert.True(e.FechaAlta <= e.Inicio && e.Inicio <= e.Fin));
+        Assert.All(preparaciones, p => Assert.True(p.FechaAlta <= p.Inicio && p.Inicio <= p.Fin));
+    }
+
+    /// <summary>A media tarde no hace falta adelantar nada: lo de hoy sale a su hora de Madrid.</summary>
+    [Fact]
+    public async Task AMediaTarde_LoDeHoySaleASuHora()
+    {
+        Reloj.AhoraUtc = new DateTime(2026, 12, 2, 15, 0, 0, DateTimeKind.Utc);
+        await Sembrador().SembrarAsync();
+
+        await using var db = CreateContext();
+        var rastreo = await db.EjecucionesAgente.SingleAsync(e => e.Tarea == TareaAgente.Rastreo);
+        var error = await db.Preparaciones.SingleAsync(p => p.Estado == EstadoPreparacion.Error);
+        Assert.Equal((new DateTime(2026, 12, 2, 6, 47, 0, DateTimeKind.Utc), new DateTime(2026, 12, 2, 6, 49, 0, DateTimeKind.Utc)),
+            (rastreo.Inicio, rastreo.Fin));
+        Assert.Equal((new DateTime(2026, 12, 2, 7, 30, 0, DateTimeKind.Utc), new DateTime(2026, 12, 2, 7, 31, 0, DateTimeKind.Utc),
+            new DateTime(2026, 12, 2, 7, 41, 0, DateTimeKind.Utc)), (error.FechaAlta, error.Inicio, error.Fin));
+    }
+
     /// <summary>
     /// Por el canal público de la demo: la preparación Lista se lee entera por <c>GET /api/preparaciones/{id}</c> y su PDF se
     /// abre por <c>/api/documentos/{id}/archivo</c>; las propuestas (que la API solo da al PC) no salen como «el perfil ha cambiado».

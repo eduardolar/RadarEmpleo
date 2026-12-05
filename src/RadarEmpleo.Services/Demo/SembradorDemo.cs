@@ -46,7 +46,7 @@ public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, ICloc
         {
             datos.Rellenar(nueva);
             rastreos = datos.Rastreos(nueva);
-            agentes = new SembradorAgentesDemo(hoy, nueva);
+            agentes = new SembradorAgentesDemo(hoy, ahora, nueva);
             agentes.Rellenar(datos.Candidaturas);
             nueva.Publicar();
         }
