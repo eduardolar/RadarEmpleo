@@ -719,4 +719,92 @@ public sealed class ManejadorRevisarTests : IDisposable
         Assert.Equal(new ResultadoTarea(ManejadorRevisar.MensajeCambiada, null), resultado);
         Assert.Equal(EstadoPreparacion.Cancelada, (await LeerAsync(id)).Estado);
     }
+
+    // --- Volver a revisar ---
+
+    /// <summary>La pasa (en Lista o ConFallos) a revisar otra vez, como hace el orquestador.</summary>
+    private async Task VolverARevisarAsync(int id)
+    {
+        await using var db = _factory.CreateDbContext();
+        (await db.Preparaciones.SingleAsync(p => p.Id == id)).VolverARevisar(_reloj.AhoraUtc);
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>Lo publicado de la ficha y de la semana, para ver que no cambia nada.</summary>
+    private async Task<string> PublicadoAsync()
+    {
+        var c = await CandidaturaAsync();
+        return JsonSerializer.Serialize(new
+        {
+            c.Estado,
+            Documentos = c.Documentos.Select(d => new { d.Id, d.RutaRelativa, d.HashSha256, d.Vigente }),
+            Historial = c.Historial.Count,
+            Notas = c.Notas.Count,
+            Semana = EnLaSemana().Select(n => (n, Sha(EnCurriculum($"{CarpetaSemana}/{n}"))))
+        });
+    }
+
+    [Fact]
+    public async Task RevisarOtraVezUnaLista_SinFallos_QuedaListaSinPublicarNiTocarLaFicha()
+    {
+        var id = await RedactadaAsync();
+        await RevisarAsync(id, Revision("Lista"));
+        var antes = await PublicadoAsync();
+        await VolverARevisarAsync(id);
+
+        var (prompt, resultado) = await RevisarAsync(id, Revision("Lista", sugerencias: ["Otra sugerencia."]));
+
+        // Revisa los mismos documentos de la vuelta 0.
+        Assert.Contains("[p1.t1] Programador\n[p1.t2] Java\n", prompt);
+        Assert.Equal(new ResultadoTarea("Revisión otra vez sin fallos: el CV y la carta siguen como estaban.", null), resultado);
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.Lista, VeredictoRevision.Lista, 0, false), (p.Estado, p.Veredicto!.Value, p.Vuelta, p.RevisandoOtraVez));
+        Assert.Equal(["Otra sugerencia."], InformePreparacion.Leer(p.InformeRevisorJson)!.Sugerencias);
+        Assert.Equal(antes, await PublicadoAsync());
+        Assert.Equal(1, _exportador.Llamadas);
+    }
+
+    [Fact]
+    public async Task RevisarOtraVezUnaLista_ConFallos_QuedaConFallosSinCorregir_YQuedarselaAsiNoDejaNotaNiDuplica()
+    {
+        var id = await RedactadaAsync();
+        await RevisarAsync(id, Revision("Lista"));
+        var antes = await PublicadoAsync();
+        await VolverARevisarAsync(id);
+
+        var (_, resultado) = await RevisarAsync(id, Revision("Corregir", [Fallo("Programador", "p1.t1")]));
+
+        Assert.Equal(new ResultadoTarea("La revisión otra vez encuentra 1 fallo: queda para que decidas.", null), resultado);
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.ConFallos, 0, VeredictoRevision.Corregir, false, true),
+            (p.Estado, p.Vuelta, p.Veredicto!.Value, p.FallosDeReglas, p.PuedeUsarIgualmente));
+        Assert.Equal(antes, await PublicadoAsync());
+
+        // «Usarla igualmente»: vuelve a publicar lo mismo; la candidatura ya está en Preparada, pero no hay nada nuevo que contar.
+        var hecho = await Publicador().PublicarAsync(id, x =>
+        {
+            x.UsarIgualmente(_reloj.AhoraUtc);
+            return true;
+        }, CancellationToken.None);
+
+        Assert.False(hecho!.Value.Publicacion.CandidaturaPreparada);
+        Assert.Equal((EstadoPreparacion.Lista, true), ((await LeerAsync(id)).Estado, (await LeerAsync(id)).AceptadaPorEduardo));
+        Assert.Equal(antes, await PublicadoAsync());
+    }
+
+    [Fact]
+    public async Task RevisarOtraVezUnaConFallos_SinFallos_PublicaComoSiempre()
+    {
+        var id = await RedactadaAsync();
+        await ConFallosAsync(id);
+        await VolverARevisarAsync(id);
+
+        var (_, resultado) = await RevisarAsync(id, Revision("Lista"));
+
+        Assert.Equal("Revisión sin fallos: el CV y la carta en la carpeta de la semana y la candidatura pasa a Preparada.", resultado.Resumen);
+        var p = await LeerAsync(id);
+        Assert.Equal((EstadoPreparacion.Lista, VeredictoRevision.Lista, 2), (p.Estado, p.Veredicto!.Value, p.Vuelta));
+        Assert.Equal(Juego(), EnLaSemana());
+        Assert.Equal(Sha(Carpeta(id).Pdf(2, TipoDocumento.CV)), (await CandidaturaAsync()).Documentos.First().HashSha256);
+    }
 }
