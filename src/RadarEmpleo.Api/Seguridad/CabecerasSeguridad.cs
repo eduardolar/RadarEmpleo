@@ -10,7 +10,7 @@ namespace RadarEmpleo.Api.Seguridad;
 /// PC) lleva la de antes, <see cref="PoliticaScalar"/>: su página trae scripts en línea.</item>
 /// <item><c>X-Content-Type-Options: nosniff</c> y <c>Referrer-Policy: no-referrer</c>: al abrir el enlace de una
 /// oferta, el portal no sabe desde qué dirección se ha hecho clic.</item>
-/// <item><c>Strict-Transport-Security</c> cuando la petición ha llegado por HTTPS (la demo, tras su proxy, con
+/// <item><c>Strict-Transport-Security</c> cuando la petición ha llegado por HTTPS y no a localhost (la demo, tras su proxy, con
 /// <c>X-Forwarded-Proto</c>); por HTTP (la app en el PC y en el móvil) no se manda, que el navegador la ignora.</item>
 /// </list>
 /// El front lleva en su <c>index.html</c> una política menos estricta para <c>ng serve</c>; con las dos, el navegador
@@ -45,11 +45,16 @@ public static class CabecerasSeguridad
                 cabeceras.ContentSecurityPolicy = http.Request.Path.StartsWithSegments("/scalar") ? PoliticaScalar : PoliticaContenido;
             if (cabeceras.XContentTypeOptions.Count == 0) cabeceras.XContentTypeOptions = "nosniff";
             if (cabeceras["Referrer-Policy"].Count == 0) cabeceras["Referrer-Policy"] = "no-referrer";
-            // Se mira al responder: en la demo, ProteccionDemo ya ha leído X-Forwarded-Proto.
-            if (http.Request.IsHttps && cabeceras.StrictTransportSecurity.Count == 0)
+            // Se mira al responder: en la demo, ProteccionDemo ya ha leído X-Forwarded-Proto. Como UseHsts, nunca a
+            // localhost: el navegador la guardaría para todos los puertos del PC.
+            if (http.Request.IsHttps && !EsLoopback(http.Request.Host.Host) && cabeceras.StrictTransportSecurity.Count == 0)
                 cabeceras.StrictTransportSecurity = TransporteEstricto;
             return Task.CompletedTask;
         });
         return siguiente(http);
     });
+
+    /// <summary>«localhost», «127.0.0.1» o «::1» (con o sin corchetes): los que excluye <c>UseHsts</c>.</summary>
+    private static bool EsLoopback(string host) =>
+        host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host is "127.0.0.1" or "::1" or "[::1]";
 }

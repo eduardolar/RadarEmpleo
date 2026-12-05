@@ -46,8 +46,8 @@ public sealed class CabecerasSeguridadApiTests
     [Fact]
     public async Task PorHttps_LlevaStrictTransportSecurity()
     {
-        using var fabrica = new FabricaApi();
-        using var http = fabrica.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        using var fabrica = new FabricaApi(configuracion: new Dictionary<string, string?> { ["AllowedHosts"] = "radar.ejemplo.es" });
+        using var http = fabrica.CreateClient(new() { BaseAddress = new Uri("https://radar.ejemplo.es") });
 
         var respuesta = await http.GetAsync("/health");
 
@@ -55,15 +55,34 @@ public sealed class CabecerasSeguridadApiTests
         Assert.Equal("max-age=31536000", Cabecera(respuesta, "Strict-Transport-Security"));
     }
 
+    /// <summary>Como <c>UseHsts</c>: el navegador la guardaría para todos los puertos del PC.</summary>
+    [Theory]
+    [InlineData("https://localhost")]
+    [InlineData("https://LOCALHOST:5190")]
+    [InlineData("https://127.0.0.1")]
+    [InlineData("https://[::1]:5190")]
+    public async Task PorHttpsALocalhost_NoLlevaStrictTransportSecurity(string direccion)
+    {
+        using var fabrica = new FabricaApi();
+        using var http = fabrica.CreateClient(new() { BaseAddress = new Uri(direccion) });
+
+        var respuesta = await http.GetAsync("/health");
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        Assert.False(respuesta.Headers.Contains("Strict-Transport-Security"));
+        Assert.Equal("no-referrer", Cabecera(respuesta, "Referrer-Policy"));
+    }
+
     [Fact]
     public async Task EnDemo_TrasElProxyConHttps_LlevaStrictTransportSecurity_YSinHttpsNo()
     {
-        using var fabrica = new FabricaApi("Demo");
+        using var fabrica = new FabricaApi("Demo", configuracion: new Dictionary<string, string?> { ["AllowedHosts"] = "radar-demo.ejemplo.es" });
         using var http = fabrica.CreateClient();
 
         HttpRequestMessage Salud(string esquema)
         {
             var peticion = new HttpRequestMessage(HttpMethod.Get, "/health");
+            peticion.Headers.Host = "radar-demo.ejemplo.es";
             peticion.Headers.Add("X-Forwarded-For", "203.0.113.30");
             peticion.Headers.Add("X-Forwarded-Proto", esquema);
             return peticion;
