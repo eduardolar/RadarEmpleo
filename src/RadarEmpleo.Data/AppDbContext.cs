@@ -236,7 +236,8 @@ public class AppDbContext : DbContext
             e.HasIndex(x => x.CandidaturaId);
             e.HasIndex(x => x.PreparacionId);
             // Un solo envío que ocupa por candidatura: si dos peticiones lo crean a la vez, la BD rechaza el segundo
-            // (índice parcial: solo cuentan Envio.EstadosQueOcupan; uno Cancelado o Fallido deja preparar otro).
+            // (índice parcial: solo cuentan Envio.EstadosQueOcupan, por cualquier canal; uno Cancelado, Fallido o con la
+            // oferta cerrada deja preparar otro).
             e.HasIndex(x => x.CandidaturaId, IndiceEnvioQueOcupa).IsUnique()
                 .HasFilter(FiltroEstados(Envio.EstadosQueOcupan));
         });

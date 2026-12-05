@@ -17,7 +17,13 @@ export class TextoMarkdown {
   /** Para textos escritos en un cuadro de texto de la app: cada salto de línea se ve, como antes */
   readonly saltosDeLinea = input(false, { transform: booleanAttribute });
 
+  /** Para los informes de rastreo: el HTML que traigan se enseña escrito, no se interpreta */
+  readonly escaparHtml = input(false, { transform: booleanAttribute });
+
   protected readonly html = computed(() =>
-    markdownAHtml(this.markdown(), { saltosDeLinea: this.saltosDeLinea() }),
+    markdownAHtml(this.markdown(), {
+      saltosDeLinea: this.saltosDeLinea(),
+      escaparHtml: this.escaparHtml(),
+    }),
   );
 }

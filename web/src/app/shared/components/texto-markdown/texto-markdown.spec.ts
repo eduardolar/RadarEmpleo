@@ -53,6 +53,26 @@ describe('TextoMarkdown', () => {
     expect(pintar('Una\nDos', true).querySelectorAll('br')).toHaveLength(1);
   });
 
+  it('un enlace search-ms: o ms-word: se queda en texto', () => {
+    const elemento = pintar(
+      '[uno](search-ms:query=cv) <a href="ms-word:ofe|u|https://otro.example/cv.docx">dos</a>',
+    );
+
+    expect(elemento.querySelector('a')).toBeNull();
+    expect(elemento.textContent).toContain('uno dos');
+  });
+
+  it('con escaparHtml, el HTML de un informe queda escrito', () => {
+    fixture = TestBed.createComponent(TextoMarkdown);
+    fixture.componentRef.setInput('markdown', 'Mira <b>esto</b>');
+    fixture.componentRef.setInput('escaparHtml', true);
+    fixture.detectChanges();
+    const elemento = fixture.nativeElement as HTMLElement;
+
+    expect(elemento.querySelector('b')).toBeNull();
+    expect(elemento.textContent).toContain('Mira <b>esto</b>');
+  });
+
   it('sin texto no pinta nada', () => {
     expect(pintar(null).textContent?.trim()).toBe('');
   });
