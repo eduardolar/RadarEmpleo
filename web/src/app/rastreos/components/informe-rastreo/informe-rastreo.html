@@ -5,6 +5,6 @@
 >
   <div class="space-y-3 px-4 pt-1 pb-4">
     <p class="text-xs font-medium text-on-surface-variant">{{ rastreo().titulo }}</p>
-    <app-texto-markdown [markdown]="rastreo().informe" />
+    <app-texto-markdown escaparHtml [markdown]="rastreo().informe" />
   </div>
 </app-seccion-plegable>
