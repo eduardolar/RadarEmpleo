@@ -77,6 +77,8 @@ public static class CodigosPreparacion
     public const string FallosDeReglas = "FallosDeReglas";
     /// <summary>No se han podido dejar los documentos en la carpeta de la semana (el <c>detail</c> dice por qué).</summary>
     public const string NoPublicada = "PreparacionNoPublicada";
+    /// <summary>«Ya lo he corregido» no se puede: falta el Word, no ocupa una página, no se puede pasar a PDF… (el <c>detail</c> dice por qué).</summary>
+    public const string NoCorregible = "DocumentoNoCorregible";
 }
 
 /// <summary>
@@ -365,6 +367,17 @@ public class Preparacion
         Error = null;
         EstadoAlFallar = null;
         Reposar(EstadoPreparacion.Lista, ahoraUtc);
+    }
+
+    /// <summary>
+    /// En Lista, cambia el informe de la revisión sin cambiar de estado: al dar por corregido a mano un documento
+    /// («Ya lo he corregido»), sus avisos de «revisar a mano» se quitan.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">No está en Lista (<see cref="CodigosPreparacion.Cambiada"/>).</exception>
+    public void CambiarInformeLista(string? informeJson)
+    {
+        if (Estado != EstadoPreparacion.Lista) throw new ReglaNegocioException(MensajeOtroPaso, CodigosPreparacion.Cambiada);
+        InformeRevisorJson = informeJson;
     }
 
     /// <summary>Cualquier estado de trabajo → Error, con el mensaje para Eduardo. Recuerda en qué estado falló.</summary>
