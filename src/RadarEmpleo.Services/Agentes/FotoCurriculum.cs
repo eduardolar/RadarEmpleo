@@ -1,0 +1,175 @@
+using System.IO.Enumeration;
+using System.Security.Cryptography;
+using RadarEmpleo.Domain;
+using RadarEmpleo.Services.Curriculum;
+using RadarEmpleo.Services.Rastreos;
+
+namespace RadarEmpleo.Services.Agentes;
+
+/// <summary>
+/// Foto de la carpeta Curriculum antes de lanzar una tarea que puede escribir en ella, para saber después si ha cambiado
+/// algo que no le tocaba (no solo el registro y el perfil, que ya tienen sus hashes: también los CV y cartas de
+/// <c>Candidaturas\</c>, los demás informes de <c>rastreos\</c> y todo lo demás). De cada archivo guarda la ruta relativa,
+/// el tamaño y la fecha de modificación, sin leerlo: así una Curriculum grande no cuesta más que listarla. Solo se calcula
+/// el hash de lo dudoso: los archivos modificados en los últimos segundos (o con fecha futura), en los que una reescritura
+/// podría dejar la misma fecha (sistemas de archivos con fechas de 2 s); esos se comparan por contenido.
+/// <para>
+/// No cuentan: lo que la tarea puede escribir (<see cref="Permitidas"/>: el informe de su Rastreo), lo que la app escribe
+/// en <c>radar\</c> mientras tanto (los <c>.md</c> que exporta, sus temporales <c>.md.&lt;guid&gt;.tmp</c> y el bloqueo
+/// compartido, que es de la propia ejecución) y los archivos de bloqueo de Word (<c>~$…</c>), que aparecen al abrir un
+/// documento. Lo demás, lo cambie quien lo cambie, cuenta: la app no puede saber si fue Claude o la persona.
+/// </para>
+/// <para>
+/// Solo la necesitan las tareas que trabajan en Curriculum o tienen alguna herramienta que escribe
+/// (<see cref="Vigila"/>): hoy, solo el Rastreo. Las demás van sin ninguna herramienta en su carpeta vacía de ejecución, así
+/// que no pueden escribir nada en ningún sitio.
+/// </para>
+/// </summary>
+public sealed class FotoCurriculum
+{
+    /// <summary>Cuántas rutas se nombran en el mensaje como mucho; las demás se cuentan.</summary>
+    public const int RutasEnMensaje = 5;
+
+    /// <summary>Lo reciente que tiene que ser un archivo para que se compare por contenido (ver la clase).</summary>
+    public static readonly TimeSpan MargenDudoso = TimeSpan.FromSeconds(3);
+
+    /// <summary>La de <see cref="RutasCurriculum.CarpetaRadar"/>, relativa a Curriculum.</summary>
+    private const string CarpetaRadar = "radar";
+
+    private static readonly string[] HerramientasQueEscriben = ["Write", "Edit", "MultiEdit", "NotebookEdit", "Bash"];
+
+    private readonly string _raiz;
+    private readonly HashSet<string> _permitidas;
+    private readonly Dictionary<string, Archivo> _archivos;
+
+    private FotoCurriculum(string raiz, IEnumerable<string> permitidas, Dictionary<string, Archivo> archivos)
+    {
+        _raiz = raiz;
+        _permitidas = new HashSet<string>(permitidas, RutaSegura.Comparador);
+        _archivos = archivos;
+    }
+
+    /// <summary>¿Hace falta foto con esta tarea? Si trabaja en Curriculum o tiene alguna herramienta que escribe.</summary>
+    public static bool Vigila(DefinicionTarea definicion) =>
+        definicion.Carpeta == CarpetaTrabajo.Curriculum
+        || definicion.Herramientas.Split(',', StringSplitOptions.TrimEntries).Intersect(HerramientasQueEscriben).Any();
+
+    /// <summary>
+    /// Lo que la tarea puede escribir, con «/» y relativo a Curriculum: el informe del Rastreo que la app apuntó en sus
+    /// parámetros (<see cref="NombreInformeRastreo.DeParametros"/>). Ninguno para las demás.
+    /// </summary>
+    public static IReadOnlyList<string> Permitidas(TareaAgente tarea, string? parametrosJson) =>
+        tarea == TareaAgente.Rastreo && NombreInformeRastreo.DeParametros(parametrosJson) is { } nombre
+            ? [$"{RutasCurriculum.CarpetaInformesRastreo}/{nombre}"]
+            : [];
+
+    /// <summary>
+    /// Toma la foto de <paramref name="raiz"/>. <paramref name="ahoraDisco"/> es la hora con la que se comparan las fechas
+    /// de los archivos (por defecto la del sistema, que es la que ponen los archivos, no la del reloj de la app).
+    /// </summary>
+    /// <exception cref="IOException">No se puede listar la carpeta (por ejemplo, ha desaparecido).</exception>
+    public static FotoCurriculum Tomar(string raiz, IEnumerable<string> permitidas, DateTime? ahoraDisco = null)
+    {
+        var dudosoDesde = (ahoraDisco ?? DateTime.UtcNow) - MargenDudoso;
+        var archivos = Listar(raiz);
+        foreach (var (ruta, archivo) in archivos.ToList())
+            if (archivo.Fecha >= dudosoDesde) archivos[ruta] = archivo with { Hash = Hash(Path.Combine(raiz, ruta)) ?? "" };
+        return new FotoCurriculum(raiz, permitidas, archivos);
+    }
+
+    /// <summary>
+    /// Vuelve a listar la carpeta y devuelve, ordenadas, las rutas relativas (con «/») que han aparecido, cambiado o
+    /// desaparecido desde la foto, sin las que no cuentan. Vacía si no ha cambiado nada.
+    /// </summary>
+    /// <exception cref="IOException">No se puede listar la carpeta.</exception>
+    public IReadOnlyList<string> Cambios()
+    {
+        var despues = Listar(_raiz);
+        var cambios = despues.Where(d => !_archivos.TryGetValue(d.Key, out var antes) || Distinto(d.Key, antes, d.Value))
+            .Select(d => d.Key)
+            .Concat(_archivos.Keys.Where(r => !despues.ContainsKey(r)));
+        return cambios.Where(r => !NoCuenta(r)).Order(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>
+    /// El error de la ejecución: nombra las rutas relativas (como mucho <see cref="RutasEnMensaje"/>), nunca la carpeta
+    /// entera. Puro.
+    /// </summary>
+    public static string Mensaje(IReadOnlyList<string> cambios)
+    {
+        var nombradas = string.Join(", ", cambios.Take(RutasEnMensaje).Select(r => $"«{r}»"));
+        var resto = cambios.Count - RutasEnMensaje;
+        var mas = resto switch
+        {
+            <= 0 => "",
+            1 => " y 1 archivo más",
+            _ => $" y {resto} archivos más"
+        };
+        return $"Mientras trabajaba Claude ha cambiado en tu carpeta Curriculum algo que no le tocaba: {nombradas}{mas}. " +
+               "Por seguridad no se ha usado su resultado. Si lo has cambiado tú, reinténtala; si no, revisa esos archivos.";
+    }
+
+    private bool Distinto(string ruta, Archivo antes, Archivo ahora) =>
+        antes.Tamano != ahora.Tamano || antes.Fecha != ahora.Fecha
+        || antes.Hash is { } hash && Hash(Path.Combine(_raiz, ruta)) != hash;
+
+    private bool NoCuenta(string ruta)
+    {
+        if (_permitidas.Contains(ruta)) return true;
+        var nombre = ruta[(ruta.LastIndexOf('/') + 1)..];
+        if (nombre.StartsWith("~$", StringComparison.Ordinal)) return true;
+        // Solo el primer nivel de radar\, que es donde escribe la app (ExportadorRadarMd y BloqueoCompartido).
+        if (!RutaSegura.Comparador.Equals(ruta, $"{CarpetaRadar}/{nombre}")) return false;
+        return nombre == BloqueoCompartido.NombreArchivo
+               || nombre.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
+               || TemporalExportado(nombre);
+    }
+
+    /// <summary>«candidaturas.md.&lt;32 hexadecimales&gt;.tmp», el temporal de <see cref="ExportadorRadarMd"/>.</summary>
+    private static bool TemporalExportado(string nombre)
+    {
+        var partes = nombre.Split('.');
+        return partes.Length >= 4 && partes[^1] == "tmp" && partes[^3].Equals("md", StringComparison.OrdinalIgnoreCase)
+               && partes[^2].Length == 32 && partes[^2].All(char.IsAsciiHexDigitLower);
+    }
+
+    private static Dictionary<string, Archivo> Listar(string raiz)
+    {
+        var opciones = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
+            // También los ocultos y los de sistema (los de «.» en Linux).
+            AttributesToSkip = 0
+        };
+        var archivos = new FileSystemEnumerable<(string Ruta, Archivo Archivo)>(raiz,
+            (ref FileSystemEntry e) => (e.ToFullPath(), new Archivo(e.Length, e.LastWriteTimeUtc.UtcDateTime)), opciones)
+        {
+            ShouldIncludePredicate = (ref FileSystemEntry e) => !e.IsDirectory,
+            // No se entra en enlaces ni junctions (podrían llevar fuera o a un bucle); sí en las carpetas de OneDrive, que
+            // también son puntos de reanálisis pero no enlaces.
+            ShouldRecursePredicate = (ref FileSystemEntry e) =>
+                (e.Attributes & FileAttributes.ReparsePoint) == 0 || new DirectoryInfo(e.ToFullPath()).LinkTarget is null
+        };
+        var foto = new Dictionary<string, Archivo>(RutaSegura.Comparador);
+        foreach (var (ruta, archivo) in archivos) foto[RutaSegura.Relativa(raiz, ruta)] = archivo;
+        return foto;
+    }
+
+    /// <summary>SHA-256 del archivo, o null si no se puede leer ahora (entonces cuenta como cambiado).</summary>
+    private static string? Hash(string ruta)
+    {
+        try
+        {
+            using var flujo = new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return Convert.ToHexStringLower(SHA256.HashData(flujo));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <param name="Hash">Solo en los dudosos; "" si no se pudo leer.</param>
+    private sealed record Archivo(long Tamano, DateTime Fecha, string? Hash = null);
+}

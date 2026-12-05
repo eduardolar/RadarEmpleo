@@ -14,8 +14,9 @@ namespace RadarEmpleo.Services.Agentes;
 /// Lanza las ejecuciones de una en una y por orden (la más antigua en cola primero). Para cada una: vuelve a mirar el
 /// tope, coge el bloqueo compartido (o espera, como mucho una hora), calcula los hashes del registro y del perfil,
 /// lanza Claude (o no, si el manejador la termina sin él), vuelve a calcular los hashes y deja la ejecución en Ok, Error
-/// o Cancelada. Una tarea por partes lanza una consulta por parte, en serie, dentro de la misma ejecución: se para al
-/// cancelarla, al parar la API o si no encuentra Claude; con cualquier otro fallo sigue con la siguiente. Si no sale
+/// o Cancelada. Si la tarea puede escribir (el Rastreo), saca antes y después una <see cref="FotoCurriculum"/>: si ha
+/// cambiado algo que no le tocaba, queda en Error y su resultado no se aplica. Una tarea por partes lanza una consulta
+/// por parte, en serie, dentro de la misma ejecución: se para al cancelarla, al parar la API o si no encuentra Claude; con cualquier otro fallo sigue con la siguiente. Si no sale
 /// ninguna, Error con el mensaje de la primera; si sale alguna, el manejador decide con todas
 /// (<see cref="IManejadorTarea.AplicarPartesAsync"/>). El coste y los turnos son la suma. Al arrancar, nada de lo que se
 /// quedó a medias se relanza solo (<see cref="RecuperarAsync"/>). Si otra
@@ -248,6 +249,10 @@ public sealed class ProcesadorEjecuciones : BackgroundService
             var tiempoTotal = (int)peticiones.Aggregate(TimeSpan.Zero, (suma, p) => suma + p.TiempoMaximo).TotalSeconds;
             if (tiempoTotal > 0 && tiempoTotal != ejecucion.TiempoMaximoSegundos)
                 await CambiarAsync(id, e => e.TiempoMaximoSegundos = tiempoTotal);
+            // Solo las que pueden escribir (hoy, el Rastreo): lo que puede escribir lo ha apuntado el manejador al preparar.
+            var foto = FotoCurriculum.Vigila(definicion)
+                ? FotoCurriculum.Tomar(_rutas.Carpeta!, FotoCurriculum.Permitidas(ejecucion.Tarea, (await LeerAsync(id, corte.Token))?.ParametrosJson))
+                : null;
             var partes = new List<(PeticionClaude Peticion, RespuestaClaude Respuesta)>(peticiones.Count);
             var cortadaEntrePartes = false;
             // «Cancelar» desde otra copia de la API solo marca la BD: se vigila mientras corren todas las partes.
@@ -287,6 +292,13 @@ public sealed class ProcesadorEjecuciones : BackgroundService
             if (parada.IsCancellationRequested)
             {
                 await CambiarAsync(id, e => e.Interrumpir(_reloj.AhoraUtc, coste));
+                return;
+            }
+            // Ha cambiado algo de Curriculum que no le tocaba: Error y su resultado no se aplica (el log, sin rutas).
+            if (foto?.Cambios() is { Count: > 0 } cambios)
+            {
+                _log.LogWarning("La ejecución {Id} deja {Numero} cambios en Curriculum que no le tocaban: no se aplica.", id, cambios.Count);
+                await CambiarAsync(id, e => e.Fallar(_reloj.AhoraUtc, FotoCurriculum.Mensaje(cambios), coste, registroDespues, perfilDespues));
                 return;
             }
             if (cortadaEntrePartes || partes[^1].Respuesta.Fallo == FalloClaude.Cancelado)

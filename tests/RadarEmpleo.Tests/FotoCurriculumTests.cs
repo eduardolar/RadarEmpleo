@@ -1,0 +1,155 @@
+using RadarEmpleo.Domain;
+using RadarEmpleo.Services.Agentes;
+
+namespace RadarEmpleo.Tests;
+
+/// <summary>La foto de Curriculum antes y después de una tarea que puede escribir en ella. Todo en una carpeta temporal.</summary>
+public sealed class FotoCurriculumTests : IDisposable
+{
+    private const string Informe = "rastreos/rastreo_2026-11-16.md";
+
+    private static readonly DateTime Antiguo = new(2026, 11, 2, 9, 0, 0, DateTimeKind.Utc);
+
+    private readonly string _raiz = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"radar-tests-foto-{Guid.NewGuid():N}")).FullName;
+
+    public FotoCurriculumTests()
+    {
+        Escribir("ofertas-enviadas.md", "# Registro\n");
+        Escribir("perfil-busqueda.md", "# Perfil\n");
+        Escribir("Candidaturas/Semana 1/CV_Ejemplo.pdf", "pdf");
+        Escribir("rastreos/rastreo_2026-11-09.md", "# Rastreo del lunes\n");
+        Escribir(".oculto", "oculto");
+        File.SetAttributes(Ruta(".oculto"), FileAttributes.Hidden);
+        Escribir("radar/candidaturas.md", "# Radar\n");
+        Escribir("radar/.en-curso", "{}");
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_raiz, recursive: true); } catch (IOException) { /* temporal: ya lo limpiará el sistema */ }
+    }
+
+    private string Ruta(string relativa) => Path.Combine([_raiz, .. relativa.Split('/')]);
+
+    /// <summary>Con una fecha antigua, para que no sea de los dudosos salvo que el test lo quiera.</summary>
+    private void Escribir(string relativa, string texto, DateTime? fecha = null)
+    {
+        var ruta = Ruta(relativa);
+        Directory.CreateDirectory(Path.GetDirectoryName(ruta)!);
+        File.WriteAllText(ruta, texto);
+        File.SetLastWriteTimeUtc(ruta, fecha ?? Antiguo);
+    }
+
+    private FotoCurriculum Tomar(DateTime? ahoraDisco = null) => FotoCurriculum.Tomar(_raiz, [Informe], ahoraDisco ?? Antiguo.AddDays(1));
+
+    [Fact]
+    public void SinCambios_NoDevuelveNada()
+    {
+        var foto = Tomar();
+
+        Assert.Empty(foto.Cambios());
+    }
+
+    [Fact]
+    public void ConUnArchivoDeMasEnCandidaturas_LoNombra()
+    {
+        var foto = Tomar();
+        Escribir("Candidaturas/Semana 1/Carta_De_Mas.docx", "carta");
+
+        Assert.Equal(["Candidaturas/Semana 1/Carta_De_Mas.docx"], foto.Cambios());
+    }
+
+    [Fact]
+    public void LoCambiadoLoBorradoYLoTocado_SalenTodosEnOrden()
+    {
+        var foto = Tomar();
+        Escribir("Candidaturas/Semana 1/CV_Ejemplo.pdf", "pdf cambiado");
+        File.Delete(Ruta("rastreos/rastreo_2026-11-09.md"));
+        // Mismo tamaño y otra fecha: sin el hash de antes no se puede saber si es igual, así que cuenta.
+        Escribir("ofertas-enviadas.md", "# Registro\n", Antiguo.AddMinutes(1));
+        // Los ocultos también cuentan (en Windows no se puede crear encima de uno oculto: se añade).
+        File.AppendAllText(Ruta(".oculto"), " y más");
+
+        Assert.Equal([".oculto", "Candidaturas/Semana 1/CV_Ejemplo.pdf", "ofertas-enviadas.md", "rastreos/rastreo_2026-11-09.md"],
+            foto.Cambios());
+    }
+
+    [Fact]
+    public void ElInformePermitidoLoDeRadarYLosBloqueosDeWord_NoCuentan()
+    {
+        var foto = Tomar();
+        Escribir(Informe, "# Rastreo nuevo\n");
+        Escribir("radar/candidaturas.md", "# Radar exportado otra vez\n");
+        Escribir("radar/envios.md", "# Envíos\n");
+        Escribir($"radar/candidaturas.md.{Guid.NewGuid():N}.tmp", "a medias");
+        Escribir("radar/.en-curso", "{\"otro\":1}");
+        Escribir("Candidaturas/Semana 1/~$_Ejemplo.docx", "bloqueo de Word");
+        Escribir("~$perfil.docx", "bloqueo de Word");
+
+        Assert.Empty(foto.Cambios());
+    }
+
+    [Fact]
+    public void FueraDelPrimerNivelDeRadarOConOtraExtension_SiCuenta()
+    {
+        var foto = Tomar();
+        Escribir("radar/sub/candidaturas.md", "x");
+        Escribir("radar/notas.txt", "x");
+        Escribir("radar/candidaturas.md.tmp", "x");
+        Escribir("rastreos/rastreo_2026-11-17.md", "otro informe");
+
+        Assert.Equal(["radar/candidaturas.md.tmp", "radar/notas.txt", "radar/sub/candidaturas.md", "rastreos/rastreo_2026-11-17.md"],
+            foto.Cambios());
+    }
+
+    /// <summary>
+    /// Lo escrito justo al tomar la foto es dudoso: una reescritura podría dejar el mismo tamaño y la misma fecha, así que
+    /// se compara por contenido. Lo antiguo no se lee: con el mismo tamaño y la misma fecha se da por igual.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ConElMismoTamanoYLaMismaFecha_SoloLoDudosoSeComparaPorContenido(bool dudoso)
+    {
+        var fecha = new DateTime(2026, 11, 16, 11, 0, 0, DateTimeKind.Utc);
+        Escribir("Candidaturas/Semana 1/CV_Nuevo.docx", "antes", fecha);
+        var foto = Tomar(dudoso ? fecha.AddSeconds(1) : fecha.AddMinutes(1));
+
+        Escribir("Candidaturas/Semana 1/CV_Nuevo.docx", "AHORA", fecha);
+
+        Assert.Equal(dudoso ? ["Candidaturas/Semana 1/CV_Nuevo.docx"] : [], foto.Cambios());
+    }
+
+    [Fact]
+    public void SoloVigilaLasTareasQuePuedenEscribir_HoyElRastreo()
+    {
+        Assert.Equal([TareaAgente.Rastreo], DefinicionesTareas.Todas.Where(FotoCurriculum.Vigila).Select(d => d.Tarea));
+        // Una con Write aunque trabaje en su carpeta de ejecución, también.
+        Assert.True(FotoCurriculum.Vigila(DefinicionesTareas.Redactar with { Herramientas = "WebSearch, Edit" }));
+        Assert.False(FotoCurriculum.Vigila(DefinicionesTareas.Redactar with { Herramientas = "WebSearch,WebFetch" }));
+    }
+
+    [Fact]
+    public void LoPermitido_EsElInformeApuntadoDelRastreo()
+    {
+        Assert.Equal([Informe], FotoCurriculum.Permitidas(TareaAgente.Rastreo, """{"informe":"rastreo_2026-11-16.md"}"""));
+        Assert.Empty(FotoCurriculum.Permitidas(TareaAgente.Rastreo, """{"informe":"../ofertas-enviadas.md"}"""));
+        Assert.Empty(FotoCurriculum.Permitidas(TareaAgente.Rastreo, "{}"));
+        Assert.Empty(FotoCurriculum.Permitidas(TareaAgente.Redactar, """{"informe":"rastreo_2026-11-16.md"}"""));
+    }
+
+    [Fact]
+    public void Mensaje_NombraLasRutasRelativasYCuentaLasDemas()
+    {
+        Assert.Equal(
+            "Mientras trabajaba Claude ha cambiado en tu carpeta Curriculum algo que no le tocaba: «Candidaturas/Semana 1/x.docx». " +
+            "Por seguridad no se ha usado su resultado. Si lo has cambiado tú, reinténtala; si no, revisa esos archivos.",
+            FotoCurriculum.Mensaje(["Candidaturas/Semana 1/x.docx"]));
+        Assert.Equal(
+            "Mientras trabajaba Claude ha cambiado en tu carpeta Curriculum algo que no le tocaba: «a», «b», «c», «d», «e» y 2 archivos más. " +
+            "Por seguridad no se ha usado su resultado. Si lo has cambiado tú, reinténtala; si no, revisa esos archivos.",
+            FotoCurriculum.Mensaje(["a", "b", "c", "d", "e", "f", "g"]));
+        Assert.EndsWith("«e» y 1 archivo más. Por seguridad no se ha usado su resultado. Si lo has cambiado tú, reinténtala; si no, revisa esos archivos.",
+            FotoCurriculum.Mensaje(["a", "b", "c", "d", "e", "f"]));
+    }
+}

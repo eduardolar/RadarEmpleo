@@ -307,8 +307,10 @@ public sealed class RastreoApiTests : IDisposable
 
         var error = await RastrearAsync("Error");
 
-        EsError(error, "Claude ha terminado sin dejar el informe.");
-        Assert.Equal(ManejadorRastreo.MensajeSinInforme, error.GetProperty("error").GetString());
+        // Con otro nombre, además, ha escrito lo que no le tocaba: eso es lo primero que se dice.
+        EsError(error, caso == InformeMalo.EnOtroArchivo
+            ? FotoCurriculum.Mensaje(["rastreos/rastreo_2026-11-17.md"])
+            : "Claude ha terminado sin dejar el informe.");
         Assert.True(error.GetProperty("puedeReintentar").GetBoolean());
         Assert.Equal(JsonValueKind.Null, error.GetProperty("rastreoId").ValueKind);
         await NingunRastreoDeLaAppAsync();
@@ -511,8 +513,12 @@ public sealed class RastreoApiTests : IDisposable
         await NingunRastreoDeLaAppAsync();
     }
 
+    /// <summary>
+    /// Tocar el registro o el perfil ya no es solo un aviso: como cualquier otro archivo de Curriculum que no es su
+    /// informe, deja el rastreo en Error, sin aplicar el informe. Los avisos rojos siguen saliendo.
+    /// </summary>
     [Fact]
-    public async Task Rastreo_SiTocaElRegistroOElPerfil_SaleElAvisoRojo()
+    public async Task Rastreo_SiTocaElRegistroOElPerfil_QuedaEnErrorSinAplicarElInformeYConElAvisoRojo()
     {
         Programar();
         Falso.AntesDeResponder = async (peticion, _) =>
@@ -521,12 +527,42 @@ public sealed class RastreoApiTests : IDisposable
             await File.AppendAllTextAsync(Path.Combine(peticion.CarpetaTrabajo, RutasCurriculum.ArchivoPerfil), "\nUna línea de más.\n");
         };
 
-        var ok = await RastrearAsync("Ok");
+        var error = await RastrearAsync("Error");
 
-        Assert.Equal("Ok", ok.GetProperty("estado").GetString());
-        Assert.True(ok.GetProperty("registroCambiado").GetBoolean());
-        Assert.True(ok.GetProperty("perfilCambiado").GetBoolean());
-        Assert.NotEqual(JsonValueKind.Null, ok.GetProperty("rastreoId").ValueKind);
+        EsError(error, FotoCurriculum.Mensaje([RutasCurriculum.ArchivoRegistro, RutasCurriculum.ArchivoPerfil]));
+        Assert.True(error.GetProperty("registroCambiado").GetBoolean());
+        Assert.True(error.GetProperty("perfilCambiado").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, error.GetProperty("rastreoId").ValueKind);
+        await NingunRastreoDeLaAppAsync();
+    }
+
+    /// <summary>
+    /// Hallazgo de la auditoría de seguridad: con Write, Claude podría dejar o cambiar un CV o una carta en Candidaturas. Al
+    /// terminar se vuelve a mirar toda la Curriculum: con un archivo de más, Error con su ruta relativa y el informe sin
+    /// aplicar (ni rastreo de la app ni resultado), aunque la respuesta y el informe sean buenos.
+    /// </summary>
+    [Fact]
+    public async Task Rastreo_SiEscribeUnArchivoDeMasEnCandidaturas_QuedaEnErrorConSuRutaYNoAplicaElInforme()
+    {
+        Programar();
+        Falso.AntesDeResponder = async (peticion, _) =>
+        {
+            var carpeta = Directory.CreateDirectory(Path.Combine(peticion.CarpetaTrabajo, "Candidaturas", "Semana 16-11")).FullName;
+            await File.WriteAllTextAsync(Path.Combine(carpeta, "CV_Inventado.docx"), "no es un CV");
+        };
+
+        var error = await RastrearAsync("Error");
+
+        EsError(error, FotoCurriculum.Mensaje(["Candidaturas/Semana 16-11/CV_Inventado.docx"]));
+        Assert.DoesNotContain(_fabrica.CarpetaCurriculum, error.GetProperty("error").GetString());
+        Assert.False(error.GetProperty("registroCambiado").GetBoolean());
+        Assert.False(error.GetProperty("perfilCambiado").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, error.GetProperty("rastreoId").ValueKind);
+        await NingunRastreoDeLaAppAsync();
+        await using var db = await BdAsync();
+        Assert.Null((await db.EjecucionesAgente.SingleAsync()).ResultadoJson);
+        // El informe se queda donde lo dejó (la app nunca borra nada en Curriculum); el siguiente «Buscar» lo aparta entero.
+        Assert.True(File.Exists(Ruta("rastreos", InformeDeHoy)));
     }
 
     /// <summary>
