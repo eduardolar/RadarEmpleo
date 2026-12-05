@@ -127,12 +127,13 @@ export class PreparacionesService {
 
   /**
    * Las de la candidatura, de la más nueva a la más vieja, para retomarlas al entrar en la ficha: las
-   * que siguen trabajando se siguen. Sin `agentesDisponibles` da una lista vacía sin pedir nada. Tras
+   * que siguen trabajando se siguen. Sin `verPreparaciones` da una lista vacía sin pedir nada (en la demo
+   * se piden aunque no se pueda lanzar nada). Tras
    * un 403 sí pregunta (como `cargarEstado` de los agentes): si contesta bien, `disponibles` vuelve a true
    */
   cargarDeCandidatura(candidaturaId: number): Observable<Preparacion[]> {
     return defer(() => {
-      if (this.sistema.info()?.agentesDisponibles !== true) {
+      if (this.sistema.info()?.verPreparaciones !== true) {
         return of([]);
       }
       const rechazosAlPedir = this.rechazos;

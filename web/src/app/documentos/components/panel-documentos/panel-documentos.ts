@@ -100,6 +100,8 @@ export class PanelDocumentos {
   protected readonly hayCarpeta = computed(() => this.candidatura().hayCarpetaCurriculum);
 
   protected readonly quitando = signal<number | null>(null);
+  /** En la demo los documentos se ven, pero no se vinculan ni se quitan (la API da 403) */
+  protected readonly soloLectura = this.sistema.demo;
 
   // Una SafeResourceUrl nueva en cada recarga de la ficha haría que el iframe volviera a pedir el PDF
   private readonly urlsVisor = new Map<number, SafeResourceUrl>();

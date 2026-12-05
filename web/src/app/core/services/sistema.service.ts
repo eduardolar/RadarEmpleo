@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { EstadoConexionApi, SistemaInfo } from '../interfaces/sistema-info.interface';
@@ -10,6 +10,8 @@ export class SistemaService {
 
   private readonly _info = signal<SistemaInfo | null>(null);
   readonly info = this._info.asReadonly();
+  /** En la demo todo es de solo lectura: no se enseñan los botones que cambian algo */
+  readonly demo = computed(() => this._info()?.modo === 'Demo');
 
   private readonly _estado = signal<EstadoConexionApi>('comprobando');
   readonly estado = this._estado.asReadonly();

@@ -8,7 +8,7 @@
     </h2>
     <!-- Con documentos, buscar otro pasa a ser secundario (contorno) y va arriba: con el visor de
          75vh, al final del panel quedaría fuera de la vista -->
-    @if (hayDocumentos()) {
+    @if (hayDocumentos() && !soloLectura()) {
       <button mat-stroked-button type="button" class="min-h-12" (click)="buscar()">
         Buscar otro documento
       </button>
@@ -66,17 +66,21 @@
       </span>
       <div class="min-w-0 flex-1">
         <p class="font-medium text-on-surface">Todavía no hay ningún CV en esta ficha.</p>
-        <p class="mt-0.5 text-sm text-on-surface-variant">Lo busco en tu carpeta Curriculum.</p>
+        @if (!soloLectura()) {
+          <p class="mt-0.5 text-sm text-on-surface-variant">Lo busco en tu carpeta Curriculum.</p>
+        }
       </div>
-      <!-- Con borde: el relleno lima de la ficha es solo para el cambio de estado -->
-      <button
-        mat-stroked-button
-        type="button"
-        class="min-h-12 w-full shrink-0 sm:w-auto"
-        (click)="buscar()"
-      >
-        Buscar el CV
-      </button>
+      @if (!soloLectura()) {
+        <!-- Con borde: el relleno lima de la ficha es solo para el cambio de estado -->
+        <button
+          mat-stroked-button
+          type="button"
+          class="min-h-12 w-full shrink-0 sm:w-auto"
+          (click)="buscar()"
+        >
+          Buscar el CV
+        </button>
+      }
     </div>
   }
 
@@ -140,9 +144,11 @@
                 </svg>
                 <div>
                   <p class="font-medium">No se encuentra el archivo. Puede que se haya movido.</p>
-                  <p class="mt-0.5">
-                    Búscalo de nuevo con «Buscar otro documento» y quita este de la ficha.
-                  </p>
+                  @if (!soloLectura()) {
+                    <p class="mt-0.5">
+                      Búscalo de nuevo con «Buscar otro documento» y quita este de la ficha.
+                    </p>
+                  }
                 </div>
               </div>
             } @else if (vista.documento.extension !== 'pdf') {
@@ -322,15 +328,17 @@
 <!-- «(el archivo no se borra)» va solo en el aria-label: a la vista se repetiría en cada fila,
      «Quitar de la ficha» no habla de borrar y el aviso de después confirma que el archivo sigue -->
 <ng-template #botonQuitar let-vista>
-  <button
-    mat-button
-    type="button"
-    class="min-h-12"
-    disabledInteractive
-    [disabled]="quitando() !== null"
-    [attr.aria-label]="'Quitar de la ficha: ' + vista.nombre + ' (el archivo no se borra)'"
-    (click)="quitar(vista.documento)"
-  >
-    Quitar de la ficha
-  </button>
+  @if (!soloLectura()) {
+    <button
+      mat-button
+      type="button"
+      class="min-h-12"
+      disabledInteractive
+      [disabled]="quitando() !== null"
+      [attr.aria-label]="'Quitar de la ficha: ' + vista.nombre + ' (el archivo no se borra)'"
+      (click)="quitar(vista.documento)"
+    >
+      Quitar de la ficha
+    </button>
+  }
 </ng-template>

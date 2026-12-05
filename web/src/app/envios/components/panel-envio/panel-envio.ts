@@ -37,6 +37,7 @@ import { abrirDialogoEnviarCorreo } from '../dialogo-enviar-correo/dialogo-envia
 
 export const TEXTO_SOLO_PC_NUEVO =
   'Desde el móvil solo se puede ver. Para enviar la candidatura por correo, abre esta ficha en el ordenador.';
+export const TEXTO_DEMO_ENVIO = 'Es la demo: el correo se ve, pero no se envía ni se confirma.';
 export const TEXTO_PANEL_SIN_CONFIRMAR =
   'Busca el correo en la carpeta Enviados de Outlook y pulsa «Sí, salió» o «No salió». No lo vuelvas a enviar hasta comprobarlo.';
 export const TEXTO_SIN_CONFIRMAR_MOVIL = 'Puedes mirar ya si está en Enviados de Outlook.';
@@ -129,16 +130,20 @@ export class PanelEnvio {
 
   private readonly id = computed(() => this.candidatura().id);
   protected readonly desdeElPc = computed(() => this.sistema.info()?.desdeElPc !== false);
-  protected readonly textoSoloPc = TEXTO_SOLO_PC;
-  protected readonly textoSoloPcNuevo = TEXTO_SOLO_PC_NUEVO;
   protected readonly textoSinConfirmar = TEXTO_PANEL_SIN_CONFIRMAR;
   protected readonly textoSinConfirmarMovil = TEXTO_SIN_CONFIRMAR_MOVIL;
   protected readonly textoSinReintentar = TEXTO_SIN_REINTENTAR;
 
+  protected readonly demo = this.sistema.demo;
   protected readonly envio = computed(() => envioQueSeVe(this.envios.ultimoDe(this.id())));
-  protected readonly vista = computed(() =>
-    vistaEnvio(this.envio(), this.candidatura().estado, this.preparacionLista(), this.desdeElPc()),
-  );
+  protected readonly vista = computed(() => {
+    const envio = this.envio();
+    // En la demo no se escribe ningún correo: sin uno ya hecho, no hay nada que enseñar
+    if (!envio && this.demo()) {
+      return null;
+    }
+    return vistaEnvio(envio, this.candidatura().estado, this.preparacionLista(), this.desdeElPc());
+  });
   protected readonly etiqueta = computed(() => {
     const envio = this.envio();
     if (!envio) {
@@ -163,8 +168,17 @@ export class PanelEnvio {
     return envio ? this.envios.operacionEn(envio.id) : null;
   });
   protected readonly ocupado = computed(() => this.operacion() !== null || this.creando());
-  /** Desde el móvil (o sin permiso) no sale ningún botón: se explica que se hace en el PC */
+  protected readonly textoSoloLectura = computed(() => {
+    if (this.demo()) {
+      return TEXTO_DEMO_ENVIO;
+    }
+    return this.envio() ? TEXTO_SOLO_PC : TEXTO_SOLO_PC_NUEVO;
+  });
+  /** Desde el móvil, en la demo (o sin permiso) no sale ningún botón: se explica que se hace en el PC */
   protected readonly soloLectura = computed(() => {
+    if (this.demo()) {
+      return true;
+    }
     const envio = this.envio();
     switch (this.vista()) {
       case 'nuevo':

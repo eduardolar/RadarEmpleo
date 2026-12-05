@@ -14,6 +14,12 @@
     descripcion="Copia en la app las candidaturas de la tabla de tu registro (ofertas-enviadas.md). El archivo no se cambia."
   />
 
+  @if (demo()) {
+    <p class="rounded-2xl bg-surface-container-lowest p-4 text-sm text-on-surface sm:p-5">
+      {{ textoDemo }}
+    </p>
+  }
+
   <!-- Hueco fijo para que la barra no empuje la página al aparecer -->
   <div class="-my-2 h-1 shrink-0">
     @if (cargando()) {
@@ -91,7 +97,8 @@
     }
   </div>
 
-  @if (error(); as mensaje) {
+  <!-- Si se ha entrado antes de saber que es la demo, su 403 no se enseña: ya lo explica el texto -->
+  @if (!demo() && error(); as mensaje) {
     <div
       role="alert"
       class="flex items-start gap-3 rounded-2xl border-2 border-error bg-error-container p-4 text-on-error-container"

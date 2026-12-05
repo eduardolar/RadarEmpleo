@@ -9,6 +9,7 @@ import { of } from 'rxjs';
 import { CandidaturaDetalle } from '../../../candidaturas/interfaces/candidatura.interface';
 import { crearDetalle } from '../../../candidaturas/utils/candidatura-de-prueba';
 import { SistemaService } from '../../../core/services/sistema.service';
+import { ModoEjecucion } from '../../../core/interfaces/sistema-info.interface';
 import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { AvisosService } from '../../../shared/services/avisos.service';
 import { Documento } from '../../interfaces/documento.interface';
@@ -23,7 +24,11 @@ describe('PanelDocumentos', () => {
 
   async function crear(
     documentos: Documento[],
-    { escritorio = true, alCerrar = undefined as Documento | undefined } = {},
+    {
+      escritorio = true,
+      alCerrar = undefined as Documento | undefined,
+      modo = 'Local' as ModoEjecucion,
+    } = {},
   ): Promise<void> {
     abrirDialogo = vi.fn(() => ({ afterClosed: () => of(alCerrar) }));
     avisos = { exito: vi.fn(), error: vi.fn() };
@@ -48,7 +53,7 @@ describe('PanelDocumentos', () => {
     TestBed.inject(SistemaService).cargarInfo();
     http
       .expectOne('/api/sistema/info')
-      .flush(crearSistemaInfo({ nombreArchivos: 'Ejemplo_Persona' }));
+      .flush(crearSistemaInfo({ nombreArchivos: 'Ejemplo_Persona', modo }));
     fixture = TestBed.createComponent(PanelDocumentos);
     fixture.componentRef.setInput('candidatura', ficha(documentos));
     await fixture.whenStable();
@@ -86,6 +91,31 @@ describe('PanelDocumentos', () => {
       candidaturaId: 1,
       empresa: 'Marco Talento',
       titulo: 'Buscar el CV',
+    });
+  });
+
+  describe('en la demo', () => {
+    it('sin documentos lo dice, sin «Buscar el CV»', async () => {
+      await crear([], { modo: 'Demo' });
+
+      expect(elemento().textContent).toContain('Todavía no hay ningún CV en esta ficha.');
+      expect(elemento().textContent).not.toContain('Lo busco en tu carpeta Curriculum.');
+      expect(elemento().querySelectorAll('button').length).toBe(0);
+    });
+
+    it('enseña los documentos y deja abrirlos, sin buscar otro ni quitarlos', async () => {
+      await crear(
+        [
+          crearDocumento({ id: 4 }),
+          crearDocumento({ id: 5, tipo: 'GuiaEntrevista', nombreArchivo: 'Guia.pdf' }),
+        ],
+        { modo: 'Demo' },
+      );
+
+      expect(iframe()).not.toBeNull();
+      expect(boton('Buscar otro documento')).toBeUndefined();
+      expect(boton('Quitar de la ficha')).toBeUndefined();
+      expect(elemento().textContent).toContain('Otros documentos');
     });
   });
 

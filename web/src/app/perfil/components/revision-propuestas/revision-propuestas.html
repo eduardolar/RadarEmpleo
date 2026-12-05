@@ -81,7 +81,7 @@
       </app-seccion-plegable>
     }
 
-    @if (t.propuestas.length > 0) {
+    @if (t.propuestas.length > 0 && !demo()) {
       <div class="flex flex-wrap items-center gap-2">
         @if (t.aplicables) {
           <button

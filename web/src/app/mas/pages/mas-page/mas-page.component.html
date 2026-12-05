@@ -1,14 +1,7 @@
 <!-- Página de rejilla: alineada a la izquierda con el título, como Tablero y Rastreos, y con un ancho
      máximo para que las tarjetas no se estiren (docs/DISENO.md, «Maquetación de página») -->
 <section class="flex w-full max-w-4xl flex-col gap-6">
-  <app-cabecera-pagina
-    titulo="Más"
-    [descripcion]="
-      conAgentes()
-        ? 'Perfil, estadísticas, importación, ajustes y agentes.'
-        : 'Perfil, estadísticas, importación y ajustes.'
-    "
-  />
+  <app-cabecera-pagina titulo="Más" [descripcion]="descripcion()" />
 
   <ul class="grid gap-4 sm:grid-cols-2">
     <li class="flex">
@@ -37,18 +30,26 @@
         </svg>
       </app-tarjeta-enlace>
     </li>
-    <li class="flex">
-      <app-tarjeta-enlace
-        class="flex-1"
-        ruta="/importacion"
-        titulo="Importar del registro"
-        descripcion="Trae a la app las candidaturas que llevabas apuntadas en tu registro, sin duplicar las que ya están."
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-6 w-6">
-          <path stroke-linecap="square" d="M12 3v11m-4.5-4.5L12 14l4.5-4.5M4 14v6h16v-6" />
-        </svg>
-      </app-tarjeta-enlace>
-    </li>
+    @if (conImportacion()) {
+      <li class="flex">
+        <app-tarjeta-enlace
+          class="flex-1"
+          ruta="/importacion"
+          titulo="Importar del registro"
+          descripcion="Trae a la app las candidaturas que llevabas apuntadas en tu registro, sin duplicar las que ya están."
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            class="h-6 w-6"
+          >
+            <path stroke-linecap="square" d="M12 3v11m-4.5-4.5L12 14l4.5-4.5M4 14v6h16v-6" />
+          </svg>
+        </app-tarjeta-enlace>
+      </li>
+    }
     <li class="flex">
       <app-tarjeta-enlace
         class="flex-1"
