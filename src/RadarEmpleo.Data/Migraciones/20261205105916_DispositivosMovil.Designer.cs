@@ -11,7 +11,7 @@ using RadarEmpleo.Data;
 namespace RadarEmpleo.Data.Migraciones
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261205095924_DispositivosMovil")]
+    [Migration("20261205105916_DispositivosMovil")]
     partial class DispositivosMovil
     {
         /// <inheritdoc />
@@ -492,7 +492,7 @@ namespace RadarEmpleo.Data.Migraciones
 
                     b.HasIndex(new[] { "CandidaturaId" }, "IX_Envios_CandidaturaId_Ocupa")
                         .IsUnique()
-                        .HasFilter("\"Estado\" IN ('Rellenando', 'EsperaTuOk', 'Enviando', 'Enviada', 'SinConfirmar')");
+                        .HasFilter("\"Estado\" IN ('Comprobando', 'Rellenando', 'EsperaTuOk', 'Enviando', 'Enviada', 'NecesitaTuAyuda', 'LoTerminasTu', 'SinConfirmar')");
 
                     b.ToTable("Envios", (string)null);
                 });
@@ -598,6 +598,10 @@ namespace RadarEmpleo.Data.Migraciones
                     b.Property<bool>("AceptadaPorEduardo")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("AvisoRevision")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("CambiosJson")
                         .HasColumnType("TEXT");
 
@@ -645,6 +649,10 @@ namespace RadarEmpleo.Data.Migraciones
                         .HasColumnType("TEXT");
 
                     b.Property<string>("EstadoAlFallar")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EstadoAntesDeRevisar")
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
 

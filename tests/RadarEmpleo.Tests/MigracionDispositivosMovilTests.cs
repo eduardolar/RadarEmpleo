@@ -12,7 +12,7 @@ namespace RadarEmpleo.Tests;
 /// </summary>
 public sealed class MigracionDispositivosMovilTests : IDisposable
 {
-    private const string MigracionAnterior = "20261204203312_TextoOferta";
+    private const string MigracionAnterior = "20261205105531_VolverARevisar";
 
     private readonly string _carpeta = Path.Combine(Path.GetTempPath(), $"radar-tests-movil-{Guid.NewGuid():N}");
     private readonly string _ruta;
