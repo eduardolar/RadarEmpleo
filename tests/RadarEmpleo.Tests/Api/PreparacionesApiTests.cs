@@ -750,6 +750,45 @@ public sealed class PreparacionesApiTests
     }
 
     [Fact]
+    public async Task Corregido_VuelveASacarElPdf_200_YConLaVersionViejaOSinElla_409Y400()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        var prep = await PreparacionAsync(fabrica, candidatura, p => ConFallos(p));
+        DocumentosDeLaVuelta(fabrica, prep);
+        var publicada = await LeerAsync(await PostJson(http, $"/api/preparaciones/{prep}/usar-igualmente"), HttpStatusCode.OK);
+        var cv = publicada.GetProperty("documentos").EnumerateArray().Single(d => d.GetProperty("tipo").GetString() == "CV");
+        var leida = cv.GetProperty("fechaAlta").GetDateTime();
+        ((RelojFijo)fabrica.Services.GetRequiredService<IClock>()).Avanzar(TimeSpan.FromMinutes(5));
+        var url = $"/api/preparaciones/{prep}/documentos/cv/corregido";
+
+        Assert.Equal("fechaAltaLeida", (await LeerAsync(await PostJson(http, url), HttpStatusCode.BadRequest))
+            .GetProperty("errors").EnumerateObject().Single().Name);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostJson(http, $"/api/preparaciones/{prep}/documentos/otro/corregido",
+            new { fechaAltaLeida = leida })).StatusCode);
+        Assert.Equal(PreparacionesController.MensajeNoEncontrada, (await LeerAsync(await PostJson(http, "/api/preparaciones/999/documentos/cv/corregido",
+            new { fechaAltaLeida = leida }), HttpStatusCode.NotFound)).GetProperty("detail").GetString());
+
+        var p = await LeerAsync(await PostJson(http, url, new { fechaAltaLeida = leida }), HttpStatusCode.OK);
+
+        var nuevo = p.GetProperty("documentos").EnumerateArray().Single(d => d.GetProperty("tipo").GetString() == "CV");
+        Assert.Equal(cv.GetProperty("id").GetInt32(), nuevo.GetProperty("id").GetInt32());
+        Assert.Equal(leida.AddMinutes(5), nuevo.GetProperty("fechaAlta").GetDateTime());
+        var pdf = Path.Combine(fabrica.CarpetaCurriculum, "Candidaturas", Semana, "CV_Ejemplo_Persona_NET_AcmeSoftware_2.pdf");
+        Assert.Equal(ConversorPdfFalsoPdf, File.ReadAllBytes(pdf));
+        await using (var db = await BdAsync(fabrica))
+            Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(ConversorPdfFalsoPdf)),
+                (await db.Documentos.SingleAsync(d => d.Id == nuevo.GetProperty("id").GetInt32())).HashSha256);
+
+        // Otra pestaña con la versión de antes: no se repite.
+        await Conflicto(await PostJson(http, url, new { fechaAltaLeida = leida }), CodigosPreparacion.Cambiada,
+            DocumentoCorregidoService.MensajeCambiado);
+    }
+
+    private static readonly byte[] ConversorPdfFalsoPdf = RadarEmpleo.Services.Pdf.ConversorPdfFalso.PdfEnBlanco(1);
+
+    [Fact]
     public async Task UsarIgualmente_ConFallosDeLasReglas_409SinPublicarNada()
     {
         using var fabrica = Fabrica();

@@ -22,6 +22,8 @@
         <input matInput formControlName="enlace" type="url" inputmode="url" />
         @if (soloBasicos() && portalDetectado()) {
           <mat-hint>Se apuntará el portal: {{ portalDetectado() }}</mat-hint>
+        } @else if (quitaraTextoPegado()) {
+          <mat-hint>Si cambias el enlace, se quitará el texto de la oferta que pegaste.</mat-hint>
         }
         <mat-error>{{ mensajeError(formulario.controls.enlace.errors, campos.enlace) }}</mat-error>
       </mat-form-field>

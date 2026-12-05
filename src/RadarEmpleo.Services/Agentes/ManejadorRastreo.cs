@@ -152,8 +152,8 @@ public sealed class ManejadorRastreo(IDbContextFactory<AppDbContext> factory, IL
 
     /// <summary>
     /// «12 ofertas nuevas en el rastreo de hoy.» (las que quedan pendientes) y, si los hay, «2 portales sin revisar.»,
-    /// «3 enlaces de fuera de los portales: míralos con cuidado.», «He apartado 2 ofertas porque su enlace no es de un portal
-    /// conocido: míralas antes de descartarlas.» y «He apartado 1 oferta que no estaba en la respuesta de Claude: mírala
+    /// «3 enlaces de fuera de los portales: míralos con cuidado.», «2 ofertas apartadas porque su enlace no es de un portal
+    /// conocido: míralas antes de descartarlas.» y «1 oferta apartada que no estaba en la respuesta de Claude: mírala
     /// antes de descartarla.». Pura.
     /// </summary>
     public static string Resumen(int ofertas, int portalesSinRevisar, int enlacesDeFuera, int apartadasPorEnlace, int apartadasSinRespuesta)
@@ -179,14 +179,14 @@ public sealed class ManejadorRastreo(IDbContextFactory<AppDbContext> factory, IL
         texto += apartadasPorEnlace switch
         {
             0 => "",
-            1 => " He apartado 1 oferta porque su enlace no es de un portal conocido: mírala antes de descartarla.",
-            var n => $" He apartado {n} ofertas porque su enlace no es de un portal conocido: míralas antes de descartarlas."
+            1 => " 1 oferta apartada porque su enlace no es de un portal conocido: mírala antes de descartarla.",
+            var n => $" {n} ofertas apartadas porque su enlace no es de un portal conocido: míralas antes de descartarlas."
         };
         return texto + apartadasSinRespuesta switch
         {
             0 => "",
-            1 => " He apartado 1 oferta que no estaba en la respuesta de Claude: mírala antes de descartarla.",
-            var n => $" He apartado {n} ofertas que no estaban en la respuesta de Claude: míralas antes de descartarlas."
+            1 => " 1 oferta apartada que no estaba en la respuesta de Claude: mírala antes de descartarla.",
+            var n => $" {n} ofertas apartadas que no estaban en la respuesta de Claude: míralas antes de descartarlas."
         };
     }
 

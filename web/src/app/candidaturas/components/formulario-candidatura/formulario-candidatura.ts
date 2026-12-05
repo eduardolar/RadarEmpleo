@@ -40,7 +40,7 @@ import {
 import { EmpresasService } from '../../services/empresas.service';
 import { CAMPOS_CANDIDATURA, MAXIMOS_CANDIDATURA } from '../../utils/campos-candidatura';
 import { ETIQUETAS_ENCAJE, ETIQUETAS_MODALIDAD, opciones } from '../../utils/etiquetas';
-import { enlaceWeb, normalizarEnlace } from '../../utils/normalizar-enlace';
+import { enlaceWeb, mismaOferta, normalizarEnlace } from '../../utils/normalizar-enlace';
 import { portalDesdeEnlace } from '../../utils/portal-desde-enlace';
 import { puestoDesdeEnlace } from '../../utils/puesto-desde-enlace';
 
@@ -150,6 +150,19 @@ export class FormularioCandidatura {
   /** Portal reconocido en el enlace (en el alta rápida se manda sin enseñar el campo) */
   protected readonly portalDetectado = toSignal(this.enlaceEscrito.pipe(map(portalDesdeEnlace)), {
     initialValue: null,
+  });
+
+  private readonly valorEnlace = toSignal(this.formulario.controls.enlace.valueChanges, {
+    initialValue: '',
+  });
+  /** Al editar con otro enlace la API quita el texto pegado de la oferta (era el de la otra) */
+  protected readonly quitaraTextoPegado = computed(() => {
+    const inicial = this.inicial();
+    return (
+      inicial?.textoOferta != null &&
+      normalizarEnlace(this.valorEnlace()) !== null &&
+      !mismaOferta(inicial.enlace, this.valorEnlace())
+    );
   });
 
   // Lo último que se puso en Puesto a partir del enlace (si se escribe otra cosa, ya no se toca)
