@@ -200,11 +200,49 @@ public sealed class ManejadorAnalizarEncajeTests : IDisposable
         var ejecucion = await AnalizarAsync(id);
 
         Assert.Equal(EstadoEjecucion.Ok, ejecucion.Estado);
-        Assert.StartsWith("Tiro largo. No se ha podido leer la oferta: pega su texto en la ficha y vuelve a analizar. Pega: ", ejecucion.Resumen);
+        Assert.Equal("Tiro largo. Pega: Piden inglés B2. No se pudo leer la oferta.", ejecucion.Resumen);
         Assert.Equal("NoSeSabe", Json(ejecucion).GetProperty("estadoOferta").GetString());
         Assert.False(Json(ejecucion).GetProperty("ofertaLeida").GetBoolean());
         Assert.Contains(PromptAnalizarEncaje.OfertaSinLeer, Assert.Single(_claude.Peticiones).EntradaEstandar);
         Assert.Equal(Encaje.TiroLargo, (await LeerAsync(id))!.Encaje);
+    }
+
+    [Fact]
+    public async Task OfertaQueNoSePuedeLeer_SiCabeEntero_ElResumenDiceDondePegarlaDetrasDeLaPega()
+    {
+        // «No encaja. Sin pega. » y el aviso entero son justo los 120 caracteres.
+        ProgramarClaude(Salida("No", pega: ""));
+
+        var ejecucion = await AnalizarAsync(Sembrar());
+
+        Assert.Equal("No encaja. Sin pega. " + ManejadorAnalizarEncaje.MensajeOfertaSinLeer, ejecucion.Resumen);
+        Assert.Equal(ManejadorAnalizarEncaje.LargoResumen, ejecucion.Resumen!.Length);
+    }
+
+    [Fact]
+    public async Task OfertaQueNoSePuedeLeer_ConUnaPegaQueLlenaElResumen_SeRecortaLaPegaYQuedaElAvisoCorto()
+    {
+        ProgramarClaude(Salida(pega: new string('x', 200)));
+
+        var ejecucion = await AnalizarAsync(Sembrar());
+
+        // 120 = «Encaje medio. Pega: » (20) + 72 «x» + «…» + « No se pudo leer la oferta.» (27).
+        Assert.Equal("Encaje medio. Pega: " + new string('x', 72) + "… No se pudo leer la oferta.", ejecucion.Resumen);
+        Assert.Equal(ManejadorAnalizarEncaje.LargoResumen, ejecucion.Resumen!.Length);
+    }
+
+    [Theory]
+    // «Encaje medio. Pega: » son 20 caracteres y caben 92 antes de «…» y el aviso corto: con 71 «x», el emoji ocupa el 92 y el
+    // 93 y se queda fuera entero; con 70, ocupa el 91 y el 92 y cabe.
+    [InlineData(71, "")]
+    [InlineData(70, "😀")]
+    public async Task OfertaQueNoSePuedeLeer_ConUnEmojiEnElCorteDeLaPega_NoLoParte(int equis, string emojiQueQueda)
+    {
+        ProgramarClaude(Salida(pega: new string('x', equis) + "😀😀" + new string('x', 100)));
+
+        var ejecucion = await AnalizarAsync(Sembrar());
+
+        Assert.Equal("Encaje medio. Pega: " + new string('x', equis) + emojiQueQueda + "… No se pudo leer la oferta.", ejecucion.Resumen);
     }
 
     [Theory]
@@ -218,7 +256,7 @@ public sealed class ManejadorAnalizarEncajeTests : IDisposable
 
         var ejecucion = await AnalizarAsync(Sembrar());
 
-        Assert.StartsWith("Encaje medio. No se ha podido leer la oferta", ejecucion.Resumen);
+        Assert.Equal("Encaje medio. Pega: Piden inglés B2. No se pudo leer la oferta.", ejecucion.Resumen);
         Assert.False(Json(ejecucion).GetProperty("ofertaLeida").GetBoolean());
         Assert.Equal("NoSeSabe", Json(ejecucion).GetProperty("estadoOferta").GetString());
         var prompt = Assert.Single(_claude.Peticiones).EntradaEstandar;
@@ -504,7 +542,7 @@ public sealed class ManejadorAnalizarEncajeTests : IDisposable
         Assert.Equal("- Encaja el puesto.\n- Falla el inglés.", candidatura.Analisis);
         Assert.Equal("Piden inglés B2.", Json(ejecucion).GetProperty("pega").GetString());
         Assert.Equal("- Encaja el puesto.\n- Falla el inglés.", Json(ejecucion).GetProperty("analisis").GetString());
-        Assert.Equal("Encaje medio. No se ha podido leer la oferta: pega su texto en la ficha y vuelve a analizar. Pega: Piden inglés B2.", ejecucion.Resumen);
+        Assert.Equal("Encaje medio. Pega: Piden inglés B2. No se pudo leer la oferta.", ejecucion.Resumen);
     }
 
     [Fact]
