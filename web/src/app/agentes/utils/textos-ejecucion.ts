@@ -41,6 +41,9 @@ export const NOMBRE_TAREA: Record<TareaAgente, string> = {
   MejorarPerfil: 'Mejorar el perfil',
 };
 
+/** La franja fija de arriba en modo Demo */
+export const TEXTO_AVISO_DEMO = 'Demo con datos inventados: se restablece cada hora.';
+
 /** Debajo de cada botón que lanza una tarea de Claude */
 export const AVISO_GASTO = 'Usa un poco de tu tope diario de Claude.';
 

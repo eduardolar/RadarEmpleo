@@ -260,8 +260,15 @@ describe('Navegación', () => {
   });
 
   describe('salir de Apuntar', () => {
-    async function apuntarConAlgoEscrito(): Promise<void> {
+    // Apuntar no pregunta por el modo, pero el layout sí (para el aviso de la demo)
+    async function abrirApuntar(): Promise<RouterTestingHarness> {
       const harness = await RouterTestingHarness.create('/apuntar');
+      http.expectOne('/api/sistema/info').flush(crearSistemaInfo());
+      return harness;
+    }
+
+    async function apuntarConAlgoEscrito(): Promise<void> {
+      const harness = await abrirApuntar();
       const empresa = harness.routeNativeElement!.querySelector<HTMLInputElement>(
         '[formcontrolname="empresa"]',
       )!;
@@ -290,7 +297,7 @@ describe('Navegación', () => {
     });
 
     it('sin nada escrito sale sin preguntar', async () => {
-      await RouterTestingHarness.create('/apuntar');
+      await abrirApuntar();
 
       await TestBed.inject(Router).navigateByUrl('/rastreos');
       responderRastreos();
