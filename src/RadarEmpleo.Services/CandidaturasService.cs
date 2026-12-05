@@ -248,8 +248,8 @@ public class CandidaturasService
         if (candidatura.PuedePasarA(estado))
         {
             await _limites.ExigirCambioEstadoNuevoAsync(db, id);
-            ReglasEnvio.ComprobarPasoAEnviada(estado,
-                await db.Envios.Where(e => e.CandidaturaId == id).Select(e => e.Estado).ToListAsync());
+            // Con la hoja de un portal abierta (LoTerminasTu), ese envío se cierra como Enviada en el mismo guardado (D7).
+            ReglasEnvio.PasoAEnviada(estado, await db.Envios.Where(e => e.CandidaturaId == id).ToListAsync(), _reloj.AhoraUtc);
         }
 
         candidatura.CambiarEstado(
@@ -293,8 +293,8 @@ public class CandidaturasService
 
             var deshecho = candidatura.DeshacerUltimoCambio(cambioId, _reloj.AhoraUtc);
             // Volver a Enviada tampoco se puede con el correo a medias (antes de guardar nada).
-            ReglasEnvio.ComprobarPasoAEnviada(candidatura.Estado,
-                await db.Envios.Where(e => e.CandidaturaId == id).Select(e => e.Estado).ToListAsync());
+            ReglasEnvio.PasoAEnviada(candidatura.Estado, await db.Envios.Where(e => e.CandidaturaId == id).ToListAsync(),
+                _reloj.AhoraUtc);
             db.CambiosEstado.Remove(deshecho.Cambio);
             // El recordatorio tiene la clave ajena opcional: sacarlo de la colección solo lo desligaría.
             if (deshecho.SeguimientoQuitado is { } seguimiento) db.Recordatorios.Remove(seguimiento);

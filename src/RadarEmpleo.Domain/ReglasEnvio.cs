@@ -100,8 +100,6 @@ public static class ReglasEnvio
     public static void ComprobarPasoAEnviada(EstadoCandidatura nuevo, IEnumerable<EstadoEnvio> estadosEnvios)
     {
         if (nuevo != EstadoCandidatura.Enviada) return;
-        // TODO F10 (PR 2): los tres que llaman a esta regla (CandidaturasService.CambiarEstadoAsync, su deshacer e
-        // ImportacionService al aplicar) tienen que cerrar como Enviada el envío por portal en LoTerminasTu (D7).
         // TODO F10c (PR 9): ni esta regla ni MensajePortalEnMarcha distinguen el canal (LinkedIn, InfoJobs, web).
         var estados = estadosEnvios.ToList();
         if (estados.Any(EstadosPortalAMedias.Contains))
@@ -110,6 +108,21 @@ public static class ReglasEnvio
             throw new ReglaNegocioException(MensajeBorradorSinEnviar, CodigosEnvio.CorreoEnMarcha);
         if (estados.Any(e => e is EstadoEnvio.Enviando or EstadoEnvio.SinConfirmar))
             throw new ReglaNegocioException(MensajeCorreoSinConfirmar, CodigosEnvio.CorreoEnMarcha);
+    }
+
+    /// <summary>
+    /// <see cref="ComprobarPasoAEnviada"/> y, si la candidatura pasa a Enviada a mano, cierra como Enviada («La enviaste tú
+    /// por …») el envío por portal en <see cref="EstadoEnvio.LoTerminasTu"/> (D7 de la F10). Devuelve los cerrados.
+    /// </summary>
+    /// <param name="envios">Los de la candidatura que se mueve, seguidos por el contexto para guardarlos con ella.</param>
+    /// <exception cref="ReglaNegocioException">Los de <see cref="ComprobarPasoAEnviada"/>: no cambia nada.</exception>
+    public static IReadOnlyList<Envio> PasoAEnviada(EstadoCandidatura nuevo, IReadOnlyCollection<Envio> envios, DateTime ahoraUtc)
+    {
+        ComprobarPasoAEnviada(nuevo, envios.Select(e => e.Estado));
+        if (nuevo != EstadoCandidatura.Enviada) return [];
+        var cerrados = envios.Where(e => e.PuedeDecirQueLaEnviaste).ToList();
+        foreach (var envio in cerrados) envio.YaLaHeEnviado(null, ahoraUtc);
+        return cerrados;
     }
 
     /// <summary>Los estados de un correo a medias, los que impiden pasar a Enviada a mano (<see cref="ComprobarPasoAEnviada"/>).</summary>
