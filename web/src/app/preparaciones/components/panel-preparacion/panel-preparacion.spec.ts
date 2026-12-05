@@ -701,13 +701,22 @@ describe('PanelPreparacion', () => {
 
     it.each([
       // Con el detail de la API, que dice qué ha pasado (sin él, el texto de la app: ver abajo)
-      ['PreparacionCambiada', 'No está «CV_Ejemplo.docx» al lado del PDF.', true],
-      ['YaEnviada', 'Esta candidatura ya se ha enviado, así que el PDF ya no se cambia.', true],
       [
-        'EnvioActivo',
-        'El correo de esta candidatura se está enviando o ya ha salido, así que el PDF ya no se cambia.',
+        'PreparacionCambiada',
+        'No se ha podido sacar el PDF del CV. No está «CV_Ejemplo.docx» al lado del PDF.',
         true,
       ],
+      [
+        'YaEnviada',
+        'No se ha podido sacar el PDF del CV. Esta candidatura ya se ha enviado, así que el PDF ya no se cambia.',
+        true,
+      ],
+      [
+        'EnvioActivo',
+        'No se ha podido sacar el PDF del CV. El correo de esta candidatura se está enviando o ya ha salido, así que el PDF ya no se cambia.',
+        true,
+      ],
+      // Ya dice qué hacer y ni se ha llegado a sacar el PDF: sin «No se ha podido…» delante
       ['DocumentoNoCorregible', 'No está «CV_Ejemplo.docx» al lado del PDF.', false],
     ])('un 409 %s se explica sin jerga', (codigo, texto, releeLaFicha) => {
       crear(LISTA_CON_AVISOS);
@@ -723,11 +732,11 @@ describe('PanelPreparacion', () => {
         );
       fixture.detectChanges();
 
-      expect(alerta()).toBe(`No se ha podido sacar el PDF del CV. ${texto}`);
+      expect(alerta()).toBe(texto);
       // Junto a los botones, no abajo del panel
       expect(
         elemento().querySelector('.panel-preparacion__a-mano [role="alert"]')?.textContent?.trim(),
-      ).toBe(`No se ha podido sacar el PDF del CV. ${texto}`);
+      ).toBe(texto);
       expect(elemento().querySelector('.panel-preparacion__error-accion')).toBeNull();
       expect(releida).toBe(releeLaFicha);
       expect(botones()).toEqual([BOTON_CV]);
@@ -751,6 +760,70 @@ describe('PanelPreparacion', () => {
       );
       expect(releida).toBe(true);
       http.expectOne('/api/preparaciones/1').flush(crearPreparacion(LISTA_CON_AVISOS));
+    });
+
+    it('un fallo que no es un 409 DocumentoNoCorregible con detail conserva «No se ha podido…»', () => {
+      crear(LISTA_CON_AVISOS);
+
+      boton(BOTON_CV).click();
+      http
+        .expectOne('/api/preparaciones/1/documentos/cv/corregido')
+        .flush(
+          { detail: 'Word no ha podido abrir el documento.' },
+          { status: 500, statusText: 'Server Error' },
+        );
+      fixture.detectChanges();
+      expect(alerta()).toBe(
+        'No se ha podido sacar el PDF del CV. Word no ha podido abrir el documento.',
+      );
+
+      // Sin detail, el texto genérico de la API no basta: lleva delante qué ha fallado
+      boton(BOTON_CV).click();
+      http
+        .expectOne('/api/preparaciones/1/documentos/cv/corregido')
+        .flush({ codigo: 'DocumentoNoCorregible' }, { status: 409, statusText: 'Conflict' });
+      fixture.detectChanges();
+      expect(alerta()).toMatch(/^No se ha podido sacar el PDF del CV\. /);
+      http.expectOne('/api/preparaciones/1').flush(crearPreparacion(LISTA_CON_AVISOS));
+    });
+
+    it('el error se trae a la vista al salir, para que no quede debajo de la barra del móvil', () => {
+      const scroll = vi.fn();
+      // jsdom no implementa scrollIntoView
+      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+        value: scroll,
+        configurable: true,
+        writable: true,
+      });
+      try {
+        crear(LISTA_CON_AVISOS);
+        expect(scroll).not.toHaveBeenCalled();
+
+        boton(BOTON_CV).click();
+        http.expectOne('/api/preparaciones/1/documentos/cv/corregido').flush(
+          {
+            detail:
+              'El Word no ha cambiado desde que la app lo preparó: guárdalo y pulsa otra vez.',
+            codigo: 'DocumentoNoCorregible',
+          },
+          { status: 409, statusText: 'Conflict' },
+        );
+        fixture.detectChanges();
+
+        expect(scroll).toHaveBeenCalledTimes(1);
+        expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+        expect(scroll.mock.contexts[0]).toBe(
+          elemento().querySelector('.panel-preparacion__error-corregir'),
+        );
+        // Sin animación: respeta prefers-reduced-motion
+        expect(scroll.mock.calls[0][0]).not.toHaveProperty('behavior');
+        http.expectOne('/api/preparaciones/1').flush(crearPreparacion(LISTA_CON_AVISOS));
+        fixture.detectChanges();
+        // El refresco no lo vuelve a mover: solo al salir el error
+        expect(scroll).toHaveBeenCalledTimes(1);
+      } finally {
+        delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+      }
     });
 
     it('usa el PDF vigente de cada tipo, no uno antiguo de la ficha', () => {

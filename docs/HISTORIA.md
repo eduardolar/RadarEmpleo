@@ -301,9 +301,9 @@ Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vu
 
 1. **F9**: la prueba real del correo.
 2. **F13**: la demo pública con datos inventados (en marcha).
-3. **F10**: enviar por portal, con el último clic mío.
-4. **F12**: el móvil.
+3. **F10**: enviar por portal. Plan aprobado el 05/12 ([F10-PLAN.md](F10-PLAN.md)): en LinkedIn e InfoJobs la app prepara una hoja con todo y solicito yo, porque sus condiciones prohíben automatizar ([D45](DECISIONES.md#d45)).
+4. **F12**: el móvil. Plan aprobado el 05/12 ([F12-PLAN.md](F12-PLAN.md)): la misma web instalada como PWA, por Tailscale y con un código por móvil ([D49](DECISIONES.md#d49) a [D52](DECISIONES.md#d52)).
 5. **F15 y F16**: preparar entrevistas y propuestas para LinkedIn (solo propone, nunca publica).
 6. **F11**: el modo automático, al final o recortado.
 
-El porqué de este orden está en [DECISIONES.md](DECISIONES.md#d20).
+El porqué de este orden está en [DECISIONES.md](DECISIONES.md#d20). Entre medias, sin ser fase: «Volver a revisar» una preparación ([VOLVER-A-REVISAR-PLAN.md](VOLVER-A-REVISAR-PLAN.md), [D48](DECISIONES.md#d48)) y el paso de los tests a xUnit v3 ([D53](DECISIONES.md#d53)), los dos aprobados el 05/12.

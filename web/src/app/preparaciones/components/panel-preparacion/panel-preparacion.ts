@@ -39,6 +39,7 @@ import {
 import { PreparacionesService } from '../../services/preparaciones.service';
 import {
   documentosDe,
+  errorCorregidoSeExplicaSolo,
   ETIQUETA_ESTADO_PREPARACION,
   etiquetaListaConAvisos,
   fraseRevisarAMano,
@@ -129,6 +130,7 @@ export class PanelPreparacion {
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly marco = viewChild.required<ElementRef<HTMLElement>>('marco');
+  private readonly parrafoErrorCorregir = viewChild<ElementRef<HTMLElement>>('errorCorregir');
 
   readonly preparacion = input.required<Preparacion>();
   /** La API ya no la encuentra: se dice en vez de quitar el panel sin más */
@@ -433,6 +435,14 @@ export class PanelPreparacion {
         this.marco().nativeElement.focus({ preventScroll: true });
       }
     });
+
+    // En el móvil el botón puede estar justo encima de la barra inferior y el error saldría debajo: se trae a la
+    // vista (el scroll-padding-bottom de styles.css descuenta la barra). Sin animación, por quien reduce el
+    // movimiento; jsdom no implementa scrollIntoView
+    afterRenderEffect(() => {
+      this.errorCorregir();
+      this.parrafoErrorCorregir()?.nativeElement.scrollIntoView?.({ block: 'nearest' });
+    });
   }
 
   /** Para la ficha, cuando el panel ocupa el sitio del botón pulsado */
@@ -541,8 +551,14 @@ export class PanelPreparacion {
               });
             }
           } else {
+            const explicacion = corregir
+              ? textoErrorCorregido(error)
+              : textoErrorPreparacion(error);
             this.fallo.set({
-              texto: `${noSeHaPodido}. ${corregir ? textoErrorCorregido(error) : textoErrorPreparacion(error)}`,
+              texto:
+                corregir && errorCorregidoSeExplicaSolo(error)
+                  ? explicacion
+                  : `${noSeHaPodido}. ${explicacion}`,
               conflicto: error.estado === 409,
               corregir,
             });
