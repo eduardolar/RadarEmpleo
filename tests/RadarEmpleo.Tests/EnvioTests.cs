@@ -41,22 +41,25 @@ public class EnvioTests
     }
 
     /// <summary>Cada operación, los estados desde los que vale, a cuál lleva y el error (mensaje y código) desde los demás.</summary>
-    private static readonly Dictionary<string, (Action<Envio> Hacer, EstadoEnvio Desde, EstadoEnvio? A, string Mensaje, string Codigo)> Operaciones = new()
+    private static readonly Dictionary<string, (Action<Envio> Hacer, EstadoEnvio[] Desde, EstadoEnvio? A, string Mensaje, string Codigo)> Operaciones = new()
     {
-        ["EditarCorreo"] = (e => e.EditarCorreo(De, "otra@inditec.example", "Otro", "Otro texto", [Cv]), EstadoEnvio.EsperaTuOk, null,
+        ["EditarCorreo"] = (e => e.EditarCorreo(De, "otra@inditec.example", "Otro", "Otro texto", [Cv]), [EstadoEnvio.EsperaTuOk], null,
             Envio.MensajeNoEditable, CodigosEnvio.NoEditable),
-        ["EmpezarEnvio"] = (e => e.EmpezarEnvio("Ana@Hotmail.example", Luego), EstadoEnvio.EsperaTuOk, EstadoEnvio.Enviando,
+        ["EmpezarEnvio"] = (e => e.EmpezarEnvio("Ana@Hotmail.example", Luego), [EstadoEnvio.EsperaTuOk], EstadoEnvio.Enviando,
             Envio.MensajeNoConfirmable, CodigosEnvio.NoConfirmable),
-        ["Cancelar"] = (e => e.Cancelar(Luego), EstadoEnvio.EsperaTuOk, EstadoEnvio.Cancelada, Envio.MensajeNoEditable, CodigosEnvio.NoEditable),
-        ["MarcarEnviada"] = (e => e.MarcarEnviada(Luego), EstadoEnvio.Enviando, EstadoEnvio.Enviada, Envio.MensajeNoEnviando, CodigosEnvio.NoConfirmable),
-        ["Rechazar"] = (e => e.Rechazar("Outlook no lo admite", Luego), EstadoEnvio.Enviando, EstadoEnvio.EsperaTuOk,
+        ["Cancelar"] = (e => e.Cancelar(Luego), [EstadoEnvio.EsperaTuOk, EstadoEnvio.LoTerminasTu], EstadoEnvio.Cancelada,
+            Envio.MensajeNoEditable, CodigosEnvio.NoEditable),
+        ["MarcarEnviada"] = (e => e.MarcarEnviada(Luego), [EstadoEnvio.Enviando], EstadoEnvio.Enviada, Envio.MensajeNoEnviando, CodigosEnvio.NoConfirmable),
+        ["Rechazar"] = (e => e.Rechazar("Outlook no lo admite", Luego), [EstadoEnvio.Enviando], EstadoEnvio.EsperaTuOk,
             Envio.MensajeNoEnviando, CodigosEnvio.NoConfirmable),
-        ["DejarSinConfirmar"] = (e => e.DejarSinConfirmar("Sin respuesta", Luego), EstadoEnvio.Enviando, EstadoEnvio.SinConfirmar,
+        ["DejarSinConfirmar"] = (e => e.DejarSinConfirmar("Sin respuesta", Luego), [EstadoEnvio.Enviando], EstadoEnvio.SinConfirmar,
             Envio.MensajeNoEnviando, CodigosEnvio.NoConfirmable),
-        ["ConfirmarQueSalio"] = (e => e.ConfirmarQueSalio(Luego), EstadoEnvio.SinConfirmar, EstadoEnvio.Enviada,
+        ["ConfirmarQueSalio"] = (e => e.ConfirmarQueSalio(Luego), [EstadoEnvio.SinConfirmar], EstadoEnvio.Enviada,
             Envio.MensajeNoSinConfirmar, CodigosEnvio.NoConfirmable),
-        ["ConfirmarQueNoSalio"] = (e => e.ConfirmarQueNoSalio(Luego), EstadoEnvio.SinConfirmar, EstadoEnvio.Fallido,
-            Envio.MensajeNoSinConfirmar, CodigosEnvio.NoConfirmable)
+        ["ConfirmarQueNoSalio"] = (e => e.ConfirmarQueNoSalio(Luego), [EstadoEnvio.SinConfirmar], EstadoEnvio.Fallido,
+            Envio.MensajeNoSinConfirmar, CodigosEnvio.NoConfirmable),
+        ["YaLaHeEnviado"] = (e => e.YaLaHeEnviado(null, Luego), [EstadoEnvio.LoTerminasTu], EstadoEnvio.Enviada,
+            Envio.MensajeNoPendientePortal, CodigosEnvio.NoConfirmable)
     };
 
     public static TheoryData<string, EstadoEnvio> TodasLasTransiciones()
@@ -76,7 +79,7 @@ public class EnvioTests
         var e = En(desde);
         var antes = JsonSerializer.Serialize(e);
 
-        if (desde == valeDesde)
+        if (valeDesde.Contains(desde))
         {
             hacer(e);
             Assert.Equal(a ?? desde, e.Estado);
@@ -224,7 +227,11 @@ public class EnvioTests
     [Fact]
     public void Ocupa_SoloLosEstadosDelIndice()
     {
-        EstadoEnvio[] ocupan = [EstadoEnvio.Rellenando, EstadoEnvio.EsperaTuOk, EstadoEnvio.Enviando, EstadoEnvio.Enviada, EstadoEnvio.SinConfirmar];
+        EstadoEnvio[] ocupan =
+        [
+            EstadoEnvio.Comprobando, EstadoEnvio.Rellenando, EstadoEnvio.EsperaTuOk, EstadoEnvio.Enviando, EstadoEnvio.Enviada,
+            EstadoEnvio.NecesitaTuAyuda, EstadoEnvio.LoTerminasTu, EstadoEnvio.SinConfirmar
+        ];
         Assert.Equal(ocupan, Enum.GetValues<EstadoEnvio>().Where(estado => En(estado).Ocupa));
         Assert.Equal(ocupan, Envio.EstadosQueOcupan);
         Assert.Equal(11, Enum.GetValues<EstadoEnvio>().Length);

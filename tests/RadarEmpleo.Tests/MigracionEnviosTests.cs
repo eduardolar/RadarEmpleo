@@ -176,8 +176,9 @@ public sealed class MigracionEnviosTests : IDisposable
         Assert.All(_indicesAntes, antes => Assert.Equal(antes.Value, despues[antes.Key]));
         Assert.Equal("""CREATE INDEX "IX_Envios_CandidaturaId" ON "Envios" ("CandidaturaId")""", despues["IX_Envios_CandidaturaId"]);
         Assert.Equal("""CREATE INDEX "IX_Envios_PreparacionId" ON "Envios" ("PreparacionId")""", despues["IX_Envios_PreparacionId"]);
+        // El filtro es el de la última migración (EnviosPortal le añade los estados de la F10: MigracionEnviosPortalTests).
         Assert.Equal(
-            """CREATE UNIQUE INDEX "IX_Envios_CandidaturaId_Ocupa" ON "Envios" ("CandidaturaId") WHERE "Estado" IN ('Rellenando', 'EsperaTuOk', 'Enviando', 'Enviada', 'SinConfirmar')""",
+            """CREATE UNIQUE INDEX "IX_Envios_CandidaturaId_Ocupa" ON "Envios" ("CandidaturaId") WHERE "Estado" IN ('Comprobando', 'Rellenando', 'EsperaTuOk', 'Enviando', 'Enviada', 'NecesitaTuAyuda', 'LoTerminasTu', 'SinConfirmar')""",
             despues[AppDbContext.IndiceEnvioQueOcupa]);
     }
 
@@ -208,8 +209,7 @@ public sealed class MigracionEnviosTests : IDisposable
     public async Task OtroEnvioDeLaMismaCandidatura_SoloLoRechazaLaBdSiElPrimeroOcupa(EstadoEnvio estadoDelPrimero)
     {
         var primero = await GuardarAsync(En(estadoDelPrimero));
-        var ocupa = estadoDelPrimero is EstadoEnvio.Rellenando or EstadoEnvio.EsperaTuOk or EstadoEnvio.Enviando
-            or EstadoEnvio.Enviada or EstadoEnvio.SinConfirmar;
+        var ocupa = estadoDelPrimero is not (EstadoEnvio.Cancelada or EstadoEnvio.Fallido or EstadoEnvio.OfertaCerrada);
 
         if (ocupa)
         {

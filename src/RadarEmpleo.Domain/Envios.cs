@@ -28,7 +28,10 @@ public enum EstadoEnvio
     Enviada,
     /// <summary>F10: el agente se ha parado y necesita a Eduardo (un captcha, un dato que falta…).</summary>
     NecesitaTuAyuda,
-    /// <summary>F10: el agente lo deja a medias para que Eduardo lo termine a mano.</summary>
+    /// <summary>
+    /// F10: Eduardo solicita él mismo en el portal con la hoja de solicitud y dice «Ya la he enviado» (en la F10a, siempre;
+    /// en la F10c, cuando el agente lo deja a medias).
+    /// </summary>
     LoTerminasTu,
     /// <summary>No se sabe si salió (Graph no contestó, la app se cerró a medias): lo dice Eduardo.</summary>
     SinConfirmar,
@@ -73,6 +76,11 @@ public static class CodigosEnvio
     public const string CuentaCambiada = "CuentaCambiada";
     /// <summary>Pasar la candidatura a Enviada a mano con su correo a medias (borrador, enviándose o sin confirmar).</summary>
     public const string CorreoEnMarcha = "CorreoEnMarcha";
+    /// <summary>
+    /// Pasar la candidatura a Enviada a mano mientras el agente rellena el portal o espera a Eduardo (F10c). Uno que
+    /// Eduardo termina él (<see cref="EstadoEnvio.LoTerminasTu"/>) no lo impide: se cierra como Enviada (D7 de la F10).
+    /// </summary>
+    public const string PortalEnMarcha = "PortalEnMarcha";
 }
 
 /// <summary>
@@ -83,6 +91,11 @@ public static class CodigosEnvio
 ///                                     Enviando ─DejarSinConfirmar→ SinConfirmar  (no se sabe, o la app se cerró)
 /// EsperaTuOk ─Cancelar→ Cancelada
 /// SinConfirmar ─ConfirmarQueSalio→ Enviada | ─ConfirmarQueNoSalio→ Fallido
+/// </code>
+/// Por un portal (F10a, LinkedIn, InfoJobs o la web de la empresa), Eduardo solicita él mismo en su navegador:
+/// <code>
+/// (NuevoPorPortal) → LoTerminasTu ─YaLaHeEnviado→ Enviada
+///                    LoTerminasTu ─Cancelar→ Cancelada
 /// </code>
 /// Cualquier otra transición lanza <see cref="ReglaNegocioException"/> con su <see cref="CodigosEnvio"/> y no cambia nada.
 /// El destino, el asunto y el cuerpo pasan por <see cref="ValidacionCorreo"/>, y <see cref="HashResumen"/> es siempre el
@@ -97,6 +110,15 @@ public class Envio
     public const int MaximoAdjuntos = 2;
 
     public const string MensajeNoEditable = "Este correo ya no es un borrador: no se puede cambiar ni descartar.";
+    public const string MensajeNoDescartablePortal = "Esta solicitud por el portal ya no está pendiente: no se puede descartar.";
+    public const string MensajeNoPendientePortal = "Esta solicitud por el portal ya no está pendiente de que la envíes.";
+    public const string MensajeEnlaceLargo = "El enlace de la oferta es demasiado largo.";
+    public const string MensajeSinEnlace = "La candidatura no tiene el enlace de la oferta: añádelo en la ficha para solicitarla por el portal.";
+    public const string MensajeEnlaceNoValido = "El enlace de la oferta no es una dirección web válida: corrígelo en la ficha.";
+    public const string MensajeTextoConfirmacionLargo = "El texto de confirmación no puede pasar de 200 caracteres.";
+    public const string MensajeTextoConfirmacionNoValido = "El texto de confirmación tiene caracteres de control o invisibles.";
+    /// <summary>Campos de los 400 del envío por portal: el enlace es el de la candidatura; el texto, el que pega Eduardo.</summary>
+    public const string CampoEnlace = "enlace", CampoTextoConfirmacion = "textoConfirmacion";
     public const string MensajeNoConfirmable = "Este correo ya no espera tu OK: se ha enviado, se está enviando o se ha descartado.";
     public const string MensajeNoEnviando = "Este correo no se está enviando.";
     public const string MensajeNoSinConfirmar = "Solo se puede decir si salió de un correo que está sin confirmar.";
@@ -123,14 +145,20 @@ public class Envio
     public CanalEnvio Canal { get; private set; }
     public ModoEnvio Modo { get; private set; }
     public EstadoEnvio Estado { get; private set; }
-    /// <summary>Una sola dirección, en minúsculas. Vacía mientras Eduardo no la escribe (no se puede enviar así).</summary>
+    /// <summary>
+    /// Correo: una sola dirección, en minúsculas, vacía mientras Eduardo no la escribe (no se puede enviar así). Portal: el
+    /// enlace de la oferta con https.
+    /// </summary>
     public string Destino { get; private set; } = "";
     public string Asunto { get; private set; } = "";
     /// <summary>Texto plano, con los saltos como <c>\n</c>.</summary>
     public string Cuerpo { get; private set; } = "";
     /// <summary>Los <see cref="AdjuntoEnvio"/>, en JSON (<see cref="LeerAdjuntos"/>).</summary>
     public string AdjuntosJson { get; private set; } = "[]";
-    /// <summary>El <see cref="ResumenEnvio.Hash"/> de la cuenta, el destino, el asunto, el cuerpo y los adjuntos guardados.</summary>
+    /// <summary>
+    /// El <see cref="ResumenEnvio.Hash"/> de la cuenta, el destino, el asunto, el cuerpo y los adjuntos guardados; por portal,
+    /// el <see cref="ResumenEnvio.HashPortal"/> del canal, el enlace y los adjuntos.
+    /// </summary>
     public string HashResumen { get; private set; } = "";
     /// <summary>
     /// La cuenta desde la que sale, en minúsculas: la conectada cuando se hizo o se editó la vista previa (la que vio
@@ -151,16 +179,24 @@ public class Envio
     /// </summary>
     public string? Error { get; private set; }
 
-    /// <summary>Los estados que cuentan para «un solo envío por candidatura» (el índice único filtrado de la BD).</summary>
+    /// <summary>
+    /// Los estados que cuentan para «un solo envío por candidatura», por cualquier canal (el índice único filtrado de la BD):
+    /// todos menos los que acaban sin enviar (Cancelada, Fallido, OfertaCerrada).
+    /// </summary>
     public static readonly IReadOnlyList<EstadoEnvio> EstadosQueOcupan =
-        [EstadoEnvio.Rellenando, EstadoEnvio.EsperaTuOk, EstadoEnvio.Enviando, EstadoEnvio.Enviada, EstadoEnvio.SinConfirmar];
+    [
+        EstadoEnvio.Comprobando, EstadoEnvio.Rellenando, EstadoEnvio.EsperaTuOk, EstadoEnvio.Enviando, EstadoEnvio.Enviada,
+        EstadoEnvio.NecesitaTuAyuda, EstadoEnvio.LoTerminasTu, EstadoEnvio.SinConfirmar
+    ];
 
     /// <summary>Impide crear otro envío para la misma candidatura.</summary>
     public bool Ocupa => EstadosQueOcupan.Contains(Estado);
 
     public bool PuedeEditar => Estado == EstadoEnvio.EsperaTuOk;
     public bool PuedeConfirmar => Estado == EstadoEnvio.EsperaTuOk;
-    public bool PuedeCancelar => Estado == EstadoEnvio.EsperaTuOk;
+    public bool PuedeCancelar => Estado is EstadoEnvio.EsperaTuOk or EstadoEnvio.LoTerminasTu;
+    /// <summary>Por portal, pendiente de que Eduardo solicite: puede decir «Ya la he enviado».</summary>
+    public bool PuedeDecirQueLaEnviaste => Estado == EstadoEnvio.LoTerminasTu;
     /// <summary>Sin confirmar: Eduardo puede decir «Sí, salió» o «No salió».</summary>
     public bool PuedeMarcarEnviada => Estado == EstadoEnvio.SinConfirmar;
 
@@ -186,6 +222,38 @@ public class Envio
         };
         envio.Guardar(de, para, asunto, cuerpo, adjuntos);
         return envio;
+    }
+
+    /// <summary>
+    /// Un envío por portal en LoTerminasTu desde <paramref name="ahoraUtc"/>, en modo Manual: Eduardo solicita en su
+    /// navegador con la hoja de solicitud y dice «Ya la he enviado». Sin asunto, cuerpo ni cuenta.
+    /// </summary>
+    /// <param name="enlace">El de la candidatura: se guarda en <see cref="Destino"/> con https (<see cref="Enlaces.ConHttps"/>).</param>
+    /// <exception cref="ArgumentException">El canal es el correo (va por <see cref="Nuevo"/>) o no existe, o los adjuntos
+    /// son más de <see cref="MaximoAdjuntos"/> o están mal formados (los elige el servidor).</exception>
+    /// <exception cref="ValidacionException">El enlace falta, no es una dirección web, lleva usuario o contraseña, o pasa
+    /// de <see cref="LargoDestino"/> (campo <c>enlace</c>).</exception>
+    /// <exception cref="ReglaNegocioException">Sin adjuntos (<see cref="CodigosEnvio.SinAdjuntos"/>).</exception>
+    public static Envio NuevoPorPortal(int candidaturaId, int preparacionId, CanalEnvio canal, string? enlace,
+        IReadOnlyCollection<AdjuntoEnvio> adjuntos, DateTime ahoraUtc)
+    {
+        if (canal == CanalEnvio.Correo || !Enum.IsDefined(canal))
+            throw new ArgumentException("Un envío por portal es por LinkedIn, InfoJobs o la web de la empresa.", nameof(canal));
+        var destino = EnlacePortal(enlace);
+        ComprobarAdjuntos(adjuntos);
+        return new Envio
+        {
+            CandidaturaId = candidaturaId,
+            PreparacionId = preparacionId,
+            Canal = canal,
+            Modo = ModoEnvio.Manual,
+            Estado = EstadoEnvio.LoTerminasTu,
+            Destino = destino,
+            AdjuntosJson = SerializarAdjuntos(adjuntos),
+            HashResumen = ResumenEnvio.HashPortal(canal, destino, adjuntos),
+            FechaAlta = ahoraUtc,
+            FechaEstado = ahoraUtc
+        };
     }
 
     /// <summary>
@@ -224,7 +292,9 @@ public class Envio
     /// El resumen de lo guardado con <paramref name="adjuntos"/> releídos del disco: si no es <see cref="HashResumen"/>, algo
     /// ha cambiado desde la vista previa.
     /// </summary>
-    public string CalcularResumen(IEnumerable<AdjuntoEnvio> adjuntos) => ResumenEnvio.Hash(CuentaRemitente, Destino, Asunto, Cuerpo, adjuntos);
+    public string CalcularResumen(IEnumerable<AdjuntoEnvio> adjuntos) => Canal == CanalEnvio.Correo
+        ? ResumenEnvio.Hash(CuentaRemitente, Destino, Asunto, Cuerpo, adjuntos)
+        : ResumenEnvio.HashPortal(Canal, Destino, adjuntos);
 
     /// <summary>
     /// Es un «Enviar correo» repetido (doble clic, reintento del navegador): ya se está enviando, ya salió o quedó sin
@@ -283,13 +353,47 @@ public class Envio
         Pasar(EstadoEnvio.SinConfirmar, ahoraUtc);
     }
 
-    /// <summary>EsperaTuOk → Cancelada: Eduardo descarta el borrador.</summary>
-    /// <exception cref="ReglaNegocioException">No está en EsperaTuOk (<see cref="CodigosEnvio.NoEditable"/>).</exception>
+    /// <summary>EsperaTuOk o LoTerminasTu → Cancelada: Eduardo descarta el borrador o la solicitud por el portal.</summary>
+    /// <exception cref="ReglaNegocioException">En otro estado (<see cref="CodigosEnvio.NoEditable"/>).</exception>
     public void Cancelar(DateTime ahoraUtc)
     {
-        if (!PuedeCancelar) throw new ReglaNegocioException(MensajeNoEditable, CodigosEnvio.NoEditable);
+        if (!PuedeCancelar)
+            throw new ReglaNegocioException(Canal == CanalEnvio.Correo ? MensajeNoEditable : MensajeNoDescartablePortal,
+                CodigosEnvio.NoEditable);
         Pasar(EstadoEnvio.Cancelada, ahoraUtc);
     }
+
+    /// <summary>
+    /// LoTerminasTu → Enviada: Eduardo ha solicitado él mismo en el portal. <see cref="TextoConfirmacion"/> es lo que haya
+    /// pegado del portal (con los saltos y espacios seguidos como un espacio) o, si no pega nada, «La enviaste tú por …».
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">No está en LoTerminasTu (<see cref="CodigosEnvio.NoConfirmable"/>).</exception>
+    /// <exception cref="ValidacionException">El texto pasa de <see cref="LargoTextoConfirmacion"/> o tiene controles,
+    /// invisibles o marcas de dirección del texto (campo <c>textoConfirmacion</c>): no cambia nada.</exception>
+    public void YaLaHeEnviado(string? textoConfirmacion, DateTime ahoraUtc)
+    {
+        if (!PuedeDecirQueLaEnviaste) throw new ReglaNegocioException(MensajeNoPendientePortal, CodigosEnvio.NoConfirmable);
+        var texto = string.Join(' ', (textoConfirmacion ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (texto.Length > LargoTextoConfirmacion)
+            throw new ValidacionException(MensajeTextoConfirmacionLargo, CampoTextoConfirmacion);
+        if (Textos.PrimerInvisibleSalvoEmoji(texto) is not null)
+            throw new ValidacionException(MensajeTextoConfirmacionNoValido, CampoTextoConfirmacion);
+
+        ConfirmadoEn = ahoraUtc;
+        FechaEnvio = ahoraUtc;
+        TextoConfirmacion = texto.Length > 0 ? texto : $"La enviaste tú por {NombrePortal(Canal)}.";
+        Error = null;
+        Pasar(EstadoEnvio.Enviada, ahoraUtc);
+    }
+
+    /// <summary>Cómo se nombra el canal en una frase: «LinkedIn», «InfoJobs», «la web de la empresa» o «correo».</summary>
+    public static string NombrePortal(CanalEnvio canal) => canal switch
+    {
+        CanalEnvio.LinkedIn => "LinkedIn",
+        CanalEnvio.InfoJobs => "InfoJobs",
+        CanalEnvio.WebEmpresa => "la web de la empresa",
+        _ => "correo"
+    };
 
     /// <summary>SinConfirmar → Enviada: Eduardo lo ha visto en Enviados. Salió cuando se intentó (<see cref="ConfirmadoEn"/>).</summary>
     /// <param name="texto">Quién lo sabe: Eduardo (<see cref="TextoSalioSegunEduardo"/>) u Outlook, si su respuesta llega
@@ -317,22 +421,46 @@ public class Envio
     /// <summary>Valida todo antes de tocar nada, y guarda con el resumen nuevo.</summary>
     private void Guardar(string? de, string? para, string? asunto, string? cuerpo, IReadOnlyCollection<AdjuntoEnvio> adjuntos)
     {
-        ArgumentNullException.ThrowIfNull(adjuntos);
         var cuenta = NormalizarCuenta(de);
         var destino = ValidacionCorreo.Destino(para, obligatoria: false);
         var asuntoValido = ValidacionCorreo.Asunto(asunto);
         var cuerpoValido = ValidacionCorreo.Cuerpo(cuerpo);
-        if (adjuntos.Count == 0) throw new ReglaNegocioException(MensajeSinAdjuntos, CodigosEnvio.SinAdjuntos);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(adjuntos.Count, MaximoAdjuntos, nameof(adjuntos));
+        ComprobarAdjuntos(adjuntos);
         var hash = ResumenEnvio.Hash(cuenta, destino, asuntoValido, cuerpoValido, adjuntos);
 
         CuentaRemitente = cuenta;
         Destino = destino;
         Asunto = asuntoValido;
         Cuerpo = cuerpoValido;
-        AdjuntosJson = JsonSerializer.Serialize(adjuntos.OrderBy(a => a.DocumentoId)
-            .Select(a => a with { Sha256 = a.Sha256.ToLowerInvariant() }), OpcionesJson);
+        AdjuntosJson = SerializarAdjuntos(adjuntos);
         HashResumen = hash;
+    }
+
+    /// <exception cref="ReglaNegocioException">Ninguno (<see cref="CodigosEnvio.SinAdjuntos"/>).</exception>
+    /// <exception cref="ArgumentException">Más de <see cref="MaximoAdjuntos"/>.</exception>
+    private static void ComprobarAdjuntos(IReadOnlyCollection<AdjuntoEnvio> adjuntos)
+    {
+        ArgumentNullException.ThrowIfNull(adjuntos);
+        if (adjuntos.Count == 0) throw new ReglaNegocioException(MensajeSinAdjuntos, CodigosEnvio.SinAdjuntos);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(adjuntos.Count, MaximoAdjuntos, nameof(adjuntos));
+    }
+
+    private static string SerializarAdjuntos(IEnumerable<AdjuntoEnvio> adjuntos) =>
+        JsonSerializer.Serialize(adjuntos.OrderBy(a => a.DocumentoId)
+            .Select(a => a with { Sha256 = a.Sha256.ToLowerInvariant() }), OpcionesJson);
+
+    /// <summary>El enlace de la oferta con https, sin espacios alrededor: el que se abre para solicitar.</summary>
+    /// <exception cref="ValidacionException">Falta, no es una dirección web, lleva usuario o contraseña, tiene controles o
+    /// invisibles, o pasa de <see cref="LargoDestino"/>.</exception>
+    private static string EnlacePortal(string? enlace)
+    {
+        var conHttps = Enlaces.ConHttps(enlace);
+        if (conHttps is "") throw new ValidacionException(MensajeSinEnlace, CampoEnlace);
+        if (conHttps is null || conHttps.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)) || Textos.PrimerInvisible(conHttps) is not null
+            || !Uri.TryCreate(conHttps, UriKind.Absolute, out var url) || url.UserInfo.Length > 0)
+            throw new ValidacionException(MensajeEnlaceNoValido, CampoEnlace);
+        if (conHttps.Length > LargoDestino) throw new ValidacionException(MensajeEnlaceLargo, CampoEnlace);
+        return conHttps;
     }
 
     /// <summary>La cuenta sin espacios alrededor y en minúsculas ("" si no hay).</summary>
