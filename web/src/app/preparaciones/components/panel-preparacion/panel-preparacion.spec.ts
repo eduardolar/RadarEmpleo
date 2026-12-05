@@ -660,14 +660,17 @@ describe('PanelPreparacion', () => {
       const peticion = http.expectOne('/api/preparaciones/1/documentos/cv/corregido');
       expect(peticion.request.body).toEqual({ fechaAltaLeida: '2026-12-01T10:05:00Z' });
       // Mientras Word saca el PDF, deshabilitado y diciendo qué hace
-      expect(botones()).toEqual(['Sacando el PDF…']);
-      expect(boton('Sacando el PDF…').getAttribute('aria-disabled')).toBe('true');
-      expect(corrigiendo()).toBe('Sacando el PDF del CV…');
-      expect(boton('Sacando el PDF…').getAttribute('aria-label')).toBe(
-        'Sacando el PDF del CV… · Acme',
+      expect(botones()).toEqual(['Sacando el PDF (unos segundos)…']);
+      expect(boton('Sacando el PDF (unos segundos)…').getAttribute('aria-disabled')).toBe('true');
+      expect(
+        boton('Sacando el PDF (unos segundos)…').querySelector('svg.animate-spin'),
+      ).not.toBeNull();
+      expect(corrigiendo()).toBe('Sacando el PDF del CV (unos segundos)…');
+      expect(boton('Sacando el PDF (unos segundos)…').getAttribute('aria-label')).toBe(
+        'Sacando el PDF del CV (unos segundos)… · Acme',
       );
       // Otro clic (disabledInteractive lo deja pasar) no manda nada más
-      boton('Sacando el PDF…').click();
+      boton('Sacando el PDF (unos segundos)…').click();
       http.expectNone('/api/preparaciones/1/documentos/cv/corregido');
       expect(corregidos).toEqual([]);
 
@@ -688,7 +691,7 @@ describe('PanelPreparacion', () => {
       boton(BOTON_CARTA).click();
       fixture.detectChanges();
 
-      expect(botones()).toEqual([BOTON_CV, 'Sacando el PDF…']);
+      expect(botones()).toEqual([BOTON_CV, 'Sacando el PDF (unos segundos)…']);
       // El otro también espera: es una operación a la vez
       expect(boton(BOTON_CV).getAttribute('aria-disabled')).toBe('true');
       http
@@ -724,6 +727,11 @@ describe('PanelPreparacion', () => {
       fixture.detectChanges();
 
       expect(alerta()).toBe(`No se ha podido sacar el PDF del CV. ${texto}`);
+      // Junto a los botones, no abajo del panel
+      expect(
+        elemento().querySelector('.panel-preparacion__a-mano [role="alert"]')?.textContent?.trim(),
+      ).toBe(`No se ha podido sacar el PDF del CV. ${texto}`);
+      expect(elemento().querySelector('.panel-preparacion__error-accion')).toBeNull();
       expect(releida).toBe(releeLaFicha);
       expect(botones()).toEqual([BOTON_CV]);
       expect(boton(BOTON_CV).getAttribute('aria-disabled')).toBeNull();

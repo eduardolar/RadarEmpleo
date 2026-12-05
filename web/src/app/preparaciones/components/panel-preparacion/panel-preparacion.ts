@@ -166,7 +166,7 @@ export class PanelPreparacion {
    */
   private readonly fallo = linkedSignal<
     { id: string; preparacion: number },
-    { texto: string; conflicto: boolean } | null
+    { texto: string; conflicto: boolean; corregir: boolean } | null
   >({
     source: () => ({ id: this.idYActividad(), preparacion: this.idPreparacion() }),
     computation: (actual, previo) =>
@@ -174,7 +174,17 @@ export class PanelPreparacion {
         ? previo.value
         : null,
   });
-  protected readonly errorAccion = computed(() => this.fallo()?.texto ?? null);
+  /**
+   * El error de «Ya lo he corregido» va junto a sus botones, en el bloque de lo que hay que revisar a mano; si el bloque
+   * ya no está (el refresco lo ha quitado), abajo como los demás
+   */
+  protected readonly errorCorregir = computed(() => {
+    const fallo = this.fallo();
+    return fallo?.corregir && this.lista() && this.revisarAMano().length > 0 ? fallo.texto : null;
+  });
+  protected readonly errorAccion = computed(() =>
+    this.errorCorregir() === null ? (this.fallo()?.texto ?? null) : null,
+  );
 
   protected readonly titulo = computed(() => {
     const p = this.preparacion();
@@ -334,7 +344,7 @@ export class PanelPreparacion {
       tipo,
       fechaAlta,
       nombre: TIPO_DOCUMENTO_CON_ARTICULO[tipo],
-      sacando: `Sacando el PDF ${DEL_DOCUMENTO[tipo]}…`,
+      sacando: `Sacando el PDF ${DEL_DOCUMENTO[tipo]} (unos segundos)…`,
     }));
   });
   /** El documento que se está convirtiendo (puede tardar: usa Word), para su «Sacando el PDF…» */
@@ -344,7 +354,7 @@ export class PanelPreparacion {
   });
   protected readonly textoCorrigiendo = computed(() => {
     const tipo = this.corrigiendo();
-    return tipo ? `Sacando el PDF ${DEL_DOCUMENTO[tipo]}…` : '';
+    return tipo ? `Sacando el PDF ${DEL_DOCUMENTO[tipo]} (unos segundos)…` : '';
   });
   protected readonly secciones = computed(() => {
     const p = this.preparacion();
@@ -504,6 +514,7 @@ export class PanelPreparacion {
     }
     const id = this.preparacion().id;
     const vigente = () => this.preparacion().id === id;
+    const corregir = accion === 'corregir-CV' || accion === 'corregir-Carta';
     this.enVuelo.set(accion);
     this.fallo.set(null);
     // La versión de ahora, no la de antes de la confirmación: el servicio ve si una respuesta es vieja
@@ -523,13 +534,14 @@ export class PanelPreparacion {
               this.fallo.set({
                 texto: `${noSeHaPodido}. Vuelve a probar en un momento.`,
                 conflicto: false,
+                corregir,
               });
             }
           } else {
-            const corregir = accion === 'corregir-CV' || accion === 'corregir-Carta';
             this.fallo.set({
               texto: `${noSeHaPodido}. ${corregir ? textoErrorCorregido(error) : textoErrorPreparacion(error)}`,
               conflicto: error.estado === 409,
+              corregir,
             });
             if (
               corregir &&
