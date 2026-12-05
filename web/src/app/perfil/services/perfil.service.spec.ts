@@ -76,6 +76,16 @@ describe('PerfilService', () => {
     expect(service.borrador()).toBeNull();
   });
 
+  it('guarda y descarta el borrador de las respuestas habituales', () => {
+    const borrador = { base: [], lista: [{ pregunta: 'Preaviso', respuesta: '15 días' }] };
+
+    service.guardarBorradorRespuestas(borrador);
+    expect(service.borradorRespuestas()).toEqual(borrador);
+
+    service.descartarBorradorRespuestas();
+    expect(service.borradorRespuestas()).toBeNull();
+  });
+
   it('al pedirlo otra vez cancela la petición en curso', () => {
     service.cargar();
     const primera = http.expectOne('/api/perfil');
@@ -225,6 +235,64 @@ describe('PerfilService', () => {
         markdown: [
           'La línea 2 («## Otra») empieza como un título de sección: una línea dentro de la sección no puede empezar así. Quita los signos del principio.',
         ],
+      });
+    });
+  });
+
+  describe('guardarRespuestasHabituales', () => {
+    const RESPUESTAS = [{ pregunta: 'Disponibilidad', respuesta: 'Inmediata' }];
+    const GUARDADO: Perfil = {
+      ...perfil,
+      hash: 'hash-2',
+      respuestasHabituales: { indice: 1, respuestas: RESPUESTAS, motivoSoloTexto: null },
+    };
+
+    function guardar(): { respuesta?: Perfil; error?: ErrorApi } {
+      const resultado: { respuesta?: Perfil; error?: ErrorApi } = {};
+      service.guardarRespuestasHabituales('hash-1', RESPUESTAS).subscribe({
+        next: (r) => (resultado.respuesta = r),
+        error: (e: ErrorApi) => (resultado.error = e),
+      });
+      return resultado;
+    }
+
+    it('manda el hash y la lista entera con PUT y deja el perfil como ha quedado', () => {
+      const resultado = guardar();
+
+      const peticion = http.expectOne('/api/perfil/respuestas-habituales');
+      expect(peticion.request.method).toBe('PUT');
+      expect(peticion.request.body).toEqual({ hash: 'hash-1', respuestas: RESPUESTAS });
+      peticion.flush(GUARDADO);
+
+      expect(resultado.respuesta).toEqual(GUARDADO);
+      expect(service.perfil()).toEqual(GUARDADO);
+    });
+
+    it('si el perfil ha cambiado, da el error con su código y lo vuelve a leer', () => {
+      const resultado = guardar();
+      http
+        .expectOne('/api/perfil/respuestas-habituales')
+        .flush(
+          { detail: 'El perfil ha cambiado.', codigo: 'PerfilCambiado' },
+          { status: 409, statusText: 'Conflict' },
+        );
+
+      expect(resultado.error?.codigo).toBe('PerfilCambiado');
+      http.expectOne('/api/perfil').flush(GUARDADO);
+      expect(service.perfil()).toEqual(GUARDADO);
+    });
+
+    it('un 400 llega con los errores de cada respuesta', () => {
+      const resultado = guardar();
+      http
+        .expectOne('/api/perfil/respuestas-habituales')
+        .flush(
+          { errors: { 'respuestas[0].pregunta': ['La pregunta 1 está repetida.'] } },
+          { status: 400, statusText: 'Bad Request' },
+        );
+
+      expect(resultado.error?.errores).toEqual({
+        'respuestas[0].pregunta': ['La pregunta 1 está repetida.'],
       });
     });
   });

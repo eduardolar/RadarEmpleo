@@ -25,6 +25,7 @@ import { FechaMadridPipe } from '../../../shared/pipes/fecha-madrid.pipe';
 import { AvisosService } from '../../../shared/services/avisos.service';
 import { EditorSeccion, MotivoCierre } from '../../components/editor-seccion/editor-seccion';
 import { MejorarPerfil } from '../../components/mejorar-perfil/mejorar-perfil';
+import { RespuestasHabituales } from '../../components/respuestas-habituales/respuestas-habituales';
 import { Perfil } from '../../interfaces/perfil.interface';
 import { PerfilService } from '../../services/perfil.service';
 import { seccionDelBorrador } from '../../utils/seccion-del-borrador';
@@ -45,6 +46,7 @@ interface Edicion {
     MatButtonModule,
     MatProgressBarModule,
     MejorarPerfil,
+    RespuestasHabituales,
     SeccionPlegable,
     TextoMarkdown,
   ],
@@ -60,11 +62,18 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
   private readonly sistema = inject(SistemaService);
   private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly editor = viewChild(EditorSeccion);
+  private readonly respuestas = viewChild(RespuestasHabituales);
 
   protected readonly perfil = this.perfilService.perfil;
   protected readonly cargando = this.perfilService.cargando;
   protected readonly error = this.perfilService.error;
   protected readonly aviso = this.perfilService.aviso;
+  protected readonly respuestasHabituales = computed(() => this.perfil()?.respuestasHabituales);
+  /** La sección de las respuestas habituales si se edita como lista: no lleva «Editar» ni su texto */
+  protected readonly seccionLista = computed(() => {
+    const respuestas = this.respuestasHabituales();
+    return respuestas && respuestas.motivoSoloTexto === null ? respuestas.indice : null;
+  });
 
   /** Se puede editar desde aquí (desde el PC) y el archivo se deja guardar */
   // En la demo no se edita, pero las propuestas de Claude se enseñan (en solo lectura)
@@ -173,6 +182,22 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
     this.guardados.update((n) => n + 1);
   }
 
+  /**
+   * Al guardar la primera respuesta la sección se crea en el perfil y su editor se vuelve a crear
+   * dentro: se abre y el foco, que se habría quedado en <body>, va a su «Añadir»
+   */
+  protected alGuardarRespuestas(titulo: string): void {
+    this.abrirSecciones([titulo]);
+    afterNextRender(
+      () => {
+        if (document.activeElement === document.body || !document.activeElement) {
+          this.elemento.nativeElement.querySelector<HTMLElement>('#anadir-respuesta')?.focus();
+        }
+      },
+      { injector: this.injector },
+    );
+  }
+
   protected reintentar(): void {
     this.perfilService.cargar();
   }
@@ -180,20 +205,29 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
   /** Para el candado de la ruta: si hay una sección con cambios sin guardar, pregunta */
   puedeSalir(): boolean | Observable<boolean> {
     const editor = this.editor();
-    if (!editor?.hayCambiosSinGuardar()) {
+    const conCambios = [
+      ...(editor?.hayCambiosSinGuardar() ? [`«${editor.titulo()}»`] : []),
+      ...(this.respuestas()?.hayCambiosSinGuardar() ? ['tus respuestas habituales'] : []),
+    ];
+    if (conCambios.length === 0) {
       return true;
     }
     return confirmarSalirSinGuardar(this.dialog, {
-      mensaje: `Lo que has cambiado en «${editor.titulo()}» se perderá.`,
+      mensaje: `Lo que has cambiado en ${conCambios.join(' y en ')} se perderá.`,
       confirmar: 'Descartar cambios',
       cancelar: 'Seguir editando',
     }).pipe(
       tap((sale) => {
         if (sale) {
           this.perfilService.descartarBorrador();
+          this.perfilService.descartarBorradorRespuestas();
         } else {
           // Se queda a seguir escribiendo: el foco, de vuelta al cuadro y no al enlace pulsado
-          editor.enfocar();
+          if (editor?.hayCambiosSinGuardar()) {
+            editor.enfocar();
+          } else {
+            this.respuestas()?.enfocar();
+          }
         }
       }),
     );
@@ -201,7 +235,7 @@ export default class PerfilPageComponent implements ConCambiosSinGuardar {
 
   /** Al cerrar o recargar la pestaña con cambios, el navegador pregunta con su propio aviso */
   protected alCerrarPestana(evento: BeforeUnloadEvent): void {
-    if (this.editor()?.hayCambiosSinGuardar()) {
+    if (this.editor()?.hayCambiosSinGuardar() || this.respuestas()?.hayCambiosSinGuardar()) {
       evento.preventDefault();
     }
   }

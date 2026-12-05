@@ -13,6 +13,7 @@ export function crearPerfil(cambios: Partial<Perfil> = {}): Perfil {
     demasiadoLargo: false,
     noGuardable: null,
     motivoNoEditable: null,
+    respuestasHabituales: { indice: null, respuestas: [], motivoSoloTexto: null },
     ...cambios,
   };
 }

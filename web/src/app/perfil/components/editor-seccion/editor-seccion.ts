@@ -27,6 +27,7 @@ import {
 } from '../../../shared/components/dialogo-confirmacion/dialogo-confirmacion';
 import { TextoMarkdown } from '../../../shared/components/texto-markdown/texto-markdown';
 import { AvisosService } from '../../../shared/services/avisos.service';
+import { conMillares } from '../../../shared/utils/millares';
 import { aplicarErroresServidor, mensajeError } from '../../../shared/utils/validadores';
 import { BorradorSeccion, CODIGOS_PERFIL, SeccionPerfil } from '../../interfaces/perfil.interface';
 import { PerfilService } from '../../services/perfil.service';
@@ -40,11 +41,6 @@ import {
   problemaSeccion,
   validarSeccionPerfil,
 } from '../../utils/validar-seccion';
-
-/** Con punto de millares también en 1.234 (Intl en español no lo pone hasta 10.000), como en «20.000» */
-function conMillares(numero: number): string {
-  return String(numero).replace(/\B(?=(\d{3})+$)/g, '.');
-}
 
 /** El error se ve al escribir (no hace falta salir del cuadro): así se corrige la línea a la vez */
 const ERROR_AL_ESCRIBIR: ErrorStateMatcher = {
