@@ -21,8 +21,11 @@ namespace RadarEmpleo.Api.Controllers;
 /// Local y desde el PC. No dice si hay una cuenta conectada (eso, <c>GET /api/correo/estado</c>).</param>
 /// <param name="NombreArchivos">La persona de los nombres de los CV y cartas (<c>Preparacion:NombreArchivos</c>), para que
 /// el front la quite al enseñarlos. Null si no está configurada: el nombre nunca va en el código.</param>
+/// <param name="VerPreparaciones">Si desde esta petición se pueden ver las preparaciones del CV y la carta
+/// (<c>[LecturaAgentes]</c>): en Local, como <paramref name="AgentesDisponibles"/>; en la demo, siempre (sin poder lanzar
+/// nada).</param>
 public sealed record SistemaInfoDto(ModoEjecucion Modo, bool AgentesHabilitados, string Version, bool AgentesDisponibles,
-    bool DesdeElPc, bool CorreoDisponible, string? NombreArchivos);
+    bool DesdeElPc, bool CorreoDisponible, string? NombreArchivos, bool VerPreparaciones);
 
 [ApiController]
 [Route("api/sistema")]
@@ -33,12 +36,13 @@ public class SistemaController(IOptions<OpcionesRadar> radar, DisponibilidadAgen
     private static readonly string VersionApi = LeerVersion();
 
     /// <summary>Modo de ejecución, si los agentes están habilitados (y disponibles desde aquí), versión de la API, si el correo
-    /// está disponible y la persona de los nombres de archivo.</summary>
+    /// está disponible, la persona de los nombres de archivo y si se pueden ver las preparaciones.</summary>
     [HttpGet("info")]
     public SistemaInfoDto Info() =>
         new(radar.Value.Modo, disponibilidad.HabilitadosVisibles(HttpContext), VersionApi, disponibilidad.Motivo(HttpContext) is null,
             disponibilidad.DesdeElPc(HttpContext), correo.Configurado && disponibilidad.MotivoSoloPc(HttpContext) is null,
-            preparacion.NombreArchivos?.Trim() is { Length: > 0 } persona ? persona : null);
+            preparacion.NombreArchivos?.Trim() is { Length: > 0 } persona ? persona : null,
+            disponibilidad.MotivoLectura(HttpContext) is null);
 
     private static string LeerVersion()
     {
