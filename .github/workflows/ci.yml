@@ -226,6 +226,7 @@ jobs:
           if [ "$fallos" != 0 ]; then docker logs demo; fi
           exit "$fallos"
 
+      # En el temporal del sistema (/tmp), no en RUNNER_TEMP: está dentro del perfil del runner y la consola no escribe ahí.
       - name: Regenerar los datos de la demo y buscar datos personales
         shell: pwsh
-        run: ./scripts/regenerar-datos-demo.ps1 (Join-Path $env:RUNNER_TEMP 'datos-demo')
+        run: ./scripts/regenerar-datos-demo.ps1 (Join-Path ([IO.Path]::GetTempPath()) "radar-datos-demo-$([guid]::NewGuid().ToString('N'))")
