@@ -311,8 +311,8 @@
             <dt class="etiqueta text-on-surface-variant">Modalidad</dt>
             <dd class="mt-0.5">
               {{ etiquetas.modalidad[c.modalidad] }}
-              @if (c.modalidadDetalle) {
-                <span class="block text-xs text-on-surface-variant">{{ c.modalidadDetalle }}</span>
+              @if (modalidadDetalle(); as detalle) {
+                <span class="block text-xs text-on-surface-variant">{{ detalle }}</span>
               }
             </dd>
           </div>

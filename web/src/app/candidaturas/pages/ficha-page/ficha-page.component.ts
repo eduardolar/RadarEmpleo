@@ -162,6 +162,17 @@ export default class FichaPageComponent {
     recordatorio: ETIQUETAS_TIPO_RECORDATORIO,
   };
 
+  /** El detalle de la modalidad, salvo que repita la etiqueta («Remoto / Remoto») */
+  protected readonly modalidadDetalle = computed(() => {
+    const c = this.candidatura();
+    const detalle = c?.modalidadDetalle?.trim();
+    if (!c || !detalle) {
+      return null;
+    }
+    const normalizar = (texto: string) => texto.replace(/\s+/g, ' ').trim().toLowerCase();
+    return normalizar(detalle) === normalizar(ETIQUETAS_MODALIDAD[c.modalidad]) ? null : detalle;
+  });
+
   protected readonly diasEnEstado = computed(() => {
     const c = this.candidatura();
     return c
