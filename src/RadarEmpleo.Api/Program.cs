@@ -101,6 +101,8 @@ builder.Services.AddSingleton<LectorAdjuntos>();
 // Un solo «Enviar correo» a la vez en todo el proceso.
 builder.Services.AddSingleton<GuardiaEnvios>();
 builder.Services.AddScoped<EnviosService>();
+// «Ya lo he corregido»: vuelve a sacar el PDF de un .docx corregido a mano.
+builder.Services.AddScoped<DocumentoCorregidoService>();
 
 // En la demo, Claude, Word, la descarga de ofertas, MSAL y Graph se resuelven apagados (después de registrarlos).
 ConfiguracionDemo.ApagarServiciosPeligrosos(builder.Services);
