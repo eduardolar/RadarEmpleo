@@ -23,6 +23,9 @@ namespace RadarEmpleo.Services.Agentes;
 /// Con Corregir, pasa a Corrigiendo y devuelve el paso siguiente (Redactar con los fallos) si quedan correcciones y todos
 /// los fallos se pueden arreglar cambiando textos; si no, queda en ConFallos.</item>
 /// </list>
+/// En una revisión otra vez (<see cref="Preparacion.VolverARevisar"/>) revisa lo mismo, los documentos de la vuelta actual,
+/// pero con fallos queda siempre en ConFallos (decide Eduardo) y, si venía de Lista y la aprueba, no publica nada: sus
+/// documentos ya están en la semana y en la ficha tal cual.
 /// Un resultado de un paso viejo no se aplica. Si al guardar salta <see cref="DbUpdateConcurrencyException"/>, la han
 /// cancelado entre medias: no sigue (<see cref="OrquestadorPreparacion"/>). Es scoped, como <see cref="ManejadorRedactar"/>.
 /// </summary>
@@ -97,10 +100,24 @@ public sealed class ManejadorRevisar(IDbContextFactory<AppDbContext> factory, IC
     /// <summary>
     /// Lista: la preparación queda Lista y sus documentos se publican, todo en el mismo guardado. Si no se pueden publicar,
     /// queda en Error con el veredicto guardado (<see cref="FallarAlPublicarAsync"/>). Con algo para revisar a mano
-    /// (<see cref="InformePreparacion.RevisarAMano"/>) queda igual de Lista, «con avisos»: lo dice el informe.
+    /// (<see cref="InformePreparacion.RevisarAMano"/>) queda igual de Lista, «con avisos»: lo dice el informe. En una
+    /// revisión otra vez de una que ya estaba Lista no se publica nada (<see cref="AprobarSinPublicarAsync"/>).
     /// </summary>
     private async Task<ResultadoTarea> AprobarAsync(EjecucionAgente ejecucion, Estado estado, string informe, int aMano, CancellationToken cancelacion)
     {
+        var documentos = estado.Datos.Carta is null ? "el CV" : "el CV y la carta";
+        var avisos = aMano switch
+        {
+            0 => "",
+            1 => " Hay 1 cosa que revisar a mano antes de enviar.",
+            _ => $" Hay {aMano} cosas que revisar a mano antes de enviar."
+        };
+        switch (await AprobarSinPublicarAsync(ejecucion, estado, informe, cancelacion))
+        {
+            case true: return new ResultadoTarea($"Revisión otra vez sin fallos: {documentos} siguen como estaban.{avisos}", null);
+            case false: return new ResultadoTarea(MensajeCambiada, null);
+        }
+
         (Preparacion Preparacion, Publicacion Publicacion)? hecho;
         try
         {
@@ -116,18 +133,33 @@ public sealed class ManejadorRevisar(IDbContextFactory<AppDbContext> factory, IC
             return await FallarAlPublicarAsync(ejecucion, estado, informe, error, cancelacion);
         }
         if (hecho is not { Publicacion: var publicacion }) return new ResultadoTarea(MensajeCambiada, null);
-        var documentos = estado.Datos.Carta is null ? "el CV" : "el CV y la carta";
-        var avisos = aMano switch
-        {
-            0 => "",
-            1 => " Hay 1 cosa que revisar a mano antes de enviar.",
-            _ => $" Hay {aMano} cosas que revisar a mano antes de enviar."
-        };
         return new ResultadoTarea((publicacion.CandidaturaPreparada
             ? $"Revisión sin fallos: {documentos} en la carpeta de la semana y la candidatura pasa a Preparada."
             : $"Revisión sin fallos: {documentos} en la carpeta de la semana; la candidatura ya no estaba en Detectada y no cambia de estado.")
             + avisos,
             null);
+    }
+
+    /// <summary>
+    /// Una revisión otra vez de una preparación que estaba Lista: la aprueba y la guarda sin publicar (son los mismos
+    /// documentos, ya publicados). Null si no es ese caso (hay que publicar como siempre); false si ha cambiado entre medias.
+    /// </summary>
+    private async Task<bool?> AprobarSinPublicarAsync(EjecucionAgente ejecucion, Estado estado, string informe, CancellationToken cancelacion)
+    {
+        await using var db = await factory.CreateDbContextAsync(cancelacion);
+        var preparacion = await db.Preparaciones.FirstOrDefaultAsync(p => p.Id == estado.PreparacionId, cancelacion);
+        if (preparacion is null || !EnSuPaso(preparacion, ejecucion) || preparacion.EstadoAntesDeRevisar != EstadoPreparacion.Lista)
+            return null;
+        preparacion.Aprobar(reloj.AhoraUtc, informe);
+        try
+        {
+            await db.SaveChangesAsync(cancelacion);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return false;
+        }
+        return true;
     }
 
     /// <summary>
@@ -163,6 +195,7 @@ public sealed class ManejadorRevisar(IDbContextFactory<AppDbContext> factory, IC
         var preparacion = await db.Preparaciones.FirstOrDefaultAsync(p => p.Id == estado.PreparacionId, cancelacion);
         if (preparacion is null || !EnSuPaso(preparacion, ejecucion)) return new ResultadoTarea(MensajeNoSigue, null);
         var corregibles = fallos.All(f => f.Corregible);
+        var otraVez = preparacion.RevisandoOtraVez;
         var queda = preparacion.AnotarFallos(reloj.AhoraUtc, informe, corregibles);
         try
         {
@@ -174,7 +207,8 @@ public sealed class ManejadorRevisar(IDbContextFactory<AppDbContext> factory, IC
             return new ResultadoTarea(MensajeCambiada, null);
         }
         var cuantos = fallos.Count == 1 ? "1 fallo" : $"{fallos.Count} fallos";
-        var resumen = queda == EstadoPreparacion.Corrigiendo
+        var resumen = otraVez ? $"La revisión otra vez encuentra {cuantos}: queda para que decidas."
+            : queda == EstadoPreparacion.Corrigiendo
             ? $"El revisor encuentra {cuantos}: se corrige (vuelta {preparacion.Vuelta} de {preparacion.VueltasMaximas})."
             : corregibles ? $"El revisor encuentra {cuantos} y no quedan correcciones."
             : $"El revisor encuentra {cuantos}, y alguno no se puede corregir cambiando textos.";

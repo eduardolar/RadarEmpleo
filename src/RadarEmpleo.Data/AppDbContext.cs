@@ -195,6 +195,8 @@ public class AppDbContext : DbContext
             p.Property(x => x.Veredicto).HasConversion<string>().HasMaxLength(20);
             p.Property(x => x.CanalPrevisto).HasConversion<string>().HasMaxLength(20);
             p.Property(x => x.EstadoAlFallar).HasConversion<string>().HasMaxLength(20);
+            p.Property(x => x.EstadoAntesDeRevisar).HasConversion<string>().HasMaxLength(20);
+            p.Property(x => x.AvisoRevision).HasMaxLength(Preparacion.LargoError);
             p.Property(x => x.CvPartidaRuta).HasMaxLength(Preparacion.LargoRuta);
             p.Property(x => x.Stack).HasMaxLength(Preparacion.LargoStack);
             p.Property(x => x.CarpetaSemana).HasMaxLength(Preparacion.LargoCarpetaSemana);

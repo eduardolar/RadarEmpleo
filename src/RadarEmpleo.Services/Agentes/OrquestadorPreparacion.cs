@@ -9,7 +9,7 @@ namespace RadarEmpleo.Services.Agentes;
 /// Lleva una <see cref="Preparacion"/> (F8) por sus pasos sobre la cola de ejecuciones: cada paso es una
 /// <see cref="EjecucionAgente"/> con su <see cref="EjecucionAgente.PreparacionId"/> y su <see cref="EjecucionAgente.Paso"/>.
 /// <list type="bullet">
-/// <item>Empezar, reintentar y cancelar (lo que pide Eduardo) pasan por aquí, dentro del cerrojo de la cola.</item>
+/// <item>Empezar, reintentar, volver a revisar y cancelar (lo que pide Eduardo) pasan por aquí, dentro del cerrojo de la cola.</item>
 /// <item>Al empezar la ejecución del paso 1, la preparación pasa de EnCola a Redactando (<see cref="AlEmpezarAsync"/>).</item>
 /// <item>
 /// Al cerrarse una ejecución (<see cref="AlCerrarAsync"/>): su coste se suma a la preparación; si terminó bien y trae
@@ -60,9 +60,24 @@ public sealed class OrquestadorPreparacion(IDbContextFactory<AppDbContext> facto
     /// </summary>
     /// <exception cref="ReglaNegocioException">No está en Error ni en ConFallos, ya tiene un paso en marcha
     /// (<see cref="MensajePasoEnMarcha"/>; no debería pasar: en reposo no tiene ninguno) o no se puede encolar.</exception>
-    public async Task<Preparacion?> ReintentarAsync(int preparacionId, CancellationToken cancelacion = default)
+    public Task<Preparacion?> ReintentarAsync(int preparacionId, CancellationToken cancelacion = default) =>
+        EncolarDesdeReposoAsync(preparacionId, p => p.Reintentar(reloj.AhoraUtc), cancelacion);
+
+    /// <summary>
+    /// Desde Lista o ConFallos (con fallos del revisor), revisa otra vez los documentos de la vuelta actual
+    /// (<see cref="Preparacion.VolverARevisar"/>): encola solo Revisar. Como al reintentar, el cambio de estado y la ejecución
+    /// nueva se guardan juntos y el tope de la preparación vale igual (no se lo salta): si no cabe, la preparación no cambia.
+    /// Devuelve la preparación como queda, o null si no existe.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">No se puede volver a revisar (<see cref="CodigosPreparacion.NoRevisable"/>) o
+    /// no se puede encolar.</exception>
+    public Task<Preparacion?> VolverARevisarAsync(int preparacionId, CancellationToken cancelacion = default) =>
+        EncolarDesdeReposoAsync(preparacionId, p => p.VolverARevisar(reloj.AhoraUtc), cancelacion);
+
+    /// <summary>Aplica <paramref name="cambio"/> a una preparación en reposo y encola su paso, todo en el mismo guardado.</summary>
+    private async Task<Preparacion?> EncolarDesdeReposoAsync(int preparacionId, Action<Preparacion> cambio, CancellationToken cancelacion)
     {
-        var encolada = await cola.EncolarPreparacionAsync(preparacionId, p => p.Reintentar(reloj.AhoraUtc), cancelacion);
+        var encolada = await cola.EncolarPreparacionAsync(preparacionId, cambio, cancelacion);
         if (encolada is null) return null;
         // Con una ejecución viva no se ha guardado nada: no se reintenta en silencio.
         if (!encolada.Value.Nueva) throw new ReglaNegocioException(MensajePasoEnMarcha, CodigosPreparacion.Cambiada);
@@ -183,7 +198,8 @@ public sealed class OrquestadorPreparacion(IDbContextFactory<AppDbContext> facto
     /// concurrencia y sin encadenar nada. Suma su coste a la preparación y, si sigue activa y sin otra ejecución viva, la
     /// deja Cancelada (si se canceló la ejecución) o en Error con el mensaje de la ejecución o
     /// <see cref="MensajesEjecucion.Inesperado"/>, recordando el estado en el que falló (como
-    /// <see cref="Preparacion.Fallar"/> y <see cref="Preparacion.Cancelar"/>). Devuelve si la ha dejado en reposo.
+    /// <see cref="Preparacion.Fallar"/> y <see cref="Preparacion.Cancelar"/>). Si estaba revisando otra vez, como ellos, la
+    /// devuelve al estado de antes con el aviso (<see cref="Preparacion.EstadoAntesDeRevisar"/>). Devuelve si la ha dejado en reposo.
     /// </summary>
     internal static async Task<bool> CerrarSinTokensAsync(AppDbContext db, EjecucionAgente cerrada, DateTime ahoraUtc,
         CancellationToken cancelacion)
@@ -195,12 +211,23 @@ public sealed class OrquestadorPreparacion(IDbContextFactory<AppDbContext> facto
 
         var activa = suya.Where(p => Preparacion.EstadosActivos.Contains(p.Estado) && !db.EjecucionesAgente.Any(e => e.PreparacionId == id
             && e.Id != cerrada.Id && (e.Estado == EstadoEjecucion.EnCola || e.Estado == EstadoEjecucion.EnCurso)));
-        if (cerrada.Estado == EstadoEjecucion.Cancelada || cerrada.CancelacionPedida)
+        var cancelada = cerrada.Estado == EstadoEjecucion.Cancelada || cerrada.CancelacionPedida;
+        var error = Textos.Recortar(cerrada.Error ?? MensajesEjecucion.Inesperado, Preparacion.LargoError);
+        // Revisando otra vez: vuelve a como estaba, con el aviso (en un UPDATE, «Estado = EstadoAntesDeRevisar» toma el de antes).
+        var aviso = cancelada ? Preparacion.MensajeRevisionCancelada : error;
+        if (await activa.Where(p => p.EstadoAntesDeRevisar != null).ExecuteUpdateAsync(s => s
+                .SetProperty(p => p.Estado, p => p.EstadoAntesDeRevisar!.Value)
+                .SetProperty(p => p.EstadoAntesDeRevisar, (EstadoPreparacion?)null)
+                .SetProperty(p => p.AvisoRevision, aviso)
+                .SetProperty(p => p.FechaEstado, ahoraUtc)
+                .SetProperty(p => p.Fin, ahoraUtc), cancelacion) > 0)
+            return true;
+        activa = activa.Where(p => p.EstadoAntesDeRevisar == null);
+        if (cancelada)
             return await activa.ExecuteUpdateAsync(s => s
                 .SetProperty(p => p.Estado, EstadoPreparacion.Cancelada)
                 .SetProperty(p => p.FechaEstado, ahoraUtc)
                 .SetProperty(p => p.Fin, ahoraUtc), cancelacion) > 0;
-        var error = Textos.Recortar(cerrada.Error ?? MensajesEjecucion.Inesperado, Preparacion.LargoError);
         // En un UPDATE, «EstadoAlFallar = Estado» toma el estado de antes del cambio.
         return await activa.ExecuteUpdateAsync(s => s
             .SetProperty(p => p.EstadoAlFallar, p => (EstadoPreparacion?)p.Estado)

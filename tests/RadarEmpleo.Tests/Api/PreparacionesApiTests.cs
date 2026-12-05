@@ -853,6 +853,292 @@ public sealed class PreparacionesApiTests
             ((await db.Preparaciones.SingleAsync()).Estado, (await db.Candidaturas.SingleAsync()).Estado));
     }
 
+    // ---------------------------------------------------------------- volver a revisar
+
+    /// <summary>Redacta y la aprueba a la primera: Lista en el paso 2.</summary>
+    private static void HastaLista(Preparacion p)
+    {
+        p.EmpezarRedaccion(Ahora);
+        p.PasarARevision(Ahora, null, null, null);
+        p.Aprobar(Ahora, """{"fallos":[],"sugerencias":[]}""");
+    }
+
+    /// <summary>
+    /// Lo que lee Revisar de su carpeta: las copias de partida y la propuesta de la vuelta actual, con el .docx y el .pdf
+    /// que escribió la vuelta (desde ConFallos se publican si sale sin fallos).
+    /// </summary>
+    private static CarpetaPreparacion DocumentosParaRevisar(FabricaApi fabrica, int preparacionId, int vuelta = 0)
+    {
+        var carpeta = new CarpetaPreparacion(fabrica.Services.GetRequiredService<OpcionesEjecutor>().CarpetaPreparaciones, preparacionId);
+        carpeta.GuardarPartida(TipoDocumento.CV, [1]);
+        carpeta.GuardarPartida(TipoDocumento.Carta, [2]);
+        carpeta.EmpezarVuelta(vuelta, new PropuestaGuardada([], []));
+        foreach (var tipo in new[] { TipoDocumento.CV, TipoDocumento.Carta })
+        {
+            File.WriteAllText(carpeta.Docx(vuelta, tipo), $"docx {tipo}");
+            File.WriteAllText(carpeta.Pdf(vuelta, tipo), $"pdf {tipo}");
+        }
+        return carpeta;
+    }
+
+    private static Task<HttpResponseMessage> VolverARevisar(HttpClient http, int preparacionId) =>
+        PostJson(http, $"/api/preparaciones/{preparacionId}/volver-a-revisar");
+
+    /// <summary>La preparación sigue como estaba (Lista en el paso 2) y no se ha encolado nada.</summary>
+    private static async Task SinCambiosAsync(FabricaApi fabrica, int preparacionId, EstadoPreparacion estado = EstadoPreparacion.Lista)
+    {
+        await using var db = await BdAsync(fabrica);
+        var p = await db.Preparaciones.SingleAsync(x => x.Id == preparacionId);
+        Assert.Equal((estado, (EstadoPreparacion?)null), (p.Estado, p.EstadoAntesDeRevisar));
+        Assert.Empty(db.EjecucionesAgente.Where(e => e.PreparacionId == preparacionId && e.Estado == EstadoEjecucion.EnCola));
+    }
+
+    [Theory]
+    [InlineData("Lista", 0)]
+    [InlineData("ConFallos", 2)]
+    public async Task VolverARevisar_EnListaOConFallosDelRevisor_200Revisando_YEncolaSoloRevisarConSuPresupuesto(string estado, int vuelta)
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        var prep = await PreparacionAsync(fabrica, candidatura, estado == "Lista" ? HastaLista : p => ConFallos(p));
+        DocumentosParaRevisar(fabrica, prep, vuelta);
+
+        var p = await LeerAsync(await VolverARevisar(http, prep), HttpStatusCode.OK);
+
+        Assert.Equal((prep, "Revisando", true, true, false, vuelta),
+            (p.GetProperty("id").GetInt32(), p.GetProperty("estado").GetString(), p.GetProperty("activa").GetBoolean(),
+                p.GetProperty("revisandoOtraVez").GetBoolean(), p.GetProperty("puedeVolverARevisar").GetBoolean(), p.GetProperty("vuelta").GetInt32()));
+        Assert.Equal(JsonValueKind.Null, p.GetProperty("avisoRevision").ValueKind);
+        await using var db = await BdAsync(fabrica);
+        var ejecucion = await db.EjecucionesAgente.SingleAsync();
+        Assert.Equal((TareaAgente.Revisar, EstadoEjecucion.EnCola, p.GetProperty("paso").GetInt32(), 0.50m, (int?)prep),
+            (ejecucion.Tarea, ejecucion.Estado, ejecucion.Paso!.Value, ejecucion.PresupuestoUsd, ejecucion.PreparacionId));
+
+        // Ya en marcha no se puede otra vez.
+        await Conflicto(await VolverARevisar(http, prep), CodigosPreparacion.NoRevisable, Preparacion.MensajeNoRevisable);
+    }
+
+    [Fact]
+    public async Task VolverARevisar_ConUnCorreoPreparado_409ConSuId_YAlCancelarloSiSePuede()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        var prep = await PreparacionAsync(fabrica, candidatura, HastaLista);
+        DocumentosParaRevisar(fabrica, prep);
+        int envioId;
+        await using (var db = await BdAsync(fabrica))
+        {
+            var envio = Envio.Nuevo(candidatura, prep, null, "rrhh@acme.example", "Candidatura: Desarrollador .NET",
+                "Hola:\nAdjunto mi CV.", [new AdjuntoEnvio(20, "CV_Acme.pdf", 120_000, new string('a', 64))], Ahora);
+            db.Envios.Add(envio);
+            await db.SaveChangesAsync();
+            envioId = envio.Id;
+        }
+
+        var problema = await Conflicto(await VolverARevisar(http, prep), CodigosPreparacion.EnvioActivo, PreparacionesService.MensajeEnvioActivo);
+
+        Assert.Equal(envioId, problema.GetProperty("envioActivoId").GetInt32());
+        await SinCambiosAsync(fabrica, prep);
+
+        await using (var db = await BdAsync(fabrica))
+        {
+            (await db.Envios.SingleAsync()).Cancelar(Ahora);
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal("Revisando", (await LeerAsync(await VolverARevisar(http, prep), HttpStatusCode.OK)).GetProperty("estado").GetString());
+    }
+
+    [Fact]
+    public async Task VolverARevisar_ConUnaSolicitudPorElPortalPendiente_409ConSuId()
+    {
+        // F10a: Eduardo solicita con la hoja de solicitud y los PDF de esta preparación; hasta que la descarte, no se revisa.
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        var prep = await PreparacionAsync(fabrica, candidatura, HastaLista);
+        DocumentosParaRevisar(fabrica, prep);
+        int envioId;
+        await using (var db = await BdAsync(fabrica))
+        {
+            var envio = Envio.NuevoPorPortal(candidatura, prep, CanalEnvio.WebEmpresa, "https://acme.example/empleo/1",
+                [new AdjuntoEnvio(20, "CV_Acme.pdf", 120_000, new string('a', 64))], Ahora);
+            db.Envios.Add(envio);
+            await db.SaveChangesAsync();
+            envioId = envio.Id;
+        }
+
+        var problema = await Conflicto(await VolverARevisar(http, prep), CodigosPreparacion.EnvioActivo, PreparacionesService.MensajeEnvioActivo);
+
+        Assert.Equal(envioId, problema.GetProperty("envioActivoId").GetInt32());
+        await SinCambiosAsync(fabrica, prep);
+    }
+
+    [Fact]
+    public async Task VolverARevisar_UnaQueNoEsLaUltimaDeLaCandidatura_409()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        var vieja = await PreparacionAsync(fabrica, candidatura, HastaLista);
+        DocumentosParaRevisar(fabrica, vieja);
+        await PreparacionAsync(fabrica, candidatura, p => p.Cancelar(Ahora));
+
+        await Conflicto(await VolverARevisar(http, vieja), CodigosPreparacion.NoRevisable, PreparacionesService.MensajeNoUltima);
+
+        await SinCambiosAsync(fabrica, vieja);
+    }
+
+    [Fact]
+    public async Task VolverARevisar_ConLaCandidaturaYaEnviada_409()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica,
+            cambiar: c => c.CambiarEstado(EstadoCandidatura.Enviada, Ahora, Origen.Manual, programarSeguimiento: false));
+        var prep = await PreparacionAsync(fabrica, candidatura, HastaLista);
+        DocumentosParaRevisar(fabrica, prep);
+
+        await Conflicto(await VolverARevisar(http, prep), CodigosPreparacion.NoRevisable, PreparacionesService.MensajeCandidaturaNoRevisable);
+
+        await SinCambiosAsync(fabrica, prep);
+    }
+
+    [Fact]
+    public async Task VolverARevisar_UnaCorregidaAMano_409NoRevisable()
+    {
+        // «Ya lo he corregido» deja el PDF corregido en la semana y lo apunta en el informe: el revisor no lo vería y, con
+        // fallos, «Quedármela así» volvería a publicar el de la app, sin corregir, como el que se adjunta.
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        var prep = await PreparacionAsync(fabrica, candidatura, p =>
+        {
+            HastaLista(p);
+            p.CambiarInformeLista(new InformePreparacion([], []) { Corregidos = [TipoDocumento.CV] }.Serializar());
+        });
+        DocumentosParaRevisar(fabrica, prep);
+
+        await Conflicto(await VolverARevisar(http, prep), CodigosPreparacion.NoRevisable, PreparacionesService.MensajeCorregidaAMano);
+
+        await SinCambiosAsync(fabrica, prep);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task VolverARevisar_SinLosDocumentosDeLaVuelta_409SinDocumentos(bool carpetaBorrada)
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        var prep = await PreparacionAsync(fabrica, candidatura, HastaLista);
+        var carpeta = DocumentosParaRevisar(fabrica, prep);
+        if (carpetaBorrada) Directory.Delete(carpeta.Raiz, recursive: true);
+        else File.Delete(carpeta.Propuesta(0));
+
+        await Conflicto(await VolverARevisar(http, prep), CodigosPreparacion.SinDocumentos,
+            carpetaBorrada ? CarpetaPreparacion.MensajeBorrada : ManejadorRevisar.MensajeSinDocumentos);
+
+        await SinCambiosAsync(fabrica, prep);
+    }
+
+    [Theory]
+    [InlineData("Lista", true)]
+    [InlineData("ConFallos", false)]
+    public async Task VolverARevisar_SinElPdfDeLaVuelta_SoloImportaDesdeConFallos(string estado, bool sePuede)
+    {
+        // Desde ConFallos, si la revisión sale sin fallos hay que publicarlo: mejor un 409 ahora que gastar 0,50 y acabar en Error.
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        var lista = estado == "Lista";
+        var prep = await PreparacionAsync(fabrica, candidatura, lista ? HastaLista : p => ConFallos(p));
+        var vuelta = lista ? 0 : 2;
+        File.Delete(DocumentosParaRevisar(fabrica, prep, vuelta).Pdf(vuelta, TipoDocumento.Carta));
+
+        var respuesta = await VolverARevisar(http, prep);
+
+        if (sePuede)
+        {
+            Assert.Equal("Revisando", (await LeerAsync(respuesta, HttpStatusCode.OK)).GetProperty("estado").GetString());
+            return;
+        }
+        await Conflicto(respuesta, CodigosPreparacion.SinDocumentos, ManejadorRevisar.MensajeSinDocumentos);
+        await SinCambiosAsync(fabrica, prep, EstadoPreparacion.ConFallos);
+    }
+
+    [Fact]
+    public async Task VolverARevisar_SiChocaConOtraEnMarcha_409ActivaConSuId_YNoCambiaNada()
+    {
+        // La carrera con «Preparar»: otra de la misma candidatura se pone en marcha mientras se comprueba. El índice de
+        // «una activa por candidatura» la para al guardar (aquí la otra es anterior, para que esta siga siendo la última).
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        var otra = await PreparacionAsync(fabrica, candidatura);
+        var prep = await PreparacionAsync(fabrica, candidatura, HastaLista);
+        DocumentosParaRevisar(fabrica, prep);
+
+        var problema = await Conflicto(await VolverARevisar(http, prep), CodigosPreparacion.Activa, PreparacionesService.MensajeActiva);
+
+        Assert.Equal(otra, problema.GetProperty("preparacionActivaId").GetInt32());
+        await SinCambiosAsync(fabrica, prep);
+        await using var db = await BdAsync(fabrica);
+        Assert.Empty(db.EjecucionesAgente);
+    }
+
+    [Fact]
+    public async Task VolverARevisar_SiChocaConOtraQueYaHaTerminado_409DeQueHaCambiado()
+    {
+        // El índice salta, pero al mirar ya no hay ninguna en marcha.
+        using var fabrica = Fabrica(fallo: new FalloAlGuardar<EjecucionAgente>(() =>
+            new DbUpdateException("Choque.", new SqliteException("UNIQUE constraint failed: Preparaciones.CandidaturaId", 19, 2067))));
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        var prep = await PreparacionAsync(fabrica, candidatura, HastaLista);
+        DocumentosParaRevisar(fabrica, prep);
+
+        var problema = await Conflicto(await VolverARevisar(http, prep), CodigosPreparacion.Cambiada, OrquestadorPreparacion.MensajeCambiada);
+
+        Assert.False(problema.TryGetProperty("preparacionActivaId", out _));
+        await SinCambiosAsync(fabrica, prep);
+    }
+
+    [Fact]
+    public async Task VolverARevisar_SinSitioEnElTopeDeLaPreparacion_409YNoCambiaNada()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        // 4,01 gastados + 0,50 de Revisar > 4,50: no se lo salta.
+        var prep = await PreparacionAsync(fabrica, candidatura, HastaLista, gastado: 4.01m);
+        DocumentosParaRevisar(fabrica, prep);
+
+        await Conflicto(await VolverARevisar(http, prep), CodigosPreparacion.TopePreparacion, MensajesEjecucion.TopePreparacion);
+
+        await SinCambiosAsync(fabrica, prep);
+        await using var db = await BdAsync(fabrica);
+        Assert.Equal(2, (await db.Preparaciones.SingleAsync()).Paso);
+    }
+
+    [Fact]
+    public async Task VolverARevisar_EnErrorOConFallosDeLasReglas_409_YSiNoExiste_404()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var enError = await PreparacionAsync(fabrica, await CandidaturaAsync(fabrica), p => p.Fallar(Ahora, "Falló."));
+        var deReglas = await PreparacionAsync(fabrica, await CandidaturaAsync(fabrica, cambiar: DeOtraEmpresa("Otra Empresa")), p => ConFallos(p, deReglas: true));
+
+        await Conflicto(await VolverARevisar(http, enError), CodigosPreparacion.NoRevisable, Preparacion.MensajeNoRevisable);
+        await Conflicto(await VolverARevisar(http, deReglas), CodigosPreparacion.NoRevisable, Preparacion.MensajeNoRevisable);
+        Assert.Equal(HttpStatusCode.NotFound, (await VolverARevisar(http, 999)).StatusCode);
+
+        await SinCambiosAsync(fabrica, enError, EstadoPreparacion.Error);
+        await SinCambiosAsync(fabrica, deReglas, EstadoPreparacion.ConFallos);
+    }
+
     public static TheoryData<string, string> Endpoints => new()
     {
         { "GET", "/api/candidaturas/1/preparaciones/opciones" },
@@ -863,6 +1149,7 @@ public sealed class PreparacionesApiTests
         { "POST", "/api/preparaciones/1/cancelar" },
         { "POST", "/api/preparaciones/1/reintentar" },
         { "POST", "/api/preparaciones/1/usar-igualmente" },
+        { "POST", "/api/preparaciones/1/volver-a-revisar" },
     };
 
     [Theory]

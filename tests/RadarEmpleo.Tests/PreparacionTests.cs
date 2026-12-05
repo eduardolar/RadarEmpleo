@@ -59,6 +59,7 @@ public class PreparacionTests
         ["FallarAlPublicar"] = (p => p.FallarAlPublicar(Luego, "{}", "Mal"), [EstadoPreparacion.Revisando]),
         // Solo desde el Error de FallarAlPublicar, al que En() no llega.
         ["ReintentarPublicacion"] = (p => p.ReintentarPublicacion(Luego), []),
+        ["VolverARevisar"] = (p => p.VolverARevisar(Luego), [EstadoPreparacion.Lista, EstadoPreparacion.ConFallos]),
         ["Fallar"] = (p => p.Fallar(Luego, "Mal"), Activos),
         ["Cancelar"] = (p => p.Cancelar(Luego), Activos)
     };
@@ -92,6 +93,8 @@ public class PreparacionTests
             "UsarIgualmente" => ("Solo se puede usar igualmente una preparación que ha quedado con fallos.", CodigosPreparacion.NoUsableIgualmente),
             "Reintentar" or "ReintentarPublicacion" =>
                 ("Solo se puede reintentar una preparación que ha fallado o ha quedado con fallos.", CodigosPreparacion.NoReintentable),
+            "VolverARevisar" =>
+                ("Solo se puede volver a revisar una preparación lista o que ha quedado con fallos del revisor.", CodigosPreparacion.NoRevisable),
             _ when Activos.Contains(desde) => ("Esta preparación no está en el paso adecuado para eso.", CodigosPreparacion.Cambiada),
             _ => ("Esta preparación ya ha terminado.", (string?)CodigosPreparacion.NoActiva)
         }, (error.Message, error.Codigo));
@@ -408,7 +411,8 @@ public class PreparacionTests
             Documentos: [new DocumentoDto(8, 12, TipoDocumento.CV, "CV.pdf", "Candidaturas/S/CV.pdf", "Candidaturas/S", "pdf", true,
                 OrigenDocumento.Preparacion, true, Ahora)],
             CosteUsd: 1.25m, Error: null, EstadoAlFallar: null, FechaAlta: Ahora, Inicio: Ahora, FechaEstado: Luego, Fin: Luego,
-            PuedeCancelar: false, PuedeReintentar: true, PuedeUsarIgualmente: true);
+            PuedeCancelar: false, PuedeReintentar: true, PuedeUsarIgualmente: true,
+            PuedeVolverARevisar: true, RevisandoOtraVez: false, AvisoRevision: "Claude no ha respondido a tiempo.");
 
         var json = JsonSerializer.Serialize(dto, FabricaApi.Json);
 
@@ -426,7 +430,8 @@ public class PreparacionTests
             "carpeta":"Candidaturas/S","extension":"pdf","encontrado":true,"origen":"Preparacion","vigente":true,"fechaAlta":"2026-11-30T09:00:00Z"}],
             "costeUsd":1.25,"error":null,"estadoAlFallar":null,"fechaAlta":"2026-11-30T09:00:00Z","inicio":"2026-11-30T09:00:00Z",
             "fechaEstado":"2026-11-30T09:05:00Z","fin":"2026-11-30T09:05:00Z",
-            "puedeCancelar":false,"puedeReintentar":true,"puedeUsarIgualmente":true}
+            "puedeCancelar":false,"puedeReintentar":true,"puedeUsarIgualmente":true,
+            "puedeVolverARevisar":true,"revisandoOtraVez":false,"avisoRevision":"Claude no ha respondido a tiempo."}
             """.ReplaceLineEndings("");
         Assert.Equal(esperado, json);
     }
@@ -549,4 +554,132 @@ public class PreparacionTests
     }
 
     public static TheoryData<EstadoPreparacion> TodosLosEstados() => new(Enum.GetValues<EstadoPreparacion>());
+
+    // ---------------------------------------------------------------- volver a revisar
+
+    [Theory]
+    [InlineData(EstadoPreparacion.Lista)]
+    [InlineData(EstadoPreparacion.ConFallos)]
+    public void VolverARevisar_EmpiezaUnPasoDeRevisarSinCambiarLaVueltaNiElInforme(EstadoPreparacion desde)
+    {
+        var p = En(desde);
+        var (paso, vuelta, veredicto, informe) = (p.Paso, p.Vuelta, p.Veredicto, p.InformeRevisorJson);
+
+        p.VolverARevisar(Luego);
+
+        Assert.Equal((EstadoPreparacion.Revisando, paso + 1, vuelta, desde, true),
+            (p.Estado, p.Paso, p.Vuelta, p.EstadoAntesDeRevisar!.Value, p.RevisandoOtraVez));
+        Assert.Equal((veredicto, informe, Luego, (DateTime?)null), (p.Veredicto, p.InformeRevisorJson, p.FechaEstado, p.Fin));
+        Assert.Equal((TareaAgente.Revisar, paso + 1), p.EjecucionPendiente);
+        Assert.False(p.PuedeVolverARevisar);
+    }
+
+    [Fact]
+    public void VolverARevisar_ConFallosDeLasReglas_NoSePuedeYNoCambiaNada()
+    {
+        var p = En(EstadoPreparacion.Redactando);
+        p.AnotarFallos(Ahora, Informe);
+        p.AnotarFallos(Ahora, Informe);
+        p.AnotarFallos(Ahora, Informe);
+        Assert.Equal((EstadoPreparacion.ConFallos, true), (p.Estado, p.FallosDeReglas));
+        var antes = JsonSerializer.Serialize(p);
+
+        var error = Assert.Throws<ReglaNegocioException>(() => p.VolverARevisar(Luego));
+
+        Assert.Equal((Preparacion.MensajeNoRevisable, CodigosPreparacion.NoRevisable), (error.Message, error.Codigo));
+        Assert.False(p.PuedeVolverARevisar);
+        Assert.Equal(antes, JsonSerializer.Serialize(p));
+    }
+
+    [Theory]
+    [InlineData(EstadoPreparacion.Lista)]
+    [InlineData(EstadoPreparacion.ConFallos)]
+    public void VolverARevisar_SinFallos_QuedaListaConElVeredictoNuevo(EstadoPreparacion desde)
+    {
+        var p = En(desde);
+        if (desde == EstadoPreparacion.ConFallos)
+        {
+            // Aceptada con fallos («Usarla igualmente»): si el revisor ya no ve fallos, deja de serlo.
+            p.UsarIgualmente(Ahora);
+            Assert.True(p.AceptadaPorEduardo);
+        }
+        p.VolverARevisar(Ahora);
+
+        p.Aprobar(Luego, """{"fallos":[]}""");
+
+        Assert.Equal((EstadoPreparacion.Lista, VeredictoRevision.Lista, false, false, (EstadoPreparacion?)null),
+            (p.Estado, p.Veredicto!.Value, p.AceptadaPorEduardo, p.RevisandoOtraVez, p.EstadoAntesDeRevisar));
+        Assert.Equal(("""{"fallos":[]}""", Luego, (DateTime?)Luego), (p.InformeRevisorJson, p.FechaEstado, p.Fin));
+    }
+
+    [Fact]
+    public void VolverARevisar_ConFallosYCorreccionesSinGastar_QuedaEnConFallosSinCorregirSola()
+    {
+        var p = En(EstadoPreparacion.Lista);
+        var (paso, vuelta) = (p.Paso, p.Vuelta);
+        Assert.True(p.QuedanCorrecciones);
+        p.VolverARevisar(Ahora);
+
+        var queda = p.AnotarFallos(Luego, Informe);
+
+        Assert.Equal((EstadoPreparacion.ConFallos, EstadoPreparacion.ConFallos, vuelta, paso + 1), (queda, p.Estado, p.Vuelta, p.Paso));
+        Assert.Equal((VeredictoRevision.Corregir, Informe, false, false), (p.Veredicto!.Value, p.InformeRevisorJson, p.FallosDeReglas, p.RevisandoOtraVez));
+        Assert.True(p.PuedeUsarIgualmente);
+        Assert.True(p.PuedeVolverARevisar);
+
+        // «Corregir otra vez» vuelve a ser una corrección normal, con su revisión normal.
+        p.Reintentar(Luego);
+        p.PasarARevision(Luego, null, null, null);
+        Assert.Equal(EstadoPreparacion.Corrigiendo, p.AnotarFallos(Luego, Informe));
+    }
+
+    [Theory]
+    [InlineData(EstadoPreparacion.Lista)]
+    [InlineData(EstadoPreparacion.ConFallos)]
+    public void VolverARevisar_SiFalla_VuelveComoEstabaConElAviso(EstadoPreparacion desde)
+    {
+        var p = En(desde);
+        p.VolverARevisar(Ahora);
+        var paso = p.Paso;
+        var largo = new string('x', Preparacion.LargoError + 1);
+
+        p.Fallar(Luego, largo);
+
+        Assert.Equal((desde, paso, (string?)null, (EstadoPreparacion?)null, false),
+            (p.Estado, p.Paso, p.Error, p.EstadoAlFallar, p.RevisandoOtraVez));
+        Assert.Equal((new string('x', Preparacion.LargoError), Luego, (DateTime?)Luego), (p.AvisoRevision, p.FechaEstado, p.Fin));
+        Assert.Equal(desde == EstadoPreparacion.Lista ? VeredictoRevision.Lista : VeredictoRevision.Corregir, p.Veredicto);
+        Assert.Equal(desde == EstadoPreparacion.Lista ? null : Informe, p.InformeRevisorJson);
+    }
+
+    [Fact]
+    public void VolverARevisar_SiSeCancela_VuelveComoEstabaYLaAceptacionSeMantiene()
+    {
+        var p = En(EstadoPreparacion.ConFallos);
+        p.UsarIgualmente(Ahora);
+        p.VolverARevisar(Ahora);
+
+        p.Cancelar(Luego);
+
+        Assert.Equal((EstadoPreparacion.Lista, true, Preparacion.MensajeRevisionCancelada, false),
+            (p.Estado, p.AceptadaPorEduardo, p.AvisoRevision, p.RevisandoOtraVez));
+        Assert.Equal(VeredictoRevision.Corregir, p.Veredicto);
+
+        // El aviso se va al empezar otro paso.
+        p.VolverARevisar(Luego);
+        Assert.Null(p.AvisoRevision);
+    }
+
+    [Fact]
+    public void VolverARevisar_SiFallaAlPublicar_QuedaEnErrorParaVolverACopiar()
+    {
+        var p = En(EstadoPreparacion.ConFallos);
+        p.VolverARevisar(Ahora);
+
+        p.FallarAlPublicar(Luego, "{}", "No se han podido copiar.");
+
+        Assert.Equal((EstadoPreparacion.Error, true, false), (p.Estado, p.FalloAlPublicar, p.RevisandoOtraVez));
+        p.ReintentarPublicacion(Luego);
+        Assert.Equal(EstadoPreparacion.Lista, p.Estado);
+    }
 }

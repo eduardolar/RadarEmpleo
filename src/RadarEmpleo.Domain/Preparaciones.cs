@@ -79,6 +79,13 @@ public static class CodigosPreparacion
     public const string NoPublicada = "PreparacionNoPublicada";
     /// <summary>«Ya lo he corregido» no se puede: falta el Word, no ocupa una página, no se puede pasar a PDF… (el <c>detail</c> dice por qué).</summary>
     public const string NoCorregible = "DocumentoNoCorregible";
+    /// <summary>«Volver a revisar» una que no está Lista ni con fallos del revisor, que no es la última de su candidatura,
+    /// que se ha corregido a mano («Ya lo he corregido») o cuya candidatura ya no está en Detectada ni en Preparada.</summary>
+    public const string NoRevisable = "PreparacionNoRevisable";
+    /// <summary>«Volver a revisar» con un correo preparado, en curso o enviado: el 409 lleva además <c>envioActivoId</c>.</summary>
+    public const string EnvioActivo = CodigosEnvio.Activo;
+    /// <summary>«Volver a revisar» sin los documentos de su vuelta en la carpeta de la preparación (borrada o incompleta).</summary>
+    public const string SinDocumentos = "SinDocumentos";
 }
 
 /// <summary>
@@ -90,6 +97,8 @@ public static class CodigosPreparacion
 /// Revisando → Error (FallarAlPublicar: el revisor la aprueba, pero sus documentos no se pueden dejar en la semana)
 /// ConFallos → Lista (UsarIgualmente, solo si los fallos son del revisor) | Corrigiendo (Reintentar, con una corrección más)
 /// Error → el estado en el que falló (Reintentar) | Lista (ReintentarPublicacion, si falló al publicar)
+/// Lista | ConFallos (del revisor) → Revisando (VolverARevisar, «revisión otra vez») → Lista (Aprobar) | ConFallos (AnotarFallos,
+///   sin corregir sola) | el estado de antes (Fallar o Cancelar: con <see cref="Preparacion.AvisoRevision"/>, sin pasar por Error)
 /// </code>
 /// Cualquier otra transición lanza <see cref="ReglaNegocioException"/> con su <see cref="CodigosPreparacion"/>. Sin BD ni reloj: la hora llega de fuera, en UTC.
 /// </summary>
@@ -109,6 +118,10 @@ public class Preparacion
     public const string MensajeNoReintentable = "Solo se puede reintentar una preparación que ha fallado o ha quedado con fallos.";
     public const string MensajeNoUsableIgualmente = "Solo se puede usar igualmente una preparación que ha quedado con fallos.";
     public const string MensajeFallosDeReglas = "La última corrección no dejó un CV válido: pulsa «Corregir otra vez».";
+    public const string MensajeNoRevisable =
+        "Solo se puede volver a revisar una preparación lista o que ha quedado con fallos del revisor.";
+    /// <summary>El <see cref="AvisoRevision"/> de una revisión otra vez cancelada.</summary>
+    public const string MensajeRevisionCancelada = "Se canceló la revisión: la preparación sigue como estaba.";
 
     public int Id { get; set; }
     public int CandidaturaId { get; set; }
@@ -167,6 +180,13 @@ public class Preparacion
     public string? Error { get; private set; }
     /// <summary>En qué estado estaba cuando falló: a él vuelve <see cref="Reintentar"/>.</summary>
     public EstadoPreparacion? EstadoAlFallar { get; private set; }
+    /// <summary>
+    /// Mientras revisa otra vez (<see cref="VolverARevisar"/>): el estado al que vuelve si la revisión falla o se cancela
+    /// (Lista o ConFallos). Null en cualquier otro paso: es lo que distingue una «revisión otra vez» de la normal.
+    /// </summary>
+    public EstadoPreparacion? EstadoAntesDeRevisar { get; private set; }
+    /// <summary>Por qué no salió la última revisión otra vez (falló o se canceló); se borra al empezar otro paso.</summary>
+    public string? AvisoRevision { get; private set; }
 
     /// <summary>Los documentos que ha publicado en la ficha.</summary>
     public ICollection<Documento> Documentos { get; set; } = new List<Documento>();
@@ -188,6 +208,10 @@ public class Preparacion
     public bool PuedeReintentar => Estado is EstadoPreparacion.Error or EstadoPreparacion.ConFallos;
     /// <summary>Con fallos del revisor sobre documentos que cumplen las reglas de la app: hay algo que publicar.</summary>
     public bool PuedeUsarIgualmente => Estado == EstadoPreparacion.ConFallos && !FallosDeReglas;
+    /// <summary>Lista, o con fallos del revisor: sus documentos de la última vuelta valen y se pueden revisar otra vez.</summary>
+    public bool PuedeVolverARevisar => Estado == EstadoPreparacion.Lista || PuedeUsarIgualmente;
+    /// <summary>Está revisando otra vez (<see cref="VolverARevisar"/>), no como paso tras redactar o corregir.</summary>
+    public bool RevisandoOtraVez => EstadoAntesDeRevisar is not null;
 
     /// <summary>
     /// La ejecución que tiene que estar en cola o en marcha mientras está activa: Redactar en EnCola (será el paso 1, que
@@ -244,7 +268,22 @@ public class Preparacion
         EmpezarPaso(EstadoPreparacion.Revisando, ahoraUtc);
     }
 
-    /// <summary>Revisando → Lista: el revisor no encuentra fallos.</summary>
+    /// <summary>
+    /// Lista o ConFallos (con fallos del revisor) → Revisando: revisa otra vez los documentos de la vuelta actual (tras
+    /// cambiar el prompt del revisor, por ejemplo). Es un paso nuevo, pero la vuelta no cambia. Recuerda a qué estado volver
+    /// si la revisión falla o se cancela (<see cref="EstadoAntesDeRevisar"/>); hasta que termine, el veredicto y el informe
+    /// siguen siendo los de antes.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">No se puede (<see cref="CodigosPreparacion.NoRevisable"/>).</exception>
+    public void VolverARevisar(DateTime ahoraUtc)
+    {
+        if (!PuedeVolverARevisar) throw new ReglaNegocioException(MensajeNoRevisable, CodigosPreparacion.NoRevisable);
+        var antes = Estado;
+        EmpezarPaso(EstadoPreparacion.Revisando, ahoraUtc);
+        EstadoAntesDeRevisar = antes;
+    }
+
+    /// <summary>Revisando → Lista: el revisor no encuentra fallos. El veredicto nuevo manda: ya no es «aceptada por Eduardo».</summary>
     /// <param name="informeJson">La revisión (sin fallos; puede traer sugerencias).</param>
     public void Aprobar(DateTime ahoraUtc, string? informeJson)
     {
@@ -252,12 +291,15 @@ public class Preparacion
         Veredicto = VeredictoRevision.Lista;
         InformeRevisorJson = informeJson;
         FallosDeReglas = false;
+        AceptadaPorEduardo = false;
+        EstadoAntesDeRevisar = null;
         Reposar(EstadoPreparacion.Lista, ahoraUtc);
     }
 
     /// <summary>
     /// Hay fallos: del revisor (desde Revisando) o de las reglas de la app, que no llegan al revisor (desde Redactando o
     /// Corrigiendo). Si <see cref="QuedanCorrecciones"/>, pasa a Corrigiendo con una vuelta más; si no, queda en ConFallos.
+    /// En una revisión otra vez (<see cref="RevisandoOtraVez"/>) queda siempre en ConFallos: no corrige sola, decide Eduardo.
     /// </summary>
     /// <param name="corregibles">false si alguno de los fallos no se arregla cambiando tramos (está en uno fijo): otra
     /// vuelta no serviría, así que queda en ConFallos aunque queden correcciones, y la vuelta no sube.</param>
@@ -268,7 +310,10 @@ public class Preparacion
         FallosDeReglas = Estado != EstadoPreparacion.Revisando;
         Veredicto = VeredictoRevision.Corregir;
         InformeRevisorJson = informeJson;
-        if (QuedanCorrecciones && corregibles)
+        AceptadaPorEduardo = false;
+        var otraVez = RevisandoOtraVez;
+        EstadoAntesDeRevisar = null;
+        if (QuedanCorrecciones && corregibles && !otraVez)
         {
             Vuelta++;
             EmpezarPaso(EstadoPreparacion.Corrigiendo, ahoraUtc);
@@ -345,6 +390,8 @@ public class Preparacion
         Veredicto = VeredictoRevision.Lista;
         InformeRevisorJson = informeJson;
         FallosDeReglas = false;
+        AceptadaPorEduardo = false;
+        EstadoAntesDeRevisar = null;
         EstadoAlFallar = EstadoPreparacion.Lista;
         Error = Textos.Recortar(error, LargoError);
         Reposar(EstadoPreparacion.Error, ahoraUtc);
@@ -380,20 +427,39 @@ public class Preparacion
         InformeRevisorJson = informeJson;
     }
 
-    /// <summary>Cualquier estado de trabajo → Error, con el mensaje para Eduardo. Recuerda en qué estado falló.</summary>
+    /// <summary>
+    /// Cualquier estado de trabajo → Error, con el mensaje para Eduardo. Recuerda en qué estado falló. En una revisión otra
+    /// vez no hay nada que repetir: vuelve como estaba, con el mensaje en <see cref="AvisoRevision"/> (<see cref="VolverDeRevisar"/>).
+    /// </summary>
     public void Fallar(DateTime ahoraUtc, string error)
     {
         ExigirActiva();
+        if (VolverDeRevisar(ahoraUtc, error)) return;
         EstadoAlFallar = Estado;
         Error = Textos.Recortar(error, LargoError);
         Reposar(EstadoPreparacion.Error, ahoraUtc);
     }
 
-    /// <summary>Cualquier estado de trabajo → Cancelada.</summary>
+    /// <summary>Cualquier estado de trabajo → Cancelada. En una revisión otra vez, vuelve como estaba (<see cref="VolverDeRevisar"/>).</summary>
     public void Cancelar(DateTime ahoraUtc)
     {
         ExigirActiva();
+        if (VolverDeRevisar(ahoraUtc, MensajeRevisionCancelada)) return;
         Reposar(EstadoPreparacion.Cancelada, ahoraUtc);
+    }
+
+    /// <summary>
+    /// Si está revisando otra vez, la deja en <see cref="EstadoAntesDeRevisar"/> (Lista o ConFallos, con el veredicto y el
+    /// informe de antes, que no se han tocado) y apunta <paramref name="aviso"/> en <see cref="AvisoRevision"/>.
+    /// </summary>
+    /// <returns>Si estaba revisando otra vez.</returns>
+    private bool VolverDeRevisar(DateTime ahoraUtc, string aviso)
+    {
+        if (EstadoAntesDeRevisar is not { } antes) return false;
+        EstadoAntesDeRevisar = null;
+        AvisoRevision = Textos.Recortar(aviso, LargoError);
+        Reposar(antes, ahoraUtc);
+        return true;
     }
 
     /// <summary>Suma el coste de un paso, en cualquier estado (el de un paso que falla o se cancela llega después).</summary>
@@ -408,6 +474,7 @@ public class Preparacion
     {
         Estado = estado;
         Paso++;
+        AvisoRevision = null;
         FechaEstado = ahoraUtc;
         Fin = null;
     }

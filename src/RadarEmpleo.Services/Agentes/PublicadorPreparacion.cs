@@ -22,7 +22,7 @@ public sealed record Publicacion(IReadOnlyList<string> Pdf, bool CandidaturaPrep
 /// <item>Vincula los PDF a la ficha (<see cref="Candidatura.VincularDocumento"/>, <see cref="OrigenDocumento.Preparacion"/>,
 /// con su preparación, páginas y SHA-256); el .docx queda al lado, sin vincular.</item>
 /// <item>Pasa la candidatura de Detectada a Preparada (origen Agente). Si ya no está en Detectada no la toca y lo dice en
-/// una nota de la ficha.</item>
+/// una nota de la ficha (si ha vinculado algún documento nuevo: si no, no hay nada que contar).</item>
 /// </list>
 /// Se puede repetir sin duplicar nada: un archivo que ya está en la carpeta con el mismo contenido se reutiliza y una ruta
 /// que ya está en la ficha no se vuelve a vincular. Los archivos se copian antes de guardar: si el guardado falla, la
@@ -156,6 +156,7 @@ public sealed class PublicadorPreparacion(IDbContextFactory<AppDbContext> factor
         }
 
         var pdf = new List<string>();
+        var vinculados = 0;
         for (var i = 0; i < archivos.Count; i++)
         {
             var escrito = escritos[i];
@@ -168,12 +169,15 @@ public sealed class PublicadorPreparacion(IDbContextFactory<AppDbContext> factor
                 OrigenDocumento.Preparacion, ahora, hashes[i]);
             documento.PreparacionId = preparacion.Id;
             documento.Paginas = PaginasPublicadas;
+            vinculados++;
         }
 
         var preparada = candidatura.Estado == EstadoCandidatura.Detectada;
         if (preparada)
             candidatura.CambiarEstado(EstadoCandidatura.Preparada, ahora, Origen.Agente, comentario: ComentarioPreparada);
-        else
+        // Sin ningún documento nuevo en la ficha (se publica otra vez lo mismo: «Usarla igualmente» tras una revisión otra
+        // vez de una que ya estaba Lista) no hay nada que contar.
+        else if (vinculados > 0)
             db.Notas.Add(new Nota { CandidaturaId = candidatura.Id, Texto = NotaNoDetectada, Fecha = ahora, Origen = Origen.Agente });
         return new Publicacion(pdf, preparada);
     }
