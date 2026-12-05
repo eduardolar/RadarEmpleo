@@ -142,7 +142,9 @@ export function pdfsConAvisos(
   return (['CV', 'Carta'] as const)
     .filter((tipo) => conAvisos.has(tipo) || conAvisos.has(null))
     .flatMap((tipo) => {
-      const pdf = preparacion.documentos.find((d) => d.tipo === tipo && d.extension === 'pdf');
+      const pdf = preparacion.documentos.find(
+        (d) => d.tipo === tipo && d.extension === 'pdf' && d.vigente,
+      );
       return pdf ? [{ ...pdf, tipo }] : [];
     });
 }
@@ -182,9 +184,15 @@ const TEXTO_CONFLICTO_CORREGIDO: Record<string, string> = {
     'El correo de esta candidatura se está enviando o ya ha salido, así que el PDF ya no se cambia.',
 };
 
-/** El texto de un error de «Ya lo he corregido»: el de su código si es un 409 conocido; si no, el de la API */
+/**
+ * El texto de un error de «Ya lo he corregido»: el de su código si es un 409 conocido; si no, el de la API. Con
+ * PreparacionCambiada, el `detail` si viene: dice qué ha cambiado (o que el PDF ya está y basta con volver a pulsar)
+ */
 export function textoErrorCorregido(error: ErrorApi): string {
   const codigo = error.codigo;
+  if (error.estado === 409 && codigo === 'PreparacionCambiada' && error.detalle) {
+    return error.detalle;
+  }
   return error.estado === 409 &&
     codigo !== undefined &&
     Object.hasOwn(TEXTO_CONFLICTO_CORREGIDO, codigo)

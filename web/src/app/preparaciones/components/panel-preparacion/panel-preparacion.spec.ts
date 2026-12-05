@@ -700,11 +700,8 @@ describe('PanelPreparacion', () => {
     });
 
     it.each([
-      [
-        'PreparacionCambiada',
-        'El documento ha cambiado mientras tanto (quizá desde otra pestaña). Ahora ves cómo está: si aún hace falta, vuelve a pulsar «Ya lo he corregido».',
-        false,
-      ],
+      // Con el detail de la API, que dice qué ha pasado (sin él, el texto de la app: ver abajo)
+      ['PreparacionCambiada', 'No está «CV_Ejemplo.docx» al lado del PDF.', true],
       ['YaEnviada', 'Esta candidatura ya se ha enviado, así que el PDF ya no se cambia.', true],
       [
         'EnvioActivo',
@@ -736,6 +733,39 @@ describe('PanelPreparacion', () => {
       expect(botones()).toEqual([BOTON_CV]);
       expect(boton(BOTON_CV).getAttribute('aria-disabled')).toBeNull();
       http.expectOne('/api/preparaciones/1').flush(crearPreparacion(LISTA_CON_AVISOS));
+    });
+
+    it('un 409 PreparacionCambiada sin detail da el texto de la app y vuelve a leer la ficha', () => {
+      crear(LISTA_CON_AVISOS);
+      let releida = false;
+      fixture.componentInstance.candidaturaCambiada.subscribe(() => (releida = true));
+
+      boton(BOTON_CV).click();
+      http
+        .expectOne('/api/preparaciones/1/documentos/cv/corregido')
+        .flush({ codigo: 'PreparacionCambiada' }, { status: 409, statusText: 'Conflict' });
+      fixture.detectChanges();
+
+      expect(alerta()).toBe(
+        'No se ha podido sacar el PDF del CV. El documento ha cambiado mientras tanto (quizá desde otra pestaña). Ahora ves cómo está: si aún hace falta, vuelve a pulsar «Ya lo he corregido».',
+      );
+      expect(releida).toBe(true);
+      http.expectOne('/api/preparaciones/1').flush(crearPreparacion(LISTA_CON_AVISOS));
+    });
+
+    it('usa el PDF vigente de cada tipo, no uno antiguo de la ficha', () => {
+      crear({
+        ...LISTA_CON_AVISOS,
+        documentos: [
+          crearDocumento({ id: 30, tipo: 'CV', vigente: false, fechaAlta: '2026-11-01T10:00:00Z' }),
+          CV,
+        ],
+      });
+
+      boton(BOTON_CV).click();
+      const peticion = http.expectOne('/api/preparaciones/1/documentos/cv/corregido');
+      expect(peticion.request.body).toEqual({ fechaAltaLeida: CV.fechaAlta });
+      peticion.flush(crearPreparacion(LISTA_CON_AVISOS));
     });
 
     it('no sale ya enviada, sin avisos, sin agentes (la demo) ni fuera de una Lista', () => {

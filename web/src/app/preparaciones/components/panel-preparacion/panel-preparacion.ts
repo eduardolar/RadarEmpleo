@@ -77,8 +77,11 @@ const NO_SE_HA_PODIDO: Record<Accion, (p: Preparacion) => string> = {
   'corregir-Carta': () => `No se ha podido sacar el PDF ${DEL_DOCUMENTO.Carta}`,
 };
 
-/** Con estos 409 la candidatura ya no está como la ve la ficha (se ha enviado o hay un correo en marcha) */
-const CODIGOS_CANDIDATURA_CAMBIADA = ['YaEnviada', 'EnvioActivo'];
+/**
+ * Con estos 409 de «Ya lo he corregido» la ficha ya no está como se ve (se ha enviado, hay un correo en marcha o el
+ * documento ha cambiado): se vuelve a leer
+ */
+const CODIGOS_CANDIDATURA_CAMBIADA = ['YaEnviada', 'EnvioActivo', 'PreparacionCambiada'];
 
 /** El color acompaña siempre al texto de la insignia */
 const COLOR_INSIGNIA: Record<EstadoPreparacion, string> = {
