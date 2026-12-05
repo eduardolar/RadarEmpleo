@@ -32,9 +32,12 @@ cambios hechos en Word (ver D1).
 - `PreparacionesService.VolverARevisarAsync(id)` — comprobaciones previas, en este orden (409 con código):
   1. no existe → 404; no `PuedeVolverARevisar` → `PreparacionNoRevisable`;
   2. es la **última preparación de la candidatura** (máx Id); si no → `PreparacionNoRevisable` (D4);
+  2b. no se ha corregido a mano (el informe no tiene `Corregidos`, «Ya lo he corregido», D44); si no → `PreparacionNoRevisable`:
+     el revisor no vería la corrección y, con fallos, «Quedármela así» volvería a dejar vigente el documento sin corregir;
   3. candidatura en Detectada o Preparada (no Enviada/Entrevista/Oferta/Descartada…);
-  4. **ningún envío que `Ocupa`** (Rellenando, EsperaTuOk, Enviando, Enviada, SinConfirmar) → código nuevo `EnvioActivo` con `envioActivoId`;
-  5. están `partida-*.docx` y `vuelta-n/propuesta.json` (si no, `MensajeBorrada`/`MensajeSinDocumentos`, código nuevo `SinDocumentos`);
+  4. **ningún envío que `Ocupa`** (`Envio.EstadosQueOcupan`: también los del portal de la F10a) → código nuevo `EnvioActivo` con `envioActivoId`;
+  5. están `partida-*.docx` y `vuelta-n/propuesta.json`, y desde ConFallos también el .docx y el .pdf de la vuelta, que se
+     publican si sale sin fallos (si no, `MensajeBorrada`/`MensajeSinDocumentos`, código nuevo `SinDocumentos`);
   6. luego orquestador (agentes disponibles, carpeta Curriculum, tope diario, tope preparación, violación única → `Activa`).
   NO mira Detectada estricta, oferta cerrada ni análisis (los de `ImpedimentoCandidaturaAsync`): ya se pasaron al preparar.
 - `ManejadorRevisar.AprobarAsync`: si `EstadoAntesDeRevisar == Lista` → solo `Aprobar` y guardar, **sin publicar** (mismos archivos,
