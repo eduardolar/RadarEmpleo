@@ -45,7 +45,8 @@ builder.Services.AddDbContextFactory<AppDbContext>((sp, o) =>
 
 // --- Servicios de la aplicación ---
 builder.Services.AddSingleton<IClock, RelojSistema>();
-builder.Services.AddScoped<CandidaturasService>();
+// En la demo, sin volver a escribir el radar en cada cambio de un visitante.
+builder.Services.AddScoped(ConfiguracionDemo.Candidaturas);
 builder.Services.AddScoped<EmpresasService>();
 builder.Services.AddScoped<ImportacionService>();
 builder.Services.AddScoped<DocumentosService>();

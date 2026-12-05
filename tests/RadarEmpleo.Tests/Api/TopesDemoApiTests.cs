@@ -136,4 +136,37 @@ public sealed class TopesDemoApiTests
 
         Assert.Equal(2, await EnLaBdAsync(fabrica, db => db.Candidaturas.CountAsync()));
     }
+
+    /// <summary>Lo que haya en el radar al acabar de sembrar (o nada), para ver que un visitante no lo cambia.</summary>
+    private static string?[] Radar(FabricaApi fabrica) =>
+        new[] { "candidaturas.md", "envios.md" }.Select(nombre => Path.Combine(fabrica.CarpetaCurriculum, "radar", nombre))
+            .Select(ruta => File.Exists(ruta) ? File.ReadAllText(ruta) : null).ToArray();
+
+    [Fact]
+    public async Task EnDemo_LosCambiosDeUnVisitante_NoVuelvenAEscribirElRadar()
+    {
+        using var fabrica = new FabricaApi("Demo");
+        using var cliente = fabrica.CreateClient();
+        var sembrado = Radar(fabrica);
+
+        var id = await CrearIdAsync(cliente);
+        Assert.Equal(HttpStatusCode.OK, (await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/estado",
+            new CambiarEstadoRequest(EstadoCandidatura.Preparada), FabricaApi.Json)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await cliente.DeleteAsync($"/api/candidaturas/{id}")).StatusCode);
+
+        Assert.Equal(sembrado, Radar(fabrica));
+        // El de los demás (el sembrador) sigue siendo el de verdad.
+        Assert.IsType<ExportadorRadarMd>(fabrica.Services.GetRequiredService<IExportadorRadar>());
+    }
+
+    [Fact]
+    public async Task EnLocal_LosCambios_EscribenElRadar()
+    {
+        using var fabrica = new FabricaApi();
+        using var cliente = fabrica.CreateClient();
+
+        await CrearAsync(cliente, "Puesto del radar");
+
+        Assert.Contains("Puesto del radar", Radar(fabrica)[0]);
+    }
 }
