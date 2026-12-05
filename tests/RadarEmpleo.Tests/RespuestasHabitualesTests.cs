@@ -109,4 +109,16 @@ public sealed class RespuestasHabitualesTests
         var error = Assert.Throws<ValidacionException>(() => RespuestasHabituales.Poner(documento, "- **A**: b"));
         Assert.Equal(RespuestasHabituales.MensajeOtrasLineas, error.Message);
     }
+
+    /// <summary>«- **X**:» sin respuesta no se podría volver a guardar: se edita como texto, como cualquier otra línea.</summary>
+    [Theory]
+    [InlineData("- **Carnet**:")]
+    [InlineData("- **Carnet:**  ")]
+    public void Leer_UnaPreguntaSinRespuesta_CuentaComoOtrasLineas(string linea)
+    {
+        var leido = RespuestasHabituales.Leer([new SeccionPerfilDto(RespuestasHabituales.Titulo, "- **A**: b\n" + linea)]);
+
+        Assert.Equal([R("A", "b")], leido.Respuestas);
+        Assert.Equal(RespuestasHabituales.MensajeOtrasLineas, leido.MotivoSoloTexto);
+    }
 }

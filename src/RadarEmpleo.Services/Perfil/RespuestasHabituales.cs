@@ -40,7 +40,8 @@ public static partial class RespuestasHabituales
         foreach (var linea in SintaxisPerfil.SaltoDeLinea().Split(secciones[indice].Markdown))
         {
             if (SintaxisPerfil.EsVacia(linea)) continue;
-            if (Entrada().Match(linea) is { Success: true } m)
+            // Sin respuesta no se podría volver a guardar (Escribir la pide): cuenta como texto que no es una respuesta.
+            if (Entrada().Match(linea) is { Success: true } m && m.Groups["r"].Length > 0)
                 respuestas.Add(new RespuestaHabitualDto(m.Groups["p"].Value.Trim(), m.Groups["r"].Value));
             else otras = true;
         }
