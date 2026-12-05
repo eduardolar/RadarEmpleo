@@ -11,7 +11,11 @@ import { crearResumen } from '../../../candidaturas/utils/candidatura-de-prueba'
 import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { RastreoResumen } from '../../interfaces/rastreo.interface';
 import { AccionAviso, AvisosService } from '../../../shared/services/avisos.service';
-import { RastreoDetalle, ResultadoEscaneo } from '../../interfaces/rastreo.interface';
+import {
+  OfertaRastreo,
+  RastreoDetalle,
+  ResultadoEscaneo,
+} from '../../interfaces/rastreo.interface';
 import { textoEscaneo } from '../../utils/resumen-escaneo';
 import { CLAVE_TAREA_ABIERTA, RastreosService } from '../../services/rastreos.service';
 import {
@@ -177,6 +181,22 @@ describe('RastreosPageComponent', () => {
     http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
     http.expectOne('/api/rastreos').flush([crearRastreo({ id: 1 })]);
     http.expectOne('/api/rastreos/1').flush(DETALLE);
+  });
+
+  it('sin ofertas nuevas no dice «No hay nada nuevo.» si el rastreo abierto tiene ofertas por mirar', async () => {
+    const elemento = await abrir();
+
+    expect(elemento.querySelectorAll('app-tarjeta-oferta').length).toBeGreaterThan(0);
+    expect(elemento.textContent).not.toContain('No hay nada nuevo.');
+  });
+
+  it('sin ofertas nuevas ni nada por mirar, sí dice «No hay nada nuevo.»', async () => {
+    const elemento = await abrir(
+      crearResultadoEscaneo(),
+      crearDetalleRastreo({ id: 1, ofertas: [crearOferta({ estado: 'Ignorada' })] }),
+    );
+
+    expect(elemento.querySelector('[role="status"]')?.textContent).toContain('No hay nada nuevo.');
   });
 
   it('sin rastreos lo explica', async () => {
@@ -446,14 +466,23 @@ describe('RastreosPageComponent', () => {
     }
 
     /** Lo que pide la bandeja al entrar; abre el seleccionado o, si no hay, el primero de la lista */
-    function responderBandeja(lista: RastreoResumen[], abierto = lista[0]?.id): void {
+    function responderBandeja(
+      lista: RastreoResumen[],
+      abierto = lista[0]?.id,
+      ofertas = [crearOferta()],
+    ): void {
       http.expectOne('/api/candidaturas').flush([]);
       http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
       http.expectOne('/api/rastreos').flush(lista);
       if (abierto !== undefined) {
-        http.expectOne(`/api/rastreos/${abierto}`).flush(crearDetalleRastreo({ id: abierto }));
+        http
+          .expectOne(`/api/rastreos/${abierto}`)
+          .flush(crearDetalleRastreo({ id: abierto, ofertas }));
       }
     }
+
+    /** El rastreo abierto ya mirado: con ofertas por mirar no saldría «No hay nada nuevo.» */
+    const YA_MIRADAS = [crearOferta({ estado: 'Ignorada' })];
 
     function responderUltima(ultima: EjecucionAgente | null): void {
       const ultimas = http.expectOne((r) => r.url === URL_EJECUCIONES);
@@ -465,11 +494,12 @@ describe('RastreosPageComponent', () => {
     async function conAgentes(
       ultima: EjecucionAgente | null = null,
       lista: RastreoResumen[] = [crearRastreo({ id: 1 })],
+      ofertas?: OfertaRastreo[],
     ): Promise<void> {
       await crear(true);
       vi.useFakeTimers();
       vi.setSystemTime(AHORA);
-      responderBandeja(lista);
+      responderBandeja(lista, lista[0]?.id, ofertas);
       http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ agentesDisponibles: true }));
       await pasan(0);
       http.expectOne('/api/agentes/estado').flush(crearEstadoAgentes());
@@ -570,7 +600,7 @@ describe('RastreosPageComponent', () => {
     });
 
     it('el aviso del escaneo no sale cuando lo pide el final del rastreo, y vuelve con «Actualizar»', async () => {
-      await conAgentes();
+      await conAgentes(null, undefined, YA_MIRADAS);
       expect(elemento().textContent).toContain(SIN_NOVEDAD);
       await lanzar();
       await seguimiento(7, terminado({ fin: '2026-11-23T10:01:25Z' }));
@@ -578,11 +608,15 @@ describe('RastreosPageComponent', () => {
 
       expect(elemento().textContent).not.toContain(SIN_NOVEDAD);
 
+      // Entretanto se ha decidido la que traía: ya no queda nada por mirar
       boton(elemento(), 'Actualizar').click();
       http.expectOne('/api/candidaturas').flush([]);
       http.expectOne('/api/rastreos/escanear').flush(crearResultadoEscaneo());
       http.expectOne('/api/rastreos').flush(DOS);
-      http.expectOne('/api/rastreos/2').flush(DETALLE_NUEVO);
+      http.expectOne('/api/rastreos/2').flush({
+        ...DETALLE_NUEVO,
+        ofertas: [{ ...DETALLE_NUEVO.ofertas[0], estado: 'Ignorada' }],
+      });
       await pasan(MARGEN_PINTADO_MS);
 
       expect(elemento().textContent).toContain(SIN_NOVEDAD);
@@ -618,7 +652,7 @@ describe('RastreosPageComponent', () => {
     });
 
     it('mientras Claude espera en cola o busca, «No hay nada nuevo.» no sale; si no sale la tarea, vuelve', async () => {
-      await conAgentes();
+      await conAgentes(null, undefined, YA_MIRADAS);
       expect(elemento().textContent).toContain(SIN_NOVEDAD);
 
       await lanzar();
