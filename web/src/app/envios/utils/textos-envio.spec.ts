@@ -64,6 +64,12 @@ describe('textos-envio', () => {
     expect(textoErrorEnvio({ ...error409('ResumenCambiado'), detalle: 'Otro.' })).not.toBe('Otro.');
   });
 
+  it('con un PDF cambiado sin detail, lleva a «Ya lo he corregido» de la ficha', () => {
+    expect(textoErrorEnvio(error409('AdjuntoCambiado'))).toBe(
+      'Un PDF ha cambiado en la carpeta desde que se revisó, así que no se envía. Si has corregido el Word, cierra esta ventana y pulsa «Ya lo he corregido» en la ficha.',
+    );
+  });
+
   it('sin código, o con uno que no conoce, da el mensaje de la API', () => {
     expect(textoErrorEnvio(error409())).toBe('Mensaje de la API.');
     expect(textoErrorEnvio(error409('OtroCodigo'))).toBe('Mensaje de la API.');

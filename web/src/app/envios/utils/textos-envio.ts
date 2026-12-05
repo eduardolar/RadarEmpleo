@@ -40,7 +40,7 @@ export const MENSAJE_CODIGO_ENVIO: Record<CodigoEnvio, string> = {
   SinAdjuntos:
     'No se encuentra ningún PDF de la preparación en la carpeta. Vuelve a preparar la candidatura.',
   AdjuntoCambiado:
-    'Un PDF ha cambiado en la carpeta desde que se revisó, así que no se envía. Vuelve a preparar la candidatura.',
+    'Un PDF ha cambiado en la carpeta desde que se revisó, así que no se envía. Si has corregido el Word, cierra esta ventana y pulsa «Ya lo he corregido» en la ficha.',
   AdjuntosDemasiadoGrandes:
     'Los PDF ocupan más de lo que cabe en un correo. Vuelve a preparar la candidatura o envíalo tú desde Outlook.',
   ResumenCambiado:
