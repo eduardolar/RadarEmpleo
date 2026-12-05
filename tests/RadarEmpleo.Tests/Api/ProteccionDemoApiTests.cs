@@ -1,14 +1,16 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using RadarEmpleo.Api.Configuracion;
+using RadarEmpleo.Api.Seguridad;
 
 namespace RadarEmpleo.Tests.Api;
 
 /// <summary>
 /// La demo publicada (F13, PR 9): limitador por IP (ráfaga → 429), cuerpo de 64 KB como mucho (→ 413), AllowedHosts
-/// concreto al arrancar. En Local no hay
+/// concreto al arrancar y la app de Angular servida desde <c>wwwroot</c> con el fallback de la SPA. En Local no hay
 /// limitador ni tope de cuerpo.
 /// </summary>
 public sealed class ProteccionDemoApiTests
@@ -149,5 +151,43 @@ public sealed class ProteccionDemoApiTests
 
         Assert.Equal(HttpStatusCode.BadRequest, (await cliente.SendAsync(otro)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(bueno)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ConWwwroot_SirveLaApp_YRecargarUnaRutaDeLaSpaDaIndex_PeroLaApiSigueDando404()
+    {
+        var raiz = Path.Combine(Path.GetTempPath(), $"radar-tests-wwwroot-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(raiz);
+        try
+        {
+            const string indice = "<!doctype html><title>RadarEmpleo</title>";
+            File.WriteAllText(Path.Combine(raiz, "index.html"), indice);
+            File.WriteAllText(Path.Combine(raiz, "main.js"), "console.log(1);");
+            using var fabrica = new FabricaApi();
+            using var conWeb = fabrica.WithWebHostBuilder(b => b.UseWebRoot(raiz));
+            using var cliente = conWeb.CreateClient();
+
+            Assert.Equal(indice, await cliente.GetStringAsync("/"));
+            var tablero = await cliente.GetAsync("/tablero");
+            Assert.Equal(HttpStatusCode.OK, tablero.StatusCode);
+            Assert.Equal(indice, await tablero.Content.ReadAsStringAsync());
+            Assert.Equal(CabecerasSeguridad.PoliticaContenido, tablero.Headers.GetValues("Content-Security-Policy").Single());
+            Assert.Equal("console.log(1);", await cliente.GetStringAsync("/main.js"));
+            Assert.Equal(HttpStatusCode.NotFound, (await cliente.GetAsync("/api/no-existe")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await cliente.GetAsync("/no-existe.js")).StatusCode);
+        }
+        finally
+        {
+            Directory.Delete(raiz, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SinWwwroot_NoHayFallback()
+    {
+        using var fabrica = new FabricaApi();
+        using var cliente = fabrica.CreateClient();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await cliente.GetAsync("/tablero")).StatusCode);
     }
 }

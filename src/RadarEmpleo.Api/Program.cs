@@ -247,6 +247,16 @@ if (app.Environment.IsDevelopment() && app.Services.GetRequiredService<IOptions<
 app.MapHealthChecks("/health");
 app.MapControllers();
 
+// La app de Angular compilada en wwwroot (la imagen de la demo la trae): «/» da index.html y recargar «/tablero» también.
+// Una ruta de la API que no existe sigue dando 404. Sin la carpeta (con «dotnet run» y «ng serve»), no se sirve nada.
+if (app.Environment.WebRootPath is { } raizWeb && Directory.Exists(raizWeb))
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+    app.MapFallback("/api/{**resto}", () => Results.NotFound());
+    app.MapFallbackToFile("index.html");
+}
+
 app.Run();
 
 /// <summary>Visible para <c>WebApplicationFactory&lt;Program&gt;</c> en los tests de integración.</summary>
