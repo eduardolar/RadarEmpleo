@@ -9,6 +9,7 @@ import {
   CODIGOS_PERFIL,
   GuardarSeccionPerfil,
   Perfil,
+  RespuestaHabitual,
 } from '../interfaces/perfil.interface';
 
 const URL_PERFIL = `${environment.apiUrl}/api/perfil`;
@@ -68,10 +69,24 @@ export class PerfilService {
    * quien guarda (ya convertido en ErrorApi, con su `codigo`) para que decida qué enseñar
    */
   guardarSeccion(indice: number, seccion: GuardarSeccionPerfil): Observable<Perfil> {
+    return this.guardar(() => this.http.put<Perfil>(`${URL_PERFIL}/secciones/${indice}`, seccion));
+  }
+
+  /**
+   * Deja las respuestas habituales con la lista entera (la API crea la sección si no existe), con los
+   * mismos errores que guardarSeccion
+   */
+  guardarRespuestasHabituales(hash: string, respuestas: RespuestaHabitual[]): Observable<Perfil> {
+    return this.guardar(() =>
+      this.http.put<Perfil>(`${URL_PERFIL}/respuestas-habituales`, { hash, respuestas }),
+    );
+  }
+
+  private guardar(peticion: () => Observable<Perfil>): Observable<Perfil> {
     // El aviso anterior se quita al empezar a guardar de verdad, no al preparar la petición
     return defer(() => {
       this._aviso.set(null);
-      return this.http.put<Perfil>(`${URL_PERFIL}/secciones/${indice}`, seccion);
+      return peticion();
     }).pipe(
       tap((perfil) => this.ponerGuardado(perfil)),
       catchError((respuesta: unknown) => {

@@ -25,8 +25,25 @@ export interface Perfil {
   noGuardable: string | null;
   /** Por qué no se puede editar desde aquí (el móvil, la configuración, el archivo), para enseñarlo tal cual, o null */
   motivoNoEditable: string | null;
+  /** La sección «Respuestas habituales de formularios» ya leída (vacía si no existe) */
+  respuestasHabituales: RespuestasHabituales;
   /** Solo al guardar: algo que hay que decir aunque se haya guardado */
   aviso?: string | null;
+}
+
+/** Una respuesta habitual de formulario: «- **Pregunta**: respuesta» en el perfil */
+export interface RespuestaHabitual {
+  pregunta: string;
+  respuesta: string;
+}
+
+/** La sección «Respuestas habituales de formularios» del perfil */
+export interface RespuestasHabituales {
+  /** Su posición en `secciones`, o null si el perfil aún no la tiene */
+  indice: number | null;
+  respuestas: RespuestaHabitual[];
+  /** Si tiene líneas que no son respuestas: se edita como texto (como lista se perderían), o null */
+  motivoSoloTexto: string | null;
 }
 
 /** Cuerpo de PUT /api/perfil/secciones/{indice} */
