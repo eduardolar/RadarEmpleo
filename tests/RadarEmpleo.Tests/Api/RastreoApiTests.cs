@@ -565,6 +565,39 @@ public sealed class RastreoApiTests : IDisposable
         Assert.True(File.Exists(Ruta("rastreos", InformeDeHoy)));
     }
 
+    /// <summary>
+    /// Lo que escribe la propia app mientras busca («Dar por lista», «Ya lo he corregido», el radar) no tumba el rastreo:
+    /// se apunta con su hash en <see cref="EscriturasDeLaApp"/>. Con otro contenido en esa misma ruta, sí.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Rastreo_ConLoQueEscribeLaAppMientrasBusca_SoloSaleBienSiCasaElContenido(bool casa)
+    {
+        Programar();
+        const string relativa = "Candidaturas/Semana 16-11/CV_Publicado.pdf";
+        Falso.AntesDeResponder = async (peticion, _) =>
+        {
+            _fabrica.Services.GetRequiredService<EscriturasDeLaApp>().Apuntar(relativa, EscriturasDeLaApp.Hash("pdf de la app"u8));
+            Directory.CreateDirectory(Path.Combine(peticion.CarpetaTrabajo, "Candidaturas", "Semana 16-11"));
+            await File.WriteAllTextAsync(Path.Combine(peticion.CarpetaTrabajo, "Candidaturas", "Semana 16-11", "CV_Publicado.pdf"),
+                casa ? "pdf de la app" : "pdf colado");
+        };
+
+        var ejecucion = await RastrearAsync(casa ? "Ok" : "Error");
+
+        if (casa)
+        {
+            Assert.Equal("Ok", ejecucion.GetProperty("estado").GetString());
+            Assert.NotEqual(JsonValueKind.Null, ejecucion.GetProperty("rastreoId").ValueKind);
+        }
+        else
+        {
+            EsError(ejecucion, FotoCurriculum.Mensaje([relativa]));
+            await NingunRastreoDeLaAppAsync();
+        }
+    }
+
     /// <summary>Cancelada queda Cancelada aunque haya cambiado algo: la foto se mira después de la cancelación.</summary>
     [Fact]
     public async Task Rastreo_CanceladoConUnArchivoDeMas_QuedaCancelado()

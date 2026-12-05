@@ -48,9 +48,11 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
         Dispose();
     }
 
+    private readonly EscriturasDeLaApp _escrituras = new();
+
     private DocumentoCorregidoService Servicio() =>
         new(Factory, Reloj, new RutasCurriculum(_carpeta), _conversor, _guardia, Lector(), Exportador,
-            new RegistroEnMemoria<DocumentoCorregidoService>());
+            new RegistroEnMemoria<DocumentoCorregidoService>(), _escrituras);
 
     private LectorAdjuntos Lector() => new(new RutasCurriculum(_carpeta), _opciones);
 
@@ -138,6 +140,9 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
         Assert.Equal(Hash(PdfNuevo), cv.HashSha256);
         Assert.Equal(Reloj.AhoraUtc, cv.FechaAlta);
         Assert.Equal(Hash(PdfViejo), (await DocumentoAsync(p.CartaId)).HashSha256);
+        // Apuntado para la foto de un Rastreo en marcha, con el hash del PDF nuevo; la carta no se ha tocado.
+        Assert.Equal(Hash(PdfNuevo), _escrituras.HashDesde(RutaCv, 0));
+        Assert.Null(_escrituras.HashDesde(RutaCarta, 0));
         Assert.Single(_conversor.Llamadas);
         Assert.False(_conversor.Llamadas[0].Docx.StartsWith(_carpeta, StringComparison.OrdinalIgnoreCase));
 

@@ -188,6 +188,23 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
         Assert.Contains("Consultoría", Encoding.UTF8.GetString(bytes));
     }
 
+    /// <summary>
+    /// Para la foto de un Rastreo en marcha: apunta cada .md de radar con el hash de lo que deja (lo que hay en el disco),
+    /// y no los temporales.
+    /// </summary>
+    [Fact]
+    public async Task Exportar_ApuntaCadaMdConElHashDeLoQueDeja()
+    {
+        await SembrarAsync(Nueva("Consultoría", "Técnico", AhoraInicial));
+        var escrituras = new EscriturasDeLaApp();
+
+        await new ExportadorRadarMd(Factory, _rutas, Reloj, NullLogger<ExportadorRadarMd>.Instance, escrituras).ExportarAsync();
+
+        Assert.Equal(EscriturasDeLaApp.HashDe(Radar), escrituras.HashDesde("radar/candidaturas.md", 0));
+        Assert.Equal(EscriturasDeLaApp.HashDe(_rutas.RadarEnvios!), escrituras.HashDesde("radar/envios.md", 0));
+        Assert.Equal(2, escrituras.Marca);
+    }
+
     [Fact]
     public async Task Exportar_SinCandidaturas_EscribeSoloLaCabecera()
     {

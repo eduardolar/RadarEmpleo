@@ -1,5 +1,4 @@
 using System.IO.Enumeration;
-using System.Security.Cryptography;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Curriculum;
 using RadarEmpleo.Services.Rastreos;
@@ -14,10 +13,12 @@ namespace RadarEmpleo.Services.Agentes;
 /// el hash de lo dudoso: los archivos modificados en los últimos segundos (o con fecha futura), en los que una reescritura
 /// podría dejar la misma fecha (sistemas de archivos con fechas de 2 s); esos se comparan por contenido.
 /// <para>
-/// No cuentan: lo que la tarea puede escribir (<see cref="Permitidas"/>: el informe de su Rastreo), lo que la app escribe
-/// en <c>radar\</c> mientras tanto (los <c>.md</c> que exporta, sus temporales <c>.md.&lt;guid&gt;.tmp</c> y el bloqueo
-/// compartido, que es de la propia ejecución) y los archivos de bloqueo de Word (<c>~$…</c>), que aparecen al abrir un
-/// documento. Lo demás, lo cambie quien lo cambie, cuenta: la app no puede saber si fue Claude o la persona.
+/// No cuentan: lo que la tarea puede escribir (<see cref="Permitidas"/>: el informe de su Rastreo); lo que la propia app ha
+/// escrito desde la foto (<see cref="EscriturasDeLaApp"/>: publicar una preparación, «Ya lo he corregido», los <c>.md</c>
+/// de <c>radar\</c>), pero solo si el archivo tiene justo el contenido que apuntó; en el primer nivel de <c>radar\</c>, los
+/// temporales de la exportación (<c>.md.&lt;guid&gt;.tmp</c>) y el bloqueo compartido, que es de la propia ejecución; y los
+/// archivos de bloqueo de Word (<c>~$…</c>), que aparecen al abrir un documento. Lo demás, lo cambie quien lo cambie,
+/// cuenta: la app no puede saber si fue Claude o la persona.
 /// </para>
 /// <para>
 /// Solo la necesitan las tareas que trabajan en Curriculum o tienen alguna herramienta que escribe
@@ -41,10 +42,15 @@ public sealed class FotoCurriculum
     private readonly string _raiz;
     private readonly HashSet<string> _permitidas;
     private readonly Dictionary<string, Archivo> _archivos;
+    private readonly EscriturasDeLaApp? _escrituras;
+    private readonly long _marca;
 
-    private FotoCurriculum(string raiz, IEnumerable<string> permitidas, Dictionary<string, Archivo> archivos)
+    private FotoCurriculum(string raiz, IEnumerable<string> permitidas, Dictionary<string, Archivo> archivos, EscriturasDeLaApp? escrituras,
+        long marca)
     {
         _raiz = raiz;
+        _escrituras = escrituras;
+        _marca = marca;
         _permitidas = new HashSet<string>(permitidas, RutaSegura.Comparador);
         _archivos = archivos;
     }
@@ -64,31 +70,38 @@ public sealed class FotoCurriculum
             : [];
 
     /// <summary>
-    /// Toma la foto de <paramref name="raiz"/>. <paramref name="ahoraDisco"/> es la hora con la que se comparan las fechas
-    /// de los archivos (por defecto la del sistema, que es la que ponen los archivos, no la del reloj de la app).
+    /// Toma la foto de <paramref name="raiz"/>. Lo que la app apunte en <paramref name="escrituras"/> desde ahora no cuenta si
+    /// casa su contenido. <paramref name="ahoraDisco"/> es la hora con la que se comparan las fechas de los archivos (por
+    /// defecto la del sistema, que es la que ponen los archivos, no la del reloj de la app).
     /// </summary>
     /// <exception cref="IOException">No se puede listar la carpeta (por ejemplo, ha desaparecido).</exception>
-    public static FotoCurriculum Tomar(string raiz, IEnumerable<string> permitidas, DateTime? ahoraDisco = null)
+    public static FotoCurriculum Tomar(string raiz, IEnumerable<string> permitidas, EscriturasDeLaApp? escrituras = null,
+        DateTime? ahoraDisco = null)
     {
+        // Antes de listar: lo que la app apunte mientras se lista también vale.
+        var marca = escrituras?.Marca ?? 0;
         var dudosoDesde = (ahoraDisco ?? DateTime.UtcNow) - MargenDudoso;
         var archivos = Listar(raiz);
         foreach (var (ruta, archivo) in archivos.ToList())
             if (archivo.Fecha >= dudosoDesde) archivos[ruta] = archivo with { Hash = Hash(Path.Combine(raiz, ruta)) ?? "" };
-        return new FotoCurriculum(raiz, permitidas, archivos);
+        return new FotoCurriculum(raiz, permitidas, archivos, escrituras, marca);
     }
 
     /// <summary>
     /// Vuelve a listar la carpeta y devuelve, ordenadas, las rutas relativas (con «/») que han aparecido, cambiado o
-    /// desaparecido desde la foto, sin las que no cuentan. Vacía si no ha cambiado nada.
+    /// desaparecido desde la foto, sin las que no cuentan. Vacía si no ha cambiado nada. Un borrado siempre cuenta: la app
+    /// nunca borra nada en Curriculum.
     /// </summary>
     /// <exception cref="IOException">No se puede listar la carpeta.</exception>
+    /// <exception cref="UnauthorizedAccessException">No se puede entrar en la carpeta.</exception>
     public IReadOnlyList<string> Cambios()
     {
         var despues = Listar(_raiz);
-        var cambios = despues.Where(d => !_archivos.TryGetValue(d.Key, out var antes) || Distinto(d.Key, antes, d.Value))
+        var cambiados = despues.Where(d => !_archivos.TryGetValue(d.Key, out var antes) || Distinto(d.Key, antes, d.Value))
             .Select(d => d.Key)
-            .Concat(_archivos.Keys.Where(r => !despues.ContainsKey(r)));
-        return cambios.Where(r => !NoCuenta(r)).Order(StringComparer.Ordinal).ToList();
+            .Where(r => !NoCuenta(r) && !DeLaApp(r));
+        var borrados = _archivos.Keys.Where(r => !despues.ContainsKey(r) && !NoCuenta(r));
+        return cambiados.Concat(borrados).Order(StringComparer.Ordinal).ToList();
     }
 
     /// <summary>
@@ -114,6 +127,10 @@ public sealed class FotoCurriculum
         antes.Tamano != ahora.Tamano || antes.Fecha != ahora.Fecha
         || antes.Hash is { } hash && Hash(Path.Combine(_raiz, ruta)) != hash;
 
+    /// <summary>Lo ha escrito la app desde la foto y tiene justo el contenido que apuntó.</summary>
+    private bool DeLaApp(string ruta) =>
+        _escrituras?.HashDesde(ruta, _marca) is { } hash && Hash(Path.Combine(_raiz, ruta)) == hash;
+
     private bool NoCuenta(string ruta)
     {
         if (_permitidas.Contains(ruta)) return true;
@@ -121,9 +138,8 @@ public sealed class FotoCurriculum
         if (nombre.StartsWith("~$", StringComparison.Ordinal)) return true;
         // Solo el primer nivel de radar\, que es donde escribe la app (ExportadorRadarMd y BloqueoCompartido).
         if (!RutaSegura.Comparador.Equals(ruta, $"{CarpetaRadar}/{nombre}")) return false;
-        return nombre == BloqueoCompartido.NombreArchivo
-               || nombre.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
-               || TemporalExportado(nombre);
+        // Los .md exportados solo no cuentan si casan con lo que apuntó la app (DeLaApp).
+        return nombre == BloqueoCompartido.NombreArchivo || TemporalExportado(nombre);
     }
 
     /// <summary>«candidaturas.md.&lt;32 hexadecimales&gt;.tmp», el temporal de <see cref="ExportadorRadarMd"/>.</summary>
@@ -175,8 +191,7 @@ public sealed class FotoCurriculum
     {
         try
         {
-            using var flujo = new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            return Convert.ToHexStringLower(SHA256.HashData(flujo));
+            return EscriturasDeLaApp.HashDe(ruta);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

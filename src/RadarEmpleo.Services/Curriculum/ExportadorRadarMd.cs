@@ -28,10 +28,13 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
     private readonly RutasCurriculum _rutas;
     private readonly IClock _reloj;
     private readonly ILogger<ExportadorRadarMd> _registro;
+    private readonly EscriturasDeLaApp? _escrituras;
     private readonly SemaphoreSlim _turno = new(1, 1);
 
-    public ExportadorRadarMd(IDbContextFactory<AppDbContext> factory, RutasCurriculum rutas, IClock reloj, ILogger<ExportadorRadarMd> registro)
+    public ExportadorRadarMd(IDbContextFactory<AppDbContext> factory, RutasCurriculum rutas, IClock reloj, ILogger<ExportadorRadarMd> registro,
+        EscriturasDeLaApp? escrituras = null)
     {
+        _escrituras = escrituras;
         _factory = factory;
         _rutas = rutas;
         _reloj = reloj;
@@ -250,6 +253,8 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
         _rutas.CrearSubcarpeta(Path.GetDirectoryName(destino)!);
 
         var temporal = $"{destino}.{Guid.NewGuid():N}.tmp";
+        // Antes de escribir, con el hash de lo que se va a dejar (ver EscriturasDeLaApp).
+        _escrituras?.Apuntar(RutaSegura.Relativa(_rutas.Carpeta!, destino), EscriturasDeLaApp.Hash(Utf8SinBom.GetBytes(contenido)));
         try
         {
             await File.WriteAllTextAsync(temporal, contenido, Utf8SinBom);

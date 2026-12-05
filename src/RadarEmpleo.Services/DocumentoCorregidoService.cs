@@ -32,7 +32,7 @@ namespace RadarEmpleo.Services;
 /// </summary>
 public sealed class DocumentoCorregidoService(IDbContextFactory<AppDbContext> factory, IClock reloj, RutasCurriculum rutas,
     IConversorPdf conversor, GuardiaEnvios guardia, LectorAdjuntos lector, IExportadorRadar exportador,
-    ILogger<DocumentoCorregidoService> log)
+    ILogger<DocumentoCorregidoService> log, EscriturasDeLaApp? escrituras = null)
 {
     public const string CampoFechaAltaLeida = "fechaAltaLeida";
     public const string MensajeFaltaVersion = "Falta la versión del documento que tenías abierto. Recarga la página y vuelve a intentarlo.";
@@ -199,7 +199,7 @@ public sealed class DocumentoCorregidoService(IDbContextFactory<AppDbContext> fa
         var documento = Documento(preparacion, tipo)!;
 
         var contenido = await File.ReadAllBytesAsync(pdfNuevo, cancelacion);
-        Sustituir(pdf, contenido);
+        Sustituir(pdf, documento.RutaRelativa, contenido);
 
         var ahora = reloj.AhoraUtc;
         documento.HashSha256 = Convert.ToHexStringLower(SHA256.HashData(contenido));
@@ -268,8 +268,10 @@ public sealed class DocumentoCorregidoService(IDbContextFactory<AppDbContext> fa
     }
 
     /// <summary>Deja <paramref name="contenido"/> en <paramref name="destino"/>: primero en un temporal al lado y luego lo mueve encima.</summary>
-    private void Sustituir(string destino, byte[] contenido)
+    private void Sustituir(string destino, string rutaRelativa, byte[] contenido)
     {
+        // Antes de escribir: la foto de un Rastreo en marcha no lo toma por ajeno si tiene justo este contenido.
+        escrituras?.Apuntar(rutaRelativa, EscriturasDeLaApp.Hash(contenido));
         var temporal = $"{destino}.{Guid.NewGuid():N}.tmp";
         try
         {

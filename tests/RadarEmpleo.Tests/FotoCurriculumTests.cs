@@ -1,5 +1,7 @@
+using System.Text;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Agentes;
+using RadarEmpleo.Services.Curriculum;
 
 namespace RadarEmpleo.Tests;
 
@@ -40,7 +42,17 @@ public sealed class FotoCurriculumTests : IDisposable
         File.SetLastWriteTimeUtc(ruta, fecha ?? Antiguo);
     }
 
-    private FotoCurriculum Tomar(DateTime? ahoraDisco = null) => FotoCurriculum.Tomar(_raiz, [Informe], ahoraDisco ?? Antiguo.AddDays(1));
+    private readonly EscriturasDeLaApp _escrituras = new();
+
+    private FotoCurriculum Tomar(DateTime? ahoraDisco = null) =>
+        FotoCurriculum.Tomar(_raiz, [Informe], _escrituras, ahoraDisco ?? Antiguo.AddDays(1));
+
+    /// <summary>Como lo hace la app: apunta el hash de lo que va a escribir y después lo escribe.</summary>
+    private void EscribirComoLaApp(string relativa, string texto)
+    {
+        _escrituras.Apuntar(relativa, EscriturasDeLaApp.Hash(Encoding.UTF8.GetBytes(texto)));
+        Escribir(relativa, texto, DateTime.UtcNow);
+    }
 
     [Fact]
     public void SinCambios_NoDevuelveNada()
@@ -75,18 +87,45 @@ public sealed class FotoCurriculumTests : IDisposable
     }
 
     [Fact]
-    public void ElInformePermitidoLoDeRadarYLosBloqueosDeWord_NoCuentan()
+    public void ElInformePermitidoLosTemporalesDeRadarYLosBloqueosDeWord_NoCuentan()
     {
         var foto = Tomar();
         Escribir(Informe, "# Rastreo nuevo\n");
-        Escribir("radar/candidaturas.md", "# Radar exportado otra vez\n");
-        Escribir("radar/envios.md", "# Envíos\n");
         Escribir($"radar/candidaturas.md.{Guid.NewGuid():N}.tmp", "a medias");
         Escribir("radar/.en-curso", "{\"otro\":1}");
         Escribir("Candidaturas/Semana 1/~$_Ejemplo.docx", "bloqueo de Word");
         Escribir("~$perfil.docx", "bloqueo de Word");
 
         Assert.Empty(foto.Cambios());
+    }
+
+    /// <summary>
+    /// Lo que escribe la app mientras tanto (publicar una preparación, «Ya lo he corregido», el radar) no cuenta, pero solo
+    /// con justo el contenido que apuntó: otro contenido en esa ruta (Claude colándolo) sí cuenta, igual que un .md del
+    /// radar que la app no ha exportado.
+    /// </summary>
+    [Fact]
+    public void LoQueEscribeLaAppDesdeLaFoto_SoloNoCuentaSiCasaSuContenido()
+    {
+        var foto = Tomar();
+        EscribirComoLaApp("radar/candidaturas.md", "# Radar exportado otra vez\n");
+        EscribirComoLaApp("Candidaturas/Semana 2/CV_Publicado.pdf", "pdf publicado");
+        EscribirComoLaApp("Candidaturas/Semana 1/CV_Ejemplo.pdf", "pdf corregido");
+        _escrituras.Apuntar("Candidaturas/Semana 2/Carta_Publicada.pdf", EscriturasDeLaApp.Hash("carta de la app"u8));
+        Escribir("Candidaturas/Semana 2/Carta_Publicada.pdf", "otra carta", DateTime.UtcNow);
+        Escribir("radar/envios.md", "# Envíos que no ha exportado la app\n");
+
+        Assert.Equal(["Candidaturas/Semana 2/Carta_Publicada.pdf", "radar/envios.md"], foto.Cambios());
+    }
+
+    [Fact]
+    public void LoApuntadoAntesDeLaFoto_SiCuenta()
+    {
+        _escrituras.Apuntar("Candidaturas/Semana 2/CV_Viejo.pdf", EscriturasDeLaApp.Hash("pdf"u8));
+        var foto = Tomar();
+        Escribir("Candidaturas/Semana 2/CV_Viejo.pdf", "pdf", DateTime.UtcNow);
+
+        Assert.Equal(["Candidaturas/Semana 2/CV_Viejo.pdf"], foto.Cambios());
     }
 
     [Fact]

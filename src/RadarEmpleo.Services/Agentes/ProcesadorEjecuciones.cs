@@ -38,13 +38,15 @@ public sealed class ProcesadorEjecuciones : BackgroundService
     private readonly IServiceScopeFactory _ambitos;
     private readonly ILogger<ProcesadorEjecuciones> _log;
     private readonly GuardiaCola _guardia;
+    private readonly EscriturasDeLaApp _escrituras;
     private bool _avisadoSinExclusion;
     private bool _recuperado;
 
     public ProcesadorEjecuciones(IDbContextFactory<AppDbContext> factory, IClock reloj, RutasCurriculum rutas, OpcionesEjecutor opciones,
         ColaEjecuciones cola, BloqueoCompartido bloqueo, IEjecutorClaude ejecutor, ILectorCurriculum lector, IServiceScopeFactory ambitos,
-        GuardiaCola guardia, ILogger<ProcesadorEjecuciones> log)
+        GuardiaCola guardia, ILogger<ProcesadorEjecuciones> log, EscriturasDeLaApp? escrituras = null)
     {
+        _escrituras = escrituras ?? new EscriturasDeLaApp();
         _guardia = guardia;
         _factory = factory;
         _reloj = reloj;
@@ -251,7 +253,8 @@ public sealed class ProcesadorEjecuciones : BackgroundService
                 await CambiarAsync(id, e => e.TiempoMaximoSegundos = tiempoTotal);
             // Solo las que pueden escribir (hoy, el Rastreo): lo que puede escribir lo ha apuntado el manejador al preparar.
             var foto = FotoCurriculum.Vigila(definicion)
-                ? FotoCurriculum.Tomar(_rutas.Carpeta!, FotoCurriculum.Permitidas(ejecucion.Tarea, (await LeerAsync(id, corte.Token))?.ParametrosJson))
+                ? FotoCurriculum.Tomar(_rutas.Carpeta!, FotoCurriculum.Permitidas(ejecucion.Tarea, (await LeerAsync(id, corte.Token))?.ParametrosJson),
+                    _escrituras)
                 : null;
             var partes = new List<(PeticionClaude Peticion, RespuestaClaude Respuesta)>(peticiones.Count);
             var cortadaEntrePartes = false;
@@ -322,7 +325,6 @@ public sealed class ProcesadorEjecuciones : BackgroundService
                 await CambiarAsync(id, e => e.Fallar(_reloj.AhoraUtc, FotoCurriculum.Mensaje(cambios), coste, registroDespues, perfilDespues));
                 return;
             }
-
 
             foreach (var (peticion, respuesta) in partes.Where(p => !p.Respuesta.Correcta))
                 _log.LogInformation("La ejecución {Id}{Parte} no ha salido: {Fallo} ({Detalle}).", id,
