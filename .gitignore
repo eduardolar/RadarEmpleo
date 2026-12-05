@@ -494,6 +494,9 @@ $RECYCLE.BIN/
 # Configuración personal (rutas, token del móvil)
 appsettings.Local.json
 
+# Curriculum de la demo generada en la raíz del repo (datos inventados, pero se regenera: nunca se sube)
+/Curriculum/
+
 # Node / Angular / Capacitor
 node_modules/
 .angular/
