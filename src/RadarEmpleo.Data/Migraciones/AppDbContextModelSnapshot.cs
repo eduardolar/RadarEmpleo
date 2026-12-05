@@ -156,6 +156,39 @@ namespace RadarEmpleo.Data.Migraciones
                     b.ToTable("Candidaturas");
                 });
 
+            modelBuilder.Entity("RadarEmpleo.Domain.DispositivoMovil", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("FechaAlta")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("FechaRevocado")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("HashToken")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UltimoUso")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HashToken")
+                        .IsUnique();
+
+                    b.ToTable("DispositivosMovil", (string)null);
+                });
+
             modelBuilder.Entity("RadarEmpleo.Domain.Documento", b =>
                 {
                     b.Property<int>("Id")
@@ -562,6 +595,10 @@ namespace RadarEmpleo.Data.Migraciones
                     b.Property<bool>("AceptadaPorEduardo")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("AvisoRevision")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("CambiosJson")
                         .HasColumnType("TEXT");
 
@@ -609,6 +646,10 @@ namespace RadarEmpleo.Data.Migraciones
                         .HasColumnType("TEXT");
 
                     b.Property<string>("EstadoAlFallar")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EstadoAntesDeRevisar")
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
 

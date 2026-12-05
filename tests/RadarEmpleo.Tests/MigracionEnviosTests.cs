@@ -169,7 +169,9 @@ public sealed class MigracionEnviosTests : IDisposable
     [Fact]
     public void Migrar_ConservaTodosLosIndicesYSoloAnadeLosTresDeEnvios()
     {
-        var despues = Indices();
+        // Los de DispositivosMovil llegan con una migración posterior (los comprueba MigracionDispositivosMovilTests).
+        var despues = Indices().Where(i => !i.Key.StartsWith("IX_DispositivosMovil_", StringComparison.Ordinal))
+            .ToDictionary(i => i.Key, i => i.Value);
         string[] nuevos = ["IX_Envios_CandidaturaId", "IX_Envios_PreparacionId", AppDbContext.IndiceEnvioQueOcupa];
 
         Assert.Equal(_indicesAntes.Keys.Concat(nuevos).Order(StringComparer.Ordinal), despues.Keys.Order(StringComparer.Ordinal));

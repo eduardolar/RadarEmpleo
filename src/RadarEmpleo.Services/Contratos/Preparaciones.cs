@@ -121,6 +121,13 @@ public sealed record AvisoAManoDto(TipoDocumento? Documento, string? Tramo, stri
 /// <c>ConFallos</c>): los dos son <c>POST /api/preparaciones/{id}/reintentar</c>.</param>
 /// <param name="PuedeUsarIgualmente">Se enseña «Usarla igualmente» (<c>POST /api/preparaciones/{id}/usar-igualmente</c>):
 /// en <c>ConFallos</c> y sin <paramref name="FallosDeReglas"/>.</param>
+/// <param name="PuedeVolverARevisar">Se enseña «Volver a revisar» (<c>POST /api/preparaciones/{id}/volver-a-revisar</c>): en
+/// <c>Lista</c>, o en <c>ConFallos</c> sin <paramref name="FallosDeReglas"/>. La API puede dar 409 igualmente (no es la última
+/// de la candidatura, hay un correo preparado…).</param>
+/// <param name="RevisandoOtraVez">Está en <c>Revisando</c> por «Volver a revisar» (no tras redactar o corregir): si sale
+/// mal o se cancela, vuelve a como estaba.</param>
+/// <param name="AvisoRevision">Por qué no salió la última «Volver a revisar» (falló o se canceló); null si no hay nada que
+/// contar. Se borra al empezar otro paso.</param>
 public sealed record PreparacionDto(
     int Id, int CandidaturaId, EstadoPreparacion Estado, bool Activa, int Paso, int Vuelta, int VueltasMaximas,
     string CvPartidaRuta, string Stack, bool ConCarta, string CarpetaSemana,
@@ -130,7 +137,8 @@ public sealed record PreparacionDto(
     IReadOnlyList<DocumentoDto> Documentos,
     decimal CosteUsd, string? Error, EstadoPreparacion? EstadoAlFallar,
     DateTime FechaAlta, DateTime? Inicio, DateTime FechaEstado, DateTime? Fin,
-    bool PuedeCancelar, bool PuedeReintentar, bool PuedeUsarIgualmente);
+    bool PuedeCancelar, bool PuedeReintentar, bool PuedeUsarIgualmente,
+    bool PuedeVolverARevisar, bool RevisandoOtraVez, string? AvisoRevision);
 
 /// <summary>
 /// «Ya lo he corregido»: <c>POST /api/preparaciones/{id}/documentos/{tipo}/corregido</c>.

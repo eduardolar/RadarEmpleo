@@ -23,13 +23,15 @@ public sealed record OpcionesPreparacion(string? NombreArchivos)
 }
 
 /// <summary>
-/// Preparaciones de CV y carta (F8) para la API: lo que propone el diálogo, pedir una, verlas, cancelar y reintentar. Los
-/// pasos los lleva <see cref="OrquestadorPreparacion"/>; aquí solo se comprueba lo que se pide. Los métodos devuelven null
-/// si la candidatura o la preparación no existen (404); los datos que no valen lanzan <see cref="ValidacionException"/>
-/// (400) y lo que no se puede, <see cref="ReglaNegocioException"/> con su código de <see cref="CodigosPreparacion"/> (409).
+/// Preparaciones de CV y carta (F8) para la API: lo que propone el diálogo, pedir una, verlas, cancelar, reintentar y
+/// volver a revisar. Los pasos los lleva <see cref="OrquestadorPreparacion"/>; aquí solo se comprueba lo que se pide. Los
+/// métodos devuelven null si la candidatura o la preparación no existen (404); los datos que no valen lanzan
+/// <see cref="ValidacionException"/> (400) y lo que no se puede, <see cref="ReglaNegocioException"/> con su código de
+/// <see cref="CodigosPreparacion"/> (409).
 /// </summary>
 public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext> factory, IClock reloj, OrquestadorPreparacion orquestador,
-    ILectorCurriculum lector, RutasCurriculum rutas, OpcionesPreparacion opciones, PublicadorPreparacion publicador)
+    ILectorCurriculum lector, RutasCurriculum rutas, OpcionesPreparacion opciones, PublicadorPreparacion publicador,
+    OpcionesEjecutor ejecutor)
 {
     public const string CampoRutaCvPartida = "rutaCvPartida", CampoConCarta = "conCarta";
 
@@ -42,6 +44,21 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
     public const string MensajeSinCarta = "Este CV no tiene su carta al lado: desmarca la carta o elige otro CV.";
     public const string MensajeCvsIlegibles = "No se ha podido leer la carpeta Curriculum para buscar los CV. Vuelve a intentarlo en un momento.";
     public const string MensajeNoActiva = "Esta preparación ya ha terminado: no hay nada que cancelar.";
+    public const string MensajeNoUltima = "Solo se puede volver a revisar la última preparación de la candidatura.";
+    public const string MensajeCandidaturaNoRevisable =
+        "Solo se puede volver a revisar mientras la candidatura está en Detectada o en Preparada.";
+    /// <summary>
+    /// Con un envío que ocupa (<see cref="Envio.EstadosQueOcupan"/>): por correo o, desde la F10a, por el portal de la oferta.
+    /// Solo se pueden descartar el borrador del correo (EsperaTuOk) y la solicitud por el portal que aún no se ha hecho
+    /// (LoTerminasTu, <see cref="Envio.PuedeCancelar"/>); uno en marcha o que ya ha salido no deja volver a revisar.
+    /// </summary>
+    public const string MensajeEnvioActivo =
+        "Esta candidatura ya tiene un envío preparado, en marcha o hecho (por correo o por el portal de la oferta): para " +
+        "volver a revisar, descarta antes el borrador del correo o la solicitud por el portal. Si ya se está enviando o ha " +
+        "salido, no se puede.";
+    public const string MensajeCorregidaAMano =
+        "Has corregido a mano el CV o la carta de esta preparación: el revisor no vería tu corrección, porque revisa los " +
+        "documentos que preparó la app. Para revisarla otra vez, empieza otra preparación.";
 
     /// <summary>Lo que va en el sitio de la persona en los nombres previstos si falta en la configuración.</summary>
     public const string MarcadorPersona = "Persona";
@@ -188,6 +205,73 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
             throw ConCodigo(error);
         }
         return await ObtenerAsync(db, id, cancelacion);
+    }
+
+    /// <summary>
+    /// «Volver a revisar»: en Lista o con fallos del revisor, revisa otra vez los documentos de su vuelta actual (solo
+    /// Revisar, sin redactar ni corregir: <see cref="OrquestadorPreparacion.VolverARevisarAsync"/>), con el mismo tope de la
+    /// preparación. Antes, en este orden: que se pueda por su estado, que sea la última de la candidatura (el correo adjunta
+    /// la última Lista), que no se haya corregido a mano («Ya lo he corregido»: el revisor no vería la corrección y, con
+    /// fallos, «Quedármela así» volvería a dejar como vigente el documento sin corregir), que la candidatura esté en
+    /// Detectada o Preparada, que no tenga un envío que ocupe (preparado, en marcha o hecho, por correo o por el portal:
+    /// adjunta estos documentos) y que sigan los documentos de la vuelta. No mira la oferta ni el análisis: ya se miraron
+    /// al prepararla. Null si no existe.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException"><see cref="CodigosPreparacion.NoRevisable"/>,
+    /// <see cref="CodigosPreparacion.EnvioActivo"/> (con <c>envioActivoId</c>), <see cref="CodigosPreparacion.SinDocumentos"/>
+    /// o los de la cola (agentes, carpeta Curriculum, topes, otra activa).</exception>
+    public async Task<PreparacionDto?> VolverARevisarAsync(int id, CancellationToken cancelacion = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(cancelacion);
+        if (await db.Preparaciones.AsNoTracking().Include(p => p.Candidatura)
+                .FirstOrDefaultAsync(p => p.Id == id, cancelacion) is not { } preparacion) return null;
+        if (!preparacion.PuedeVolverARevisar)
+            throw new ReglaNegocioException(Preparacion.MensajeNoRevisable, CodigosPreparacion.NoRevisable);
+        if (await db.Preparaciones.Where(p => p.CandidaturaId == preparacion.CandidaturaId).MaxAsync(p => p.Id, cancelacion) != id)
+            throw new ReglaNegocioException(MensajeNoUltima, CodigosPreparacion.NoRevisable);
+        if (InformePreparacion.Leer(preparacion.InformeRevisorJson)?.Corregidos is { Count: > 0 })
+            throw new ReglaNegocioException(MensajeCorregidaAMano, CodigosPreparacion.NoRevisable);
+        if (preparacion.Candidatura.Estado is not (EstadoCandidatura.Detectada or EstadoCandidatura.Preparada))
+            throw new ReglaNegocioException(MensajeCandidaturaNoRevisable, CodigosPreparacion.NoRevisable);
+        if (await db.Envios.Where(e => e.CandidaturaId == preparacion.CandidaturaId && Envio.EstadosQueOcupan.Contains(e.Estado))
+                .OrderByDescending(e => e.Id).Select(e => (int?)e.Id).FirstOrDefaultAsync(cancelacion) is { } envioId)
+            throw new ReglaNegocioException(MensajeEnvioActivo, CodigosPreparacion.EnvioActivo)
+            {
+                Extensiones = new Dictionary<string, object?> { ["envioActivoId"] = envioId }
+            };
+        if (FaltanDocumentos(preparacion) is { } falta) throw new ReglaNegocioException(falta, CodigosPreparacion.SinDocumentos);
+        try
+        {
+            if (await orquestador.VolverARevisarAsync(id, cancelacion) is null) return null;
+        }
+        catch (DbUpdateException error) when (ErroresBaseDatos.EsViolacionUnica(error, out _))
+        {
+            // Mientras estaba en reposo se ha pedido otra para la misma candidatura.
+            throw await ActivaOCambiadaAsync(db, preparacion.CandidaturaId, cancelacion);
+        }
+        catch (ReglaNegocioException error)
+        {
+            throw ConCodigo(error);
+        }
+        return await ObtenerAsync(db, id, cancelacion);
+    }
+
+    /// <summary>
+    /// Por qué no se pueden revisar otra vez sus documentos (los que lee Revisar: las copias de partida y la propuesta de
+    /// la vuelta actual), o null si están: la limpieza se ha llevado la carpeta o falta algo dentro. Desde ConFallos hacen
+    /// falta además el .docx y el .pdf de la vuelta: si la revisión sale sin fallos, se publican (desde Lista ya lo están).
+    /// </summary>
+    private string? FaltanDocumentos(Preparacion preparacion)
+    {
+        var carpeta = new CarpetaPreparacion(ejecutor.CarpetaPreparaciones, preparacion.Id);
+        if (!carpeta.Existe) return CarpetaPreparacion.MensajeBorrada;
+        var tipos = preparacion.ConCarta ? new[] { TipoDocumento.CV, TipoDocumento.Carta } : [TipoDocumento.CV];
+        var aPublicar = preparacion.Estado == EstadoPreparacion.ConFallos
+            ? tipos.SelectMany(t => new[] { carpeta.Docx(preparacion.Vuelta, t), carpeta.Pdf(preparacion.Vuelta, t) })
+            : [];
+        return tipos.All(t => File.Exists(carpeta.Partida(t))) && aPublicar.All(File.Exists)
+               && carpeta.LeerPropuesta(preparacion.Vuelta) is not null
+            ? null : ManejadorRevisar.MensajeSinDocumentos;
     }
 
     /// <summary>
@@ -391,7 +475,8 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
             p.Documentos.Select(d => DocumentosService.ADto(d, rutas)).ToList(),
             p.CosteUsd, p.Error, p.EstadoAlFallar,
             p.FechaAlta, p.Inicio, p.FechaEstado, p.Fin,
-            p.PuedeCancelar, p.PuedeReintentar, p.PuedeUsarIgualmente);
+            p.PuedeCancelar, p.PuedeReintentar, p.PuedeUsarIgualmente,
+            p.PuedeVolverARevisar, p.RevisandoOtraVez, p.AvisoRevision);
     }
 
     /// <summary>
