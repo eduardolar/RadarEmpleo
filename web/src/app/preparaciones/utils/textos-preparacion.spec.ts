@@ -9,6 +9,7 @@ import { crearDocumento } from '../../documentos/utils/documento-de-prueba';
 import { crearPreparacion } from './preparacion-de-prueba';
 import {
   documentosDe,
+  errorCorregidoSeExplicaSolo,
   ETIQUETA_ESTADO_PREPARACION,
   relojPreparacion,
   textoAvisoTerminada,
@@ -276,6 +277,26 @@ describe('textoErrorPreparacion', () => {
         codigo: 'TopeDiario',
       }),
     ).toBe('No vale.');
+  });
+});
+
+describe('errorCorregidoSeExplicaSolo', () => {
+  const error = (estado: number, codigo?: string, detalle?: string) => ({
+    estado,
+    mensaje: detalle ?? 'Conflict',
+    errores: {},
+    ...(codigo ? { codigo } : {}),
+    ...(detalle ? { detalle } : {}),
+  });
+  const WORD = 'El Word no ha cambiado desde que la app lo preparó: guárdalo y vuelve a pulsar.';
+
+  it('solo un 409 DocumentoNoCorregible con detail: ya dice qué hacer', () => {
+    expect(errorCorregidoSeExplicaSolo(error(409, 'DocumentoNoCorregible', WORD))).toBe(true);
+    // Sin detail, el mensaje es genérico y necesita decir qué ha fallado
+    expect(errorCorregidoSeExplicaSolo(error(409, 'DocumentoNoCorregible'))).toBe(false);
+    expect(errorCorregidoSeExplicaSolo(error(409, 'PreparacionCambiada', WORD))).toBe(false);
+    expect(errorCorregidoSeExplicaSolo(error(500, 'DocumentoNoCorregible', WORD))).toBe(false);
+    expect(errorCorregidoSeExplicaSolo(error(0))).toBe(false);
   });
 });
 
