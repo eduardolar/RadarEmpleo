@@ -14,7 +14,7 @@ namespace RadarEmpleo.Tests;
 /// </summary>
 public sealed class MigracionVolverARevisarTests : IDisposable
 {
-    private const string MigracionAnterior = "20261204203312_TextoOferta";
+    private const string MigracionAnterior = "20261205095840_EnviosPortal";
     // Las 10:00 UTC de diciembre son las 11:00 en Madrid.
     private static readonly DateTime Ahora = new(2026, 12, 5, 10, 0, 0, DateTimeKind.Utc);
 

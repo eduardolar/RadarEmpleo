@@ -11,7 +11,7 @@ using RadarEmpleo.Data;
 namespace RadarEmpleo.Data.Migraciones
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261205095809_VolverARevisar")]
+    [Migration("20261205105531_VolverARevisar")]
     partial class VolverARevisar
     {
         /// <inheritdoc />
@@ -459,7 +459,7 @@ namespace RadarEmpleo.Data.Migraciones
 
                     b.HasIndex(new[] { "CandidaturaId" }, "IX_Envios_CandidaturaId_Ocupa")
                         .IsUnique()
-                        .HasFilter("\"Estado\" IN ('Rellenando', 'EsperaTuOk', 'Enviando', 'Enviada', 'SinConfirmar')");
+                        .HasFilter("\"Estado\" IN ('Comprobando', 'Rellenando', 'EsperaTuOk', 'Enviando', 'Enviada', 'NecesitaTuAyuda', 'LoTerminasTu', 'SinConfirmar')");
 
                     b.ToTable("Envios", (string)null);
                 });
