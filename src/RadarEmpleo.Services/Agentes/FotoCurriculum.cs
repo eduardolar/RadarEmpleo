@@ -150,11 +150,24 @@ public sealed class FotoCurriculum
             // No se entra en enlaces ni junctions (podrían llevar fuera o a un bucle); sí en las carpetas de OneDrive, que
             // también son puntos de reanálisis pero no enlaces.
             ShouldRecursePredicate = (ref FileSystemEntry e) =>
-                (e.Attributes & FileAttributes.ReparsePoint) == 0 || new DirectoryInfo(e.ToFullPath()).LinkTarget is null
+                (e.Attributes & FileAttributes.ReparsePoint) == 0 || NoEsEnlace(e.ToFullPath())
         };
         var foto = new Dictionary<string, Archivo>(RutaSegura.Comparador);
         foreach (var (ruta, archivo) in archivos) foto[RutaSegura.Relativa(raiz, ruta)] = archivo;
         return foto;
+    }
+
+    /// <summary>¿La carpeta no es un enlace ni una junction? Si no se puede saber (sin acceso), no se entra.</summary>
+    private static bool NoEsEnlace(string carpeta)
+    {
+        try
+        {
+            return new DirectoryInfo(carpeta).LinkTarget is null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>SHA-256 del archivo, o null si no se puede leer ahora (entonces cuenta como cambiado).</summary>
