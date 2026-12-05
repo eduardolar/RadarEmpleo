@@ -276,6 +276,9 @@ principal. Cada bloque es una tarjeta de borde fino (`border-borde-fino`, sin so
   de Claude» son un `dl` a dos columnas, con las etiquetas del mismo ancho para que los valores
   empiecen en la misma columna, y sin botones, salvo los de texto para reintentar. «Correo» no es un
   `dl`: es un estado en frases con sus botones (con borde; el único relleno es el de copiar el código).
+  En la demo, el modo dice «Demo · datos inventados, se restablecen cada hora» y debajo, en
+  frases, que se puede mover y editar candidaturas, que no se guarda nada para siempre y que no se
+  usa Claude ni se envía ningún correo.
 
 ### Botones
 
@@ -310,6 +313,16 @@ desplegable y no hay un diálogo abierto) y, si no se ha comentado, «Añadir no
 Entrevista, en su lugar, «Apuntar la entrevista», que abre en la ficha el diálogo de recordatorio con
 ese tipo. Deshecho el cambio,
 el foco vuelve a la tarjeta en el tablero o al bloque «Cambiar estado» en la ficha.
+
+### Aviso de la demo
+
+En modo Demo, una franja fija arriba del contenido (a la derecha del menú lateral en escritorio)
+dice «Demo con datos inventados: se restablece cada hora.». Va arriba y pegada al borde al bajar
+(`sticky`), nunca abajo: en el móvil taparía la barra de pestañas. Lima con texto de tinta y una
+raya de 2 px de tinta debajo, igual de día y de noche (#111827 sobre #a3e635, 11,9:1), con el
+icono de información y el texto en negrita de 14 px. Es un `aside` con `aria-label="Aviso de la
+demo"`, antes de `<main>`, sin `role="status"`: está desde que carga y no se anuncia. En Local, o
+mientras no se sabe el modo, no sale.
 
 ### Estados vacíos
 
@@ -874,7 +887,8 @@ sin Claude. Todo lo que cambia algo se hace **solo desde el PC**; el móvil lo v
 - **Hay que volver a conectar** (Caducado: Microsoft pide iniciar sesión otra vez, p. ej. tras
   meses sin usarlo) o Error: el motivo y «Volver a conectar». Nunca un error técnico.
 - Mientras siga el **modo prueba**, una línea más: los correos solo van a su propia dirección, no a
-  las empresas. En la demo, «Apagado».
+  las empresas. En la demo, «Apagado» y «En la demo no se conecta ningún correo ni se envía nada a
+  las empresas.»
 
 **Envío, en la ficha.** En Preparada, con la preparación Lista y desde el PC, el panel del correo
 dice «Tu CV y tu carta están listos.» y su botón relleno «Revisar y enviar por correo» es la acción

@@ -118,6 +118,32 @@ describe('AjustesPageComponent', () => {
       http.expectNone(URL_ESTADO);
     });
 
+    it('en la demo, «Esta app» explica que los datos son inventados y se restablecen cada hora', () => {
+      const fixture = pintar();
+      http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ modo: 'Demo' }));
+      fixture.detectChanges();
+      const bloque = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+        'section[aria-labelledby="titulo-esta-app"]',
+      )!;
+
+      expect(texto(bloque)).toContain('Demo · datos inventados, se restablecen cada hora');
+      expect(texto(bloque)).toContain('En la demo no se guarda nada para siempre');
+      expect(texto(bloque)).toContain('Tampoco se usa Claude ni se envía ningún correo.');
+    });
+
+    it('en Local, «Esta app» no habla de la demo', () => {
+      const fixture = pintar();
+      http.expectOne('/api/sistema/info').flush(crearSistemaInfo());
+      fixture.detectChanges();
+      responderCorreo();
+      const bloque = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+        'section[aria-labelledby="titulo-esta-app"]',
+      )!;
+
+      expect(texto(bloque)).toContain('Local · tus datos, en este PC');
+      expect(texto(bloque)).not.toContain('demo');
+    });
+
     it('en la demo dice que no se usa Claude', () => {
       const bloque = bloqueSin({ modo: 'Demo' });
 

@@ -17,7 +17,9 @@
   <div role="status" class="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
     @if (demo()) {
       <p class="font-semibold text-on-surface">Apagado</p>
-      <p class="text-sm text-on-surface-variant">En la demo no se conecta ningún correo.</p>
+      <p class="text-sm text-on-surface-variant">
+        En la demo no se conecta ningún correo ni se envía nada a las empresas.
+      </p>
     } @else if (rechazado()) {
       <p class="font-semibold text-on-surface">Solo desde el PC</p>
       <p class="text-sm text-on-surface-variant">{{ textoSoloPc }}</p>
