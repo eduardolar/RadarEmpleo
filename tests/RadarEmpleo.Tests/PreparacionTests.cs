@@ -529,4 +529,24 @@ public class PreparacionTests
         Assert.Equal(CodigosPreparacion.NoReintentable, error.Codigo);
         Assert.Equal((EstadoPreparacion.Error, EstadoPreparacion.Revisando), (p.Estado, p.EstadoAlFallar!.Value));
     }
+
+    [Theory]
+    [MemberData(nameof(TodosLosEstados))]
+    public void CambiarInformeLista_SoloEnLista_YSinCambiarDeEstado(EstadoPreparacion estado)
+    {
+        var p = En(estado);
+        var (paso, fecha, informe) = (p.Paso, p.FechaEstado, p.InformeRevisorJson);
+
+        if (estado == EstadoPreparacion.Lista)
+        {
+            p.CambiarInformeLista("{}");
+            Assert.Equal((EstadoPreparacion.Lista, paso, fecha, "{}"), (p.Estado, p.Paso, p.FechaEstado, p.InformeRevisorJson));
+            return;
+        }
+        var error = Assert.Throws<ReglaNegocioException>(() => p.CambiarInformeLista("{}"));
+        Assert.Equal(CodigosPreparacion.Cambiada, error.Codigo);
+        Assert.Equal((estado, informe), (p.Estado, p.InformeRevisorJson));
+    }
+
+    public static TheoryData<EstadoPreparacion> TodosLosEstados() => new(Enum.GetValues<EstadoPreparacion>());
 }
