@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using RadarEmpleo.Api.Seguridad;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Curriculum;
@@ -135,15 +136,15 @@ public sealed class ImportacionApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Previsualizar_EnDemoSinCarpeta_Devuelve409()
+    public async Task Previsualizar_EnDemo_Da403AntesDeMirarLaCarpeta()
     {
         using var fabrica = new FabricaApi("Demo");
         using var http = fabrica.CreateClient();
         Directory.Delete(fabrica.CarpetaCurriculum, recursive: true);
 
-        var problema = await LeerProblemaAsync(await PrevisualizarAsync(http), HttpStatusCode.Conflict);
+        var problema = await LeerProblemaAsync(await PrevisualizarAsync(http), HttpStatusCode.Forbidden);
 
-        Assert.Contains("carpeta Curriculum", problema.GetProperty("detail").GetString());
+        Assert.Equal(DisponibilidadAgentes.MensajeDemo, problema.GetProperty("detail").GetString());
     }
 
     [Fact]

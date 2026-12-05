@@ -10,7 +10,7 @@ namespace RadarEmpleo.Api.Controllers;
 /// <summary>
 /// Preparar el CV y la carta de una candidatura con Claude (F8): lo que propone el diálogo, pedirla, verla, cancelarla,
 /// reintentarla y usarla igualmente. Como los demás endpoints de agentes, solo desde el PC y con los agentes encendidos (<c>[SoloPcConAgentes]</c>:
-/// 403 si no, antes de leer el cuerpo). Los 409 llevan su <c>codigo</c> (<see cref="CodigosPreparacion"/>) y el de una
+/// 403 si no, antes de leer el cuerpo); verlas (los GET con <c>[LecturaAgentes]</c>), también en la demo. Los 409 llevan su <c>codigo</c> (<see cref="CodigosPreparacion"/>) y el de una
 /// preparación ya en marcha, además, <c>preparacionActivaId</c>. Lo que llega en la petición nunca va al prompt: la ruta
 /// del CV tiene que ser una de las que ofrece la app y el stack, solo letras y números. Los POST no se cortan si el
 /// navegador se va: así nunca queda una preparación creada sin su paso en la cola.
@@ -64,6 +64,7 @@ public class PreparacionesController(PreparacionesService preparaciones, Documen
 
     /// <summary>Las de la candidatura, de la más nueva a la más vieja. 404 si la candidatura no existe.</summary>
     [HttpGet("candidaturas/{candidaturaId:int}/preparaciones")]
+    [LecturaAgentes]
     [ProducesResponseType<List<PreparacionDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -75,6 +76,7 @@ public class PreparacionesController(PreparacionesService preparaciones, Documen
     /// la más vieja. Solo con <c>activas=true</c>: sin él o con false, 400 en <c>activas</c> (no se listan todas).
     /// </summary>
     [HttpGet("preparaciones")]
+    [LecturaAgentes]
     [ProducesResponseType<List<PreparacionDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -83,6 +85,7 @@ public class PreparacionesController(PreparacionesService preparaciones, Documen
 
     /// <summary>Una preparación (el front la pide cada 5 s mientras está activa).</summary>
     [HttpGet("preparaciones/{id:int}", Name = RutaObtener)]
+    [LecturaAgentes]
     [ProducesResponseType<PreparacionDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

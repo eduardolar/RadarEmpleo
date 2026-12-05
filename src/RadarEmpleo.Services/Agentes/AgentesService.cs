@@ -131,20 +131,44 @@ public sealed class AgentesService
         db.EjecucionesAgente.AsNoTracking().Include(e => e.Candidatura).ThenInclude(c => c!.Empresa);
 
     /// <summary>
+    /// El último AnalizarEncaje que terminó bien para la candidatura (el de id más alto), o null si no hay ninguno. Es el que
+    /// dice si la oferta está cerrada (<see cref="EstadoOfertaDe"/>) y si se leyó (<see cref="OfertaLeidaDe"/>).
+    /// </summary>
+    internal static Task<EjecucionAgente?> UltimoAnalisisAsync(AppDbContext db, int candidaturaId, CancellationToken cancelacion = default) =>
+        db.EjecucionesAgente.AsNoTracking()
+            .Where(e => e.CandidaturaId == candidaturaId && e.Tarea == TareaAgente.AnalizarEncaje && e.Estado == EstadoEjecucion.Ok)
+            .OrderByDescending(e => e.Id).FirstOrDefaultAsync(cancelacion);
+
+    /// <summary>
     /// El <c>estadoOferta</c> que AnalizarEncaje deja en su <c>ResultadoJson</c> (<see cref="AnalisisEncajeGuardado"/>);
     /// null en otras tareas, si no lo hay o si no se entiende.
     /// </summary>
-    internal static EstadoOferta? EstadoOfertaDe(EjecucionAgente e)
+    internal static EstadoOferta? EstadoOfertaDe(EjecucionAgente e) =>
+        DelAnalisis<EstadoOferta>(e, "estadoOferta", estado => estado.ValueKind == JsonValueKind.String
+            ? Enum.GetValues<EstadoOferta>().Where(v => v.ToString() == estado.GetString()).Cast<EstadoOferta?>().FirstOrDefault()
+            : null);
+
+    /// <summary>
+    /// El <c>ofertaLeida</c> que AnalizarEncaje deja en su <c>ResultadoJson</c> (<see cref="AnalisisEncajeGuardado"/>): si el
+    /// texto de la oferta llegó al prompt. Null en otras tareas, si no lo hay o si no se entiende, y si no se llegó a analizar
+    /// (la oferta estaba cerrada o no hay encaje): pegar la oferta y volver a analizar no serviría de nada.
+    /// </summary>
+    internal static bool? OfertaLeidaDe(EjecucionAgente e) =>
+        EstadoOfertaDe(e) == EstadoOferta.Cerrada
+        || DelAnalisis<bool>(e, "encaje", encaje => encaje.ValueKind == JsonValueKind.String ? true : null) is null
+            ? null
+            : DelAnalisis<bool>(e, "ofertaLeida", leida => leida.ValueKind is JsonValueKind.True or JsonValueKind.False ? leida.GetBoolean() : null);
+
+    /// <summary>La propiedad <paramref name="nombre"/> del <c>ResultadoJson</c> de un AnalizarEncaje, leída con <paramref name="leer"/>; null si no está.</summary>
+    private static T? DelAnalisis<T>(EjecucionAgente e, string nombre, Func<JsonElement, T?> leer) where T : struct
     {
         if (e.Tarea != TareaAgente.AnalizarEncaje || string.IsNullOrWhiteSpace(e.ResultadoJson)) return null;
         try
         {
             using var json = JsonDocument.Parse(e.ResultadoJson);
-            if (json.RootElement.ValueKind != JsonValueKind.Object
-                || !json.RootElement.TryGetProperty("estadoOferta", out var estado) || estado.ValueKind != JsonValueKind.String)
-                return null;
-            var texto = estado.GetString();
-            return Enum.GetValues<EstadoOferta>().Where(v => v.ToString() == texto).Cast<EstadoOferta?>().FirstOrDefault();
+            return json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty(nombre, out var valor)
+                ? leer(valor)
+                : null;
         }
         catch (JsonException)
         {

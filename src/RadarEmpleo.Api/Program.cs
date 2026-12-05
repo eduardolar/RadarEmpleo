@@ -11,6 +11,7 @@ using RadarEmpleo.Services;
 using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Correo;
 using RadarEmpleo.Services.Curriculum;
+using RadarEmpleo.Services.Demo;
 using RadarEmpleo.Services.Estadisticas;
 using RadarEmpleo.Services.Importacion;
 using RadarEmpleo.Services.Ofertas;
@@ -107,6 +108,12 @@ builder.Services.AddScoped<DocumentoCorregidoService>();
 // En la demo, Claude, Word, la descarga de ofertas, MSAL y Graph se resuelven apagados (después de registrarlos).
 ConfiguracionDemo.ApagarServiciosPeligrosos(builder.Services);
 
+// --- Datos inventados de la demo: se siembran al arrancar y cada hora, solo en Demo (el sembrador se niega en Local) ---
+builder.Services.AddSingleton(ConfiguracionDemo.OpcionesSiembra);
+builder.Services.AddSingleton<PreparadorCarpetaDemo>();
+builder.Services.AddSingleton<SembradorDemo>();
+builder.Services.AddSingleton<IHostedService>(ConfiguracionDemo.Resembrado);
+
 // --- Canal por el NOMBRE del endpoint: cada conexión de «Local», «Remoto» o «Publico» (la demo) lleva su marca ---
 builder.WebHost.ConfigureKestrel((contexto, kestrel) => kestrel
     .Configure(ConfiguracionDemo.SeccionKestrel(contexto.Configuration))
@@ -180,6 +187,11 @@ using (var scope = app.Services.CreateScope())
         scope.ServiceProvider.GetRequiredService<IClock>().AhoraUtc);
     if (copia is not null)
         app.Logger.LogInformation("Base de datos actualizada. La de antes queda en {Copia}.", copia);
+
+    // En la demo, la BD y su Curriculum se vuelven a sembrar con datos inventados. Una Curriculum con archivos que no lleva
+    // la marca de la demo, o con enlaces, no se toca y la demo no arranca.
+    if (ConfiguracionDemo.EsDemo(scope.ServiceProvider))
+        await scope.ServiceProvider.GetRequiredService<SembradorDemo>().SembrarAsync();
 
     // Temporales del radar y del perfil que dejó una escritura cortada. Nunca debe impedir el arranque.
     try

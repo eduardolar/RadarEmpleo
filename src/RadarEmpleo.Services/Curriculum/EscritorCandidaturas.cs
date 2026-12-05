@@ -71,7 +71,7 @@ public sealed class EscritorCandidaturas(RutasCurriculum rutas, IClock reloj, st
 
         // Antes de crear la carpeta: así un «Candidaturas» que sea un enlace se rechaza sin escribir nada al otro lado.
         foreach (var destino in destinos) RutaSegura.Resolver(raiz, destino.RutaRelativa);
-        Directory.CreateDirectory(carpeta);
+        rutas.CrearSubcarpeta(carpeta);
 
         for (var i = 0; i < archivos.Count; i++)
         {

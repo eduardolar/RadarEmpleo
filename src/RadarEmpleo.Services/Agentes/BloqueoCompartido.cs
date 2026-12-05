@@ -136,7 +136,7 @@ public sealed class BloqueoCompartido
         if (!_rutas.HayCarpeta || Ruta is not { } ruta) throw new ReglaNegocioException(RutasCurriculum.MensajeSinCarpeta);
         try
         {
-            Directory.CreateDirectory(_rutas.CarpetaRadar!);
+            _rutas.CrearSubcarpeta(_rutas.CarpetaRadar!);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
