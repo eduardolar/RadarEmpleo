@@ -31,6 +31,8 @@ export function crearDetalle(cambios: Partial<CandidaturaDetalle> = {}): Candida
     modalidadDetalle: null,
     analisis: null,
     salario: null,
+    textoOferta: null,
+    ofertaLeida: null,
     motivoDescarteTexto: null,
     seccionOrigen: null,
     estadosPosibles: ['Preparada', 'Enviada', 'Entrevista', 'Oferta', 'Descartada', 'Cerrada'],

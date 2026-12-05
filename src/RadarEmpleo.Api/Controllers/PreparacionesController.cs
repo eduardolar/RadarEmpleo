@@ -19,7 +19,7 @@ namespace RadarEmpleo.Api.Controllers;
 [Route("api")]
 [Produces("application/json")]
 [SoloPcConAgentes]
-public class PreparacionesController(PreparacionesService preparaciones) : ControllerBase
+public class PreparacionesController(PreparacionesService preparaciones, DocumentoCorregidoService corregidos) : ControllerBase
 {
     public const string RutaObtener = "ObtenerPreparacion";
 
@@ -132,6 +132,35 @@ public class PreparacionesController(PreparacionesService preparaciones) : Contr
     [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
     public async Task<ActionResult<PreparacionDto>> UsarIgualmente(int id, PeticionVacia cuerpo) =>
         await preparaciones.UsarIgualmenteAsync(id) is { } preparacion ? preparacion : NoEncontrada();
+
+    /// <summary>
+    /// «Ya lo he corregido»: vuelve a sacar el PDF del documento <paramref name="tipo"/> (<c>CV</c> o <c>Carta</c>) desde su
+    /// .docx de la carpeta de la semana, corregido a mano, y lo acepta como el revisado (hash nuevo, nota en la ficha, sin los
+    /// avisos «revisar a mano» de ese documento y con el borrador del correo, si lo hay, con el adjunto nuevo): 200 con la
+    /// preparación. 400 si falta <c>fechaAltaLeida</c> o el tipo no es CV ni Carta; 404 si no existe; 409
+    /// <c>PreparacionCambiada</c> (no está Lista o el documento ha cambiado), <c>YaEnviada</c>, <c>EnvioActivo</c> o
+    /// <c>DocumentoNoCorregible</c> (falta el Word, no ocupa una página, no se puede pasar a PDF…).
+    /// </summary>
+    [HttpPost("preparaciones/{id:int}/documentos/{tipo}/corregido")]
+    [RequestSizeLimit(CorregirDocumentoRequest.TamanoMaximo)]
+    [ProducesResponseType<PreparacionDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
+    public async Task<ActionResult<PreparacionDto>> Corregido(int id, string tipo, CorregirDocumentoRequest peticion)
+    {
+        var elTipo = string.Equals(tipo, "cv", StringComparison.OrdinalIgnoreCase) ? TipoDocumento.CV
+            : string.Equals(tipo, "carta", StringComparison.OrdinalIgnoreCase) ? TipoDocumento.Carta
+            : throw new ValidacionException(MensajeTipoNoCorregible, "tipo");
+        // No se corta si el navegador se va: el PDF y la BD quedan juntos.
+        if (!await corregidos.CorregirAsync(id, elTipo, peticion.FechaAltaLeida, CancellationToken.None)) return NoEncontrada();
+        return await preparaciones.ObtenerAsync(id, CancellationToken.None) is { } preparacion ? preparacion : NoEncontrada();
+    }
+
+    /// <summary>El error de un tipo de documento que no es CV ni Carta.</summary>
+    public const string MensajeTipoNoCorregible = "Solo se pueden corregir el CV y la carta.";
 
     private static ActionResult NoEncontrada() => RespuestasValidacion.NoEncontrado(MensajeNoEncontrada);
 

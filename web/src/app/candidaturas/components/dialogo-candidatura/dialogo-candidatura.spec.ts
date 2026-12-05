@@ -17,14 +17,18 @@ describe('DialogoCandidatura', () => {
   let http: HttpTestingController;
   let cerrar: ReturnType<typeof vi.fn>;
   let abrirConfirmacion: ReturnType<typeof vi.fn>;
-  let avisos: { exito: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
+  let avisos: {
+    exito: ReturnType<typeof vi.fn>;
+    error: ReturnType<typeof vi.fn>;
+    neutroLargo: ReturnType<typeof vi.fn>;
+  };
   let teclas: Subject<KeyboardEvent>;
   let clicFuera: Subject<MouseEvent>;
 
   async function crear(candidatura: CandidaturaDetalle | null = null): Promise<void> {
     cerrar = vi.fn();
     abrirConfirmacion = vi.fn();
-    avisos = { exito: vi.fn(), error: vi.fn() };
+    avisos = { exito: vi.fn(), error: vi.fn(), neutroLargo: vi.fn() };
     teclas = new Subject();
     clicFuera = new Subject();
 
@@ -349,6 +353,37 @@ describe('DialogoCandidatura', () => {
 
       expect(avisos.exito).toHaveBeenCalledWith('Cambios guardados.');
       expect(cerrar).toHaveBeenCalled();
+    });
+
+    it('si al cambiar el enlace la API quita el texto pegado de la oferta, el aviso lo dice', async () => {
+      await crear(
+        crearDetalle({
+          id: 3,
+          enlace: 'https://www.linkedin.com/jobs/view/1',
+          textoOferta: 'Oferta',
+        }),
+      );
+      escribir('enlace', 'https://www.linkedin.com/jobs/view/2');
+
+      await pulsar('Guardar cambios');
+      http
+        .expectOne('/api/candidaturas/3')
+        .flush(crearDetalle({ id: 3, enlace: 'https://www.linkedin.com/jobs/view/2' }));
+
+      expect(avisos.exito).not.toHaveBeenCalled();
+      expect(avisos.neutroLargo).toHaveBeenCalledWith(
+        'Cambios guardados. Como el enlace es otro, se ha quitado el texto de la oferta que pegaste: si hace falta, pega el de la nueva.',
+      );
+    });
+
+    it('con el texto pegado intacto, el aviso es el de siempre', async () => {
+      await crear(crearDetalle({ id: 3, textoOferta: 'Oferta' }));
+      escribir('puesto', 'Dev senior');
+
+      await pulsar('Guardar cambios');
+      http.expectOne('/api/candidaturas/3').flush(crearDetalle({ id: 3, textoOferta: 'Oferta' }));
+
+      expect(avisos.exito).toHaveBeenCalledWith('Cambios guardados.');
     });
 
     it('al editar manda la versión que leyó (el alta no: su cuerpo se comprueba entero arriba)', async () => {

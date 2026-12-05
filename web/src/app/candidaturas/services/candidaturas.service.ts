@@ -11,6 +11,7 @@ import {
   EditarCandidatura,
   FiltroCandidaturas,
   GuardarCandidatura,
+  GuardarTextoOferta,
   Nota,
   Recordatorio,
 } from '../interfaces/candidatura.interface';
@@ -153,6 +154,14 @@ export class CandidaturasService {
 
   editar(id: number, datos: EditarCandidatura): Observable<CandidaturaDetalle> {
     return this.http.put<CandidaturaDetalle>(`${URL_CANDIDATURAS}/${id}`, datos).pipe(
+      tap((detalle) => this.guardarDetalle(detalle)),
+      conErrorApi(),
+    );
+  }
+
+  /** Guarda (o borra, si va vacío) el texto pegado de la oferta y deja la ficha con la versión nueva */
+  guardarTextoOferta(id: number, datos: GuardarTextoOferta): Observable<CandidaturaDetalle> {
+    return this.http.put<CandidaturaDetalle>(`${URL_CANDIDATURAS}/${id}/texto-oferta`, datos).pipe(
       tap((detalle) => this.guardarDetalle(detalle)),
       conErrorApi(),
     );
