@@ -105,8 +105,9 @@ public sealed class FotoCurriculum
             1 => " y 1 archivo más",
             _ => $" y {resto} archivos más"
         };
-        return $"Mientras trabajaba Claude ha cambiado en tu carpeta Curriculum algo que no le tocaba: {nombradas}{mas}. " +
-               "Por seguridad no se ha usado su resultado. Si lo has cambiado tú, reinténtala; si no, revisa esos archivos.";
+        // Sin «reinténtala»: volver a lanzarla gasta otra vez. «Aplicar igualmente» irá aparte.
+        return $"Mientras buscaba ha cambiado en tu carpeta Curriculum: {nombradas}{mas}. " +
+               "Si lo has cambiado tú, no pasa nada; el informe no se ha aplicado por si acaso.";
     }
 
     private bool Distinto(string ruta, Archivo antes, Archivo ahora) =>

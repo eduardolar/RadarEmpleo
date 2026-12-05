@@ -142,14 +142,16 @@ public sealed class FotoCurriculumTests : IDisposable
     public void Mensaje_NombraLasRutasRelativasYCuentaLasDemas()
     {
         Assert.Equal(
-            "Mientras trabajaba Claude ha cambiado en tu carpeta Curriculum algo que no le tocaba: «Candidaturas/Semana 1/x.docx». " +
-            "Por seguridad no se ha usado su resultado. Si lo has cambiado tú, reinténtala; si no, revisa esos archivos.",
+            "Mientras buscaba ha cambiado en tu carpeta Curriculum: «Candidaturas/Semana 1/x.docx». " +
+            "Si lo has cambiado tú, no pasa nada; el informe no se ha aplicado por si acaso.",
             FotoCurriculum.Mensaje(["Candidaturas/Semana 1/x.docx"]));
         Assert.Equal(
-            "Mientras trabajaba Claude ha cambiado en tu carpeta Curriculum algo que no le tocaba: «a», «b», «c», «d», «e» y 2 archivos más. " +
-            "Por seguridad no se ha usado su resultado. Si lo has cambiado tú, reinténtala; si no, revisa esos archivos.",
+            "Mientras buscaba ha cambiado en tu carpeta Curriculum: «a», «b», «c», «d», «e» y 2 archivos más. " +
+            "Si lo has cambiado tú, no pasa nada; el informe no se ha aplicado por si acaso.",
             FotoCurriculum.Mensaje(["a", "b", "c", "d", "e", "f", "g"]));
-        Assert.EndsWith("«e» y 1 archivo más. Por seguridad no se ha usado su resultado. Si lo has cambiado tú, reinténtala; si no, revisa esos archivos.",
+        Assert.Equal(
+            "Mientras buscaba ha cambiado en tu carpeta Curriculum: «a», «b», «c», «d», «e» y 1 archivo más. " +
+            "Si lo has cambiado tú, no pasa nada; el informe no se ha aplicado por si acaso.",
             FotoCurriculum.Mensaje(["a", "b", "c", "d", "e", "f"]));
     }
 }
