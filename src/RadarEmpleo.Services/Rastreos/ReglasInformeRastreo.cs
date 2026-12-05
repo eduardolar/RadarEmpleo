@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using RadarEmpleo.Domain;
@@ -19,9 +20,11 @@ public static partial class ReglasInformeRastreo
     public static bool CabeEnElTamano(string texto) => Encoding.UTF8.GetByteCount(texto) <= TamanoMaximoBytes;
 
     /// <summary>
-    /// Los enlaces web (http o https) de <paramref name="textos"/> que no son de la lista, sin repetir (se comparan con
+    /// Los enlaces de <paramref name="textos"/> que no son de la lista, sin repetir (se comparan con
     /// <see cref="Enlaces.ParaComparar"/>) y en el orden en que salen. Cada texto puede ser un enlace suelto (los de la
     /// salida de Claude) o un texto entero (el informe). Un «http://» de un portal también es de fuera: la lista es de https.
+    /// Y cualquier otro esquema («search-ms:», «ms-word:», «file:»...): abre el Explorador o Word contra un servidor de
+    /// fuera. Las entidades HTML («&amp;#115;earch-ms:») se resuelven antes, como haría el navegador.
     /// </summary>
     public static IReadOnlyList<string> EnlacesDeFuera(IEnumerable<string?> textos)
     {
@@ -30,7 +33,7 @@ public static partial class ReglasInformeRastreo
         foreach (var texto in textos)
         {
             if (texto is null) continue;
-            foreach (Match coincidencia in EnlaceWeb().Matches(texto))
+            foreach (Match coincidencia in EnlaceConEsquema().Matches(WebUtility.HtmlDecode(texto)))
             {
                 var enlace = coincidencia.Value.TrimEnd(FinalesDeEnlace);
                 if (!DominiosRastreo.EsDeLaLista(enlace) && vistos.Add(Enlaces.ParaComparar(enlace) ?? enlace)) deFuera.Add(enlace);
@@ -82,6 +85,9 @@ public static partial class ReglasInformeRastreo
     // Los mismos que AnalizadorRastreo: la puntuación con la que acaba una frase no es parte del enlace.
     private static readonly char[] FinalesDeEnlace = ['.', ',', ';', ':', '!', '?', '»', '”', '’', '*', '_'];
 
-    [GeneratedRegex(@"https?://[^\s<>()\[\]""'`]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex EnlaceWeb();
+    // Un esquema («https:», «ms-word:») pegado a lo que sigue. Detrás de los dos puntos tiene que venir algo que no sea
+    // espacio ni puntuación: así «Pega: sin salario» o «**Alto:**» no son enlaces.
+    [GeneratedRegex(@"(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*:(?=[^\s<>()\[\]""'`*_:.,;!?])[^\s<>()\[\]""'`]+",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex EnlaceConEsquema();
 }
