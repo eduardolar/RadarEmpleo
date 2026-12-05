@@ -1,5 +1,5 @@
 {
-  "_leeme": "Excepciones del comprobador de datos personales: el texto exacto que se permite en esos archivos (globs con «/», «*» y «**»). Cada una necesita su motivo: sin él, el comprobador falla. Nunca pongas aquí datos reales: un dato real se quita, no se permite.",
+  "_leeme": "Excepciones del comprobador de datos personales: el texto exacto que se permite en esos archivos (globs con «/», «*» y «**»). Cada una necesita su motivo: sin él, el comprobador falla. Nunca pongas aquí datos reales: un dato real se quita, no se permite. Los tokens inventados llevan una letra como escape JSON (el valor es el mismo) para que el secret scanning de GitHub no los tome por claves reales.",
   "permitidos": [
     {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "600 000 000", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
     {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "600 000 001", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
@@ -34,11 +34,11 @@
     {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "12.345.678-A", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
     {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "/c/Users/PersonaInventada", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
     {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "/mnt/c/Users/PersonaInventada", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
-    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "sk-ant-api03-inventadoinventado", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
-    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "ghp_000000000000000000000000000000000000", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
-    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "AIza00000000000000000000000000000000000", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
-    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "AKIA0000000000000000", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
-    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "-----BEGIN RSA PRIVATE KEY-----", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "sk-\u0061nt-api03-inventadoinventado", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "gh\u0070_000000000000000000000000000000000000", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "AIz\u006100000000000000000000000000000000000", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "AKI\u00410000000000000000", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
+    {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "-----BEGIN RSA PRIV\u0041TE KEY-----", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
     {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "CLIENT_SECRET=abc123inventado000x", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
     {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "linkedin.com/in/persona-inventada.md", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
     {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "linkedin.com/in/p******-*********.md", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
