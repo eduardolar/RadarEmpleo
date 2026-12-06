@@ -148,6 +148,24 @@ public class SalidaResponderFormularioTests
         Assert.Equal((EstadoRespuestaFormulario.Revisala, "- **Política de privacidad**: Sí"), (conLaDePrivacidad.Estado, conLaDePrivacidad.Cita));
     }
 
+    [Fact]
+    public void Validar_UnTelefonoUnDniOUnCorreoEnLaRespuesta_NecesitaTuRespuestaAunqueLaPreguntaNoSeaSensible()
+    {
+        const string perfil = "## Contacto\n\nLlámame al 600 123 456 o escribe a persona@example.com; mi documento es 12345678Z.";
+        var datos = Datos with { Preguntas = ["¿Cómo podemos contactarte?", "¿Algo más?", "¿Y para la entrevista?", "¿Dónde trabajarías?"], Perfil = perfil + "\n- Zona: Málaga o remoto." };
+
+        var respuestas = SalidaResponderFormulario.Validar(Salida(
+            R(1, "Al 600 123 456.", "Perfil", "Llámame al 600 123 456"),
+            R(2, "Mi documento es 12345678Z.", "Perfil", "mi documento es 12345678Z"),
+            R(3, "Escríbeme a persona@example.com.", "Perfil", "o escribe a persona@example.com"),
+            R(4, "En Málaga o en remoto.", "Perfil", "Zona: Málaga o remoto.")), datos);
+
+        Assert.Equal([SalidaResponderFormulario.MotivoDatosPersonales, SalidaResponderFormulario.MotivoDatosPersonales,
+                SalidaResponderFormulario.MotivoDatosPersonales, null], respuestas.Select(r => r.Motivo));
+        Assert.Equal([EstadoRespuestaFormulario.NecesitaTuRespuesta, EstadoRespuestaFormulario.NecesitaTuRespuesta,
+                EstadoRespuestaFormulario.NecesitaTuRespuesta, EstadoRespuestaFormulario.Propuesta], respuestas.Select(r => r.Estado));
+    }
+
     public static TheoryData<string> SalidasNoValidas => new()
     {
         "[]",

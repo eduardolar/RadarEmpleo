@@ -16,7 +16,8 @@ namespace RadarEmpleo.Services.Agentes;
 /// no, «Necesita tu respuesta» aunque Claude conteste.</item>
 /// <item>Si no, «Propuesta» solo si su <c>cita</c> está en su <c>fuente</c> (en las respuestas habituales, en la respuesta, no
 /// en la pregunta) y la respalda (<see cref="Respalda"/>); si no, «Necesita tu respuesta».</item>
-/// <item>Sin respuesta, sin fuente o sin cita, con <c>necesitaTuAyuda</c>, o sin contestar: «Necesita tu respuesta».</item>
+/// <item>Sin respuesta, sin fuente o sin cita, con <c>necesitaTuAyuda</c>, sin contestar, o con un teléfono, un DNI o un
+/// correo en la respuesta (<see cref="ReglasFormulario.TieneDatosPersonales"/>): «Necesita tu respuesta».</item>
 /// </list>
 /// La cita se busca como en <see cref="SalidaRevisar"/>: letra a letra tras dejar los dos textos en una línea, sin
 /// invisibles, en NFKC y con los espacios seguidos como uno solo. El motivo siempre es un texto fijo de la app.
@@ -32,6 +33,7 @@ public static partial class SalidaResponderFormulario
     public const string MotivoSinDatos = "No está en tus respuestas habituales, tu perfil ni tu CV.";
     public const string MotivoCitaNoEsta = "Claude no ha podido apoyar su respuesta en tus datos: contéstala tú.";
     public const string MotivoSinContestar = "Claude no la ha contestado.";
+    public const string MotivoDatosPersonales = "La respuesta lleva un teléfono, un DNI o un correo: contéstala tú.";
 
     private static readonly string[] CamposSalida = ["respuestas"];
     private static readonly string[] CamposRespuesta = ["numero", "respuesta", "fuente", "cita", "necesitaTuAyuda", "motivo"];
@@ -74,6 +76,7 @@ public static partial class SalidaResponderFormulario
         }
         if (leida is null) return Necesita(MotivoSinContestar);
         if (leida is not { NecesitaTuAyuda: false, Respuesta.Length: > 0, Fuente: { } fuente, Cita: { } cita }) return Necesita(MotivoSinDatos);
+        if (ReglasFormulario.TieneDatosPersonales(leida.Respuesta)) return Necesita(MotivoDatosPersonales);
         var comparable = SalidaRevisar.Comparable(cita);
         if (!Respalda(comparable, leida.Respuesta)
             || !Fuente(fuente, datos).Any(texto => SalidaRevisar.Comparable(texto).Contains(comparable, StringComparison.Ordinal)))

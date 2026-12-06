@@ -107,6 +107,20 @@ public class ReglasFormularioTests
     public void Tema_LoDeLaExperienciaNo(string pregunta) =>
         Assert.Equal((null, false), (ReglasFormulario.Tema(pregunta), ReglasFormulario.EsTemaSensible(pregunta)));
 
+    [Theory]
+    [InlineData("Al 600 123 456.", true)]
+    [InlineData("+34 600-12-34-56", true)]
+    [InlineData("612345678", true)]
+    [InlineData("DNI: 12345678z", true)]
+    [InlineData("NIE X1234567L", true)]
+    [InlineData("persona@example.com", true)]
+    [InlineData("Entre 24.000 y 26.000 € brutos.", false)]
+    [InlineData("De 2019 a 2023, unos 3 años con C# 12 y .NET 8.", false)]
+    [InlineData("2019-2023", false)]
+    [InlineData("Sí, en @empresa no.", false)]
+    public void TieneDatosPersonales_TelefonoDniNieOCorreo(string texto, bool tiene) =>
+        Assert.Equal(tiene, ReglasFormulario.TieneDatosPersonales(texto));
+
     private static void Es400(Action accion, string mensaje)
     {
         var error = Assert.Throws<ValidacionException>(accion);

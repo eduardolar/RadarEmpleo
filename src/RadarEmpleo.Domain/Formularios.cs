@@ -74,6 +74,16 @@ public static partial class ReglasFormulario
         return null;
     }
 
+    /// <summary>
+    /// ¿Lleva el texto un teléfono (9 cifras o más, con o sin espacios, puntos o guiones entre ellas), un DNI o NIE, o un
+    /// correo? Una respuesta así la contesta Eduardo aunque la pregunta no fuera de un tema sensible.
+    /// </summary>
+    public static bool TieneDatosPersonales(string texto) => DatosPersonales().IsMatch(texto);
+
+    [GeneratedRegex(@"\+?\d(?:[ .\-]?\d){8,}|\b[XYZ]?\d{7,8}[A-Z]\b|[^\s@]+@[^\s@]+\.[^\s@]+",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex DatosPersonales();
+
     // Sobre el texto ya sin tildes ni mayúsculas, un grupo por tema (con el nombre de TemaSensible). Las raíces sin «\b» al
     // final cubren el plural y los verbos («aceptas»).
     [GeneratedRegex(@"(?<Salario>salari|sueldo|retribu|remunera|\bbruto|pretension|expectativas? economica|\bcobrar|esperas ganar|"
