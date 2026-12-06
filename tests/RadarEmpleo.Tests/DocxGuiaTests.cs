@@ -103,6 +103,16 @@ public sealed class DocxGuiaTests : IDisposable
     }
 
     [Fact]
+    public void Escribir_CaracteresQueNoCabenEnXml_SeQuitanYElDocxSeGuarda()
+    {
+        var flujo = new MemoryStream();
+        DocxGuia.Escribir("a\uFFFFb\uFFFE", flujo);
+        flujo.Position = 0;
+
+        Assert.Equal("ab", LectorDocx.Tramos(flujo).TextoPlano());
+    }
+
+    [Fact]
     public async Task HacerAsync_ConElConversor_DejaSoloElPdfEnLaCarpetaDeTrabajo()
     {
         var conversor = new ConversorPdfFalso { PaginasWord = 2, PaginasPdf = 2 };

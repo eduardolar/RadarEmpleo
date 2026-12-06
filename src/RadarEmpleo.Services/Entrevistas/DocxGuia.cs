@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Xml;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
@@ -88,7 +89,8 @@ public static class DocxGuia
         bool negrita = false, cursiva = false;
         void Cerrar()
         {
-            if (actual.Length > 0) trozos.Add((actual.ToString(), negrita, cursiva));
+            var texto = SoloXml(actual.ToString());
+            if (texto.Length > 0) trozos.Add((texto, negrita, cursiva));
             actual.Clear();
         }
 
@@ -130,5 +132,20 @@ public static class DocxGuia
         }
         Cerrar();
         return trozos;
+    }
+
+    /// <summary>
+    /// <paramref name="texto"/> sin lo que no puede ir en un XML 1.0 (U+FFFE, U+FFFF, caracteres de control, suplentes
+    /// sueltos): OpenXml no guardaría el documento.
+    /// </summary>
+    private static string SoloXml(string texto)
+    {
+        var limpio = new StringBuilder(texto.Length);
+        for (var i = 0; i < texto.Length; i++)
+        {
+            if (XmlConvert.IsXmlChar(texto[i])) limpio.Append(texto[i]);
+            else if (i + 1 < texto.Length && XmlConvert.IsXmlSurrogatePair(texto[i + 1], texto[i])) limpio.Append(texto, i++, 2);
+        }
+        return limpio.ToString();
     }
 }
