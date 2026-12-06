@@ -61,6 +61,58 @@ export function textoErrorPreparacion(error: ErrorApi): string {
     : error.mensaje;
 }
 
+/** La línea de gasto de «Volver a revisar»: solo revisa, así que gasta menos que corregir */
+export const TEXTO_GASTO_VOLVER_A_REVISAR =
+  'Volver a revisar usa parte de tu tope diario de Claude; no vuelve a redactar.';
+
+/**
+ * Los 409 de «Volver a revisar». PreparacionNoRevisable y SinDocumentos traen en `detail` el motivo concreto (no es
+ * la última, la has corregido a mano, se ha borrado la carpeta…): se usa si viene
+ */
+const TEXTO_CONFLICTO_VOLVER_A_REVISAR: Record<string, string> = {
+  PreparacionNoRevisable: 'Esta preparación ya no se puede volver a revisar.',
+  EnvioActivo:
+    'Esta candidatura ya tiene un envío preparado, en marcha o hecho. Para volver a revisar, descarta antes el borrador del correo o la solicitud por el portal; si ya ha salido, no se puede.',
+  SinDocumentos:
+    'Ya no están los documentos de esta preparación, así que no se pueden revisar. Empieza otra preparación.',
+  TopePreparacion:
+    'Esta preparación ya ha llegado a su tope de uso: no se puede volver a revisar. Si hace falta, empieza otra preparación.',
+};
+
+const CON_DETALLE_VOLVER_A_REVISAR = ['PreparacionNoRevisable', 'SinDocumentos'];
+
+/** El texto de un error de «Volver a revisar»; los demás 409 (tope diario, cambiada…), como al reintentar */
+export function textoErrorVolverARevisar(error: ErrorApi): string {
+  const codigo = error.codigo;
+  if (error.estado !== 409 || codigo === undefined) {
+    return textoErrorPreparacion(error);
+  }
+  if (CON_DETALLE_VOLVER_A_REVISAR.includes(codigo) && error.detalle) {
+    return error.detalle;
+  }
+  return Object.hasOwn(TEXTO_CONFLICTO_VOLVER_A_REVISAR, codigo)
+    ? TEXTO_CONFLICTO_VOLVER_A_REVISAR[codigo]
+    : textoErrorPreparacion(error);
+}
+
+/** El aviso del panel si la última «Volver a revisar» falló o se canceló; null si no hay nada que contar */
+export function textoAvisoRevision(preparacion: Pick<Preparacion, 'avisoRevision'>): string | null {
+  const aviso = preparacion.avisoRevision?.trim();
+  return aviso ? `La última revisión otra vez no salió. ${conPunto(aviso)}` : null;
+}
+
+/** El aviso al volver como estaba de una «Volver a revisar» que no ha salido: sin la empresa si no se conoce */
+export function textoRevisionNoSalida(
+  preparacion: Pick<Preparacion, 'conCarta' | 'avisoRevision'>,
+  empresa: string | null,
+): string {
+  const de = preparacion.conCarta ? 'del CV y la carta' : 'del CV';
+  const para = empresa ? ` para ${empresa}` : '';
+  const aviso = preparacion.avisoRevision?.trim();
+  const titular = `No ha salido la revisión otra vez ${de}${para}.`;
+  return aviso ? `${titular} ${conPunto(aviso)}` : `${titular} Sigue como estaba.`;
+}
+
 /** En qué paso falló, para «No ha salido al revisar» */
 const AL_FALLAR: Record<EstadoPreparacion, string> = {
   EnCola: 'antes de empezar',
@@ -88,7 +140,8 @@ type DatosPreparacion = Pick<
   | 'fallosDeReglas'
   | 'error'
   | 'estadoAlFallar'
->;
+> &
+  Partial<Pick<Preparacion, 'revisandoOtraVez'>>;
 
 /** «el CV y la carta» o «el CV» */
 export function documentosDe(preparacion: Pick<Preparacion, 'conCarta'>): string {
@@ -394,6 +447,9 @@ export function textoEstadoPreparacion(preparacion: DatosPreparacion, ahora: Dat
     case 'Redactando':
       return conReloj(`Redactando ${documentosDe(preparacion)}…`);
     case 'Revisando':
+      if (preparacion.revisandoOtraVez) {
+        return conReloj(`Revisando otra vez ${documentosDe(preparacion)}…`);
+      }
       return conReloj(
         vuelta === null
           ? `Revisando ${documentosDe(preparacion)}…`

@@ -13,8 +13,12 @@ import {
   ETIQUETA_ESTADO_PREPARACION,
   relojPreparacion,
   textoAvisoTerminada,
+  textoAvisoRevision,
   textoErrorPreparacion,
+  textoErrorVolverARevisar,
   textoEstadoPreparacion,
+  textoRevisionNoSalida,
+  TEXTO_GASTO_VOLVER_A_REVISAR,
   textoLista,
   textoListaPara,
   textoGastoReintentar,
@@ -158,6 +162,15 @@ describe('textoEstadoPreparacion', () => {
     expect(texto({ estado: 'Revisando' })).toBe('Revisando el CV y la carta…');
     expect(texto({ estado: 'Revisando', vuelta: 1 })).toBe(
       'Revisando la corrección (vuelta 1 de 2)…',
+    );
+  });
+
+  it('revisando otra vez lo dice, aunque ya haya habido correcciones', () => {
+    expect(texto({ estado: 'Revisando', revisandoOtraVez: true, vuelta: 1, conCarta: false })).toBe(
+      'Revisando otra vez el CV…',
+    );
+    expect(texto({ estado: 'Revisando', revisandoOtraVez: true }, AHORA)).toBe(
+      `Revisando otra vez el CV y la carta… · 1${NBSP}min 20${NBSP}s`,
     );
   });
 
@@ -475,6 +488,80 @@ describe('lo que hay que revisar a mano', () => {
     );
     expect(fraseRevisarAMano({ documento: 'CV', tramo: null, texto: 'LinkedIn viejo.' })).toBe(
       'En el CV, LinkedIn viejo.',
+    );
+  });
+});
+
+describe('volver a revisar', () => {
+  const conflicto = (codigo: string, detalle?: string) => ({
+    estado: 409,
+    mensaje: 'Conflicto.',
+    errores: {},
+    codigo,
+    ...(detalle ? { detalle } : {}),
+  });
+
+  it('el gasto dice que usa el tope diario y que no vuelve a redactar, sin cifras', () => {
+    expect(TEXTO_GASTO_VOLVER_A_REVISAR).toBe(
+      'Volver a revisar usa parte de tu tope diario de Claude; no vuelve a redactar.',
+    );
+  });
+
+  it.each([
+    [
+      'EnvioActivo',
+      'Esta candidatura ya tiene un envío preparado, en marcha o hecho. Para volver a revisar, descarta antes el borrador del correo o la solicitud por el portal; si ya ha salido, no se puede.',
+    ],
+    [
+      'TopePreparacion',
+      'Esta preparación ya ha llegado a su tope de uso: no se puede volver a revisar. Si hace falta, empieza otra preparación.',
+    ],
+    ['PreparacionNoRevisable', 'Esta preparación ya no se puede volver a revisar.'],
+    [
+      'SinDocumentos',
+      'Ya no están los documentos de esta preparación, así que no se pueden revisar. Empieza otra preparación.',
+    ],
+    ['TopeDiario', 'Hoy ya has llegado al tope de uso de Claude. Podrás seguir mañana.'],
+  ])('un 409 %s tiene su texto, sin cifras en USD', (codigo, texto) => {
+    expect(textoErrorVolverARevisar(conflicto(codigo))).toBe(texto);
+    expect(texto).not.toMatch(/USD|\$/);
+  });
+
+  it('PreparacionNoRevisable y SinDocumentos usan el motivo concreto de la API si viene', () => {
+    const motivo = 'Solo se puede volver a revisar la última preparación de la candidatura.';
+    expect(textoErrorVolverARevisar(conflicto('PreparacionNoRevisable', motivo))).toBe(motivo);
+    expect(textoErrorVolverARevisar(conflicto('SinDocumentos', 'Se ha borrado la carpeta.'))).toBe(
+      'Se ha borrado la carpeta.',
+    );
+    expect(textoErrorVolverARevisar(conflicto('EnvioActivo', 'Otro texto.'))).toContain(
+      'descarta antes el borrador',
+    );
+  });
+
+  it('fuera de un 409, el mensaje de la API', () => {
+    expect(textoErrorVolverARevisar({ estado: 0, mensaje: 'Sin conexión.', errores: {} })).toBe(
+      'Sin conexión.',
+    );
+  });
+
+  it('el aviso del panel solo si la última no salió, con su motivo', () => {
+    expect(textoAvisoRevision(crearPreparacion({ avisoRevision: null }))).toBeNull();
+    expect(textoAvisoRevision(crearPreparacion({ avisoRevision: '  ' }))).toBeNull();
+    expect(textoAvisoRevision(crearPreparacion({ avisoRevision: 'Claude no ha contestado' }))).toBe(
+      'La última revisión otra vez no salió. Claude no ha contestado.',
+    );
+  });
+
+  it('el aviso al volver como estaba, con la empresa si se sabe', () => {
+    const cancelada = crearPreparacion({
+      conCarta: false,
+      avisoRevision: 'Se canceló la revisión: la preparación sigue como estaba.',
+    });
+    expect(textoRevisionNoSalida(cancelada, 'Acme')).toBe(
+      'No ha salido la revisión otra vez del CV para Acme. Se canceló la revisión: la preparación sigue como estaba.',
+    );
+    expect(textoRevisionNoSalida(crearPreparacion(), null)).toBe(
+      'No ha salido la revisión otra vez del CV y la carta. Sigue como estaba.',
     );
   });
 });
