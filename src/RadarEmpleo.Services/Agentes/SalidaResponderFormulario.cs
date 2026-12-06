@@ -17,8 +17,8 @@ namespace RadarEmpleo.Services.Agentes;
 /// no, «Necesita tu respuesta» aunque Claude conteste. Igual si es de uno de estos temas la respuesta o la cita, aunque la
 /// pregunta no lo sea.</item>
 /// <item>Si no, «Propuesta» solo si su <c>cita</c> está en su <c>fuente</c> (en las respuestas habituales, en la respuesta, no
-/// en la pregunta; en el perfil, fuera de la sección de las respuestas habituales) y la respalda (<see cref="Respalda"/>); si
-/// no, «Necesita tu respuesta».</item>
+/// en la pregunta; en el perfil, fuera de la sección de las respuestas habituales), la respalda (<see cref="Respalda"/>) y
+/// habla de lo que se pregunta (<see cref="HablaDeLaPregunta"/>); si no, «Necesita tu respuesta».</item>
 /// <item>Sin respuesta, sin fuente o sin cita, con <c>necesitaTuAyuda</c>, sin contestar, o con un teléfono, un DNI o un
 /// correo en la respuesta (<see cref="ReglasFormulario.TieneDatosPersonales"/>): «Necesita tu respuesta».</item>
 /// </list>
@@ -37,6 +37,7 @@ public static partial class SalidaResponderFormulario
     public const string MotivoCitaNoEsta = "Claude no ha podido apoyar su respuesta en tus datos: contéstala tú.";
     public const string MotivoSinContestar = "Claude no la ha contestado.";
     public const string MotivoDatosPersonales = "La respuesta lleva un teléfono, un DNI o un correo: contéstala tú.";
+    public const string MotivoSinRelacion = "Lo que cita Claude no habla de lo que se pregunta: contéstala tú.";
 
     private static readonly string[] CamposSalida = ["respuestas"];
     private static readonly string[] CamposRespuesta = ["numero", "respuesta", "fuente", "cita", "necesitaTuAyuda", "motivo"];
@@ -91,8 +92,50 @@ public static partial class SalidaResponderFormulario
         if (!Respalda(comparable, leida.Respuesta)
             || !Fuente(fuente, datos).Any(texto => texto.Contains(comparable, StringComparison.Ordinal)))
             return Necesita(MotivoCitaNoEsta);
+        if (!HablaDeLaPregunta(pregunta, comparable, fuente, datos)) return Necesita(MotivoSinRelacion);
         return new(numero, pregunta, EstadoRespuestaFormulario.Propuesta, leida.Respuesta, fuente, comparable, null);
     }
+
+    /// <summary>
+    /// ¿Comparte la cita (ya comparable) alguna palabra de contenido con la pregunta (<see cref="Raices"/>)? Con fuente
+    /// RespuestasHabituales cuenta también la pregunta de la habitual de la que sale («Carnet de conducir» para «Sí, B y
+    /// coche propio.»). Una pregunta sin palabras de contenido («¿Y C#?») no pide nada. Así una cita verdadera pero de otra
+    /// cosa («Desarrolladora .NET con 1,5 años» para «¿Has usado Kubernetes?») no respalda la respuesta.
+    /// </summary>
+    private static bool HablaDeLaPregunta(string pregunta, string cita, FuenteRespuesta fuente, Fuentes datos)
+    {
+        var dePregunta = Raices(pregunta);
+        if (dePregunta.Count == 0) return true;
+        var deCita = Raices(cita);
+        if (fuente == FuenteRespuesta.RespuestasHabituales)
+            foreach (var habitual in datos.Habituales.Where(h => SalidaRevisar.Comparable(h.Respuesta).Contains(cita, StringComparison.Ordinal)))
+                deCita.UnionWith(Raices(habitual.Pregunta));
+        return dePregunta.Overlaps(deCita);
+    }
+
+    /// <summary>
+    /// Las raíces de las palabras de contenido del texto: sin tildes ni mayúsculas, de 4 letras o más, sin las vacías
+    /// (<see cref="Vacias"/>) y recortadas a sus 5 primeras letras («trabajar» y «trabajo» son la misma).
+    /// </summary>
+    private static HashSet<string> Raices(string texto) =>
+    [
+        .. Palabra().Matches(TextoComparable.Normalizar(texto)).Select(m => m.Value)
+            .Where(p => p.Length >= 4 && !Vacias.Contains(p)).Select(p => p[..Math.Min(5, p.Length)])
+    ];
+
+    /// <summary>Palabras de 4 letras o más (sin tildes) que salen en cualquier pregunta y no dicen de qué trata.</summary>
+    private static readonly HashSet<string> Vacias = new(
+    [
+        "cual", "cuales", "como", "donde", "cuando", "cuanto", "cuanta", "cuantos", "cuantas", "tienes", "tiene", "tienen", "tener",
+        "tengo", "quieres", "quiere", "puedes", "puede", "podrias", "podria", "estas", "esta", "este", "esto", "estos", "estan",
+        "eres", "seria", "serias", "estarias", "algun", "alguna", "alguno", "algunas", "algunos", "sobre", "para", "desde", "hasta",
+        "entre", "hacia", "segun", "nuestro", "nuestra", "nuestros", "nuestras", "usted", "ustedes", "otro", "otra", "otros",
+        "otras", "todo", "toda", "todos", "todas", "cada", "porque", "pero", "tambien", "mucho", "mucha", "muchos", "muchas", "poco",
+        "menos", "algo", "nada", "hecho", "sido", "haber", "hemos", "cuentanos", "cuentanoslo", "indica", "indique", "describe",
+        "explica", "favor", "dispuesto", "dispuesta", "what", "which", "when", "where", "have", "does", "your", "with", "that",
+        "this", "there", "would", "could", "should", "about", "from", "into", "they", "them", "been", "were", "will", "much",
+        "many", "some", "tell", "please", "more"
+    ], StringComparer.Ordinal);
 
     /// <summary>
     /// ¿Puede la cita (ya comparable) respaldar la respuesta? Con <see cref="LargoMinimoCita"/> letras y dos palabras como
