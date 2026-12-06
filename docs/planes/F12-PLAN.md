@@ -178,12 +178,13 @@ Total aproximado: 2.550 líneas de código y 2.800 de tests (sin migraciones). *
 | Una web abierta en el PC llama a `localhost:5181` (CSRF, DNS rebinding) | Token en cabecera (preflight sin CORS), `Host` del remoto = `DireccionRemota`, `AllowedHosts` sin comodines | Test de `OPTIONS` con `Origin` ajeno sin `Access-Control-Allow-Origin`; `Host` ajeno → 400 |
 | Robo del token (móvil perdido, foto del QR, XSS) | QR con código de un solo uso de 10 min; «Desvincular» inmediato; bloqueo de pantalla del móvil; Angular sanea el HTML de `marked`; CSP | Tests de canje doble y caducado; revocar y repetir la petición → 401 |
 | El token en logs o en la BD | Solo el hash en BD; el middleware nunca registra la cabecera | Test que captura el log y busca el token |
-| Fuerza bruta del token o del código | 256 bits; log de 401; limitador en `canjear` (5 por minuto **en total**, no por IP, hasta el paso 0: ver abajo) | Ráfaga a `canjear` → 429 (test `Canjear_UnaRafaga_ElSextoDa429_SinVincular_YLoDemasSigue`) |
+| Fuerza bruta del token o del código | 256 bits; log de 401 (uno por minuto como mucho, con la IP y cuántos se han callado); limitador en `canjear` (5 por minuto **en total**, no por IP, hasta el paso 0: ver abajo) | Ráfaga a `canjear` → 429 (test `Canjear_UnaRafaga_ElSextoDa429_SinVincular_YLoDemasSigue`) |
 | Datos en la caché del móvil | Solo lecturas, 7 días, se borran al desvincular o con un 401 | Prueba 6.9 |
+| El código del móvil en la caché del service worker (riesgo aceptado, auditoría del 06/12/2026) | El service worker de Angular guarda cada lectura con su petición, y con ella la cabecera `X-Radar-Token` en claro, en la caché `ngsw` de «lecturas». Se acepta: está en el mismo origen que `localStorage`, donde ya va el código, y evitarlo pediría un service worker propio. Al desvincular se borra | Prueba 6.9: tras desvincular, sin cachés `ngsw` de datos |
 | Nombre de la máquina publicado por el certificado | D9 antes de activar HTTPS | Mirar en crt.sh qué sale |
 | Otros dispositivos de la tailnet | El token; opcional, ACL de Tailscale que solo deje al móvil | `curl` desde otro dispositivo → 401 |
 | Contenido del aviso en la pantalla de bloqueo | Solo números | Prueba 6.8 |
-| El remoto escucha fuera de loopback por un cambio de configuración | Kestrel en `localhost`; comprobación al arrancar como la de la demo | `netstat -ano` muestra 5181 solo en `127.0.0.1` y `[::1]` |
+| El remoto escucha fuera de loopback por un cambio de configuración | Kestrel en `localhost`; comprobación al arrancar como la de la demo (hecha: con «Local» o «Remoto» fuera de loopback, la API no arranca) | `netstat -ano` muestra 5181 solo en `127.0.0.1` y `[::1]` |
 
 **Revisión:** auditor-seguridad en 2, 3 y 9a; prueba de intrusión a mano en el cierre (desde el móvil y desde otro equipo de la tailnet).
 
