@@ -309,6 +309,8 @@ public sealed partial class TokenMovilApiTests
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/api/candidaturas")).StatusCode);
         var canjear = await Leer(await http.PostAsJsonAsync("/api/movil/canjear", new { codigo = "x" }), HttpStatusCode.Forbidden);
         Assert.Equal(DisponibilidadAgentes.MensajeDemo, canjear.GetProperty("detail").GetString());
+        var configuracion = await Leer(await http.GetAsync("/api/movil/configuracion"), HttpStatusCode.Forbidden);
+        Assert.Equal(DisponibilidadAgentes.MensajeDemo, configuracion.GetProperty("detail").GetString());
     }
 
     [Fact]
