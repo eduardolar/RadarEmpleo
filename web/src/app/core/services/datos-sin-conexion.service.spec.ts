@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { CLAVE_ULTIMA_RESPUESTA, DatosSinConexionService } from './datos-sin-conexion.service';
+import { provideRouter, Router } from '@angular/router';
+import { DatosSinConexionService } from './datos-sin-conexion.service';
 
 /** Un Cache Storage en memoria, con lo justo que usa el servicio */
 function crearCaches(contenido: Record<string, string[]>): CacheStorage {
@@ -26,28 +27,51 @@ describe('DatosSinConexionService', () => {
   afterEach(() => {
     localStorage.clear();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
-  it('apunta la hora de la última respuesta y la recuerda al volver a abrir', () => {
-    TestBed.inject(DatosSinConexionService).apuntarRespuesta(ahora);
-
-    expect(localStorage.getItem(CLAVE_ULTIMA_RESPUESTA)).toBe(ahora.toISOString());
-    TestBed.resetTestingModule();
-    expect(TestBed.inject(DatosSinConexionService).ultimaRespuesta()).toEqual(ahora);
-  });
-
-  it('solo hay copia con service worker y durante 7 días, lo que la guarda el service worker', () => {
+  function crear(conServiceWorker = true): DatosSinConexionService {
+    TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', children: [] }])] });
     const service = TestBed.inject(DatosSinConexionService);
-    service.apuntarRespuesta(ahora);
-    const conServiceWorker = vi.spyOn(service, 'conServiceWorker').mockReturnValue(false);
+    vi.spyOn(service, 'conServiceWorker').mockReturnValue(conServiceWorker);
+    return service;
+  }
 
-    expect(service.copiaDe(ahora)).toBeNull();
+  it('lo que se ve es de la hora de la lectura más antigua de la pantalla', () => {
+    const service = crear();
+    const antes = new Date(ahora.getTime() - 3 * 3600_000);
 
-    conServiceWorker.mockReturnValue(true);
-    const seisDias = new Date(ahora.getTime() + 6 * 24 * 3600_000);
-    const ochoDias = new Date(ahora.getTime() + 8 * 24 * 3600_000);
-    expect(service.copiaDe(seisDias)).toEqual(ahora);
-    expect(service.copiaDe(ochoDias)).toBeNull();
+    service.apuntarLectura('/api/candidaturas/7', ahora);
+    service.apuntarLectura('/api/candidaturas', antes);
+
+    expect(service.copiaDe()).toEqual(antes);
+  });
+
+  it('otra respuesta de la misma lectura sustituye a la anterior', () => {
+    const service = crear();
+    service.apuntarLectura('/api/panel/hoy', new Date(ahora.getTime() - 3600_000));
+
+    service.apuntarLectura('/api/panel/hoy', ahora);
+
+    expect(service.copiaDe()).toEqual(ahora);
+  });
+
+  it('sin lecturas en pantalla, o sin service worker, no hay hora', () => {
+    expect(crear().copiaDe()).toBeNull();
+
+    TestBed.resetTestingModule();
+    const sinServiceWorker = crear(false);
+    sinServiceWorker.apuntarLectura('/api/panel/hoy', ahora);
+    expect(sinServiceWorker.copiaDe()).toBeNull();
+  });
+
+  it('al cambiar de pantalla se olvidan las horas de la anterior', async () => {
+    const service = crear();
+    service.apuntarLectura('/api/candidaturas/7', ahora);
+
+    await TestBed.inject(Router).navigateByUrl('/inicio');
+
+    expect(service.copiaDe()).toBeNull();
   });
 
   it('al borrar vacía las lecturas del service worker y deja el resto (la app, otras webs)', async () => {
@@ -59,8 +83,8 @@ describe('DatosSinConexionService', () => {
       'otra-cache': ['https://pc.example/otra'],
     });
     vi.stubGlobal('caches', caches);
-    const service = TestBed.inject(DatosSinConexionService);
-    service.apuntarRespuesta(ahora);
+    const service = crear();
+    service.apuntarLectura('/api/candidaturas/7', ahora);
 
     await service.borrar();
 
@@ -70,13 +94,12 @@ describe('DatosSinConexionService', () => {
     expect(urls('ngsw:/:db:1:data:lecturas:age')).toEqual([]);
     expect(urls('ngsw:/:abc123:assets:app:cache')).toEqual(['https://pc.example/main.js']);
     expect(urls('otra-cache')).toEqual(['https://pc.example/otra']);
-    expect(service.ultimaRespuesta()).toBeNull();
-    expect(localStorage.getItem(CLAVE_ULTIMA_RESPUESTA)).toBeNull();
+    expect(service.copiaDe()).toBeNull();
   });
 
   it('sin Cache Storage (http sin cifrar, navegador viejo) borrar no falla', async () => {
     vi.stubGlobal('caches', undefined);
-    const service = TestBed.inject(DatosSinConexionService);
+    const service = crear();
 
     await expect(service.borrar()).resolves.toBeUndefined();
   });

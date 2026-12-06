@@ -1,43 +1,47 @@
-import { Injectable, signal } from '@angular/core';
+import { inject, Injectable, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationStart, Router } from '@angular/router';
+import { filter } from 'rxjs';
 import { hayServiceWorker } from '../utils/hay-service-worker';
-
-export const CLAVE_ULTIMA_RESPUESTA = 'radar-empleo.ultima-respuesta';
-
-/** Lo que el service worker guarda cada lectura («maxAge» de ngsw-config.json) */
-const VIGENCIA_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Las cachés de las lecturas del service worker de Angular («ngsw:/:1:data:lecturas:cache» y sus tablas) */
 const CACHE_DE_DATOS = /^ngsw:.*:data:/;
 
 /**
  * Lo que queda en el dispositivo para verse sin el PC (F12): las lecturas que guarda el service worker
- * (grupo «lecturas» de ngsw-config.json) y la hora de la última vez que respondió la API
+ * (grupo «lecturas» de ngsw-config.json). Y de cuándo es lo que hay en pantalla: la hora a la que la API
+ * dio cada lectura (su cabecera Date, que el service worker guarda con la respuesta)
  */
 @Injectable({ providedIn: 'root' })
 export class DatosSinConexionService {
-  private readonly _ultimaRespuesta = signal<Date | null>(leerFecha());
-  readonly ultimaRespuesta = this._ultimaRespuesta.asReadonly();
+  /** La hora de cada lectura de la pantalla actual, por ruta (sin la consulta: otra lista sustituye a la anterior) */
+  private readonly _lecturas = signal<ReadonlyMap<string, Date>>(new Map());
 
-  /** La API ha respondido: lo que se vea a partir de ahora es de este momento */
-  apuntarRespuesta(ahora = new Date()): void {
-    this._ultimaRespuesta.set(ahora);
-    try {
-      localStorage.setItem(CLAVE_ULTIMA_RESPUESTA, ahora.toISOString());
-    } catch {
-      // Sin almacenamiento solo se pierde la hora del aviso
-    }
+  constructor() {
+    // Lo que se ve es lo de la pantalla actual: al cambiar de pantalla se empieza de cero
+    inject(Router)
+      .events.pipe(
+        filter((evento) => evento instanceof NavigationStart),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this._lecturas.set(new Map()));
+  }
+
+  /** La API (o el service worker, con lo que guardó) ha dado esta lectura, de la hora `fecha` */
+  apuntarLectura(ruta: string, fecha: Date): void {
+    this._lecturas.update((lecturas) => new Map(lecturas).set(ruta, fecha));
   }
 
   /**
-   * La hora de lo que se ve sin el PC, o null si no hay copia: sin service worker (ng serve, la demo)
-   * no se guarda nada, y pasados 7 días el service worker ya no la da
+   * La hora de lo más antiguo que hay en pantalla, o null si no hay nada guardado que enseñar: sin
+   * service worker (ng serve, la demo) no se guarda nada, y en una pantalla sin lecturas no hay hora
    */
-  copiaDe(ahora: Date): Date | null {
-    const ultima = this._ultimaRespuesta();
-    if (ultima === null || !this.conServiceWorker()) {
+  copiaDe(): Date | null {
+    const fechas = [...this._lecturas().values()].map((fecha) => fecha.getTime());
+    if (fechas.length === 0 || !this.conServiceWorker()) {
       return null;
     }
-    return ahora.getTime() - ultima.getTime() <= VIGENCIA_MS ? ultima : null;
+    return new Date(Math.min(...fechas));
   }
 
   conServiceWorker(): boolean {
@@ -45,16 +49,11 @@ export class DatosSinConexionService {
   }
 
   /**
-   * Al desvincular el móvil: fuera la hora y las lecturas guardadas. Se vacía cada caché en vez de
+   * Al desvincular el móvil: fuera las lecturas guardadas y sus horas. Se vacía cada caché en vez de
    * borrarla porque el service worker sigue usando la que ya tiene abierta
    */
   async borrar(): Promise<void> {
-    this._ultimaRespuesta.set(null);
-    try {
-      localStorage.removeItem(CLAVE_ULTIMA_RESPUESTA);
-    } catch {
-      // Sin almacenamiento no había nada guardado
-    }
+    this._lecturas.set(new Map());
     // Solo existe en contextos seguros (https o localhost)
     const almacen = globalThis.caches as CacheStorage | undefined;
     if (!almacen) {
@@ -68,15 +67,5 @@ export class DatosSinConexionService {
         await Promise.all(peticiones.map((peticion) => cache.delete(peticion)));
       }),
     );
-  }
-}
-
-function leerFecha(): Date | null {
-  try {
-    const valor = localStorage.getItem(CLAVE_ULTIMA_RESPUESTA);
-    const fecha = valor === null ? null : new Date(valor);
-    return fecha !== null && !Number.isNaN(fecha.getTime()) ? fecha : null;
-  } catch {
-    return null;
   }
 }

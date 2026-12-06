@@ -3,10 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CLAVE_TOKEN_MOVIL } from '../../../movil/services/movil.service';
 import { horaMadrid } from '../../../shared/utils/fechas-madrid';
-import {
-  CLAVE_ULTIMA_RESPUESTA,
-  DatosSinConexionService,
-} from '../../services/datos-sin-conexion.service';
+import { DatosSinConexionService } from '../../services/datos-sin-conexion.service';
 import { crearSistemaInfo } from '../../utils/sistema-de-prueba';
 import { EstadoApi } from './estado-api';
 
@@ -153,12 +150,14 @@ describe('EstadoApi sin conexión, con lo guardado para verse sin el PC (F12)', 
     expect(await fallar(fixture)).toBe('El PC no responde');
   });
 
-  it('con el service worker y una respuesta anterior, dice de qué hora es lo que se ve', async () => {
+  it('con el service worker y lecturas en pantalla, dice de qué hora es la más antigua', async () => {
     const fixture = await crear('codigo-de-acceso');
     const datos = TestBed.inject(DatosSinConexionService);
     vi.spyOn(datos, 'conServiceWorker').mockReturnValue(true);
-    const antes = new Date(Date.now() - 60_000);
-    datos.apuntarRespuesta(antes);
+    // La de hace 3 h, no la de ahora: la más antigua es la que manda
+    const antes = new Date(Date.now() - 3 * 3600_000);
+    datos.apuntarLectura('/api/panel/hoy', new Date());
+    datos.apuntarLectura('/api/candidaturas', antes);
 
     const texto = await fallar(fixture);
 
@@ -168,17 +167,8 @@ describe('EstadoApi sin conexión, con lo guardado para verse sin el PC (F12)', 
 
   it('sin service worker (ng serve, la demo) no promete nada guardado', async () => {
     const fixture = await crear(null);
-    TestBed.inject(DatosSinConexionService).apuntarRespuesta(new Date());
+    TestBed.inject(DatosSinConexionService).apuntarLectura('/api/panel/hoy', new Date());
 
     expect(await fallar(fixture)).toBe('No se puede conectar con RadarEmpleo');
-  });
-
-  it('una respuesta buena apunta la hora para la próxima vez', async () => {
-    const fixture = await crear(null);
-    http.expectOne('/api/sistema/info').flush(crearSistemaInfo());
-    await fixture.whenStable();
-
-    expect(TestBed.inject(DatosSinConexionService).ultimaRespuesta()).not.toBeNull();
-    expect(localStorage.getItem(CLAVE_ULTIMA_RESPUESTA)).not.toBeNull();
   });
 });

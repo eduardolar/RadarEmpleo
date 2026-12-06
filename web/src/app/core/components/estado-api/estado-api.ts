@@ -21,7 +21,7 @@ export class EstadoApi {
 
   protected readonly textoSinConexion = computed(() => {
     const ahora = this.fechaActual.ahora();
-    return textoSinConexion(this.movil.vinculado(), this.datosSinConexion.copiaDe(ahora), ahora);
+    return textoSinConexion(this.movil.vinculado(), this.datosSinConexion.copiaDe(), ahora);
   });
 
   constructor() {

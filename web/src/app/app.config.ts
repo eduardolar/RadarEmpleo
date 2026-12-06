@@ -6,6 +6,7 @@ import { MAT_DATE_LOCALE, provideNativeDateAdapter } from '@angular/material/cor
 import { provideRouter, withComponentInputBinding, withInMemoryScrolling } from '@angular/router';
 import { provideServiceWorker, SwRegistrationOptions } from '@angular/service-worker';
 import { routes } from './app.routes';
+import { horaLecturasInterceptor } from './core/interceptors/hora-lecturas.interceptor';
 import { tokenMovilInterceptor } from './core/interceptors/token-movil.interceptor';
 import { opcionesServiceWorker } from './core/utils/opciones-service-worker';
 
@@ -14,7 +15,7 @@ registerLocaleData(localeEs, 'es');
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideHttpClient(withInterceptors([tokenMovilInterceptor])),
+    provideHttpClient(withInterceptors([tokenMovilInterceptor, horaLecturasInterceptor])),
     provideRouter(
       routes,
       withComponentInputBinding(),
