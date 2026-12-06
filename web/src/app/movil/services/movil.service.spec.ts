@@ -72,13 +72,43 @@ describe('MovilService', () => {
     localStorage.setItem(CLAVE_TOKEN_MOVIL, 'codigo-viejo');
     const service = crear();
 
-    service.olvidar('otro-codigo');
+    expect(service.olvidar('otro-codigo')).toBe(false);
     expect(service.token()).toBe('codigo-viejo');
 
-    service.olvidar('codigo-viejo');
+    expect(service.olvidar('codigo-viejo')).toBe(true);
     expect(service.token()).toBeNull();
     expect(service.desvinculado()).toBe(true);
     expect(localStorage.getItem(CLAVE_TOKEN_MOVIL)).toBeNull();
+  });
+
+  it('olvidar no borra el código que otra pestaña acaba de guardar, y pasa a usarlo', () => {
+    localStorage.setItem(CLAVE_TOKEN_MOVIL, 'T1');
+    const service = crear();
+    // Otra pestaña se vincula de nuevo sin que llegue el evento «storage»
+    localStorage.setItem(CLAVE_TOKEN_MOVIL, 'T2');
+
+    expect(service.olvidar('T1')).toBe(false);
+
+    expect(localStorage.getItem(CLAVE_TOKEN_MOVIL)).toBe('T2');
+    expect(service.token()).toBe('T2');
+    expect(service.desvinculado()).toBe(false);
+  });
+
+  it('se entera de lo que otra pestaña guarda o borra', () => {
+    const service = crear();
+
+    localStorage.setItem(CLAVE_TOKEN_MOVIL, 'T2');
+    window.dispatchEvent(new StorageEvent('storage', { key: CLAVE_TOKEN_MOVIL }));
+    expect(service.token()).toBe('T2');
+
+    localStorage.removeItem(CLAVE_TOKEN_MOVIL);
+    window.dispatchEvent(new StorageEvent('storage', { key: CLAVE_TOKEN_MOVIL }));
+    expect(service.token()).toBeNull();
+
+    // Otras claves no le afectan
+    localStorage.setItem(CLAVE_TOKEN_MOVIL, 'T3');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'otra-clave' }));
+    expect(service.token()).toBeNull();
   });
 
   it('volver a vincular quita el aviso de desvinculado', () => {

@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { Observable, tap } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { fromEvent, Observable, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { conErrorApi } from '../../core/utils/error-api';
 import { MovilVinculado } from '../interfaces/movil.interface';
@@ -23,6 +24,21 @@ export class MovilService {
   private readonly _desvinculado = signal(false);
   readonly desvinculado = this._desvinculado.asReadonly();
 
+  constructor() {
+    // Lo que otra pestaña guarde o borre vale también aquí: si no, mandaría un código ya sustituido
+    fromEvent<StorageEvent>(window, 'storage')
+      .pipe(takeUntilDestroyed())
+      .subscribe((evento) => {
+        if (evento.key === CLAVE_TOKEN_MOVIL || evento.key === null) {
+          const token = leerToken();
+          this._token.set(token);
+          if (token !== null) {
+            this._desvinculado.set(false);
+          }
+        }
+      });
+  }
+
   /** Canjea el código del QR. Bien: guarda el código de acceso que devuelve la API */
   canjear(codigo: string): Observable<MovilVinculado> {
     return this.http
@@ -39,16 +55,23 @@ export class MovilService {
 
   /**
    * La API ha contestado «no vinculado» a una petición que llevaba `tokenEnviado`. Solo se borra si
-   * sigue siendo el guardado: una respuesta tardía con el código viejo no puede borrar el de un
-   * vínculo recién hecho
+   * sigue siendo el guardado, aquí y en el dispositivo: una respuesta tardía con el código viejo (de
+   * esta pestaña o de otra) no puede borrar el de un vínculo recién hecho. Devuelve si lo ha borrado
    */
-  olvidar(tokenEnviado: string | null): void {
+  olvidar(tokenEnviado: string | null): boolean {
+    const guardado = leerToken();
+    if (guardado !== null && guardado !== tokenEnviado) {
+      // Otra pestaña ya se ha vinculado de nuevo: se usa su código
+      this._token.set(guardado);
+      return false;
+    }
     if (tokenEnviado === null || tokenEnviado !== this._token()) {
-      return;
+      return false;
     }
     borrarToken();
     this._token.set(null);
     this._desvinculado.set(true);
+    return true;
   }
 }
 
