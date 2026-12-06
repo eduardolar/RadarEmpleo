@@ -52,6 +52,7 @@ public static class DispositivosMovilMensajes
     public const string CodigoNoValido = "Este código no vale. Pulsa «Vincular un móvil» en el PC y escanea el QR nuevo.";
     public const string CodigoUsado = "Este código ya se ha usado. Pulsa «Vincular un móvil» en el PC y escanea el QR nuevo.";
     public const string CodigoCaducado = "Este código ha caducado (dura 10 minutos). Pulsa «Vincular un móvil» en el PC y escanea el QR nuevo.";
+    public const string DemasiadosIntentos = "Demasiados intentos seguidos. Espera un minuto y vuelve a intentarlo.";
     public const string SinDireccion =
         "Falta la dirección del PC en Tailscale: ponla en «Movil:DireccionRemota» de appsettings.Local.json (por ejemplo, «radar-pc.tail0000.ts.net») y reinicia la app.";
 }

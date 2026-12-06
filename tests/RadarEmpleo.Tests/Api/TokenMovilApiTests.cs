@@ -10,9 +10,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
-using RadarEmpleo.Api.Configuracion;
 using RadarEmpleo.Api.Seguridad;
 using RadarEmpleo.Data;
+using RadarEmpleo.Domain;
 using RadarEmpleo.Services;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Movil;
@@ -51,12 +51,14 @@ public sealed partial class TokenMovilApiTests
         });
 
     private static Task<HttpResponseMessage> Enviar(HttpClient http, HttpMethod metodo, string url, CanalPeticion canal = CanalPeticion.Local,
-        string? token = null, string? json = null)
+        string? token = null, string? json = null, HttpContent? cuerpo = null, (string Nombre, string Valor)[]? cabeceras = null)
     {
         var peticion = new HttpRequestMessage(metodo, url);
         peticion.Headers.Add(CabeceraCanal, canal.ToString());
         if (token is not null) peticion.Headers.Add(TokenMovilMiddleware.Cabecera, token);
+        foreach (var (nombre, valor) in cabeceras ?? []) peticion.Headers.Add(nombre, valor);
         if (json is not null) peticion.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        if (cuerpo is not null) peticion.Content = cuerpo;
         return http.SendAsync(peticion);
     }
 
@@ -128,31 +130,32 @@ public sealed partial class TokenMovilApiTests
     }
 
     /// <summary>
-    /// Fuerza bruta del código: 5 canjes por minuto entre todos (por el remoto y por el Local, que detrás de
-    /// <c>tailscale serve</c> no se distinguen por IP); el 6.º da 429, aunque el código sea bueno, y no vincula nada. El resto
-    /// de rutas sigue igual.
+    /// Fuerza bruta del código: 5 códigos bien formados que no valen por minuto entre todos (por el remoto y por el Local, que
+    /// detrás de <c>tailscale serve</c> no se distinguen por IP); el 6.º canje da 429 con lo que falta de la ventana en
+    /// <c>Retry-After</c>, aunque el código sea bueno, y no vincula nada. El resto de rutas sigue igual.
     /// </summary>
     [Fact]
-    public async Task Canjear_UnaRafaga_ElSextoDa429_SinVincular_YLoDemasSigue()
+    public async Task Canjear_CincoCodigosQueNoValen_ElSextoDa429_SinVincular_YLoDemasSigue()
     {
-        using var fabrica = Fabrica();
+        var reloj = new RelojFijo(new DateTime(2026, 10, 27, 10, 0, 0, DateTimeKind.Utc));
+        using var fabrica = Fabrica(reloj);
         using var http = fabrica.CreateClient();
-        var url = (await Leer(await Enviar(http, HttpMethod.Post, "/api/movil/vinculos", json: """{"nombre":"Móvil de Ana"}"""), HttpStatusCode.OK))
-            .GetProperty("url").GetString()!;
-        var codigo = url[(url.IndexOf("#c=", StringComparison.Ordinal) + 3)..];
+        var codigo = await NuevoCodigo(http);
 
         for (var i = 0; i < LimiteCanjear.PorMinuto; i++)
         {
             var fallido = await Leer(await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear,
-                i % 2 == 0 ? CanalPeticion.Remoto : CanalPeticion.Local, json: """{"codigo":"no-es-el-codigo"}"""), HttpStatusCode.Conflict);
+                i % 2 == 0 ? CanalPeticion.Remoto : CanalPeticion.Local, json: $$"""{"codigo":"{{OtroCodigo(i)}}"}"""), HttpStatusCode.Conflict);
             Assert.Equal(CodigosMovil.CodigoNoValido, fallido.GetProperty("codigo").GetString());
+            if (i == 0) reloj.Avanzar(TimeSpan.FromSeconds(15));
         }
         var rechazada = await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, CanalPeticion.Remoto, json: $$"""{"codigo":"{{codigo}}"}""");
 
         var problema = await Leer(rechazada, HttpStatusCode.TooManyRequests);
         Assert.Equal("application/problem+json", rechazada.Content.Headers.ContentType?.MediaType);
-        Assert.Equal("60", rechazada.Headers.RetryAfter?.ToString());
-        Assert.Equal((ProteccionDemo.MensajeDemasiadas, 429), (problema.GetProperty("detail").GetString(), problema.GetProperty("status").GetInt32()));
+        Assert.Equal("45", rechazada.Headers.RetryAfter?.ToString());
+        Assert.Equal(("Demasiados intentos seguidos.", DispositivosMovilMensajes.DemasiadosIntentos, 429),
+            (problema.GetProperty("title").GetString(), problema.GetProperty("detail").GetString(), problema.GetProperty("status").GetInt32()));
         Assert.Equal(HttpStatusCode.TooManyRequests,
             (await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, json: $$"""{"codigo":"{{codigo}}"}""")).StatusCode);
 
@@ -164,9 +167,109 @@ public sealed partial class TokenMovilApiTests
         Assert.Empty((await Leer(await Enviar(http, HttpMethod.Get, "/api/movil/dispositivos"), HttpStatusCode.OK)).EnumerateArray());
         await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto));
 
-        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
-        Assert.Equal(0, await db.DispositivosMovil.CountAsync());
+        await using (var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
+            Assert.Equal(0, await db.DispositivosMovil.CountAsync());
+
+        // Pasado el minuto desde el primer fallo, un código bueno vale (el de antes lo han sustituido los «Otro»).
+        reloj.Avanzar(TimeSpan.FromSeconds(45));
+        Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, CanalPeticion.Remoto,
+            json: $$"""{"codigo":"{{await NuevoCodigo(http)}}"}""")).StatusCode);
     }
+
+    /// <summary>
+    /// Lo que no es un intento de verdad no gasta intentos: otra web abierta en el navegador del PC o del móvil (un POST
+    /// «simple» con <c>text/plain</c> o <c>no-cors</c>, o con un <c>Origin</c> ajeno) da 403 sin leer el cuerpo; otro tipo de
+    /// contenido, 415; un código con otra forma, 409. Después, el canje de verdad funciona.
+    /// </summary>
+    [Fact]
+    public async Task Canjear_LasPeticionesMalFormadasOAjenas_NoGastanIntentos()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var codigo = await NuevoCodigo(http);
+
+        for (var i = 0; i <= LimiteCanjear.PorMinuto; i++)
+        {
+            // La reproducción de la auditoría: text/plain y cross-site, sin preflight.
+            var ajena = await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, CanalPeticion.Remoto,
+                cuerpo: new StringContent("x", Encoding.UTF8, "text/plain"), cabeceras: [("Sec-Fetch-Site", "cross-site")]);
+            Assert.Equal(DisponibilidadAgentes.MensajeOtroSitio, (await Leer(ajena, HttpStatusCode.Forbidden)).GetProperty("detail").GetString());
+            // Con JSON y un código bien formado, pero desde otra web (también de otro puerto de la misma máquina).
+            foreach (var cabeceras in new[]
+                     {
+                         new[] { ("Sec-Fetch-Site", "cross-site"), ("Origin", "https://otra-web.example") },
+                         [("Sec-Fetch-Site", "same-site"), ("Origin", "http://localhost:8099")],
+                         [("Origin", "https://otra-web.example")],
+                         [("Origin", "null")]
+                     })
+            {
+                Assert.Equal(HttpStatusCode.Forbidden, (await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, CanalPeticion.Remoto,
+                    json: $$"""{"codigo":"{{OtroCodigo(i)}}"}""", cabeceras: cabeceras)).StatusCode);
+            }
+            // Sin cabeceras de navegador (curl o un proceso de la máquina), pero sin JSON: 415.
+            var texto = await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, CanalPeticion.Remoto,
+                cuerpo: new StringContent("x", Encoding.UTF8, "text/plain"));
+            Assert.Equal(HttpStatusCode.UnsupportedMediaType, texto.StatusCode);
+            var formulario = await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, CanalPeticion.Remoto,
+                cuerpo: new FormUrlEncodedContent([new("codigo", OtroCodigo(i))]));
+            Assert.Equal(HttpStatusCode.UnsupportedMediaType, formulario.StatusCode);
+            // Con JSON, pero sin la forma de un código.
+            var malFormado = await Leer(await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, CanalPeticion.Remoto,
+                json: """{"codigo":"no-es-el-codigo"}"""), HttpStatusCode.Conflict);
+            Assert.Equal(CodigosMovil.CodigoNoValido, malFormado.GetProperty("codigo").GetString());
+        }
+
+        // Desde la propia app (same-origin), el canje de verdad.
+        var bien = await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, CanalPeticion.Remoto,
+            json: $$"""{"codigo":"{{codigo}}"}""", cabeceras: [("Sec-Fetch-Site", "same-origin"), ("Origin", "http://localhost")]);
+        Assert.Equal("Móvil de Ana", (await Leer(bien, HttpStatusCode.OK)).GetProperty("nombre").GetString());
+        // Lleva el token: ninguna caché lo puede guardar.
+        Assert.Equal("no-store", bien.Headers.CacheControl?.ToString());
+        Assert.False(bien.Headers.Contains("Pragma"));
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        Assert.Equal(["Móvil de Ana"], await db.DispositivosMovil.Select(d => d.Nombre).ToListAsync());
+    }
+
+    /// <summary>
+    /// Un navegador sin <c>Sec-Fetch-Site</c> (Safari anterior a 16.4) detrás de <c>tailscale serve</c>: manda
+    /// <c>Origin: https://{Movil:DireccionRemota}</c> y la API lo ve por http. Por el remoto es la propia app; por el PC, o con
+    /// otro esquema o puerto, no.
+    /// </summary>
+    [Fact]
+    public async Task Canjear_SinSecFetchSite_ConElOrigenDeTailscale_PorElRemotoVale()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var codigo = await NuevoCodigo(http);
+
+        foreach (var (origen, canal) in new[]
+                 {
+                     ($"https://{Direccion}", CanalPeticion.Local),
+                     ($"http://{Direccion}", CanalPeticion.Remoto),
+                     ($"https://{Direccion}:8443", CanalPeticion.Remoto),
+                     ($"https://otro-{Direccion}", CanalPeticion.Remoto)
+                 })
+        {
+            var ajena = await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, canal,
+                json: $$"""{"codigo":"{{codigo}}"}""", cabeceras: [("Origin", origen)]);
+            Assert.True(ajena.StatusCode == HttpStatusCode.Forbidden, $"{origen} por {canal}: {ajena.StatusCode}");
+        }
+
+        var bien = await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, CanalPeticion.Remoto,
+            json: $$"""{"codigo":"{{codigo}}"}""", cabeceras: [("Origin", $"https://{Direccion.ToUpperInvariant()}")]);
+        Assert.Equal("Móvil de Ana", (await Leer(bien, HttpStatusCode.OK)).GetProperty("nombre").GetString());
+    }
+
+    /// <summary>Un código nuevo para «Móvil de Ana», sacado de la dirección del QR.</summary>
+    private static async Task<string> NuevoCodigo(HttpClient http)
+    {
+        var url = (await Leer(await Enviar(http, HttpMethod.Post, "/api/movil/vinculos", json: """{"nombre":"Móvil de Ana"}"""), HttpStatusCode.OK))
+            .GetProperty("url").GetString()!;
+        return url[(url.IndexOf("#c=", StringComparison.Ordinal) + 3)..];
+    }
+
+    /// <summary>Un código bien formado (43 caracteres de base64url) que no es el del QR.</summary>
+    private static string OtroCodigo(int i) => $"{i:D2}".PadRight(ReglasMovil.LargoSecreto, 'x');
 
     [Theory]
     [InlineData("")]
@@ -245,6 +348,28 @@ public sealed partial class TokenMovilApiTests
         Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, luis.Token)).StatusCode);
         // Desde el PC no hay «este móvil».
         Assert.Equal(HttpStatusCode.NotFound, (await Enviar(http, HttpMethod.Delete, "/api/movil/yo")).StatusCode);
+    }
+
+    /// <summary>
+    /// El móvil ya vinculado escanea un QR nuevo: el canje lleva su token de antes (como lo pone el interceptor del front) y
+    /// el PC lo da de baja en el mismo canje; en la lista solo queda el nuevo.
+    /// </summary>
+    [Fact]
+    public async Task VolverAVincularElMismoMovil_ElTokenAnteriorDejaDeValer()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var (_, antes) = await Vincular(http);
+
+        var canje = await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, CanalPeticion.Remoto, antes.Token,
+            $$"""{"codigo":"{{await NuevoCodigo(http)}}"}""");
+        var nuevo = (await canje.Content.ReadFromJsonAsync<MovilVinculadoDto>(FabricaApi.Json))!;
+
+        Assert.Equal(HttpStatusCode.OK, canje.StatusCode);
+        await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, antes.Token));
+        Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, nuevo.Token)).StatusCode);
+        var lista = await Leer(await Enviar(http, HttpMethod.Get, "/api/movil/dispositivos"), HttpStatusCode.OK);
+        Assert.Equal([nuevo.Id], lista.EnumerateArray().Select(d => d.GetProperty("id").GetInt32()));
     }
 
     [Fact]

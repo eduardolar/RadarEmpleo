@@ -76,3 +76,64 @@ public static class ReglasMovil
         return !string.IsNullOrEmpty(limpia) && limpia.Contains('.') && Uri.CheckHostName(limpia) == UriHostNameType.Dns ? limpia : null;
     }
 }
+
+/// <summary>
+/// Los canjes fallidos del código del QR (F12): como mucho <see cref="PorMinuto"/> en una ventana de un minuto que empieza
+/// con el primer fallo, para todos los móviles a la vez (detrás de <c>tailscale serve</c> todo llega desde 127.0.0.1). Solo
+/// cuentan los códigos con la forma de un secreto de la app que no valen: una petición mal formada no gasta intentos. Al
+/// llegar al máximo, ni el código bueno vale hasta que acabe la ventana. No es seguro entre hilos: quien lo guarda lo usa
+/// con su cerrojo.
+/// </summary>
+public sealed class LimiteCanjear
+{
+    /// <summary>Canjes fallidos por minuto, entre todos los móviles.</summary>
+    public const int PorMinuto = 5;
+
+    public static readonly TimeSpan Ventana = TimeSpan.FromMinutes(1);
+
+    private DateTime _inicio;
+    private int _fallos;
+    private bool _rechazado;
+
+    /// <summary>Un canje rechazado: lo que falta para poder volver a intentarlo y si es el primer rechazo de la ventana.</summary>
+    public readonly record struct Rechazo(TimeSpan Espera, bool Primero);
+
+    /// <summary>Lo que falta para poder volver a intentarlo, o null si se puede ya. Solo pregunta: no apunta nada.</summary>
+    public TimeSpan? Espera(DateTime ahoraUtc)
+    {
+        Renovar(ahoraUtc);
+        return _fallos >= PorMinuto ? _inicio + Ventana - ahoraUtc : null;
+    }
+
+    /// <summary>
+    /// Antes de cada canje: null si se puede intentar; si no, el <see cref="Rechazo"/>, que dice si es el primero de la
+    /// ventana (para avisar en el log una sola vez por bloqueo).
+    /// </summary>
+    public Rechazo? Comprobar(DateTime ahoraUtc)
+    {
+        if (Espera(ahoraUtc) is not { } espera) return null;
+        var primero = !_rechazado;
+        _rechazado = true;
+        return new Rechazo(espera, primero);
+    }
+
+    /// <summary>Apunta un canje fallido; el primero de la ventana la empieza.</summary>
+    public void ApuntarFallo(DateTime ahoraUtc)
+    {
+        Renovar(ahoraUtc);
+        if (_fallos == 0) _inicio = ahoraUtc;
+        _fallos++;
+    }
+
+    /// <summary>
+    /// Pasada la ventana, los fallos dejan de contar; también si el reloj vuelve atrás más de una ventana (un cambio de hora
+    /// del sistema). Un retroceso menor no la reinicia: dos peticiones que leen la hora casi a la vez no pueden vaciarla.
+    /// </summary>
+    private void Renovar(DateTime ahoraUtc)
+    {
+        var transcurrido = ahoraUtc - _inicio;
+        if (transcurrido < Ventana && transcurrido > -Ventana) return;
+        _fallos = 0;
+        _rechazado = false;
+    }
+}

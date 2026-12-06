@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +16,8 @@ namespace RadarEmpleo.Api.Errores;
 /// <item><see cref="ReglaNegocioException"/> → 409 (la operación no se permite en el estado actual), con su
 /// <see cref="ReglaNegocioException.Codigo"/> en la extensión <c>codigo</c> si lo trae, y sus
 /// <see cref="ReglaNegocioException.Extensiones"/>.</item>
+/// <item><see cref="DemasiadosIntentosException"/> → 429 con <c>Retry-After</c> (los segundos que faltan, redondeados
+/// hacia arriba).</item>
 /// <item>Otra petición ha cambiado la candidatura entre medias (<see cref="DbUpdateConcurrencyException"/>) → 409.</item>
 /// <item>Violación de un índice único en la BD (<see cref="DbUpdateException"/> de SQLite) → 409.</item>
 /// <item>Un cuerpo que pasa del tamaño máximo, o una petición que Kestrel no puede leer
@@ -42,6 +45,8 @@ public sealed class ManejadorExcepciones(IProblemDetailsService problemDetails) 
 
             ReglaNegocioException regla => Conflicto(regla.Message, regla.Codigo, regla.Extensiones),
 
+            DemasiadosIntentosException demasiados => Demasiados(http, demasiados),
+
             // La importación ya lo traduce a su propio mensaje: este es el de la ficha.
             DbUpdateConcurrencyException => Conflicto(MensajeCambiadaEnOtraPestana),
 
@@ -62,6 +67,18 @@ public sealed class ManejadorExcepciones(IProblemDetailsService problemDetails) 
             Exception = exception,
             ProblemDetails = problema
         });
+    }
+
+    private static ProblemDetails Demasiados(HttpContext http, DemasiadosIntentosException demasiados)
+    {
+        http.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(demasiados.Espera.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        return new()
+        {
+            Status = StatusCodes.Status429TooManyRequests,
+            Title = "Demasiados intentos seguidos.",
+            Detail = demasiados.Message,
+            Type = "https://tools.ietf.org/html/rfc6585#section-4"
+        };
     }
 
     private static ProblemDetails PeticionIlegible(int codigo) => codigo == StatusCodes.Status413PayloadTooLarge
