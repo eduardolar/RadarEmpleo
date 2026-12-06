@@ -1,3 +1,5 @@
+import { EstadoEjecucion } from '../../agentes/interfaces/ejecucion.interface';
+
 // Tipos del contrato de los envíos (F9: plan §2.6 y RadarEmpleo.Domain/Envios.cs). Los enums
 // viajan como texto y las fechas como cadenas ISO en UTC (terminan en «Z»). Las listas nunca llegan a null.
 //
@@ -183,4 +185,33 @@ export interface CorreoEnvio {
 export interface EditarCorreoEnvio extends CorreoEnvio {
   /** El del envío que se estaba viendo */
   hashResumen: string;
+}
+
+/** De dónde sale una respuesta propuesta por Claude (Contratos/Formularios.cs) */
+export type FuenteRespuesta = 'RespuestasHabituales' | 'Perfil' | 'Cv';
+
+/** Revisala: un tema que contestas tú, copiado de tus respuestas habituales */
+export type EstadoRespuestaFormulario = 'Propuesta' | 'Revisala' | 'NecesitaTuRespuesta';
+
+/** Una pregunta pegada con lo que deja la app de la propuesta de Claude */
+export interface RespuestaFormulario {
+  /** Su orden en lo pegado, desde 1 */
+  numero: number;
+  pregunta: string;
+  estado: EstadoRespuestaFormulario;
+  /** null si necesita tu respuesta */
+  respuesta: string | null;
+  fuente: FuenteRespuesta | null;
+  cita: string | null;
+  /** Por qué necesita tu respuesta (texto de la app); null en las demás */
+  motivo: string | null;
+}
+
+/** Respuesta de GET /api/envios/{id}/preguntas/{ejecucionId}: sin respuestas si no terminó bien */
+export interface RespuestasFormulario {
+  ejecucionId: number;
+  envioId: number;
+  estado: EstadoEjecucion;
+  error: string | null;
+  respuestas: RespuestaFormulario[];
 }

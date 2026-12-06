@@ -4,6 +4,8 @@ import {
   MENSAJE_CODIGO_ENVIO,
   TEXTO_ADJUNTO_CAMBIADO_SIN_BOTON,
   nombreCanal,
+  origenRespuesta,
+  resumenRespuestas,
   tamanoAdjunto,
   textoErrorEnvio,
   textoErrorPortal,
@@ -122,5 +124,29 @@ describe('textos-envio', () => {
     expect(
       ['LinkedIn', 'InfoJobs', 'WebEmpresa', 'Correo'].map((c) => nombreCanal(c as never)),
     ).toEqual(['LinkedIn', 'InfoJobs', 'la web de la empresa', 'el correo']);
+  });
+
+  it('resume las respuestas de Claude y dice de dónde sale cada una', () => {
+    const r = (estado: 'Propuesta' | 'NecesitaTuRespuesta') => ({
+      numero: 1,
+      pregunta: '¿?',
+      estado,
+      respuesta: null,
+      fuente: null,
+      cita: null,
+      motivo: null,
+    });
+    expect(resumenRespuestas([r('Propuesta')])).toBe('Claude ha respondido 1 pregunta.');
+    expect(resumenRespuestas([r('Propuesta'), r('NecesitaTuRespuesta')])).toBe(
+      'Claude ha respondido 2 preguntas. 1 necesita tu respuesta.',
+    );
+    expect(resumenRespuestas([r('NecesitaTuRespuesta'), r('NecesitaTuRespuesta')])).toBe(
+      'Claude ha respondido 2 preguntas. 2 necesitan tu respuesta.',
+    );
+    expect(origenRespuesta({ fuente: 'Perfil', cita: 'Remoto' })).toBe('De tu perfil: «Remoto»');
+    expect(origenRespuesta({ fuente: 'RespuestasHabituales', cita: null })).toBe(
+      'De tus respuestas habituales',
+    );
+    expect(origenRespuesta({ fuente: null, cita: 'x' })).toBeNull();
   });
 });

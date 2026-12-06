@@ -408,6 +408,11 @@ describe('EnviosService', () => {
       expect(http.expectOne(`${URL_ENVIO}/hoja`).request.method).toBe('GET');
     });
 
+    it('lee las respuestas de Claude a las preguntas del formulario', () => {
+      service.respuestasFormulario(5, 9).subscribe();
+      expect(http.expectOne(`${URL_ENVIO}/preguntas/9`).request.method).toBe('GET');
+    });
+
     it('«Ya la he enviado» manda el hash de la hoja y el texto sin espacios, o solo el hash', () => {
       service.yaLaHeEnviado(portal(), 'b'.repeat(64), '  Solicitud enviada  ').subscribe();
       const conTexto = http.expectOne(`${URL_ENVIO}/ya-la-he-enviado`);

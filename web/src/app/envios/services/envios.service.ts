@@ -23,6 +23,7 @@ import {
   Envio,
   HojaEnvio,
   OperacionEnvio,
+  RespuestasFormulario,
 } from '../interfaces/envio.interface';
 
 const URL_ENVIOS = `${environment.apiUrl}/api/envios`;
@@ -112,6 +113,13 @@ export class EnviosService {
   /** La hoja de una solicitud por portal (también desde el móvil, sin acciones) */
   hoja(id: number): Observable<HojaEnvio> {
     return this.http.get<HojaEnvio>(`${URL_ENVIOS}/${id}/hoja`).pipe(conErrorApi());
+  }
+
+  /** Lo que ha respondido Claude a las preguntas del formulario (solo desde el PC con los agentes) */
+  respuestasFormulario(id: number, ejecucionId: number): Observable<RespuestasFormulario> {
+    return this.http
+      .get<RespuestasFormulario>(`${URL_ENVIOS}/${id}/preguntas/${ejecucionId}`)
+      .pipe(conErrorApi());
   }
 
   /** Lo pide a la API y lo deja en `envios`; con un 404 lo olvida */

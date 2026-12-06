@@ -4,7 +4,10 @@ import {
   CODIGOS_ENVIO,
   CodigoEnvio,
   EstadoEnvio,
+  EstadoRespuestaFormulario,
+  FuenteRespuesta,
   OperacionEnvio,
+  RespuestaFormulario,
 } from '../interfaces/envio.interface';
 
 /** Desde el móvil, con un correo: se ve pero se hace en el PC */
@@ -20,6 +23,48 @@ export const TEXTO_SIN_RESPUESTAS = 'Aún no tienes respuestas habituales.';
 /** Con un 404 el servicio lo olvida y el panel cambia: el motivo, en un aviso */
 export const TEXTO_YA_NO_EXISTE = 'Este correo ya no existe.';
 export const TEXTO_SOLICITUD_YA_NO_EXISTE = 'Esta solicitud ya no existe.';
+
+/** Lo más que admite la API en las preguntas pegadas (ReglasFormulario) */
+export const LARGO_PREGUNTAS = 4000;
+export const MAXIMO_PREGUNTAS = 30;
+export const TEXTO_SIN_PREGUNTAS = 'Pega las preguntas del formulario, una por línea.';
+export const TEXTO_TOPE_AGOTADO =
+  'Hoy ya has llegado al tope de uso de Claude. Podrás seguir mañana.';
+export const TEXTO_PERFIL_CAMBIADO_RESPUESTA =
+  'Tu perfil ha cambiado mientras tanto y ya lo tienes al día. Vuelve a pulsar «Guardar en mis respuestas habituales».';
+export const TEXTO_REVISALA = 'Es un tema que decides tú: comprueba que sigue valiendo.';
+
+export const ETIQUETA_RESPUESTA: Record<EstadoRespuestaFormulario, string> = {
+  Propuesta: 'Propuesta',
+  Revisala: 'Revísala',
+  NecesitaTuRespuesta: 'Necesita tu respuesta',
+};
+
+export const NOMBRE_FUENTE: Record<FuenteRespuesta, string> = {
+  RespuestasHabituales: 'tus respuestas habituales',
+  Perfil: 'tu perfil',
+  Cv: 'tu CV',
+};
+
+/** «De tu CV: «Angular (2021-2025)»»: de dónde sale una respuesta; null si no lo dice */
+export function origenRespuesta(r: Pick<RespuestaFormulario, 'fuente' | 'cita'>): string | null {
+  if (!r.fuente) {
+    return null;
+  }
+  const de = `De ${NOMBRE_FUENTE[r.fuente]}`;
+  return r.cita ? `${de}: «${r.cita}»` : de;
+}
+
+/** «Claude ha respondido 5 preguntas. 2 necesitan tu respuesta.» */
+export function resumenRespuestas(respuestas: readonly RespuestaFormulario[]): string {
+  const n = respuestas.length;
+  const tuyas = respuestas.filter((r) => r.estado === 'NecesitaTuRespuesta').length;
+  const total = `Claude ha respondido ${n === 1 ? '1 pregunta' : `${n} preguntas`}.`;
+  if (tuyas === 0) {
+    return total;
+  }
+  return `${total} ${tuyas === 1 ? '1 necesita' : `${tuyas} necesitan`} tu respuesta.`;
+}
 
 /** «LinkedIn», «InfoJobs», «la web de la empresa» (o «el correo») */
 export function nombreCanal(canal: CanalEnvio): string {

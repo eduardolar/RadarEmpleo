@@ -224,6 +224,15 @@ describe('AgentesService', () => {
       peticion.flush(crearEjecucion({ tarea: 'ExtraerRegistro', candidaturaId: null }));
     });
 
+    it('responder las preguntas del formulario: POST a la solicitud con lo pegado', () => {
+      service.lanzarRespuestasFormulario(5, '¿Disponibilidad?').subscribe();
+      const peticion = http.expectOne('/api/envios/5/preguntas');
+      expect(peticion.request.method).toBe('POST');
+      expect(peticion.request.body).toEqual({ preguntas: '¿Disponibilidad?' });
+      peticion.flush(crearEjecucion({ id: 9, tarea: 'ResponderFormulario' }));
+      expect(service.ejecuciones().get(9)?.tarea).toBe('ResponderFormulario');
+    });
+
     it('mejorar el perfil: POST con {}; el 409 de «ya en marcha» llega con su ejecucionId', () => {
       const ejecucion = crearEjecucion({
         id: 5,
