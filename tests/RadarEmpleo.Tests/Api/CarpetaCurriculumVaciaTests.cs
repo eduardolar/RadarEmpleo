@@ -38,22 +38,22 @@ public sealed class CarpetaCurriculumVaciaTests
         using var fabrica = new FabricaApi(carpetaCurriculum: carpeta);
         using var http = fabrica.CreateClient();
 
-        await ConflictoAsync(await http.PostAsync(Previsualizar, null));
+        await ConflictoAsync(await http.PostAsync(Previsualizar, null, TestContext.Current.CancellationToken));
 
-        var creada = await http.PostAsJsonAsync("/api/candidaturas", new GuardarCandidaturaRequest("Empresa Ejemplo", "Desarrollador .NET"), FabricaApi.Json);
+        var creada = await http.PostAsJsonAsync("/api/candidaturas", new GuardarCandidaturaRequest("Empresa Ejemplo", "Desarrollador .NET"), FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, creada.StatusCode);
-        var id = (await creada.Content.ReadFromJsonAsync<CandidaturaDetalleDto>(FabricaApi.Json))!.Id;
+        var id = (await creada.Content.ReadFromJsonAsync<CandidaturaDetalleDto>(FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!.Id;
 
-        await ConflictoAsync(await http.GetAsync($"/api/documentos/sugeridos?candidaturaId={id}"));
+        await ConflictoAsync(await http.GetAsync($"/api/documentos/sugeridos?candidaturaId={id}", TestContext.Current.CancellationToken));
         await ConflictoAsync(await http.PostAsJsonAsync($"/api/candidaturas/{id}/documentos",
-            new VincularDocumentoRequest("Candidaturas/Semana 2026-11-02 (2 - 8 nov)/CV.pdf"), FabricaApi.Json));
-        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/api/documentos/1/archivo")).StatusCode);
+            new VincularDocumentoRequest("Candidaturas/Semana 2026-11-02 (2 - 8 nov)/CV.pdf"), FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/api/documentos/1/archivo", TestContext.Current.CancellationToken)).StatusCode);
 
-        await ConflictoAsync(await http.GetAsync("/api/perfil"));
-        await ConflictoAsync(await http.PostAsJsonAsync("/api/rastreos/escanear", new { }));
-        Assert.Empty((await http.GetFromJsonAsync<JsonElement>("/api/rastreos")).EnumerateArray());
+        await ConflictoAsync(await http.GetAsync("/api/perfil", TestContext.Current.CancellationToken));
+        await ConflictoAsync(await http.PostAsJsonAsync("/api/rastreos/escanear", new { }, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Empty((await http.GetFromJsonAsync<JsonElement>("/api/rastreos", cancellationToken: TestContext.Current.CancellationToken)).EnumerateArray());
 
-        var ficha = await http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}");
+        var ficha = await http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Empty(ficha.GetProperty("documentos").EnumerateArray());
         Assert.False(ficha.GetProperty("hayCarpetaCurriculum").GetBoolean());
 
@@ -90,7 +90,7 @@ public sealed class CarpetaCurriculumVaciaTests
         using var fabrica = new FabricaApi(carpetaCurriculum: "");
         using var http = fabrica.CreateClient();
 
-        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(0, fabrica.Services.GetRequiredService<IExportadorRadar>().LimpiarTemporalesHuerfanos());
     }
 }
