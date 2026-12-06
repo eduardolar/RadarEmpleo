@@ -27,7 +27,11 @@ Además es mi proyecto de portfolio, con el stack que piden las ofertas a las qu
 | F14 | 30/11 – 04/12 | Editar el perfil desde la app y que Claude proponga mejoras | #60, #62, #72, #75, #78, #79, #84, #87, #100–#109 (salteados) |
 | F9 | 04/12 – 05/12 | Enviar la candidatura por correo (falta la prueba real) | #85–#115 (salteados), #130, #134 |
 | F13 | 04/12 – en marcha | Demo cerrada, comprobador de datos personales y datos de ejemplo | #117–#119, #123, #125, #128, #129, #132, #138, #140, #141 |
-| Mantenimiento | 05/12 | Angular 22.3 y dos fallos que vio el tester | #136, #137 |
+| Mantenimiento | 05/12 | Angular 22.3, dos fallos que vio el tester y xUnit v3 | #136, #137, #166 |
+| Seguridad | 05/12 | Enlaces solo http, https y mailto, y la foto de toda la Curriculum en el Rastreo | #164, #167 |
+| Volver a revisar | 05/12 – en marcha | Pasar otra vez el revisor por una preparación terminada (la API) | #168 |
+| F10 | 05/12 – en marcha | Enviar por portal: el dominio, el servicio y las respuestas habituales | #165, #170–#172 |
+| F12 | 05/12 – en marcha | El móvil: un token por móvil y el canal remoto cerrado sin él | #169 |
 
 ### F0–F2: el plan y el esqueleto (27/10 – 01/11)
 
@@ -280,6 +284,45 @@ El README del comprobador dice lo que no ve (homoglifos, base64, imágenes…), 
 
 Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vulnerabilidad alta en el servidor de desarrollo; `npm audit` queda a cero. Y el tester, en la regresión de main, vio dos fallos menores (#137): la ficha repetía la modalidad («Remoto / Remoto») y Rastreos decía «No hay nada nuevo.» con ofertas aún por mirar.
 
+**Los tests pasan a xUnit v3 (#166).** Con Microsoft.Testing.Platform, como se aprobó en [D53](DECISIONES.md#d53). Salen el adaptador de VSTest, `Microsoft.NET.Test.Sdk` y coverlet, que no se usaba, y el proyecto de tests pasa a ser un ejecutable. El CI exige ahora un mínimo de tests descubiertos: si un cambio de configuración deja de encontrarlos, sale en rojo en vez de dar verde con cero. Una trampa del cambio: en v3, `IAsyncLifetime` ya incluye `IAsyncDisposable`, y si una clase implementa también `IDisposable`, xUnit solo llama a `DisposeAsync`. La limpieza de esas clases se pasó ahí.
+
+### Seguridad: dos hallazgos de la auditoría (05/12)
+
+**Enlaces que abrían el Explorador o Word (#164).** Los informes del Rastreo los escribe Claude con contenido de webs, y en la demo cualquiera escribe notas. Un enlace `search-ms:` o `ms-word:` en ese texto se podía pulsar y abría el Explorador o Word contra un recurso remoto, una vía de phishing. Ahora la web solo pinta como enlace `http:`, `https:` y `mailto:` (y los relativos y las anclas); cualquier otro esquema sale como texto. Se comprueba dos veces, la segunda sobre el HTML ya leído, para que no importe cómo venga escrito el enlace. Los informes del Rastreo enseñan su HTML escrito, porque el prompt pide que no lleven. El revisor probó más de 40 formas de colar un esquema. El PR sustituye al #163: un test llevaba una ruta de ejemplo con un nombre de usuario, el comprobador de datos personales la marcaba en cada commit y la rama se rehízo sin ella.
+
+**La foto de toda la Curriculum (#167).** El Rastreo es la única tarea con Claude que puede escribir en la carpeta Curriculum, y solo se vigilaba lo que se esperaba que tocara. Ahora la app hace una foto de toda la carpeta antes y otra después: ruta, tamaño y fecha de cada archivo, y el hash solo de lo modificado en los últimos segundos. Si cambia o aparece algo que no es su informe, la ejecución queda en Error con las rutas y el informe no se aplica. Lo que escribe la propia app mientras tanto («Dar por lista», «Ya lo he corregido», el radar) no cuenta, pero solo si el archivo tiene justo el contenido que ella apuntó. El mensaje ya no pide reintentar, porque eso vuelve a gastar: dice qué ha cambiado y que, si has sido tú, no pasa nada ([D59](DECISIONES.md#d59)). Pasó dos revisiones. Por dentro, en el recorrido 15 de [ARQUITECTURA.md](ARQUITECTURA.md).
+
+### Volver a revisar una preparación (05/12, en marcha)
+
+**La API (#168).** Una preparación Lista o Con fallos se puede pasar otra vez por el revisor sin empezar de cero, dentro del mismo tope de 4,50 USD ([D48](DECISIONES.md#d48), [VOLVER-A-REVISAR-PLAN.md](VOLVER-A-REVISAR-PLAN.md)). Si la revisión falla, se cancela o se corta (por un cierre de emergencia o un reinicio), la preparación vuelve a como estaba, con un aviso. Si una Lista vuelve sin fallos, no se publica nada.
+
+**Lo que salió en la revisión.** Una preparación corregida a mano con «Ya lo he corregido» no se puede volver a revisar (409 `PreparacionNoRevisable`): el revisor lee la propuesta de la app, no el Word corregido, y si encontraba fallos, «Quedármela así» habría vuelto a dejar vigente el documento sin corregir. Quedó apuntado en D48. Además, «Usarla igualmente» sin documentos nuevos ya no deja una nota falsa en la ficha. La pantalla va en otro PR.
+
+### F10: enviar por portal (05/12 – en marcha)
+
+**Qué se busca.** Que una candidatura por LinkedIn, InfoJobs o la web de una empresa también quede registrada como enviada desde la app. Solicito yo en mi navegador con una hoja que lo trae todo preparado, porque las condiciones de esos portales prohíben automatizar ([D45](DECISIONES.md#d45)). El plan está en [F10-PLAN.md](F10-PLAN.md).
+
+**El dominio (#165).** Una solicitud por portal empieza pendiente y acaba en «Ya la he enviado» o descartada. La migración `EnviosPortal` deja una sola solicitud abierta por candidatura, sea cual sea el canal. Los enlaces de LinkedIn de más de 254 caracteres se guardan cortos, como `/jobs/view/{id}`, en vez de dar 400.
+
+**El servicio y la API (#171).** Crear un envío por canal, la hoja de solicitud (el enlace, los PDF, el texto de la carta sacado del Word y los avisos) y «Ya la he enviado», solo desde el PC. Este último deja la candidatura en Enviada con su seguimiento a 7 días y la confirmación pegada en la nota, y el doble clic no repite nada. Si arrastro a Enviada una candidatura con la hoja abierta, o llega ahí por Deshacer o por la importación, la solicitud se cierra como enviada en el mismo guardado (la D7 del plan).
+
+**Las respuestas habituales (#170 y #172).** Una sección de `perfil-busqueda.md` con líneas `- **Pregunta**: respuesta`, que luego usarán la hoja y la tarea que propone respuestas ([D46](DECISIONES.md#d46)). Si la sección no existe, se crea al final sin tocar un byte de lo de antes; si tiene líneas que no son respuestas, no se edita como lista, para no perderlas. El guardado reutiliza el de la F14 (409 si el archivo cambió). En la página Perfil, un editor de pregunta y respuesta comprueba lo mismo que la API, con el texto ya limpio, y la lista sin guardar no se pierde con un 409 ([D57](DECISIONES.md#d57)).
+
+**Lo que salió en las revisiones.**
+- En el #165, el canal se deducía del enlace de la oferta. Se cambió: manda el canal previsto en la preparación, o el correo, como en la F9, y el del enlace queda solo como propuesta ([D55](DECISIONES.md#d55)).
+- En el #171, «Deshacer» podía sacar de Enviada una candidatura cuya solicitud por portal ya constaba como enviada, y esa solicitud quedaba enviada para siempre con la candidatura sin enviar. Ahora da 409 ([D56](DECISIONES.md#d56)).
+- Queda por decidir si el texto de confirmación del portal va también en `radar/envios.md`. Haría falta una columna nueva en un archivo que lee `/empleo`; de momento va solo en la nota.
+
+### F12: el móvil (05/12 – en marcha)
+
+**Qué se busca.** Usar la app desde el móvil por Tailscale, con un código por móvil ([D49](DECISIONES.md#d49) a [D52](DECISIONES.md#d52), [F12-PLAN.md](F12-PLAN.md)).
+
+**El token del móvil (#169).** Hasta ahora, cualquier proceso del PC que llegara al endpoint «Remoto» podía leer y cambiar candidaturas. Ahora, por ese canal, cada `/api` y `/health` pide el token de un móvil vinculado; sin él, 401. Para vincular, el PC genera un código de un solo uso que vale 10 minutos y va en el QR; el móvil lo canjea y recibe su token, del que la BD solo guarda el hash. Vincular y desvincular, solo desde el PC. Por dentro, en el recorrido 16 de [ARQUITECTURA.md](ARQUITECTURA.md).
+
+**Lo que salió en la auditoría.** Cuatro menores, arreglados en el mismo PR: `canjear` no lee más de 1 KB, el último uso se apunta sin tumbar la petición si la BD está bloqueada, los canjes fallidos quedan en el log sin el código y, si no se puede guardar el móvil, el código no se gasta. Queda para el siguiente PR el límite de 5 canjes por minuto: detrás de `tailscale serve` todas las peticiones llegan desde la misma dirección, así que un límite «por IP» no serviría ([D58](DECISIONES.md#d58)).
+
+**Problema: tres migraciones el mismo día.** Las del #165, el #168 y el #169 se hicieron a la vez en ramas distintas. Las dos últimas se volvieron a generar en orden (`EnviosPortal`, `VolverARevisar` y `DispositivosMovil`) para que cada una tuviera su fecha y el modelo completo, y el #169 se apiló sobre el #168. La lección está en [PROCESO.md](PROCESO.md).
+
 ## Estado a 05/12/2026
 
 **Hecho y en uso:**
@@ -291,7 +334,13 @@ Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vu
 
 **F14 cerrada** (#109).
 
-**F9 cerrada en el código** (#115), con «Ya lo he corregido» en la API (#134); falta su pantalla. Falta la prueba real con la app registrada en Entra ID.
+**F9 cerrada en el código** (#115), con «Ya lo he corregido» (#134 la API y #149 la pantalla). Falta la prueba real con la app registrada en Entra ID.
+
+**F10 en marcha.** Están el dominio (#165), el servicio y la API de la hoja (#171) y las respuestas habituales (#170, #172). Faltan la hoja en la ficha, la demo, la tarea que propone respuestas y su pantalla.
+
+**F12 en marcha.** Está el token del móvil (#169). Faltan la prueba con Tailscale de verdad (el paso 0), endurecer los canales con el límite de canjes, las pantallas, la PWA y los avisos.
+
+**Volver a revisar:** la API está (#168); falta la pantalla.
 
 **F13 en marcha.** Están la demo cerrada, el comprobador en el CI, los datos de ejemplo, la solo lectura y el aviso. Faltan los correos de ejemplo, publicarla y el cierre.
 
@@ -301,9 +350,9 @@ Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vu
 
 1. **F9**: la prueba real del correo.
 2. **F13**: la demo pública con datos inventados (en marcha).
-3. **F10**: enviar por portal. Plan aprobado el 05/12 ([F10-PLAN.md](F10-PLAN.md)): en LinkedIn e InfoJobs la app prepara una hoja con todo y solicito yo, porque sus condiciones prohíben automatizar ([D45](DECISIONES.md#d45)).
-4. **F12**: el móvil. Plan aprobado el 05/12 ([F12-PLAN.md](F12-PLAN.md)): la misma web instalada como PWA, por Tailscale y con un código por móvil ([D49](DECISIONES.md#d49) a [D52](DECISIONES.md#d52)).
+3. **F10**: enviar por portal (en marcha). Plan aprobado el 05/12 ([F10-PLAN.md](F10-PLAN.md)): en LinkedIn e InfoJobs la app prepara una hoja con todo y solicito yo, porque sus condiciones prohíben automatizar ([D45](DECISIONES.md#d45)).
+4. **F12**: el móvil (en marcha). Plan aprobado el 05/12 ([F12-PLAN.md](F12-PLAN.md)): la misma web instalada como PWA, por Tailscale y con un código por móvil ([D49](DECISIONES.md#d49) a [D52](DECISIONES.md#d52)).
 5. **F15 y F16**: preparar entrevistas y propuestas para LinkedIn (solo propone, nunca publica).
 6. **F11**: el modo automático, al final o recortado.
 
-El porqué de este orden está en [DECISIONES.md](DECISIONES.md#d20). Entre medias, sin ser fase: «Volver a revisar» una preparación ([VOLVER-A-REVISAR-PLAN.md](VOLVER-A-REVISAR-PLAN.md), [D48](DECISIONES.md#d48)) y el paso de los tests a xUnit v3 ([D53](DECISIONES.md#d53)), los dos aprobados el 05/12.
+El porqué de este orden está en [DECISIONES.md](DECISIONES.md#d20). Entre medias, sin ser fase: la pantalla de «Volver a revisar» ([VOLVER-A-REVISAR-PLAN.md](VOLVER-A-REVISAR-PLAN.md), [D48](DECISIONES.md#d48)) y pasar a mano el token de cancelación de cada test, el aviso que quedó silenciado al pasar a xUnit v3 ([D53](DECISIONES.md#d53)).
