@@ -1005,6 +1005,7 @@ public class PromptsTests
     private static void ComprobarCitasSueltas(JsonElement apoyos, int maximo, int largo)
     {
         Assert.Equal("array", apoyos.GetProperty("type").GetString());
+        Assert.Equal(1, apoyos.GetProperty("minItems").GetInt32());
         Assert.Equal(maximo, apoyos.GetProperty("maxItems").GetInt32());
         var apoyo = apoyos.GetProperty("items");
         Assert.Equal("string", apoyo.GetProperty("type").GetString());
