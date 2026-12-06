@@ -270,6 +270,21 @@ public class SalidaResponderFormularioTests
         Assert.Equal(SalidaResponderFormulario.MotivoCitaNoEsta, respuestas[0].Motivo);
     }
 
+    [Theory]
+    [InlineData("Un año con C#.", EstadoRespuestaFormulario.NecesitaTuRespuesta)]
+    [InlineData("Una temporada con C#.", EstadoRespuestaFormulario.NecesitaTuRespuesta)]
+    [InlineData("Veintidós años con C#.", EstadoRespuestaFormulario.NecesitaTuRespuesta)]
+    [InlineData("Five years with C#.", EstadoRespuestaFormulario.NecesitaTuRespuesta)]
+    [InlineData("Three years with C#.", EstadoRespuestaFormulario.Propuesta)]
+    public void Validar_UnUnaVeintiYEnIngles_TambienSonNumeros(string respuesta, EstadoRespuestaFormulario estado)
+    {
+        var datos = Datos with { Preguntas = ["¿Cuántos años con C#?"] };
+
+        var resultado = Assert.Single(SalidaResponderFormulario.Validar(Salida(R(1, respuesta, "Cv", "Desarrolladora .NET con 3 años en C#")), datos));
+
+        Assert.Equal(estado, resultado.Estado);
+    }
+
     public static TheoryData<string> SalidasNoValidas => new()
     {
         "[]",

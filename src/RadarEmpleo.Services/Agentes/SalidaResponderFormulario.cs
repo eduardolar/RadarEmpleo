@@ -111,18 +111,31 @@ public static partial class SalidaResponderFormulario
     private static HashSet<string> Numeros(string texto) =>
     [
         .. Numero().Matches(texto).Select(m => Miles().Replace(m.Value, "").Replace('.', ',')),
-        // Y los de «uno» a «veinte», las decenas, «cien» y «mil» en letra: «Diez años» necesita un «10» o un «diez» en la cita.
+        // Y los números en letra (EnLetra): «Diez años» necesita un «10» o un «diez» en la cita.
         .. Palabra().Matches(TextoComparable.Normalizar(texto)).Select(m => EnLetra.GetValueOrDefault(m.Value)).OfType<string>()
     ];
 
-    private static readonly Dictionary<string, string> EnLetra = new[]
+    /// <summary>
+    /// Los números en letra, ya sin tildes: del 1 al 29 («un», «una», «veintiún»…), las decenas, «cien» y «mil», y del 1 al 20
+    /// en inglés.
+    /// </summary>
+    private static readonly Dictionary<string, string> EnLetra = CrearEnLetra();
+
+    private static Dictionary<string, string> CrearEnLetra()
     {
-        "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce",
-        "quince", "dieciseis", "diecisiete", "dieciocho", "diecinueve", "veinte"
-    }.Select((palabra, i) => (palabra, valor: i + 1))
-        .Concat(new[] { "treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa" }.Select((palabra, i) => (palabra, valor: 30 + 10 * i)))
-        .Append(("cien", 100)).Append(("mil", 1000))
-        .ToDictionary(p => p.Item1, p => p.Item2.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparer.Ordinal);
+        var valores = new Dictionary<string, int>(StringComparer.Ordinal) { ["un"] = 1, ["una"] = 1, ["veintiun"] = 21, ["cien"] = 100, ["mil"] = 1000 };
+        void Desde(int primero, int paso, params string[] palabras)
+        {
+            for (var i = 0; i < palabras.Length; i++) valores[palabras[i]] = primero + paso * i;
+        }
+        Desde(1, 1, "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce",
+            "quince", "dieciseis", "diecisiete", "dieciocho", "diecinueve", "veinte", "veintiuno", "veintidos", "veintitres",
+            "veinticuatro", "veinticinco", "veintiseis", "veintisiete", "veintiocho", "veintinueve");
+        Desde(30, 10, "treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa");
+        Desde(1, 1, "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
+            "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty");
+        return valores.ToDictionary(p => p.Key, p => p.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparer.Ordinal);
+    }
 
     [GeneratedRegex(@"\p{L}+", RegexOptions.CultureInvariant)]
     private static partial Regex Palabra();
