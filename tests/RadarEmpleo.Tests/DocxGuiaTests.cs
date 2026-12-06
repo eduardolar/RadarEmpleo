@@ -25,7 +25,7 @@ public sealed class DocxGuiaTests : IDisposable
 
     internal static readonly string Markdown = GuiaMarkdown.Escribir(
         new GuiaEntrevistaDto(
-            new PresentacionGuiaDto(EstadoRespuestaGuia.PreparalaTu, null, "No está en tus datos.", []),
+            new PresentacionGuiaDto(EstadoRespuestaGuia.PreparalaTu, null, [], "No está en tus datos."),
             [], [],
             [new TecnicaGuiaDto("C#", "¿Para qué sirve *Span*?", "Usa `Span<T>` y mira https://docs.example.com/span")],
             [],
