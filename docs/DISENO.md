@@ -281,14 +281,20 @@ principal. Cada bloque es una tarjeta de borde fino (`border-borde-fino`, sin so
   usa Claude ni se envía ningún correo.
 - **Móvil (F12):** en el PC, la lista de móviles vinculados con su último uso y, si lleva 60 días o
   más sin usarse, «Lleva N días sin usarse. Si ya no lo usas, desvincúlalo.» (en texto, no solo
-  color). Cada fila lleva «Cambiar el código» y «Desvincular» (borde rojo), los dos con confirmación;
-  debajo, «Vincular un móvil» (con borde) y la dirección de Tailscale en monoespaciada. Sin
-  `Movil:DireccionRemota`, una caja gris dice dónde ponerla y no hay botones para vincular. El
-  diálogo pide el nombre y enseña el QR negro sobre blanco (también de noche), con su texto
-  alternativo, la hora a la que caduca y la cuenta atrás. Mientras está a la vista mira la lista cada
-  3 s y, en cuanto el móvil se vincula, lo dice; el aviso en vivo solo habla al crear el QR, en el
-  último minuto y al caducar, nunca cada segundo. En el móvil el bloque se llama «Este móvil» y solo
-  tiene «Desvincular este móvil», que lleva a `/vincular`. En la demo, «Apagado».
+  color). Cada fila lleva «Volver a vincular» (de texto) y «Desvincular» (borde rojo), los dos con
+  confirmación; si uno falla, el error sale debajo de su fila. Debajo de la lista, «Vincular un
+  móvil» con borde; sin ningún móvil, la frase «Vincula el móvil para ver tus candidaturas fuera de
+  casa.» y el botón relleno. Si una recarga de la lista falla, la lista de antes se queda y el error
+  sale debajo, con «Reintentar». Sin `Movil:DireccionRemota`, como «Correo» cuando aún no se puede
+  conectar: «Aún no se puede vincular un móvil», una frase de qué falta y, en monoespaciada pequeña,
+  dónde se pone; sin botones para vincular.
+- **Diálogo «Vincular un móvil»** («Volver a vincular» si viene de una fila): propone «Mi móvil» o
+  «Móvil N+1», ya seleccionado, así que Intro crea el QR. El QR va negro sobre blanco (también de
+  noche) con su texto alternativo; debajo, qué hacer si no se abre (encender Tailscale) y «Esperando
+  al móvil… Caduca a las HH:MM (X min)». Mientras está a la vista mira la lista cada 3 s y, en cuanto
+  el móvil se vincula, lo dice; el aviso en vivo solo habla al crear el QR, en el último minuto y al
+  caducar, nunca cada segundo. En el móvil el bloque se llama «Este móvil» y solo tiene «Desvincular
+  este móvil», que lleva a `/vincular`. En la demo, «Apagado».
 
 ### Botones
 
