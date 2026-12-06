@@ -86,12 +86,16 @@ public static partial class ReglasFormulario
     }
 
     /// <summary>
-    /// ¿Lleva el texto un teléfono (9 cifras o más, con o sin espacios, puntos o guiones entre ellas), un DNI o NIE, o un
-    /// correo? Una respuesta así la contesta Eduardo aunque la pregunta no fuera de un tema sensible.
+    /// ¿Lleva el texto un teléfono (9 cifras o más, con espacios, puntos, guiones o paréntesis entre ellas), un DNI o NIE
+    /// (con o sin guion o espacio antes de la letra), un correo o una dirección (calle, avenida, plaza o paseo con su código
+    /// postal)? Se mira sin invisibles y en NFKC, para que unas cifras de ancho completo no se escapen. Una respuesta así la
+    /// contesta Eduardo aunque la pregunta no fuera de un tema sensible.
     /// </summary>
-    public static bool TieneDatosPersonales(string texto) => DatosPersonales().IsMatch(texto);
+    public static bool TieneDatosPersonales(string texto) =>
+        DatosPersonales().IsMatch(Textos.QuitarInvisibles(texto).Normalize(System.Text.NormalizationForm.FormKC));
 
-    [GeneratedRegex(@"\+?\d(?:[ .\-]?\d){8,}|\b[XYZ]?\d{7,8}[A-Z]\b|[^\s@]+@[^\s@]+\.[^\s@]+",
+    [GeneratedRegex(@"\+?\(?\d(?:[ .\-()]{0,2}\d){8,}|\b\d{8}[ \-]?[A-Z]\b|\b[XYZ][ \-]?\d{7}[ \-]?[A-Z]\b|[^\s@]+@[^\s@]+\.[^\s@]+"
+        + @"|(?:\b(?:calle|avda|avenida|plaza|paseo)\b|\bc/)[^\n]{1,80}?\b\d{5}\b",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex DatosPersonales();
 
