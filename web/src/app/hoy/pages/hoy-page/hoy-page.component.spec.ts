@@ -275,6 +275,13 @@ describe('HoyPageComponent', () => {
       plegables.forEach((p) => expect(p.open).toBe(false));
     });
 
+    it('«Para hoy» no lleva sombra dura: no se pulsa', async () => {
+      await crear();
+
+      const paraHoy = elemento().querySelector('[data-mosaico="paraHoy"]')!;
+      expect([...paraHoy.classList].some((c) => c.startsWith('shadow-dura'))).toBe(false);
+    });
+
     it('el único relleno de la pantalla es «Nuevo recordatorio»', async () => {
       await crear();
 
@@ -669,7 +676,7 @@ describe('HoyPageComponent', () => {
       expect(paraHoy.compareDocumentPosition(lado) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    it('en escritorio va a la derecha, con su encabezado oculto y sin pegarse', async () => {
+    it('en escritorio va en el orden de lectura, con su encabezado oculto', async () => {
       grande = true;
       await crear({ ...COMPLETO, resumen: RESUMEN });
 
@@ -678,8 +685,9 @@ describe('HoyPageComponent', () => {
       expect(titulo.textContent).toContain('Resumen');
       expect(titulo.classList.contains('sr-only')).toBe(true);
       expect(panel.getAttribute('aria-labelledby')).toBe(titulo.id);
-      // Las tarjetas del resumen siguen a la página; solo el detalle se pega arriba
+      // Solo se pega arriba con ventanas altas: en las bajas se cortaría el calendario
       expect(panel.classList.contains('sticky')).toBe(false);
+      expect(panel.classList.contains('lg:[@media(min-height:52rem)]:sticky')).toBe(true);
       expect(panel.closest('details')).toBeNull();
       expect(elemento().querySelectorAll('details')).toHaveLength(2);
     });

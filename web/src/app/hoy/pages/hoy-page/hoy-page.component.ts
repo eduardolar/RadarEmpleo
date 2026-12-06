@@ -93,7 +93,7 @@ interface ReelegirPendiente {
  *
  * En pantallas grandes hay un panel a la derecha: enseña el resumen (cifras y semana) o, al elegir
  * una tarjeta, el detalle de ese recordatorio. La elegida va en la URL («?ver=12») para que aguante
- * una recarga. En el móvil el resumen va arriba, plegado, y no hay panel de detalle.
+ * una recarga. En el móvil el resumen va debajo de «Para hoy», sin plegar, y no hay panel de detalle.
  *
  * Las listas se pueden filtrar por tipo (los chips de arriba) y por día (el calendario del resumen)
  * o por esta semana (la cifra de las entrevistas). Los filtros se suman y van en la URL

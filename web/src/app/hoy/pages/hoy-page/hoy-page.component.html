@@ -131,16 +131,16 @@
            su detalle, pegado arriba. El lado derecho ocupa todas las filas y la última (1fr) se
            estira lo que haga falta: así no abre huecos entre las listas de la izquierda -->
       <div
-        class="grid w-full max-w-6xl gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[repeat(4,auto)_1fr] lg:items-start 2xl:grid-cols-[minmax(0,1fr)_23.75rem]"
+        class="grid w-full max-w-6xl gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_18rem] lg:grid-rows-[repeat(4,auto)_1fr] lg:items-start 2xl:grid-cols-[minmax(0,1fr)_23.75rem]"
       >
         <!-- Con un filtro puesto, las secciones que se quedan sin nada no se pintan -->
         @if (!hayFiltro() || l.paraHoy.length > 0) {
           <!-- La tarjeta grande: gris de sección, como las columnas del tablero, para que las
-               tarjetas de los recordatorios se lean encima. La única con la sombra grande -->
+               tarjetas de los recordatorios se lean encima. Sin sombra dura: no se pulsa -->
           <section
             aria-labelledby="titulo-paraHoy"
             data-mosaico="paraHoy"
-            class="rounded-2xl border-2 border-trazo bg-surface-container p-3 shadow-dura-lg sm:p-4 lg:col-start-1"
+            class="rounded-2xl border-2 border-trazo bg-surface-container p-3 sm:p-4 lg:col-start-1"
           >
             <h2
               id="titulo-paraHoy"
@@ -182,14 +182,15 @@
 
         <!-- El lado del mosaico: las tarjetas del resumen o el detalle del recordatorio elegido (solo
              desde lg). El detalle es una sola superficie pegada arriba que, si no cabe en la ventana,
-             se desplaza por dentro -->
+             se desplaza por dentro. El resumen solo se pega con ventanas altas, donde cabe entero: en
+             las bajas se cortaría el calendario -->
         <aside
           #panelLateral
           class="lg:col-start-2 lg:row-span-5 lg:row-start-1"
           [class]="
             seleccion()
               ? 'sticky top-[calc(1.5rem+var(--alto-aviso))] max-h-[calc(100dvh-3rem-var(--alto-aviso))] overflow-y-auto rounded-2xl border-2 border-trazo bg-surface-container-lowest p-5'
-              : 'flex flex-col gap-4 sm:gap-5'
+              : 'flex flex-col gap-4 sm:gap-5 lg:[@media(min-height:52rem)]:sticky lg:[@media(min-height:52rem)]:top-[calc(1.5rem+var(--alto-aviso))]'
           "
           [attr.aria-labelledby]="seleccion() ? 'titulo-detalle' : 'titulo-resumen'"
         >
