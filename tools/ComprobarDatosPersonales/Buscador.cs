@@ -227,7 +227,8 @@ public sealed class Buscador
 
     /// <summary>
     /// Minúsculas, FormKD sin tildes, sin caracteres de formato (los de ancho cero) y cualquier espacio o salto como un
-    /// solo espacio. <c>Saltos</c>: dónde había un salto de línea, para saber la línea de cada posición.
+    /// solo espacio. Los no-caracteres (U+FFFE, U+FFFF, U+FDD0-FDEF) también cuentan como espacio: FormKD no los acepta.
+    /// Nunca lanza, sea cual sea el texto. <c>Saltos</c>: dónde había un salto de línea, para saber la línea de cada posición.
     /// </summary>
     public static (string Texto, List<int> Saltos) Normalizar(string texto)
     {
@@ -236,17 +237,29 @@ public sealed class Buscador
         foreach (var c in texto)
         {
             if (c == '\n') saltos.Add(sb.Length);
-            if (char.IsWhiteSpace(c))
+            if (char.IsWhiteSpace(c) || NoCaracter(c))
             {
                 if (sb.Length > 0 && sb[^1] != ' ') sb.Append(' ');
             }
-            else if (char.IsSurrogate(c)) sb.Append(c); // emojis y demás: tal cual (una mitad suelta no se normaliza)
+            // Emojis y demás fuera del plano básico (también sus no-caracteres, como U+1FFFE) y las mitades sueltas: tal
+            // cual, sin normalizar.
+            else if (char.IsSurrogate(c)) sb.Append(c);
             else if (c < 128) sb.Append(char.ToLowerInvariant(c));
-            else if (char.GetUnicodeCategory(c) != UnicodeCategory.Format)
-                sb.Append(Descompuestos.GetOrAdd(c, x => string.Concat(x.ToString().Normalize(NormalizationForm.FormKD)
-                    .Where(d => char.GetUnicodeCategory(d) != UnicodeCategory.NonSpacingMark).Select(char.ToLowerInvariant))));
+            else if (char.GetUnicodeCategory(c) != UnicodeCategory.Format) sb.Append(Descompuestos.GetOrAdd(c, Descomponer));
         }
         return (sb.ToString(), saltos);
+    }
+
+    private static bool NoCaracter(char c) => c is >= '\uFDD0' and <= '\uFDEF' or '\uFFFE' or '\uFFFF';
+
+    // Un carácter en FormKD, sin tildes y en minúsculas. Si .NET no sabe normalizarlo, tal cual: un carácter raro nunca
+    // puede parar la comprobación entera.
+    private static string Descomponer(char c)
+    {
+        string descompuesto;
+        try { descompuesto = c.ToString().Normalize(NormalizationForm.FormKD); }
+        catch (ArgumentException) { descompuesto = c.ToString(); }
+        return string.Concat(descompuesto.Where(d => char.GetUnicodeCategory(d) != UnicodeCategory.NonSpacingMark).Select(char.ToLowerInvariant));
     }
 
     // Las cifras del texto sin separadores (cualquier otra cosa corta), con la posición de cada una en el original.
