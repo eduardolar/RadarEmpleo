@@ -986,6 +986,9 @@ public sealed class EnviosApiTests
         using var hojaMovil = await http2.GetAsync($"/api/envios/{Id(envio)}/hoja");
         Assert.Equal(HttpStatusCode.NotFound, hojaMovil.StatusCode);
 
+        // Un perfil guardado en Windows-1252 no se lee: la hoja sale igual, sin respuestas habituales.
+        File.WriteAllBytes(Path.Combine(fabrica.CarpetaCurriculum, "perfil-busqueda.md"),
+            System.Text.Encoding.Latin1.GetBytes("# Perfil\n\n## Respuestas habituales de formularios\n\n- **¿Disponibilidad?**: Inmediata\n"));
         using var hoja = await http.GetAsync($"/api/envios/{Id(envio)}/hoja");
         Assert.Equal(HttpStatusCode.OK, hoja.StatusCode);
         var laHoja = await Leer(hoja);
@@ -993,8 +996,9 @@ public sealed class EnviosApiTests
             "textoCarta"], laHoja.EnumerateObject().Select(c => c.Name).Order());
         Assert.Equal((envio.GetProperty("hashResumen").GetString(), true),
             (laHoja.GetProperty("hashResumen").GetString(), laHoja.GetProperty("puedeDecirQueLaEnviaste").GetBoolean()));
-        Assert.Equal(("LinkedIn", "https://www.linkedin.com/jobs/view/4000000002", 2),
-            (laHoja.GetProperty("canal").GetString(), laHoja.GetProperty("enlace").GetString(), laHoja.GetProperty("adjuntos").GetArrayLength()));
+        Assert.Equal(("LinkedIn", "https://www.linkedin.com/jobs/view/4000000002", 2, 0),
+            (laHoja.GetProperty("canal").GetString(), laHoja.GetProperty("enlace").GetString(), laHoja.GetProperty("adjuntos").GetArrayLength(),
+             laHoja.GetProperty("respuestasHabituales").GetArrayLength()));
 
         await Es409(await Post(http, $"/api/envios/{Id(envio)}/ya-la-he-enviado", new { hashResumen = new string('a', 64) }),
             "ResumenCambiado", EnviosService.MensajeResumenCambiadoPortal);
