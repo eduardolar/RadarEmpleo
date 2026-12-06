@@ -586,7 +586,9 @@ describe('PanelEnvio', () => {
       await crear([], { canales: LINKEDIN });
       expect(botones()).toEqual(['Enviar por el portal', 'Revisar y enviar por correo']);
       expect(relleno()).toEqual(['Enviar por el portal']);
-      expect(texto()).toContain('el enlace de LinkedIn, los PDF y los textos');
+      expect(texto()).toContain(
+        'Puedes solicitarla tú en LinkedIn, con todo a mano, o enviarla por correo.',
+      );
 
       boton('Enviar por el portal').focus();
       boton('Enviar por el portal').click();
@@ -598,7 +600,7 @@ describe('PanelEnvio', () => {
       await estable();
 
       expect(elemento().querySelector('app-hoja-solicitud')).not.toBeNull();
-      expect(texto()).toContain('La solicitud por LinkedIn está preparada');
+      expect(texto()).toContain('Solicítala en LinkedIn con lo que tienes aquí.');
       expect(elemento().querySelector('h3')!.textContent).toBe('Solicitud por LinkedIn');
       // El botón pulsado ya no está: el foco no cae en <body>
       expect(document.activeElement).toBe(marco());
@@ -610,25 +612,36 @@ describe('PanelEnvio', () => {
       expect(relleno()).toEqual(['Revisar y enviar por correo']);
     });
 
-    it('con la oferta cerrada lo dice y ofrece «Usar igualmente»', async () => {
-      await crear([], { canales: LINKEDIN });
+    it('con la oferta cerrada lo dice, ofrece enviarla igualmente y abrir la oferta para comprobarlo', async () => {
+      await crear([], {
+        canales: LINKEDIN,
+        candidatura: { enlace: 'https://www.linkedin.example/jobs/view/123' },
+      });
       boton('Enviar por el portal').click();
       http
         .expectOne(URL_LISTA)
         .flush({ codigo: 'OfertaCerrada' }, { status: 409, statusText: 'Conflict' });
       await estable();
       expect(elemento().querySelector('[role="alert"]')!.textContent).toContain(
-        'la oferta ya no admite candidaturas',
+        'Si sigue abierta, pulsa «Enviar por el portal igualmente».',
       );
+      expect(botones()).toEqual(['Enviar por el portal igualmente', 'Revisar y enviar por correo']);
+      const comprobar = elemento().querySelector<HTMLAnchorElement>('.panel-envio__comprobar')!;
+      expect(comprobar.textContent).toContain('Abrir la oferta para comprobarlo');
+      expect([comprobar.getAttribute('href'), comprobar.target, comprobar.rel]).toEqual([
+        'https://www.linkedin.example/jobs/view/123',
+        '_blank',
+        'noopener noreferrer',
+      ]);
 
-      boton('Usar igualmente').click();
+      boton('Enviar por el portal igualmente').click();
       const peticion = http.expectOne(URL_LISTA);
       expect(peticion.request.body).toEqual({ canal: 'LinkedIn', usarIgualmente: true });
       peticion.flush(portal());
       await estable();
       http.expectOne('/api/envios/5/hoja').flush(HOJA);
       await estable();
-      expect(boton('Usar igualmente')).toBeUndefined();
+      expect(elemento().querySelector('.panel-envio__comprobar')).toBeNull();
     });
 
     it('desde el móvil la hoja se ve sin acciones y dice que se hace en el PC', async () => {

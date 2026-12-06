@@ -13,7 +13,7 @@ export const TEXTO_SOLO_PC =
 
 /** Desde el móvil, con una solicitud por el portal pendiente */
 export const TEXTO_SOLO_PC_PORTAL =
-  'Desde el móvil solo se puede ver. Para decir que ya la has enviado o descartarla, abre esta ficha en el ordenador.';
+  'Desde el móvil puedes descargar y copiar. Para marcarla como enviada o descartarla, abre la ficha en el ordenador.';
 export const TEXTO_DEMO_PORTAL =
   'Es la demo: la solicitud se ve, pero no se marca como enviada ni se descarta.';
 export const TEXTO_SIN_RESPUESTAS = 'Aún no tienes respuestas habituales.';

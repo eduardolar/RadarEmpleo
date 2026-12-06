@@ -22,6 +22,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { catchError, EMPTY, filter, Observable, switchMap, take, timer } from 'rxjs';
 import { CandidaturaDetalle } from '../../../candidaturas/interfaces/candidatura.interface';
+import { enlaceHttps } from '../../../candidaturas/utils/normalizar-enlace';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
 import { SistemaService } from '../../../core/services/sistema.service';
 import {
@@ -251,6 +252,8 @@ export class PanelEnvio {
     () => this.portal() !== null && this.canales()?.canalPrevisto === this.portal(),
   );
   protected readonly nombreCanal = nombreCanal;
+  /** Para comprobar si la oferta sigue abierta: solo un enlace https */
+  protected readonly enlaceOferta = computed(() => enlaceHttps(this.candidatura().enlace));
   protected readonly titulo = computed(() => {
     const canal = this.envio()?.canal ?? (this.portal() ? null : 'Correo');
     if (canal === 'Correo') {
@@ -278,7 +281,7 @@ export class PanelEnvio {
     computation: () => null,
   });
 
-  /** Al crear por el portal, la oferta parecía cerrada: se ofrece «Usar igualmente» */
+  /** Al crear por el portal, la oferta parecía cerrada: se ofrece «Enviar por el portal igualmente» */
   protected readonly ofreceUsarIgualmente = linkedSignal<string, boolean>({
     source: this.idYEstado,
     computation: () => false,
@@ -407,7 +410,7 @@ export class PanelEnvio {
 
   /**
    * «Enviar por el portal»: crea la solicitud y el panel enseña su hoja. Si la oferta parece cerrada,
-   * lo dice y ofrece «Usar igualmente»
+   * lo dice y ofrece «Enviar por el portal igualmente»
    */
   protected enviarPorPortal(usarIgualmente = false): void {
     const canal = this.portal();

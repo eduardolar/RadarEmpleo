@@ -45,8 +45,12 @@
             {{ e.fechaEnvio ?? e.fechaEstado | fechaMadrid: 'dia-hora' }}.
           }
           @case ('hoja') {
-            La solicitud por {{ nombreCanal(e.canal) }} está preparada: la envías tú desde el
-            portal.
+            @if (soloLectura()) {
+              La solicitud por {{ nombreCanal(e.canal) }} está preparada.
+            } @else {
+              Solicítala en {{ nombreCanal(e.canal) }} con lo que tienes aquí. Al terminar, vuelve y
+              pulsa «Ya la he enviado».
+            }
           }
           @case ('sin-confirmar') {
             {{ e.error ? e.error + ' ' : '' }}No sabemos si el correo a {{ e.para }} ha salido.
@@ -118,9 +122,7 @@
       <p class="mt-2 text-sm text-on-surface">
         {{ conCarta() ? 'Tu CV y tu carta están listos.' : 'Tu CV está listo.' }}
         @if (portal(); as p) {
-          Pulsa «Enviar por el portal» y tendrás a mano el enlace de {{ nombreCanal(p) }}, los PDF y
-          los textos para solicitar tú. También puedes enviarla por correo desde tu cuenta de
-          Outlook.
+          Puedes solicitarla tú en {{ nombreCanal(p) }}, con todo a mano, o enviarla por correo.
         } @else {
           Pulsa «Revisar y enviar por correo»: verás el correo antes de que salga desde tu cuenta de
           Outlook.
@@ -141,18 +143,6 @@
       >
         {{ error }}
       </p>
-      @if (ofreceUsarIgualmente()) {
-        <button
-          mat-stroked-button
-          type="button"
-          class="mt-2 min-h-12"
-          disabledInteractive
-          [disabled]="ocupado()"
-          (click)="enviarPorPortal(true)"
-        >
-          Usar igualmente
-        </button>
-      }
     }
 
     @if (v === 'hoja' && envio(); as e) {
@@ -181,6 +171,15 @@
               <ng-container [ngTemplateOutlet]="botonPortal" />
             }
           </div>
+          @if (ofreceUsarIgualmente() && enlaceOferta(); as enlace) {
+            <a
+              class="panel-envio__comprobar mt-2 inline-flex min-h-12 items-center text-sm font-medium underline"
+              [href]="enlace"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Abrir la oferta para comprobarlo<span class="sr-only"> (en otra pestaña)</span></a
+            >
+          }
         }
         @case ('borrador') {
           <div class="mt-3">
@@ -263,8 +262,14 @@
     [matButton]="portalPrimero() ? 'filled' : 'outlined'"
     disabledInteractive
     [disabled]="ocupado()"
-    (click)="enviarPorPortal()"
+    (click)="enviarPorPortal(ofreceUsarIgualmente())"
   >
-    {{ creando() ? 'Preparando…' : 'Enviar por el portal' }}
+    {{
+      creando()
+        ? 'Preparando…'
+        : ofreceUsarIgualmente()
+          ? 'Enviar por el portal igualmente'
+          : 'Enviar por el portal'
+    }}
   </button>
 </ng-template>
