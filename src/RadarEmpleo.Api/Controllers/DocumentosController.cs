@@ -10,7 +10,7 @@ namespace RadarEmpleo.Api.Controllers;
 /// <summary>
 /// Documentos de la ficha: sugerencias, quitar el vínculo y el archivo para verlo (se vinculan desde
 /// <c>POST /api/candidaturas/{id}/documentos</c>). La app nunca borra ni cambia un archivo. En la demo, solo se leen;
-/// desde el móvil, ni las sugerencias ni el archivo (solo el nombre, en la ficha).
+/// desde el móvil, ni las sugerencias, ni el archivo, ni quitarlos (solo el nombre, en la ficha).
 /// </summary>
 [ApiController]
 [Route("api/documentos")]
@@ -35,9 +35,10 @@ public class DocumentosController(DocumentosService documentos) : ControllerBase
         return await documentos.SugeridosAsync(id) is { } sugeridos ? sugeridos : NotFound();
     }
 
-    /// <summary>Quita el documento de la ficha. El archivo NO se borra: sigue en su carpeta.</summary>
+    /// <summary>Quita el documento de la ficha. El archivo NO se borra: sigue en su carpeta. En la demo y desde el móvil, 403.</summary>
     [HttpDelete("{id:int}")]
     [NoEnDemo]
+    [SoloPcSalvoDemo]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

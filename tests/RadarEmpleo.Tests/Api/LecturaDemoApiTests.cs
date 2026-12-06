@@ -160,8 +160,8 @@ public sealed class LecturaDemoApiTests
     }
 
     /// <summary>
-    /// En Local, desde el móvil, de los documentos solo se ve el nombre (D7 de la F12): la ficha los lista y se pueden
-    /// quitar, pero el archivo, las sugerencias y vincular dan 403 sin tocar la BD. Desde el PC, todo. La importación
+    /// En Local, desde el móvil, de los documentos solo se ve el nombre (D7 de la F12): la ficha los lista sin ruta ni
+    /// carpeta, y el archivo, las sugerencias, quitar y vincular dan 403 sin tocar la BD. Desde el PC, todo. La importación
     /// sigue por los dos canales.
     /// </summary>
     [Theory]
@@ -183,25 +183,26 @@ public sealed class LecturaDemoApiTests
 
         using var archivo = await http.GetAsync($"/api/documentos/{s.Documento}/archivo", TestContext.Current.CancellationToken);
         using var sugeridos = await http.GetAsync($"/api/documentos/sugeridos?candidaturaId={s.Candidatura}", TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, (await http.DeleteAsync($"/api/documentos/{s.Documento}", TestContext.Current.CancellationToken)).StatusCode);
+        using var quitar = await http.DeleteAsync($"/api/documentos/{s.Documento}", TestContext.Current.CancellationToken);
         using var vincular = await http.PostAsync($"/api/candidaturas/{s.Candidatura}/documentos",
             new StringContent($$"""{"rutaRelativa":"{{CvEjemplo}}"}""", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
 
         if (canal == CanalPeticion.Local)
         {
-            Assert.Equal((HttpStatusCode.OK, "application/pdf", HttpStatusCode.OK, HttpStatusCode.Created),
-                (archivo.StatusCode, archivo.Content.Headers.ContentType?.MediaType, sugeridos.StatusCode, vincular.StatusCode));
+            Assert.Equal((HttpStatusCode.OK, "application/pdf", HttpStatusCode.OK, HttpStatusCode.NoContent, HttpStatusCode.Created),
+                (archivo.StatusCode, archivo.Content.Headers.ContentType?.MediaType, sugeridos.StatusCode, quitar.StatusCode, vincular.StatusCode));
         }
         else
         {
-            foreach (var (nombre, respuesta) in new[] { ("archivo", archivo), ("sugeridos", sugeridos), ("vincular", vincular) })
+            foreach (var (nombre, respuesta) in new[] { ("archivo", archivo), ("sugeridos", sugeridos), ("quitar", quitar), ("vincular", vincular) })
             {
                 Assert.Equal((nombre, "application/problem+json"), (nombre, respuesta.Content.Headers.ContentType?.MediaType));
                 Assert.Equal((nombre, DisponibilidadAgentes.MensajeSoloElPc), (nombre, await ProhibidoAsync(respuesta)));
             }
-            // El que había se quitó y vincular no ha creado ninguno.
+            // El que había sigue en la ficha y vincular no ha creado ninguno.
             await using var db = await BdAsync(fabrica);
-            Assert.Equal(0, await db.Documentos.CountAsync(d => d.CandidaturaId == s.Candidatura, TestContext.Current.CancellationToken));
+            Assert.Equal([s.Documento], await db.Documentos.Where(d => d.CandidaturaId == s.Candidatura).Select(d => d.Id)
+                .ToListAsync(TestContext.Current.CancellationToken));
         }
         Assert.Equal(HttpStatusCode.OK, (await http.PostAsync("/api/importacion/tabla/previsualizar", null, TestContext.Current.CancellationToken)).StatusCode);
     }
