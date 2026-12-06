@@ -8,6 +8,7 @@ using RadarEmpleo.Api.Seguridad;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Agentes;
+using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Movil;
 
 namespace RadarEmpleo.Tests.Api;
@@ -24,6 +25,9 @@ public sealed class EsperanTuOkApiTests
     private const string CvPartida = "Candidaturas/Semana 2026-11-23 (23-29 nov)/CV_Persona_Ejemplo_NET.docx";
     private const string CvPdf = "Candidaturas/" + Semana + "/CV_Persona_Ejemplo_NET_Acme.pdf";
     private const string Cita = "Programador sénior con diez años de C#";
+
+    /// <summary>Lo que dice un fallo que ha visto cambiar la carpeta Curriculum: nombra el archivo con su ruta.</summary>
+    private static readonly string MensajeConRuta = FotoCurriculum.Mensaje([CvPdf]);
 
     /// <summary>Lo único que lleva cada envío de las listas.</summary>
     private static readonly string[] CamposResumen = ["id", "candidaturaId", "empresa", "puesto", "canal", "estado", "fechaEstado"];
@@ -142,7 +146,8 @@ public sealed class EsperanTuOkApiTests
     // ---------------------------------------------------------------- preparaciones en lectura (D6)
 
     /// <summary>
-    /// Una candidatura con su preparación ConFallos (un fallo del revisor con su cita y un cambio) y el CV en PDF vinculado.
+    /// Una candidatura con su preparación ConFallos (un fallo del revisor con su cita; luego, una «Volver a revisar» que falló
+    /// con <see cref="MensajeConRuta"/>) y el CV en PDF vinculado.
     /// </summary>
     private static async Task<(int Candidatura, int Preparacion)> PreparacionConFallosAsync(FabricaApi fabrica)
     {
@@ -158,6 +163,8 @@ public sealed class EsperanTuOkApiTests
         preparacion.EmpezarRedaccion(Ahora);
         preparacion.PasarARevision(Ahora, null, null, null);
         while (preparacion.AnotarFallos(Ahora, informe) == EstadoPreparacion.Corrigiendo) preparacion.PasarARevision(Ahora, null, null, null);
+        preparacion.VolverARevisar(Ahora);
+        preparacion.Fallar(Ahora, MensajeConRuta);
         db.Preparaciones.Add(preparacion);
         await db.SaveChangesAsync();
 
@@ -198,6 +205,8 @@ public sealed class EsperanTuOkApiTests
         Assert.Equal(("ConFallos", "Corregir", "No lo dice el CV de partida."),
             (una.GetProperty("estado").GetString(), una.GetProperty("veredicto").GetString(),
                 Assert.Single(una.GetProperty("fallos").EnumerateArray()).GetProperty("problema").GetString()));
+        // El aviso de la revisión que falló nombraba el archivo: al móvil le llega un texto fijo.
+        Assert.Equal(PreparacionDto.AvisoRevisionParaElMovil, una.GetProperty("avisoRevision").GetString());
         var texto = una.GetRawText();
         Assert.DoesNotContain("Candidaturas/", texto);
         Assert.DoesNotContain(Cita, texto);
@@ -213,6 +222,35 @@ public sealed class EsperanTuOkApiTests
         var una = await LeerAsync(await http.GetAsync($"/api/preparaciones/{id}", TestContext.Current.CancellationToken), HttpStatusCode.OK);
 
         Assert.Equal((CvPartida, CvPdf, "Candidaturas/" + Semana, "CV_Persona_Ejemplo_NET_Acme.pdf", Cita, false, true, true, true), Vista(una));
+        Assert.Equal(MensajeConRuta, una.GetProperty("avisoRevision").GetString());
+    }
+
+    [Theory]
+    [InlineData(CanalPeticion.Remoto)]
+    [InlineData(CanalPeticion.Local)]
+    public async Task UnaPreparacionEnError_AlMovilLeLlegaSinElMensajeQueNombraArchivos(CanalPeticion canal)
+    {
+        using var fabrica = new FabricaApi(canal: canal, agentes: true);
+        using var http = fabrica.CreateClient();
+        int id;
+        await using (var db = await BdAsync(fabrica))
+        {
+            var candidatura = Candidatura.Nueva(new Empresa { Nombre = "Fallos Ejemplo", NombreNormalizado = "fallos ejemplo" }, "Backend .NET",
+                Ahora, Origen.Manual);
+            db.Candidaturas.Add(candidatura);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            var preparacion = Preparacion.Nueva(candidatura.Id, CvPartida, "NET", false, Semana, Ahora);
+            preparacion.EmpezarRedaccion(Ahora);
+            preparacion.Fallar(Ahora, MensajeConRuta);
+            db.Preparaciones.Add(preparacion);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            id = preparacion.Id;
+        }
+
+        var una = await LeerAsync(await http.GetAsync($"/api/preparaciones/{id}", TestContext.Current.CancellationToken), HttpStatusCode.OK);
+
+        Assert.Equal(("Error", canal == CanalPeticion.Remoto ? PreparacionDto.ErrorParaElMovil : MensajeConRuta, (string?)null),
+            (una.GetProperty("estado").GetString(), una.GetProperty("error").GetString(), una.GetProperty("avisoRevision").GetString()));
     }
 
     [Fact]

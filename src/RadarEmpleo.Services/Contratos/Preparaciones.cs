@@ -143,13 +143,22 @@ public sealed record PreparacionDto(
     bool PuedeCancelar, bool PuedeReintentar, bool PuedeUsarIgualmente,
     bool PuedeVolverARevisar, bool RevisandoOtraVez, string? AvisoRevision, bool RevisionCancelada)
 {
+    /// <summary>El <see cref="Error"/> que ve el móvil: el de verdad puede nombrar archivos de Curriculum.</summary>
+    public const string ErrorParaElMovil = "Ha fallado. El detalle se ve en el PC.";
+
+    /// <summary>El <see cref="AvisoRevision"/> que ve el móvil: el de verdad puede nombrar archivos de Curriculum.</summary>
+    public const string AvisoRevisionParaElMovil = "La última «Volver a revisar» no ha salido bien. El detalle se ve en el PC.";
+
     /// <summary>
     /// La misma preparación como la ve el móvil (D6 y D7 de la F12): sin acciones, de los archivos solo el nombre (sin su
-    /// ruta ni su carpeta de Curriculum) y de los fallos sin la cita del documento. Los cambios, los puentes, las dudas y el
-    /// veredicto sí van.
+    /// ruta ni su carpeta de Curriculum), de los fallos sin la cita del documento, y el error y el aviso de la revisión con
+    /// un texto fijo (los de verdad pueden nombrar archivos de Curriculum, como <c>FotoCurriculum.Mensaje</c>). Los
+    /// cambios, los puentes, las dudas y el veredicto sí van.
     /// </summary>
     public PreparacionDto ParaElMovil() => this with
     {
+        Error = Error is null ? null : ErrorParaElMovil,
+        AvisoRevision = AvisoRevision is null ? null : AvisoRevisionParaElMovil,
         CvPartidaRuta = CvPartidaRuta[(CvPartidaRuta.LastIndexOf('/') + 1)..],
         Fallos = Fallos.Select(f => f with { Cita = null }).ToList(),
         Documentos = Documentos.Select(d => d with { RutaRelativa = d.NombreArchivo, Carpeta = "" }).ToList(),
