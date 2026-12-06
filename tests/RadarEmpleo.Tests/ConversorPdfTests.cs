@@ -185,19 +185,19 @@ public sealed class ConversorPdfTests : IDisposable
     public async Task PasadoElTope_MataElProcesoYASuHijoYNoDejaPdfAMedias()
     {
         var cronometro = Stopwatch.StartNew();
-        // El proceso deja un «PDF» y se cuelga 300 s; el tope es de 5 (que le dé tiempo a lanzar a su hijo).
-        var conversor = Conversor(TimeSpan.FromSeconds(5), "WINWORD", "--sim:modo=hijo", "--sim:segundos=300",
+        // El proceso deja un «PDF» y se cuelga 300 s; el tope es de 15 (que le dé tiempo a lanzar a su hijo aunque el equipo vaya cargado).
+        var conversor = Conversor(TimeSpan.FromSeconds(15), "WINWORD", "--sim:modo=hijo", "--sim:segundos=300",
             $"--sim:pidhijo={Ruta("hijo.txt")}", $"--sim:archivo={_pdf}");
 
         var error = await Assert.ThrowsAsync<ConversionPdfException>(() => conversor.ConvertirAsync(_docx, _pdf, CancellationToken.None));
 
         Assert.Equal(FalloConversionPdf.TiempoAgotado, error.Fallo);
-        Assert.Equal("Word no ha terminado de pasar el documento a PDF en 5 segundos.", error.Message);
+        Assert.Equal("Word no ha terminado de pasar el documento a PDF en 15 segundos.", error.Message);
         // Ni de lejos los 300 s que habría esperado.
         Assert.True(cronometro.Elapsed < TimeSpan.FromSeconds(100), $"Ha tardado {cronometro.Elapsed}.");
         Assert.False(File.Exists(_pdf));
         Assert.True(File.Exists(Ruta("hijo.txt")),
-            "El proceso simulado no ha llegado a lanzar a su hijo antes del tope de 5 s: no se puede comprobar que el corte lo mata.");
+            "El proceso simulado no ha llegado a lanzar a su hijo antes del tope de 15 s: no se puede comprobar que el corte lo mata.");
         var hijo = int.Parse(File.ReadAllText(Ruta("hijo.txt")), CultureInfo.InvariantCulture);
         await Esperar.HastaAsync(() => !Vivo(hijo), $"Sigue vivo el hijo {hijo} del proceso cortado.");
     }
