@@ -21,12 +21,6 @@ describe('AjustesPageComponent', () => {
   });
 
   afterEach(() => {
-    // El bloque del móvil pide su lista en cuanto hay info (sus casos, en su propio spec)
-    http
-      .match((r) => r.url.startsWith('/api/movil/'))
-      .forEach((r) =>
-        r.flush(r.request.url.endsWith('configuracion') ? { direccionRemota: null } : []),
-      );
     http.verify();
     document.body.replaceChildren();
   });
@@ -39,11 +33,19 @@ describe('AjustesPageComponent', () => {
 
   const texto = (elemento: HTMLElement) => elemento.textContent!.replace(/\s+/g, ' ');
 
-  /** El bloque del correo pregunta su estado en cuanto hay info (sus casos, en su propio spec) */
-  function responderCorreo(
+  /**
+   * Los bloques del correo y, desde el PC, del móvil preguntan lo suyo en cuanto hay info (sus casos,
+   * en sus propios specs)
+   */
+  function responderBloques(
     estado = crearEstadoCorreo({ estado: 'SinConfigurar', puedeConectar: false }),
+    movil = true,
   ) {
     http.expectOne('/api/correo/estado').flush(estado);
+    if (movil) {
+      http.expectOne('/api/movil/configuracion').flush({ direccionRemota: null });
+      http.expectOne('/api/movil/dispositivos').flush([]);
+    }
   }
 
   const URL_ESTADO = '/api/agentes/estado';
@@ -55,7 +57,7 @@ describe('AjustesPageComponent', () => {
     const fixture = pintar();
     http.expectOne('/api/sistema/info').flush(INFO_CON_AGENTES);
     fixture.detectChanges();
-    responderCorreo();
+    responderBloques();
     const bloque = () =>
       (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
         'section[aria-labelledby="titulo-agentes"]',
@@ -67,7 +69,7 @@ describe('AjustesPageComponent', () => {
     const fixture = pintar();
     http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ version: '0.6.0' }));
     fixture.detectChanges();
-    responderCorreo();
+    responderBloques();
     fixture.detectChanges();
 
     const elemento = fixture.nativeElement as HTMLElement;
@@ -81,7 +83,7 @@ describe('AjustesPageComponent', () => {
     const fixture = pintar();
     http.expectOne('/api/sistema/info').flush(crearSistemaInfo());
     fixture.detectChanges();
-    responderCorreo(crearConectado());
+    responderBloques(crearConectado());
     fixture.detectChanges();
 
     const bloque = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
@@ -97,7 +99,7 @@ describe('AjustesPageComponent', () => {
     const fixture = pintar();
     http.expectOne('/api/sistema/info').flush(crearSistemaInfo());
     fixture.detectChanges();
-    responderCorreo();
+    responderBloques(undefined, false);
     http
       .expectOne('/api/movil/configuracion')
       .flush({ direccionRemota: 'radar-pc.tail0000.ts.net' });
@@ -108,7 +110,9 @@ describe('AjustesPageComponent', () => {
       h.textContent!.trim(),
     );
     expect(titulos.slice(-2)).toEqual(['Correo', 'Móvil']);
-    expect(texto(fixture.nativeElement)).toContain('Ningún móvil vinculado.');
+    expect(texto(fixture.nativeElement)).toContain(
+      'Vincula el móvil para ver tus candidaturas fuera de casa.',
+    );
   });
 
   it('si la API no responde, lo dice', () => {
@@ -125,7 +129,7 @@ describe('AjustesPageComponent', () => {
       http.expectOne('/api/sistema/info').flush(crearSistemaInfo(cambios));
       fixture.detectChanges();
       if (cambios?.modo !== 'Demo') {
-        responderCorreo();
+        responderBloques(undefined, cambios?.desdeElPc !== false);
       }
       return (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
         'section[aria-labelledby="titulo-agentes"]',
@@ -159,7 +163,7 @@ describe('AjustesPageComponent', () => {
       const fixture = pintar();
       http.expectOne('/api/sistema/info').flush(crearSistemaInfo());
       fixture.detectChanges();
-      responderCorreo();
+      responderBloques();
       const bloque = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
         'section[aria-labelledby="titulo-esta-app"]',
       )!;
@@ -356,7 +360,7 @@ describe('AjustesPageComponent', () => {
 
       function bloqueAlEntrar() {
         const fixture = pintar();
-        responderCorreo();
+        responderBloques();
         return {
           fixture,
           bloque: () =>
