@@ -79,6 +79,12 @@
   --color-borde-fino-activo: var(--re-borde-fino-activo);
   --color-enlace: var(--re-enlace);
   --color-despejado: var(--re-despejado);
+  --color-bloque: var(--re-bloque);
+  --color-on-bloque: var(--re-on-bloque);
+  --color-on-bloque-suave: var(--re-on-bloque-suave);
+  --color-cifra-bloque: var(--re-cifra-bloque);
+  --color-naranja: var(--re-naranja);
+  --color-on-naranja: var(--re-on-naranja);
 
   /* Chip del encaje: toma el color del [data-encaje] más cercano (ver «Colores por encaje») */
   --color-encaje: var(--encaje-fondo);
@@ -172,6 +178,16 @@
   --re-borde-fino-activo: light-dark(rgb(77 124 15 / 0.8), rgb(163 230 53 / 0.55));
   --re-enlace: light-dark(#4d7c0f, #a3e635);
   --re-despejado: light-dark(rgb(77 124 15 / 0.06), rgb(163 230 53 / 0.05));
+  /* Las tarjetas de color del mosaico de Inicio. El bloque es tinta de día y papel de noche (el claro
+     como espejo del oscuro): su texto, papel sobre #111827 17:1 y #111827 sobre papel 16:1; el
+     secundario, #d1d5db 11,7:1 y #4b5563 7:1; la cifra, lima sobre #111827 11:1 y #111827 sobre
+     papel 16:1. El naranja es igual en los dos modos y siempre lleva #111827 encima: 10:1 */
+  --re-bloque: light-dark(#111827, #f3f4f6);
+  --re-on-bloque: light-dark(#f3f4f6, #111827);
+  --re-on-bloque-suave: light-dark(#d1d5db, #4b5563);
+  --re-cifra-bloque: light-dark(#a3e635, #111827);
+  --re-naranja: #fdba74;
+  --re-on-naranja: #111827;
 }
 
 /* El alto de la franja de la demo (layout/components/aviso-demo): 0 en Local. En Demo, lo restan el
