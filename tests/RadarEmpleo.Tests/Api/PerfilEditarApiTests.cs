@@ -80,7 +80,7 @@ public sealed class PerfilEditarApiTests
         using var fabrica = Fabrica();
         using var http = fabrica.CreateClient();
 
-        var perfil = await http.GetFromJsonAsync<JsonElement>("/api/perfil");
+        var perfil = await http.GetFromJsonAsync<JsonElement>("/api/perfil", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HashDelArchivo(fabrica), perfil.GetProperty("hash").GetString());
         Assert.True(perfil.GetProperty("editable").GetBoolean());
@@ -110,7 +110,7 @@ public sealed class PerfilEditarApiTests
         using var fabrica = Fabrica(canal, modo, editarPerfil);
         using var http = fabrica.CreateClient();
 
-        var perfil = await http.GetFromJsonAsync<JsonElement>("/api/perfil");
+        var perfil = await http.GetFromJsonAsync<JsonElement>("/api/perfil", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.False(perfil.GetProperty("editable").GetBoolean());
         Assert.Equal(motivo, perfil.GetProperty("motivoNoEditable").GetString());
@@ -126,7 +126,7 @@ public sealed class PerfilEditarApiTests
         using var peticion = new HttpRequestMessage(HttpMethod.Get, "/api/perfil");
         peticion.Headers.Add("Sec-Fetch-Site", "cross-site");
 
-        var perfil = await (await http.SendAsync(peticion)).Content.ReadFromJsonAsync<JsonElement>();
+        var perfil = await (await http.SendAsync(peticion, TestContext.Current.CancellationToken)).Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.False(perfil.GetProperty("editable").GetBoolean());
         Assert.Equal("El perfil solo se puede cambiar desde la propia app RadarEmpleo.", perfil.GetProperty("motivoNoEditable").GetString());
@@ -144,7 +144,7 @@ public sealed class PerfilEditarApiTests
             new UTF8Encoding(encoderShouldEmitUTF8Identifier: conBom));
         using var http = fabrica.CreateClient();
 
-        var perfil = await http.GetFromJsonAsync<JsonElement>("/api/perfil");
+        var perfil = await http.GetFromJsonAsync<JsonElement>("/api/perfil", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(demasiadoLargo, perfil.GetProperty("demasiadoLargo").GetBoolean());
         Assert.Equal(demasiadoLargo ? PerfilService.MensajeYaDemasiadoLargo : null, perfil.GetProperty("noGuardable").GetString());
@@ -160,8 +160,8 @@ public sealed class PerfilEditarApiTests
         var antes = File.ReadAllBytes(RutaPerfil(fabrica));
         using var http = fabrica.CreateClient();
 
-        var perfil = await http.GetFromJsonAsync<JsonElement>("/api/perfil");
-        var respuesta = await http.PutAsJsonAsync(Url, new { hash = perfil.GetProperty("hash").GetString(), titulo = Titulo, markdown = Nuevo });
+        var perfil = await http.GetFromJsonAsync<JsonElement>("/api/perfil", cancellationToken: TestContext.Current.CancellationToken);
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash = perfil.GetProperty("hash").GetString(), titulo = Titulo, markdown = Nuevo }, cancellationToken: TestContext.Current.CancellationToken);
 
         var mensaje = TextoCurriculum.MensajePerfilNoUtf8;
         Assert.Equal("- Málaga", perfil.GetProperty("secciones")[0].GetProperty("markdown").GetString());
@@ -184,7 +184,7 @@ public sealed class PerfilEditarApiTests
         using var http = fabrica.CreateClient();
 
         var respuesta = await http.PutAsJsonAsync(Url,
-            new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = new string('b', DocumentoPerfil.MaximoCaracteresSeccion) });
+            new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = new string('b', DocumentoPerfil.MaximoCaracteresSeccion) }, cancellationToken: TestContext.Current.CancellationToken);
 
         await AssertConflicto(respuesta, EscritorPerfil.MensajeDemasiadoLargo, CodigosPerfil.NoGuardable);
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
@@ -201,7 +201,7 @@ public sealed class PerfilEditarApiTests
         var original = File.ReadAllText(RutaPerfil(fabrica));
         var hash = HashDelArchivo(fabrica);
 
-        var respuesta = await http.PutAsJsonAsync(Url, new { hash, titulo = Titulo, markdown = Nuevo });
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash, titulo = Titulo, markdown = Nuevo }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         var esperado = DocumentoPerfil.Partir(original).ReemplazarSeccion(0, Titulo, Nuevo).Recomponer();
@@ -210,7 +210,7 @@ public sealed class PerfilEditarApiTests
             "- Puestos: desarrollador .NET, Angular o full stack.\n- Zona: Málaga o remoto.\n- Salario mínimo: 22.000 € brutos al año.",
             Nuevo), esperado);
 
-        var perfil = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        var perfil = await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HashDelArchivo(fabrica), perfil.GetProperty("hash").GetString());
         Assert.NotEqual(hash, perfil.GetProperty("hash").GetString());
         Assert.True(perfil.GetProperty("editable").GetBoolean());
@@ -231,10 +231,10 @@ public sealed class PerfilEditarApiTests
         using var http = fabrica.CreateClient();
 
         var respuesta = await http.PutAsJsonAsync("/api/perfil/secciones/2",
-            new { hash = HashDelArchivo(fabrica), titulo = "Notas", markdown = "" });
+            new { hash = HashDelArchivo(fabrica), titulo = "Notas", markdown = "" }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        var perfil = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        var perfil = await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("", perfil.GetProperty("secciones")[2].GetProperty("markdown").GetString());
     }
 
@@ -245,12 +245,12 @@ public sealed class PerfilEditarApiTests
         using var http = fabrica.CreateClient();
         var antes = File.ReadAllBytes(RutaPerfil(fabrica));
         var hash = HashDelArchivo(fabrica);
-        var actual = (await http.GetFromJsonAsync<JsonElement>("/api/perfil")).GetProperty("secciones")[0].GetProperty("markdown").GetString();
+        var actual = (await http.GetFromJsonAsync<JsonElement>("/api/perfil", cancellationToken: TestContext.Current.CancellationToken)).GetProperty("secciones")[0].GetProperty("markdown").GetString();
 
-        var respuesta = await http.PutAsJsonAsync(Url, new { hash, titulo = Titulo, markdown = actual });
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash, titulo = Titulo, markdown = actual }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        Assert.Equal(hash, (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("hash").GetString());
+        Assert.Equal(hash, (await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("hash").GetString());
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
         Assert.Empty(Copias(fabrica));
     }
@@ -263,7 +263,7 @@ public sealed class PerfilEditarApiTests
         File.WriteAllText(RutaPerfil(fabrica), original, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         using var http = fabrica.CreateClient();
 
-        var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = "- Cádiz\n- Remoto" });
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = "- Cádiz\n- Remoto" }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         Assert.Equal(
@@ -283,7 +283,7 @@ public sealed class PerfilEditarApiTests
         using var http = fabrica.CreateClient();
         var antes = File.ReadAllBytes(RutaPerfil(fabrica));
 
-        var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown });
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown }, cancellationToken: TestContext.Current.CancellationToken);
 
         await AssertValidacion(respuesta, "markdown", mensaje);
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
@@ -298,7 +298,7 @@ public sealed class PerfilEditarApiTests
         var antes = File.ReadAllBytes(RutaPerfil(fabrica));
 
         var respuesta = await http.PutAsJsonAsync(Url,
-            new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = new string('a', DocumentoPerfil.MaximoCaracteresSeccion + 1) });
+            new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = new string('a', DocumentoPerfil.MaximoCaracteresSeccion + 1) }, cancellationToken: TestContext.Current.CancellationToken);
 
         await AssertValidacion(respuesta, "markdown", "La sección no puede pasar de 20.000 caracteres.");
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
@@ -311,7 +311,7 @@ public sealed class PerfilEditarApiTests
         using var http = fabrica.CreateClient();
         var antes = File.ReadAllBytes(RutaPerfil(fabrica));
 
-        var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = "Notas", markdown = Nuevo });
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = "Notas", markdown = Nuevo }, cancellationToken: TestContext.Current.CancellationToken);
 
         await AssertValidacion(respuesta, "titulo", PerfilService.MensajeOtraSeccion);
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
@@ -328,7 +328,7 @@ public sealed class PerfilEditarApiTests
         var antes = File.ReadAllBytes(RutaPerfil(fabrica));
 
         var respuesta = await http.PutAsJsonAsync($"/api/perfil/secciones/{indice}",
-            new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo });
+            new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo }, cancellationToken: TestContext.Current.CancellationToken);
 
         await AssertValidacion(respuesta, "indice", PerfilService.MensajeSinSeccion);
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
@@ -340,7 +340,7 @@ public sealed class PerfilEditarApiTests
         using var fabrica = Fabrica();
         using var http = fabrica.CreateClient();
 
-        var respuesta = await http.PutAsJsonAsync(Url, new { titulo = Titulo, markdown = Nuevo });
+        var respuesta = await http.PutAsJsonAsync(Url, new { titulo = Titulo, markdown = Nuevo }, cancellationToken: TestContext.Current.CancellationToken);
 
         await AssertValidacion(respuesta, "hash", "Falta el hash del perfil que se ha editado.");
     }
@@ -354,8 +354,8 @@ public sealed class PerfilEditarApiTests
         using var http = fabrica.CreateClient();
         var antes = File.ReadAllBytes(RutaPerfil(fabrica));
 
-        var valida = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo });
-        var noValida = await http.PutAsync(Url, new StringContent("no es json", Encoding.UTF8, "text/plain"));
+        var valida = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo }, cancellationToken: TestContext.Current.CancellationToken);
+        var noValida = await http.PutAsync(Url, new StringContent("no es json", Encoding.UTF8, "text/plain"), TestContext.Current.CancellationToken);
 
         await AssertProhibido(valida, DisponibilidadAgentes.MensajeSoloElPc);
         await AssertProhibido(noValida, DisponibilidadAgentes.MensajeSoloElPc);
@@ -370,7 +370,7 @@ public sealed class PerfilEditarApiTests
         using var http = fabrica.CreateClient();
         var antes = File.ReadAllBytes(RutaPerfil(fabrica));
 
-        var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo });
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo }, cancellationToken: TestContext.Current.CancellationToken);
 
         await AssertProhibido(respuesta, DisponibilidadAgentes.MensajeDemo);
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
@@ -383,8 +383,8 @@ public sealed class PerfilEditarApiTests
         using var http = fabrica.CreateClient();
         var antes = File.ReadAllBytes(RutaPerfil(fabrica));
 
-        var valida = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo });
-        var noValida = await http.PutAsJsonAsync(Url, new { titulo = Titulo });
+        var valida = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo }, cancellationToken: TestContext.Current.CancellationToken);
+        var noValida = await http.PutAsJsonAsync(Url, new { titulo = Titulo }, cancellationToken: TestContext.Current.CancellationToken);
 
         await AssertProhibido(valida, DisponibilidadAgentes.MensajeEditarPerfilApagado);
         await AssertProhibido(noValida, DisponibilidadAgentes.MensajeEditarPerfilApagado);
@@ -403,7 +403,7 @@ public sealed class PerfilEditarApiTests
         };
         peticion.Headers.Add("Sec-Fetch-Site", "cross-site");
 
-        var respuesta = await http.SendAsync(peticion);
+        var respuesta = await http.SendAsync(peticion, TestContext.Current.CancellationToken);
 
         await AssertProhibido(respuesta, DisponibilidadAgentes.MensajeOtroSitio);
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
@@ -422,7 +422,7 @@ public sealed class PerfilEditarApiTests
         };
         peticion.Headers.Add("Origin", "https://otra-web.example");
 
-        var respuesta = await http.SendAsync(peticion);
+        var respuesta = await http.SendAsync(peticion, TestContext.Current.CancellationToken);
 
         await AssertProhibido(respuesta, DisponibilidadAgentes.MensajeOtroSitio);
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
@@ -440,7 +440,7 @@ public sealed class PerfilEditarApiTests
         File.SetAttributes(RutaPerfil(fabrica), FileAttributes.ReadOnly);
         try
         {
-            var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo });
+            var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo }, cancellationToken: TestContext.Current.CancellationToken);
 
             await AssertConflicto(respuesta, EscritorPerfil.MensajeSoloLectura, CodigosPerfil.NoGuardable);
             Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
@@ -462,7 +462,7 @@ public sealed class PerfilEditarApiTests
         File.AppendAllText(RutaPerfil(fabrica), "- Añadido a mano.\n");
         var cambiado = File.ReadAllBytes(RutaPerfil(fabrica));
 
-        var respuesta = await http.PutAsJsonAsync(Url, new { hash = hashLeido, titulo = Titulo, markdown = Nuevo });
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash = hashLeido, titulo = Titulo, markdown = Nuevo }, cancellationToken: TestContext.Current.CancellationToken);
 
         await AssertConflicto(respuesta, "El perfil ha cambiado desde que lo abriste; se está leyendo de nuevo.", CodigosPerfil.Cambiado);
         Assert.Equal(cambiado, File.ReadAllBytes(RutaPerfil(fabrica)));
@@ -493,7 +493,7 @@ public sealed class PerfilEditarApiTests
         Assert.True(preparacion.Cogido);
         var bloqueo = LeerCompartido(compartido.Ruta!);
 
-        var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo });
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash = HashDelArchivo(fabrica), titulo = Titulo, markdown = Nuevo }, cancellationToken: TestContext.Current.CancellationToken);
 
         await AssertConflicto(respuesta, EscritorPerfil.MensajeClaudeTrabajando, CodigosPerfil.Ocupado);
         Assert.Empty(caducadosBorrados);
@@ -510,7 +510,7 @@ public sealed class PerfilEditarApiTests
         var hash = HashDelArchivo(fabrica);
         File.Delete(RutaPerfil(fabrica));
 
-        var respuesta = await http.PutAsJsonAsync(Url, new { hash, titulo = Titulo, markdown = Nuevo });
+        var respuesta = await http.PutAsJsonAsync(Url, new { hash, titulo = Titulo, markdown = Nuevo }, cancellationToken: TestContext.Current.CancellationToken);
 
         await AssertConflicto(respuesta,
             "Falta tu perfil de búsqueda (perfil-busqueda.md) en la carpeta Curriculum. Ponlo ahí y vuelve a intentarlo.", CodigosPerfil.NoGuardable);
@@ -527,14 +527,14 @@ public sealed class PerfilEditarApiTests
         using var fabrica = Fabrica();
         using var http = fabrica.CreateClient();
         var antes = File.ReadAllBytes(RutaPerfil(fabrica));
-        var leido = await http.GetFromJsonAsync<JsonElement>("/api/perfil");
+        var leido = await http.GetFromJsonAsync<JsonElement>("/api/perfil", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(JsonValueKind.Null, leido.GetProperty("respuestasHabituales").GetProperty("indice").ValueKind);
 
         var respuesta = await http.PutAsJsonAsync(UrlRespuestas, new
         {
             hash = HashDelArchivo(fabrica),
             respuestas = new[] { new { pregunta = "Disponibilidad", respuesta = "Inmediata" } }
-        });
+        }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         var despues = File.ReadAllBytes(RutaPerfil(fabrica));
@@ -542,7 +542,7 @@ public sealed class PerfilEditarApiTests
         Assert.Equal(TextoCurriculum.Hash(antes), TextoCurriculum.Hash(despues[..antes.Length]));
         Assert.Equal("\n## Respuestas habituales de formularios\n\n- **Disponibilidad**: Inmediata\n",
             Encoding.UTF8.GetString(despues[antes.Length..]));
-        var perfil = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        var perfil = await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         var habituales = perfil.GetProperty("respuestasHabituales");
         Assert.Equal(3, habituales.GetProperty("indice").GetInt32());
         Assert.Equal("Disponibilidad", habituales.GetProperty("respuestas")[0].GetProperty("pregunta").GetString());
@@ -561,7 +561,7 @@ public sealed class PerfilEditarApiTests
         var cambiado = File.ReadAllBytes(RutaPerfil(fabrica));
 
         var respuesta = await http.PutAsJsonAsync(UrlRespuestas,
-            new { hash = hashLeido, respuestas = new[] { new { pregunta = "Carnet", respuesta = "B" } } });
+            new { hash = hashLeido, respuestas = new[] { new { pregunta = "Carnet", respuesta = "B" } } }, cancellationToken: TestContext.Current.CancellationToken);
 
         await AssertConflicto(respuesta, "El perfil ha cambiado desde que lo abriste; se está leyendo de nuevo.", CodigosPerfil.Cambiado);
         Assert.Equal(cambiado, File.ReadAllBytes(RutaPerfil(fabrica)));
@@ -579,7 +579,7 @@ public sealed class PerfilEditarApiTests
         {
             hash = HashDelArchivo(fabrica),
             respuestas = new[] { new { pregunta = "Carnet", respuesta = "B" }, new { pregunta = "Idiomas", respuesta = new string('a', 1001) } }
-        });
+        }, cancellationToken: TestContext.Current.CancellationToken);
 
         await AssertValidacion(respuesta, "respuestas[1].respuesta", "La respuesta 2 no puede pasar de 1.000 caracteres.");
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
@@ -596,7 +596,7 @@ public sealed class PerfilEditarApiTests
         {
             hash = HashDelArchivo(fabrica),
             respuestas = Enumerable.Range(1, 41).Select(i => new { pregunta = $"P{i}", respuesta = "r" }).ToArray()
-        });
+        }, cancellationToken: TestContext.Current.CancellationToken);
 
         await AssertValidacion(respuesta, "respuestas", RespuestasHabituales.MensajeDemasiadas);
     }
@@ -612,7 +612,7 @@ public sealed class PerfilEditarApiTests
         using var http = fabrica.CreateClient();
         var antes = File.ReadAllBytes(RutaPerfil(fabrica));
 
-        var respuesta = await http.PutAsJsonAsync(UrlRespuestas, new { hash = HashDelArchivo(fabrica), respuestas = RespuestasLargas(21) });
+        var respuesta = await http.PutAsJsonAsync(UrlRespuestas, new { hash = HashDelArchivo(fabrica), respuestas = RespuestasLargas(21) }, cancellationToken: TestContext.Current.CancellationToken);
 
         await AssertValidacion(respuesta, "respuestas", RespuestasHabituales.MensajeDemasiadoTexto);
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
@@ -625,16 +625,16 @@ public sealed class PerfilEditarApiTests
         using var fabrica = Fabrica();
         using var http = fabrica.CreateClient();
 
-        var creada = await http.PutAsJsonAsync(UrlRespuestas, new { hash = HashDelArchivo(fabrica), respuestas = RespuestasLargas(19) });
+        var creada = await http.PutAsJsonAsync(UrlRespuestas, new { hash = HashDelArchivo(fabrica), respuestas = RespuestasLargas(19) }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, creada.StatusCode);
-        var perfil = await creada.Content.ReadFromJsonAsync<JsonElement>();
+        var perfil = await creada.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(19, perfil.GetProperty("respuestasHabituales").GetProperty("respuestas").GetArrayLength());
 
         var otraVez = await http.PutAsJsonAsync(UrlRespuestas,
-            new { hash = perfil.GetProperty("hash").GetString(), respuestas = RespuestasLargas(18) });
+            new { hash = perfil.GetProperty("hash").GetString(), respuestas = RespuestasLargas(18) }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, otraVez.StatusCode);
-        var guardado = await otraVez.Content.ReadFromJsonAsync<JsonElement>();
+        var guardado = await otraVez.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(18, guardado.GetProperty("respuestasHabituales").GetProperty("respuestas").GetArrayLength());
         Assert.Equal(HashDelArchivo(fabrica), guardado.GetProperty("hash").GetString());
     }
@@ -649,7 +649,7 @@ public sealed class PerfilEditarApiTests
         var antes = File.ReadAllBytes(RutaPerfil(fabrica));
 
         var respuesta = await http.PutAsJsonAsync(UrlRespuestas,
-            new { hash = HashDelArchivo(fabrica), respuestas = new[] { new { pregunta = "Carnet", respuesta = "B" } } });
+            new { hash = HashDelArchivo(fabrica), respuestas = new[] { new { pregunta = "Carnet", respuesta = "B" } } }, cancellationToken: TestContext.Current.CancellationToken);
 
         await AssertProhibido(respuesta, mensaje);
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
@@ -664,9 +664,9 @@ public sealed class PerfilEditarApiTests
         using var http = fabrica.CreateClient();
         var antes = File.ReadAllBytes(RutaPerfil(fabrica));
 
-        var perfil = await http.GetFromJsonAsync<JsonElement>("/api/perfil");
+        var perfil = await http.GetFromJsonAsync<JsonElement>("/api/perfil", cancellationToken: TestContext.Current.CancellationToken);
         var respuesta = await http.PutAsJsonAsync(UrlRespuestas,
-            new { hash = HashDelArchivo(fabrica), respuestas = Array.Empty<object>() });
+            new { hash = HashDelArchivo(fabrica), respuestas = Array.Empty<object>() }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.False(perfil.GetProperty("editable").GetBoolean());
         Assert.Equal("Carnet", perfil.GetProperty("respuestasHabituales").GetProperty("respuestas")[0].GetProperty("pregunta").GetString());

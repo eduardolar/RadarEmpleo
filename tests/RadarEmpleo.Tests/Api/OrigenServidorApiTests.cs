@@ -25,18 +25,18 @@ public sealed class OrigenServidorApiTests
 
         var alta = await PostJson(http, "/api/candidaturas", """{"empresa":"Acme","puesto":"Desarrollador .NET","origen":"Agente"}""");
         Assert.Equal(HttpStatusCode.Created, alta.StatusCode);
-        var ficha = await alta.Content.ReadFromJsonAsync<JsonElement>();
+        var ficha = await alta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(esperado, ficha.GetProperty("origen").GetString());
         var id = ficha.GetProperty("id").GetInt32();
 
         var estado = await PostJson(http, $"/api/candidaturas/{id}/estado", """{"estado":"Preparada","origen":"Agente"}""");
         Assert.Equal(HttpStatusCode.OK, estado.StatusCode);
-        var historial = (await estado.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("historial");
+        var historial = (await estado.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("historial");
         Assert.All(historial.EnumerateArray(), h => Assert.Equal(esperado, h.GetProperty("origen").GetString()));
 
         var nota = await PostJson(http, $"/api/candidaturas/{id}/notas", """{"texto":"Llamar el lunes","origen":"Registro"}""");
         Assert.Equal(HttpStatusCode.Created, nota.StatusCode);
-        Assert.Equal(esperado, (await nota.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("origen").GetString());
+        Assert.Equal(esperado, (await nota.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("origen").GetString());
     }
 
     [Fact]
@@ -48,6 +48,6 @@ public sealed class OrigenServidorApiTests
         var alta = await PostJson(http, "/api/candidaturas", """{"empresa":"Acme","puesto":"Programador","origen":99}""");
 
         Assert.Equal(HttpStatusCode.Created, alta.StatusCode);
-        Assert.Equal("Manual", (await alta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("origen").GetString());
+        Assert.Equal("Manual", (await alta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("origen").GetString());
     }
 }
