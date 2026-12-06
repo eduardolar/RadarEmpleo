@@ -95,6 +95,20 @@ describe('tokenMovilInterceptor', () => {
       );
     });
 
+    it('un 401 «no vinculado» con un código ya sustituido no lleva a /vincular ni lo borra', () => {
+      cliente.get('/api/panel/hoy').subscribe({ error: () => undefined });
+      const peticion = http.expectOne('/api/panel/hoy');
+      // Mientras tanto, otra pestaña vuelve a vincular el móvil
+      localStorage.setItem(CLAVE_TOKEN_MOVIL, 'codigo-nuevo');
+      window.dispatchEvent(new StorageEvent('storage', { key: CLAVE_TOKEN_MOVIL }));
+
+      peticion.flush(NO_VINCULADO, { status: 401, statusText: 'Unauthorized' });
+
+      expect(navegar).not.toHaveBeenCalled();
+      expect(TestBed.inject(MovilService).token()).toBe('codigo-nuevo');
+      expect(localStorage.getItem(CLAVE_TOKEN_MOVIL)).toBe('codigo-nuevo');
+    });
+
     it('otros 401 y otros errores no llevan a /vincular ni borran el código', () => {
       cliente.get('/api/candidaturas').subscribe({ error: () => undefined });
       cliente.get('/api/agentes/estado').subscribe({ error: () => undefined });
@@ -120,6 +134,17 @@ describe('tokenMovilInterceptor', () => {
       expect(http.expectOne('/api/candidaturas').request.headers.has(CABECERA_TOKEN_MOVIL)).toBe(
         false,
       );
+    });
+
+    it('un 401 «no vinculado» sin código (el móvil nunca se vinculó) lleva a /vincular', () => {
+      cliente.get('/api/panel/hoy').subscribe({ error: () => undefined });
+
+      http
+        .expectOne('/api/panel/hoy')
+        .flush(NO_VINCULADO, { status: 401, statusText: 'Unauthorized' });
+
+      expect(navegar).toHaveBeenCalledWith('/vincular');
+      expect(TestBed.inject(MovilService).desvinculado()).toBe(false);
     });
 
     it('un 401 sin «no vinculado» no lleva a ninguna parte', () => {
