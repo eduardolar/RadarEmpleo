@@ -105,15 +105,17 @@ public static partial class ReglasFormulario
     }
 
     /// <summary>
-    /// ¿Lleva el texto un teléfono (9 cifras o más, con espacios, puntos, guiones o paréntesis entre ellas), un DNI o NIE
-    /// (con o sin guion o espacio antes de la letra), un correo o una dirección (calle, avenida, plaza o paseo con su código
-    /// postal)? Se mira sin invisibles y en NFKC, para que unas cifras de ancho completo no se escapen. Una respuesta así la
-    /// contesta Eduardo aunque la pregunta no fuera de un tema sensible.
+    /// ¿Lleva el texto un teléfono (9 cifras o más, con hasta tres espacios, puntos, guiones, rayas, barras o paréntesis entre
+    /// ellas), un DNI o NIE (con o sin puntos, y con o sin guion, punto o espacio antes de la letra), un correo o una dirección
+    /// (calle, avenida, plaza o paseo con su código postal)? Se mira sin invisibles y en NFKC, para que unas cifras de ancho
+    /// completo no se escapen. Una respuesta así la contesta Eduardo aunque la pregunta no fuera de un tema sensible.
     /// </summary>
     public static bool TieneDatosPersonales(string texto) =>
         DatosPersonales().IsMatch(Textos.QuitarInvisibles(texto).Normalize(System.Text.NormalizationForm.FormKC));
 
-    [GeneratedRegex(@"\+?\(?\d(?:[ .\-()]{0,2}\d){8,}|\b\d{8}[ \-]?[A-Z]\b|\b[XYZ][ \-]?\d{7}[ \-]?[A-Z]\b|[^\s@]+@[^\s@]+\.[^\s@]+"
+    // Los separadores del teléfono no son cifras: cada vuelta come una cifra y no hay formas distintas de partirlo (sin ReDoS).
+    [GeneratedRegex(@"\+?\(?\d(?:[ .\-()/‐-―]{0,3}\d){8,}|\b\d{1,2}\.?\d{3}\.?\d{3}[ .\-]?[A-Z]\b|\b[XYZ][ .\-]?\d{7}[ .\-]?[A-Z]\b"
+        + @"|[^\s@]+@[^\s@]+\.[^\s@]+"
         + @"|(?:\b(?:calle|avda|avenida|plaza|paseo)\b|\bc/)[^\n]{1,80}?\b\d{5}\b",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex DatosPersonales();

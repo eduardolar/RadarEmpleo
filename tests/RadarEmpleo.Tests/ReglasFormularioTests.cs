@@ -191,8 +191,40 @@ public class ReglasFormularioTests
     [InlineData("De 2019 a 2023, unos 3 años con C# 12 y .NET 8.", false)]
     [InlineData("2019-2023", false)]
     [InlineData("Sí, en @empresa no.", false)]
+    [InlineData("DNI 12.345.678-Z", true)]
+    [InlineData("DNI 12.345.678 Z", true)]
+    [InlineData("NIE X.1234567.L", true)]
+    [InlineData("Al 600–123–456", true)]
+    [InlineData("Al 600‑123‑456", true)]
+    [InlineData("Al 600 - 123 - 456", true)]
+    [InlineData("Al 600 / 123 / 456", true)]
+    [InlineData("De 2019 / 2023 a 2024.", false)]
     public void TieneDatosPersonales_TelefonoDniNieOCorreo(string texto, bool tiene) =>
         Assert.Equal(tiene, ReglasFormulario.TieneDatosPersonales(texto));
+
+    public static TheoryData<string> TextosLargosSinDatos => new()
+    {
+        // Ocho cifras con separadores y luego cuatro espacios, que ya no son separador.
+        string.Concat(Enumerable.Repeat("1 -1 -1 -1 -1 -1 -1 -1    ", 153)),
+        string.Concat(Enumerable.Repeat("1.1.1.1.a ", 400)),
+        string.Concat(Enumerable.Repeat("a@", 2_000)),
+        string.Concat(Enumerable.Repeat("x", 3_998)) + "@a",
+        string.Concat(Enumerable.Repeat("calle 1 ", 500)),
+        string.Concat(Enumerable.Repeat("X.123456 ", 444))
+    };
+
+    [Theory]
+    [MemberData(nameof(TextosLargosSinDatos))]
+    public void TieneDatosPersonales_Con4000CaracteresHechosParaAtascarla_ContestaEnseguida(string texto)
+    {
+        var reloj = System.Diagnostics.Stopwatch.StartNew();
+        var tiene = ReglasFormulario.TieneDatosPersonales(texto);
+        reloj.Stop();
+
+        // Con vuelta atrás exponencial serían minutos; el tope es holgado para el CI.
+        Assert.True(reloj.Elapsed < TimeSpan.FromSeconds(5), $"Ha tardado {reloj.Elapsed}.");
+        Assert.False(tiene);
+    }
 
     private static void Es400(Action accion, string mensaje)
     {
