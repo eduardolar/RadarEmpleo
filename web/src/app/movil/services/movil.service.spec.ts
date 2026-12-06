@@ -111,6 +111,32 @@ describe('MovilService', () => {
     expect(service.token()).toBeNull();
   });
 
+  it('desvincularEste lo pide a la API y, si sale bien, borra el código de aquí', () => {
+    localStorage.setItem(CLAVE_TOKEN_MOVIL, 'codigo-guardado');
+    const service = crear();
+    let hecho = false;
+    service.desvincularEste().subscribe(() => (hecho = true));
+
+    const peticion = http.expectOne('/api/movil/yo');
+    expect(peticion.request.method).toBe('DELETE');
+    expect(service.token()).toBe('codigo-guardado');
+    peticion.flush(null, { status: 204, statusText: 'No Content' });
+
+    expect(hecho).toBe(true);
+    expect(service.token()).toBeNull();
+    expect(localStorage.getItem(CLAVE_TOKEN_MOVIL)).toBeNull();
+  });
+
+  it('si desvincularEste falla, el código se queda', () => {
+    localStorage.setItem(CLAVE_TOKEN_MOVIL, 'codigo-guardado');
+    const service = crear();
+    service.desvincularEste().subscribe({ error: () => undefined });
+
+    http.expectOne('/api/movil/yo').flush(null, { status: 500, statusText: 'Error' });
+
+    expect(service.token()).toBe('codigo-guardado');
+  });
+
   it('volver a vincular quita el aviso de desvinculado', () => {
     localStorage.setItem(CLAVE_TOKEN_MOVIL, 'codigo-viejo');
     const service = crear();

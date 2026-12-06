@@ -53,6 +53,15 @@ export class MovilService {
       );
   }
 
+  /** «Desvincular este móvil»: el PC deja de aceptar su código y aquí se borra */
+  desvincularEste(): Observable<void> {
+    const token = this._token();
+    return this.http.delete<void>(`${environment.apiUrl}/api/movil/yo`).pipe(
+      conErrorApi(),
+      tap(() => this.olvidar(token)),
+    );
+  }
+
   /**
    * La API ha contestado «no vinculado» a una petición que llevaba `tokenEnviado`. Solo se borra si
    * sigue siendo el guardado, aquí y en el dispositivo: una respuesta tardía con el código viejo (de
