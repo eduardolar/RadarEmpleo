@@ -1,5 +1,7 @@
 # Plan F14 «Perfil desde la app» (arquitecto, 30/11/2026) — resumen
 
+> **Plan cerrado.** La F14 está terminada desde el 04/12/2026. Qué se hizo y qué salió por el camino, en [HISTORIA.md](../../HISTORIA.md#f14-el-perfil-desde-la-app-3011--0412).
+
 - F14a: editar `perfil-busqueda.md` por secciones `## ` (cuerpo solo; sin títulos, intro, crear ni borrar). F14b: tarea `MejorarPerfil` sin herramientas; propuestas por número de línea `{tipo Cambiar|Anadir|Quitar, linea, despues≤500, porque≤500}` ≤15; la app pone el «antes»; Eduardo acepta una a una y un solo «Guardar».
 - Sin migraciones en toda la fase.
 - `DocumentoPerfil` (puro): parte en líneas con su terminador, mismas expresiones que `AnalizadorPerfil` (compartidas), `ReemplazarSeccion`; invariante `Recomponer(Partir(t)) == t`.

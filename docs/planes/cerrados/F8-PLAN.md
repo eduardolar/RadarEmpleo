@@ -1,5 +1,7 @@
 # Plan F8 «Preparar candidatura» (arquitecto, 30/11/2026) — resumen para los desarrolladores
 
+> **Plan cerrado.** La F8 está terminada desde el 04/12/2026, con la prueba real. Qué se hizo y qué salió por el camino, en [HISTORIA.md](../../HISTORIA.md#f8-preparar-el-cv-y-la-carta-2911--0412). Lo que la amplía, «Volver a revisar», está en [VOLVER-A-REVISAR-PLAN.md](../VOLVER-A-REVISAR-PLAN.md).
+
 ## Hallazgos
 - El plan del 06/11 (`--agent redactor-cv` escribiendo archivos) no encaja con la F7: `--agent` no da structured_output, `--setting-sources ""` no carga agentes y los agentes usan Bash/PowerShell. Propuesta: Claude SIN herramientas propone textos por tramo y la app escribe .docx y PDF.
 - PC: Word 16 instalado (`Word.Application.16`), PowerShell 5.1 (sin pwsh), Python 3.12 + python-docx, .NET 10. Sin LibreOffice/pandoc. Solo Word conserva el diseño.
