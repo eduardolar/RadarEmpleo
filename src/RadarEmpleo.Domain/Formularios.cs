@@ -50,22 +50,28 @@ public static partial class ReglasFormulario
 
     /// <summary>
     /// Una línea sin «?» que sigue a la anterior en vez de ser otra pregunta (una con número delante nunca lo es): una
-    /// aclaración que empieza en minúscula o por «Indica», «Especifica», «Cuéntanos»… (aunque lleve viñeta) o, sin viñeta,
-    /// una entre paréntesis («(indica una cifra anual)») o una sin «:» ni tema propio justo detrás de una línea de un tema
-    /// sensible (<paramref name="anterior"/> es la línea de antes tal cual, no la pregunta ya juntada: así solo se junta una).
+    /// aclaración que empieza por una palabra toda en minúscula o por «Indica», «Especifica», «Cuéntanos»… (aunque lleve
+    /// viñeta) o, sin viñeta, una entre paréntesis («(indica una cifra anual)», «(Opcional) …») o una sin «:» ni tema propio
+    /// justo detrás de una línea de un tema sensible (<paramref name="anterior"/> es la línea de antes tal cual, no la pregunta ya juntada: así solo se junta una).
     /// Así hereda su tema: la cifra de «Expectativa salarial» sigue siendo del salario. Una etiqueta suelta como «Nivel de
     /// inglés» detrás de «¿Tienes coche?» es otra pregunta.
     /// </summary>
     private static bool EsContinuacion(string anterior, string linea, bool conVineta)
     {
         if (linea.Contains('?')) return false;
-        if (char.IsLower(linea[0]) || Aclaracion().IsMatch(TextoComparable.Normalizar(linea))) return true;
+        if (PrimeraPalabra().Match(linea) is { Success: true } palabra && palabra.Value.All(char.IsLower)) return true;
+        if (Aclaracion().IsMatch(TextoComparable.Normalizar(linea))) return true;
         return !conVineta && (linea.StartsWith('(') || (Tema(anterior) is not null && Tema(linea) is null && !linea.Contains(':')));
     }
 
-    [GeneratedRegex(@"^(?:indica|indique|especifica|especifique|detalla|detalle|cuentanos|cuentanoslo|incluye|incluya|por ejemplo|ej\.|"
-        + @"opcional|please (specify|indicate|include)|e\.g\.)", RegexOptions.CultureInvariant)]
+    // «Opcional» no: «(Opcional)» ya va por el paréntesis, y «Opcional: URL de tu portfolio» es otra pregunta.
+    [GeneratedRegex(@"^(?:(?:indica|indique|especifica|especifique|detalla|detalle|cuentanos|cuentanoslo|incluye|incluya|por ejemplo)\b|ej\.|"
+        + @"please (specify|indicate|include)\b|e\.g\.)", RegexOptions.CultureInvariant)]
     private static partial Regex Aclaracion();
+
+    // La primera palabra entera: «indica» va en minúscula, «iOS» no.
+    [GeneratedRegex(@"^\p{L}+", RegexOptions.CultureInvariant)]
+    private static partial Regex PrimeraPalabra();
 
     /// <summary>
     /// ¿Es de un tema que Claude nunca contesta (salario, datos personales y legales, salud, consentimientos,

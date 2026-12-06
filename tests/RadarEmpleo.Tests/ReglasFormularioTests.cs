@@ -44,6 +44,9 @@ public class ReglasFormularioTests
         Assert.Equal(["¿Nombre?", "(Opcional) ¿Tienes LinkedIn?"], ReglasFormulario.Partir("¿Nombre?\n(Opcional) ¿Tienes LinkedIn?"));
         Assert.Equal(["¿Tienes coche?", "Años de experiencia en .NET", "Nivel de inglés"],
             ReglasFormulario.Partir("¿Tienes coche?\nAños de experiencia en .NET\nNivel de inglés"));
+        // «iOS» no es una palabra en minúscula, y «Opcional» solo es aclaración entre paréntesis.
+        Assert.Equal(["¿Tienes coche?", "iOS: años de experiencia", "Opcional: URL de tu portfolio", "¿Web? (Opcional) la de tu empresa"],
+            ReglasFormulario.Partir("¿Tienes coche?\niOS: años de experiencia\nOpcional: URL de tu portfolio\n¿Web?\n(Opcional) la de tu empresa"));
         // Detrás de un tema sensible solo se junta la línea de justo después, no las siguientes.
         Assert.Equal(["Nombre completo Años de experiencia en .NET", "Nivel de inglés"],
             ReglasFormulario.Partir("Nombre completo\nAños de experiencia en .NET\nNivel de inglés"));
