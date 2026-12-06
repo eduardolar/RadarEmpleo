@@ -271,7 +271,7 @@ principal. Cada bloque es una tarjeta de borde fino (`border-borde-fino`, sin so
   enseña un estado vacío con «Ir al tablero» (con borde). Al final, la letra pequeña en
   monoespaciada dice que solo cuenta lo que está en la app y qué no entra en cada cifra.
 - **Ajustes:** un bloque «Esta app» con el modo y la versión, otro «Agentes de Claude» (ver «Agentes
-  y ejecuciones»), el de «Correo» (ver «Correo y envío») y una línea en monoespaciada con lo que
+  y ejecuciones»), el de «Correo» (ver «Correo y envío»), el de «Móvil» (abajo) y una línea en monoespaciada con lo que
   llegará («Aquí llegarán el envío automático y el cambio del tope diario.»). «Esta app» y «Agentes
   de Claude» son un `dl` a dos columnas, con las etiquetas del mismo ancho para que los valores
   empiecen en la misma columna, y sin botones, salvo los de texto para reintentar. «Correo» no es un
@@ -279,6 +279,22 @@ principal. Cada bloque es una tarjeta de borde fino (`border-borde-fino`, sin so
   En la demo, el modo dice «Demo · datos inventados, se restablecen cada hora» y debajo, en
   frases, que se puede mover y editar candidaturas, que no se guarda nada para siempre y que no se
   usa Claude ni se envía ningún correo.
+- **Móvil (F12):** en el PC, la lista de móviles vinculados con su último uso y, si lleva 60 días o
+  más sin usarse, «Lleva N días sin usarse. Si ya no lo usas, desvincúlalo.» (en texto, no solo
+  color). Cada fila lleva «Volver a vincular» (de texto) y «Desvincular» (borde rojo), los dos con
+  confirmación; si uno falla, el error sale debajo de su fila. Debajo de la lista, «Vincular un
+  móvil» con borde; sin ningún móvil, la frase «Vincula el móvil para ver tus candidaturas fuera de
+  casa.» y el botón relleno. Si una recarga de la lista falla, la lista de antes se queda y el error
+  sale debajo, con «Reintentar». Sin `Movil:DireccionRemota`, como «Correo» cuando aún no se puede
+  conectar: «Aún no se puede vincular un móvil», una frase de qué falta y, en monoespaciada pequeña,
+  dónde se pone; sin botones para vincular.
+- **Diálogo «Vincular un móvil»** («Volver a vincular» si viene de una fila): propone «Mi móvil» o
+  «Móvil N+1», ya seleccionado, así que Intro crea el QR. El QR va negro sobre blanco (también de
+  noche) con su texto alternativo; debajo, qué hacer si no se abre (encender Tailscale) y «Esperando
+  al móvil… Caduca a las HH:MM (X min)». Mientras está a la vista mira la lista cada 3 s y, en cuanto
+  el móvil se vincula, lo dice; el aviso en vivo solo habla al crear el QR, en el último minuto y al
+  caducar, nunca cada segundo. En el móvil el bloque se llama «Este móvil» y solo tiene «Desvincular
+  este móvil», que lleva a `/vincular`. En la demo, «Apagado».
 
 ### Botones
 

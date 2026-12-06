@@ -196,10 +196,12 @@ describe('Navegación', () => {
     const pagina = harness.routeNativeElement!;
 
     pagina.querySelector<HTMLAnchorElement>('main a[href="/ajustes"]')!.click();
-    // whenStable espera a que acabe la navegación (con la descarga de Ajustes), y el bloque del correo
-    // pide su estado al crearse. Un waitFor de 1 s se rendía antes con el PC cargado
+    // whenStable espera a que acabe la navegación (con la descarga de Ajustes), y los bloques del correo
+    // y del móvil piden su estado al crearse. Un waitFor de 1 s se rendía antes con el PC cargado
     await harness.fixture.whenStable();
     http.expectOne('/api/correo/estado').flush(crearEstadoCorreo());
+    http.expectOne('/api/movil/configuracion').flush({ direccionRemota: null });
+    http.expectOne('/api/movil/dispositivos').flush([]);
     await harness.fixture.whenStable();
 
     expect(TestBed.inject(Router).url).toBe('/ajustes');

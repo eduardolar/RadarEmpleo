@@ -18,16 +18,17 @@ import {
 } from '../../../agentes/utils/textos-ejecucion';
 import { SistemaService } from '../../../core/services/sistema.service';
 import { BloqueCorreo } from '../../../correo/components/bloque-correo/bloque-correo';
+import { BloqueMovil } from '../../components/bloque-movil/bloque-movil';
 import { CabeceraPagina } from '../../../shared/components/cabecera-pagina/cabecera-pagina';
 import { EnlaceVolver } from '../../../shared/components/enlace-volver/enlace-volver';
 
 /**
- * Ajustes: de momento solo enseña lo que ya es real (modo, versión, agentes y correo). Sin botones
+ * Ajustes: de momento solo enseña lo que ya es real (modo, versión, agentes, correo y móvil). Sin botones
  * (salvo volver a pedir el estado de los agentes si falla y los del correo): no se promete nada que no
  * exista todavía
  */
 @Component({
-  imports: [BloqueCorreo, CabeceraPagina, EnlaceVolver, MatButtonModule, RouterLink],
+  imports: [BloqueCorreo, BloqueMovil, CabeceraPagina, EnlaceVolver, MatButtonModule, RouterLink],
   selector: 'app-ajustes-page',
   templateUrl: './ajustes-page.component.html',
 })
