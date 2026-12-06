@@ -22,7 +22,7 @@ namespace RadarEmpleo.Services.Agentes;
 /// <item>Sin respuesta, sin fuente o sin cita, con <c>necesitaTuAyuda</c>, sin contestar, o con un teléfono, un DNI o un
 /// correo en la respuesta (<see cref="ReglasFormulario.TieneDatosPersonales"/>): «Necesita tu respuesta».</item>
 /// </list>
-/// La cita se busca como en <see cref="SalidaRevisar"/>: letra a letra tras dejar los dos textos en una línea, sin
+/// La cita se busca como en <see cref="SalidaRevisar"/> (<see cref="Citas"/>): letra a letra tras dejar los dos textos en una línea, sin
 /// invisibles, en NFKC y con los espacios seguidos como uno solo. El motivo siempre es un texto fijo de la app.
 /// </summary>
 public static partial class SalidaResponderFormulario
@@ -51,8 +51,8 @@ public static partial class SalidaResponderFormulario
     public static IReadOnlyList<RespuestaFormularioDto> Validar(JsonElement? salida, DatosResponderFormulario datos)
     {
         var leidas = Leer(salida) ?? throw new ReglaNegocioException(MensajesEjecucion.SalidaNoValida);
-        var fuentes = new Fuentes(datos.Habituales, SalidaRevisar.Comparable(PromptResponderFormulario.Texto(PerfilSinHabituales(datos.Perfil))),
-            datos.Cv is { } cv ? SalidaRevisar.Comparable(PromptResponderFormulario.Texto(cv)) : null);
+        var fuentes = new Fuentes(datos.Habituales, Citas.Comparable(PromptResponderFormulario.Texto(PerfilSinHabituales(datos.Perfil))),
+            datos.Cv is { } cv ? Citas.Comparable(PromptResponderFormulario.Texto(cv)) : null);
         return [.. datos.Preguntas.Select((pregunta, i) => Decidir(i + 1, pregunta, leidas.GetValueOrDefault(i + 1), fuentes))];
     }
 
@@ -76,7 +76,7 @@ public static partial class SalidaResponderFormulario
             // estos temas, ni contesta el salario con la respuesta habitual del carnet o de la política de privacidad.
             var suya = leida?.Respuesta is { } respuesta
                 ? datos.Habituales.FirstOrDefault(h => ReglasFormulario.Temas(h.Pregunta).IsSupersetOf(temas)
-                    && SalidaRevisar.Comparable(h.Respuesta) == SalidaRevisar.Comparable(respuesta))
+                    && Citas.Comparable(h.Respuesta) == Citas.Comparable(respuesta))
                 : null;
             return suya is null
                 ? Necesita(MotivoSensible)
@@ -88,7 +88,7 @@ public static partial class SalidaResponderFormulario
         // Segunda barrera: una pregunta sin tema («Cifra anual en euros», suelta detrás de la del salario) puede ser de uno.
         if (ReglasFormulario.EsTemaSensible(leida.Respuesta) || ReglasFormulario.EsTemaSensible(cita)) return Necesita(MotivoSensible);
         if (ReglasFormulario.TieneDatosPersonales(leida.Respuesta)) return Necesita(MotivoDatosPersonales);
-        var comparable = SalidaRevisar.Comparable(cita);
+        var comparable = Citas.Comparable(cita);
         if (!Respalda(comparable, leida.Respuesta)
             || !Fuente(fuente, datos).Any(texto => texto.Contains(comparable, StringComparison.Ordinal)))
             return Necesita(MotivoCitaNoEsta);
@@ -108,7 +108,7 @@ public static partial class SalidaResponderFormulario
         if (dePregunta.Count == 0) return true;
         var deCita = Raices(cita);
         if (fuente == FuenteRespuesta.RespuestasHabituales)
-            foreach (var habitual in datos.Habituales.Where(h => SalidaRevisar.Comparable(h.Respuesta).Contains(cita, StringComparison.Ordinal)))
+            foreach (var habitual in datos.Habituales.Where(h => Citas.Comparable(h.Respuesta).Contains(cita, StringComparison.Ordinal)))
                 deCita.UnionWith(Raices(habitual.Pregunta));
         return dePregunta.Overlaps(deCita);
     }
@@ -154,7 +154,7 @@ public static partial class SalidaResponderFormulario
     private static bool Respalda(string cita, string respuesta) =>
         cita.Count(char.IsLetter) >= LargoMinimoCita
         && cita.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2
-        && Numeros(SalidaRevisar.Comparable(respuesta)).IsSubsetOf(Numeros(cita));
+        && Numeros(Citas.Comparable(respuesta)).IsSubsetOf(Numeros(cita));
 
     /// <summary>
     /// Los números del texto sin separadores de miles (un punto o una coma seguido de tres cifras justas) y con la coma como
@@ -209,7 +209,7 @@ public static partial class SalidaResponderFormulario
     /// </summary>
     private static IEnumerable<string> Fuente(FuenteRespuesta fuente, Fuentes datos) => fuente switch
     {
-        FuenteRespuesta.RespuestasHabituales => datos.Habituales.Select(h => SalidaRevisar.Comparable(h.Respuesta)),
+        FuenteRespuesta.RespuestasHabituales => datos.Habituales.Select(h => Citas.Comparable(h.Respuesta)),
         FuenteRespuesta.Perfil => [datos.Perfil],
         _ => datos.Cv is { } cv ? [cv] : []
     };
