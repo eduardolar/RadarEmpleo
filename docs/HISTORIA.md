@@ -30,10 +30,11 @@ Además es mi proyecto de portfolio, con el stack que piden las ofertas a las qu
 | Mantenimiento | 05/12 | Angular 22.3, paquetes de npm, fallos que vio el tester, tests más limpios, Dependabot y xUnit v3 | #136, #137, #144, #145, #147, #153, #155, #159, #166 |
 | Seguridad | 05/12 – 06/12 | Las webs del Rastreo, las cabeceras, los enlaces solo http, https y mailto, la foto de toda la Curriculum y los arreglos de la auditoría del portal | #161, #164, #167, #179, #181 |
 | Documentación | 05/12 – 06/12 | Planes y decisiones al día, el README, los planes aprobados de la F10, la F12 y «Volver a revisar», y `docs/` ordenado con los planes aparte | #143, #154, #157, #174, #178, #180, #185 |
-| Mantenimiento y CI | 06/12 | CI más estricto, Dependabot también para NuGet y npm, parches y tests de tiempo que fallaban con el PC cargado | #183, #184, #187, #189 |
+| Mantenimiento y CI | 06/12 | CI más estricto, Dependabot también para NuGet y npm, parches, tests de tiempo que fallaban con el PC cargado y el token de cancelación en todos los tests | #183, #184, #187, #189, #197, #201, #203, #210 |
 | Volver a revisar | 05/12 – 06/12 | Pasar otra vez el revisor por una preparación terminada (la API y la pantalla) | #168, #191 |
-| F10 | 05/12 – en marcha | Enviar por portal: el dominio, el servicio y las respuestas habituales | #165, #170–#172, #182 |
-| F12 | 05/12 – en marcha | El móvil: un token por móvil, el canal remoto cerrado sin él, el límite de canjes y la página `/vincular` | #169, #173, #176 |
+| F10 | 05/12 – en marcha | Enviar por portal: el dominio, el servicio, las respuestas habituales, la hoja, la demo y las respuestas de formulario con Claude | #165, #170–#172, #182, #190, #193, #194, #196, #199, #200, #204, #208, #209 |
+| F12 | 05/12 – en marcha | El móvil: un token por móvil, el canal remoto cerrado sin él, el límite de canjes, la página `/vincular`, el bloque en Ajustes y la PWA | #169, #173, #176, #198, #202, #206, #207 |
+| Inicio en mosaico | 06/12 | Inicio con el mismo mosaico que la web de presentación | #205 |
 
 ### F0–F2: el plan y el esqueleto (27/10 – 01/11)
 
@@ -335,7 +336,15 @@ Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vu
 
 **Las respuestas habituales, más cómodas (06/12, #182).** Lo que vio el tester: Intro en «Pregunta» enviaba el formulario y saltaba «La respuesta está vacía»; ahora pasa a la respuesta. Los contadores cuentan lo mismo que la validación, y tras un 409 sale un solo aviso que dice cuántas respuestas han cambiado fuera de la app, para saber qué se pisa al guardar.
 
-**Un PDF cambiado ya no bloquea «Ya la he enviado» (06/12, en camino).** Si el CV o la carta del disco ya no eran los revisados, «Ya la he enviado» daba 409. Pero en un portal la app no envía nada: cuando lo pulso, los PDF ya están subidos, y negarse dejaba la solicitud pendiente aunque hubiera salido. Decidí que se acepte y quede escrito en la nota, y que la hoja avise lo primero, antes de enviar, si alguno ha cambiado desde la revisión ([D61](DECISIONES.md#d61)). El correo de la F9 sigue sin enviar un PDF distinto del revisado, porque ahí sí lo manda la app. Va con la hoja en la ficha, aún sin fusionar.
+**Un PDF cambiado ya no bloquea «Ya la he enviado» (06/12, #193).** Si el CV o la carta del disco ya no eran los revisados, «Ya la he enviado» daba 409. Pero en un portal la app no envía nada: cuando lo pulso, los PDF ya están subidos, y negarse dejaba la solicitud pendiente aunque hubiera salido. Decidí que se acepte y quede escrito en la nota, y que la hoja avise lo primero, antes de enviar, si alguno ha cambiado desde la revisión ([D61](DECISIONES.md#d61)). El correo de la F9 sigue sin enviar un PDF distinto del revisado, porque ahí sí lo manda la app.
+
+**La hoja en la ficha (06/12, #193 y #196).** La ficha de envío ofrece «Enviar por el portal» junto al correo cuando la preparación o el enlace dicen LinkedIn, InfoJobs o la web de la empresa. La hoja junta la oferta (se abre en otra pestaña, solo `https`), los PDF para descargar, la carta y las respuestas habituales para copiar, «Ya la he enviado» y «Descartar». Con la oferta cerrada queda un solo botón, «Enviar por el portal igualmente». Desde el móvil y en la demo la hoja no ofrece ninguna acción, aunque la API dijera que se puede.
+
+**La demo (06/12, #199).** Siembra una solicitud por LinkedIn ya enviada, con el texto que devolvió el portal, y otra por InfoJobs pendiente, cuya hoja se ve entera pero sin «Ya la he enviado». Un test pasa el comprobador de datos personales sobre todo lo sembrado.
+
+**Claude responde los formularios (06/12, #190 y #204).** Los portales suelen hacer preguntas («¿Cuántos años de experiencia tienes con .NET?»). Pego las preguntas y la tarea `ResponderFormulario` propone las respuestas, sin herramientas, con un tope de 0,30 USD y 3 minutos. Cada respuesta trae una cita, y la app la comprueba en C#: tiene que estar literal en mis respuestas habituales, en el perfil o en el CV, contener todos los números de la respuesta y compartir al menos una palabra con la pregunta. Esta última regla la aprobé yo: una cita cierta pero sin relación con lo que se pregunta no debe colar. Si no cumple, la pregunta va a «Necesita tu respuesta». Ahí van también siempre el salario, la salud, la edad, los permisos y los consentimientos, aunque Claude conteste, salvo que tenga una respuesta habitual de ese tema, y entonces sale como «Revísala». Los teléfonos, DNI, correos y direcciones los escribo siempre yo. El #204 pasó dos vueltas de revisión de código y una verificación con unos 80 casos dudosos. Para probarlo hacían falta teléfonos y DNI inventados que sí parecieran reales, y el comprobador de datos personales los frenaba: entraron antes, como excepciones con su texto exacto (#194, #200).
+
+**Las preguntas en la hoja (06/12, #208 y #209).** En la hoja pego hasta 30 preguntas y pulso «Responder con Claude». Cada una sale con su estado: «Propuesta», con la cita y «Copiar»; «Revísala», en ámbar; o «Necesita tu respuesta», con un campo y «Guardar en mis respuestas habituales», para que no me la vuelva a preguntar. Guardar lee el perfil justo antes y lo guarda con su hash, así que no pisa un cambio hecho fuera. El PR 7 del plan se partió en dos por tamaño: primero los servicios (#208, unas 250 líneas) y después la hoja (#209). Aun partido, el segundo pasó de lo habitual, casi todo por los tests.
 
 ### F12: el móvil (05/12 – en marcha)
 
@@ -351,6 +360,14 @@ Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vu
 
 **Problema: el comprobador vio un correo donde había un ataque.** Uno de los tests de la revisión comprueba que el token no sale hacia una dirección que solo se parece a la de la API, una que empieza igual que `http://pc:5180` pero sigue con una `@` y un dominio de un atacante: para el navegador, lo de antes de la `@` es un usuario y el servidor de verdad es el de después. El comprobador de datos personales leyó el puerto, la `@` y ese dominio como un correo y lo marcó. Se rehízo con el dominio reservado `example.com`, que prueba lo mismo y no parece de nadie.
 
+**El móvil en Ajustes (06/12, #198 y #202).** Ajustes tiene un bloque «Móvil» con la lista de móviles y su último uso, un aviso si alguno lleva tiempo sin usarse, «Volver a vincular» y «Desvincular». «Vincular un móvil» abre un diálogo con el QR, que caduca con una cuenta atrás y deja de consultar en cuanto el móvil se vincula. Si al PC le falta la dirección de Tailscale, el bloque dice qué clave falta. El QR se dibuja con `<path>`, sin `innerHTML`, y la revisión comprobó que se lee en las capturas en claro y en oscuro.
+
+**El canje del QR, a prueba de abusos (06/12, #206).** Antes, cualquier web abierta en el navegador podía gastar los 5 intentos por minuto y bloquear la vinculación. Ahora una petición desde otra web da 403 y una que no es JSON da 415, sin gastar intentos: solo cuentan los códigos bien formados que no valen. La respuesta con el token va con `no-store`, para que no quede en ninguna caché. Al escanear un QR nuevo, el código anterior de ese móvil deja de valer en la misma transacción. Y la API solo acepta los nombres de la propia máquina (`AllowedHosts`) aunque se arranque desde otra carpeta, para que una web con DNS rebinding no pueda hablar con ella.
+
+**Problema: el límite que dejaba pasar más de 5.** El límite se comprobaba dentro de un cerrojo, pero la hora se leía antes de entrar. Con muchos canjes a la vez, uno con la hora un poco anterior podía entrar después que otro; el límite lo tomaba como un reloj que va hacia atrás y vaciaba la cuenta. Ahora la hora se lee dentro del cerrojo, y la cuenta solo se reinicia si el reloj retrocede más de un minuto, como en un cambio de hora del sistema. Un test lanza 64 canjes a la vez con códigos que no valen: salen exactamente 5 respuestas 409 y 59 respuestas 429.
+
+**La app en el móvil (06/12, #207).** El móvil puede instalar RadarEmpleo como app (PWA). Un service worker guarda lo último que se leyó de Hoy, las candidaturas, las fichas y las estadísticas; si el PC no responde en 10 segundos, la app lo enseña con el aviso «El PC no responde. Lo que ves es de las HH:MM». La hora sale de la cabecera `Date` de la respuesta guardada, no del reloj del móvil, para que diga de cuándo son de verdad los datos. Al desvincular el móvil se borran las cachés, y se repasan después por si llega tarde alguna respuesta. Cuando hay una versión nueva, avisa con un botón para recargar. La web compilada la sirve la propia API, y `scripts/compilar-web.ps1` la sustituye de una vez: si algo falla, queda la anterior.
+
 **Problema: tres migraciones el mismo día.** Las del #165, el #168 y el #169 se hicieron a la vez en ramas distintas. Las dos últimas se volvieron a generar en orden (`EnviosPortal`, `VolverARevisar` y `DispositivosMovil`) para que cada una tuviera su fecha y el modelo completo, y el #169 se apiló sobre el #168. La lección está en [PROCESO.md](PROCESO.md).
 
 ### Mantenimiento y CI (06/12)
@@ -359,15 +376,23 @@ Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vu
 
 **Lo demás.** Los parches de .NET 10.0.15 y Scalar 2.21 entran sin avisos con `-warnaserror` (#187). Tres tests de tiempo con topes fijos fallaban con el PC cargado; dos pasan a medir que el coste no crece al cuadrado y el otro espera más al proceso simulado (#189). El Claude falso de los datos de ejemplo cambiaba un tramo que no existe en la plantilla, así que la preparación de ejemplo acababa con fallos en vez de lista (#183). Y el README cuenta el CI, el árbol de carpetas y la demo con Docker como están hoy (#185).
 
+**El aviso silenciado de xUnit v3, resuelto (#197, #201, #203, #210).** Al pasar a xUnit v3 quedó apagado con un `NoWarn` el aviso xUnit1051, que pide pasar a cada llamada el token de cancelación del test para que una ejecución cortada no deje trabajo colgado. Se hizo en cuatro tandas, para que cada PR fuera mecánico y fácil de revisar: cada línea es la original más `TestContext.Current.CancellationToken`, y los tests que prueban la cancelación con su propio token no se tocaron. Con el #210 sale el `NoWarn` y el build con `-warnaserror` sigue limpio.
+
+**Problema: un PR fusionado antes de que pasaran sus tests (#210).** El CI se relanza al editar la descripción de un PR, pero esa ejecución solo pasa «Datos personales»: los trabajos de .NET, Angular y Docker salen como omitidos. En el #210, editar la descripción lanzó esa ejecución corta, que acabó en verde en medio minuto, y el PR se fusionó mientras el trabajo de .NET de la ejecución del código seguía corriendo. Esta vez terminó en verde, y el CI de `main` tras la fusión también, pero no se había esperado a los tests. La lección está en [PROCESO.md](PROCESO.md).
+
 ### Documentación ordenada y el repositorio, público (06/12)
 
 **`docs/` ordenado (#178, #180).** En la raíz de `docs/` había 16 documentos. Quedan seis y un índice ([README.md](README.md)); los planes pasan a [planes/](planes/) y los de las fases cerradas a [planes/cerrados/](planes/cerrados/), todos con `git mv` para no perder su historial ([D63](DECISIONES.md#d63)). Se corrigieron 69 rutas en 18 archivos y un script comprobó los 290 enlaces relativos de los `.md`. Antes hubo que tocar el comprobador de datos personales (#178): lee su configuración de la rama base, así que sus excepciones para `docs/` tenían que valer en subcarpetas antes de mover nada.
 
 **El repositorio sigue público.** El escáner de secretos de GitHub había abierto una alerta por una clave inventada de los tests del comprobador (ver «Dependabot y el comprobador», más arriba). Me planteé ponerlo privado y decidí que no: la alerta se cerró como «usada en tests» y el repo sigue público, porque es el portfolio ([D62](DECISIONES.md#d62)).
 
-### La web de presentación (06/12, en marcha)
+### La web de presentación y el mosaico (06/12)
 
-La página que presenta la app vive en un repositorio aparte, `RadarEmpleo-web`, enlazado desde el README. Enseñaba el recorrido en un carrusel que pasa solo. Lo descarté: con un carrusel no se ve todo de un vistazo. De cuatro maquetas, elegí un mosaico (el estilo «bento»), con un visor que abre los vídeos sin salir de la página, y textos mínimos: un título y una frase como mucho, sin explicar lo que ya se ve ([D65](DECISIONES.md#d65)). Se está probando llevar ese mosaico también a Inicio de la app.
+La página que presenta la app vive en un repositorio aparte, `RadarEmpleo-web`, enlazado desde el README y publicada en GitHub Pages. Enseñaba el recorrido en un carrusel que pasa solo. Lo descarté: con un carrusel no se ve todo de un vistazo. De cuatro maquetas, elegí un mosaico (el estilo «bento»), con un visor que abre los vídeos sin salir de la página, y textos mínimos: un título y una frase como mucho, sin explicar lo que ya se ve ([D65](DECISIONES.md#d65)).
+
+**Más legible en escritorio (RadarEmpleo-web #13).** Cada tarjeta enseña su título y su frase sin pulsar, y los vídeos y las capturas se ven enteros. Quité los botones de ampliar y de pausa: cada vídeo se reproduce una sola vez y se queda en su último fotograma, y con «reducir movimiento» o el ahorro de datos no arranca ninguno. Se probó de 360 a 1920 px de ancho sin que se recortara ningún texto.
+
+**Inicio, también en mosaico (#205).** Vi las capturas del antes y el después y lo aprobé. «Para hoy» es la tarjeta grande y las cifras van al lado: candidaturas activas, entrevistas de la semana (que filtran la lista), tasa de respuesta (lleva a Estadísticas) y el calendario. «Enviadas sin respuesta» va en naranja y sin plegar. En el móvil, al filtrar desde el resumen, la vista baja al resultado.
 
 ## Estado a 06/12/2026
 
@@ -382,9 +407,9 @@ La página que presenta la app vive en un repositorio aparte, `RadarEmpleo-web`,
 
 **F9 cerrada en el código** (#115), con «Ya lo he corregido» (#134 la API y #149 la pantalla). Falta la prueba real con la app registrada en Entra ID.
 
-**F10 en marcha.** Están el dominio (#165), el servicio y la API de la hoja (#171) y las respuestas habituales (#170, #172, #182). Las reglas de la tarea que propone respuestas están en revisión (#190). Faltan la hoja en la ficha (con [D61](DECISIONES.md#d61)), la demo, el resto de esa tarea y su pantalla.
+**F10 en marcha.** La parte asistida está entera en el código: el dominio (#165), el servicio y la API de la hoja (#171), las respuestas habituales (#170, #172, #182), la hoja en la ficha (#193, #196), la demo (#199) y las respuestas de formulario con Claude (#190, #204, #208, #209). Falta el cierre con una prueba real. Que Claude rellene el portal en un navegador aislado (la F10c) depende de unas pruebas de viabilidad que aún no se han hecho.
 
-**F12 en marcha.** Están el token del móvil (#169), el límite de canjes (#173) y la página `/vincular` (#176). Faltan la prueba con Tailscale de verdad (el paso 0), endurecer los canales, el bloque del móvil en Ajustes, la PWA y los avisos.
+**F12 en marcha.** Están el token del móvil (#169), el límite de canjes (#173, endurecido en el #206), la página `/vincular` (#176), el bloque «Móvil» en Ajustes con el QR (#198, #202) y la PWA (#207). Faltan la prueba con Tailscale de verdad (el paso 0), endurecer los canales, el bloque «Esperan tu OK», los avisos y el cierre con el móvil real.
 
 **Volver a revisar:** hecha, con la API (#168) y la pantalla, «Pedir otra revisión» en el panel de la preparación (#191).
 
@@ -401,4 +426,4 @@ La página que presenta la app vive en un repositorio aparte, `RadarEmpleo-web`,
 5. **F15 y F16**: preparar entrevistas y propuestas para LinkedIn (solo propone, nunca publica).
 6. **F11**: el modo automático, al final o recortado.
 
-El porqué de este orden está en [DECISIONES.md](DECISIONES.md#d20). Entre medias, sin ser fase: pasar a mano el token de cancelación de cada test, el aviso que quedó silenciado al pasar a xUnit v3 ([D53](DECISIONES.md#d53)).
+El porqué de este orden está en [DECISIONES.md](DECISIONES.md#d20).
