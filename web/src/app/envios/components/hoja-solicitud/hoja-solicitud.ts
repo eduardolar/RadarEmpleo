@@ -12,6 +12,7 @@ import {
   confirmar,
   DatosConfirmacion,
 } from '../../../shared/components/dialogo-confirmacion/dialogo-confirmacion';
+import { AvisosService } from '../../../shared/services/avisos.service';
 import { copiarAlPortapapeles } from '../../../shared/utils/portapapeles';
 import { Envio, HojaEnvio } from '../../interfaces/envio.interface';
 import { EnviosService } from '../../services/envios.service';
@@ -19,6 +20,7 @@ import {
   nombreCanal,
   tamanoAdjunto,
   TEXTO_SIN_RESPUESTAS,
+  TEXTO_SOLICITUD_YA_NO_EXISTE,
   textoErrorPortal,
 } from '../../utils/textos-envio';
 
@@ -59,6 +61,7 @@ export const CONFIRMAR_DESCARTAR: DatosConfirmacion = {
 export class HojaSolicitud {
   private readonly envios = inject(EnviosService);
   private readonly dialog = inject(MatDialog);
+  private readonly avisos = inject(AvisosService);
   private readonly destroyRef = inject(DestroyRef);
 
   /** Una solicitud por el portal en LoTerminasTu */
@@ -142,7 +145,9 @@ export class HojaSolicitud {
         // Sin cancelar al destruirse: al acabar, el panel cambia y esta hoja desaparece
         pedir().subscribe({
           error: (error: ErrorApi) => {
-            if (!this.destroyRef.destroyed) {
+            if (error.estado === 404) {
+              this.avisos.error(TEXTO_SOLICITUD_YA_NO_EXISTE);
+            } else if (!this.destroyRef.destroyed) {
               this.errorAccion.set(textoErrorPortal(error));
             }
           },

@@ -17,6 +17,8 @@ export const TEXTO_SOLO_PC_PORTAL =
 export const TEXTO_DEMO_PORTAL =
   'Es la demo: la solicitud se ve, pero no se marca como enviada ni se descarta.';
 export const TEXTO_SIN_RESPUESTAS = 'Aún no tienes respuestas habituales.';
+/** Con un 404 el servicio la olvida y la hoja se va: el motivo, en un aviso */
+export const TEXTO_SOLICITUD_YA_NO_EXISTE = 'Esta solicitud ya no existe.';
 
 /** «LinkedIn», «InfoJobs», «la web de la empresa» (o «el correo») */
 export function nombreCanal(canal: CanalEnvio): string {

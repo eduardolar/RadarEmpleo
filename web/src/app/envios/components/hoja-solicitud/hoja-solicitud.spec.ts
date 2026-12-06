@@ -6,7 +6,8 @@ import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { Envio, HojaEnvio } from '../../interfaces/envio.interface';
 import { crearAdjunto, crearEnvio } from '../../utils/envio-de-prueba';
-import { TEXTO_SIN_RESPUESTAS } from '../../utils/textos-envio';
+import { AvisosService } from '../../../shared/services/avisos.service';
+import { TEXTO_SIN_RESPUESTAS, TEXTO_SOLICITUD_YA_NO_EXISTE } from '../../utils/textos-envio';
 import {
   CONFIRMAR_DESCARTAR,
   CONFIRMAR_YA_ENVIADA,
@@ -53,6 +54,7 @@ describe('HojaSolicitud', () => {
   let respuestaDialogo: boolean;
   let escribir: ReturnType<typeof vi.fn>;
   let abrirVentana: ReturnType<typeof vi.spyOn>;
+  let avisos: Record<'exito' | 'error', ReturnType<typeof vi.fn>>;
 
   async function crear(hoja: HojaEnvio | null, acciones = true, envio = portal()): Promise<void> {
     respuestaDialogo = true;
@@ -63,6 +65,7 @@ describe('HojaSolicitud', () => {
       configurable: true,
     });
     abrirVentana = vi.spyOn(window, 'open').mockReturnValue(null);
+    avisos = { exito: vi.fn(), error: vi.fn() };
     TestBed.configureTestingModule({
       imports: [HojaSolicitud],
       providers: [
@@ -70,6 +73,7 @@ describe('HojaSolicitud', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: MatDialog, useValue: { open: abrirDialogo } },
+        { provide: AvisosService, useValue: avisos },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -263,6 +267,17 @@ describe('HojaSolicitud', () => {
     http.expectOne(URL_HOJA).flush(crearHoja({ hashResumen: 'd'.repeat(64) }));
     await fixture.whenStable();
     expect(boton('Ya la he enviado')).toBeDefined();
+  });
+
+  it('si ya no existe lo dice en un aviso', async () => {
+    await crear(crearHoja());
+    boton('Descartar')!.click();
+    http
+      .expectOne('/api/envios/5/cancelar')
+      .flush({ detail: 'No existe.' }, { status: 404, statusText: 'Not Found' });
+    await fixture.whenStable();
+
+    expect(avisos.error).toHaveBeenCalledWith(TEXTO_SOLICITUD_YA_NO_EXISTE);
   });
 
   it('con AdjuntoCambiado dice que se descarte o se marque enviada', async () => {
