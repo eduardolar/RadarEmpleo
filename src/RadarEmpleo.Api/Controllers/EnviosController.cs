@@ -28,7 +28,7 @@ public class EnviosController(EnviosService envios, DisponibilidadAgentes dispon
     public const string RutaObtener = "ObtenerEnvio";
 
     /// <summary>El <c>detail</c> del 404 de un envío que no existe.</summary>
-    public const string MensajeNoEncontrado = "Ya no se encuentra este correo.";
+    public const string MensajeNoEncontrado = "Ya no se encuentra esta solicitud.";
 
     /// <summary>El <c>detail</c> del 404 de una candidatura que no existe.</summary>
     public const string MensajeCandidaturaNoEncontrada = PreparacionesController.MensajeCandidaturaNoEncontrada;
