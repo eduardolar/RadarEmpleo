@@ -71,15 +71,38 @@ public static partial class NombresCandidatura
     private static JuegoNombres Juego(string personaValida, string? stackValido, string empresaLimpia, bool conCarta, IEnumerable<string> existentes)
     {
         var conStack = stackValido is null ? "" : $"{stackValido}_";
-        var ocupados = new HashSet<string>(existentes, StringComparer.OrdinalIgnoreCase);
+        return ConSufijo(
+            sufijo => new JuegoNombres(
+                $"CV_{personaValida}_{conStack}{empresaLimpia}{sufijo}",
+                conCarta ? $"Carta_Presentacion_{personaValida}_{empresaLimpia}{sufijo}" : null),
+            juego => juego.Archivos(),
+            existentes);
+    }
 
+    /// <summary>
+    /// Nombre (sin extensión) de la guía de entrevista de la F15, «Entrevista_&lt;Persona&gt;_&lt;Empresa&gt;», con el primer
+    /// sufijo («_2», «_3»…) con el que no está en <paramref name="ocupados"/> ninguno de sus archivos
+    /// (<see cref="ExtensionesGuia"/>). Mayúsculas y minúsculas cuentan igual, como en Windows.
+    /// </summary>
+    /// <param name="ocupados">Los nombres de archivo (con extensión) que no se pueden usar.</param>
+    /// <exception cref="ReglaNegocioException">Falta la persona, o ya están ocupados todos los sufijos.</exception>
+    public static string Guia(string? persona, string? empresa, IEnumerable<string> ocupados)
+    {
+        var nombre = $"Entrevista_{Persona(persona)}_{Empresa(empresa)}";
+        return ConSufijo(sufijo => nombre + sufijo, b => ExtensionesGuia.Select(e => b + e), ocupados);
+    }
+
+    /// <summary>Extensiones de la guía de entrevista: el Markdown y el PDF llevan siempre el mismo nombre.</summary>
+    public static readonly IReadOnlyList<string> ExtensionesGuia = [".md", ".pdf"];
+
+    /// <summary>Lo de <paramref name="crear"/> con el primer sufijo («», «_2»… hasta <see cref="SufijoMaximo"/>) cuyos archivos están libres.</summary>
+    private static T ConSufijo<T>(Func<string, T> crear, Func<T, IEnumerable<string>> archivos, IEnumerable<string> existentes)
+    {
+        var ocupados = new HashSet<string>(existentes, StringComparer.OrdinalIgnoreCase);
         for (var n = 1; n <= SufijoMaximo; n++)
         {
-            var sufijo = n == 1 ? "" : $"_{n.ToString(CultureInfo.InvariantCulture)}";
-            var juego = new JuegoNombres(
-                $"CV_{personaValida}_{conStack}{empresaLimpia}{sufijo}",
-                conCarta ? $"Carta_Presentacion_{personaValida}_{empresaLimpia}{sufijo}" : null);
-            if (!juego.Archivos().Any(ocupados.Contains)) return juego;
+            var candidato = crear(n == 1 ? "" : $"_{n.ToString(CultureInfo.InvariantCulture)}");
+            if (!archivos(candidato).Any(ocupados.Contains)) return candidato;
         }
         throw new ReglaNegocioException(
             $"Ya hay {SufijoMaximo} versiones de esta candidatura en la carpeta de la semana. Aparta alguna y vuelve a intentarlo.");

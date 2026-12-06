@@ -326,4 +326,40 @@ public class NombresCandidaturaTests
     {
         Assert.Null(NombresCandidatura.EmpresaDeCv("CV_Ejemplo_Persona_NET_Acme.docx", persona));
     }
+
+    [Theory]
+    [InlineData(new string[0], "Entrevista_Ejemplo_Persona_TelefonicaTech")]
+    [InlineData(new[] { "CV_Ejemplo_Persona_NET_TelefonicaTech.pdf" }, "Entrevista_Ejemplo_Persona_TelefonicaTech")]
+    [InlineData(new[] { "entrevista_ejemplo_persona_telefonicatech.MD" }, "Entrevista_Ejemplo_Persona_TelefonicaTech_2")]
+    [InlineData(new[] { "Entrevista_Ejemplo_Persona_TelefonicaTech.pdf" }, "Entrevista_Ejemplo_Persona_TelefonicaTech_2")]
+    [InlineData(new[] { "Entrevista_Ejemplo_Persona_TelefonicaTech.md", "Entrevista_Ejemplo_Persona_TelefonicaTech_2.pdf" },
+        "Entrevista_Ejemplo_Persona_TelefonicaTech_3")]
+    [InlineData(new[] { "Entrevista_Ejemplo_Persona_TelefonicaTech.docx" }, "Entrevista_Ejemplo_Persona_TelefonicaTech")]
+    public void Guia_SiElMdOElPdfEstanCogidos_LosDosLlevanElSufijo(string[] existentes, string esperado)
+    {
+        Assert.Equal(esperado, NombresCandidatura.Guia(Persona, "Telefónica Tech, S.A.U.", existentes));
+    }
+
+    [Fact]
+    public void Guia_TodosLosSufijosCogidos_ReglaNegocio()
+    {
+        var existentes = Enumerable.Range(1, NombresCandidatura.SufijoMaximo)
+            .Select(n => n == 1 ? "Entrevista_Ejemplo_Persona_Acme.md" : $"Entrevista_Ejemplo_Persona_Acme_{n}.pdf");
+
+        var ex = Assert.Throws<ReglaNegocioException>(() => NombresCandidatura.Guia(Persona, "Acme", existentes));
+
+        Assert.Equal("Ya hay 99 versiones de esta candidatura en la carpeta de la semana. Aparta alguna y vuelve a intentarlo.", ex.Message);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Ejemplo Persona")]
+    [InlineData("../Fuera")]
+    public void Guia_SinPersonaValida_ReglaNegocio(string? persona)
+    {
+        var ex = Assert.Throws<ReglaNegocioException>(() => NombresCandidatura.Guia(persona, "Acme", []));
+
+        Assert.Equal(NombresCandidatura.MensajeSinPersona, ex.Message);
+    }
 }

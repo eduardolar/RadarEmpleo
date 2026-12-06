@@ -14,7 +14,7 @@ public static class RutaSegura
     /// <summary>Campo del JSON al que se asocian los errores.</summary>
     public const string Campo = "rutaRelativa";
 
-    private const string MensajeNoValida = "La ruta del documento no es válida. Elige uno de los documentos sugeridos.";
+    internal const string MensajeNoValida = "La ruta del documento no es válida. Elige uno de los documentos sugeridos.";
 
     /// <summary>
     /// De la raíz de Curriculum solo se abren los CV y las cartas: ahí también puede acabar, por ejemplo,
