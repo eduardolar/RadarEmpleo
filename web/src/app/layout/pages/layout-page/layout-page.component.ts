@@ -10,12 +10,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, skip, takeWhile } from 'rxjs';
 import { AvisoDemo } from '../../components/aviso-demo/aviso-demo';
+import { AvisoVersion } from '../../components/aviso-version/aviso-version';
 import { BarraInferior } from '../../components/barra-inferior/barra-inferior';
 import { MenuLateral } from '../../components/menu-lateral/menu-lateral';
 import { CARGAR_AVISOS_PREPARACION } from '../../utils/cargar-avisos-preparacion';
 
 @Component({
-  imports: [RouterOutlet, MenuLateral, BarraInferior, AvisoDemo],
+  imports: [RouterOutlet, MenuLateral, BarraInferior, AvisoDemo, AvisoVersion],
   selector: 'app-layout-page',
   templateUrl: './layout-page.component.html',
 })
