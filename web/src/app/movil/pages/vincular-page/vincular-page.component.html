@@ -66,6 +66,9 @@
               }
             </h2>
             @if (vinculado()) {
+              @if (yaVinculado()) {
+                <p class="mb-2 text-sm text-on-surface-variant">Ese QR ya no hace falta.</p>
+              }
               <a
                 routerLink="/inicio"
                 class="-mx-1 -mb-2 inline-flex min-h-12 items-center rounded-lg px-1 text-sm font-medium text-primary underline decoration-2 underline-offset-4 hover:decoration-[3px] focus-visible:ring-3 focus-visible:ring-primary focus-visible:outline-none"
