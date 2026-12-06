@@ -12,6 +12,8 @@
 web/dist/
 # La web compilada en el PC (compilar-web.ps1): la imagen compila la suya
 src/RadarEmpleo.Api/wwwroot/
+src/RadarEmpleo.Api/wwwroot.nuevo/
+src/RadarEmpleo.Api/wwwroot.viejo/
 web/.angular/
 **/appsettings.Local.json
 **/*.db
