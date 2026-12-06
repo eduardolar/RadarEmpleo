@@ -31,7 +31,7 @@ Además es mi proyecto de portfolio, con el stack que piden las ofertas a las qu
 | Seguridad | 05/12 – 06/12 | Las webs del Rastreo, las cabeceras, los enlaces solo http, https y mailto, la foto de toda la Curriculum y los arreglos de la auditoría del portal | #161, #164, #167, #179, #181 |
 | Documentación | 05/12 – 06/12 | Planes y decisiones al día, el README, los planes aprobados de la F10, la F12 y «Volver a revisar», y `docs/` ordenado con los planes aparte | #143, #154, #157, #174, #178, #180, #185 |
 | Mantenimiento y CI | 06/12 | CI más estricto, Dependabot también para NuGet y npm, parches y tests de tiempo que fallaban con el PC cargado | #183, #184, #187, #189 |
-| Volver a revisar | 05/12 – en marcha | Pasar otra vez el revisor por una preparación terminada (la API) | #168 |
+| Volver a revisar | 05/12 – 06/12 | Pasar otra vez el revisor por una preparación terminada (la API y la pantalla) | #168, #191 |
 | F10 | 05/12 – en marcha | Enviar por portal: el dominio, el servicio y las respuestas habituales | #165, #170–#172, #182 |
 | F12 | 05/12 – en marcha | El móvil: un token por móvil, el canal remoto cerrado sin él, el límite de canjes y la página `/vincular` | #169, #173, #176 |
 
@@ -386,7 +386,7 @@ La página que presenta la app vive en un repositorio aparte, `RadarEmpleo-web`,
 
 **F12 en marcha.** Están el token del móvil (#169), el límite de canjes (#173) y la página `/vincular` (#176). Faltan la prueba con Tailscale de verdad (el paso 0), endurecer los canales, el bloque del móvil en Ajustes, la PWA y los avisos.
 
-**Volver a revisar:** la API está (#168); la pantalla está en revisión (#191).
+**Volver a revisar:** hecha, con la API (#168) y la pantalla, «Pedir otra revisión» en el panel de la preparación (#191).
 
 **F13 en marcha.** Están la demo cerrada, el comprobador en el CI, los datos de ejemplo con sus correos (#158), la solo lectura, el aviso, todo lo necesario para publicarla (#148) y sus topes (#162). Faltan la auditoría del historial con la lista privada, publicarla en Render, que hago yo con mi OK, y el cierre.
 
