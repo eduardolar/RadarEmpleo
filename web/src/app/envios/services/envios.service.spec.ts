@@ -373,4 +373,71 @@ describe('EnviosService', () => {
       http.expectNone(URL_ENVIO);
     });
   });
+
+  describe('por un portal', () => {
+    const portal = (cambios = {}) =>
+      crearEnvio({ canal: 'LinkedIn', estado: 'LoTerminasTu', para: '', asunto: '', ...cambios });
+
+    it('crea la solicitud con su canal y, si se pide, aunque la oferta parezca cerrada', () => {
+      service.crear(12, 'LinkedIn').subscribe({ error: () => undefined });
+      const primera = http.expectOne(URL_CANDIDATURA);
+      expect(primera.request.body).toEqual({ canal: 'LinkedIn' });
+      primera.flush(...conflicto({ codigo: 'OfertaCerrada' }));
+
+      service.crear(12, 'LinkedIn', true).subscribe();
+      const segunda = http.expectOne(URL_CANDIDATURA);
+      expect(segunda.request.body).toEqual({ canal: 'LinkedIn', usarIgualmente: true });
+      segunda.flush(portal());
+      expect(service.ultimoDe(12)?.estado).toBe('LoTerminasTu');
+    });
+
+    it('lee los canales y la hoja', () => {
+      service.canales(12).subscribe();
+      expect(http.expectOne(`${URL_CANDIDATURA}/canales`).request.method).toBe('GET');
+      service.hoja(5).subscribe();
+      expect(http.expectOne(`${URL_ENVIO}/hoja`).request.method).toBe('GET');
+    });
+
+    it('«Ya la he enviado» manda el hash de la hoja y el texto sin espacios, o solo el hash', () => {
+      service.yaLaHeEnviado(portal(), 'b'.repeat(64), '  Solicitud enviada  ').subscribe();
+      const conTexto = http.expectOne(`${URL_ENVIO}/ya-la-he-enviado`);
+      expect(conTexto.request.body).toEqual({
+        hashResumen: 'b'.repeat(64),
+        textoConfirmacion: 'Solicitud enviada',
+      });
+      expect(service.operacionEn(5)).toBe('ya-la-he-enviado');
+      conTexto.flush(portal({ estado: 'Enviada' }));
+
+      service.yaLaHeEnviado(portal({ id: 6 }), 'c'.repeat(64), ' ').subscribe();
+      expect(http.expectOne('/api/envios/6/ya-la-he-enviado').request.body).toEqual({
+        hashResumen: 'c'.repeat(64),
+      });
+    });
+
+    it('«Ya la he enviado» de una que ya no está pendiente no pide nada; descartarla sí', () => {
+      let emitido = false;
+      service
+        .yaLaHeEnviado(portal({ estado: 'Enviada' }), 'b'.repeat(64), '')
+        .subscribe(() => (emitido = true));
+      http.expectNone(`${URL_ENVIO}/ya-la-he-enviado`);
+      expect(emitido).toBe(false);
+
+      service.cancelar(portal()).subscribe();
+      http.expectOne(`${URL_ENVIO}/cancelar`).flush(portal({ estado: 'Cancelada' }));
+    });
+
+    it('con ResumenCambiado vuelve a pedir el envío para enseñar la hoja al día', () => {
+      let error: ErrorApi | null = null;
+      service
+        .yaLaHeEnviado(portal(), 'b'.repeat(64), '')
+        .subscribe({ error: (e: ErrorApi) => (error = e) });
+      http
+        .expectOne(`${URL_ENVIO}/ya-la-he-enviado`)
+        .flush(...conflicto({ codigo: 'ResumenCambiado' }));
+      http.expectOne(URL_ENVIO).flush(portal({ hashResumen: 'd'.repeat(64) }));
+
+      expect(error).toMatchObject({ codigo: 'ResumenCambiado' });
+      expect(service.envios().get(5)?.hashResumen).toBe('d'.repeat(64));
+    });
+  });
 });

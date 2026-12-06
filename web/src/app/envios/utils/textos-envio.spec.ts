@@ -3,8 +3,10 @@ import { CODIGOS_ENVIO } from '../interfaces/envio.interface';
 import {
   MENSAJE_CODIGO_ENVIO,
   TEXTO_ADJUNTO_CAMBIADO_SIN_BOTON,
+  nombreCanal,
   tamanoAdjunto,
   textoErrorEnvio,
+  textoErrorPortal,
 } from './textos-envio';
 
 function error409(codigo?: string): ErrorApi {
@@ -99,5 +101,22 @@ describe('textos-envio', () => {
     expect(tamanoAdjunto(182_000)).toBe('178 KB');
     expect(tamanoAdjunto(1024 * 1024 - 1)).toBe('1 MB');
     expect(tamanoAdjunto(1_258_291)).toBe('1,2 MB');
+  });
+
+  it('por un portal, los 409 dicen qué hacer con la solicitud y no hablan del correo', () => {
+    expect(textoErrorPortal(error409('ResumenCambiado'))).toBe(
+      'La solicitud ha cambiado mientras tanto (en otra pestaña o un PDF en la carpeta). Ya ves la hoja al día: revísala antes de volver a pulsar.',
+    );
+    const adjunto = { ...error409('AdjuntoCambiado'), detalle: 'Detalle del correo.' };
+    expect(textoErrorPortal(adjunto)).toContain('Descarta la solicitud y prepara la candidatura');
+    expect(textoErrorPortal(error409('OfertaCerrada'))).toContain('pulsa «Usar igualmente»');
+    expect(textoErrorPortal(error409('EnvioNoConfirmable'))).toContain('ya no está pendiente');
+    expect(textoErrorPortal(error409())).toBe('Mensaje de la API.');
+  });
+
+  it('nombra cada canal como se dice en una frase', () => {
+    expect(
+      ['LinkedIn', 'InfoJobs', 'WebEmpresa', 'Correo'].map((c) => nombreCanal(c as never)),
+    ).toEqual(['LinkedIn', 'InfoJobs', 'la web de la empresa', 'el correo']);
   });
 });

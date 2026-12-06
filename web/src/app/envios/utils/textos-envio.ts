@@ -1,5 +1,6 @@
 import { ErrorApi } from '../../core/interfaces/error-api.interface';
 import {
+  CanalEnvio,
   CODIGOS_ENVIO,
   CodigoEnvio,
   EstadoEnvio,
@@ -9,6 +10,18 @@ import {
 /** Desde el móvil, con un correo: se ve pero se hace en el PC */
 export const TEXTO_SOLO_PC =
   'Desde el móvil solo se puede ver. Para enviar o confirmar el correo, abre esta ficha en el ordenador.';
+
+/** Desde el móvil, con una solicitud por el portal pendiente */
+export const TEXTO_SOLO_PC_PORTAL =
+  'Desde el móvil solo se puede ver. Para decir que ya la has enviado o descartarla, abre esta ficha en el ordenador.';
+export const TEXTO_DEMO_PORTAL =
+  'Es la demo: la solicitud se ve, pero no se marca como enviada ni se descarta.';
+export const TEXTO_SIN_RESPUESTAS = 'Aún no tienes respuestas habituales.';
+
+/** «LinkedIn», «InfoJobs», «la web de la empresa» (o «el correo») */
+export function nombreCanal(canal: CanalEnvio): string {
+  return canal === 'WebEmpresa' ? 'la web de la empresa' : canal === 'Correo' ? 'el correo' : canal;
+}
 
 /** La insignia de cada estado (en masculino, como «el correo») */
 export const ETIQUETA_ESTADO_ENVIO: Record<EstadoEnvio, string> = {
@@ -53,7 +66,30 @@ export const MENSAJE_CODIGO_ENVIO: Record<CodigoEnvio, string> = {
     'Has cambiado el correo conectado. Antes de enviarlo, revisa el correo con la cuenta nueva.',
   CorreoNoConectado: 'Tu correo no está conectado. Conéctalo en Ajustes y vuelve a probar.',
   CorreoSinConfigurar: 'Falta registrar la app en Microsoft (Correo:ClientId).',
+  OfertaCerrada:
+    'Según el último análisis, la oferta ya no admite candidaturas. Si sabes que sigue abierta, pulsa «Usar igualmente».',
+  EnvioNoEsPortal: 'Este envío es por correo: no tiene hoja de solicitud.',
 };
+
+/** Los de una solicitud por el portal que no dicen lo mismo que los del correo */
+const MENSAJE_CODIGO_PORTAL: Partial<Record<CodigoEnvio, string>> = {
+  EnvioActivo:
+    'Esta candidatura ya tiene un envío pendiente o hecho (por correo o por el portal). Lo tienes en la ficha.',
+  CandidaturaNoPreparada: 'Solo se puede enviar una candidatura en el estado «Preparada».',
+  ResumenCambiado:
+    'La solicitud ha cambiado mientras tanto (en otra pestaña o un PDF en la carpeta). Ya ves la hoja al día: revísala antes de volver a pulsar.',
+  AdjuntoCambiado:
+    'Un PDF ha cambiado en la carpeta desde que se revisó. Descarta la solicitud y prepara la candidatura otra vez, o márcala como enviada en la ficha.',
+  EnvioNoConfirmable:
+    'Esta solicitud ya no está pendiente: ya consta como enviada o se ha descartado.',
+  EnvioNoEditable: 'Esta solicitud ya no está pendiente: ya no se puede descartar.',
+};
+
+/** El mensaje de un error al crear, decir que se envió o descartar una solicitud por el portal */
+export function textoErrorPortal(error: ErrorApi): string {
+  const propio = error.codigo ? MENSAJE_CODIGO_PORTAL[error.codigo as CodigoEnvio] : undefined;
+  return propio ?? textoErrorEnvio(error);
+}
 
 /** El `detail` de la API de estos dice qué PDF ha fallado y cuánto ocupa: se prefiere al genérico */
 const CON_DETALLE: readonly string[] = [
