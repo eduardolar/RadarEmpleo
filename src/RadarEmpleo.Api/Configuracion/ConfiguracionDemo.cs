@@ -186,7 +186,8 @@ public static class ConfiguracionDemo
     /// más endpoint que «Publico» (ni el del PC ni el del móvil), sin <c>urls</c>, <c>http_ports</c>, <c>https_ports</c> ni
     /// <c>preferHostingUrls</c>, con <c>AllowedHosts</c> concreto y con los agentes apagados. Lo que escucha de verdad se comprueba otra vez con el servidor
     /// en marcha (<see cref="ComprobacionEscuchaDemo"/>). En Local solo mira que <c>AllowedHosts</c> sea concreto (si no lo
-    /// dice nadie, vale <see cref="ConfiguracionLocal.HostsPorDefecto"/>): nunca «*» ni vacío.
+    /// dice nadie, vale <see cref="ConfiguracionLocal.HostsPorDefecto"/>): nunca «*» ni vacío; y que todos los endpoints de
+    /// Kestrel con <c>Url</c> sean de loopback (<see cref="ComprobacionEscuchaDemo.DeLoopback"/>).
     /// </summary>
     /// <exception cref="InvalidOperationException">La API no puede arrancar así.</exception>
     public static void ExigirArranqueSeguro(OpcionesRadar radar, OpcionesAgentes agentes, IConfiguration configuracion, string entorno)
@@ -194,6 +195,10 @@ public static class ConfiguracionDemo
         if (radar.Modo == ModoEjecucion.Local)
         {
             if (!HostsConcretos(configuracion["AllowedHosts"])) throw new InvalidOperationException(MensajeHostsPermitidosLocal);
+            // Lo de la configuración, antes de abrir la BD; lo que escucha de verdad, otra vez con el servidor en marcha.
+            if (configuracion.GetSection("Kestrel:Endpoints").GetChildren()
+                .Any(e => !string.IsNullOrWhiteSpace(e["Url"]) && !ComprobacionEscuchaDemo.DeLoopback(e["Url"])))
+                throw new InvalidOperationException(ComprobacionEscuchaDemo.MensajeLocal);
             return;
         }
         if (!string.Equals(entorno, Environments.Production, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException(MensajeEntorno);
