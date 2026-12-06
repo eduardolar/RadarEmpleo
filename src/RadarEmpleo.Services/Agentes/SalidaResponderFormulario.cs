@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Contratos;
+using RadarEmpleo.Services.Perfil;
 
 namespace RadarEmpleo.Services.Agentes;
 
@@ -15,7 +16,8 @@ namespace RadarEmpleo.Services.Agentes;
 /// y, como cita, su línea como va en el perfil (para ver de cuál sale); si
 /// no, «Necesita tu respuesta» aunque Claude conteste.</item>
 /// <item>Si no, «Propuesta» solo si su <c>cita</c> está en su <c>fuente</c> (en las respuestas habituales, en la respuesta, no
-/// en la pregunta) y la respalda (<see cref="Respalda"/>); si no, «Necesita tu respuesta».</item>
+/// en la pregunta; en el perfil, fuera de la sección de las respuestas habituales) y la respalda (<see cref="Respalda"/>); si
+/// no, «Necesita tu respuesta».</item>
 /// <item>Sin respuesta, sin fuente o sin cita, con <c>necesitaTuAyuda</c>, sin contestar, o con un teléfono, un DNI o un
 /// correo en la respuesta (<see cref="ReglasFormulario.TieneDatosPersonales"/>): «Necesita tu respuesta».</item>
 /// </list>
@@ -40,11 +42,16 @@ public static partial class SalidaResponderFormulario
 
     private sealed record Leida(string? Respuesta, FuenteRespuesta? Fuente, string? Cita, bool NecesitaTuAyuda);
 
+    /// <summary>Lo que se mandó, como se busca la cita: las respuestas habituales, el perfil (sin ellas) y el CV.</summary>
+    private sealed record Fuentes(IReadOnlyList<RespuestaHabitualDto> Habituales, string Perfil, string? Cv);
+
     /// <exception cref="ReglaNegocioException">La salida no cumple el esquema (<see cref="MensajesEjecucion.SalidaNoValida"/>).</exception>
     public static IReadOnlyList<RespuestaFormularioDto> Validar(JsonElement? salida, DatosResponderFormulario datos)
     {
         var leidas = Leer(salida) ?? throw new ReglaNegocioException(MensajesEjecucion.SalidaNoValida);
-        return [.. datos.Preguntas.Select((pregunta, i) => Decidir(i + 1, pregunta, leidas.GetValueOrDefault(i + 1), datos))];
+        var fuentes = new Fuentes(datos.Habituales, SalidaRevisar.Comparable(PromptResponderFormulario.Texto(PerfilSinHabituales(datos.Perfil))),
+            datos.Cv is { } cv ? SalidaRevisar.Comparable(PromptResponderFormulario.Texto(cv)) : null);
+        return [.. datos.Preguntas.Select((pregunta, i) => Decidir(i + 1, pregunta, leidas.GetValueOrDefault(i + 1), fuentes))];
     }
 
     /// <summary>«Respuestas propuestas: 3. Revísalas: 1. Necesitan tu respuesta: 2.»</summary>
@@ -56,7 +63,7 @@ public static partial class SalidaResponderFormulario
     private static int Contar(IReadOnlyList<RespuestaFormularioDto> respuestas, EstadoRespuestaFormulario estado) =>
         respuestas.Count(r => r.Estado == estado);
 
-    private static RespuestaFormularioDto Decidir(int numero, string pregunta, Leida? leida, DatosResponderFormulario datos)
+    private static RespuestaFormularioDto Decidir(int numero, string pregunta, Leida? leida, Fuentes datos)
     {
         RespuestaFormularioDto Necesita(string motivo) =>
             new(numero, pregunta, EstadoRespuestaFormulario.NecesitaTuRespuesta, null, null, null, motivo);
@@ -79,7 +86,7 @@ public static partial class SalidaResponderFormulario
         if (ReglasFormulario.TieneDatosPersonales(leida.Respuesta)) return Necesita(MotivoDatosPersonales);
         var comparable = SalidaRevisar.Comparable(cita);
         if (!Respalda(comparable, leida.Respuesta)
-            || !Fuente(fuente, datos).Any(texto => SalidaRevisar.Comparable(texto).Contains(comparable, StringComparison.Ordinal)))
+            || !Fuente(fuente, datos).Any(texto => texto.Contains(comparable, StringComparison.Ordinal)))
             return Necesita(MotivoCitaNoEsta);
         return new(numero, pregunta, EstadoRespuestaFormulario.Propuesta, leida.Respuesta, fuente, comparable, null);
     }
@@ -101,13 +108,27 @@ public static partial class SalidaResponderFormulario
     [GeneratedRegex(@"\d(?:[\d.,]*\d)?", RegexOptions.CultureInvariant)]
     private static partial Regex Numero();
 
-    /// <summary>Los textos en los que puede estar la cita: cada respuesta habitual (sin su pregunta), el perfil o el CV.</summary>
-    private static IEnumerable<string> Fuente(FuenteRespuesta fuente, DatosResponderFormulario datos) => fuente switch
+    /// <summary>
+    /// Los textos (ya comparables) en los que puede estar la cita: cada respuesta habitual (sin su pregunta), el perfil (sin
+    /// la sección de las respuestas habituales) o el CV.
+    /// </summary>
+    private static IEnumerable<string> Fuente(FuenteRespuesta fuente, Fuentes datos) => fuente switch
     {
-        FuenteRespuesta.RespuestasHabituales => datos.Habituales.Select(h => h.Respuesta),
-        FuenteRespuesta.Perfil => [PromptResponderFormulario.Texto(datos.Perfil)],
-        _ => datos.Cv is { } cv ? [PromptResponderFormulario.Texto(cv)] : []
+        FuenteRespuesta.RespuestasHabituales => datos.Habituales.Select(h => SalidaRevisar.Comparable(h.Respuesta)),
+        FuenteRespuesta.Perfil => [datos.Perfil],
+        _ => datos.Cv is { } cv ? [cv] : []
     };
+
+    /// <summary>
+    /// El perfil sin su sección «Respuestas habituales de formularios»: también va al prompt como perfil, y con ella la
+    /// pregunta de una habitual («¿Aceptas la política de privacidad?») podría ser la cita de cualquier respuesta.
+    /// </summary>
+    private static string PerfilSinHabituales(string perfil)
+    {
+        var analizado = AnalizadorPerfil.Analizar(perfil);
+        return string.Join('\n', analizado.Secciones.Where(s => !RespuestasHabituales.EsLaSeccion(s.Titulo))
+            .SelectMany(s => new[] { $"## {s.Titulo}", s.Markdown }).Prepend(analizado.Introduccion ?? ""));
+    }
 
     /// <summary>Las respuestas por su número (la primera de cada uno; las de un número que no se preguntó no cuentan), o null.</summary>
     private static Dictionary<int, Leida>? Leer(JsonElement? salida)

@@ -180,6 +180,23 @@ public class SalidaResponderFormularioTests
                 EstadoRespuestaFormulario.NecesitaTuRespuesta, EstadoRespuestaFormulario.Propuesta], respuestas.Select(r => r.Estado));
     }
 
+    [Fact]
+    public void Validar_ConFuentePerfil_LaPreguntaDeUnaRespuestaHabitualDelPerfilNoEsCita()
+    {
+        var datos = Datos with
+        {
+            Preguntas = ["¿Has usado Kubernetes en producción?", "¿Trabajarías en remoto?"],
+            Perfil = Datos.Perfil + "\n\n## Respuestas habituales de formularios\n\n- **¿Has usado Docker y Kubernetes en producción?**: No."
+        };
+
+        var respuestas = SalidaResponderFormulario.Validar(Salida(
+            R(1, "Sí, Kubernetes en producción.", "Perfil", "Has usado Docker y Kubernetes en producción"),
+            R(2, "Sí, en remoto.", "Perfil", "Zona: Málaga o remoto.")), datos);
+
+        Assert.Equal([(EstadoRespuestaFormulario.NecesitaTuRespuesta, SalidaResponderFormulario.MotivoCitaNoEsta),
+                (EstadoRespuestaFormulario.Propuesta, (string?)null)], respuestas.Select(r => (r.Estado, r.Motivo)));
+    }
+
     public static TheoryData<string> SalidasNoValidas => new()
     {
         "[]",

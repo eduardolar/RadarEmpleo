@@ -109,7 +109,8 @@ public static partial class RespuestasHabituales
         return DocumentoPerfil.Partir(texto.ToString());
     }
 
-    private static bool EsLaSeccion(string titulo) => string.Equals(titulo, Titulo, StringComparison.OrdinalIgnoreCase);
+    /// <summary>¿Es <paramref name="titulo"/> el de esta sección (sin mirar mayúsculas)?</summary>
+    public static bool EsLaSeccion(string titulo) => string.Equals(titulo, Titulo, StringComparison.OrdinalIgnoreCase);
 
     private static void Comprobar(string texto, int maximo, string campo, string nombre)
     {
