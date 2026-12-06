@@ -109,10 +109,13 @@ public sealed class LimiteCanjear
         _fallos++;
     }
 
-    /// <summary>Pasada la ventana (o con el reloj hacia atrás), los fallos dejan de contar.</summary>
+    /// <summary>
+    /// Pasada la ventana, los fallos dejan de contar; también si el reloj vuelve atrás más de una ventana (un cambio de hora
+    /// del sistema). Un retroceso menor no la reinicia: dos peticiones que leen la hora casi a la vez no pueden vaciarla.
+    /// </summary>
     private void Renovar(DateTime ahoraUtc)
     {
         var transcurrido = ahoraUtc - _inicio;
-        if (transcurrido < TimeSpan.Zero || transcurrido >= Ventana) _fallos = 0;
+        if (transcurrido >= Ventana || transcurrido <= -Ventana) _fallos = 0;
     }
 }

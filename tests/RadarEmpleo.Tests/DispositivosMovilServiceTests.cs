@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using RadarEmpleo.Domain;
+using RadarEmpleo.Services;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Movil;
 
@@ -205,6 +206,53 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
 
         Reloj.Avanzar(TimeSpan.FromSeconds(40));
         Assert.Equal("Móvil de Ana", (await _servicio.CanjearAsync(codigo)).Nombre);
+    }
+
+    /// <summary>
+    /// Muchos canjes a la vez con códigos que no valen: nunca más de <see cref="LimiteCanjear.PorMinuto"/> fallos (409); el
+    /// resto, 429. Con el reloj del sistema y con uno que va un poco hacia atrás en cada lectura (lo que pasaría si la hora
+    /// se leyera fuera del cerrojo y llegara antes la petición que la leyó más tarde).
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Canjear_MuchosALaVez_NuncaPasanMasDeCincoFallos(bool relojHaciaAtras)
+    {
+        IClock reloj = relojHaciaAtras ? new RelojHaciaAtras(AhoraInicial) : new RelojSistema();
+        var servicio = new DispositivosMovilService(Factory, reloj,
+            Microsoft.Extensions.Options.Options.Create(new OpcionesMovil { DireccionRemota = Direccion }), _registro);
+        servicio.CrearVinculo("Móvil de Ana");
+        const int peticiones = 64;
+
+        var resultados = await Task.WhenAll(Enumerable.Range(0, peticiones).Select(i => Task.Run(async () =>
+        {
+            try
+            {
+                await servicio.CanjearAsync($"{i:D2}".PadRight(ReglasMovil.LargoSecreto, 'x'));
+                return 200;
+            }
+            catch (ReglaNegocioException)
+            {
+                return 409;
+            }
+            catch (DemasiadosIntentosException)
+            {
+                return 429;
+            }
+        })));
+
+        Assert.Equal((LimiteCanjear.PorMinuto, peticiones - LimiteCanjear.PorMinuto),
+            (resultados.Count(r => r == 409), resultados.Count(r => r == 429)));
+        await using var db = CreateContext();
+        Assert.Equal(0, await db.DispositivosMovil.CountAsync());
+    }
+
+    /// <summary>Un reloj que, en cada lectura, da un milisegundo menos que la anterior.</summary>
+    private sealed class RelojHaciaAtras(DateTime inicio) : IClock
+    {
+        private long _ticks = inicio.Ticks;
+
+        public DateTime AhoraUtc => new(Interlocked.Add(ref _ticks, -TimeSpan.TicksPerMillisecond), DateTimeKind.Utc);
     }
 
     [Theory]

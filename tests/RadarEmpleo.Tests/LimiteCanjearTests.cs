@@ -38,13 +38,28 @@ public class LimiteCanjearTests
         Assert.Equal(TimeSpan.FromSeconds(30), limite.Espera(Ahora.AddMinutes(1).AddSeconds(30)));
     }
 
-    /// <summary>Con el reloj hacia atrás (un cambio de hora del sistema), no se queda bloqueado más de un minuto.</summary>
+    /// <summary>Con el reloj hacia atrás más de una ventana (un cambio de hora del sistema), no se queda bloqueado.</summary>
     [Fact]
-    public void ConElRelojHaciaAtras_NoSeQuedaBloqueado()
+    public void ConElRelojHaciaAtrasMasDeUnaVentana_NoSeQuedaBloqueado()
     {
         var limite = new LimiteCanjear();
         for (var i = 0; i < LimiteCanjear.PorMinuto; i++) limite.ApuntarFallo(Ahora);
 
         Assert.Null(limite.Espera(Ahora.AddHours(-1)));
+        Assert.Null(limite.Espera(Ahora.AddMinutes(-1)));
+    }
+
+    /// <summary>
+    /// Un retroceso menor que la ventana (dos peticiones que leen la hora casi a la vez) no la vacía: cada hora un poco
+    /// anterior sigue sumando fallos y bloqueando.
+    /// </summary>
+    [Fact]
+    public void ConElRelojUnPocoHaciaAtras_LosFallosSiguenContando()
+    {
+        var limite = new LimiteCanjear();
+        for (var i = 0; i < LimiteCanjear.PorMinuto; i++) limite.ApuntarFallo(Ahora.AddMilliseconds(-i));
+
+        Assert.Equal(TimeSpan.FromMinutes(1).Add(TimeSpan.FromMilliseconds(5)), limite.Espera(Ahora.AddMilliseconds(-5)));
+        Assert.Equal(TimeSpan.FromTicks(1), limite.Espera(Ahora.AddMinutes(1).AddTicks(-1)));
     }
 }

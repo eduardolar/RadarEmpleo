@@ -82,11 +82,13 @@ public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> fac
     /// </summary>
     public async Task<MovilVinculadoDto> CanjearAsync(string? codigo, string? tokenAnterior = null)
     {
-        var ahora = reloj.AhoraUtc;
         var hash = ReglasMovil.FormatoValido(codigo) ? ReglasMovil.Hash(codigo!) : null;
+        DateTime ahora;
         CodigoPendiente pendiente;
         lock (_cerrojo)
         {
+            // La hora, con el cerrojo tomado: así el límite ve los canjes en orden.
+            ahora = reloj.AhoraUtc;
             if (hash is null) throw CanjeFallido(DispositivosMovilMensajes.CodigoNoValido, CodigosMovil.CodigoNoValido);
             if (_limite.Espera(ahora) is { } espera)
             {
