@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration.Json;
+using Microsoft.Extensions.Configuration.Memory;
 
 namespace RadarEmpleo.Api.Configuracion;
 
@@ -16,14 +17,31 @@ public static class ConfiguracionLocal
     /// las variables de entorno y los argumentos de línea de comandos de la aplicación: así pisa a
     /// appsettings.json, pero <c>--RadarEmpleo:RutaBaseDatos=…</c> o una variable de entorno siempre
     /// mandan sobre él. Si no hay ningún JSON todavía, se pone el primero. Si lo que ya hay (los appsettings, el entorno y
-    /// los argumentos) no dice modo Local, no se añade: va <see cref="ArchivoDemo"/> en su lugar.
+    /// los argumentos) no dice modo Local, no se añade: va <see cref="ArchivoDemo"/> en su lugar. En Local, además,
+    /// <see cref="HostsPorDefecto"/> por debajo de todo.
     /// </summary>
     public static void Anadir(IConfigurationManager configuracion)
     {
         if (EsModoLocal(configuracion))
+        {
             InsertarTrasLosJson(configuracion, new JsonConfigurationSource { Path = Archivo, Optional = true, ReloadOnChange = true });
+            // Lo primero, así cualquier otra fuente lo pisa.
+            configuracion.Sources.Insert(0, new FuenteHostsPorDefecto());
+        }
         else
             InsertarTrasLosJson(configuracion, new JsonConfigurationSource { Path = ArchivoDemo, Optional = true });
+    }
+
+    /// <summary>
+    /// <c>AllowedHosts</c> en Local si ninguna configuración lo dice: el de <c>appsettings.json</c>. Sin él, al arrancar la
+    /// API desde otra carpeta (sin <c>appsettings.json</c> al lado) se aceptaría cualquier <c>Host</c> (DNS rebinding).
+    /// </summary>
+    public const string HostsPorDefecto = "localhost;127.0.0.1;[::1]";
+
+    /// <summary><see cref="HostsPorDefecto"/> como fuente de configuración, para reconocerla al quitarla en la demo.</summary>
+    private sealed class FuenteHostsPorDefecto : MemoryConfigurationSource
+    {
+        public FuenteHostsPorDefecto() => InitialData = [new("AllowedHosts", HostsPorDefecto)];
     }
 
     /// <summary>
@@ -54,7 +72,8 @@ public static class ConfiguracionLocal
 
     /// <summary>
     /// Después de crear la app, con toda la configuración ya puesta (también la de los tests, que llega tarde): si el modo no
-    /// es Local, quita <see cref="Archivo"/>, por si se añadió antes de saberlo. Si al quitarlo el modo pasa a ser Local, era
+    /// es Local, quita <see cref="Archivo"/> y <see cref="HostsPorDefecto"/>, por si se añadieron antes de saberlo (la demo
+    /// tiene que decir su propio <c>AllowedHosts</c>). Si al quitarlo el modo pasa a ser Local, era
     /// ese archivo el que ponía la demo: no se admite.
     /// </summary>
     /// <exception cref="InvalidOperationException">El modo de la demo venía de <see cref="Archivo"/>.</exception>
@@ -64,6 +83,7 @@ public static class ConfiguracionLocal
         var fuentes = configuracion.Sources;
         var locales = fuentes.Where(fuente => fuente is FileConfigurationSource { Path: Archivo }).ToList();
         foreach (var fuente in locales) fuentes.Remove(fuente);
+        foreach (var fuente in fuentes.OfType<FuenteHostsPorDefecto>().ToList()) fuentes.Remove(fuente);
         if (locales.Count > 0 && EsModoLocal(configuracion)) throw new InvalidOperationException(MensajeModoEnLocal);
     }
 

@@ -5,15 +5,14 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using RadarEmpleo.Api.Seguridad;
+using RadarEmpleo.Domain;
 
 namespace RadarEmpleo.Api.Configuracion;
 
 /// <summary>
 /// Lo que protege la demo publicada del abuso (F13, PR 9): la IP real que pone el proxy de Render (con un número fijo de
 /// saltos), un limitador de peticiones por IP y otro más estricto para las escrituras (ráfaga → 429) y un cuerpo de 64 KB como mucho (→ 413). Solo en la demo:
-/// en Local no se añade nada de eso. En los dos modos, las políticas con nombre de cada acción (la de canjear el código
-/// del móvil, <see cref="LimiteCanjear"/>), con el mismo 429.
+/// en Local no se añade nada de eso (el límite de canjear el código del móvil lo lleva su servicio, <see cref="LimiteCanjear"/>).
 /// </summary>
 public static class ProteccionDemo
 {
@@ -36,11 +35,10 @@ public static class ProteccionDemo
     /// Registra el limitador: una ventana de un minuto por IP con <c>Demo:PeticionesPorMinuto</c> peticiones y, encadenada,
     /// otra con <c>Demo:EscriturasPorMinuto</c> solo para lo que cambia algo (las lecturas no cuentan en ella), con la misma
     /// clave por IP; solo en la demo. Se lee al resolver las opciones, para que valga también la configuración de los tests.
-    /// En los dos modos, la política de <see cref="LimiteCanjear"/>.
     /// </summary>
     public static void Registrar(IServiceCollection servicios)
     {
-        servicios.AddRateLimiter(LimiteCanjear.Registrar);
+        servicios.AddRateLimiter(_ => { });
         servicios.AddOptions<RateLimiterOptions>().Configure<IConfiguration, IServiceProvider>((opciones, configuracion, proveedor) =>
         {
             opciones.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -80,11 +78,12 @@ public static class ProteccionDemo
     /// <summary>
     /// En la demo, al principio de la tubería: la IP del cliente sale de <c>X-Forwarded-For</c> mirando solo los
     /// <c>Demo:SaltosProxy</c> últimos saltos (los que añade el proxy; lo que el cliente ponga delante no cuenta), luego
-    /// el tope del cuerpo y el limitador. En Local, solo el limitador, que allí únicamente tiene las políticas con nombre.
+    /// el tope del cuerpo y el limitador. En Local, nada.
     /// </summary>
     public static void Usar(WebApplication app)
     {
-        if (ConfiguracionDemo.EsDemo(app.Services)) UsarProxyYCuerpo(app);
+        if (!ConfiguracionDemo.EsDemo(app.Services)) return;
+        UsarProxyYCuerpo(app);
         app.UseRateLimiter();
     }
 

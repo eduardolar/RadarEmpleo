@@ -43,6 +43,7 @@ public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> fac
     ILogger<DispositivosMovilService> log)
 {
     private readonly Lock _cerrojo = new();
+    private readonly LimiteCanjear _limite = new();
     private CodigoPendiente? _pendiente;
 
     private sealed class CodigoPendiente(string hash, string nombre, DateTime caduca)
@@ -74,22 +75,34 @@ public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> fac
 
     /// <summary>
     /// Canjea el código del QR por el token de un móvil nuevo. 409 si el código no vale, ya se ha usado o ha caducado (y un
-    /// aviso en el log con el motivo, nunca con el código).
+    /// aviso en el log con el motivo, nunca con el código). Tras <see cref="LimiteCanjear.PorMinuto"/> fallos con un código
+    /// bien formado en un minuto, <see cref="DemasiadosIntentosException"/> (429) aunque el código sea bueno; un código mal
+    /// formado no cuenta. Si el móvil ya estaba vinculado y manda su <paramref name="tokenAnterior"/>, ese móvil queda
+    /// desvinculado en la misma operación: al escanear un QR nuevo, el token viejo deja de valer (si el canje falla, sigue).
     /// </summary>
-    public async Task<MovilVinculadoDto> CanjearAsync(string? codigo)
+    public async Task<MovilVinculadoDto> CanjearAsync(string? codigo, string? tokenAnterior = null)
     {
-        var ahora = reloj.AhoraUtc;
         var hash = ReglasMovil.FormatoValido(codigo) ? ReglasMovil.Hash(codigo!) : null;
+        DateTime ahora;
         CodigoPendiente pendiente;
         lock (_cerrojo)
         {
-            if (hash is null || _pendiente is null || !MismoHash(_pendiente.Hash, hash))
-                throw CanjeFallido(DispositivosMovilMensajes.CodigoNoValido, CodigosMovil.CodigoNoValido);
+            // La hora, con el cerrojo tomado: así el límite ve los canjes en orden.
+            ahora = reloj.AhoraUtc;
+            if (hash is null) throw CanjeFallido(DispositivosMovilMensajes.CodigoNoValido, CodigosMovil.CodigoNoValido);
+            if (_limite.Comprobar(ahora) is { } rechazo)
+            {
+                // Una vez por bloqueo: una ráfaga no llena el log.
+                if (rechazo.Primero) log.LogWarning("Canje rechazado: demasiados intentos fallidos de vincular un móvil.");
+                throw new DemasiadosIntentosException(DispositivosMovilMensajes.DemasiadosIntentos, rechazo.Espera);
+            }
+            if (_pendiente is null || !MismoHash(_pendiente.Hash, hash))
+                throw Fallo(DispositivosMovilMensajes.CodigoNoValido, CodigosMovil.CodigoNoValido);
             pendiente = _pendiente;
             if (pendiente.Usado)
-                throw CanjeFallido(DispositivosMovilMensajes.CodigoUsado, CodigosMovil.CodigoUsado);
+                throw Fallo(DispositivosMovilMensajes.CodigoUsado, CodigosMovil.CodigoUsado);
             if (ahora >= pendiente.Caduca)
-                throw CanjeFallido(DispositivosMovilMensajes.CodigoCaducado, CodigosMovil.CodigoCaducado);
+                throw Fallo(DispositivosMovilMensajes.CodigoCaducado, CodigosMovil.CodigoCaducado);
             // Usado ya antes de guardar: otro canje a la vez con el mismo código da «ya usado».
             pendiente.Usado = true;
         }
@@ -99,8 +112,16 @@ public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> fac
         try
         {
             await using var db = await factory.CreateDbContextAsync();
+            await using var transaccion = await db.Database.BeginTransactionAsync();
+            if (ReglasMovil.FormatoValido(tokenAnterior))
+            {
+                var hashAnterior = ReglasMovil.Hash(tokenAnterior!);
+                await db.DispositivosMovil.Where(d => d.HashToken == hashAnterior && d.FechaRevocado == null)
+                    .ExecuteUpdateAsync(s => s.SetProperty(d => d.FechaRevocado, (DateTime?)ahora));
+            }
             db.DispositivosMovil.Add(dispositivo);
             await db.SaveChangesAsync();
+            await transaccion.CommitAsync();
         }
         catch
         {
@@ -109,6 +130,14 @@ public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> fac
             throw;
         }
         return new MovilVinculadoDto(dispositivo.Id, dispositivo.Nombre, token);
+
+        // Un código bien formado que no vale: cuenta para el límite (se llama con el cerrojo tomado). También el ya usado: es
+        // el bueno de antes, y así repetirlo tampoco sirve para probar sin límite.
+        ReglaNegocioException Fallo(string mensaje, string codigoError)
+        {
+            _limite.ApuntarFallo(ahora);
+            return CanjeFallido(mensaje, codigoError);
+        }
     }
 
     /// <summary>

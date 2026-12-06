@@ -604,12 +604,19 @@ public sealed class ArranqueDemoTests
         Assert.Equal(ConfiguracionDemo.MensajeEntorno, error.Message);
     }
 
-    /// <summary>En Local no se mira nada de esto: la BD por defecto, el endpoint «Local» y los agentes son lo normal.</summary>
+    /// <summary>
+    /// En Local no se mira nada de esto: la BD por defecto, el endpoint «Local» y los agentes son lo normal. Solo que
+    /// <c>AllowedHosts</c> sea concreto (<see cref="HostsPermitidosApiTests"/>).
+    /// </summary>
     [Fact]
     public void EnLocal_NoCambiaNada()
     {
         var conLocal = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Kestrel:Endpoints:Local:Url"] = "http://localhost:6199" }).Build();
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Kestrel:Endpoints:Local:Url"] = "http://localhost:6199",
+                ["AllowedHosts"] = ConfiguracionLocal.HostsPorDefecto
+            }).Build();
 
         ConfiguracionDemo.ExigirArranqueSeguro(new OpcionesRadar(), new OpcionesAgentes { Habilitado = true }, conLocal, "Development");
     }
