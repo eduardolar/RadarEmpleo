@@ -121,7 +121,7 @@ public static class SalidaRedactar
         foreach (var nuevo in nuevos)
         {
             var texto = Normalizado(nuevo.Texto);
-            var cita = Textos.Recortar(SalidaRevisar.Comparable(texto), ReglasCandidatura.LargoMaximoCampo).Trim();
+            var cita = Textos.Recortar(Citas.Comparable(texto), ReglasCandidatura.LargoMaximoCampo).Trim();
             if (ProblemaCaracteres(texto) is { } problema) fallos.Add(new FalloCandidatura(tipo, nuevo.Tramo, cita, problema, ArregloFijo));
             else if (PromptRedactar.SeVeTalCual(texto)) aplicables.Add(nuevo with { Texto = texto });
             else fallos.Add(new FalloCandidatura(tipo, nuevo.Tramo, cita, ProblemaFijo, ArregloFijo));
