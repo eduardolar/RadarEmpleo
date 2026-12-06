@@ -391,9 +391,19 @@ describe('EnviosService', () => {
       expect(service.ultimoDe(12)?.estado).toBe('LoTerminasTu');
     });
 
-    it('lee los canales y la hoja', () => {
+    it('lee los canales, que se quedan para la candidatura, y la hoja', () => {
+      const canales = {
+        canalPrevisto: 'InfoJobs' as const,
+        canalSugerido: 'InfoJobs' as const,
+        permitidos: ['Correo' as const, 'InfoJobs' as const],
+      };
+      expect(service.canalesDe(12)).toBeNull();
       service.canales(12).subscribe();
-      expect(http.expectOne(`${URL_CANDIDATURA}/canales`).request.method).toBe('GET');
+      const peticion = http.expectOne(`${URL_CANDIDATURA}/canales`);
+      expect(peticion.request.method).toBe('GET');
+      peticion.flush(canales);
+      expect(service.canalesDe(12)).toEqual(canales);
+      expect(service.canalesDe(13)).toBeNull();
       service.hoja(5).subscribe();
       expect(http.expectOne(`${URL_ENVIO}/hoja`).request.method).toBe('GET');
     });

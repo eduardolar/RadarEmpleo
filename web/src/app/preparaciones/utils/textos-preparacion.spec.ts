@@ -416,6 +416,12 @@ describe('textoGastoReintentar y textoSiguientePaso', () => {
     );
     expect(textoSiguientePaso({ dudas: [], conCarta: true }, 'hecho')).toBeNull();
   });
+
+  it('si el canal previsto es un portal, dice que la envíe por el portal', () => {
+    expect(textoSiguientePaso({ dudas: [], conCarta: false }, 'portal')).toBe(
+      'Siguiente paso: repasa el CV y envíala con «Enviar por el portal», arriba.',
+    );
+  });
 });
 
 describe('lo que hay que revisar a mano', () => {

@@ -32,6 +32,12 @@ export function normalizarEnlace(enlace: string | null | undefined): string | nu
   return esUrl(conEsquema)?.hostname.includes('.') ? conEsquema : null;
 }
 
+/** El enlace normalizado si es https (el único que se abre en otra pestaña desde la app, como en la API); si no, null */
+export function enlaceHttps(enlace: string | null | undefined): string | null {
+  const normalizado = normalizarEnlace(enlace);
+  return normalizado && /^https:\/\//i.test(normalizado) ? normalizado : null;
+}
+
 export const enlaceWeb: ValidatorFn = (control: AbstractControl): ValidationErrors | null =>
   normalizarEnlace(control.value as string | null) === null ? { enlaceWeb: true } : null;
 

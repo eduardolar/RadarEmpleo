@@ -95,6 +95,8 @@ describe('FichaPageComponent', () => {
       .filter((r) => !r.cancelled);
     expect(envios.length).toBeLessThanOrEqual(1);
     envios.forEach((r) => r.flush([]));
+    // Ni los canales por los que ofrece enviarla
+    http.match((r) => /^\/api\/candidaturas\/\d+\/envios\/canales$/.test(r.url));
     http.verify();
   });
 
@@ -107,8 +109,9 @@ describe('FichaPageComponent', () => {
   }
 
   function destacados(): string[] {
+    // El relleno, con mat-flat-button o con [matButton]="'filled'"
     return botonesDeEstado()
-      .filter((b) => b.hasAttribute('mat-flat-button'))
+      .filter((b) => b.classList.contains('mat-mdc-unelevated-button'))
       .map((b) => b.textContent!.trim());
   }
 
@@ -1904,6 +1907,19 @@ describe('FichaPageComponent', () => {
         const marcar = boton('Ya la envié por mi cuenta');
         expect(marcar.hasAttribute('mat-stroked-button')).toBe(true);
         expect(siguientePaso()).toContain('envíala con «Revisar y enviar por correo», arriba');
+      });
+
+      it('con un portal previsto, el siguiente paso dice que la envíe por el portal', async () => {
+        await entrar('Preparada', [lista()]);
+
+        http.expectOne('/api/candidaturas/1/envios/canales').flush({
+          canalPrevisto: 'InfoJobs',
+          canalSugerido: 'InfoJobs',
+          permitidos: ['Correo', 'InfoJobs'],
+        });
+        await pasan(MARGEN_PINTADO_MS);
+
+        expect(siguientePaso()).toContain('envíala con «Enviar por el portal», arriba');
       });
 
       it('sin la preparación Lista no sale y «Marcar enviada» sigue siendo el paso siguiente', async () => {

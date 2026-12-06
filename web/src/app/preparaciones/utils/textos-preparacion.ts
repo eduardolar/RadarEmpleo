@@ -410,10 +410,10 @@ export function textoGastoReintentar(
 }
 
 /**
- * Lo que toca tras preparar: enviarla con el panel del correo (`correo`), de otra forma (`otro`) o
- * nada, porque ya se ha enviado o hay un correo en marcha (`hecho`)
+ * Lo que toca tras preparar: enviarla con el panel del correo (`correo`), solicitarla en el portal de la
+ * oferta (`portal`), de otra forma (`otro`) o nada, porque ya se ha enviado o hay un envío en marcha (`hecho`)
  */
-export type PasoEnvio = 'correo' | 'otro' | 'hecho';
+export type PasoEnvio = 'correo' | 'portal' | 'otro' | 'hecho';
 
 /**
  * La línea de «siguiente paso» de una Lista: lo que hay que revisar a mano y las dudas primero, si los hay. null si
@@ -429,7 +429,9 @@ export function textoSiguientePaso(
   const envia =
     paso === 'correo'
       ? 'envíala con «Revisar y enviar por correo», arriba'
-      : 'envía la candidatura';
+      : paso === 'portal'
+        ? 'envíala con «Enviar por el portal», arriba'
+        : 'envía la candidatura';
   const antes = [
     ...(hayQueRevisarAMano(preparacion) ? ['corrige lo que se indica abajo'] : []),
     ...(preparacion.dudas.length > 0

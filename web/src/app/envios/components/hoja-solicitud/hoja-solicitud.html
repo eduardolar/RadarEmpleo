@@ -116,7 +116,12 @@
     @if (puedeActuar()) {
       <section>
         <h4 class="etiqueta text-on-surface-variant">Cuando la hayas enviado</h4>
-        <mat-form-field floatLabel="always" appearance="outline" class="mt-2 w-full">
+        <mat-form-field
+          floatLabel="always"
+          appearance="outline"
+          subscriptSizing="dynamic"
+          class="mt-2 w-full"
+        >
           <mat-label>Lo que te dice el portal (opcional)</mat-label>
           <textarea
             matInput
@@ -127,7 +132,9 @@
             (input)="alEscribir($event)"
           ></textarea>
           <mat-hint>Pega el mensaje de confirmación para guardarlo en la ficha.</mat-hint>
-          <mat-hint align="end">{{ texto().length }}/{{ largoConfirmacion }}</mat-hint>
+          <mat-hint align="end" class="whitespace-nowrap"
+            >{{ texto().length }}/{{ largoConfirmacion }}</mat-hint
+          >
         </mat-form-field>
         <div class="mt-3 flex flex-wrap gap-3">
           <button

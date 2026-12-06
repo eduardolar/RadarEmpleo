@@ -6,7 +6,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
 import { filter, Observable } from 'rxjs';
-import { normalizarEnlace } from '../../../candidaturas/utils/normalizar-enlace';
+import { enlaceHttps } from '../../../candidaturas/utils/normalizar-enlace';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
 import { urlArchivo } from '../../../documentos/utils/url-archivo';
 import {
@@ -81,10 +81,7 @@ export class HojaSolicitud {
   protected readonly portal = computed(() => nombreCanal(this.envio().canal));
   protected readonly hoja = signal<HojaEnvio | null>(null);
   /** Como la API: solo un enlace https se abre desde aquí */
-  protected readonly enlaceOferta = computed(() => {
-    const enlace = normalizarEnlace(this.hoja()?.enlace);
-    return enlace && /^https:\/\//i.test(enlace) ? enlace : null;
-  });
+  protected readonly enlaceOferta = computed(() => enlaceHttps(this.hoja()?.enlace));
   protected readonly errorCarga = signal<string | null>(null);
   private readonly intento = signal(0);
   protected readonly texto = signal('');
