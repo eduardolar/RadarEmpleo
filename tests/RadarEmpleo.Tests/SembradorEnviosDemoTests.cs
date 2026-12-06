@@ -315,8 +315,9 @@ public sealed class SembradorEnviosDemoTests : ArnesSqliteTests, IDisposable
     public async Task LaSalida_PasaElComprobadorDeDatosPersonales()
     {
         await Sembrador().SembrarAsync();
+        // Una copia de la BD (que en los tests es en memoria) con su propio nombre, nunca en la ruta de la BD de la demo.
         await using (var db = CreateContext())
-            await db.Database.ExecuteSqlRawAsync("VACUUM INTO {0}", Path.Combine(_raiz, "radar-demo.db"));
+            await db.Database.ExecuteSqlRawAsync("VACUUM INTO {0}", Path.Combine(_raiz, "salida-demo.db"));
 
         var salida = new StringWriter();
         var codigo = Consola.Ejecutar(["carpeta", _raiz, "--config", Path.Combine(AppContext.BaseDirectory, "datos-personales")], salida, null);
