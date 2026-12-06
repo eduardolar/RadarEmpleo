@@ -260,10 +260,10 @@ export class PanelPreparacion {
 
   protected readonly pasos = computed(() => {
     const p = this.preparacion();
-    const actual = PASOS.findIndex((paso) => paso === p.estado);
     const vuelta = textoVuelta(p);
     // Revisar otra vez no corrige sola: el paso de corregir no se enseña
     const pasos = p.revisandoOtraVez ? PASOS.filter((paso) => paso !== 'Corrigiendo') : PASOS;
+    const actual = pasos.findIndex((paso) => paso === p.estado);
     return pasos.map((paso, i) => {
       // Corrigiendo se repite: tras la primera corrección ya cuenta como hecho aunque se vuelva a revisar
       const situacion: SituacionPaso =
@@ -480,6 +480,8 @@ export class PanelPreparacion {
       this.ocupada();
       this.operable();
       this.usarIgualmenteDisponible();
+      this.pasoEnvio();
+      this.puedeVolverARevisar();
       const activo = this.documento.activeElement;
       if (this.focoDentro && (activo === null || activo === this.documento.body)) {
         this.marco().nativeElement.focus({ preventScroll: true });

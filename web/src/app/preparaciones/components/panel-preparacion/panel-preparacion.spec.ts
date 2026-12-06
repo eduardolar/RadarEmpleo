@@ -960,6 +960,17 @@ describe('PanelPreparacion', () => {
       expect(gasto()).toEqual([]);
     });
 
+    it('si el botón con el foco se va porque la candidatura ya se ha enviado, el foco vuelve al marco', () => {
+      crear(LISTA);
+      boton('Pedir otra revisión').focus();
+
+      fixture.componentRef.setInput('pasoEnvio', 'hecho');
+      fixture.detectChanges();
+
+      expect(botones()).toEqual([]);
+      expect(document.activeElement).toBe(marco());
+    });
+
     it('cancelarla dice que la preparación quedará como estaba', () => {
       abrirDialogo.mockReturnValueOnce({ afterClosed: () => of(false) });
       crear(REVISANDO);
