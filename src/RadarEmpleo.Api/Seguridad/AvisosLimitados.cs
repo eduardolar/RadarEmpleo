@@ -37,4 +37,11 @@ public sealed class AvisosLimitados
 
     /// <summary>Lo que se añade al final del aviso: nada, o « Y N más sin avisar desde el aviso anterior.».</summary>
     public static string Sufijo(int callados) => callados == 0 ? "" : $" Y {callados} más sin avisar desde el aviso anterior.";
+
+    /// <summary>
+    /// Un texto de la petición (la ruta, ya descodificada) para el log: sin caracteres de control, que podrían partir la
+    /// línea o fingir otra.
+    /// </summary>
+    public static string ParaLog(string? texto) =>
+        texto is null ? "" : texto.Any(char.IsControl) ? string.Concat(texto.Where(c => !char.IsControl(c))) : texto;
 }

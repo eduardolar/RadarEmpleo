@@ -190,6 +190,34 @@ public sealed partial class TokenMovilApiTests
         Assert.DoesNotContain(registro.Mensajes(), m => m.Contains(tokenFalso, StringComparison.Ordinal) || m.Contains("INFO falso", StringComparison.Ordinal));
     }
 
+    /// <summary>La ruta va al log sin caracteres de control: una ruta con «%0D%0A» no parte la línea ni finge otra.</summary>
+    [Fact]
+    public async Task LaRutaDelAviso_SaleSinCaracteresDeControl()
+    {
+        var registro = new CapturadorRegistro();
+        using var fabrica = Fabrica(registro: registro);
+        using var http = fabrica.CreateClient();
+
+        await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas%0D%0Awarn:%09falso", CanalPeticion.Remoto));
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await Enviar(http, HttpMethod.Get, "/api/x%0Ainfo:%1Bfalso", CanalPeticion.Desconocido)).StatusCode);
+
+        Assert.Equal([
+            "Petición sin un móvil vinculado por el canal remoto: GET /api/candidaturaswarn:falso desde desconocida.",
+            "Petición rechazada: no llega ni por el canal del PC ni por el del móvil. GET /api/xinfo:falso."
+        ], registro.Mensajes().Where(m => m.StartsWith("Petición", StringComparison.Ordinal)).ToList());
+    }
+
+    [Theory]
+    [InlineData("/api/candidaturas", "/api/candidaturas")]
+    [InlineData("/api/ca\r\nndidaturas", "/api/candidaturas")]
+    [InlineData("\u0000\u001b[31m/api\u007f\u0085", "[31m/api")]
+    [InlineData("/api/ñandú ✓", "/api/ñandú ✓")]
+    [InlineData("", "")]
+    [InlineData(null, "")]
+    public void ParaLog_QuitaLosCaracteresDeControl(string? texto, string esperado) =>
+        Assert.Equal(esperado, AvisosLimitados.ParaLog(texto));
+
     /// <summary>
     /// Los 403 de Funnel y del canal desconocido también avisan como mucho una vez por minuto cada uno, con cuántos se han
     /// callado: cualquier web abierta en el PC podría provocarlos en bucle.

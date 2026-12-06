@@ -47,7 +47,7 @@ public sealed class TokenMovilMiddleware(RequestDelegate siguiente, ILogger<Toke
 
         if (_avisos.Toca(reloj.AhoraUtc, out var callados))
             registro.LogWarning("Petición sin un móvil vinculado por el canal remoto: {Metodo} {Ruta} desde {Ip}.{Callados}",
-                http.Request.Method, http.Request.Path, IpCliente(http), AvisosLimitados.Sufijo(callados));
+                http.Request.Method, AvisosLimitados.ParaLog(http.Request.Path.Value), IpCliente(http), AvisosLimitados.Sufijo(callados));
         http.Response.StatusCode = StatusCodes.Status401Unauthorized;
         await problemas.WriteAsync(new ProblemDetailsContext
         {

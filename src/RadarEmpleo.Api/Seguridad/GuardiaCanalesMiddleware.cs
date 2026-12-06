@@ -39,7 +39,7 @@ public sealed class GuardiaCanalesMiddleware(RequestDelegate siguiente, ILogger<
         {
             if (_avisosFunnel.Toca(reloj.AhoraUtc, out var callados))
                 registro.LogWarning("Petición rechazada: ha llegado por Tailscale Funnel. {Metodo} {Ruta}.{Callados}",
-                    http.Request.Method, http.Request.Path, AvisosLimitados.Sufijo(callados));
+                    http.Request.Method, AvisosLimitados.ParaLog(http.Request.Path.Value), AvisosLimitados.Sufijo(callados));
             await Rechazar(http, problemas, TituloFunnel, MensajeFunnel, CodigoFunnel);
             return;
         }
@@ -48,7 +48,7 @@ public sealed class GuardiaCanalesMiddleware(RequestDelegate siguiente, ILogger<
         {
             if (_avisosCanal.Toca(reloj.AhoraUtc, out var callados))
                 registro.LogWarning("Petición rechazada: no llega ni por el canal del PC ni por el del móvil. {Metodo} {Ruta}.{Callados}",
-                    http.Request.Method, http.Request.Path, AvisosLimitados.Sufijo(callados));
+                    http.Request.Method, AvisosLimitados.ParaLog(http.Request.Path.Value), AvisosLimitados.Sufijo(callados));
             await Rechazar(http, problemas, TituloCanalNoPermitido, MensajeCanalNoPermitido, CodigoCanalNoPermitido);
             return;
         }
