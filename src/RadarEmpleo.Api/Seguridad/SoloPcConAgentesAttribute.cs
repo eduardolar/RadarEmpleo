@@ -120,6 +120,12 @@ public sealed class DisponibilidadAgentes(IClasificadorCanal clasificador, IOpti
     public bool DesdeElPc(HttpContext http) => clasificador.Canal(http) == CanalPeticion.Local;
 
     /// <summary>
+    /// Si de los documentos solo se puede ver el nombre (D7 de la F12): en modo Local, por cualquier canal que no sea el PC
+    /// (sin el archivo, su texto ni su ruta). En la demo, no: sus archivos de ejemplo se ven desde cualquier canal.
+    /// </summary>
+    public bool SoloNombreDeDocumentos(HttpContext http) => !EnDemo && !DesdeElPc(http);
+
+    /// <summary>
     /// Si la petición viene de la propia app RadarEmpleo, o de una herramienta (sin <c>Sec-Fetch-Site</c> ni <c>Origin</c>), y
     /// no de otra web abierta en el navegador (<see cref="Motivo"/> explica las reglas). Por el remoto, la app del móvil es
     /// también <c>https://{Movil:DireccionRemota}</c>: detrás de <c>tailscale serve</c> la API la ve por http, y un navegador

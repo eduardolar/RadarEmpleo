@@ -78,8 +78,12 @@ public sealed record HojaSolicitudDto(int EnvioId, CanalEnvio Canal, string Enla
     string? TextoCarta, IReadOnlyList<RespuestaHojaDto> RespuestasHabituales, IReadOnlyList<string> Avisos, string HashResumen,
     bool PuedeDecirQueLaEnviaste)
 {
-    /// <summary>La misma hoja sin acciones: como la ve quien no puede cambiar nada (el móvil, la demo, otra web).</summary>
-    public HojaSolicitudDto SoloLectura() => this with { PuedeDecirQueLaEnviaste = false };
+    /// <summary>
+    /// La misma hoja sin acciones: como la ve quien no puede cambiar nada (el móvil, la demo, otra web). Con
+    /// <paramref name="sinContenido"/> (el móvil en modo Local, D7 de la F12), además sin el texto de la carta.
+    /// </summary>
+    public HojaSolicitudDto SoloLectura(bool sinContenido) =>
+        this with { PuedeDecirQueLaEnviaste = false, TextoCarta = sinContenido ? null : TextoCarta };
 }
 
 /// <summary>Qué es un adjunto: el front sabe cuál es la carta sin mirar el nombre.</summary>

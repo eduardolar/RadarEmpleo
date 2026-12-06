@@ -13,8 +13,7 @@ public sealed class SoloPcSalvoDemoAttribute : Attribute, IAuthorizationFilter
 {
     public void OnAuthorization(AuthorizationFilterContext contexto)
     {
-        var disponibilidad = contexto.HttpContext.RequestServices.GetRequiredService<DisponibilidadAgentes>();
-        if (!disponibilidad.EnDemo && !disponibilidad.DesdeElPc(contexto.HttpContext))
+        if (contexto.HttpContext.RequestServices.GetRequiredService<DisponibilidadAgentes>().SoloNombreDeDocumentos(contexto.HttpContext))
             contexto.Result = SoloPcConAgentesAttribute.Prohibido(DisponibilidadAgentes.MensajeSoloElPc);
     }
 }

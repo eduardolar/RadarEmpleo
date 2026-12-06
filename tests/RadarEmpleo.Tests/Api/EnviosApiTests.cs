@@ -1015,16 +1015,27 @@ public sealed class EnviosApiTests
         Assert.Equal((EstadoCandidatura.Enviada, 1), (candidatura.Estado, candidatura.Notas.Count));
     }
 
-    [Fact]
-    public async Task Hoja_DesdeElMovil_SeVeSinAcciones()
+    /// <summary>
+    /// La hoja se ve por cualquier canal, pero desde el móvil en modo Local sin acciones ni el texto de la carta (D7 de la
+    /// F12: de los documentos, solo el nombre). Desde el PC y en la demo, la carta llega.
+    /// </summary>
+    [Theory]
+    [InlineData("Local", CanalPeticion.Local, true, true)]
+    [InlineData("Local", CanalPeticion.Remoto, false, false)]
+    [InlineData("Demo", CanalPeticion.Publico, false, true)]
+    public async Task Hoja_DesdeElMovilSinAccionesNiElTextoDeLaCarta(string modo, CanalPeticion canal, bool puedeDecir, bool conCarta)
     {
-        using var fabrica = Fabrica(CanalPeticion.Remoto);
+        const string carta = "Estimado equipo de Acme Software:\n\nMe interesa el puesto.";
+        using var fabrica = Fabrica(canal, modo);
         var p = await PreparadaAsync(fabrica);
         await using (var db = await BdAsync(fabrica))
         {
             (await db.Candidaturas.SingleAsync(c => c.Id == p.CandidaturaId, cancellationToken: TestContext.Current.CancellationToken)).Enlace = "https://www.linkedin.com/jobs/view/4000000003";
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
+        using (var docx = DocxDePrueba.Crear(DocxDePrueba.P(DocxDePrueba.R("Estimado equipo de Acme Software:")) +
+                   DocxDePrueba.P(DocxDePrueba.R("Me interesa el puesto."))))
+            File.WriteAllBytes(RutaEnDisco(fabrica, Path.ChangeExtension(NombreCarta, ".docx")), docx.ToArray());
         using var scope = fabrica.Services.CreateScope();
         var envio = (await scope.ServiceProvider.GetRequiredService<EnviosService>()
             .CrearAsync(p.CandidaturaId, new CrearEnvioRequest(CanalEnvio.LinkedIn), TestContext.Current.CancellationToken))!;
@@ -1033,8 +1044,10 @@ public sealed class EnviosApiTests
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         var hoja = await Leer(respuesta);
-        Assert.Equal(("https://www.linkedin.com/jobs/view/4000000003", envio.HashResumen, false),
-            (hoja.GetProperty("enlace").GetString(), hoja.GetProperty("hashResumen").GetString(), hoja.GetProperty("puedeDecirQueLaEnviaste").GetBoolean()));
+        Assert.Equal(("https://www.linkedin.com/jobs/view/4000000003", envio.HashResumen, puedeDecir, conCarta ? carta : null, 2),
+            (hoja.GetProperty("enlace").GetString(), hoja.GetProperty("hashResumen").GetString(), hoja.GetProperty("puedeDecirQueLaEnviaste").GetBoolean(),
+             hoja.GetProperty("textoCarta").GetString(), hoja.GetProperty("adjuntos").GetArrayLength()));
+        Assert.Empty(hoja.GetProperty("avisos").EnumerateArray());
     }
 
     [Theory]

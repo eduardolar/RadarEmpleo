@@ -205,8 +205,8 @@ public class EnviosController(EnviosService envios, DisponibilidadAgentes dispon
 
     /// <summary>
     /// La hoja de una solicitud por portal: el enlace, los PDF, la carta como texto, las respuestas habituales y los avisos.
-    /// Se puede ver desde cualquier sitio (también el móvil, con <c>puedeDecirQueLaEnviaste</c> a false). 409 <c>EnvioNoEsPortal</c> si
-    /// el envío es por correo.
+    /// Se puede ver desde cualquier sitio (también el móvil, con <c>puedeDecirQueLaEnviaste</c> a false y, en modo Local, sin
+    /// <c>textoCarta</c>: de los documentos solo el nombre). 409 <c>EnvioNoEsPortal</c> si el envío es por correo.
     /// </summary>
     [HttpGet("envios/{id:int}/hoja")]
     [ProducesResponseType<HojaSolicitudDto>(StatusCodes.Status200OK)]
@@ -214,7 +214,8 @@ public class EnviosController(EnviosService envios, DisponibilidadAgentes dispon
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<HojaSolicitudDto>> Hoja(int id, CancellationToken cancelacion) =>
         await envios.HojaAsync(id, cancelacion) is { } hoja
-            ? disponibilidad.MotivoSoloPc(HttpContext) is null ? hoja : hoja.SoloLectura()
+            ? disponibilidad.MotivoSoloPc(HttpContext) is null ? hoja
+                : hoja.SoloLectura(sinContenido: disponibilidad.SoloNombreDeDocumentos(HttpContext))
             : NoEncontrado();
 
     /// <summary>
