@@ -61,7 +61,7 @@ export const CODIGOS_ENVIO = {
   cuentaCambiada: 'CuentaCambiada',
   correoNoConectado: 'CorreoNoConectado',
   correoSinConfigurar: 'CorreoSinConfigurar',
-  /** Por un portal, el último análisis dice que la oferta está cerrada: se puede «Usar igualmente» */
+  /** Por un portal, el último análisis dice que la oferta está cerrada: se puede enviar igualmente */
   ofertaCerrada: 'OfertaCerrada',
   noEsPortal: 'EnvioNoEsPortal',
 } as const;

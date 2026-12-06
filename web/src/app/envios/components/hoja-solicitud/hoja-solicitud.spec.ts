@@ -10,7 +10,7 @@ import { AvisosService } from '../../../shared/services/avisos.service';
 import { TEXTO_SIN_RESPUESTAS, TEXTO_SOLICITUD_YA_NO_EXISTE } from '../../utils/textos-envio';
 import {
   CONFIRMAR_DESCARTAR,
-  CONFIRMAR_YA_ENVIADA,
+  confirmarYaEnviada,
   HojaSolicitud,
   TEXTO_NO_COPIADO,
 } from './hoja-solicitud';
@@ -258,7 +258,8 @@ describe('HojaSolicitud', () => {
 
     respuestaDialogo = false;
     boton('Ya la he enviado')!.click();
-    expect(abrirDialogo.mock.calls[0][1].data).toEqual(CONFIRMAR_YA_ENVIADA);
+    expect(abrirDialogo.mock.calls[0][1].data).toEqual(confirmarYaEnviada('LinkedIn'));
+    expect(confirmarYaEnviada('LinkedIn').titulo).toBe('¿Ya la has enviado en LinkedIn?');
     http.expectNone('/api/envios/5/ya-la-he-enviado');
 
     respuestaDialogo = true;
@@ -289,7 +290,7 @@ describe('HojaSolicitud', () => {
     http.expectOne('/api/envios/5').flush(nuevo);
     await fixture.whenStable();
     expect(elemento().querySelector('[role="alert"]')!.textContent).toContain(
-      'La solicitud ha cambiado mientras tanto',
+      'La hoja ha cambiado en otra pestaña o en la carpeta',
     );
 
     fixture.componentRef.setInput('envio', nuevo);
@@ -353,23 +354,6 @@ describe('HojaSolicitud', () => {
     await fixture.whenStable();
 
     expect(avisos.error).toHaveBeenCalledWith(TEXTO_SOLICITUD_YA_NO_EXISTE);
-  });
-
-  it('con AdjuntoCambiado dice que se descarte o se marque enviada', async () => {
-    await crear(crearHoja());
-    boton('Ya la he enviado')!.click();
-    http
-      .expectOne('/api/envios/5/ya-la-he-enviado')
-      .flush(
-        { codigo: 'AdjuntoCambiado', detail: 'Mensaje de la API.' },
-        { status: 409, statusText: 'Conflict' },
-      );
-    http.expectOne('/api/envios/5').flush(portal());
-    await fixture.whenStable();
-
-    expect(elemento().querySelector('[role="alert"]')!.textContent).toContain(
-      'Descarta la solicitud y prepara la candidatura otra vez',
-    );
   });
 
   it('si no se puede leer la hoja lo dice y deja volver a intentarlo', async () => {

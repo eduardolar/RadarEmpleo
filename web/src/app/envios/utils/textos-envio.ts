@@ -69,19 +69,19 @@ export const MENSAJE_CODIGO_ENVIO: Record<CodigoEnvio, string> = {
   CorreoNoConectado: 'Tu correo no está conectado. Conéctalo en Ajustes y vuelve a probar.',
   CorreoSinConfigurar: 'Falta registrar la app en Microsoft (Correo:ClientId).',
   OfertaCerrada:
-    'Según el último análisis, la oferta ya no admite candidaturas. Si sabes que sigue abierta, pulsa «Usar igualmente».',
+    'Según el último análisis, la oferta ya no admite candidaturas. Si sigue abierta, pulsa «Enviar por el portal igualmente».',
   EnvioNoEsPortal: 'Este envío es por correo: no tiene hoja de solicitud.',
 };
 
 /** Los de una solicitud por el portal que no dicen lo mismo que los del correo */
 const MENSAJE_CODIGO_PORTAL: Partial<Record<CodigoEnvio, string>> = {
-  EnvioActivo:
-    'Esta candidatura ya tiene un envío pendiente o hecho (por correo o por el portal). Lo tienes en la ficha.',
-  CandidaturaNoPreparada: 'Solo se puede enviar una candidatura en el estado «Preparada».',
+  EnvioActivo: 'Esta candidatura ya tiene un envío pendiente o hecho: lo ves aquí arriba.',
+  CandidaturaNoPreparada:
+    'Esta candidatura ya no está como Preparada (quizá la cambiaste en otra pestaña). Recarga la ficha para verla al día.',
   ResumenCambiado:
-    'La solicitud ha cambiado mientras tanto (en otra pestaña o un PDF en la carpeta). Ya ves la hoja al día: revísala antes de volver a pulsar.',
+    'La hoja ha cambiado en otra pestaña o en la carpeta, y ya la ves al día. Si ya la has enviado, vuelve a pulsar «Ya la he enviado».',
   AdjuntoCambiado:
-    'Un PDF ha cambiado en la carpeta desde que se revisó. Descarta la solicitud y prepara la candidatura otra vez, o márcala como enviada en la ficha.',
+    'Un PDF ha cambiado desde que se revisó. Déjalo como estaba o prepara la candidatura otra vez.',
   EnvioNoConfirmable:
     'Esta solicitud ya no está pendiente: ya consta como enviada o se ha descartado.',
   EnvioNoEditable: 'Esta solicitud ya no está pendiente: ya no se puede descartar.',

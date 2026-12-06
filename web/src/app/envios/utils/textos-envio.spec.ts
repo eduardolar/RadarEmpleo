@@ -105,11 +105,15 @@ describe('textos-envio', () => {
 
   it('por un portal, los 409 dicen qué hacer con la solicitud y no hablan del correo', () => {
     expect(textoErrorPortal(error409('ResumenCambiado'))).toBe(
-      'La solicitud ha cambiado mientras tanto (en otra pestaña o un PDF en la carpeta). Ya ves la hoja al día: revísala antes de volver a pulsar.',
+      'La hoja ha cambiado en otra pestaña o en la carpeta, y ya la ves al día. Si ya la has enviado, vuelve a pulsar «Ya la he enviado».',
     );
     const adjunto = { ...error409('AdjuntoCambiado'), detalle: 'Detalle del correo.' };
-    expect(textoErrorPortal(adjunto)).toContain('Descarta la solicitud y prepara la candidatura');
-    expect(textoErrorPortal(error409('OfertaCerrada'))).toContain('pulsa «Usar igualmente»');
+    expect(textoErrorPortal(adjunto)).toContain('prepara la candidatura otra vez');
+    expect(textoErrorPortal(error409('OfertaCerrada'))).toContain(
+      'pulsa «Enviar por el portal igualmente»',
+    );
+    expect(textoErrorPortal(error409('CandidaturaNoPreparada'))).toContain('Recarga la ficha');
+    expect(textoErrorPortal(error409('EnvioActivo'))).toContain('lo ves aquí arriba');
     expect(textoErrorPortal(error409('EnvioNoConfirmable'))).toContain('ya no está pendiente');
     expect(textoErrorPortal(error409())).toBe('Mensaje de la API.');
   });

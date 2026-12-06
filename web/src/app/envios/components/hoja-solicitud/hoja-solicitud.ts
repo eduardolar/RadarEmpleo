@@ -29,18 +29,18 @@ import {
 export const LARGO_CONFIRMACION = 200;
 export const TEXTO_NO_COPIADO = 'No se ha podido copiar: selecciona el texto y cópialo a mano.';
 
-export const CONFIRMAR_YA_ENVIADA: DatosConfirmacion = {
-  titulo: '¿Ya la has enviado en el portal?',
-  mensaje:
-    'La candidatura pasará a «Enviada» y te recordaremos hacer el seguimiento en 7 días. Esto no se puede deshacer.',
-  confirmar: 'Sí, ya la he enviado',
-  cancelar: 'Volver',
-};
+export function confirmarYaEnviada(portal: string): DatosConfirmacion {
+  return {
+    titulo: `¿Ya la has enviado en ${portal}?`,
+    mensaje: 'Pasará a «Enviada» y te recordaremos el seguimiento en 7 días. No se puede deshacer.',
+    confirmar: 'Sí, ya la he enviado',
+    cancelar: 'Volver',
+  };
+}
 
 export const CONFIRMAR_DESCARTAR: DatosConfirmacion = {
   titulo: '¿Descartar la solicitud?',
-  mensaje:
-    'Se quita esta hoja de la ficha. Tu CV y tu carta siguen preparados: podrás volver a enviarla por el portal o por correo.',
+  mensaje: 'Tu CV y tu carta siguen listos: podrás solicitarla otra vez o enviarla por correo.',
   confirmar: 'Descartar solicitud',
   cancelar: 'Volver',
 };
@@ -138,7 +138,7 @@ export class HojaSolicitud {
     if (!hoja || this.operacion() !== null) {
       return;
     }
-    this.preguntarYHacer(CONFIRMAR_YA_ENVIADA, () =>
+    this.preguntarYHacer(confirmarYaEnviada(this.portal()), () =>
       this.envios.yaLaHeEnviado(this.envio(), hoja.hashResumen, this.texto()),
     );
   }
