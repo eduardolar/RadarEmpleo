@@ -38,6 +38,7 @@ import {
   TEXTO_DEMO_PORTAL,
   TEXTO_SOLO_PC,
   TEXTO_SOLO_PC_PORTAL,
+  TEXTO_YA_NO_EXISTE,
   textoErrorEnvio,
   textoErrorPortal,
 } from '../../utils/textos-envio';
@@ -53,7 +54,6 @@ export const TEXTO_PANEL_SIN_CONFIRMAR =
 export const TEXTO_SIN_CONFIRMAR_MOVIL = 'Puedes mirar ya si está en Enviados de Outlook.';
 export const TEXTO_NO_SALIO =
   'Anotado: el correo no salió. Pulsa «Volver a intentarlo» para enviarlo otra vez.';
-export const TEXTO_YA_NO_EXISTE = 'Este correo ya no existe.';
 /** El `error` que deja la API con «No salió» (Envios.MensajeNoSalio) */
 export const ERROR_NO_SALIO_API = 'No salió (lo has confirmado tú).';
 export const TEXTO_NO_SALIO_CONFIRMADO = 'No salió: lo has confirmado tú.';

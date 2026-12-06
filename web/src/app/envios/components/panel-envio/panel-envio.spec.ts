@@ -13,7 +13,12 @@ import { AvisosService } from '../../../shared/services/avisos.service';
 import { CanalesEnvio, Envio } from '../../interfaces/envio.interface';
 import { EnviosService } from '../../services/envios.service';
 import { crearEnvio } from '../../utils/envio-de-prueba';
-import { TEXTO_DEMO_PORTAL, TEXTO_SOLO_PC, TEXTO_SOLO_PC_PORTAL } from '../../utils/textos-envio';
+import {
+  TEXTO_DEMO_PORTAL,
+  TEXTO_SOLO_PC,
+  TEXTO_SOLO_PC_PORTAL,
+  TEXTO_YA_NO_EXISTE,
+} from '../../utils/textos-envio';
 import {
   INTERVALO_ENVIANDO_MS,
   MAXIMO_ENVIANDO_MS,
@@ -27,7 +32,6 @@ import {
   TEXTO_SIN_REINTENTAR,
   TEXTO_SIN_RESPUESTA,
   TEXTO_SOLO_PC_NUEVO,
-  TEXTO_YA_NO_EXISTE,
 } from './panel-envio';
 
 const URL_LISTA = '/api/candidaturas/12/envios';
