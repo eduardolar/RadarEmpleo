@@ -41,6 +41,8 @@ export const NOMBRE_TAREA: Record<TareaAgente, string> = {
   MejorarPerfil: 'Mejorar el perfil',
   ResponderFormulario: 'Responder preguntas del formulario',
   PrepararEntrevista: 'Preparar la entrevista',
+  MejorarLinkedIn: 'Mejorar mi LinkedIn',
+  MensajeReclutador: 'Mensaje para LinkedIn',
 };
 
 /** La franja fija de arriba en modo Demo */
@@ -61,6 +63,8 @@ const TRABAJANDO: Record<TareaAgente, string> = {
   MejorarPerfil: 'Buscando mejoras para el perfil',
   ResponderFormulario: 'Respondiendo las preguntas del formulario',
   PrepararEntrevista: 'Preparando la entrevista',
+  MejorarLinkedIn: 'Buscando mejoras para tu LinkedIn',
+  MensajeReclutador: 'Escribiendo el borrador del mensaje',
 };
 
 /** Los archivos que vigila el aviso rojo, dichos como los conoce Eduardo y no por su nombre */
