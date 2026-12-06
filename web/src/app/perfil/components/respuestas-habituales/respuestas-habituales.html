@@ -10,14 +10,11 @@
     }
     <!-- Siempre en la página: los lectores de pantalla solo anuncian regiones que ya existían -->
     <div role="status" class="empty:-mt-3">
-      @if (cambiadaFuera()) {
-        <p class="rounded-md bg-fosforito-suave p-3 text-sm text-on-surface">
-          Estas respuestas han cambiado fuera de la app mientras las editabas. Si guardas, tu lista
-          sustituye a la que hay ahora.
-        </p>
+      @if (avisoFuera(); as aviso) {
+        <p class="rounded-md bg-fosforito-suave p-3 text-sm text-on-surface">{{ aviso }}</p>
       }
     </div>
-    @if (errorGuardar(); as mensaje) {
+    @if (textoError(); as mensaje) {
       <!-- Se lleva el foco aquí al fallar: así se lee y se sigue desde el sitio -->
       <p
         data-error-respuestas

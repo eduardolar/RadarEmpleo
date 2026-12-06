@@ -329,7 +329,7 @@ describe('RespuestasHabituales', () => {
     peticion.flush(perfilCon([RESPUESTAS[1]], { hash: 'hash-3' }));
   });
 
-  it('si tras un 409 las respuestas han cambiado fuera, lo avisa y al guardar manda la lista propia', async () => {
+  it('si tras un 409 las respuestas han cambiado fuera, lo avisa una vez y al guardar manda la lista propia', async () => {
     await crear(perfilCon(RESPUESTAS), true);
     await pulsar('Borrar «Disponibilidad»');
     await pulsar('Guardar');
@@ -341,9 +341,11 @@ describe('RespuestasHabituales', () => {
     http.expectOne('/api/perfil').flush(perfilCon(fuera, { hash: 'hash-2' }));
     await fixture.whenStable();
 
-    expect(elemento().querySelector('[role="status"]')?.textContent).toContain(
-      'Estas respuestas han cambiado fuera de la app mientras las editabas.',
+    // Un solo aviso, el del error (que tiene el foco), con lo que se pisaría al guardar
+    expect(elemento().querySelector('[data-error-respuestas]')?.textContent?.trim()).toBe(
+      'Mientras editabas, estas respuestas han cambiado fuera de la app (1 nueva). Tu lista sigue aquí: si pulsas «Guardar» otra vez, sustituye a la que hay ahora.',
     );
+    expect(elemento().querySelector('[role="status"]')?.textContent?.trim()).toBe('');
     expect(elemento().querySelectorAll('li').length).toBe(1);
 
     await pulsar('Guardar');
@@ -352,6 +354,29 @@ describe('RespuestasHabituales', () => {
     peticion.flush(perfilCon([RESPUESTAS[1]], { hash: 'hash-3' }));
     await fixture.whenStable();
     expect(elemento().querySelector('[role="status"]')?.textContent?.trim()).toBe('');
+  });
+
+  it('si las respuestas cambian fuera mientras se editan, avisa de cuántas son nuevas, quitadas o cambiadas', async () => {
+    await crear(perfilCon(RESPUESTAS), true);
+    await pulsar('Borrar «Disponibilidad»');
+
+    TestBed.inject(PerfilService).cargar();
+    http.expectOne('/api/perfil').flush(
+      perfilCon(
+        [
+          { pregunta: '¿Tienes carnet de conducir?', respuesta: 'Sí, B y C' },
+          { pregunta: 'Idiomas', respuesta: 'Inglés B2' },
+          { pregunta: 'Preaviso', respuesta: '15 días' },
+        ],
+        { hash: 'hash-2' },
+      ),
+    );
+    await fixture.whenStable();
+
+    expect(elemento().querySelector('[role="status"]')?.textContent?.trim()).toBe(
+      'Estas respuestas han cambiado fuera de la app mientras las editabas (2 nuevas, 1 quitada y 1 cambiada). Si guardas, tu lista sustituye a la que hay ahora.',
+    );
+    expect(elemento().querySelector('[data-error-respuestas]')).toBeNull();
   });
 
   it('un 400 de una respuesta la abre con el mensaje junto a su campo', async () => {

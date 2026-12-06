@@ -61,6 +61,29 @@ function iguales(a: RespuestaHabitual[], b: RespuestaHabitual[]): boolean {
   );
 }
 
+function contar(n: number, singular: string, plural: string): string | null {
+  return n === 0 ? null : `${n} ${n === 1 ? singular : plural}`;
+}
+
+/** Lo que ha cambiado fuera, por pregunta: «1 nueva, 1 quitada y 2 cambiadas» (vacío si solo se han movido) */
+function resumirCambios(antes: RespuestaHabitual[], ahora: RespuestaHabitual[]): string {
+  const clave = (r: RespuestaHabitual) => r.pregunta.toLowerCase();
+  const previas = new Map(antes.map((r) => [clave(r), r.respuesta]));
+  const actuales = new Set(ahora.map(clave));
+  const partes = [
+    contar(ahora.filter((r) => !previas.has(clave(r))).length, 'nueva', 'nuevas'),
+    contar(antes.filter((r) => !actuales.has(clave(r))).length, 'quitada', 'quitadas'),
+    contar(
+      ahora.filter((r) => previas.has(clave(r)) && previas.get(clave(r)) !== r.respuesta).length,
+      'cambiada',
+      'cambiadas',
+    ),
+  ].filter((parte) => parte !== null);
+  return partes.length > 1
+    ? `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`
+    : (partes[0] ?? '');
+}
+
 /** Como la API: sin espacios en los extremos ni «:» al final (lo pone el formato del archivo) */
 function limpiarPregunta(pregunta: string): string {
   return pregunta.trim().replace(/:+$/, '').trimEnd();
@@ -131,9 +154,24 @@ export class RespuestasHabituales {
 
   protected readonly hayCambios = computed(() => !iguales(this.lista(), this.originales()));
   /** Mientras se editaba, la sección ha cambiado fuera: guardar pisa lo que hay ahora */
-  protected readonly cambiadaFuera = computed(
+  private readonly cambiadaFuera = computed(
     () => this.hayCambios() && !iguales(this.borrador()?.base ?? [], this.originales()),
   );
+  /** Qué se pisaría al guardar, entre paréntesis para los avisos; null si la sección no ha cambiado fuera */
+  private readonly detalleFuera = computed(() => {
+    if (!this.cambiadaFuera()) {
+      return null;
+    }
+    const resumen = resumirCambios(this.borrador()?.base ?? [], this.originales());
+    return resumen ? ` (${resumen})` : '';
+  });
+  /** Tras un 409 lo cuenta el error de encima: dos avisos a la vez diciendo lo mismo confunden */
+  protected readonly avisoFuera = computed(() => {
+    const detalle = this.detalleFuera();
+    return detalle === null || this.errorGuardar() === PERFIL_CAMBIADO
+      ? null
+      : `Estas respuestas han cambiado fuera de la app mientras las editabas${detalle}. Si guardas, tu lista sustituye a la que hay ahora.`;
+  });
   protected readonly llena = computed(() => this.lista().length >= MAXIMO_RESPUESTAS);
   /** Lo mismo que mide la API: la sección tal como queda escrita en el archivo */
   protected readonly total = computed(
@@ -154,6 +192,13 @@ export class RespuestasHabituales {
     this.guardando() ? 'Guardando…' : this.actualizando() ? 'Actualizando…' : 'Guardar',
   );
   protected readonly errorGuardar = signal<string | null>(null);
+  protected readonly textoError = computed(() => {
+    const error = this.errorGuardar();
+    const detalle = this.detalleFuera();
+    return error === PERFIL_CAMBIADO && detalle !== null
+      ? `Mientras editabas, estas respuestas han cambiado fuera de la app${detalle}. Tu lista sigue aquí: si pulsas «Guardar» otra vez, sustituye a la que hay ahora.`
+      : error;
+  });
   private confirmando = false;
 
   protected readonly formulario = new FormGroup({
