@@ -162,6 +162,11 @@ describe('HoyPageComponent', () => {
     );
   }
 
+  /** La cifra grande de la tarjeta «Enviadas sin respuesta» */
+  function totalSinRespuesta(): string | undefined {
+    return elemento().querySelector('[data-total-sin-respuesta]')?.textContent?.trim();
+  }
+
   function rellenos(): HTMLElement[] {
     return [...elemento().querySelectorAll<HTMLElement>('[mat-flat-button]')];
   }
@@ -250,12 +255,10 @@ describe('HoyPageComponent', () => {
       await crear();
 
       expect(titulos()).toEqual([
-        // En el móvil, el resumen va arriba y plegado
-        'Resumen',
         'Para hoy · 2',
+        // Las cifras van detrás de «Para hoy», sin plegar; las enviadas sin respuesta, con ellas
+        'Enviadas sin respuesta',
         'Próximos 7 días · 1',
-        // 1 de entre 7 y 30 días y 9 de más de un mes: el título las cuenta todas
-        'Enviadas sin respuesta · 10',
         'Más adelante · 1',
         'Hechos hoy · 1',
       ]);
@@ -265,8 +268,9 @@ describe('HoyPageComponent', () => {
     it('lo secundario va plegado', async () => {
       await crear();
 
+      // «Más adelante» y «Hechos hoy»: el resumen y las enviadas sin respuesta son tarjetas a la vista
       const plegables = [...elemento().querySelectorAll('details')];
-      expect(plegables).toHaveLength(4);
+      expect(plegables).toHaveLength(2);
       plegables.forEach((p) => expect(p.open).toBe(false));
     });
 
@@ -370,18 +374,16 @@ describe('HoyPageComponent', () => {
         'Acme · Dev Angular · enviada hace 12 días',
       );
       expect(fila.classList.contains('min-h-12')).toBe(true);
+      // 1 de entre 7 y 30 días y 9 de más de un mes: la cifra las cuenta todas
+      expect(totalSinRespuesta()).toBe('10');
       expect(texto()).toContain('Y 9 más llevan más de un mes sin respuesta.');
     });
 
     it('con solo enviadas antiguas, sale la línea sin «Y … más» y no el estado vacío', async () => {
       await crear(crearPanel({ sinRespuestaAntiguas: 1 }));
 
-      expect(titulos()).toEqual([
-        'Resumen',
-        'Para hoy · 0',
-        'Próximos 7 días · 0',
-        'Enviadas sin respuesta · 1',
-      ]);
+      expect(titulos()).toEqual(['Para hoy · 0', 'Enviadas sin respuesta', 'Próximos 7 días · 0']);
+      expect(totalSinRespuesta()).toBe('1');
       expect(texto()).toContain('Lleva más de un mes sin respuesta.');
       expect(texto()).not.toContain('Y 1 más');
       expect(texto()).not.toContain('café tranquilo');
@@ -390,12 +392,7 @@ describe('HoyPageComponent', () => {
     it('las plegadas vacías no se pintan, y las dos de arriba dicen que no hay nada', async () => {
       await crear(crearPanel({ masAdelante: [DICIEMBRE] }));
 
-      expect(titulos()).toEqual([
-        'Resumen',
-        'Para hoy · 0',
-        'Próximos 7 días · 0',
-        'Más adelante · 1',
-      ]);
+      expect(titulos()).toEqual(['Para hoy · 0', 'Próximos 7 días · 0', 'Más adelante · 1']);
       // Sin nada en los próximos 7 días, el aviso no da fecha
       expect(texto()).toContain('Todo despejado por hoy.');
       expect(texto()).not.toContain('Lo próximo es el');
@@ -639,36 +636,78 @@ describe('HoyPageComponent', () => {
       })),
     });
 
+    /** Cada tarjeta de cifra: su encabezado y la cifra grande */
     function cifras(): Record<string, string> {
       return Object.fromEntries(
-        [...elemento().querySelectorAll('dl > div')].map((caja) => [
-          caja.querySelector('dt')!.textContent!.trim(),
-          caja.querySelector('dd')!.textContent!.replace(/\s+/g, ' ').trim(),
+        [...elemento().querySelectorAll('[data-cifra]')].map((caja) => [
+          caja.querySelector('h3')!.textContent!.trim(),
+          caja.querySelector('[data-valor]')!.textContent!.replace(/\s+/g, ' ').trim(),
         ]),
       );
     }
 
-    it('en el móvil va arriba, plegado, y no hay panel al lado', async () => {
+    function tarjetaDe(titulo: string): HTMLElement {
+      return [...elemento().querySelectorAll<HTMLElement>('[data-cifra]')].find((caja) =>
+        caja.querySelector('h3')!.textContent!.includes(titulo),
+      )!;
+    }
+
+    it('en el móvil va detrás de «Para hoy», sin plegar', async () => {
       await crear({ ...COMPLETO, resumen: RESUMEN });
 
-      const plegable = elemento().querySelector('details')!;
-      expect(plegable.querySelector('summary')!.textContent).toContain('Resumen');
-      expect(plegable.open).toBe(false);
-      expect(plegable.querySelector('app-resumen-hoy')).not.toBeNull();
-      expect(elemento().querySelector('aside')).toBeNull();
+      const lado = elemento().querySelector('aside')!;
+      expect(lado.closest('details')).toBeNull();
+      expect(lado.querySelector('app-resumen-hoy')).not.toBeNull();
+      expect(lado.classList.contains('sticky')).toBe(false);
+      // En el orden del HTML, que es el de lectura: «Para hoy» y después las cifras
+      const paraHoy = elemento().querySelector('#titulo-paraHoy')!;
+      expect(paraHoy.compareDocumentPosition(lado) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    it('en escritorio va en un panel a la derecha, sin plegar', async () => {
+    it('en escritorio va a la derecha, con su encabezado oculto y sin pegarse', async () => {
       grande = true;
       await crear({ ...COMPLETO, resumen: RESUMEN });
 
       const panel = elemento().querySelector('aside')!;
-      expect(panel.querySelector('h2')!.textContent).toContain('Resumen');
-      expect(panel.getAttribute('aria-labelledby')).toBe(panel.querySelector('h2')!.id);
-      expect(panel.classList.contains('sticky')).toBe(true);
+      const titulo = panel.querySelector('h2')!;
+      expect(titulo.textContent).toContain('Resumen');
+      expect(titulo.classList.contains('sr-only')).toBe(true);
+      expect(panel.getAttribute('aria-labelledby')).toBe(titulo.id);
+      // Las tarjetas del resumen siguen a la página; solo el detalle se pega arriba
+      expect(panel.classList.contains('sticky')).toBe(false);
       expect(panel.closest('details')).toBeNull();
-      // Las tres plegadas de siempre: el resumen ya no es una de ellas
-      expect(elemento().querySelectorAll('details')).toHaveLength(3);
+      expect(elemento().querySelectorAll('details')).toHaveLength(2);
+    });
+
+    it('cada cifra es una tarjeta con su encabezado', async () => {
+      await crear({ ...COMPLETO, resumen: RESUMEN });
+
+      expect(
+        [...elemento().querySelectorAll('aside h3')].map((h) => h.textContent!.trim()),
+      ).toEqual([
+        'Candidaturas activas',
+        'Entrevistas esta semana',
+        'Tasa de respuesta',
+        'Esta semana',
+      ]);
+    });
+
+    it('«Entrevistas esta semana» va en lima solo si queda alguna', async () => {
+      await crear({ ...COMPLETO, resumen: RESUMEN });
+      expect(tarjetaDe('Entrevistas').classList.contains('bg-fosforito')).toBe(true);
+    });
+
+    it('sin entrevistas esta semana, la tarjeta no va en lima', async () => {
+      await crear({ ...COMPLETO, resumen: { ...RESUMEN, entrevistasSemana: 0 } });
+      expect(tarjetaDe('Entrevistas').classList.contains('bg-fosforito')).toBe(false);
+    });
+
+    it('la tasa de respuesta lleva a Estadísticas', async () => {
+      await crear({ ...COMPLETO, resumen: RESUMEN });
+
+      const enlace = tarjetaDe('Tasa de respuesta').querySelector<HTMLAnchorElement>('a')!;
+      expect(enlace.getAttribute('href')).toBe('/estadisticas');
+      expect(enlace.getAttribute('aria-label')).toBe('Tasa de respuesta: 25 %. Ver estadísticas');
     });
 
     it('enseña las tres cifras con su rótulo', async () => {
@@ -697,10 +736,8 @@ describe('HoyPageComponent', () => {
       grande = true;
       await crear({ ...COMPLETO, resumen: crearResumenHoy() });
 
-      const tasa = [...elemento().querySelectorAll('dl > div')].find((caja) =>
-        caja.textContent!.includes('Tasa de respuesta'),
-      )!;
-      const raya = tasa.querySelector('dd [aria-hidden="true"]')!;
+      const tasa = tarjetaDe('Tasa de respuesta');
+      const raya = tasa.querySelector('[data-valor] [aria-hidden="true"]')!;
       expect(raya.textContent).toBe('—');
       expect(tasa.querySelector('.sr-only')!.textContent).toBe('Sin datos');
       expect(tasa.textContent).toContain('Todavía no hay candidaturas enviadas.');
@@ -743,12 +780,13 @@ describe('HoyPageComponent', () => {
       grande = true;
       await crear({ ...COMPLETO, resumen: RESUMEN });
 
-      const enlace = elemento().querySelector<HTMLAnchorElement>('aside dl a')!;
+      const enlace = tarjetaDe('Candidaturas activas').querySelector<HTMLAnchorElement>('a')!;
       expect(enlace.getAttribute('href')).toBe('/tablero');
       expect(enlace.textContent?.trim()).toBe('12');
       expect(enlace.getAttribute('aria-label')).toBe('Candidaturas activas: 12. Ir al tablero');
       // La flecha que dice que se puede pulsar es un adorno
-      expect(enlace.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+      const flecha = tarjetaDe('Candidaturas activas').querySelector('svg');
+      expect(flecha?.getAttribute('aria-hidden')).toBe('true');
     });
 
     it('la tasa de respuesta lleva una barra decorativa con su porcentaje', async () => {
@@ -1505,7 +1543,6 @@ describe('HoyPageComponent', () => {
 
         expect(pulsados()).toEqual(['LinkedIn']);
         expect(titulos()).toEqual([
-          'Resumen',
           'Para hoy · 1',
           'Próximos 7 días · 2',
           // Las enviadas sin respuesta no son recordatorios de ningún tipo: con el filtro no salen
@@ -1524,7 +1561,7 @@ describe('HoyPageComponent', () => {
         chip('Plazos').click();
         await fixture.whenStable();
 
-        expect(titulos()).toEqual(['Resumen', 'Más adelante · 1']);
+        expect(titulos()).toEqual(['Más adelante · 1']);
         const masAdelante = elemento().querySelector('#titulo-masAdelante')!.closest('details')!;
         expect(masAdelante.open).toBe(true);
       });
@@ -1613,7 +1650,7 @@ describe('HoyPageComponent', () => {
         expect(parametro('dia')).toBe('2026-11-13');
         // Lo vencido es de otro día, y las enviadas sin respuesta no son de ninguno. Lo hecho hoy que
         // era de ese día sí sale
-        expect(titulos()).toEqual(['Resumen', 'Para hoy · 1', 'Hechos hoy · 1']);
+        expect(titulos()).toEqual(['Para hoy · 1', 'Hechos hoy · 1']);
         expect(tarjetas()).toEqual([
           'Seguimiento: Seguimiento: Desarrollador .NET en Consultora Ejemplo',
           'Otro: Llamar a la gestoría',
@@ -1666,7 +1703,7 @@ describe('HoyPageComponent', () => {
         expect(aviso()).toBeNull();
         expect(parametro('dia')).toBeNull();
         expect(titulos()).toContain('Para hoy · 2');
-        expect(titulos()).toContain('Enviadas sin respuesta · 10');
+        expect(titulos()).toContain('Enviadas sin respuesta');
       });
 
       it('«Quitar filtro» lo quita y deja el foco en los chips', async () => {
@@ -1688,7 +1725,7 @@ describe('HoyPageComponent', () => {
         dia('14').click();
         await fixture.whenStable();
 
-        expect(titulos()).toEqual(['Resumen']);
+        expect(titulos()).toEqual([]);
         const vacio = elemento().querySelector('[data-nada-filtrado]')!;
         expect(vacio.textContent).toContain('Nada para ese día.');
         expect(texto()).not.toContain('Todo despejado');
@@ -1703,7 +1740,7 @@ describe('HoyPageComponent', () => {
       it('se suma al filtro de tipo', async () => {
         urlInicial = '/?dia=2026-11-17';
         await crear(PANEL);
-        expect(titulos()).toEqual(['Resumen', 'Próximos 7 días · 2']);
+        expect(titulos()).toEqual(['Próximos 7 días · 2']);
         expect(aviso()).toContain('Mostrando el mar 17 nov');
 
         chip('Entrevistas').click();
@@ -1718,14 +1755,14 @@ describe('HoyPageComponent', () => {
 
         chip('LinkedIn').click();
         await fixture.whenStable();
-        expect(titulos()).toEqual(['Resumen', 'Próximos 7 días · 2']);
+        expect(titulos()).toEqual(['Próximos 7 días · 2']);
       });
 
       it('al entrar con «?dia=» de más adelante, esa sección sale abierta', async () => {
         urlInicial = '/?dia=2026-12-01';
         await crear(PANEL);
 
-        expect(titulos()).toEqual(['Resumen', 'Más adelante · 1']);
+        expect(titulos()).toEqual(['Más adelante · 1']);
         expect(elemento().querySelector('#titulo-masAdelante')!.closest('details')!.open).toBe(
           true,
         );
@@ -1758,7 +1795,7 @@ describe('HoyPageComponent', () => {
 
           expect(parametro('dia')).toBe('2026-11-17');
           expect(siguiente()!.getAttribute('aria-pressed')).toBe('true');
-          expect(titulos()).toEqual(['Resumen', 'Próximos 7 días · 2']);
+          expect(titulos()).toEqual(['Próximos 7 días · 2']);
         });
 
         it('si esta semana aún queda algo, no sale', async () => {
@@ -1784,7 +1821,7 @@ describe('HoyPageComponent', () => {
 
     describe('«Entrevistas esta semana»', () => {
       function cifraEntrevistas(): HTMLButtonElement | null {
-        return elemento().querySelector<HTMLButtonElement>('app-resumen-hoy dl button');
+        return elemento().querySelector<HTMLButtonElement>('app-resumen-hoy [data-cifra] button');
       }
 
       // Una el sábado 14 (esta semana, que acaba el domingo 15) y otra el miércoles 18 (la que viene)
