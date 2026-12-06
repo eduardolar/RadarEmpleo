@@ -13,6 +13,13 @@ on:
 permissions:
   contents: read
 
+# En un PR, un push nuevo cancela la ejecución anterior. Las de «edited» (solo «Datos personales») van en otro grupo:
+# editar la descripción no cancela la del código, y al revés. Cada push a main y cada lanzamiento a mano tienen su propio
+# grupo (run_id): ninguno espera ni se cancela, así no se queda sin revisar el rango de commits de ningún push.
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && (github.event.action == 'edited' && 'descripcion' || 'codigo') || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # Las acciones van fijadas por SHA (con su versión al lado): una etiqueta se puede mover. Dependabot las actualiza.
 jobs:
   backend:
