@@ -957,24 +957,28 @@ app solo le prepara una hoja con lo que necesita y nunca abre ni toca el portal.
   oferta dicen un portal, sale «Enviar por el portal» junto a «Revisar y enviar por correo». El
   relleno es el del canal previsto en la preparación; si el portal solo lo sugiere el enlace, el
   relleno sigue siendo el correo. El relleno va primero también para el tabulador. El título del
-  panel pasa a «Solicitud por LinkedIn» (o «por InfoJobs», «por la web de la empresa»).
-- **Oferta cerrada**: si el último análisis dice que ya no admite candidaturas, lo explica en rojo
-  con «Usar igualmente» (con borde) debajo.
-- **La hoja** (*Lo terminas tú*), dentro del panel: arriba los avisos (otra candidatura a la misma
-  empresa hace menos de 30 días, la oferta parece cerrada, no se pudo leer la carta). Luego, por
+  panel pasa a «Solicitud por LinkedIn» (o «por InfoJobs», «por la web de la empresa»). Con el portal
+  previsto, el «siguiente paso» de la preparación dice «envíala con «Enviar por el portal», arriba».
+- **Oferta cerrada**: si el último análisis dice que ya no admite candidaturas, lo explica en rojo; el
+  botón pasa a «Enviar por el portal igualmente» y debajo sale «Abrir la oferta para comprobarlo».
+- **La hoja** (*Lo terminas tú*), dentro del panel: arriba los avisos, en tono de aviso y no de error;
+  el primero, si el CV o la carta han cambiado desde la revisión (D61), y luego otra candidatura a la
+  misma empresa hace menos de 30 días, la oferta parece cerrada o no se pudo leer la carta. Luego, por
   bloques con su `h4` en `etiqueta`: «Abrir la oferta en LinkedIn» (con borde; otra pestaña con
-  `noopener noreferrer`, solo al pulsarlo), «Descargar el CV» y «Descargar la carta» con su nombre y
-  tamaño, la carta como texto en un recuadro con scroll (se recorre con el teclado) y «Copiar la
+  `noopener noreferrer`, solo al pulsarlo y solo si el enlace es https), «Descargar el CV» y
+  «Descargar la carta» con su nombre y tamaño (48 px de alto), la carta como texto en un recuadro con scroll (se recorre con el teclado) y «Copiar la
   carta», y las respuestas habituales (pregunta en negrita, respuesta y «Copiar»). Sin respuestas:
   «Aún no tienes respuestas habituales.» con el enlace «Escríbelas en tu perfil». Lo copiado se
-  anuncia en un `role="status"` («Carta copiada.»); si el navegador no deja, pide copiarlo a mano.
+  anuncia en un `role="status"` («Carta copiada.», también si se copia otra vez) y su botón dice
+  «Copiada»; si el navegador no deja, pide copiarlo a mano.
 - **Al terminar**: el campo «Lo que te dice el portal (opcional)» (hasta 200 caracteres, con
   contador), «Ya la he enviado» (relleno, pregunta antes: pasa a Enviada con el seguimiento a 7
-  días) y «Descartar» (con borde, pregunta antes). Si la hoja ha cambiado en otra pestaña o un PDF
-  ya no es el revisado, lo dice en rojo y la hoja se vuelve a cargar.
+  días) y «Descartar» (con borde, pregunta antes). Si la hoja ha cambiado en otra pestaña, lo dice
+  en rojo y la hoja se vuelve a cargar; mientras, «Actualizando la hoja…» y sin botones. Un PDF
+  cambiado no impide «Ya la he enviado»: queda en la nota (D61).
 - **Enviada**: «Enviada por LinkedIn el …» y, si la pegó, «Confirmación: …».
 - **Móvil y demo**: la hoja se ve y se copia, pero sin el campo ni los botones, con «Desde el móvil
-  solo se puede ver…» o «Es la demo: la solicitud se ve, pero no se marca como enviada ni se
+  puedes descargar y copiar…» o «Es la demo: la solicitud se ve, pero no se marca como enviada ni se
   descarta.».
 
 ### Movimiento
