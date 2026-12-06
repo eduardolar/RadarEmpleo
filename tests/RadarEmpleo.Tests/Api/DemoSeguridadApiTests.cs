@@ -148,10 +148,10 @@ public sealed class DemoSeguridadApiTests
             {
                 Content = new StringContent("{}", Encoding.UTF8, "application/json")
             };
-            using var respuesta = await http.SendAsync(peticion);
+            using var respuesta = await http.SendAsync(peticion, TestContext.Current.CancellationToken);
 
             var detalle = respuesta.StatusCode == HttpStatusCode.Forbidden
-                ? (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString()
+                ? (await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("detail").GetString()
                 : null;
             Assert.Equal((url, HttpStatusCode.Forbidden, agentes ? conAgentes : soloPc), (url, respuesta.StatusCode, detalle));
         }
@@ -178,8 +178,8 @@ public sealed class DemoSeguridadApiTests
         using var http = fabrica.CreateClient();
 
         foreach (var url in new[] { "/openapi/v1.json", "/scalar", "/scalar/", "/scalar/v1" })
-            Assert.Equal((url, HttpStatusCode.NotFound), (url, (await http.GetAsync(url)).StatusCode));
-        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health")).StatusCode);
+            Assert.Equal((url, HttpStatusCode.NotFound), (url, (await http.GetAsync(url, TestContext.Current.CancellationToken)).StatusCode));
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     /// <summary>
@@ -287,7 +287,7 @@ public sealed class DemoSeguridadApiTests
         using var fabrica = new FabricaApi("Demo", configuracion: new Dictionary<string, string?> { ["Preparacion:NombreArchivos"] = "Persona_Configurada" });
         using var http = fabrica.CreateClient();
 
-        var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info");
+        var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(ConfiguracionDemo.PersonaDemo, info.GetProperty("nombreArchivos").GetString());
         Assert.Equal("Ejemplo_Persona", ConfiguracionDemo.PersonaDemo);
@@ -300,9 +300,9 @@ public sealed class DemoSeguridadApiTests
         using var fabrica = new FabricaApi(canal: CanalPeticion.Publico, agentes: true);
         using var http = fabrica.CreateClient();
 
-        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/scalar/")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await http.GetAsync("/api/agentes/estado")).StatusCode);
-        var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info");
+        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/scalar/", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.GetAsync("/api/agentes/estado", TestContext.Current.CancellationToken)).StatusCode);
+        var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((false, false), (info.GetProperty("desdeElPc").GetBoolean(), info.GetProperty("agentesDisponibles").GetBoolean()));
     }
 
@@ -408,13 +408,13 @@ public sealed class DemoSeguridadApiTests
         var direccion = Assert.Single(fabrica.Services.GetRequiredService<IServer>().Features.GetRequiredFeature<IServerAddressesFeature>().Addresses);
         using var http = new HttpClient { BaseAddress = new Uri(direccion) };
 
-        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health")).StatusCode);
-        var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info");
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health", TestContext.Current.CancellationToken)).StatusCode);
+        var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(("Demo", false), (info.GetProperty("modo").GetString(), info.GetProperty("desdeElPc").GetBoolean()));
-        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/scalar/")).StatusCode);
-        var analizar = await http.PostAsync("/api/agentes/analizar/1", new StringContent("{}", Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/scalar/", TestContext.Current.CancellationToken)).StatusCode);
+        var analizar = await http.PostAsync("/api/agentes/analizar/1", new StringContent("{}", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
         Assert.Equal((HttpStatusCode.Forbidden, DisponibilidadAgentes.MensajeSoloPc),
-            (analizar.StatusCode, (await analizar.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString()));
+            (analizar.StatusCode, (await analizar.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("detail").GetString()));
     }
 }
 

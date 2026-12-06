@@ -16,10 +16,10 @@ public sealed class DocumentacionApiTests
         using var conEntorno = fabrica.WithWebHostBuilder(b => b.UseEnvironment(entorno));
         using var http = conEntorno.CreateClient();
 
-        Assert.Equal(esperado, (await http.GetAsync("/openapi/v1.json")).StatusCode);
-        Assert.Equal(esperado, (await http.GetAsync("/scalar/")).StatusCode);
+        Assert.Equal(esperado, (await http.GetAsync("/openapi/v1.json", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(esperado, (await http.GetAsync("/scalar/", TestContext.Current.CancellationToken)).StatusCode);
         // El resto de la API no cambia con el entorno.
-        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     /// <summary>«dotnet run» arranca en Development: por el móvil (o sin saber el canal) tampoco se enseñan.</summary>
@@ -32,7 +32,7 @@ public sealed class DocumentacionApiTests
         using var http = fabrica.CreateClient();
 
         foreach (var url in new[] { "/openapi/v1.json", "/OPENAPI/v1.json", "/scalar", "/scalar/", "/scalar/v1" })
-            Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync(url)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync(url, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health", TestContext.Current.CancellationToken)).StatusCode);
     }
 }

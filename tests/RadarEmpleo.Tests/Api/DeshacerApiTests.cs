@@ -78,7 +78,7 @@ public sealed class DeshacerApiTests : IDisposable
         var respuesta = await DeshacerAsync(creada.Id, envio);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        var detalle = (await respuesta.Content.ReadFromJsonAsync<CandidaturaDetalleDto>(FabricaApi.Json))!;
+        var detalle = (await respuesta.Content.ReadFromJsonAsync<CandidaturaDetalleDto>(FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(EstadoCandidatura.Preparada, detalle.Estado);
         Assert.Null(detalle.FechaEnvio);
         Assert.Empty(detalle.Recordatorios);
@@ -125,10 +125,10 @@ public sealed class DeshacerApiTests : IDisposable
         var creada = await CrearAsync();
         await CambiarAsync(creada.Id, new { estado = "Preparada" });
 
-        var respuesta = await _http.PostAsync(Url(creada.Id), new StringContent("{}", Encoding.UTF8, "application/json"));
+        var respuesta = await _http.PostAsync(Url(creada.Id), new StringContent("{}", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
-        var problema = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        var problema = await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("Falta el cambio que se quiere deshacer.", problema.GetProperty("errors").GetProperty("cambioId")[0].GetString());
         Assert.Equal(EstadoCandidatura.Preparada, (await FichaAsync(creada.Id))!.Estado);
     }
@@ -149,7 +149,7 @@ public sealed class DeshacerApiTests : IDisposable
         using var contenido = new StringContent(cuerpo, Encoding.UTF8);
         contenido.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse(tipo);
 
-        var respuesta = await _http.PostAsync(Url(creada.Id), contenido);
+        var respuesta = await _http.PostAsync(Url(creada.Id), contenido, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, respuesta.StatusCode);
         Assert.Equal(EstadoCandidatura.Preparada, (await FichaAsync(creada.Id))!.Estado);
