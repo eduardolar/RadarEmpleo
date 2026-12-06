@@ -63,7 +63,7 @@ public class PreguntasFormularioApiTests
         var envioId = await SolicitudAsync(fabrica);
 
         var problema = await Problema(await Pegar(http, envioId, "¿Una?"), HttpStatusCode.Forbidden);
-        var ver = await http.GetAsync($"/api/envios/{envioId}/preguntas/1");
+        var ver = await http.GetAsync($"/api/envios/{envioId}/preguntas/1", TestContext.Current.CancellationToken);
 
         Assert.Equal(DisponibilidadAgentes.MensajeSoloPc, problema.GetProperty("detail").GetString());
         Assert.Equal(HttpStatusCode.Forbidden, ver.StatusCode);
@@ -86,12 +86,12 @@ public class PreguntasFormularioApiTests
         Falso(fabrica).Programar(TareaAgente.ResponderFormulario, new RespuestaFalsa(ModoFalso.NoResponde));
         var primera = await Pegar(http, envioId, "¿Una?");
         Assert.Equal(HttpStatusCode.Accepted, primera.StatusCode);
-        var primeraId = (await primera.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        var primeraId = (await primera.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("id").GetInt32();
         Assert.Equal($"/api/agentes/ejecuciones/{primeraId}", primera.Headers.Location?.AbsolutePath);
         var enMarcha = await Problema(await Pegar(http, envioId, "¿Otra?"), HttpStatusCode.Conflict);
         Assert.Equal((CodigosEnvio.PreguntasEnMarcha, AgentesService.MensajePreguntasEnMarcha, primeraId),
             (enMarcha.GetProperty("codigo").GetString(), enMarcha.GetProperty("detail").GetString(), enMarcha.GetProperty("ejecucionId").GetInt32()));
-        Assert.Equal(HttpStatusCode.OK, (await http.PostAsJsonAsync($"/api/agentes/ejecuciones/{primeraId}/cancelar", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.PostAsJsonAsync($"/api/agentes/ejecuciones/{primeraId}/cancelar", new { }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
         await Esperar.HastaAsync(() => http.GetFromJsonAsync<JsonElement>($"/api/agentes/ejecuciones/{primeraId}"),
             e => e.GetProperty("estado").GetString() == "Cancelada", e => $"Sigue en {e.GetProperty("estado")}.");
 
@@ -101,7 +101,7 @@ public class PreguntasFormularioApiTests
         })));
         var segunda = await Pegar(http, envioId, "1. ¿Trabajarías en remoto?\n2. ¿Cuál es tu expectativa salarial?");
         Assert.Equal(HttpStatusCode.Accepted, segunda.StatusCode);
-        var segundaId = (await segunda.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        var segundaId = (await segunda.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("id").GetInt32();
         var resultado = await Esperar.HastaAsync(() => http.GetFromJsonAsync<JsonElement>($"/api/envios/{envioId}/preguntas/{segundaId}"),
             r => r.GetProperty("estado").GetString() == "Ok", r => $"Sigue en {r.GetProperty("estado")}.");
 
@@ -112,10 +112,10 @@ public class PreguntasFormularioApiTests
             ],
             resultado.GetProperty("respuestas").EnumerateArray().Select(r => (r.GetProperty("pregunta").GetString(),
                 r.GetProperty("estado").GetString(), r.GetProperty("respuesta").GetString(), r.GetProperty("fuente").GetString())));
-        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync($"/api/envios/{otraId}/preguntas/{segundaId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync($"/api/envios/{otraId}/preguntas/{segundaId}", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Pegar(http, 999, "¿Una?")).StatusCode);
         // La que quedó Cancelada no se puede reintentar: sus preguntas solo estaban en memoria.
-        var cancelada = await http.GetFromJsonAsync<JsonElement>($"/api/agentes/ejecuciones/{primeraId}");
+        var cancelada = await http.GetFromJsonAsync<JsonElement>($"/api/agentes/ejecuciones/{primeraId}", cancellationToken: TestContext.Current.CancellationToken);
         Assert.False(cancelada.GetProperty("puedeReintentar").GetBoolean());
         Assert.Equal(2, await EjecucionesAsync(fabrica));
     }

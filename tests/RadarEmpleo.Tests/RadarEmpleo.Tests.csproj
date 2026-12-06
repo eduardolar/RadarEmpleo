@@ -7,9 +7,6 @@
     <IsPackable>false</IsPackable>
     <!-- xUnit v3: los tests son un ejecutable que corre con Microsoft.Testing.Platform (ver global.json). -->
     <OutputType>Exe</OutputType>
-    <!-- xUnit1051 (pasar TestContext.Current.CancellationToken): opcional y con muchos sitios. Se quita en otro PR,
-         a mano: en DisposeAsync y en los tests de cancelar el CancellationToken.None va a propósito. -->
-    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

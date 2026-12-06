@@ -45,14 +45,14 @@ public sealed class MigracionDispositivosMovilTests : IDisposable
 
         await using (var db = Contexto())
         {
-            await db.Database.MigrateAsync();
+            await db.Database.MigrateAsync(cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal("""CREATE UNIQUE INDEX "IX_DispositivosMovil_HashToken" ON "DispositivosMovil" ("HashToken")""",
                 Sql(db, "IX_DispositivosMovil_HashToken"));
-            Assert.Equal(["Acme"], await db.Empresas.Select(e => e.Nombre).ToListAsync());
+            Assert.Equal(["Acme"], await db.Empresas.Select(e => e.Nombre).ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
 
             const string alta = """INSERT INTO "DispositivosMovil" ("Nombre", "HashToken", "FechaAlta") VALUES ('Móvil', 'abc', '2026-12-05 10:00:00')""";
-            await db.Database.ExecuteSqlRawAsync(alta);
-            var duplicado = await Assert.ThrowsAsync<SqliteException>(() => db.Database.ExecuteSqlRawAsync(alta));
+            await db.Database.ExecuteSqlRawAsync(alta, cancellationToken: TestContext.Current.CancellationToken);
+            var duplicado = await Assert.ThrowsAsync<SqliteException>(() => db.Database.ExecuteSqlRawAsync(alta, cancellationToken: TestContext.Current.CancellationToken));
             Assert.Equal(19, duplicado.SqliteErrorCode);
         }
 

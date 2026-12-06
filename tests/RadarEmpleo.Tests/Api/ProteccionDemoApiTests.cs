@@ -32,16 +32,16 @@ public sealed class ProteccionDemoApiTests
         using var cliente = fabrica.CreateClient();
 
         for (var i = 0; i < 3; i++)
-            Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Salud("203.0.113.10"))).StatusCode);
-        var respuesta = await cliente.SendAsync(Salud("203.0.113.10"));
+            Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Salud("203.0.113.10"), TestContext.Current.CancellationToken)).StatusCode);
+        var respuesta = await cliente.SendAsync(Salud("203.0.113.10"), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.TooManyRequests, respuesta.StatusCode);
         Assert.Equal("60", respuesta.Headers.RetryAfter?.ToString());
-        var problema = await respuesta.Content.ReadFromJsonAsync<ProblemDetails>();
+        var problema = await respuesta.Content.ReadFromJsonAsync<ProblemDetails>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(ProteccionDemo.MensajeDemasiadas, problema!.Detail);
         Assert.Equal(429, problema.Status);
         // Otra IP tiene su propia cuenta.
-        Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Salud("203.0.113.20"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Salud("203.0.113.20"), TestContext.Current.CancellationToken)).StatusCode);
     }
 
     /// <summary>Lo que el cliente ponga delante en X-Forwarded-For no cuenta: solo el último salto, el del proxy.</summary>
@@ -51,10 +51,10 @@ public sealed class ProteccionDemoApiTests
         using var fabrica = new FabricaApi("Demo", configuracion: ConPeticiones(2));
         using var cliente = fabrica.CreateClient();
 
-        Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Salud("198.51.100.1, 203.0.113.10"))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Salud("198.51.100.2, 203.0.113.10"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Salud("198.51.100.1, 203.0.113.10"), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Salud("198.51.100.2, 203.0.113.10"), TestContext.Current.CancellationToken)).StatusCode);
 
-        Assert.Equal(HttpStatusCode.TooManyRequests, (await cliente.SendAsync(Salud("198.51.100.3, 203.0.113.10"))).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await cliente.SendAsync(Salud("198.51.100.3, 203.0.113.10"), TestContext.Current.CancellationToken)).StatusCode);
     }
 
     /// <summary>Las IPv6 de la misma red /64 comparten cuenta: cambiar la parte del final no esquiva el limitador.</summary>
@@ -64,11 +64,11 @@ public sealed class ProteccionDemoApiTests
         using var fabrica = new FabricaApi("Demo", configuracion: ConPeticiones(2));
         using var cliente = fabrica.CreateClient();
 
-        Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Salud("2001:db8:1:2::1"))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Salud("2001:db8:1:2:aaaa::2"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Salud("2001:db8:1:2::1"), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Salud("2001:db8:1:2:aaaa::2"), TestContext.Current.CancellationToken)).StatusCode);
 
-        Assert.Equal(HttpStatusCode.TooManyRequests, (await cliente.SendAsync(Salud("2001:db8:1:2:ffff:ffff:ffff:ffff"))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Salud("2001:db8:1:3::1"))).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await cliente.SendAsync(Salud("2001:db8:1:2:ffff:ffff:ffff:ffff"), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Salud("2001:db8:1:3::1"), TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Theory]
@@ -89,7 +89,7 @@ public sealed class ProteccionDemoApiTests
         using var cliente = fabrica.CreateClient();
 
         for (var i = 0; i < 5; i++)
-            Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Salud("203.0.113.10"))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Salud("203.0.113.10"), TestContext.Current.CancellationToken)).StatusCode);
     }
 
     private static StringContent Cuerpo(long bytes) =>
@@ -100,14 +100,14 @@ public sealed class ProteccionDemoApiTests
     {
         using var fabrica = new FabricaApi("Demo");
         using var cliente = fabrica.CreateClient();
-        var antes = await cliente.GetStringAsync("/api/candidaturas");
+        var antes = await cliente.GetStringAsync("/api/candidaturas", TestContext.Current.CancellationToken);
 
-        var respuesta = await cliente.PostAsync("/api/candidaturas", Cuerpo(ProteccionDemo.MaximoCuerpoBytes + 1));
+        var respuesta = await cliente.PostAsync("/api/candidaturas", Cuerpo(ProteccionDemo.MaximoCuerpoBytes + 1), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, respuesta.StatusCode);
-        var problema = await respuesta.Content.ReadFromJsonAsync<ProblemDetails>();
+        var problema = await respuesta.Content.ReadFromJsonAsync<ProblemDetails>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(ProteccionDemo.MensajeCuerpoGrande, problema!.Detail);
-        Assert.Equal(antes, await cliente.GetStringAsync("/api/candidaturas"));
+        Assert.Equal(antes, await cliente.GetStringAsync("/api/candidaturas", TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public sealed class ProteccionDemoApiTests
         using var fabrica = new FabricaApi("Demo");
         using var cliente = fabrica.CreateClient();
 
-        var respuesta = await cliente.PostAsync("/api/candidaturas", Cuerpo(ProteccionDemo.MaximoCuerpoBytes));
+        var respuesta = await cliente.PostAsync("/api/candidaturas", Cuerpo(ProteccionDemo.MaximoCuerpoBytes), TestContext.Current.CancellationToken);
 
         Assert.NotEqual(HttpStatusCode.RequestEntityTooLarge, respuesta.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
@@ -128,7 +128,7 @@ public sealed class ProteccionDemoApiTests
         using var fabrica = new FabricaApi();
         using var cliente = fabrica.CreateClient();
 
-        var respuesta = await cliente.PostAsync("/api/candidaturas", Cuerpo(ProteccionDemo.MaximoCuerpoBytes + 1));
+        var respuesta = await cliente.PostAsync("/api/candidaturas", Cuerpo(ProteccionDemo.MaximoCuerpoBytes + 1), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
     }
@@ -176,8 +176,8 @@ public sealed class ProteccionDemoApiTests
         var bueno = new HttpRequestMessage(HttpMethod.Get, "/health");
         bueno.Headers.Host = "radar-demo.ejemplo.es";
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await cliente.SendAsync(otro)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(bueno)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await cliente.SendAsync(otro, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(bueno, TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -194,14 +194,14 @@ public sealed class ProteccionDemoApiTests
             using var conWeb = fabrica.WithWebHostBuilder(b => b.UseWebRoot(raiz));
             using var cliente = conWeb.CreateClient();
 
-            Assert.Equal(indice, await cliente.GetStringAsync("/"));
-            var tablero = await cliente.GetAsync("/tablero");
+            Assert.Equal(indice, await cliente.GetStringAsync("/", TestContext.Current.CancellationToken));
+            var tablero = await cliente.GetAsync("/tablero", TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, tablero.StatusCode);
-            Assert.Equal(indice, await tablero.Content.ReadAsStringAsync());
+            Assert.Equal(indice, await tablero.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
             Assert.Equal(CabecerasSeguridad.PoliticaContenido, tablero.Headers.GetValues("Content-Security-Policy").Single());
-            Assert.Equal("console.log(1);", await cliente.GetStringAsync("/main.js"));
-            Assert.Equal(HttpStatusCode.NotFound, (await cliente.GetAsync("/api/no-existe")).StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, (await cliente.GetAsync("/no-existe.js")).StatusCode);
+            Assert.Equal("console.log(1);", await cliente.GetStringAsync("/main.js", TestContext.Current.CancellationToken));
+            Assert.Equal(HttpStatusCode.NotFound, (await cliente.GetAsync("/api/no-existe", TestContext.Current.CancellationToken)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await cliente.GetAsync("/no-existe.js", TestContext.Current.CancellationToken)).StatusCode);
         }
         finally
         {
@@ -215,6 +215,6 @@ public sealed class ProteccionDemoApiTests
         using var fabrica = new FabricaApi();
         using var cliente = fabrica.CreateClient();
 
-        Assert.Equal(HttpStatusCode.NotFound, (await cliente.GetAsync("/tablero")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await cliente.GetAsync("/tablero", TestContext.Current.CancellationToken)).StatusCode);
     }
 }
