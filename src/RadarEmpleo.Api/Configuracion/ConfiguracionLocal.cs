@@ -45,7 +45,9 @@ public static class ConfiguracionLocal
     /// <summary>
     /// En Local, <c>Movil:DireccionRemota</c> se añade a los <c>AllowedHosts</c> (después de que ASP.NET los lea de la
     /// configuración): <c>tailscale serve</c> conserva el <c>Host</c> del móvil, y sin esto daría 400. Solo si es un nombre de
-    /// máquina válido (<see cref="ReglasMovil.DireccionValida"/>: nunca un comodín). En la demo no se añade nada.
+    /// máquina válido (<see cref="ReglasMovil.DireccionValida"/>: nunca un comodín). En la demo no se añade nada. Sale de
+    /// <c>IOptions&lt;OpcionesMovil&gt;</c>, leída una vez al arrancar, como en <c>ClasificadorCanalKestrel</c>: si cambia, hay que
+    /// reiniciar la API.
     /// </summary>
     public static void PermitirDireccionRemota(IServiceCollection servicios) =>
         servicios.AddOptions<HostFilteringOptions>().PostConfigure<IOptions<OpcionesRadar>, IOptions<OpcionesMovil>>((hosts, radar, movil) =>

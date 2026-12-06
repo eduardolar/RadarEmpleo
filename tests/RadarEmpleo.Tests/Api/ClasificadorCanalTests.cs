@@ -2,7 +2,9 @@ using System.Net;
 using Microsoft.AspNetCore.Connections.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 using RadarEmpleo.Api.Seguridad;
+using RadarEmpleo.Services.Movil;
 
 namespace RadarEmpleo.Tests.Api;
 
@@ -20,9 +22,8 @@ public class ClasificadorCanalTests
         new Dictionary<string, string?>
         {
             ["Kestrel:Endpoints:Local:Url"] = "http://localhost:6100",
-            ["Kestrel:Endpoints:Remoto:Url"] = "http://localhost:6101",
-            ["Movil:DireccionRemota"] = direccion
-        }).Build());
+            ["Kestrel:Endpoints:Remoto:Url"] = "http://localhost:6101"
+        }).Build(), Options.Create(new OpcionesMovil { DireccionRemota = direccion }));
 
     private sealed class Elementos : IConnectionItemsFeature
     {

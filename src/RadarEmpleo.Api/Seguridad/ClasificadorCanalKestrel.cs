@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Connections.Features;
+using Microsoft.Extensions.Options;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Movil;
 
@@ -18,7 +19,8 @@ namespace RadarEmpleo.Api.Seguridad;
 /// ninguna cabecera de proxy (<see cref="ConCabecerasDeProxy"/>): un <c>tailscale serve</c> apuntado por error a 5180
 /// llega desde loopback, pero con el nombre del PC en la tailnet y sus cabeceras, y no cuenta como el PC.</item>
 /// <item>Remoto exige el <c>Host</c> de <c>Movil:DireccionRemota</c> (el que deja <c>tailscale serve</c>): un proceso o una
-/// web del PC que llame directo a <c>localhost:5181</c> no pasa, ni con un token. Sin esa dirección, ninguno.</item>
+/// web del PC que llame directo a <c>localhost:5181</c> no pasa, ni con un token. Sin esa dirección, ninguno. Se lee una
+/// vez al arrancar de <see cref="OpcionesMovil"/>, como la que entra en <c>AllowedHosts</c>: cambiarla pide reiniciar.</item>
 /// </list>
 /// </summary>
 public sealed class ClasificadorCanalKestrel : IClasificadorCanal
@@ -26,13 +28,13 @@ public sealed class ClasificadorCanalKestrel : IClasificadorCanal
     /// <summary>Clave de la marca en los <c>Items</c> de la conexión.</summary>
     public const string ClaveCanal = "RadarEmpleo.Canal";
 
-    private readonly IConfiguration _configuracion;
+    private readonly string? _direccionRemota;
     private readonly int? _puertoLocal;
     private readonly int? _puertoRemoto;
 
-    public ClasificadorCanalKestrel(IConfiguration configuracion)
+    public ClasificadorCanalKestrel(IConfiguration configuracion, IOptions<OpcionesMovil> movil)
     {
-        _configuracion = configuracion;
+        _direccionRemota = ReglasMovil.DireccionValida(movil.Value.DireccionRemota);
         _puertoLocal = Puerto(configuracion["Kestrel:Endpoints:Local:Url"]);
         _puertoRemoto = Puerto(configuracion["Kestrel:Endpoints:Remoto:Url"]);
     }
@@ -50,10 +52,9 @@ public sealed class ClasificadorCanalKestrel : IClasificadorCanal
         && HostDeLaMaquina(http.Request.Host.Host)
         && !ConCabecerasDeProxy(http.Request.Headers);
 
-    /// <summary>Con el <c>Host</c> de <c>Movil:DireccionRemota</c> (sin mirar el puerto). Se lee en cada petición.</summary>
+    /// <summary>Con el <c>Host</c> de <c>Movil:DireccionRemota</c> (sin mirar el puerto).</summary>
     private bool DelMovil(HttpContext http) =>
-        ReglasMovil.DireccionValida(_configuracion[$"{OpcionesMovil.Seccion}:{nameof(OpcionesMovil.DireccionRemota)}"]) is { } direccion
-        && http.Request.Host.Host.Equals(direccion, StringComparison.OrdinalIgnoreCase);
+        _direccionRemota is { } direccion && http.Request.Host.Host.Equals(direccion, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>«localhost», «127.0.0.1» o «[::1]», con o sin puerto (el puerto ya lo ha quitado <c>HostString.Host</c>).</summary>
     public static bool HostDeLaMaquina(string host) =>
