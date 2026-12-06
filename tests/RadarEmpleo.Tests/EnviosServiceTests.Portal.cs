@@ -91,7 +91,7 @@ public sealed partial class EnviosServiceTests
     }
 
     [Fact]
-    public async Task YaLaHeEnviado_ConElPdfCambiadoOOtroResumen_409SinTocarNada()
+    public async Task YaLaHeEnviado_ConOtroResumen_409SinTocarNada()
     {
         var p = await PreparadaConEnlaceAsync();
         var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
@@ -99,13 +99,37 @@ public sealed partial class EnviosServiceTests
         Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() =>
                 Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(new string('a', 64)))),
             CodigosEnvio.ResumenCambiado, EnviosService.MensajeResumenCambiadoPortal);
-        Escribir($"{CarpetaSemana}/CV_Ana_Ejemplo_NET_Inditec_{p.CandidaturaId}.pdf", Pdf("otro cv"));
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
-            Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(creado.HashResumen)));
-
-        Es409(error, CodigosEnvio.AdjuntoCambiado, EnviosService.MensajeAdjuntoCambiadoPortal);
         Assert.Equal(EstadoEnvio.LoTerminasTu, Assert.Single(await EnviosAsync()).Estado);
         Assert.Equal(EstadoCandidatura.Preparada, (await CandidaturaAsync(p.CandidaturaId)).Estado);
+    }
+
+    [Fact]
+    public async Task ConElCvCambiado_LaHojaLoAvisaPrimeroYYaLaHeEnviadoLoApuntaEnLaNota()
+    {
+        var p = await PreparadaConEnlaceAsync();
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        Assert.DoesNotContain(EnviosService.AvisoCvCambiado, (await Servicio().HojaAsync(creado.Id))!.Avisos);
+        Escribir($"{CarpetaSemana}/CV_Ana_Ejemplo_NET_Inditec_{p.CandidaturaId}.pdf", Pdf("otro cv"));
+
+        var hoja = (await Servicio().HojaAsync(creado.Id))!;
+        Assert.Equal(EnviosService.AvisoCvCambiado, hoja.Avisos[0]);
+        Assert.DoesNotContain(EnviosService.AvisoCartaCambiada, hoja.Avisos);
+
+        var dto = (await Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(hoja.HashResumen)))!;
+        Assert.Equal(EstadoEnvio.Enviada, dto.Estado);
+        var candidatura = await CandidaturaAsync(p.CandidaturaId);
+        Assert.Equal(EstadoCandidatura.Enviada, candidatura.Estado);
+        Assert.EndsWith("\n" + EnviosService.NotaPdfCambiado, Assert.Single(candidatura.Notas).Texto);
+    }
+
+    [Fact]
+    public async Task ConLaCartaCambiada_LaHojaAvisaDeLaCarta()
+    {
+        var p = await PreparadaConEnlaceAsync();
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        Escribir($"{CarpetaSemana}/Carta_Presentacion_Ana_Ejemplo_Inditec_{p.CandidaturaId}.pdf", Pdf("otra carta"));
+
+        Assert.Equal(EnviosService.AvisoCartaCambiada, (await Servicio().HojaAsync(creado.Id))!.Avisos[0]);
     }
 
     [Fact]

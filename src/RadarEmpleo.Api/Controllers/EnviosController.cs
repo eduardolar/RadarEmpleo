@@ -172,8 +172,8 @@ public class EnviosController(EnviosService envios, DisponibilidadAgentes dispon
     /// <summary>
     /// «Ya la he enviado» de una solicitud por portal: 200 con ella en Enviada (y la candidatura en Enviada con su seguimiento
     /// y la nota). Repetirlo con el mismo resumen (doble clic) da 200 sin tocar nada. 400 sin resumen o con un texto que no
-    /// vale (campo <c>textoConfirmacion</c>); 409 <c>EnvioNoConfirmable</c>, <c>ResumenCambiado</c>, <c>AdjuntoCambiado</c>
-    /// o los demás de los adjuntos, y en todos sigue como estaba.
+    /// vale (campo <c>textoConfirmacion</c>); 409 <c>EnvioNoConfirmable</c> o <c>ResumenCambiado</c>, y en los dos sigue como
+    /// estaba. Un PDF cambiado desde la revisión no lo impide: lo dice la nota (D61).
     /// </summary>
     [HttpPost("envios/{id:int}/ya-la-he-enviado")]
     [SoloPc]
