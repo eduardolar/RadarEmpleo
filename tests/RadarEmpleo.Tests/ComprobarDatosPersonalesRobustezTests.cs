@@ -2,6 +2,7 @@ extern alias comprobador;
 
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Text;
 using comprobador::RadarEmpleo.ComprobarDatosPersonales;
 using GitComprobador = comprobador::RadarEmpleo.ComprobarDatosPersonales.Git;
 
@@ -82,6 +83,43 @@ public sealed partial class ComprobarDatosPersonalesTests
         var hallazgos = new Buscador(Configuracion.Cargar(ConfigReal), []).Buscar("a.bin", "a.bin", "600 000 100 y 600 000 200", binario: true).Distinct().ToList();
 
         Assert.Equal(["a.bin:binario · teléfono · 6** *** *00", "a.bin:binario · teléfono · 6** *** *00"], hallazgos.Select(h => h.ToString()));
+    }
+
+    // No-caracteres (los dos del final del plano básico, el principio y el final del bloque FDD0-FDEF y U+1FFFE, que va
+    // en dos mitades) y mitades sueltas. FormKD lanza con los del plano básico. No van en InlineData: una mitad suelta no
+    // se puede serializar.
+    private static readonly string[] Raros = ["\uFFFE", "\uFFFF", "\uFDD0", "\uFDEF", "\uD83F\uDFFE", "\uD800", "\uDC00"];
+
+    [Fact]
+    public void Normalizar_ConNoCaracteresYMitadesSueltas_NoLanzaYLosNoCaracteresSonEspacios() =>
+        Assert.Equal("a b c d \uD83F\uDFFEe\uD800f\uDC00g", Buscador.Normalizar("A\uFFFEB\uFFFFC\uFDD0\uFDEFD\uFDEF\uD83F\uDFFEE\uD800F\uDC00G").Texto);
+
+    [Fact]
+    public void ListaPrivada_JuntoANoCaracteresYMitadesSueltas_SeSigueEncontrando()
+    {
+        foreach (var raro in Raros)
+        {
+            Assert.Equal(["a.md:1 · lista privada"], Buscar("a.md", $"{raro}Persona Inventada{raro}", Privado));
+            Assert.Equal(["a.md:2 · lista privada"], Buscar("a.md", $"{raro}\nPersona Inventada", Privado));
+        }
+    }
+
+    [Fact]
+    public void ListaPrivada_PartidaPorUnNoCaracter_SeSigueEncontrando() =>
+        Assert.Equal(["a.md:1 · lista privada"], Buscar("a.md", "Persona\uFFFEInventada", Privado));
+
+    [Fact]
+    public void ListaPrivada_ConUnNoCaracterEnLaLista_NoLanzaYBuscaLoDemas() =>
+        Assert.Equal(["a.md:1 · lista privada"], Buscar("a.md", "Persona Inventada", "\uFFFF", "Persona Inventada\uFFFE"));
+
+    [Fact]
+    public void Carpeta_UnArchivoConNoCaracteres_NoParaLaComprobacionYLoDemasSeComprueba()
+    {
+        var (codigo, lineas) = RevisarCarpeta(privados: Privado,
+            archivos: [("a.cs", Encoding.UTF8.GetBytes("const string Raros = \"\uFFFE\uFFFF\";")), ("b.md", "Firma: Persona Inventada"u8.ToArray())]);
+
+        Assert.Equal(1, codigo);
+        Assert.Equal(["b.md:1 · lista privada", "1 posibles datos personales."], lineas);
     }
 
     [FactSinRoot]
