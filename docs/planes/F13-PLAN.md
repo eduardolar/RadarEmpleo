@@ -22,7 +22,7 @@ Plan del arquitecto del 04/12/2026, hecho sobre `main` (bc5f638). Sustituye a la
 | 7 | Envíos de ejemplo (Enviada, EsperaTuOk y SinConfirmar) con `radar/envios.md` | Hecho: #158 |
 | 3 y 11 | Auditoría del historial y cierre (con la publicación en Render, que hace Eduardo) | Pendientes |
 
-Las decisiones que salieron al construir están en [DECISIONES.md](DECISIONES.md#d40) (D40, D41 y D54).
+Las decisiones que salieron al construir están en [DECISIONES.md](../DECISIONES.md#d40) (D40, D41 y D54).
 
 ## 1. Resumen
 
@@ -128,7 +128,7 @@ Reglas comunes (las de la F7b): como mucho unas 900 líneas añadidas por PR (`g
 
 | # | Rama | Qué incluye | Archivos principales | Líneas (código / tests) | Depende de | Agente | Aceptación |
 |---|---|---|---|---|---|---|---|
-| 0 | `f13-plan` | Este plan | `docs/F13-PLAN.md`, `docs/PLAN-AMPLIACION.md`, `docs/PLAN.md` §8 y §11 | documentación | — | — | Aprobado por Eduardo |
+| 0 | `f13-plan` | Este plan | `docs/planes/F13-PLAN.md`, `docs/PLAN-AMPLIACION.md`, `docs/PLAN.md` §8 y §11 | documentación | — | — | Aprobado por Eduardo |
 | 1 | `f13-1-comprobador` | Comprobador de datos personales (modos `arbol`, `carpeta` e `historial`), patrones, excepciones, lista privada por variable o archivo, binarios, salida tapada; todavía no entra en el CI | `tools/ComprobarDatosPersonales/`, `scripts/datos-personales/*.json`, `scripts/comprobar-datos-personales.ps1`, `RadarEmpleo.slnx` | 380 / 350 | — | desarrollador-dotnet (+ auditor-seguridad) | Tests con un repo de prueba: detecta cada patrón y no da falsos positivos con los marcadores; la letra del DNI se valida; una excepción sin motivo falla; nunca imprime el dato entero; sin lista privada, aviso y no falla |
 | 2 | `f13-2-limpiar-arbol` | El nombre sale de la configuración (`Preparacion:NombreArchivos`, también en `/sistema/info` para `nombre-legible.ts`); rutas de los docs a `%USERPROFILE%`; correos de los tests a dominios reservados; excepciones justificadas; **trabajo `datos-personales` en el CI** | `Domain/Documentos.cs`, `documentos/utils/nombre-legible.ts`, `SistemaController.cs`, tests y specs afectados, `docs/planes/cerrados/F6-PLAN.md`, `docs/planes/cerrados/F7-PLAN.md`, `ci.yml` | 250 / 250 | 1 | desarrollador-dotnet + desarrollador-angular | El CI falla con un teléfono inventado en un commit de prueba y pasa sin él; `arbol` en verde con la lista privada en el PC de Eduardo |
 | 3 | — (sin rama) | **Auditoría del historial**: `historial` con la lista privada en el PC; informe fuera del repo (nunca en él) | — | 0 | 1 | arquitecto con Eduardo | Informe con qué se encontró, en qué commits y si está también en los PR. Con él Eduardo decide D2 |

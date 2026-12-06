@@ -46,7 +46,6 @@
 
     {"archivo": "README.md", "texto": "linkedin.com/in/eduardo-lara-navarro-007138100", "motivo": "El perfil público del autor en la sección «Autor» del README (D4: el nombre completo solo en el README y el escaparate)."},
     {"archivo": "datos-ejemplo/Candidaturas/Semana 2026-11-02 (2 - 8 nov)/CV_Ejemplo_Persona_NET_EmpresaEjemplo.pdf", "texto": "PDF: revisar a mano (texto que no se puede leer)", "motivo": "PDF mínimo de ejemplo revisado a mano el 04/12/2026: solo dice «CV de ejemplo - Persona Ejemplo» y no tiene metadatos."},
-    {"archivo": "docs/F9-PLAN.md", "texto": "local@dominio.tld", "motivo": "Notación de la forma de una dirección, no una dirección."},
     {"archivo": "docs/planes/F9-PLAN.md", "texto": "local@dominio.tld", "motivo": "Notación de la forma de una dirección, no una dirección."},
     {"archivo": "src/RadarEmpleo.Domain/ValidacionCorreo.cs", "texto": "local@dominio.tld", "motivo": "Notación de la forma de una dirección, no una dirección."},
     {"archivo": "src/RadarEmpleo.Domain/ValidacionCorreo.cs", "texto": "nombre@empresa.es", "motivo": "Ejemplo de formato en el mensaje que ve el usuario: con un dominio reservado se entendería peor."},
