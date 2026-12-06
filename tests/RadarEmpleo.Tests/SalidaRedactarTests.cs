@@ -57,7 +57,7 @@ public class SalidaRedactarTests
 
         var propuesta = SalidaRedactar.Leer(ejemplo.RootElement.GetProperty("salida"));
 
-        Assert.Equal(["p1.t1", "p3.t1", "p7.t1"], propuesta.Cv.Select(c => c.Tramo));
+        Assert.Equal(["p2.t1", "p3.t1", "p4.t1"], propuesta.Cv.Select(c => c.Tramo));
         Assert.Equal(["p2.t1", "p3.t1"], propuesta.Carta.Select(c => c.Tramo));
         Assert.Equal((3, 1, 1), (propuesta.Cambios.Count, propuesta.Puentes.Count, propuesta.Dudas.Count));
     }

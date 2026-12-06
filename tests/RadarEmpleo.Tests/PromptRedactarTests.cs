@@ -654,7 +654,7 @@ public class PromptRedactarTests
         Assert.Equal(["cv", "carta", "correo", "cambios", "puentes", "dudas"], salida.EnumerateObject().Select(p => p.Name));
 
         var cambios = salida.GetProperty("cv").GetProperty("cambios").EnumerateArray().ToList();
-        Assert.Equal(["p1.t1", "p3.t1", "p7.t1"], cambios.Select(c => c.GetProperty("tramo").GetString()));
+        Assert.Equal(["p2.t1", "p3.t1", "p4.t1"], cambios.Select(c => c.GetProperty("tramo").GetString()));
         Assert.All(cambios, c => Assert.InRange(c.GetProperty("texto").GetString()!.Length, 1, 600));
         var carta = salida.GetProperty("carta").GetProperty("tramos").EnumerateArray().ToList();
         Assert.Equal(["p2.t1", "p3.t1"], carta.Select(c => c.GetProperty("tramo").GetString()));

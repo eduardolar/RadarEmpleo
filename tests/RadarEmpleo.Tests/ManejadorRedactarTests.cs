@@ -9,6 +9,7 @@ using RadarEmpleo.Domain;
 using RadarEmpleo.Services;
 using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Curriculum;
+using RadarEmpleo.Services.Demo;
 using RadarEmpleo.Services.Documentos;
 using RadarEmpleo.Services.Ofertas;
 using RadarEmpleo.Services.Pdf;
@@ -256,6 +257,20 @@ public sealed class ManejadorRedactarTests : IDisposable
         // Los cambios de la corrección van encima de los de la vuelta anterior.
         Assert.Equal(["Programador", "Java", "Años con APIs REST.", "2019 - 2024"],
             Tramos(Carpeta(id).Docx(1, TipoDocumento.CV)).Select(t => t.Nucleo));
+    }
+
+    [Fact]
+    public async Task ConLaPlantillaDeEjemplo_LaRespuestaDelFalsoPasaARevisarSinFallos()
+    {
+        // Lo que hace la app con Agentes:Ejecutor=Falso: el CV de partida de la demo y la respuesta de redactar.json.
+        var id = await NuevaAsync(conCarta: false, rutaCv: SembradorAgentesDemo.CvPartida);
+        using var ejemplo = JsonDocument.Parse(File.ReadAllText(Path.Combine(FabricaApi.CarpetaDatosEjemplo, "agentes", "redactar.json")));
+
+        var (_, resultado) = await RedactarAsync(id, ejemplo.RootElement.GetProperty("salida"));
+
+        var p = await LeerAsync(id);
+        Assert.True(p.Estado == EstadoPreparacion.Revisando, $"{p.Estado}: {p.InformeRevisorJson}");
+        Assert.Equal(new ResultadoTarea("CV escrito: pasa a revisión.", null, new PasoPreparacion(id, 2)), resultado);
     }
 
     [Fact]
