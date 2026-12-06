@@ -128,6 +128,16 @@ describe('relojPreparacion', () => {
     ).toBe(`2${NBSP}min 20${NBSP}s`);
   });
 
+  it('revisando otra vez, desde que empezó esa revisión y no desde el inicio de la preparación', () => {
+    const revisando = crearPreparacion({
+      estado: 'Revisando',
+      revisandoOtraVez: true,
+      inicio: '2026-11-28T09:00:00Z',
+      fechaEstado: '2026-12-01T10:01:00Z',
+    });
+    expect(relojPreparacion(revisando, AHORA)).toBe(`20${NBSP}s`);
+  });
+
   it('sin el inicio, desde que entró en su estado', () => {
     expect(relojPreparacion(crearPreparacion({ estado: 'Revisando' }), AHORA)).toBe(
       `1${NBSP}min 20${NBSP}s`,

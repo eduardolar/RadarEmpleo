@@ -418,17 +418,21 @@ export function textoSiguientePaso(
 
 /**
  * Cuánto lleva trabajando desde que empezó («1 min 20 s»; si aún no consta el inicio, desde que entró en
- * su estado), para pintarlo aparte de la frase (no se anuncia cada segundo). null en cola, en reposo o
+ * su estado), para pintarlo aparte de la frase (no se anuncia cada segundo). Revisando otra vez, desde que
+ * empezó esa revisión: el inicio es el de la preparación, quizá de hace días. null en cola, en reposo o
  * con una fecha inválida
  */
 export function relojPreparacion(
-  preparacion: Pick<Preparacion, 'estado' | 'activa' | 'fechaEstado' | 'inicio'>,
+  preparacion: Pick<Preparacion, 'estado' | 'activa' | 'fechaEstado' | 'inicio'> &
+    Partial<Pick<Preparacion, 'revisandoOtraVez'>>,
   ahora: Date,
 ): string | null {
   if (!preparacion.activa || preparacion.estado === 'EnCola') {
     return null;
   }
-  const desde = preparacion.inicio ?? preparacion.fechaEstado;
+  const desde = preparacion.revisandoOtraVez
+    ? preparacion.fechaEstado
+    : (preparacion.inicio ?? preparacion.fechaEstado);
   return duracion((ahora.getTime() - Date.parse(desde)) / 1000);
 }
 
