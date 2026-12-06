@@ -1,5 +1,7 @@
 # F11. Modo Automático con salvaguardas (solo correo)
 
+**Aprobado por Eduardo el 06/12/2026 con las opciones recomendadas de todas las decisiones.** Las pruebas reales con `claude` siguen necesitando su OK y su tope cada vez.
+
 Plan del arquitecto del 06/12/2026, hecho sobre `origin/main` (4c65233). Sigue a `PLAN-AMPLIACION.md` (fila F11, apartado 5 y decisiones 9-15 del apartado 8), a la F9 (`F9-PLAN.md`: el correo por Graph) y a la F10 (`F10-PLAN.md`: los portales, solo asistidos). **Pendiente de que Eduardo lo apruebe** (decisiones del apartado 6).
 
 **Hecho cuando:** con el correo de verdad desbloqueado, una candidatura elegida por Eduardo con «Enviar sola al terminar» se prepara, sale sola dentro de las reglas, llega el aviso a su correo y sale en Inicio; «Pausar» impide que salga la siguiente. Y cualquier regla que falle deja el envío esperando su OK con el motivo a la vista.
