@@ -213,6 +213,15 @@ describe('Navegación', () => {
     activos.forEach((enlace) => expect(enlace.getAttribute('href')).toBe('/mas'));
   });
 
+  it('/vincular abre fuera del layout: sin menú y sin pedir nada a la API', async () => {
+    const harness = await RouterTestingHarness.create('/vincular');
+
+    expect(TestBed.inject(Title).getTitle()).toBe('Vincular este móvil · RadarEmpleo');
+    const pagina = harness.routeNativeElement!;
+    expect(pagina.querySelector('h1')?.textContent).toContain('Vincular este móvil');
+    expect(pagina.querySelector('app-menu-lateral, app-barra-inferior')).toBeNull();
+  });
+
   it('sin agentes, Más no enseña su tarjeta', async () => {
     const harness = await abrirMas();
 
