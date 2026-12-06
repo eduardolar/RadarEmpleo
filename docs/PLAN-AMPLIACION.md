@@ -58,7 +58,7 @@ LISTA → preparación «Lista», Documentos CV/Carta (Vigente, Hash SHA-256), c
 
 ## 4. Enviar candidatura (F9-F10)
 
-> **Portales: sustituido el 05/12/2026 por [F10-PLAN.md](F10-PLAN.md)** ([D45](DECISIONES.md#d45) a [D47](DECISIONES.md#d47)). LinkedIn, InfoJobs y las webs con cuenta van solo en asistido: la app prepara la hoja y Eduardo solicita. El agente `enviador-candidaturas` no se hace. El correo sigue como aquí.
+> **Portales: sustituido el 05/12/2026 por [F10-PLAN.md](planes/F10-PLAN.md)** ([D45](DECISIONES.md#d45) a [D47](DECISIONES.md#d47)). LinkedIn, InfoJobs y las webs con cuenta van solo en asistido: la app prepara la hoja y Eduardo solicita. El agente `enviador-candidaturas` no se hace. El correo sigue como aquí.
 
 | Canal | Cómo | Parada en Manual | Especiales |
 |---|---|---|---|
