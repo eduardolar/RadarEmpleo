@@ -50,6 +50,9 @@ public sealed class ManejadorResponderFormulario(IDbContextFactory<AppDbContext>
         return envio.CandidaturaId;
     }
 
+    /// <summary>Nada más que mirar: el envío ya lo ha comprobado <see cref="ValidarEnvioAsync"/> y las preguntas, quien las parte.</summary>
+    public Task<bool> ValidarEntradaAsync(int? candidaturaId, string entrada, CancellationToken cancelacion) => Task.FromResult(true);
+
     /// <summary>
     /// Sin Claude ni gasto, y como error (no se ha respondido nada), si se han perdido las preguntas o si mientras esperaba
     /// turno el envío se ha borrado o ya no está pendiente.

@@ -33,7 +33,7 @@ public sealed class ColaEjecuciones
     private readonly GuardiaCola _guardia;
     private readonly Channel<int> _senal = Channel.CreateUnbounded<int>(new UnboundedChannelOptions { SingleReader = true });
     private readonly ConcurrentDictionary<int, CancellationTokenSource> _activas = new();
-    // La entrada de cada ejecución encolada con EncolarDeEnvioAsync, solo en memoria: un reinicio deja Cancelado lo que
+    // La entrada de cada ejecución encolada con EncolarConEntradaAsync, solo en memoria: un reinicio deja Cancelado lo que
     // estaba en cola, así que nunca hace falta después.
     private readonly ConcurrentDictionary<int, string> _entradas = new();
 
@@ -72,31 +72,63 @@ public sealed class ColaEjecuciones
         if (!await manejador.ValidarAsync(candidaturaId, cancelacion)) return null;
         if (!_rutas.HayCarpeta) throw new ReglaNegocioException(RutasCurriculum.MensajeSinCarpeta);
 
-        var parametros = candidaturaId is { } id ? JsonSerializer.Serialize(new { candidaturaId = id }) : "{}";
-        return await CrearAsync(manejador.Definicion, parametros, candidaturaId, null, null, cancelacion);
+        return await CrearAsync(manejador.Definicion, Parametros(candidaturaId, null), candidaturaId, null, null, cancelacion);
     }
 
     /// <summary>
-    /// Encola una tarea de un envío (<see cref="IManejadorTareaDeEnvio"/>) con su <paramref name="entrada"/>, que solo se
-    /// guarda en memoria hasta que el manejador la toma (<see cref="TomarEntrada"/>). Devuelve null si el envío no existe.
-    /// Si ya hay una en cola o en curso para ese envío, la devuelve con <c>Nueva = false</c> sin cambiar su entrada.
+    /// Encola una tarea de un envío (<see cref="IManejadorTareaDeEnvio"/>) con su <paramref name="entrada"/>, por
+    /// <see cref="EncolarConEntradaAsync"/>. Devuelve null si el envío no existe. Si ya hay una en cola o en curso para ese
+    /// envío, la devuelve con <c>Nueva = false</c> sin cambiar su entrada.
     /// </summary>
     /// <exception cref="ReglaNegocioException">Esta API no lleva la cola, la tarea no es de un envío o no tiene manejador, sin
     /// carpeta Curriculum, el envío no la admite o no cabe en el tope de hoy.</exception>
-    public async Task<(EjecucionAgente Ejecucion, bool Nueva)?> EncolarDeEnvioAsync(TareaAgente tarea, int envioId, string entrada,
-        CancellationToken cancelacion = default)
+    public Task<(EjecucionAgente Ejecucion, bool Nueva)?> EncolarDeEnvioAsync(TareaAgente tarea, int envioId, string entrada,
+        CancellationToken cancelacion = default) =>
+        EncolarConEntradaAsync(tarea, null, envioId, entrada, cancelacion);
+
+    /// <summary>
+    /// Encola una tarea con entrada (<see cref="IManejadorTareaConEntrada"/>) con su <paramref name="entrada"/>, que solo se
+    /// guarda en memoria hasta que el manejador la toma (<see cref="TomarEntrada"/>): un reinicio la pierde. Con
+    /// <paramref name="envioId"/>, la tarea tiene que ser de un envío (<see cref="IManejadorTareaDeEnvio"/>) y la candidatura
+    /// sale del envío. Devuelve null si lo que se pide no existe (404). Si ya hay una en cola o en curso de la misma tarea,
+    /// candidatura y envío, la devuelve con <c>Nueva = false</c> sin cambiar su entrada (doble clic).
+    /// </summary>
+    /// <exception cref="ArgumentException">Con envío, <paramref name="candidaturaId"/> no es null ni la del envío.</exception>
+    /// <exception cref="ReglaNegocioException">Esta API no lleva la cola, la tarea no admite entrada (o no es de un envío, o
+    /// lo es y no se da el envío) o no tiene manejador, sin carpeta Curriculum, el manejador no la admite o no cabe en el
+    /// tope de hoy.</exception>
+    public async Task<(EjecucionAgente Ejecucion, bool Nueva)?> EncolarConEntradaAsync(TareaAgente tarea, int? candidaturaId, int? envioId,
+        string entrada, CancellationToken cancelacion = default)
     {
         if (!_guardia.LlevaLaCola) throw new ReglaNegocioException(_guardia.Motivo ?? MensajesEjecucion.ColaSinArrancar);
         using var ambito = _ambitos.CreateScope();
-        if (Manejador(ambito.ServiceProvider, tarea) is not IManejadorTareaDeEnvio manejador)
+        var manejador = Manejador(ambito.ServiceProvider, tarea);
+        if (envioId is { } envio)
+        {
+            if (manejador is not IManejadorTareaDeEnvio deEnvio) throw new ReglaNegocioException(MensajesEjecucion.SinManejador);
+            if (await deEnvio.ValidarEnvioAsync(envio, cancelacion) is not { } delEnvio) return null;
+            if (candidaturaId is not null && candidaturaId != delEnvio)
+                throw new ArgumentException("La candidatura no es la del envío.", nameof(candidaturaId));
+            candidaturaId = delEnvio;
+        }
+        else if (manejador is not IManejadorTareaConEntrada || manejador is IManejadorTareaDeEnvio)
             throw new ReglaNegocioException(MensajesEjecucion.SinManejador);
-        if (await manejador.ValidarEnvioAsync(envioId, cancelacion) is not { } candidaturaId) return null;
+        var conEntrada = (IManejadorTareaConEntrada)manejador;
+        if (!await conEntrada.ValidarEntradaAsync(candidaturaId, entrada, cancelacion)) return null;
         if (!_rutas.HayCarpeta) throw new ReglaNegocioException(RutasCurriculum.MensajeSinCarpeta);
-        var parametros = JsonSerializer.Serialize(new { candidaturaId, envioId });
-        return await CrearAsync(manejador.Definicion, parametros, candidaturaId, envioId, entrada, cancelacion);
+        return await CrearAsync(conEntrada.Definicion, Parametros(candidaturaId, envioId), candidaturaId, envioId, entrada, cancelacion);
     }
 
-    /// <summary>La entrada de <see cref="EncolarDeEnvioAsync"/>, que deja de estar en memoria; null si no la hay (o ya se tomó).</summary>
+    /// <summary>Los <see cref="EjecucionAgente.ParametrosJson"/> de una tarea suelta: su candidatura y su envío, si los tiene.</summary>
+    private static string Parametros(int? candidaturaId, int? envioId) => (candidaturaId, envioId) switch
+    {
+        ({ } c, { } e) => JsonSerializer.Serialize(new { candidaturaId = c, envioId = e }),
+        ({ } c, null) => JsonSerializer.Serialize(new { candidaturaId = c }),
+        (null, { } e) => JsonSerializer.Serialize(new { envioId = e }),
+        _ => "{}"
+    };
+
+    /// <summary>La entrada de <see cref="EncolarConEntradaAsync"/>, que deja de estar en memoria; null si no la hay (o ya se tomó).</summary>
     internal string? TomarEntrada(int ejecucionId) => _entradas.TryRemove(ejecucionId, out var entrada) ? entrada : null;
 
     /// <summary>
