@@ -8,7 +8,14 @@
       @case ('nombre') {
         <mat-form-field floatLabel="always" appearance="outline" class="w-full">
           <mat-label>Nombre del móvil</mat-label>
-          <input matInput [formControl]="nombre" [maxlength]="maximo" autocomplete="off" />
+          <!-- Seleccionado al entrar: se escribe encima o, con Intro, sale el QR con el propuesto -->
+          <input
+            matInput
+            [formControl]="nombre"
+            [maxlength]="maximo"
+            autocomplete="off"
+            (focus)="$any($event.target).select()"
+          />
           <mat-hint>Así sale en la lista.</mat-hint>
           <mat-error>{{ mensajeError(nombre.errors, campoNombre) }}</mat-error>
         </mat-form-field>
@@ -36,12 +43,13 @@
                 <path [attr.d]="qr.camino" fill="#000" />
               </svg>
               <p class="self-start text-sm text-on-surface">
-                Escanéalo con la cámara del móvil, con Tailscale encendido.
+                Escanéalo con la cámara del móvil. Si no se abre, enciende Tailscale en el móvil y
+                vuelve a escanearlo.
               </p>
               @if (caducidad(); as cad) {
                 <p class="self-start text-sm text-on-surface-variant">
-                  Caduca a las {{ cad.hora }}
-                  <span class="tabular-nums">(quedan {{ cad.quedan }})</span>
+                  Esperando al móvil… Caduca a las {{ cad.hora }}
+                  <span class="tabular-nums">({{ cad.quedan }})</span>
                 </p>
               }
             }
@@ -65,7 +73,7 @@
       }
       @default {
         <button mat-button type="button" mat-dialog-close>
-          {{ vista() === 'caducado' ? 'Cerrar' : 'Cancelar' }}
+          {{ vista() === 'caducado' || volviendo ? 'Cerrar' : 'Cancelar' }}
         </button>
         <button #foco mat-flat-button type="submit" disabledInteractive [disabled]="creando()">
           @if (creando()) {

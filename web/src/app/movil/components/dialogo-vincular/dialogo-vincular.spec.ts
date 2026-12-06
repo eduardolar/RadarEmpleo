@@ -23,7 +23,7 @@ describe('DialogoVincular', () => {
   let http: HttpTestingController;
   let fixture: ComponentFixture<DialogoVincular>;
 
-  function crear(datos: DatosVincular = {}): void {
+  function crear(datos: DatosVincular = {}, lista: DispositivoMovil[] = [VIEJO]): void {
     vi.useFakeTimers();
     vi.setSystemTime(AHORA);
     TestBed.configureTestingModule({
@@ -41,7 +41,7 @@ describe('DialogoVincular', () => {
     http
       .expectOne('/api/movil/configuracion')
       .flush({ direccionRemota: 'radar-pc.tail0000.ts.net' });
-    http.expectOne('/api/movil/dispositivos').flush([VIEJO]);
+    http.expectOne('/api/movil/dispositivos').flush(lista);
     fixture = TestBed.createComponent(DialogoVincular);
     document.body.appendChild(fixture.nativeElement);
     fixture.detectChanges();
@@ -94,14 +94,18 @@ describe('DialogoVincular', () => {
     expect(qr()!.getAttribute('aria-label')).toBe('Código QR para vincular el móvil');
     expect(qr()!.querySelector('path')!.getAttribute('d')).toMatch(/^M4 4h1v1h-1z/);
     expect(document.activeElement).toBe(qr());
-    expect(texto()).toContain('Caduca a las 11:10 (quedan 10 min)');
+    expect(texto()).toContain(
+      'Escanéalo con la cámara del móvil. Si no se abre, enciende Tailscale en el móvil y vuelve a escanearlo.',
+    );
+    expect(texto()).toContain('Esperando al móvil… Caduca a las 11:10 (10 min)');
     expect(anuncio()).toBe('QR listo. Caduca a las 11:10.');
     expect(botones()).toEqual(['Cerrar']);
 
     // La cuenta atrás se ve, pero no se anuncia cada segundo
     vi.advanceTimersByTime(1000);
     fixture.detectChanges();
-    expect(texto()).toContain('(quedan 9 min 59 s)');
+    expect(texto()).toContain('(9 min 59 s)');
+    expect(texto()).not.toContain('quedan');
     expect(anuncio()).toBe('QR listo. Caduca a las 11:10.');
   });
 
@@ -160,11 +164,53 @@ describe('DialogoVincular', () => {
     expect(http.expectOne('/api/movil/vinculos').request.body).toEqual({ nombre: 'Móvil de Ana' });
   });
 
-  it('«Cambiar el código» crea el QR al abrir, con el mismo nombre', () => {
+  it('«Volver a vincular» crea el QR al abrir, con el mismo nombre', () => {
     crear({ nombre: 'Móvil viejo' });
 
     expect(http.expectOne('/api/movil/vinculos').request.body).toEqual({ nombre: 'Móvil viejo' });
-    expect(elemento().querySelector('h2')!.textContent!.trim()).toBe('Cambiar el código');
+    expect(elemento().querySelector('h2')!.textContent!.trim()).toBe('Volver a vincular');
+  });
+
+  it('si «Volver a vincular» no puede crear el QR, recuerda que el móvil ya está desvinculado', () => {
+    crear({ nombre: 'Móvil viejo' });
+    http.expectOne('/api/movil/vinculos').error(new ProgressEvent('error'));
+    fixture.detectChanges();
+
+    expect(elemento().querySelector('[role="alert"]')!.textContent).toMatch(
+      /^«Móvil viejo» ya está desvinculado\. Prueba otra vez a crear el QR\. No se puede conectar/,
+    );
+    expect(botones()).toEqual(['Cerrar', 'Crear el QR']);
+  });
+
+  it('al cerrar el diálogo deja de mirar la lista y corta la consulta en curso', () => {
+    crear();
+    escribirYCrear('Móvil de Ana');
+    responderVinculo();
+    vi.advanceTimersByTime(INTERVALO_COMPROBAR_MS);
+    const enCurso = http.expectOne('/api/movil/dispositivos');
+
+    fixture.destroy();
+
+    expect(enCurso.cancelled).toBe(true);
+    vi.advanceTimersByTime(INTERVALO_COMPROBAR_MS * 3);
+    http.expectNone('/api/movil/dispositivos');
+  });
+
+  it('propone «Mi móvil» para el primero y «Móvil N+1» si ya hay, seleccionado para crear con Intro', () => {
+    crear({}, []);
+    const campo = elemento().querySelector('input')!;
+    expect(campo.value).toBe('Mi móvil');
+    campo.focus();
+    campo.dispatchEvent(new Event('focus'));
+    expect([campo.selectionStart, campo.selectionEnd]).toEqual([0, 'Mi móvil'.length]);
+
+    elemento().querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    expect(http.expectOne('/api/movil/vinculos').request.body).toEqual({ nombre: 'Mi móvil' });
+  });
+
+  it('con un móvil ya vinculado propone «Móvil 2»', () => {
+    crear();
+    expect(elemento().querySelector('input')!.value).toBe('Móvil 2');
   });
 
   it('un error de la API se enseña y deja volver a probar; el del nombre va en el campo', () => {

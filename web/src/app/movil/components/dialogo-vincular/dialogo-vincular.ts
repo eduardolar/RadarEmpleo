@@ -24,7 +24,7 @@ import { DispositivosMovilService } from '../../services/dispositivos-movil.serv
 import { DibujoQr, dibujarQr } from '../../utils/qr';
 
 export interface DatosVincular {
-  /** «Cambiar el código»: el nombre del móvil que se acaba de desvincular; el QR sale al abrir */
+  /** «Volver a vincular»: el nombre del móvil que se acaba de desvincular; el QR sale al abrir */
   nombre?: string;
 }
 
@@ -61,7 +61,9 @@ export class DialogoVincular {
   private readonly destroyRef = inject(DestroyRef);
   private readonly datos = inject<DatosVincular | null>(MAT_DIALOG_DATA, { optional: true });
 
-  protected readonly titulo = this.datos?.nombre ? 'Cambiar el código' : 'Vincular un móvil';
+  /** «Volver a vincular»: el móvil ya está desvinculado, así que cerrar no cancela nada */
+  protected readonly volviendo = Boolean(this.datos?.nombre);
+  protected readonly titulo = this.volviendo ? 'Volver a vincular' : 'Vincular un móvil';
   protected readonly campoNombre = {
     nombre: 'El nombre',
     obligatorio: 'Ponle un nombre al móvil.',
@@ -69,10 +71,13 @@ export class DialogoVincular {
   protected readonly mensajeError = mensajeError;
   protected readonly maximo = MAXIMO_NOMBRE_MOVIL;
 
-  protected readonly nombre = new FormControl(this.datos?.nombre ?? '', {
-    nonNullable: true,
-    validators: [obligatorio, Validators.maxLength(MAXIMO_NOMBRE_MOVIL)],
-  });
+  protected readonly nombre = new FormControl(
+    this.datos?.nombre ?? nombrePropuesto(this.servicio),
+    {
+      nonNullable: true,
+      validators: [obligatorio, Validators.maxLength(MAXIMO_NOMBRE_MOVIL)],
+    },
+  );
   protected readonly formulario = new FormGroup({ nombre: this.nombre });
 
   protected readonly creando = signal(false);
@@ -199,6 +204,11 @@ export class DialogoVincular {
         if (delNombre?.length) {
           this.nombre.setErrors({ servidor: delNombre.join(' ') });
           this.nombre.markAsTouched();
+        } else if (this.datos?.nombre && this.qr() === null) {
+          // El móvil ya se ha desvinculado antes de abrir el diálogo: que no parezca que sigue igual
+          this.error.set(
+            `«${this.datos.nombre}» ya está desvinculado. Prueba otra vez a crear el QR. ${error.mensaje}`,
+          );
         } else {
           this.error.set(error.mensaje);
         }
@@ -206,4 +216,10 @@ export class DialogoVincular {
       },
     });
   }
+}
+
+/** «Mi móvil» para el primero; si ya hay alguno, «Móvil 2», «Móvil 3»… */
+function nombrePropuesto(servicio: DispositivosMovilService): string {
+  const vinculados = servicio.dispositivos()?.length ?? 0;
+  return vinculados === 0 ? 'Mi móvil' : `Móvil ${vinculados + 1}`;
 }
