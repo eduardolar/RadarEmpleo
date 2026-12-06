@@ -44,6 +44,10 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
     [GeneratedRegex(@"\s+")]
     private static partial Regex Espacios();
 
+    // Lo que en una celda rompería la fila («|», y «\» para que «\|» no se deshaga) o formaría Markdown o HTML.
+    [GeneratedRegex(@"[\\|\[\]<>`]")]
+    private static partial Regex Escapables();
+
     // El mismo patrón que EscribirAsync («candidaturas.md.<guid N>.tmp» y «envios.md.<guid N>.tmp»).
     [GeneratedRegex(@"^[^\\/]+\.md\.[0-9a-f]{32}\.tmp$", RegexOptions.CultureInvariant)]
     private static partial Regex TemporalHuerfano();
@@ -155,7 +159,7 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
                 c.Empresa,
                 c.Puesto,
                 Motivo(c.MotivoDescarte, c.MotivoDescarteTexto),
-                c.Enlace
+                Url(c.Enlace)
             };
             texto.Append($"| {string.Join(" | ", celdas.Select(Celda))} |\n");
         }
@@ -203,14 +207,14 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
                 e.Empresa,
                 e.Puesto,
                 Canal(e.Canal),
-                e.Destino,
+                // Por un portal, el «Para» es el enlace de la oferta.
+                e.Canal == CanalEnvio.Correo ? e.Destino : Url(e.Destino),
                 e.Asunto,
                 string.Join(", ", Envio.LeerAdjuntos(e.AdjuntosJson).Select(a => a.Nombre)),
-                e.Enlace
+                Url(e.Enlace)
             };
             // TODO F10 (pendiente de Eduardo): la tabla no tiene columna de texto libre para el texto de confirmación de un
-            // portal, y añadirla cambia el formato que lee /empleo. Si se añade, escapar también «[» y «]» además de «|»
-            // (Celda), para que no forme un enlace de Markdown.
+            // portal, y añadirla cambia el formato que lee /empleo. Si se añade, Celda ya escapa lo que formaría Markdown.
             texto.Append($"| {string.Join(" | ", celdas.Select(Celda))} |\n");
         }
         return texto.ToString();
@@ -243,13 +247,23 @@ public sealed partial class ExportadorRadarMd : IExportadorRadar
 
     /// <summary>
     /// Una celda en una sola línea: un salto o una barra romperían la fila. La barra invertida también se escapa: si no,
-    /// «\|» quedaría como «\\|», una barra invertida escapada seguida de una barra que sí parte la celda.
+    /// «\|» quedaría como «\\|», una barra invertida escapada seguida de una barra que sí parte la celda. Y «[ ] &lt; &gt; `»,
+    /// para que un texto que venga de fuera no forme un enlace, una etiqueta ni código en lo que lee Claude.
     /// </summary>
     private static string Celda(string? texto)
     {
         var limpio = Espacios().Replace(texto ?? "", " ").Trim();
-        return limpio.Length == 0 ? SinDato : limpio.Replace(@"\", @"\\").Replace("|", @"\|");
+        return limpio.Length == 0 ? SinDato : Escapables().Replace(limpio, @"\$0");
     }
+
+    /// <summary>
+    /// Un enlace (puede venir de una web ajena, en un Rastreo) con «( ) [ ] &lt; &gt; `» percent-codificados: lleva al mismo
+    /// sitio y no puede cerrar un enlace de Markdown y abrir otro. Uno sin esos caracteres queda igual. Después va por
+    /// <see cref="Celda"/>.
+    /// </summary>
+    private static string? Url(string? enlace) =>
+        enlace?.Replace("(", "%28").Replace(")", "%29").Replace("[", "%5B").Replace("]", "%5D")
+            .Replace("<", "%3C").Replace(">", "%3E").Replace("`", "%60");
 
     private async Task EscribirAsync(string destino, string contenido)
     {
