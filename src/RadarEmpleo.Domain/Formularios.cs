@@ -46,22 +46,36 @@ public static partial class ReglasFormulario
     /// disponibilidad…)? Se busca sin mayúsculas ni tildes (<see cref="TextoComparable"/>), en español y en inglés. Ante la
     /// duda, sí: como mucho, Eduardo contesta una pregunta de más.
     /// </summary>
-    public static bool EsTemaSensible(string pregunta) => TemaSensible().IsMatch(TextoComparable.Normalizar(pregunta));
+    public static bool EsTemaSensible(string pregunta) => Tema(pregunta) is not null;
 
-    // Sobre el texto ya sin tildes ni mayúsculas. Las raíces sin «\b» al final cubren el plural y los verbos («aceptas»).
-    [GeneratedRegex(@"salari|sueldo|retribu|remunera|\bbruto|pretensiones|expectativa(s)? economica|\bcobrar|"
-        + @"discapacidad|minusvalia|diversidad funcional|\bsalud\b|enfermedad|embaraz|baja medica|"
-        + @"nacionalidad|\bedad\b|nacimiento|\bgenero\b|\bsexo\b|estado civil|\bhijos\b|religion|\betnia|\braza\b|orientacion sexual|sindica|"
-        + @"antecedentes|penales|"
-        + @"\bacept|consentimiento|\bconsient|\bautoriz|\brgpd\b|\bgdpr\b|proteccion de datos|privacidad|condiciones de uso|"
-        + @"permiso de (trabajo|residencia)|\bvisado|\bvisa\b|patrocin|"
-        + @"\bdni\b|\bnie\b|pasaporte|seguridad social|\biban\b|cuenta bancaria|domicilio|direccion postal|\btelefono|\bmovil\b|correo electronico|\be-?mail\b|"
-        + @"disponibilidad|incorporacion|preaviso|"
-        + @"\bsalary|compensation|\bpay\b|\bwage|disabilit|\bhealth|pregnan|nationality|citizenship|\bage\b|date of birth|\bgender|\bsex\b|"
-        + @"marital|\brace\b|ethnic|veteran|criminal|convict|background check|\bconsent|privacy|\bagree|\baccept|"
-        + @"work permit|work authori|right to work|sponsor|availability|notice period|start date|\baddress|\bphone",
-        RegexOptions.CultureInvariant)]
-    private static partial Regex TemaSensible();
+    /// <summary>
+    /// El tema sensible del texto (el primero que aparece), o null si no es de ninguno. Sirve para no contestar una pregunta
+    /// de un tema con la respuesta habitual de otro.
+    /// </summary>
+    public static TemaSensible? Tema(string texto)
+    {
+        var encontrado = TemasSensibles().Match(TextoComparable.Normalizar(texto));
+        if (!encontrado.Success) return null;
+        foreach (var tema in Enum.GetValues<TemaSensible>())
+            if (encontrado.Groups[tema.ToString()].Success) return tema;
+        return null;
+    }
+
+    // Sobre el texto ya sin tildes ni mayúsculas, un grupo por tema (con el nombre de TemaSensible). Las raíces sin «\b» al
+    // final cubren el plural y los verbos («aceptas»).
+    [GeneratedRegex(@"(?<Salario>salari|sueldo|retribu|remunera|\bbruto|pretensiones|expectativa(s)? economica|\bcobrar|\bsalary|compensation|\bpay\b|\bwage)"
+        + @"|(?<Disponibilidad>disponibilidad|incorporacion|preaviso|availability|notice period|start date)"
+        + @"|(?<Permiso>permiso de (trabajo|residencia)|\bautoriz|\bvisado|\bvisa\b|patrocin|work permit|work authori|right to work|sponsor)"
+        + @"|(?<Edad>\bedad\b|nacimiento|\bage\b|date of birth)"
+        + @"|(?<Salud>discapacidad|minusvalia|diversidad funcional|\bsalud\b|enfermedad|embaraz|baja medica|disabilit|\bhealth|pregnan)"
+        + @"|(?<Identidad>nacionalidad|\bgenero\b|\bsexo\b|estado civil|\bhijos\b|religion|\betnia|\braza\b|orientacion sexual|sindica|"
+        + @"nationality|citizenship|\bgender|\bsex\b|marital|\brace\b|ethnic|veteran)"
+        + @"|(?<Antecedentes>antecedentes|penales|criminal|convict|background check)"
+        + @"|(?<Consentimiento>\bacept|consentimiento|\bconsient|\brgpd\b|\bgdpr\b|proteccion de datos|privacidad|condiciones de uso|\bconsent|privacy|\bagree|\baccept)"
+        + @"|(?<DatosPersonales>\bdni\b|\bnie\b|pasaporte|seguridad social|\biban\b|cuenta bancaria|domicilio|direccion postal|\btelefono|\bmovil\b|"
+        + @"correo electronico|\be-?mail\b|\baddress|\bphone)",
+        RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
+    private static partial Regex TemasSensibles();
 
     [GeneratedRegex(@"\r\n?|[\n\u000B\u000C\u0085\u2028\u2029]", RegexOptions.CultureInvariant)]
     private static partial Regex Saltos();
@@ -72,4 +86,18 @@ public static partial class ReglasFormulario
     // «- », «* », «• », «3. », «12) » al principio (o solos en la línea): no son parte de la pregunta.
     [GeneratedRegex(@"^(?:[-*•·]|\d{1,2}[.)])(?:\s+|$)", RegexOptions.CultureInvariant)]
     private static partial Regex Vineta();
+}
+
+/// <summary>Los temas de un formulario que siempre contesta Eduardo (<see cref="ReglasFormulario.Tema"/>).</summary>
+public enum TemaSensible
+{
+    Salario,
+    Disponibilidad,
+    Permiso,
+    Edad,
+    Salud,
+    Identidad,
+    Antecedentes,
+    Consentimiento,
+    DatosPersonales
 }

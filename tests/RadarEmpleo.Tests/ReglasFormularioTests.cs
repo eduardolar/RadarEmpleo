@@ -33,26 +33,30 @@ public class ReglasFormularioTests
     }
 
     [Theory]
-    [InlineData("¿Cuál es tu expectativa salarial?")]
-    [InlineData("Pretensiones económicas (brutos/año)")]
-    [InlineData("¿Cuánto quieres cobrar?")]
-    [InlineData("¿Tienes algún grado de DISCAPACIDAD reconocido?")]
-    [InlineData("Nacionalidad")]
-    [InlineData("¿Qué edad tienes?")]
-    [InlineData("Fecha de nacimiento")]
-    [InlineData("Género")]
-    [InlineData("¿Tienes antecedentes penales?")]
-    [InlineData("¿Aceptas la política de privacidad?")]
-    [InlineData("Consiento el tratamiento de mis datos (RGPD)")]
-    [InlineData("¿Tienes permiso de trabajo en la UE?")]
-    [InlineData("¿Cuál es tu disponibilidad para incorporarte?")]
-    [InlineData("Teléfono de contacto")]
-    [InlineData("DNI o NIE")]
-    [InlineData("What are your salary expectations?")]
-    [InlineData("Do you require visa sponsorship?")]
-    [InlineData("What is your notice period?")]
-    public void EsTemaSensible_SalarioDatosPersonalesYConsentimientos(string pregunta) =>
+    [InlineData("¿Cuál es tu expectativa salarial?", TemaSensible.Salario)]
+    [InlineData("Pretensiones económicas (brutos/año)", TemaSensible.Salario)]
+    [InlineData("¿Cuánto quieres cobrar?", TemaSensible.Salario)]
+    [InlineData("¿Tienes algún grado de DISCAPACIDAD reconocido?", TemaSensible.Salud)]
+    [InlineData("Nacionalidad", TemaSensible.Identidad)]
+    [InlineData("¿Qué edad tienes?", TemaSensible.Edad)]
+    [InlineData("Fecha de nacimiento", TemaSensible.Edad)]
+    [InlineData("Género", TemaSensible.Identidad)]
+    [InlineData("¿Tienes antecedentes penales?", TemaSensible.Antecedentes)]
+    [InlineData("¿Aceptas la política de privacidad?", TemaSensible.Consentimiento)]
+    [InlineData("Consiento el tratamiento de mis datos (RGPD)", TemaSensible.Consentimiento)]
+    [InlineData("¿Tienes permiso de trabajo en la UE?", TemaSensible.Permiso)]
+    [InlineData("¿Cuál es tu disponibilidad para incorporarte?", TemaSensible.Disponibilidad)]
+    [InlineData("Teléfono de contacto", TemaSensible.DatosPersonales)]
+    [InlineData("DNI o NIE", TemaSensible.DatosPersonales)]
+    [InlineData("What are your salary expectations?", TemaSensible.Salario)]
+    [InlineData("Do you require visa sponsorship?", TemaSensible.Permiso)]
+    [InlineData("What is your notice period?", TemaSensible.Disponibilidad)]
+    [InlineData("¿Aceptas ceder tus datos a terceros?", TemaSensible.Consentimiento)]
+    public void Tema_SalarioDatosPersonalesYConsentimientos_ConSuTema(string pregunta, TemaSensible tema)
+    {
+        Assert.Equal(tema, ReglasFormulario.Tema(pregunta));
         Assert.True(ReglasFormulario.EsTemaSensible(pregunta));
+    }
 
     [Theory]
     [InlineData("¿Cuántos años de experiencia tienes con .NET?")]
@@ -61,8 +65,8 @@ public class ReglasFormularioTests
     [InlineData("¿Por qué te interesa este puesto?")]
     [InlineData("¿Has trabajado con Angular?")]
     [InlineData("Is this role a good fit for your experience?")]
-    public void EsTemaSensible_LoDeLaExperienciaNo(string pregunta) =>
-        Assert.False(ReglasFormulario.EsTemaSensible(pregunta));
+    public void Tema_LoDeLaExperienciaNo(string pregunta) =>
+        Assert.Equal((null, false), (ReglasFormulario.Tema(pregunta), ReglasFormulario.EsTemaSensible(pregunta)));
 
     private static void Es400(Action accion, string mensaje)
     {

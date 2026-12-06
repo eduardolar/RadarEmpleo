@@ -134,6 +134,20 @@ public class SalidaResponderFormularioTests
         Assert.Equal((EstadoRespuestaFormulario.Propuesta, "Sí, 3 años con C#."), (respuestas[3].Estado, respuestas[3].Respuesta));
     }
 
+    [Fact]
+    public void Validar_UnTemaSensibleSoloConLaRespuestaHabitualDeSuMismoTema()
+    {
+        var datos = Datos with { Preguntas = ["¿Aceptas ceder tus datos a terceros?"], Habituales = [new RespuestaHabitualDto("¿Tienes coche?", "Sí")] };
+        var salida = Salida(R(1, "Sí", "RespuestasHabituales", "Sí"));
+
+        var conLaDelCoche = Assert.Single(SalidaResponderFormulario.Validar(salida, datos));
+        var conLaDePrivacidad = Assert.Single(SalidaResponderFormulario.Validar(salida,
+            datos with { Habituales = [.. datos.Habituales, new RespuestaHabitualDto("Política de privacidad", "Sí")] }));
+
+        Assert.Equal((EstadoRespuestaFormulario.NecesitaTuRespuesta, SalidaResponderFormulario.MotivoSensible), (conLaDelCoche.Estado, conLaDelCoche.Motivo));
+        Assert.Equal((EstadoRespuestaFormulario.Revisala, "Política de privacidad: Sí"), (conLaDePrivacidad.Estado, conLaDePrivacidad.Cita));
+    }
+
     public static TheoryData<string> SalidasNoValidas => new()
     {
         "[]",
