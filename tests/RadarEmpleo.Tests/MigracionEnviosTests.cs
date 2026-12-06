@@ -169,8 +169,9 @@ public sealed class MigracionEnviosTests : IDisposable
     [Fact]
     public void Migrar_ConservaTodosLosIndicesYSoloAnadeLosTresDeEnvios()
     {
-        // Los de DispositivosMovil llegan con una migración posterior (los comprueba MigracionDispositivosMovilTests).
-        var despues = Indices().Where(i => !i.Key.StartsWith("IX_DispositivosMovil_", StringComparison.Ordinal))
+        // Los de DispositivosMovil y SuscripcionesAviso llegan con migraciones posteriores (los comprueban sus tests).
+        var despues = Indices().Where(i => !i.Key.StartsWith("IX_DispositivosMovil_", StringComparison.Ordinal)
+                && !i.Key.StartsWith("IX_SuscripcionesAviso_", StringComparison.Ordinal))
             .ToDictionary(i => i.Key, i => i.Value);
         string[] nuevos = ["IX_Envios_CandidaturaId", "IX_Envios_PreparacionId", AppDbContext.IndiceEnvioQueOcupa];
 

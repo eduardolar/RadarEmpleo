@@ -130,9 +130,10 @@ public sealed class MigracionPreparacionesTests : IDisposable
     [Fact]
     public void Migrar_ConservaTodosLosIndicesYSoloAnadeLosTresNuevos()
     {
-        // Los de las tablas Envios y DispositivosMovil llegan con migraciones posteriores (los comprueban sus tests).
+        // Los de las tablas Envios, DispositivosMovil y SuscripcionesAviso llegan con migraciones posteriores (los comprueban sus tests).
         var despues = Indices().Where(i => !i.Key.StartsWith("IX_Envios_", StringComparison.Ordinal)
-                && !i.Key.StartsWith("IX_DispositivosMovil_", StringComparison.Ordinal))
+                && !i.Key.StartsWith("IX_DispositivosMovil_", StringComparison.Ordinal)
+                && !i.Key.StartsWith("IX_SuscripcionesAviso_", StringComparison.Ordinal))
             .ToDictionary(i => i.Key, i => i.Value);
         string[] nuevos = ["IX_EjecucionesAgente_PreparacionId", "IX_Preparaciones_CandidaturaId", AppDbContext.IndicePreparacionActiva];
 

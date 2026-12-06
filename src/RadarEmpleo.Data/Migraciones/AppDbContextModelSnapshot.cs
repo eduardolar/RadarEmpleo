@@ -15,7 +15,7 @@ namespace RadarEmpleo.Data.Migraciones
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.14");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
             modelBuilder.Entity("RadarEmpleo.Domain.CambioEstado", b =>
                 {
@@ -796,6 +796,44 @@ namespace RadarEmpleo.Data.Migraciones
                     b.ToTable("Recordatorios");
                 });
 
+            modelBuilder.Entity("RadarEmpleo.Domain.SuscripcionAviso", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Auth")
+                        .IsRequired()
+                        .HasMaxLength(22)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DispositivoMovilId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Endpoint")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("FechaAlta")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("P256dh")
+                        .IsRequired()
+                        .HasMaxLength(87)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("UltimoResumen")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DispositivoMovilId")
+                        .IsUnique();
+
+                    b.ToTable("SuscripcionesAviso", (string)null);
+                });
+
             modelBuilder.Entity("RadarEmpleo.Domain.CambioEstado", b =>
                 {
                     b.HasOne("RadarEmpleo.Domain.Candidatura", "Candidatura")
@@ -940,6 +978,17 @@ namespace RadarEmpleo.Data.Migraciones
                         .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("Candidatura");
+                });
+
+            modelBuilder.Entity("RadarEmpleo.Domain.SuscripcionAviso", b =>
+                {
+                    b.HasOne("RadarEmpleo.Domain.DispositivoMovil", "DispositivoMovil")
+                        .WithMany()
+                        .HasForeignKey("DispositivoMovilId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DispositivoMovil");
                 });
 
             modelBuilder.Entity("RadarEmpleo.Domain.Candidatura", b =>
