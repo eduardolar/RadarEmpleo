@@ -13,7 +13,8 @@ namespace RadarEmpleo.Services.Curriculum;
 /// después de tomarla). Si la escritura falla, el primer apunte no casa con nada; por eso se guardan todos los apuntes de
 /// cada ruta (hasta <see cref="ApuntesPorRuta"/>) y no solo el último: lo que dejó la escritura anterior sigue valiendo.
 /// <para>
-/// Lo apuntan <see cref="EscritorCandidaturas"/> (publicar una preparación), <see cref="DocumentoCorregidoService"/>
+/// Lo apuntan <see cref="EscritorCandidaturas"/> (publicar una preparación), <see cref="EscritorGuiaEntrevista"/> (la guía
+/// de entrevista), <see cref="DocumentoCorregidoService"/>
 /// («Ya lo he corregido») y <see cref="ExportadorRadarMd"/> (<c>radar\*.md</c>). No hace falta en
 /// <see cref="EscritorPerfil"/>: solo escribe con el bloqueo compartido, que una tarea de Claude tiene cogido mientras corre.
 /// </para>

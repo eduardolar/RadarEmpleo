@@ -146,9 +146,12 @@ public sealed class EscritorCandidaturas(RutasCurriculum rutas, IClock reloj, st
     /// </summary>
     private static void ComprobarSemana(string? semana)
     {
-        if (semana is not null && (CarpetasSemana.Lunes(semana) is null || semana.IndexOfAny(['/', '\\']) >= 0 || semana.Contains("..")))
-            throw new ValidacionException(MensajeSemanaNoValida);
+        if (semana is not null && !EsSemana(semana)) throw new ValidacionException(MensajeSemanaNoValida);
     }
+
+    /// <summary>¿Es el nombre de una carpeta de semana (<see cref="CarpetasSemana.Lunes"/>), sin separadores ni «..»?</summary>
+    internal static bool EsSemana(string? semana) =>
+        CarpetasSemana.Lunes(semana) is not null && semana!.IndexOfAny(['/', '\\']) < 0 && !semana.Contains("..");
 
     /// <summary>Lo que llega tiene que ser un juego: un CV, como mucho una carta, y cada uno en .docx y/o .pdf.</summary>
     private static void ComprobarArchivos(IReadOnlyList<ArchivoCandidatura> archivos)
