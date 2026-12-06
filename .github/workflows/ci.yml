@@ -13,12 +13,20 @@ on:
 permissions:
   contents: read
 
+# En un PR, un push nuevo cancela la ejecución anterior. Las de «edited» (solo «Datos personales») van en otro grupo:
+# editar la descripción no cancela la del código, y al revés. Cada push a main y cada lanzamiento a mano tienen su propio
+# grupo (run_id): ninguno espera ni se cancela, así no se queda sin revisar el rango de commits de ningún push.
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && (github.event.action == 'edited' && 'descripcion' || 'codigo') || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # Las acciones van fijadas por SHA (con su versión al lado): una etiqueta se puede mover. Dependabot las actualiza.
 jobs:
   backend:
     name: Backend (.NET)
     if: github.event.action != 'edited'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -30,12 +38,12 @@ jobs:
         run: dotnet restore RadarEmpleo.slnx
 
       - name: Compilar
-        run: dotnet build RadarEmpleo.slnx --no-restore --configuration Release
+        run: dotnet build RadarEmpleo.slnx --no-restore --configuration Release -warnaserror
 
-      # Con Microsoft.Testing.Platform (global.json). Falla si se descubren menos tests de los esperados: subirlo según
-      # crezca la suite.
+      # Con Microsoft.Testing.Platform (global.json). La salida normal lista solo los fallos, con su mensaje y su traza.
+      # Falla si se descubren menos tests de los esperados (hoy 6170): subirlo según crezca la suite.
       - name: Tests
-        run: dotnet test --solution RadarEmpleo.slnx --no-build --configuration Release --output Detailed --minimum-expected-tests 5000
+        run: dotnet test --solution RadarEmpleo.slnx --no-build --configuration Release --output Normal --minimum-expected-tests 6000
 
   # Busca datos personales en el PR (F13): sus archivos, sus commits con sus mensajes, y su título y su descripción. El
   # comprobador y su configuración salen siempre de la rama base: un PR no puede cambiar las reglas con las que se le
@@ -45,6 +53,8 @@ jobs:
     name: Datos personales
     if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
+    # Cuenta desde que arranca en el runner: la espera a que se apruebe el Environment no entra.
+    timeout-minutes: 15
     # El secreto está solo en este Environment (nunca como secreto del repositorio), con Eduardo de revisor obligatorio:
     # cada ejecución espera a que la apruebe, así una rama del repo con otro ci.yml no lo saca sin que él lo vea (si el PR
     # toca .github/, antes de aprobar mira el diff del workflow). Sus «Deployment branches» van sin restricción: los PR
@@ -156,6 +166,7 @@ jobs:
     name: Web (Angular)
     if: github.event.action != 'edited'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: web
@@ -186,6 +197,7 @@ jobs:
     name: Imagen de la demo
     if: github.event.action != 'edited'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
