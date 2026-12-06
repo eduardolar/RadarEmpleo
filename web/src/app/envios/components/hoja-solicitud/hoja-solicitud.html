@@ -133,16 +133,18 @@
           >
             {{ operacion() === 'ya-la-he-enviado' ? 'Anotando…' : 'Ya la he enviado' }}
           </button>
-          <button
-            mat-stroked-button
-            type="button"
-            class="min-h-12"
-            disabledInteractive
-            [disabled]="operacion() !== null"
-            (click)="descartar()"
-          >
-            {{ operacion() === 'cancelar' ? 'Descartando…' : 'Descartar' }}
-          </button>
+          @if (envio().puedeCancelar) {
+            <button
+              mat-stroked-button
+              type="button"
+              class="min-h-12"
+              disabledInteractive
+              [disabled]="operacion() !== null"
+              (click)="descartar()"
+            >
+              {{ operacion() === 'cancelar' ? 'Descartando…' : 'Descartar' }}
+            </button>
+          }
         </div>
       </section>
     }

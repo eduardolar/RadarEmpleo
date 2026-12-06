@@ -132,7 +132,7 @@ export class HojaSolicitud {
   }
 
   protected descartar(): void {
-    if (this.operacion() === null) {
+    if (this.operacion() === null && this.envio().puedeCancelar) {
       this.preguntarYHacer(CONFIRMAR_DESCARTAR, () => this.envios.cancelar(this.envio()));
     }
   }

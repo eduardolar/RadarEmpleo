@@ -269,6 +269,12 @@ describe('HojaSolicitud', () => {
     expect(boton('Ya la he enviado')).toBeDefined();
   });
 
+  it('sin permiso para descartarla, no ofrece «Descartar»', async () => {
+    await crear(crearHoja(), true, portal({ puedeCancelar: false }));
+    expect(boton('Ya la he enviado')).toBeDefined();
+    expect(boton('Descartar')).toBeUndefined();
+  });
+
   it('si ya no existe lo dice en un aviso', async () => {
     await crear(crearHoja());
     boton('Descartar')!.click();
