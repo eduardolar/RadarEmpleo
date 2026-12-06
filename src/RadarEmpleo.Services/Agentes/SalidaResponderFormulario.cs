@@ -159,13 +159,14 @@ public static partial class SalidaResponderFormulario
 
     /// <summary>
     /// El perfil sin su sección «Respuestas habituales de formularios»: también va al prompt como perfil, y con ella la
-    /// pregunta de una habitual («¿Aceptas la política de privacidad?») podría ser la cita de cualquier respuesta.
+    /// pregunta de una habitual («¿Aceptas la política de privacidad?») podría ser la cita de cualquier respuesta. Con el
+    /// título («# …») y la introducción, como van al prompt.
     /// </summary>
     private static string PerfilSinHabituales(string perfil)
     {
         var analizado = AnalizadorPerfil.Analizar(perfil);
         return string.Join('\n', analizado.Secciones.Where(s => !RespuestasHabituales.EsLaSeccion(s.Titulo))
-            .SelectMany(s => new[] { $"## {s.Titulo}", s.Markdown }).Prepend(analizado.Introduccion ?? ""));
+            .SelectMany(s => new[] { $"## {s.Titulo}", s.Markdown }).Prepend(analizado.Introduccion ?? "").Prepend($"# {analizado.Titulo}"));
     }
 
     /// <summary>Las respuestas por su número (la primera de cada uno; las de un número que no se preguntó no cuentan), o null.</summary>

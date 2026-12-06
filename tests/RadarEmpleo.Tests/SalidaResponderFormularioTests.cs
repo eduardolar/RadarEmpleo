@@ -185,16 +185,19 @@ public class SalidaResponderFormularioTests
     {
         var datos = Datos with
         {
-            Preguntas = ["¿Has usado Kubernetes en producción?", "¿Trabajarías en remoto?"],
+            Preguntas = ["¿Has usado Kubernetes en producción?", "¿Trabajarías en remoto?", "¿Cómo se titula tu perfil?"],
             Perfil = Datos.Perfil + "\n\n## Respuestas habituales de formularios\n\n- **¿Has usado Docker y Kubernetes en producción?**: No."
         };
 
         var respuestas = SalidaResponderFormulario.Validar(Salida(
             R(1, "Sí, Kubernetes en producción.", "Perfil", "Has usado Docker y Kubernetes en producción"),
-            R(2, "Sí, en remoto.", "Perfil", "Zona: Málaga o remoto.")), datos);
+            R(2, "Sí, en remoto.", "Perfil", "Zona: Málaga o remoto."),
+            // El título («# …») sigue estando.
+            R(3, "Perfil (inventado).", "Perfil", "# Perfil (inventado)")), datos);
 
         Assert.Equal([(EstadoRespuestaFormulario.NecesitaTuRespuesta, SalidaResponderFormulario.MotivoCitaNoEsta),
-                (EstadoRespuestaFormulario.Propuesta, (string?)null)], respuestas.Select(r => (r.Estado, r.Motivo)));
+                (EstadoRespuestaFormulario.Propuesta, (string?)null), (EstadoRespuestaFormulario.Propuesta, null)],
+            respuestas.Select(r => (r.Estado, r.Motivo)));
     }
 
     [Fact]
