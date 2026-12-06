@@ -4,11 +4,15 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
-import { Envio, HojaEnvio } from '../../interfaces/envio.interface';
+import { Envio, HojaEnvio, RespuestasFormulario } from '../../interfaces/envio.interface';
 import { crearAdjunto, crearEnvio } from '../../utils/envio-de-prueba';
 import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { AvisosService } from '../../../shared/services/avisos.service';
-import { TEXTO_SIN_RESPUESTAS, TEXTO_SOLICITUD_YA_NO_EXISTE } from '../../utils/textos-envio';
+import {
+  TEXTO_CONTESTALA_EN_EL_PC,
+  TEXTO_SIN_RESPUESTAS,
+  TEXTO_SOLICITUD_YA_NO_EXISTE,
+} from '../../utils/textos-envio';
 import { CONFIRMAR_DESCARTAR, confirmarYaEnviada, HojaSolicitud } from './hoja-solicitud';
 import { TEXTO_NO_COPIADO } from '../../../shared/utils/portapapeles';
 
@@ -53,7 +57,13 @@ describe('HojaSolicitud', () => {
   let abrirVentana: ReturnType<typeof vi.spyOn>;
   let avisos: Record<'exito' | 'error', ReturnType<typeof vi.fn>>;
 
-  async function crear(hoja: HojaEnvio | null, acciones = true, envio = portal()): Promise<void> {
+  /** `ultimas`: lo que contesta la API a las últimas respuestas de las preguntas (sin acciones; null: 204) */
+  async function crear(
+    hoja: HojaEnvio | null,
+    acciones = true,
+    envio = portal(),
+    ultimas: RespuestasFormulario | null = null,
+  ): Promise<void> {
     respuestaDialogo = true;
     abrirDialogo = vi.fn(() => ({ afterClosed: () => of(respuestaDialogo) }));
     escribir = vi.fn(() => Promise.resolve());
@@ -83,6 +93,11 @@ describe('HojaSolicitud', () => {
       await fixture.whenStable();
       // Las preguntas del formulario (con acciones) preguntan por los agentes: aquí, apagados
       http.match('/api/sistema/info').forEach((r) => r.flush(crearSistemaInfo()));
+      // Sin acciones, solo se leen las últimas respuestas a las preguntas
+      http
+        .match('/api/envios/5/preguntas/ultima')
+        .forEach((r) => r.flush(ultimas, ultimas ? {} : { status: 204, statusText: 'No Content' }));
+      await fixture.whenStable();
     }
   }
 
@@ -237,7 +252,8 @@ describe('HojaSolicitud', () => {
     expect(boton('Ya la he enviado')).toBeUndefined();
     expect(boton('Descartar')).toBeUndefined();
     expect(elemento().querySelector('textarea')).toBeNull();
-    expect(elemento().querySelector('app-preguntas-formulario')).toBeNull();
+    // Sin respuestas de Claude, de las preguntas no se ve nada
+    expect(elemento().querySelector('app-preguntas-formulario section')).toBeNull();
     expect(boton('Copiar la carta')).toBeDefined();
     fixture.destroy();
     TestBed.resetTestingModule();
@@ -245,6 +261,46 @@ describe('HojaSolicitud', () => {
     // Aunque el panel diga que sí, manda lo que diga la API
     await crear(crearHoja({ puedeDecirQueLaEnviaste: false }));
     expect(boton('Ya la he enviado')).toBeUndefined();
+  });
+
+  it('en solo lectura se ven y se copian las respuestas de Claude, sin pedir otras ni guardarlas', async () => {
+    await crear(crearHoja(), false, portal(), {
+      ejecucionId: 9,
+      envioId: 5,
+      estado: 'Ok',
+      error: null,
+      respuestas: [
+        {
+          numero: 1,
+          pregunta: '¿Trabajarías en remoto?',
+          estado: 'Propuesta',
+          respuesta: 'Sí.',
+          fuente: 'Perfil',
+          cita: 'Remoto.',
+          motivo: null,
+        },
+        {
+          numero: 2,
+          pregunta: '¿Cuál es tu expectativa salarial?',
+          estado: 'NecesitaTuRespuesta',
+          respuesta: null,
+          fuente: null,
+          cita: null,
+          motivo: 'Esta la contestas tú.',
+        },
+      ],
+    });
+
+    const preguntas = elemento().querySelector('app-preguntas-formulario section')!;
+    expect(preguntas.textContent).toContain('¿Trabajarías en remoto?');
+    expect(preguntas.textContent).toContain(TEXTO_CONTESTALA_EN_EL_PC);
+    expect(preguntas.querySelector('textarea')).toBeNull();
+    expect(
+      [...preguntas.querySelectorAll('button')].map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Copiar la respuesta 1']);
+    preguntas.querySelector('button')!.click();
+    await fixture.whenStable();
+    expect(escribir).toHaveBeenCalledWith('Sí.');
   });
 
   it('«Ya la he enviado» pregunta antes y manda el hash de la hoja con lo pegado', async () => {

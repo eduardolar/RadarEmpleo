@@ -105,7 +105,11 @@
     </section>
 
     @if (conPreguntas()) {
-      <app-preguntas-formulario [envio]="envio()" (guardada)="volverACargar()" />
+      <app-preguntas-formulario
+        [envio]="envio()"
+        [soloLectura]="!acciones()"
+        (guardada)="volverACargar()"
+      />
     }
 
     <!-- Siempre en el DOM: una región recién insertada no siempre se anuncia -->

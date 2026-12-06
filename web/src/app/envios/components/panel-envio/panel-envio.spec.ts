@@ -650,6 +650,11 @@ describe('PanelEnvio', () => {
       });
       http.expectOne('/api/envios/5/hoja').flush({ ...HOJA, puedeDecirQueLaEnviaste: false });
       await estable();
+      // Sin acciones, la hoja lee las últimas respuestas a las preguntas: aquí, ninguna
+      http
+        .expectOne('/api/envios/5/preguntas/ultima')
+        .flush(null, { status: 204, statusText: 'No Content' });
+      await estable();
 
       expect(texto()).toContain(TEXTO_SOLO_PC_PORTAL);
       expect(boton('Ya la he enviado')).toBeUndefined();
@@ -660,6 +665,11 @@ describe('PanelEnvio', () => {
       await crear([portal()], { desdeElPc: false });
       http.expectOne('/api/envios/5/hoja').flush(HOJA);
       await estable();
+      // Sin acciones, la hoja lee las últimas respuestas a las preguntas: aquí, ninguna
+      http
+        .expectOne('/api/envios/5/preguntas/ultima')
+        .flush(null, { status: 204, statusText: 'No Content' });
+      await estable();
 
       expect(texto()).toContain(TEXTO_SOLO_PC_PORTAL);
       expect(boton('Ya la he enviado')).toBeUndefined();
@@ -669,6 +679,11 @@ describe('PanelEnvio', () => {
     it('en la demo, igual: sin acciones aunque la API diga que se puede', async () => {
       await crear([portal()], { modo: 'Demo' });
       http.expectOne('/api/envios/5/hoja').flush(HOJA);
+      await estable();
+      // Sin acciones, la hoja lee las últimas respuestas a las preguntas: aquí, ninguna
+      http
+        .expectOne('/api/envios/5/preguntas/ultima')
+        .flush(null, { status: 204, statusText: 'No Content' });
       await estable();
 
       expect(texto()).toContain(TEXTO_DEMO_PORTAL);
