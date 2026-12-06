@@ -129,6 +129,12 @@ export interface Preparacion {
   revisionCancelada: boolean;
 }
 
+/**
+ * Cómo acaba una «Volver a revisar» (lo sabe el front, no la API): sin fallos, con fallos, falló (vuelve como estaba,
+ * con `avisoRevision`) o la canceló Eduardo
+ */
+export type FinRevision = 'lista' | 'conFallos' | 'noSalio' | 'cancelada';
+
 /** Cuerpo de POST /api/preparaciones/{id}/documentos/{cv|carta}/corregido */
 export interface CorregirDocumento {
   /** La `fechaAlta` del PDF que tiene la vista: si ya no es el vigente, la API da 409 PreparacionCambiada */

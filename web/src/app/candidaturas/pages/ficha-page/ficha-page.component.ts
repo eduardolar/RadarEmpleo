@@ -52,7 +52,7 @@ import {
   TEXTO_DOCUMENTO_CORREGIDO,
   textoEstadoPreparacion,
   textoListaPara,
-  textoRevisionNoSalida,
+  textoFinRevision,
   hayQueRevisarAMano,
 } from '../../../preparaciones/utils/textos-preparacion';
 import { TarjetaRecordatorio } from '../../../recordatorios/components/tarjeta-recordatorio/tarjeta-recordatorio';
@@ -644,9 +644,19 @@ export default class FichaPageComponent {
         { injector: this.injector },
       );
     }
-    if (this.preparaciones.finDeRevision(p) === 'noSalio') {
-      // Ha vuelto como estaba: no ha cambiado nada que celebrar ni que volver a leer
-      this.avisos.neutroLargo(textoRevisionNoSalida(p, this.candidatura()?.empresa ?? null));
+    const finRevision = this.preparaciones.finDeRevision(p);
+    if (finRevision) {
+      const texto = textoFinRevision(p, finRevision, this.candidatura()?.empresa ?? null);
+      // Cancelada o fallida, vuelve como estaba: no hay nada que volver a leer. Sin fallos desde ConFallos,
+      // los documentos se dejan en la semana y la ficha puede pasar a Preparada
+      if (finRevision === 'lista') {
+        this.avisos.exito(texto);
+        this.candidaturasService.cargarDetalle(p.candidaturaId);
+      } else if (finRevision === 'cancelada') {
+        this.avisos.exito(texto);
+      } else {
+        this.avisos.neutroLargo(texto);
+      }
     } else if (p.estado === 'Lista') {
       const texto = textoListaPara(p, this.candidatura()?.empresa ?? '');
       // Con algo que revisar a mano, tono neutro y largo: hay que leerlo antes de enviar

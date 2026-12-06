@@ -5,6 +5,7 @@ import {
   AvisoAMano,
   DocumentoCorregible,
   EstadoPreparacion,
+  FinRevision,
   Preparacion,
 } from '../interfaces/preparacion.interface';
 
@@ -61,56 +62,70 @@ export function textoErrorPreparacion(error: ErrorApi): string {
     : error.mensaje;
 }
 
-/** La línea de gasto de «Volver a revisar»: solo revisa, así que gasta menos que corregir */
-export const TEXTO_GASTO_VOLVER_A_REVISAR =
-  'Volver a revisar usa parte de tu tope diario de Claude; no vuelve a redactar.';
+/** La línea de gasto de «Pedir otra revisión» en una Lista */
+export const TEXTO_GASTO_PEDIR_REVISION =
+  'Claude repasa los mismos documentos, sin cambiarlos. Usa un poco de tu tope diario.';
 
-/**
- * Los 409 de «Volver a revisar». PreparacionNoRevisable y SinDocumentos traen en `detail` el motivo concreto (no es
- * la última, la has corregido a mano, se ha borrado la carpeta…): se usa si viene
- */
-const TEXTO_CONFLICTO_VOLVER_A_REVISAR: Record<string, string> = {
-  PreparacionNoRevisable: 'Esta preparación ya no se puede volver a revisar.',
-  EnvioActivo:
-    'Esta candidatura ya tiene un envío preparado, en marcha o hecho. Para volver a revisar, descarta antes el borrador del correo o la solicitud por el portal; si ya ha salido, no se puede.',
-  SinDocumentos:
-    'Ya no están los documentos de esta preparación, así que no se pueden revisar. Empieza otra preparación.',
-  TopePreparacion:
-    'Esta preparación ya ha llegado a su tope de uso: no se puede volver a revisar. Si hace falta, empieza otra preparación.',
+/** Con estos 409 no tiene sentido volver a pedirla: el botón se quita y el mensaje se queda */
+export const CODIGOS_REVISION_DESCARTADA = ['TopePreparacion', 'SinDocumentos'];
+
+/** Los 409 de «Pedir otra revisión» (van detrás de «No se ha podido pedir otra revisión.») */
+const TEXTO_CONFLICTO_PEDIR_REVISION: Record<string, string> = {
+  TopePreparacion: 'Esta preparación ya ha gastado lo que tenía. Puedes enviarla como está.',
+  SinDocumentos: 'Ya no están sus documentos en la carpeta.',
+  PreparacionNoRevisable: 'Ya no está lista ni con fallos.',
+  EnvioActivo: 'Hay un envío en marcha. Si es un borrador, descártalo y vuelve a probar.',
 };
 
-const CON_DETALLE_VOLVER_A_REVISAR = ['PreparacionNoRevisable', 'SinDocumentos'];
-
-/** El texto de un error de «Volver a revisar»; los demás 409 (tope diario, cambiada…), como al reintentar */
+/** El texto de un error de «Pedir otra revisión»; los demás 409 (tope diario, cambiada…), como al reintentar */
 export function textoErrorVolverARevisar(error: ErrorApi): string {
   const codigo = error.codigo;
-  if (error.estado !== 409 || codigo === undefined) {
-    return textoErrorPreparacion(error);
-  }
-  if (CON_DETALLE_VOLVER_A_REVISAR.includes(codigo) && error.detalle) {
-    return error.detalle;
-  }
-  return Object.hasOwn(TEXTO_CONFLICTO_VOLVER_A_REVISAR, codigo)
-    ? TEXTO_CONFLICTO_VOLVER_A_REVISAR[codigo]
+  return error.estado === 409 &&
+    codigo !== undefined &&
+    Object.hasOwn(TEXTO_CONFLICTO_PEDIR_REVISION, codigo)
+    ? TEXTO_CONFLICTO_PEDIR_REVISION[codigo]
     : textoErrorPreparacion(error);
 }
 
-/** El aviso del panel si la última «Volver a revisar» falló o se canceló; null si no hay nada que contar */
+/**
+ * El recuadro del panel si la última «Pedir otra revisión» falló; null si no hay nada que contar. El motivo va tal cual
+ * tras «:»: suele empezar por «Claude», que no se puede pasar a minúscula
+ */
 export function textoAvisoRevision(preparacion: Pick<Preparacion, 'avisoRevision'>): string | null {
   const aviso = preparacion.avisoRevision?.trim();
-  return aviso ? `La última revisión otra vez no salió. ${conPunto(aviso)}` : null;
+  return aviso ? `La nueva revisión no salió: ${conPunto(aviso)}` : null;
 }
 
-/** El aviso al volver como estaba de una «Volver a revisar» que no ha salido: sin la empresa si no se conoce */
-export function textoRevisionNoSalida(
+/**
+ * El aviso al acabar una «Pedir otra revisión» (ver `PreparacionesService.finDeRevision`): sin la empresa si no se
+ * conoce. Cancelada no nombra la empresa: la acaba de cancelar quien lo lee
+ */
+export function textoFinRevision(
   preparacion: Pick<Preparacion, 'conCarta' | 'avisoRevision'>,
+  fin: FinRevision,
   empresa: string | null,
 ): string {
-  const de = preparacion.conCarta ? 'del CV y la carta' : 'del CV';
   const para = empresa ? ` para ${empresa}` : '';
-  const aviso = preparacion.avisoRevision?.trim();
-  const titular = `No ha salido la revisión otra vez ${de}${para}.`;
-  return aviso ? `${titular} ${conPunto(aviso)}` : `${titular} Sigue como estaba.`;
+  const plural = preparacion.conCarta;
+  switch (fin) {
+    case 'lista':
+      return plural
+        ? `Revisados otra vez: el CV y la carta${para} están sin fallos.`
+        : `Revisado otra vez: el CV${para} está sin fallos.`;
+    case 'conFallos':
+      return `La nueva revisión ha encontrado fallos en ${documentosDe(preparacion)}${para}.`;
+    case 'noSalio': {
+      const de = plural ? 'del CV y la carta' : 'del CV';
+      const aviso = preparacion.avisoRevision?.trim();
+      return aviso
+        ? `No salió la nueva revisión ${de}${para}: ${conPunto(aviso)}`
+        : `No salió la nueva revisión ${de}${para}.`;
+    }
+    case 'cancelada':
+      return plural
+        ? 'Revisión cancelada. El CV y la carta siguen como estaban.'
+        : 'Revisión cancelada. El CV sigue como estaba.';
+  }
 }
 
 /** En qué paso falló, para «No ha salido al revisar» */
@@ -374,12 +389,20 @@ export function textoReintentar(
 export function textoGastoReintentar(
   preparacion: Pick<Preparacion, 'estado' | 'estadoAlFallar'>,
   sePuedeQuedar: boolean,
+  sePuedePedirRevision = false,
 ): string | null {
   if (soloFaltaCopiar(preparacion)) {
     return null;
   }
   if (preparacion.estado !== 'ConFallos') {
     return 'Reintentar usa parte de tu tope diario de Claude.';
+  }
+  // Una sola línea para las tres salidas: dos líneas de gasto seguidas se leían como lo mismo
+  if (sePuedePedirRevision) {
+    const gasto = 'Corregir otra vez reescribe lo que falla; pedir otra revisión solo lo repasa.';
+    return sePuedeQuedar
+      ? `${gasto} Las dos usan tu tope diario; quedártela así no gasta.`
+      : `${gasto} Las dos usan tu tope diario.`;
   }
   return sePuedeQuedar
     ? 'Corregir otra vez usa parte de tu tope diario de Claude; quedártela así no gasta nada.'

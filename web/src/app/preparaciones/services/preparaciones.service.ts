@@ -25,6 +25,7 @@ import { Documento } from '../../documentos/interfaces/documento.interface';
 import {
   CorregirDocumento,
   DocumentoCorregible,
+  FinRevision,
   OpcionesPreparacion,
   Preparacion,
   PrepararCandidatura,
@@ -498,9 +499,6 @@ export class PreparacionesService {
     return this.documento.visibilityState === 'hidden';
   }
 }
-
-/** Cómo acaba una «Volver a revisar»: sin fallos, con fallos, falló (vuelve como estaba con su aviso) o cancelada */
-export type FinRevision = 'lista' | 'conFallos' | 'noSalio' | 'cancelada';
 
 /** null si no ha vuelto a Lista ni a ConFallos (falló al dejar los documentos en la semana: es un Error normal) */
 function finDeRevision(preparacion: Preparacion): FinRevision | null {

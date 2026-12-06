@@ -900,7 +900,9 @@ describe('PanelPreparacion', () => {
       );
       expect(
         document.getElementById(volver.getAttribute('aria-describedby')!)?.textContent,
-      ).toContain('Volver a revisar usa parte de tu tope diario de Claude; no vuelve a redactar.');
+      ).toContain(
+        'Claude repasa los mismos documentos, sin cambiarlos. Usa un poco de tu tope diario.',
+      );
 
       volver.focus();
       volver.click();
@@ -932,7 +934,7 @@ describe('PanelPreparacion', () => {
       expect(botones()).toEqual(['Corregir otra vez', 'Quedármela así', 'Volver a revisar']);
       expect(gasto()).toEqual([
         'Corregir otra vez usa parte de tu tope diario de Claude; quedártela así no gasta nada.',
-        'Volver a revisar usa parte de tu tope diario de Claude; no vuelve a redactar.',
+        'Claude repasa los mismos documentos, sin cambiarlos. Usa un poco de tu tope diario.',
       ]);
     });
 
@@ -979,7 +981,7 @@ describe('PanelPreparacion', () => {
 
       expect(
         elemento().querySelector('.panel-preparacion__aviso-revision')?.textContent?.trim(),
-      ).toBe('La última revisión otra vez no salió. Claude no ha contestado a tiempo.');
+      ).toBe('La nueva revisión no salió: Claude no ha contestado a tiempo.');
     });
 
     it('un 409 EnvioActivo se explica sin jerga y vuelve a leer la ficha', () => {
@@ -997,7 +999,7 @@ describe('PanelPreparacion', () => {
       fixture.detectChanges();
 
       expect(alerta()).toBe(
-        'No se ha podido volver a revisar. Esta candidatura ya tiene un envío preparado, en marcha o hecho. Para volver a revisar, descarta antes el borrador del correo o la solicitud por el portal; si ya ha salido, no se puede.',
+        'No se ha podido volver a revisar. Hay un envío en marcha. Si es un borrador, descártalo y vuelve a probar.',
       );
       expect(releida).toBe(true);
       http.expectOne('/api/preparaciones/1').flush(crearPreparacion(LISTA));
@@ -1018,7 +1020,7 @@ describe('PanelPreparacion', () => {
       fixture.detectChanges();
 
       expect(alerta()).toBe(
-        'No se ha podido volver a revisar. Esta preparación ya ha llegado a su tope de uso: no se puede volver a revisar. Si hace falta, empieza otra preparación.',
+        'No se ha podido volver a revisar. Esta preparación ya ha gastado lo que tenía. Puedes enviarla como está.',
       );
       expect(releida).toBe(false);
       http.expectOne('/api/preparaciones/1').flush(crearPreparacion(LISTA));

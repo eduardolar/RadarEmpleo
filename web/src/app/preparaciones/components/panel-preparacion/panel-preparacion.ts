@@ -48,7 +48,7 @@ import {
   relojPreparacion,
   soloFaltaCopiar,
   TEXTO_DURACION_PREPARACION,
-  TEXTO_GASTO_VOLVER_A_REVISAR,
+  TEXTO_GASTO_PEDIR_REVISION,
   TEXTO_PERDIDA_PREPARACION,
   textoAvisoRevision,
   textoRevisarAMano,
@@ -432,7 +432,7 @@ export class PanelPreparacion {
       this.preparacion().puedeVolverARevisar &&
       this.pasoEnvio() !== 'hecho',
   );
-  protected readonly textoGastoVolverARevisar = TEXTO_GASTO_VOLVER_A_REVISAR;
+  protected readonly textoGastoVolverARevisar = TEXTO_GASTO_PEDIR_REVISION;
   /** Por qué no salió la última «Volver a revisar»: en reposo, también en el móvil y la demo */
   protected readonly avisoRevision = computed(() =>
     this.lista() || this.conFallos() ? textoAvisoRevision(this.preparacion()) : null,
