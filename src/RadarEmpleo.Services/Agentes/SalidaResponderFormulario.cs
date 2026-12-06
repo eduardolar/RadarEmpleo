@@ -155,18 +155,23 @@ public static partial class SalidaResponderFormulario
     [
         .. Numero().Matches(texto).Select(m => Miles().Replace(m.Value, "").Replace('.', ',')),
         // Y los números en letra (EnLetra): «Diez años» necesita un «10» o un «diez» en la cita.
-        .. Palabra().Matches(TextoComparable.Normalizar(texto)).Select(m => EnLetra.GetValueOrDefault(m.Value)).OfType<string>()
+        .. Palabra().Matches(TextoComparable.Normalizar(texto)).Select(m => EnLetra.GetValueOrDefault(m.Value)).OfType<string>(),
+        // «un» y «una» solo son un número delante de una unidad de tiempo («un año»); «un coche propio» no lleva ninguno.
+        .. UnaUnidad().IsMatch(TextoComparable.Normalizar(texto)) ? ["1"] : Array.Empty<string>()
     ];
 
+    [GeneratedRegex(@"\bun[ao]? (año|mes|semana|dia|year|month)", RegexOptions.CultureInvariant)]
+    private static partial Regex UnaUnidad();
+
     /// <summary>
-    /// Los números en letra, ya sin tildes: del 1 al 29 («un», «una», «veintiún»…), las decenas, «cien» y «mil», y del 1 al 20
-    /// en inglés.
+    /// Los números en letra, ya sin tildes: del 1 al 29 («uno», «veintiún»…; «un» y «una», solo con <see cref="UnaUnidad"/>),
+    /// las decenas, «cien» y «mil», y del 1 al 20 en inglés.
     /// </summary>
     private static readonly Dictionary<string, string> EnLetra = CrearEnLetra();
 
     private static Dictionary<string, string> CrearEnLetra()
     {
-        var valores = new Dictionary<string, int>(StringComparer.Ordinal) { ["un"] = 1, ["una"] = 1, ["veintiun"] = 21, ["cien"] = 100, ["mil"] = 1000 };
+        var valores = new Dictionary<string, int>(StringComparer.Ordinal) { ["veintiun"] = 21, ["cien"] = 100, ["mil"] = 1000 };
         void Desde(int primero, int paso, params string[] palabras)
         {
             for (var i = 0; i < palabras.Length; i++) valores[palabras[i]] = primero + paso * i;

@@ -300,7 +300,8 @@ public class SalidaResponderFormularioTests
 
     [Theory]
     [InlineData("Un año con C#.", EstadoRespuestaFormulario.NecesitaTuRespuesta)]
-    [InlineData("Una temporada con C#.", EstadoRespuestaFormulario.NecesitaTuRespuesta)]
+    [InlineData("Una semana con C#.", EstadoRespuestaFormulario.NecesitaTuRespuesta)]
+    [InlineData("Una temporada con C#, unos 3 años.", EstadoRespuestaFormulario.Propuesta)]
     [InlineData("Veintidós años con C#.", EstadoRespuestaFormulario.NecesitaTuRespuesta)]
     [InlineData("Five years with C#.", EstadoRespuestaFormulario.NecesitaTuRespuesta)]
     [InlineData("Three years with C#.", EstadoRespuestaFormulario.Propuesta)]
@@ -311,6 +312,17 @@ public class SalidaResponderFormularioTests
         var resultado = Assert.Single(SalidaResponderFormulario.Validar(Salida(R(1, respuesta, "Cv", "Desarrolladora .NET con 3 años en C#")), datos));
 
         Assert.Equal(estado, resultado.Estado);
+    }
+
+    [Fact]
+    public void Validar_UnSinUnidadDeTiempoNoEsUnNumero()
+    {
+        var datos = Datos with { Preguntas = ["¿Tienes coche?"], Cv = "Persona Ejemplo\nCoche propio y carnet B." };
+
+        var resultado = Assert.Single(SalidaResponderFormulario.Validar(
+            Salida(R(1, "Sí, tengo un coche propio y carnet B.", "Cv", "Coche propio y carnet B.")), datos));
+
+        Assert.Equal((EstadoRespuestaFormulario.Propuesta, (string?)null), (resultado.Estado, resultado.Motivo));
     }
 
     public static TheoryData<string> SalidasNoValidas => new()
