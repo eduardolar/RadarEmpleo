@@ -131,7 +131,8 @@ public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> fac
         }
         return new MovilVinculadoDto(dispositivo.Id, dispositivo.Nombre, token);
 
-        // Un código bien formado que no vale: cuenta para el límite (se llama con el cerrojo tomado).
+        // Un código bien formado que no vale: cuenta para el límite (se llama con el cerrojo tomado). También el ya usado: es
+        // el bueno de antes, y así repetirlo tampoco sirve para probar sin límite.
         ReglaNegocioException Fallo(string mensaje, string codigoError)
         {
             _limite.ApuntarFallo(ahora);
