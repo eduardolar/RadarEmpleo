@@ -1,6 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { CLAVE_TOKEN_MOVIL } from '../../../movil/services/movil.service';
+import { horaMadrid } from '../../../shared/utils/fechas-madrid';
+import { DatosSinConexionService } from '../../services/datos-sin-conexion.service';
 import { crearSistemaInfo } from '../../utils/sistema-de-prueba';
 import { EstadoApi } from './estado-api';
 
@@ -108,5 +111,64 @@ describe('EstadoApi', () => {
 
     http.expectNone('/api/sistema/info');
     expect(texto()).toBe('Conectado · modo Local');
+  });
+});
+
+describe('EstadoApi sin conexión, con lo guardado para verse sin el PC (F12)', () => {
+  let http: HttpTestingController;
+
+  async function crear(token: string | null): Promise<ComponentFixture<EstadoApi>> {
+    localStorage.clear();
+    if (token !== null) {
+      localStorage.setItem(CLAVE_TOKEN_MOVIL, token);
+    }
+    TestBed.configureTestingModule({
+      imports: [EstadoApi],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(EstadoApi);
+    await fixture.whenStable();
+    return fixture;
+  }
+
+  async function fallar(fixture: ComponentFixture<EstadoApi>): Promise<string> {
+    http.expectOne('/api/sistema/info').error(new ProgressEvent('error'));
+    await fixture.whenStable();
+    const region = (fixture.nativeElement as HTMLElement).querySelector('[role="status"]');
+    return region?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  }
+
+  afterEach(() => {
+    http.verify();
+    localStorage.clear();
+  });
+
+  it('en un móvil vinculado dice que el PC no responde', async () => {
+    const fixture = await crear('codigo-de-acceso');
+
+    expect(await fallar(fixture)).toBe('El PC no responde');
+  });
+
+  it('con el service worker y lecturas en pantalla, dice de qué hora es la más antigua', async () => {
+    const fixture = await crear('codigo-de-acceso');
+    const datos = TestBed.inject(DatosSinConexionService);
+    vi.spyOn(datos, 'conServiceWorker').mockReturnValue(true);
+    // La de hace 3 h, no la de ahora: la más antigua es la que manda
+    const antes = new Date(Date.now() - 3 * 3600_000);
+    datos.apuntarLectura('/api/panel/hoy', new Date());
+    datos.apuntarLectura('/api/candidaturas', antes);
+
+    const texto = await fallar(fixture);
+
+    expect(texto).toMatch(/^El PC no responde\. Lo que ves es de/);
+    expect(texto).toContain(`las ${horaMadrid(antes)}.`);
+  });
+
+  it('sin service worker (ng serve, la demo) no promete nada guardado', async () => {
+    const fixture = await crear(null);
+    TestBed.inject(DatosSinConexionService).apuntarLectura('/api/panel/hoy', new Date());
+
+    expect(await fallar(fixture)).toBe('No se puede conectar con RadarEmpleo');
   });
 });

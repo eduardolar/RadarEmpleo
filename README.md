@@ -171,6 +171,32 @@ Requisitos: .NET 10 SDK y Node 24.
 
 **La demo, con Docker**: `docker build -t radarempleo-demo .` crea una imagen con la API en modo demo, la web y datos inventados que se vuelven a sembrar al arrancar. `render.yaml` la describe para desplegarla en Render.
 
+## Usarla en el móvil
+
+El móvil usa la misma web, servida por la API e instalada como app (PWA). Llega al PC por [Tailscale](https://tailscale.com), con HTTPS y sin abrir nada en el router.
+
+1. Instala Tailscale en el PC y en el móvil, con la misma cuenta.
+2. En la consola de Tailscale, ponle al PC un nombre neutro (por ejemplo `radar-pc`) **antes** de activar HTTPS: el certificado publica ese nombre. Después activa MagicDNS y «HTTPS Certificates».
+3. En `appsettings.Local.json`, pon el nombre completo del PC (el de `tailscale status`) en `Movil:DireccionRemota`, como en `appsettings.Local.example.json`.
+4. Compila la web para que la sirva la API (repítelo tras cada `git pull`) y arranca la API:
+
+    ```powershell
+    .\scripts\compilar-web.ps1
+    dotnet run --project src/RadarEmpleo.Api
+    ```
+
+5. Publica el puerto del móvil (5181) solo dentro de tu red de Tailscale:
+
+    ```powershell
+    tailscale serve --bg --https=443 http://127.0.0.1:5181
+    ```
+
+    Nunca `tailscale funnel` (lo abriría a internet) ni `serve` hacia 5180 o 4200 (el móvil entraría como el PC).
+6. En el PC, Ajustes → Móvil → «Vincular un móvil», y escanea el QR con la cámara del móvil.
+7. En Chrome del móvil, menú → «Instalar app». Si el PC no responde, la app enseña lo último que viste (hasta 7 días). Al desvincularlo desde el propio móvil, se borra; si lo desvinculas desde el PC, el móvil lo conserva hasta que vuelve a conectar con él.
+
+Para apagarlo: `tailscale serve reset`.
+
 ## Tests
 
 ```bash

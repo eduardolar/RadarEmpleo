@@ -1,0 +1,19 @@
+<!-- La región está siempre, vacía si no hay aviso: los lectores de pantalla solo anuncian cambios en
+     regiones que ya existían. El botón va fuera para que no se lea en cada aviso -->
+<div
+  class="flex flex-wrap items-center gap-x-3 gap-y-1"
+  [class]="
+    aviso() ? 'border-b-2 border-outline-variant bg-surface-container px-5 py-1 sm:px-6' : ''
+  "
+>
+  <p role="status" aria-live="polite" class="text-sm font-bold text-on-surface">{{ texto() }}</p>
+  @if (aviso()) {
+    <button
+      type="button"
+      (click)="recargar()"
+      class="inline-flex min-h-12 items-center rounded-sm px-3 text-sm font-bold text-primary underline decoration-2 underline-offset-4 hover:bg-primary-container focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+    >
+      Recargar
+    </button>
+  }
+</div>

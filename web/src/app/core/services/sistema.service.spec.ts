@@ -18,7 +18,18 @@ describe('SistemaService', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    // Lo deja como estaba: jsdom no trae service worker
+    delete (navigator as { serviceWorker?: unknown }).serviceWorker;
+    http.verify();
+  });
+
+  /** Como cuando la app vuelve del segundo plano (o se oculta, con `'hidden'`) */
+  function cambiarVisibilidad(estado: DocumentVisibilityState): void {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(estado);
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
 
   it('empieza comprobando y sin información', () => {
     expect(service.estado()).toBe('comprobando');
@@ -95,5 +106,73 @@ describe('SistemaService', () => {
 
     http.expectOne('/api/sistema/info').flush(INFO_LOCAL);
     expect(service.estado()).toBe('conectada');
+  });
+
+  describe('al volver la app del segundo plano, con el service worker', () => {
+    beforeEach(() => {
+      Object.defineProperty(navigator, 'serviceWorker', {
+        value: { controller: {} },
+        configurable: true,
+      });
+    });
+
+    it('vuelve a preguntar sin pasar por «Comprobando» y ve que el PC ya no responde', () => {
+      service.cargarInfo();
+      http.expectOne('/api/sistema/info').flush(INFO_LOCAL);
+
+      cambiarVisibilidad('visible');
+
+      const request = http.expectOne('/api/sistema/info');
+      expect(service.estado()).toBe('conectada');
+      request.error(new ProgressEvent('error'));
+      expect(service.estado()).toBe('sin-conexion');
+      expect(service.info()).toBeNull();
+    });
+
+    it('ve que el PC vuelve a responder sin pulsar «Reintentar»', () => {
+      service.cargarInfo();
+      http.expectOne('/api/sistema/info').error(new ProgressEvent('error'));
+
+      cambiarVisibilidad('visible');
+
+      const request = http.expectOne('/api/sistema/info');
+      expect(service.estado()).toBe('sin-conexion');
+      request.flush(INFO_LOCAL);
+      expect(service.estado()).toBe('conectada');
+      expect(service.info()).toEqual(INFO_LOCAL);
+    });
+
+    it('sin service worker (ng serve, la demo) no pregunta', () => {
+      service.cargarInfo();
+      http.expectOne('/api/sistema/info').flush(INFO_LOCAL);
+      delete (navigator as { serviceWorker?: unknown }).serviceWorker;
+
+      cambiarVisibilidad('visible');
+
+      http.expectNone('/api/sistema/info');
+    });
+
+    it('no pregunta al ocultarse', () => {
+      service.cargarInfo();
+      http.expectOne('/api/sistema/info').flush(INFO_LOCAL);
+
+      cambiarVisibilidad('hidden');
+
+      http.expectNone('/api/sistema/info');
+    });
+
+    it('no pregunta si nadie había preguntado aún ni si la pregunta sigue en el aire', () => {
+      cambiarVisibilidad('visible');
+      http.expectNone('/api/sistema/info');
+
+      service.cargarInfo();
+      const enElAire = http.expectOne('/api/sistema/info');
+      cambiarVisibilidad('visible');
+
+      http.expectNone('/api/sistema/info');
+      expect(enElAire.cancelled).toBe(false);
+      enElAire.flush(INFO_LOCAL);
+      expect(service.estado()).toBe('conectada');
+    });
   });
 });

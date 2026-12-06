@@ -172,6 +172,8 @@ builder.Services.AddHostedService<ComprobacionEscuchaDemo>();
 builder.Services.AddOpenApi();
 // En la demo publicada: un limitador de peticiones por IP (solo en Demo).
 ProteccionDemo.Registrar(builder.Services);
+// La web de wwwroot: index.html y el service worker, sin caché (para enterarse de una versión nueva).
+builder.Services.Configure<StaticFileOptions>(ArchivosWeb.Configurar);
 
 var app = builder.Build();
 
@@ -277,8 +279,9 @@ app.MapHealthChecks("/health");
 app.MapControllers();
 
 // La app de Angular compilada en wwwroot (la imagen de la demo la trae): «/» da index.html y recargar «/tablero» también.
-// Una ruta de la API que no existe sigue dando 404. Sin la carpeta (con «dotnet run» y «ng serve»), no se sirve nada.
-if (app.Environment.WebRootPath is { } raizWeb && Directory.Exists(raizWeb))
+// Una ruta de la API que no existe sigue dando 404. Sin index.html en la carpeta (con «dotnet run» y «ng serve», o si
+// alguien la ha dejado vacía), no se sirve nada. Se mira el archivo y no la carpeta: UseWebRoot la crea si no existe.
+if (app.Environment.WebRootPath is { } raizWeb && File.Exists(Path.Combine(raizWeb, "index.html")))
 {
     app.UseDefaultFiles();
     app.UseStaticFiles();

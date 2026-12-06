@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, fromEvent, Observable, of, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ErrorApi } from '../../core/interfaces/error-api.interface';
+import { DatosSinConexionService } from '../../core/services/datos-sin-conexion.service';
 import { conErrorApi } from '../../core/utils/error-api';
 import { MovilVinculado } from '../interfaces/movil.interface';
 
@@ -16,6 +17,7 @@ export const CLAVE_TOKEN_MOVIL = 'radar-empleo.movil-token';
 @Injectable({ providedIn: 'root' })
 export class MovilService {
   private readonly http = inject(HttpClient);
+  private readonly datosSinConexion = inject(DatosSinConexionService);
 
   private readonly _token = signal<string | null>(leerToken());
   readonly token = this._token.asReadonly();
@@ -53,6 +55,7 @@ export class MovilService {
           guardarToken(vinculado.token);
           this._token.set(vinculado.token);
           this._desvinculado.set(false);
+          this.datosSinConexion.cancelarBorrado();
         }),
       );
   }
@@ -73,7 +76,8 @@ export class MovilService {
   /**
    * La API ha contestado «no vinculado» a una petición que llevaba `tokenEnviado`. Solo se borra si
    * sigue siendo el guardado, aquí y en el dispositivo: una respuesta tardía con el código viejo (de
-   * esta pestaña o de otra) no puede borrar el de un vínculo recién hecho. Devuelve si lo ha borrado
+   * esta pestaña o de otra) no puede borrar el de un vínculo recién hecho. Al borrarlo se van también las
+   * lecturas guardadas para verse sin el PC. Devuelve si lo ha borrado
    */
   olvidar(tokenEnviado: string | null): boolean {
     const guardado = leerToken();
@@ -88,6 +92,7 @@ export class MovilService {
     borrarToken();
     this._token.set(null);
     this._desvinculado.set(true);
+    this.datosSinConexion.borrar().catch(() => undefined);
     return true;
   }
 }

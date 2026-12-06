@@ -1,12 +1,15 @@
 import { HttpClient } from '@angular/common/http';
-import { computed, inject, Injectable, signal } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { computed, DOCUMENT, inject, Injectable, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { filter, fromEvent, Subscription } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { EstadoConexionApi, SistemaInfo } from '../interfaces/sistema-info.interface';
+import { hayServiceWorker } from '../utils/hay-service-worker';
 
 @Injectable({ providedIn: 'root' })
 export class SistemaService {
   private readonly http = inject(HttpClient);
+  private readonly documento = inject(DOCUMENT);
 
   private readonly _info = signal<SistemaInfo | null>(null);
   readonly info = this._info.asReadonly();
@@ -21,9 +24,30 @@ export class SistemaService {
   readonly estado = this._estado.asReadonly();
   private peticion?: Subscription;
 
+  constructor() {
+    // Con el service worker (la app instalada en el móvil) la app vuelve del segundo plano sin recargar y abre aunque el
+    // PC no responda: puede haberse apagado o encendido mientras tanto. Se pregunta sin pasar por «Comprobando», para no
+    // parpadear en cada vuelta. Sin él (ng serve, la demo, los tests) no hace falta: sin la API la app ni abre
+    fromEvent(this.documento, 'visibilitychange')
+      .pipe(
+        filter(() => this.documento.visibilityState === 'visible' && hayServiceWorker()),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => {
+        // Solo si ya se preguntó alguna vez y no hay otra pregunta en el aire
+        if (this.peticion?.closed === true) {
+          this.preguntar();
+        }
+      });
+  }
+
   /** Pide el modo, los agentes y la versión a la API. Si falla, el estado pasa a «sin-conexion» */
   cargarInfo(): void {
     this._estado.set('comprobando');
+    this.preguntar();
+  }
+
+  private preguntar(): void {
     // La respuesta de una pregunta anterior no puede pisar la de esta
     this.peticion?.unsubscribe();
     this.peticion = this.http.get<SistemaInfo>(`${environment.apiUrl}/api/sistema/info`).subscribe({
