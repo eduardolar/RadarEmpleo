@@ -63,7 +63,7 @@ public sealed class EscritorGuiaEntrevista(RutasCurriculum rutas, string? nombre
         var existentes = Directory.Exists(carpeta)
             ? Directory.EnumerateFileSystemEntries(carpeta).Select(Path.GetFileName).OfType<string>().ToList()
             : [];
-        var iguales = reutilizarIguales ? Iguales(carpeta, existentes, hashes) : new HashSet<string>(RutaSegura.Comparador);
+        var iguales = reutilizarIguales ? Iguales(raiz, relativa, existentes, hashes) : new HashSet<string>(RutaSegura.Comparador);
         var nombre = NombresCandidatura.Guia(nombreArchivos, empresa, existentes.Where(n => !iguales.Contains(n)));
         var rutaMd = $"{relativa}/{nombre}.md";
         var rutaPdf = $"{relativa}/{nombre}.pdf";
@@ -108,6 +108,8 @@ public sealed class EscritorGuiaEntrevista(RutasCurriculum rutas, string? nombre
         }
         catch (IOException) when (File.Exists(destino) || Directory.Exists(destino))
         {
+            // Como en EscritorCandidaturas: si la escritura falla a medias y deja el archivo (disco lleno, antivirus…), el
+            // mensaje también es este. No se borra lo que haya quedado: la app nunca borra nada en Curriculum.
             throw new ReglaNegocioException(
                 "Mientras se guardaba la guía apareció otro archivo con el mismo nombre en la carpeta de la semana. Vuelve a intentarlo.");
         }
@@ -115,9 +117,10 @@ public sealed class EscritorGuiaEntrevista(RutasCurriculum rutas, string? nombre
 
     /// <summary>
     /// De <paramref name="existentes"/>, los archivos «Entrevista_…» con la extensión de uno de <paramref name="hashes"/> y
-    /// justo ese contenido. Lo que no se puede leer, o es un enlace, no es igual (se queda como cogido: nunca se pisa).
+    /// justo ese contenido. Cada uno se abre por <see cref="Resolver"/>, como lo que se escribe: lo que no pasa (un enlace
+    /// por el camino o en el propio archivo) o no se puede leer no es igual (se queda como cogido: nunca se pisa).
     /// </summary>
-    private static HashSet<string> Iguales(string carpeta, List<string> existentes, Dictionary<string, string> hashes)
+    private static HashSet<string> Iguales(string raiz, string relativa, List<string> existentes, Dictionary<string, string> hashes)
     {
         var iguales = new HashSet<string>(RutaSegura.Comparador);
         foreach (var nombre in existentes)
@@ -127,11 +130,11 @@ public sealed class EscritorGuiaEntrevista(RutasCurriculum rutas, string? nombre
                 continue;
             try
             {
-                var ruta = Path.Combine(carpeta, nombre);
+                var ruta = Path.ChangeExtension(Resolver(raiz, $"{relativa}/{Path.ChangeExtension(nombre, ".pdf")}"), Path.GetExtension(nombre));
                 var info = new FileInfo(ruta);
                 if (info.Exists && info.LinkTarget is null && EscriturasDeLaApp.HashDe(ruta) == hash) iguales.Add(nombre);
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            catch (Exception e) when (e is ValidacionException or IOException or UnauthorizedAccessException)
             {
                 // Se queda como cogido.
             }

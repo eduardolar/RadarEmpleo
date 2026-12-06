@@ -216,19 +216,40 @@ public sealed class EscritorGuiaEntrevistaTests : IDisposable
         Assert.Empty(Directory.EnumerateFileSystemEntries(_fuera));
     }
 
+    /// <summary>
+    /// Prueba el paso a «_2»: el enlace está en la carpeta, así que su nombre cuenta como cogido (y, aunque al otro lado
+    /// haya justo el mismo contenido, no se reutiliza). No llega a probar la comprobación de <c>LinkTarget</c> del
+    /// <c>Resolver</c> del escritor, que solo salta si el enlace aparece entre el listado de la carpeta y la escritura.
+    /// </summary>
     [FactConEnlacesSimbolicos]
     public void Escribir_HayUnEnlaceConElNombreDelMd_NoEscribeAtravesDeElYUsaElSufijo()
     {
         var secreto = Path.Combine(_fuera, "secreto.md");
-        File.WriteAllText(secreto, "secreto");
+        File.WriteAllText(secreto, Markdown);
         Directory.CreateDirectory(CarpetaSemana);
         File.CreateSymbolicLink(Path.Combine(CarpetaSemana, "Entrevista_Ejemplo_Persona_NubariaSoft.md"), secreto);
 
         var escrita = Escritor().Escribir("Nubaria Soft", Semana, Markdown, _pdf, reutilizarIguales: true);
 
         Assert.Equal(Relativa + "Entrevista_Ejemplo_Persona_NubariaSoft_2.md", escrita.RutaMd);
-        Assert.Equal("secreto", File.ReadAllText(secreto));
+        Assert.Equal(Markdown, File.ReadAllText(secreto));
         Assert.Equal(["secreto.md"], Contenido(_fuera));
+    }
+
+    [FactConEnlacesSimbolicos]
+    public void Escribir_GuardarOtraVezConCandidaturasEnlazadaAOtraCarpeta_NoReutilizaNiEscribeAlOtroLado()
+    {
+        // Al otro lado del enlace, la misma guía que se va a guardar: no cuenta como igual, porque no pasa por RutaSegura.
+        var semanaFuera = Directory.CreateDirectory(Path.Combine(_fuera, Semana)).FullName;
+        File.WriteAllText(Path.Combine(semanaFuera, "Entrevista_Ejemplo_Persona_NubariaSoft.md"), Markdown);
+        Directory.CreateSymbolicLink(Path.Combine(_raiz, "Candidaturas"), _fuera);
+
+        var ex = Assert.Throws<ValidacionException>(() =>
+            Escritor().Escribir("Nubaria Soft", Semana, Markdown, _pdf, reutilizarIguales: true));
+
+        Assert.Equal("La ruta del documento no es válida. Elige uno de los documentos sugeridos.", ex.Message);
+        Assert.Equal([Semana, Semana + "/Entrevista_Ejemplo_Persona_NubariaSoft.md"], Contenido(_fuera));
+        Assert.Equal(Markdown, File.ReadAllText(Path.Combine(semanaFuera, "Entrevista_Ejemplo_Persona_NubariaSoft.md")));
     }
 
     [Theory]
