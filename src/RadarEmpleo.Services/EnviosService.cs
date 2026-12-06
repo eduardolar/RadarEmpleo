@@ -533,6 +533,29 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     }
 
     /// <summary>
+    /// Los envíos de todas las candidaturas, del último en cambiar de estado al primero. Con <paramref name="desde"/>, los que
+    /// han entrado en su estado desde entonces (una fecha sola es desde la medianoche de Madrid:
+    /// <see cref="Fechas.InicioFiltroDesde"/>); con <paramref name="estado"/>, solo los que están en él.
+    /// </summary>
+    public async Task<List<EnvioResumenDto>> ListarTodosAsync(DateTime? desde, EstadoEnvio? estado, CancellationToken cancelacion = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(cancelacion);
+        var consulta = db.Envios.AsNoTracking();
+        if (estado is { } elEstado) consulta = consulta.Where(e => e.Estado == elEstado);
+        if (desde is { } fecha)
+        {
+            var desdeUtc = Fechas.InicioFiltroDesde(fecha);
+            consulta = consulta.Where(e => e.FechaEstado >= desdeUtc);
+        }
+        return await Resumenes(consulta.OrderByDescending(e => e.FechaEstado).ThenByDescending(e => e.Id)).ToListAsync(cancelacion);
+    }
+
+    /// <summary>Cada envío de <paramref name="envios"/> como sale en una lista (<see cref="EnvioResumenDto"/>), en su orden.</summary>
+    public static IQueryable<EnvioResumenDto> Resumenes(IQueryable<Envio> envios) =>
+        envios.Select(e => new EnvioResumenDto(e.Id, e.CandidaturaId, e.Candidatura.Empresa.Nombre, e.Candidatura.Puesto, e.Canal,
+            e.Estado, e.FechaEstado));
+
+    /// <summary>
     /// La preparación de la que salen los adjuntos de <paramref name="envio"/>, siempre de SU candidatura (la clave foránea
     /// no impide que un envío apunte a la preparación de otra) y Lista.
     /// </summary>

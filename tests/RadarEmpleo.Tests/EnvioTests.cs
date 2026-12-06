@@ -225,6 +225,14 @@ public class EnvioTests
     }
 
     [Fact]
+    public void EsperanTuOk_SonLosQueEsperanAEduardo_YTodosOcupan()
+    {
+        Assert.Equal([EstadoEnvio.EsperaTuOk, EstadoEnvio.NecesitaTuAyuda, EstadoEnvio.LoTerminasTu, EstadoEnvio.SinConfirmar],
+            Envio.EstadosQueEsperanTuOk);
+        Assert.All(Envio.EstadosQueEsperanTuOk, estado => Assert.Contains(estado, Envio.EstadosQueOcupan));
+    }
+
+    [Fact]
     public void Ocupa_SoloLosEstadosDelIndice()
     {
         EstadoEnvio[] ocupan =

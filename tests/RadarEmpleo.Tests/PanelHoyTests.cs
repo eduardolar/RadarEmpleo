@@ -242,4 +242,47 @@ public class PanelHoyTests : ArnesSqliteTests
         Assert.Equal(["día 2 a las 00:00"], Titulos(panel.MasAdelante));
         Assert.Equal(["hecho hoy a las 23:30"], Titulos(panel.HechosHoy));
     }
+
+    [Fact]
+    public async Task EsperanTuOk_SoloLosQueEsperanAEduardo_DelQueMasLlevaEsperandoAlUltimo()
+    {
+        var ids = new Dictionary<EstadoEnvio, int>();
+        await using (var db = CreateContext())
+        {
+            // Cada estado, en su empresa y con su fecha; los que esperan, desordenados.
+            var fechas = new Dictionary<EstadoEnvio, DateTime>
+            {
+                [EstadoEnvio.SinConfirmar] = Ahora.AddDays(-1),
+                [EstadoEnvio.EsperaTuOk] = Ahora.AddDays(-5),
+                [EstadoEnvio.NecesitaTuAyuda] = Ahora.AddHours(-2),
+                [EstadoEnvio.LoTerminasTu] = Ahora.AddDays(-3)
+            };
+            foreach (var estado in Enum.GetValues<EstadoEnvio>())
+                ids[estado] = await EnviosDePrueba.SembrarAsync(db, $"Empresa {estado}", estado, fechas.GetValueOrDefault(estado, Ahora.AddDays(-2)),
+                    estado is EstadoEnvio.LoTerminasTu ? CanalEnvio.LinkedIn : CanalEnvio.Correo);
+        }
+
+        var panel = await _recordatorios.PanelHoyAsync();
+
+        EnvioResumenDto Esperado(EstadoEnvio estado, CanalEnvio canal, DateTime fecha)
+        {
+            using var db = CreateContext();
+            var envio = db.Envios.Single(e => e.Id == ids[estado]);
+            return new EnvioResumenDto(envio.Id, envio.CandidaturaId, $"Empresa {estado}", "Backend .NET", canal, estado, fecha);
+        }
+        Assert.Equal(
+        [
+            Esperado(EstadoEnvio.EsperaTuOk, CanalEnvio.Correo, Ahora.AddDays(-5)),
+            Esperado(EstadoEnvio.LoTerminasTu, CanalEnvio.LinkedIn, Ahora.AddDays(-3)),
+            Esperado(EstadoEnvio.SinConfirmar, CanalEnvio.Correo, Ahora.AddDays(-1)),
+            Esperado(EstadoEnvio.NecesitaTuAyuda, CanalEnvio.Correo, Ahora.AddHours(-2))
+        ], panel.EsperanTuOk);
+        Assert.All(panel.EsperanTuOk, e => Assert.Equal(DateTimeKind.Utc, e.FechaEstado.Kind));
+    }
+
+    [Fact]
+    public async Task EsperanTuOk_SinEnvios_Vacia()
+    {
+        Assert.Empty((await _recordatorios.PanelHoyAsync()).EsperanTuOk);
+    }
 }

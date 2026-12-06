@@ -196,6 +196,13 @@ public class Envio
     /// <summary>Impide crear otro envío para la misma candidatura.</summary>
     public bool Ocupa => EstadosQueOcupan.Contains(Estado);
 
+    /// <summary>
+    /// Los que esperan a Eduardo («Esperan tu OK» en Inicio): el borrador por revisar, la solicitud por un portal que tiene
+    /// que mandar él, el agente parado que necesita su ayuda y el que no se sabe si salió. Solo se resuelven desde el PC.
+    /// </summary>
+    public static readonly IReadOnlyList<EstadoEnvio> EstadosQueEsperanTuOk =
+        [EstadoEnvio.EsperaTuOk, EstadoEnvio.NecesitaTuAyuda, EstadoEnvio.LoTerminasTu, EstadoEnvio.SinConfirmar];
+
     public bool PuedeEditar => Estado == EstadoEnvio.EsperaTuOk;
     public bool PuedeConfirmar => Estado == EstadoEnvio.EsperaTuOk;
     public bool PuedeCancelar => Estado is EstadoEnvio.EsperaTuOk or EstadoEnvio.LoTerminasTu;

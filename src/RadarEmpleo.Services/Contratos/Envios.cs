@@ -120,3 +120,12 @@ public sealed record EnvioDto(
         this with { PuedeEditar = false, PuedeConfirmar = false, PuedeCancelar = false, PuedeMarcarEnviada = false,
             PuedeDecirQueLaEnviaste = false };
 }
+
+/// <summary>
+/// Un envío en una lista (<c>GET /api/envios</c> y «Esperan tu OK» de <c>GET /api/panel/hoy</c>): solo de quién es, por dónde
+/// va y cómo está, sin el correo, los adjuntos ni la cuenta (eso, en <c>GET /api/envios/{id}</c>). Se ve igual desde el PC
+/// y desde el móvil, que lo enseña con «Confírmalo en el PC».
+/// </summary>
+/// <param name="FechaEstado">Cuándo entró en su <paramref name="Estado"/> (UTC con «Z»).</param>
+public sealed record EnvioResumenDto(int Id, int CandidaturaId, string Empresa, string Puesto, CanalEnvio Canal, EstadoEnvio Estado,
+    DateTime FechaEstado);
