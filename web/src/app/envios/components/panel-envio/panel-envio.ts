@@ -216,7 +216,8 @@ export class PanelEnvio {
       case 'sin-confirmar':
         return !envio?.puedeMarcarEnviada;
       case 'hoja':
-        return !envio?.puedeDecirQueLaEnviaste;
+        // Como en el nuevo: desde el móvil nunca, aunque la API diga lo contrario
+        return !this.desdeElPc() || !envio?.puedeDecirQueLaEnviaste;
       default:
         return false;
     }

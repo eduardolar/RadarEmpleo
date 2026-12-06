@@ -639,6 +639,16 @@ describe('PanelEnvio', () => {
       expect(boton('Descartar')).toBeUndefined();
     });
 
+    it('desde el móvil, sin acciones aunque la API diga que se puede', async () => {
+      await crear([portal()], { desdeElPc: false });
+      http.expectOne('/api/envios/5/hoja').flush(HOJA);
+      await estable();
+
+      expect(texto()).toContain(TEXTO_SOLO_PC_PORTAL);
+      expect(boton('Ya la he enviado')).toBeUndefined();
+      expect(boton('Descartar')).toBeUndefined();
+    });
+
     it('en la demo, igual: sin acciones aunque la API diga que se puede', async () => {
       await crear([portal()], { modo: 'Demo' });
       http.expectOne('/api/envios/5/hoja').flush(HOJA);
