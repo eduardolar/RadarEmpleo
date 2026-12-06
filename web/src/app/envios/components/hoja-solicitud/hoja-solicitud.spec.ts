@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { Envio, HojaEnvio, RespuestasFormulario } from '../../interfaces/envio.interface';
 import { crearAdjunto, crearEnvio } from '../../utils/envio-de-prueba';
+import { SistemaService } from '../../../core/services/sistema.service';
 import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { AvisosService } from '../../../shared/services/avisos.service';
 import {
@@ -63,6 +64,7 @@ describe('HojaSolicitud', () => {
     acciones = true,
     envio = portal(),
     ultimas: RespuestasFormulario | null = null,
+    desdeElPc = true,
   ): Promise<void> {
     respuestaDialogo = true;
     abrirDialogo = vi.fn(() => ({ afterClosed: () => of(respuestaDialogo) }));
@@ -84,6 +86,10 @@ describe('HojaSolicitud', () => {
       ],
     });
     http = TestBed.inject(HttpTestingController);
+    if (!desdeElPc) {
+      TestBed.inject(SistemaService).cargarInfo();
+      http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ desdeElPc: false }));
+    }
     fixture = TestBed.createComponent(HojaSolicitud);
     fixture.componentRef.setInput('envio', envio);
     fixture.componentRef.setInput('acciones', acciones);
@@ -301,6 +307,27 @@ describe('HojaSolicitud', () => {
     preguntas.querySelector('button')!.click();
     await fixture.whenStable();
     expect(escribir).toHaveBeenCalledWith('Sí.');
+  });
+
+  it('desde el móvil, los PDF solo por su nombre: sin enlace para descargarlos', async () => {
+    await crear(crearHoja(), false, portal(), null, false);
+
+    expect(elemento().querySelector('a[download]')).toBeNull();
+    expect(elemento().querySelector('a[href*="/api/documentos/"]')).toBeNull();
+    // Cada fila: el tipo (sin enlace) y el nombre con su tamaño
+    const pdf = [...elemento().querySelectorAll('section ul li')].map((li) =>
+      [...li.children].map((hijo) => [hijo.tagName, hijo.textContent!.trim()]),
+    );
+    expect(pdf).toEqual([
+      [
+        ['SPAN', 'El CV'],
+        ['SPAN', 'CV_Ejemplo_Persona_NET_Acme.pdf, 178 KB'],
+      ],
+      [
+        ['SPAN', 'La carta'],
+        ['SPAN', 'Carta_Ejemplo_Acme.pdf, 178 KB'],
+      ],
+    ]);
   });
 
   it('«Ya la he enviado» pregunta antes y manda el hash de la hoja con lo pegado', async () => {

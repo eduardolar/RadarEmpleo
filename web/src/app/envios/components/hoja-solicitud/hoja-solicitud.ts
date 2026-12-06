@@ -8,6 +8,7 @@ import { RouterLink } from '@angular/router';
 import { filter, Observable } from 'rxjs';
 import { enlaceHttps } from '../../../candidaturas/utils/normalizar-enlace';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
+import { SistemaService } from '../../../core/services/sistema.service';
 import { urlArchivo } from '../../../documentos/utils/url-archivo';
 import {
   confirmar,
@@ -68,6 +69,8 @@ export class HojaSolicitud {
   private readonly dialog = inject(MatDialog);
   private readonly avisos = inject(AvisosService);
   private readonly destroyRef = inject(DestroyRef);
+  /** Desde el móvil, los PDF solo por su nombre: la API no da el archivo (D7 de la F12) */
+  protected readonly desdeElMovil = inject(SistemaService).desdeElMovil;
 
   /** Una solicitud por el portal en LoTerminasTu */
   readonly envio = input.required<Envio>();

@@ -151,7 +151,7 @@
                   }
                 </div>
               </div>
-            } @else if (vista.documento.extension !== 'pdf') {
+            } @else if (vista.sePuedeDescargar) {
               <div
                 class="flex flex-col items-start gap-3 rounded-md bg-surface-container p-3 text-sm sm:flex-row sm:items-center sm:justify-between"
               >
@@ -172,7 +172,8 @@
                 class="block h-[75vh] min-h-[480px] w-full rounded-md bg-surface-container shadow-dura"
               ></iframe>
             } @else {
-              <!-- Móvil: sin visor (el iframe ni se crea, para no descargar el PDF) -->
+              <!-- Pantalla estrecha: sin visor (el iframe ni se crea, para no descargar el PDF). Desde el
+                   móvil vinculado, tampoco el Word: de los documentos solo se ve el nombre -->
               <p class="flex items-start gap-2 text-sm text-on-surface-variant">
                 <svg
                   aria-hidden="true"
@@ -185,7 +186,10 @@
                   <rect x="2.5" y="3.5" width="15" height="10" rx="1.5" />
                   <path stroke-linecap="round" d="M7 16.5h6M10 13.5v3" />
                 </svg>
-                <span class="min-w-0">Para ver el PDF, abre esta ficha en el ordenador.</span>
+                <span class="min-w-0"
+                  >Para ver {{ vista.documento.extension === 'pdf' ? 'el PDF' : 'el Word' }}, abre
+                  esta ficha en el ordenador.</span
+                >
               </p>
             }
           </div>

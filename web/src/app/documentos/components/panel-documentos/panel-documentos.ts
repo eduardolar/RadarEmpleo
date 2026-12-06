@@ -49,7 +49,7 @@ interface VistaDocumento {
   urlVisor: SafeResourceUrl | null;
   /** Se puede abrir en otra pestaña (lo mismo que el visor: escritorio y PDF en su sitio) */
   sePuedeAbrir: boolean;
-  /** Es un Word que está en su sitio: se ofrece descargarlo */
+  /** Es un Word que está en su sitio y no es el móvil: se ofrece descargarlo */
   sePuedeDescargar: boolean;
   tituloVisor: string;
 }
@@ -100,8 +100,13 @@ export class PanelDocumentos {
   protected readonly hayCarpeta = computed(() => this.candidatura().hayCarpetaCurriculum);
 
   protected readonly quitando = signal<number | null>(null);
-  /** En la demo los documentos se ven, pero no se vinculan ni se quitan (la API da 403) */
-  protected readonly soloLectura = this.sistema.demo;
+  /**
+   * En la demo los documentos se ven, pero no se vinculan ni se quitan (la API da 403). Desde el móvil, solo su nombre:
+   * ni se buscan ni se quitan (deshacer sería volver a vincularlo, que es solo del PC)
+   */
+  protected readonly soloLectura = computed(
+    () => this.sistema.demo() || this.sistema.desdeElMovil(),
+  );
 
   // Una SafeResourceUrl nueva en cada recarga de la ficha haría que el iframe volviera a pedir el PDF
   private readonly urlsVisor = new Map<number, SafeResourceUrl>();
@@ -186,7 +191,8 @@ export class PanelDocumentos {
 
   private vista(documento: Documento): VistaDocumento {
     const etiquetaTipo = ETIQUETAS_TIPO_DOCUMENTO[documento.tipo];
-    const conVisor = this.esEscritorio() && documento.encontrado && documento.extension === 'pdf';
+    const conArchivo = documento.encontrado && !this.sistema.desdeElMovil();
+    const conVisor = this.esEscritorio() && conArchivo && documento.extension === 'pdf';
     return {
       documento,
       nombre: nombreLegible(documento.nombreArchivo, this.sistema.info()?.nombreArchivos),
@@ -195,7 +201,7 @@ export class PanelDocumentos {
       urlArchivo: urlArchivo(documento.id),
       urlVisor: conVisor ? this.urlVisor(documento.id) : null,
       sePuedeAbrir: conVisor,
-      sePuedeDescargar: documento.encontrado && documento.extension !== 'pdf',
+      sePuedeDescargar: conArchivo && documento.extension !== 'pdf',
       tituloVisor: `${etiquetaTipo} para ${this.candidatura().empresa}, PDF`,
     };
   }
