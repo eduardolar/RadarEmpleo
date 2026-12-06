@@ -7,8 +7,9 @@ import { ErrorApi } from '../../core/interfaces/error-api.interface';
 import { DatosSinConexionService } from '../../core/services/datos-sin-conexion.service';
 import { conErrorApi } from '../../core/utils/error-api';
 import { MovilVinculado } from '../interfaces/movil.interface';
+import { borrarToken, CLAVE_TOKEN_MOVIL, guardarToken, leerToken } from '../utils/token-guardado';
 
-export const CLAVE_TOKEN_MOVIL = 'radar-empleo.movil-token';
+export { CLAVE_TOKEN_MOVIL } from '../utils/token-guardado';
 
 /**
  * El código de acceso de este móvil (F12), guardado en el dispositivo. En el PC no hay ninguno y las
@@ -94,30 +95,5 @@ export class MovilService {
     this._desvinculado.set(true);
     this.datosSinConexion.borrar().catch(() => undefined);
     return true;
-  }
-}
-
-function leerToken(): string | null {
-  try {
-    const valor = localStorage.getItem(CLAVE_TOKEN_MOVIL);
-    return valor !== null && valor.trim() !== '' ? valor : null;
-  } catch {
-    return null;
-  }
-}
-
-function guardarToken(token: string): void {
-  try {
-    localStorage.setItem(CLAVE_TOKEN_MOVIL, token);
-  } catch {
-    // Sin almacenamiento (modo privado estricto) el vínculo dura hasta cerrar la pestaña
-  }
-}
-
-function borrarToken(): void {
-  try {
-    localStorage.removeItem(CLAVE_TOKEN_MOVIL);
-  } catch {
-    // Sin almacenamiento no había nada guardado
   }
 }

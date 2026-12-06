@@ -7,6 +7,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
+import { CLAVE_TOKEN_MOVIL } from '../../../movil/utils/token-guardado';
 import { AvisosService } from '../../../shared/services/avisos.service';
 import { CandidaturaResumen, EstadoCandidatura } from '../../interfaces/candidatura.interface';
 import { crearDetalle, crearResumen } from '../../utils/candidatura-de-prueba';
@@ -153,6 +154,21 @@ describe('TableroPageComponent', () => {
     expect(elemento().querySelector('[role="alert"]')).toBeNull();
     expect(elemento().querySelector('app-tarjeta-candidatura')).not.toBeNull();
     expect(document.activeElement).toBe(inicio());
+  });
+
+  it('en el móvil vinculado, sin el PC y sin copia guardada, dice que el PC no responde', async () => {
+    localStorage.setItem(CLAVE_TOKEN_MOVIL, 'token-de-prueba');
+    try {
+      await crear();
+      lista().error(new ProgressEvent('error'));
+      await fixture.whenStable();
+
+      const alerta = elemento().querySelector('[role="alert"]')?.textContent;
+      expect(alerta).toContain('El PC no responde.');
+      expect(alerta).not.toContain('tu ordenador');
+    } finally {
+      localStorage.removeItem(CLAVE_TOKEN_MOVIL);
+    }
   });
 
   describe('en el PC', () => {

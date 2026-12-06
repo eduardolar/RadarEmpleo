@@ -8,6 +8,7 @@ import { TEXTO_RECHAZADOS } from '../../../agentes/utils/textos-ejecucion';
 import { SistemaService } from '../../../core/services/sistema.service';
 import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { crearConectado, crearEstadoCorreo } from '../../../correo/utils/estado-correo-de-prueba';
+import { CLAVE_TOKEN_MOVIL } from '../../../movil/utils/token-guardado';
 import AjustesPageComponent from './ajustes-page.component';
 
 describe('AjustesPageComponent', () => {
@@ -121,6 +122,22 @@ describe('AjustesPageComponent', () => {
     fixture.detectChanges();
 
     expect(texto(fixture.nativeElement)).toContain('No se puede conectar con RadarEmpleo');
+  });
+
+  it('en el móvil vinculado, si el PC no responde, lo dice así', () => {
+    localStorage.setItem(CLAVE_TOKEN_MOVIL, 'token-de-prueba');
+    try {
+      const fixture = pintar();
+      http.expectOne('/api/sistema/info').error(new ProgressEvent('error'));
+      fixture.detectChanges();
+
+      expect(texto(fixture.nativeElement)).toContain(
+        'El PC no responde. Comprueba que RadarEmpleo está abierto en el PC y vuelve a probar.',
+      );
+      expect(texto(fixture.nativeElement)).not.toContain('la API está arrancada');
+    } finally {
+      localStorage.removeItem(CLAVE_TOKEN_MOVIL);
+    }
   });
 
   describe('agentes de Claude', () => {

@@ -241,7 +241,7 @@ export class PreguntasFormulario {
             this.resultado.set(r);
           }
         },
-        // Sin respuestas que enseñar no se pinta nada
+        // Un fallo deja la sección sin pintar a propósito: aquí no hay nada que reintentar
         error: () => undefined,
       });
       alLimpiar(() => peticion.unsubscribe());
@@ -462,6 +462,8 @@ export class PreguntasFormulario {
             this.ejecucion.set(e);
           } else if (resultado.respuestas.length > 0) {
             this.resultado.set(resultado);
+            // Para que «Volver a responder» relance las mismas, como antes de recargar
+            this.texto.set(resultado.respuestas.map((r) => r.pregunta).join('\n'));
           }
         },
         error: () => undefined,

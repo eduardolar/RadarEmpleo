@@ -446,6 +446,23 @@ describe('PreguntasFormulario', () => {
     expect(estado()).toBe('');
   });
 
+  it('al entrar con respuestas, «Volver a responder» relanza las mismas preguntas', async () => {
+    await abrir({ ultima: responder({ estado: 'Ok' }) });
+    http.expectOne(`${URL_PREGUNTAS}/9`).flush(RESPUESTAS);
+    await pasan(MARGEN_PINTADO_MS);
+    await escribirEn(respuesta(3).querySelector('textarea')!, '40.000 €');
+
+    await pulsar(boton('Volver a responder')!);
+    expect(abrirDialogo).toHaveBeenCalledTimes(1);
+    const peticion = http.expectOne(URL_PREGUNTAS);
+    expect(peticion.request.body).toEqual({
+      preguntas: RESPUESTAS.respuestas.map((r) => r.pregunta).join('\n'),
+    });
+    peticion.flush(responder({ id: 10 }), { status: 202, statusText: 'Accepted' });
+    await pasan(MARGEN_PINTADO_MS);
+    expect(elemento().querySelector('[role=alert]')).toBeNull();
+  });
+
   it('al entrar, no enseña la tarea en marcha de otra solicitud de la candidatura', async () => {
     await abrir({ ultima: responder({ estado: 'EnCurso' }) });
     http

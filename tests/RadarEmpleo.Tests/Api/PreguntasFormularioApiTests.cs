@@ -114,7 +114,8 @@ public class PreguntasFormularioApiTests
             resultado.GetProperty("respuestas").EnumerateArray().Select(r => (r.GetProperty("pregunta").GetString(),
                 r.GetProperty("estado").GetString(), r.GetProperty("respuesta").GetString(), r.GetProperty("fuente").GetString())));
         Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync($"/api/envios/{otraId}/preguntas/{segundaId}", TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await Pegar(http, 999, "¿Una?")).StatusCode);
+        var noExiste = await Problema(await Pegar(http, 999, "¿Una?"), HttpStatusCode.NotFound);
+        Assert.Equal("Ya no se encuentra esta solicitud.", noExiste.GetProperty("detail").GetString());
         // La que quedó Cancelada no se puede reintentar: sus preguntas solo estaban en memoria.
         var cancelada = await http.GetFromJsonAsync<JsonElement>($"/api/agentes/ejecuciones/{primeraId}", cancellationToken: TestContext.Current.CancellationToken);
         Assert.False(cancelada.GetProperty("puedeReintentar").GetBoolean());
@@ -174,6 +175,22 @@ public class PreguntasFormularioApiTests
         // Lo demás sigue cerrado al móvil: ni la ejecución por su id ni las tareas de los agentes.
         Assert.Equal(HttpStatusCode.Forbidden, (await http.GetAsync($"/api/envios/{envioId}/preguntas/{buenaId}", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await http.GetAsync($"/api/agentes/ejecuciones/{buenaId}", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(antes, await EjecucionesAsync(fabrica));
+    }
+
+    [Fact]
+    public async Task Ultima_EnLaDemo_PorElCanalPublico_204SinCuerpo()
+    {
+        await using var fabrica = new FabricaApi("Demo", canal: CanalPeticion.Publico);
+        var http = fabrica.CreateClient();
+        var envioId = await SolicitudAsync(fabrica);
+        // La demo ya trae sus ejecuciones de ejemplo: solo se comprueba que no se añade ninguna.
+        var antes = await EjecucionesAsync(fabrica);
+
+        var ultima = await http.GetAsync($"/api/envios/{envioId}/preguntas/ultima", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, ultima.StatusCode);
+        Assert.Empty(await ultima.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(antes, await EjecucionesAsync(fabrica));
     }
 }
