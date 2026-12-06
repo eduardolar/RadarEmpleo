@@ -530,4 +530,81 @@ describe('PreguntasFormulario', () => {
       elemento().querySelector<HTMLTextAreaElement>('#preguntas-formulario-texto')!.value,
     ).toBe('');
   });
+
+  it('unas respuestas de otra solicitud no se enseñan', async () => {
+    await abrir();
+    await pegarYResponder();
+    http.expectOne(URL_PREGUNTAS).flush(responder(), { status: 202, statusText: 'Accepted' });
+    await pasan(INTERVALO_SEGUIMIENTO_MS);
+    http.expectOne(`${URL_EJECUCIONES}/9`).flush(responder({ estado: 'Ok' }));
+    await pasan(MARGEN_PINTADO_MS);
+    http.expectOne('/api/agentes/estado').flush(crearEstadoAgentes());
+    http.expectOne(`${URL_PREGUNTAS}/9`).flush({ ...RESPUESTAS, envioId: 6 });
+    await pasan(MARGEN_PINTADO_MS);
+
+    expect(elemento().querySelector('ol')).toBeNull();
+  });
+
+  it('si la hoja pasa a otra solicitud mientras se pide, lo que conteste la API no se enseña', async () => {
+    await abrir();
+    await pegarYResponder();
+    const peticion = http.expectOne(URL_PREGUNTAS);
+    fixture.componentRef.setInput(
+      'envio',
+      crearEnvio({ id: 6, canal: 'LinkedIn', estado: 'LoTerminasTu', para: '', asunto: '' }),
+    );
+    await pasan(MARGEN_PINTADO_MS);
+    http.expectOne((r) => r.url === URL_EJECUCIONES).flush([]);
+    peticion.flush(
+      { detail: 'Ya hay una.', codigo: 'PreguntasEnMarcha', ejecucionId: 8 },
+      { status: 409, statusText: 'Conflict' },
+    );
+    http.expectOne(`${URL_EJECUCIONES}/8`).flush(responder({ id: 8, estado: 'EnCurso' }));
+    await pasan(MARGEN_PINTADO_MS);
+
+    expect(elemento().querySelector('app-estado-ejecucion')).toBeNull();
+    expect(elemento().querySelector('[role=alert]')).toBeNull();
+    expect(boton('Responder con Claude')).toBeDefined();
+  });
+
+  it('guardada sin poder comprobarlo cuenta como guardada: confirmación, foco y aviso a la hoja', async () => {
+    await conRespuestas();
+    const guardada = vi.fn();
+    fixture.componentInstance.guardada.subscribe(guardada);
+    await escribirEn(respuesta(3).querySelector('textarea')!, '40.000 €');
+    await pulsar(boton('Guardar en mis respuestas habituales')!);
+    http.expectOne('/api/perfil').flush(crearPerfil({ editable: true }));
+    http.expectOne('/api/perfil/respuestas-habituales').flush(
+      {
+        detail: 'Se ha guardado, pero no se ha podido comprobar.',
+        codigo: 'GuardadoSinComprobar',
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    http.expectOne('/api/perfil').flush(crearPerfil({ editable: true }));
+    await pasan(MARGEN_PINTADO_MS);
+
+    const confirmacion = respuesta(3).querySelector('.preguntas-formulario__guardada')!;
+    expect(document.activeElement).toBe(confirmacion);
+    expect(guardada).toHaveBeenCalledTimes(1);
+    expect(estado()).toBe('Se ha guardado, pero no se ha podido comprobar.');
+  });
+
+  it('un 400 de la lista entera se enseña tal cual', async () => {
+    await conRespuestas();
+    await escribirEn(respuesta(3).querySelector('textarea')!, '40.000 €');
+    await pulsar(boton('Guardar en mis respuestas habituales')!);
+    http.expectOne('/api/perfil').flush(crearPerfil({ editable: true }));
+    http
+      .expectOne('/api/perfil/respuestas-habituales')
+      .flush(
+        { errors: { respuestas: ['Como mucho puedes guardar 40 respuestas habituales.'] } },
+        { status: 400, statusText: 'Bad Request' },
+      );
+    await pasan(MARGEN_PINTADO_MS);
+
+    expect(respuesta(3).querySelector('[role=alert]')!.textContent).toContain(
+      'Como mucho puedes guardar 40 respuestas habituales.',
+    );
+  });
 });

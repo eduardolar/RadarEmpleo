@@ -299,13 +299,18 @@ export class PreguntasFormulario {
     }
     this.lanzando.set(true);
     this.anuncio.set('');
+    // Si mientras tanto la hoja pasa a otra solicitud, la respuesta ya no es de esta
+    const id = this.id();
+    const vigente = () => this.id() === id;
     this.agentes
-      .lanzarRespuestasFormulario(this.id(), preguntas)
+      .lanzarRespuestasFormulario(id, preguntas)
       .pipe(
         // Ya hay una: se dice y se sigue esa
         catchError((error: ErrorApi) => {
           if (error.codigo === CODIGOS_ENVIO.preguntasEnMarcha && error.ejecucionId !== undefined) {
-            this.errorPedir.set(textoErrorPortal(error));
+            if (vigente()) {
+              this.errorPedir.set(textoErrorPortal(error));
+            }
             return this.agentes.obtener(error.ejecucionId);
           }
           return throwError(() => error);
@@ -314,8 +319,16 @@ export class PreguntasFormulario {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (e) => this.mostrar(e),
-        error: (error: ErrorApi) => this.alFallarPedir(error),
+        next: (e) => {
+          if (vigente()) {
+            this.mostrar(e);
+          }
+        },
+        error: (error: ErrorApi) => {
+          if (vigente()) {
+            this.alFallarPedir(error);
+          }
+        },
       });
   }
 
@@ -368,20 +381,15 @@ export class PreguntasFormulario {
       .anadirRespuestaHabitual({ pregunta: r.pregunta, respuesta })
       .pipe(finalize(() => this.guardando.set(null)))
       .subscribe({
-        next: () => {
-          this.guardadas.update((antes) => new Set(antes).add(r.numero));
-          this.anuncio.set(`Respuesta ${r.numero} guardada en tus respuestas habituales.`);
-          if (!this.destroyRef.destroyed) {
-            this.guardada.emit();
-            // El botón se va: el foco, a la confirmación
-            this.enfocarSiSeCae(`#guardada-${r.numero}`);
-          }
-        },
+        next: () =>
+          this.marcarGuardada(
+            r.numero,
+            `Respuesta ${r.numero} guardada en tus respuestas habituales.`,
+          ),
         error: (error: ErrorApi) => {
           // Sí se ha guardado, aunque no se haya podido comprobar
           if (error.codigo === CODIGOS_PERFIL.guardadoSinComprobar) {
-            this.guardadas.update((antes) => new Set(antes).add(r.numero));
-            this.anuncio.set(error.mensaje);
+            this.marcarGuardada(r.numero, error.mensaje);
             return;
           }
           this.errorGuardar.set({ numero: r.numero, mensaje: textoErrorGuardar(error) });
@@ -393,6 +401,16 @@ export class PreguntasFormulario {
    * La última de la candidatura, si es de esta solicitud: la API no dice de qué envío es, así que se
    * pregunta por sus respuestas en esta solicitud (404 si es de otra, y entonces no se enseña nada)
    */
+  private marcarGuardada(numero: number, anuncio: string): void {
+    this.guardadas.update((antes) => new Set(antes).add(numero));
+    this.anuncio.set(anuncio);
+    if (!this.destroyRef.destroyed) {
+      this.guardada.emit();
+      // El botón se va: el foco, a la confirmación
+      this.enfocarSiSeCae(`#guardada-${numero}`);
+    }
+  }
+
   private retomar(id: number): void {
     const libre = () => this.id() === id && this.ejecucion() === null && this.resultado() === null;
     this.agentes
@@ -429,9 +447,13 @@ export class PreguntasFormulario {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (resultado) => {
-          // Mientras se leía se ha pedido otra: estas ya no son las que se esperan
+          // Mientras se leía se ha pedido otra (o la hoja es de otra solicitud): ya no son las que se esperan
           const otra = this.ejecucion();
-          if ((otra !== null && otra.id !== ejecucionId) || resultado.respuestas.length === 0) {
+          if (
+            (otra !== null && otra.id !== ejecucionId) ||
+            resultado.envioId !== this.id() ||
+            resultado.respuestas.length === 0
+          ) {
             return;
           }
           this.ejecucion.set(null);
@@ -517,10 +539,20 @@ export class PreguntasFormulario {
   }
 }
 
-/** Los 400 hablan de la posición en la lista entera («La pregunta 12…»): aquí se dice de esta */
+/**
+ * Los 400 de una respuesta hablan de su posición en la lista entera («La pregunta 12…»): aquí se dice
+ * de esta. Los de la lista entera (cuántas caben, el total) valen tal cual
+ */
 function textoErrorGuardar(error: ErrorApi): string {
   if (error.codigo === CODIGOS_PERFIL.cambiado) {
     return TEXTO_PERFIL_CAMBIADO_RESPUESTA;
   }
-  return error.estado === 400 ? TEXTO_RESPUESTA_NO_GUARDABLE : error.mensaje;
+  if (error.estado !== 400) {
+    return error.mensaje;
+  }
+  if (Object.keys(error.errores).some((clave) => /^respuestas\[\d+\]/i.test(clave))) {
+    return TEXTO_RESPUESTA_NO_GUARDABLE;
+  }
+  const deLaLista = Object.values(error.errores).flat();
+  return deLaLista.length > 0 ? deLaLista.join(' ') : error.mensaje;
 }
