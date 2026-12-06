@@ -18,10 +18,11 @@ Plan del arquitecto del 04/12/2026, hecho sobre `main` (bc5f638). Sustituye a la
 | 8b | La web en solo lectura en la demo | Hecho: #141 |
 | 10 | Aviso fijo de la demo y sus textos | Hecho: #140 |
 | 9 | Publicar (`wwwroot`, Docker, Render, limitador, cuerpo de 64 KB) | Hecho: #148 |
-| 9b | Lo que faltaba del PR 9, de la auditoría de seguridad: topes de filas en Demo (`Demo:Topes`, 409 «La demo admite como mucho…»), limitador aparte de 30 escrituras por minuto e IP, el radar sin escribir en la demo y `VACUUM` tras sembrar | En revisión: `f13-demo-topes` |
-| 3, 7 y 11 | Auditoría del historial, envíos de ejemplo y cierre | Pendientes en `main` |
+| 9b | Lo que faltaba del PR 9, de la auditoría de seguridad: topes de filas en Demo (`Demo:Topes`, 409 «La demo admite como mucho…»), limitador aparte de 30 escrituras por minuto e IP, el radar sin escribir en la demo y `VACUUM` tras sembrar | Hecho: #162 |
+| 7 | Envíos de ejemplo (Enviada, EsperaTuOk y SinConfirmar) con `radar/envios.md` | Hecho: #158 |
+| 3 y 11 | Auditoría del historial y cierre (con la publicación en Render, que hace Eduardo) | Pendientes |
 
-Las decisiones que salieron al construir están en [DECISIONES.md](DECISIONES.md#d40) (D40 y D41).
+Las decisiones que salieron al construir están en [DECISIONES.md](DECISIONES.md#d40) (D40, D41 y D54).
 
 ## 1. Resumen
 
