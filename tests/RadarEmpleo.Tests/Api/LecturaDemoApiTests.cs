@@ -14,7 +14,8 @@ namespace RadarEmpleo.Tests.Api;
 /// <summary>
 /// La demo de solo lectura (F13, PR 8a): las preparaciones se ven desde cualquier canal (<c>[LecturaAgentes]</c>) sin poder
 /// lanzar nada, <c>/api/sistema/info</c> lo dice con <c>verPreparaciones</c>, y los documentos y la importación no cambian
-/// nada (<c>[NoEnDemo]</c>). En Local, el móvil también las lee (F12, D6; lo prueba <c>EsperanTuOkApiTests</c>) y lo demás funciona.
+/// nada (<c>[NoEnDemo]</c>). En Local, el móvil también lee las preparaciones (F12, D6; lo prueba <c>EsperanTuOkApiTests</c>)
+/// y de los documentos solo ve el nombre (D7).
 /// </summary>
 public sealed class LecturaDemoApiTests
 {
@@ -22,7 +23,8 @@ public sealed class LecturaDemoApiTests
     private const string Semana = "Semana 2026-11-30 (30 nov - 6 dic)";
 
     /// <summary>El PDF de los datos de ejemplo, que la fábrica copia en la Curriculum temporal.</summary>
-    private const string CvEjemplo = "Candidaturas/Semana 2026-11-02 (2 - 8 nov)/CV_Ejemplo_Persona_NET_EmpresaEjemplo.pdf";
+    private const string CarpetaCvEjemplo = "Candidaturas/Semana 2026-11-02 (2 - 8 nov)";
+    private const string CvEjemplo = CarpetaCvEjemplo + "/CV_Ejemplo_Persona_NET_EmpresaEjemplo.pdf";
 
     private sealed record Sembrado(int Candidatura, int Preparacion, int Documento);
 
@@ -149,25 +151,118 @@ public sealed class LecturaDemoApiTests
 
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"/api/documentos/{s.Documento}/archivo", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"/api/documentos/sugeridos?candidaturaId={s.Candidatura}", TestContext.Current.CancellationToken)).StatusCode);
+        var ficha = await LeerAsync(await http.GetAsync($"/api/candidaturas/{s.Candidatura}", TestContext.Current.CancellationToken), HttpStatusCode.OK);
+        Assert.Equal(CvEjemplo, Assert.Single(ficha.GetProperty("documentos").EnumerateArray()).GetProperty("rutaRelativa").GetString());
         await using var db = await BdAsync(fabrica);
         var documento = await db.Documentos.SingleAsync(d => d.Id == s.Documento, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((antes, CvEjemplo),
             ((await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.Documentos.CountAsync(cancellationToken: TestContext.Current.CancellationToken)), documento.RutaRelativa));
     }
 
-    /// <summary>En Local, desde el móvil, quitar y vincular documentos y previsualizar la importación siguen funcionando.</summary>
+    /// <summary>
+    /// En Local, desde el móvil, de los documentos solo se ve el nombre (D7 de la F12): la ficha los lista sin ruta ni
+    /// carpeta, y el archivo, las sugerencias, quitar y vincular dan 403 sin tocar la BD. Desde el PC, todo. La importación
+    /// sigue por los dos canales.
+    /// </summary>
+    [Theory]
+    [InlineData(CanalPeticion.Local)]
+    [InlineData(CanalPeticion.Remoto)]
+    public async Task EnLocal_DesdeElMovil_DeLosDocumentosSoloSeVeElNombre(CanalPeticion canal)
+    {
+        using var fabrica = new FabricaApi(canal: canal);
+        using var http = fabrica.CreateClient();
+        var s = await SembrarAsync(fabrica);
+
+        var ficha = await LeerAsync(await http.GetAsync($"/api/candidaturas/{s.Candidatura}", TestContext.Current.CancellationToken), HttpStatusCode.OK);
+        var vinculado = Assert.Single(ficha.GetProperty("documentos").EnumerateArray());
+        // Desde el móvil, sin la ruta ni la carpeta: solo el nombre.
+        (string? Ruta, string? Carpeta) esperado = canal == CanalPeticion.Local ? (CvEjemplo, CarpetaCvEjemplo) : (null, null);
+        Assert.Equal((s.Documento, "CV_Ejemplo_Persona_NET_EmpresaEjemplo.pdf", esperado.Ruta, esperado.Carpeta),
+            (vinculado.GetProperty("id").GetInt32(), vinculado.GetProperty("nombreArchivo").GetString(),
+             vinculado.GetProperty("rutaRelativa").GetString(), vinculado.GetProperty("carpeta").GetString()));
+
+        using var archivo = await http.GetAsync($"/api/documentos/{s.Documento}/archivo", TestContext.Current.CancellationToken);
+        using var sugeridos = await http.GetAsync($"/api/documentos/sugeridos?candidaturaId={s.Candidatura}", TestContext.Current.CancellationToken);
+        using var quitar = await http.DeleteAsync($"/api/documentos/{s.Documento}", TestContext.Current.CancellationToken);
+        using var vincular = await http.PostAsync($"/api/candidaturas/{s.Candidatura}/documentos",
+            new StringContent($$"""{"rutaRelativa":"{{CvEjemplo}}"}""", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
+
+        if (canal == CanalPeticion.Local)
+        {
+            Assert.Equal((HttpStatusCode.OK, "application/pdf", HttpStatusCode.OK, HttpStatusCode.NoContent, HttpStatusCode.Created),
+                (archivo.StatusCode, archivo.Content.Headers.ContentType?.MediaType, sugeridos.StatusCode, quitar.StatusCode, vincular.StatusCode));
+        }
+        else
+        {
+            foreach (var (nombre, respuesta) in new[] { ("archivo", archivo), ("sugeridos", sugeridos), ("quitar", quitar), ("vincular", vincular) })
+            {
+                Assert.Equal((nombre, "application/problem+json"), (nombre, respuesta.Content.Headers.ContentType?.MediaType));
+                Assert.Equal((nombre, DisponibilidadAgentes.MensajeSoloElPc), (nombre, await ProhibidoAsync(respuesta)));
+            }
+            // El que había sigue en la ficha y vincular no ha creado ninguno.
+            await using var db = await BdAsync(fabrica);
+            Assert.Equal([s.Documento], await db.Documentos.Where(d => d.CandidaturaId == s.Candidatura).Select(d => d.Id)
+                .ToListAsync(TestContext.Current.CancellationToken));
+        }
+        Assert.Equal(HttpStatusCode.OK, (await http.PostAsync("/api/importacion/tabla/previsualizar", null, TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    /// <summary>
+    /// Un canal sin marca no pasa de la guardia de canales: el archivo, las sugerencias, quitar y vincular dan su 403 y el
+    /// documento sigue en la ficha.
+    /// </summary>
     [Fact]
-    public async Task EnLocal_PorElMovil_DocumentosEImportacionSiguen()
+    public async Task EnLocal_PorUnCanalDesconocido_LosDocumentosDan403()
+    {
+        using var fabrica = new FabricaApi(canal: CanalPeticion.Desconocido);
+        using var http = fabrica.CreateClient();
+        var s = await SembrarAsync(fabrica);
+
+        using var vincular = new HttpRequestMessage(HttpMethod.Post, $"/api/candidaturas/{s.Candidatura}/documentos")
+        {
+            Content = new StringContent($$"""{"rutaRelativa":"{{CvEjemplo}}"}""", Encoding.UTF8, "application/json")
+        };
+        var peticiones = new[]
+        {
+            new HttpRequestMessage(HttpMethod.Get, $"/api/documentos/{s.Documento}/archivo"),
+            new HttpRequestMessage(HttpMethod.Get, $"/api/documentos/sugeridos?candidaturaId={s.Candidatura}"),
+            new HttpRequestMessage(HttpMethod.Delete, $"/api/documentos/{s.Documento}"),
+            vincular
+        };
+        foreach (var peticion in peticiones)
+        {
+            using (peticion)
+            {
+                var url = $"{peticion.Method} {peticion.RequestUri}";
+                Assert.Equal((url, GuardiaCanalesMiddleware.MensajeCanalNoPermitido),
+                    (url, await ProhibidoAsync(await http.SendAsync(peticion, TestContext.Current.CancellationToken))));
+            }
+        }
+        await using var db = await BdAsync(fabrica);
+        Assert.Equal([s.Documento], await db.Documentos.Where(d => d.CandidaturaId == s.Candidatura).Select(d => d.Id)
+            .ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    /// Por el remoto, vincular da 403 antes de leer el cuerpo: con un formulario o texto plano, 403 y no 415 (el filtro es
+    /// de autorización), y no se crea nada.
+    /// </summary>
+    [Theory]
+    [InlineData("text/plain")]
+    [InlineData("application/x-www-form-urlencoded")]
+    public async Task DesdeElMovil_VincularConUnCuerpoQueNoEsJson_Da403(string tipo)
     {
         using var fabrica = new FabricaApi(canal: CanalPeticion.Remoto);
         using var http = fabrica.CreateClient();
         var s = await SembrarAsync(fabrica);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await http.DeleteAsync($"/api/documentos/{s.Documento}", TestContext.Current.CancellationToken)).StatusCode);
-        var vincular = await http.PostAsync($"/api/candidaturas/{s.Candidatura}/documentos",
-            new StringContent($$"""{"rutaRelativa":"{{CvEjemplo}}"}""", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Created, vincular.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await http.PostAsync("/api/importacion/tabla/previsualizar", null, TestContext.Current.CancellationToken)).StatusCode);
+        using var respuesta = await http.PostAsync($"/api/candidaturas/{s.Candidatura}/documentos",
+            new StringContent("rutaRelativa=Candidaturas/otro.pdf", Encoding.UTF8, tipo), TestContext.Current.CancellationToken);
+
+        Assert.Equal(DisponibilidadAgentes.MensajeSoloElPc, await ProhibidoAsync(respuesta));
+        await using var db = await BdAsync(fabrica);
+        Assert.Equal([s.Documento], await db.Documentos.Where(d => d.CandidaturaId == s.Candidatura).Select(d => d.Id)
+            .ToListAsync(TestContext.Current.CancellationToken));
     }
 
     private static async Task<AppDbContext> BdAsync(FabricaApi fabrica) =>

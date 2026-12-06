@@ -81,8 +81,9 @@ public static class ReglasMovil
 /// Los canjes fallidos del código del QR (F12): como mucho <see cref="PorMinuto"/> en una ventana de un minuto que empieza
 /// con el primer fallo, para todos los móviles a la vez (detrás de <c>tailscale serve</c> todo llega desde 127.0.0.1). Solo
 /// cuentan los códigos con la forma de un secreto de la app que no valen: una petición mal formada no gasta intentos. Al
-/// llegar al máximo, ni el código bueno vale hasta que acabe la ventana. No es seguro entre hilos: quien lo guarda lo usa
-/// con su cerrojo.
+/// llegar al máximo, lo que no vale da 429 hasta que acabe la ventana; el código bueno y vigente no pasa por aquí (quien lo
+/// usa lo comprueba antes), así que nadie puede impedir vincular. No es seguro entre hilos: quien lo guarda lo usa con su
+/// cerrojo.
 /// </summary>
 public sealed class LimiteCanjear
 {

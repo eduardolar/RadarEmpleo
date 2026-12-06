@@ -252,11 +252,12 @@ public sealed partial class TokenMovilApiTests
 
     /// <summary>
     /// Fuerza bruta del código: 5 códigos bien formados que no valen por minuto entre todos (por el remoto y por el Local, que
-    /// detrás de <c>tailscale serve</c> no se distinguen por IP); el 6.º canje da 429 con lo que falta de la ventana en
-    /// <c>Retry-After</c>, aunque el código sea bueno, y no vincula nada. El resto de rutas sigue igual.
+    /// detrás de <c>tailscale serve</c> no se distinguen por IP); el 6.º da 429 con lo que falta de la ventana en
+    /// <c>Retry-After</c>. Con el límite agotado, el código bueno vincula igual (unos códigos falsos no impiden vincular) y,
+    /// ya usado, vuelve a dar 429. El resto de rutas sigue igual.
     /// </summary>
     [Fact]
-    public async Task Canjear_CincoCodigosQueNoValen_ElSextoDa429_SinVincular_YLoDemasSigue()
+    public async Task Canjear_CincoCodigosQueNoValen_ElSextoDa429_PeroElBuenoVincula_YLoDemasSigue()
     {
         var reloj = new RelojFijo(new DateTime(2026, 10, 27, 10, 0, 0, DateTimeKind.Utc));
         using var fabrica = Fabrica(reloj);
@@ -270,13 +271,23 @@ public sealed partial class TokenMovilApiTests
             Assert.Equal(CodigosMovil.CodigoNoValido, fallido.GetProperty("codigo").GetString());
             if (i == 0) reloj.Avanzar(TimeSpan.FromSeconds(15));
         }
-        var rechazada = await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, CanalPeticion.Remoto, json: $$"""{"codigo":"{{codigo}}"}""");
+        var rechazada = await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, CanalPeticion.Remoto,
+            json: $$"""{"codigo":"{{OtroCodigo(LimiteCanjear.PorMinuto)}}"}""");
 
         var problema = await Leer(rechazada, HttpStatusCode.TooManyRequests);
         Assert.Equal("application/problem+json", rechazada.Content.Headers.ContentType?.MediaType);
         Assert.Equal("45", rechazada.Headers.RetryAfter?.ToString());
         Assert.Equal(("Demasiados intentos seguidos.", DispositivosMovilMensajes.DemasiadosIntentos, 429),
             (problema.GetProperty("title").GetString(), problema.GetProperty("detail").GetString(), problema.GetProperty("status").GetInt32()));
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear,
+            json: $$"""{"codigo":"{{OtroCodigo(LimiteCanjear.PorMinuto + 1)}}"}""")).StatusCode);
+
+        // Límite agotado + código bueno: 200 con el token, que ya vale por el remoto.
+        var vinculado = await Leer(await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, CanalPeticion.Remoto,
+            json: $$"""{"codigo":"{{codigo}}"}"""), HttpStatusCode.OK);
+        Assert.Equal("Móvil de Ana", vinculado.GetProperty("nombre").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto,
+            vinculado.GetProperty("token").GetString())).StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests,
             (await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, json: $$"""{"codigo":"{{codigo}}"}""")).StatusCode);
 
@@ -285,13 +296,11 @@ public sealed partial class TokenMovilApiTests
         Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Get, "/health")).StatusCode);
         for (var i = 0; i <= LimiteCanjear.PorMinuto; i++)
             Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Post, "/api/movil/vinculos", json: """{"nombre":"Otro"}""")).StatusCode);
-        Assert.Empty((await Leer(await Enviar(http, HttpMethod.Get, "/api/movil/dispositivos"), HttpStatusCode.OK)).EnumerateArray());
+        Assert.Equal(["Móvil de Ana"], (await Leer(await Enviar(http, HttpMethod.Get, "/api/movil/dispositivos"), HttpStatusCode.OK))
+            .EnumerateArray().Select(d => d.GetProperty("nombre").GetString()));
         await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto));
 
-        await using (var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken))
-            Assert.Equal(0, await db.DispositivosMovil.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
-
-        // Pasado el minuto desde el primer fallo, un código bueno vale (el de antes lo han sustituido los «Otro»).
+        // Pasado el minuto desde el primer fallo, otro código bueno vale (el de antes ya está usado).
         reloj.Avanzar(TimeSpan.FromSeconds(45));
         Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, CanalPeticion.Remoto,
             json: $$"""{"codigo":"{{await NuevoCodigo(http)}}"}""")).StatusCode);

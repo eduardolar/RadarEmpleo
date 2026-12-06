@@ -32,12 +32,17 @@
       <ul class="mt-1 space-y-1">
         @for (adjunto of h.adjuntos; track adjunto.documentoId) {
           <li class="flex flex-wrap items-baseline gap-x-2">
-            <a
-              class="inline-flex min-h-12 items-center font-medium underline"
-              [href]="urlArchivo(adjunto.documentoId)"
-              download
-              >Descargar {{ adjunto.tipo === 'Carta' ? 'la carta' : 'el CV' }}</a
-            >
+            @if (desdeElMovil()) {
+              <!-- Desde el móvil, de los documentos solo se ve el nombre (la API no da el archivo) -->
+              <span class="font-medium">{{ adjunto.tipo === 'Carta' ? 'La carta' : 'El CV' }}</span>
+            } @else {
+              <a
+                class="inline-flex min-h-12 items-center font-medium underline"
+                [href]="urlArchivo(adjunto.documentoId)"
+                download
+                >Descargar {{ adjunto.tipo === 'Carta' ? 'la carta' : 'el CV' }}</a
+              >
+            }
             <span class="min-w-0 break-all text-xs text-on-surface-variant"
               >{{ adjunto.nombre }}, {{ tamanoAdjunto(adjunto.bytes) }}</span
             >

@@ -78,8 +78,12 @@ public sealed record HojaSolicitudDto(int EnvioId, CanalEnvio Canal, string Enla
     string? TextoCarta, IReadOnlyList<RespuestaHojaDto> RespuestasHabituales, IReadOnlyList<string> Avisos, string HashResumen,
     bool PuedeDecirQueLaEnviaste)
 {
-    /// <summary>La misma hoja sin acciones: como la ve quien no puede cambiar nada (el móvil, la demo, otra web).</summary>
-    public HojaSolicitudDto SoloLectura() => this with { PuedeDecirQueLaEnviaste = false };
+    /// <summary>
+    /// La misma hoja sin acciones: como la ve quien no puede cambiar nada (el móvil, la demo, otra web). Con
+    /// <paramref name="sinContenido"/> (el móvil en modo Local, D7 de la F12), además sin el texto de la carta.
+    /// </summary>
+    public HojaSolicitudDto SoloLectura(bool sinContenido) =>
+        this with { PuedeDecirQueLaEnviaste = false, TextoCarta = sinContenido ? null : TextoCarta };
 }
 
 /// <summary>Qué es un adjunto: el front sabe cuál es la carta sin mirar el nombre.</summary>
@@ -106,19 +110,23 @@ public sealed record AdjuntoEnvioDto(int DocumentoId, string Nombre, long Bytes,
 /// <param name="Avisos">En español, para enseñarlos tal cual (la misma empresa hace poco, el modo prueba).</param>
 /// <param name="Error">Por qué no salió o por qué no se sabe, en español.</param>
 /// <param name="CuentaRemitente">La cuenta de «De» (la conectada al hacer o editar la vista previa); null si no había ninguna.</param>
+/// <param name="Cuerpo">El texto del correo; null por el móvil en modo Local (suele llevar la carta: D7 de la F12).</param>
 /// <param name="PuedeEditar">En EsperaTuOk. Los cuatro <c>Puede…</c> los pone a false la API fuera del PC.</param>
 public sealed record EnvioDto(
     int Id, int CandidaturaId, int PreparacionId, CanalEnvio Canal, ModoEnvio Modo, EstadoEnvio Estado,
-    string Para, string Asunto, string Cuerpo, IReadOnlyList<AdjuntoEnvioDto> Adjuntos,
+    string Para, string Asunto, string? Cuerpo, IReadOnlyList<AdjuntoEnvioDto> Adjuntos,
     IReadOnlyList<AdjuntoEnvioDto> AdjuntosDisponibles, string HashResumen,
     IReadOnlyList<string> Avisos, string? Error, string? CuentaRemitente,
     DateTime FechaAlta, DateTime FechaEstado, DateTime? ConfirmadoEn, DateTime? FechaEnvio, string? TextoConfirmacion,
     bool PuedeEditar, bool PuedeConfirmar, bool PuedeCancelar, bool PuedeMarcarEnviada, bool PuedeDecirQueLaEnviaste = false)
 {
-    /// <summary>El mismo envío sin ninguna acción: como lo ve quien no puede cambiarlo (el móvil, la demo, otra web).</summary>
-    public EnvioDto SoloLectura() =>
+    /// <summary>
+    /// El mismo envío sin ninguna acción: como lo ve quien no puede cambiarlo (el móvil, la demo, otra web). Con
+    /// <paramref name="sinContenido"/> (el móvil en modo Local, D7 de la F12), además sin el texto del correo.
+    /// </summary>
+    public EnvioDto SoloLectura(bool sinContenido) =>
         this with { PuedeEditar = false, PuedeConfirmar = false, PuedeCancelar = false, PuedeMarcarEnviada = false,
-            PuedeDecirQueLaEnviaste = false };
+            PuedeDecirQueLaEnviaste = false, Cuerpo = sinContenido ? null : Cuerpo };
 }
 
 /// <summary>

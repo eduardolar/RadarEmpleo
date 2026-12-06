@@ -247,14 +247,18 @@
             adjunto.tipo === 'Carta' ? 'Carta' : 'CV'
           }}</span>
         }
-        <a
-          class="min-w-0 break-all font-medium underline"
-          [href]="urlArchivo(adjunto.documentoId)"
-          target="_blank"
-          rel="noopener noreferrer"
-          [attr.aria-label]="'Abrir en otra pestaña: ' + adjunto.nombre"
-          >{{ adjunto.nombre }}</a
-        >
+        @if (desdeElMovil()) {
+          <span class="min-w-0 break-all font-medium">{{ adjunto.nombre }}</span>
+        } @else {
+          <a
+            class="min-w-0 break-all font-medium underline"
+            [href]="urlArchivo(adjunto.documentoId)"
+            target="_blank"
+            rel="noopener noreferrer"
+            [attr.aria-label]="'Abrir en otra pestaña: ' + adjunto.nombre"
+            >{{ adjunto.nombre }}</a
+          >
+        }
         <span class="text-xs text-on-surface-variant">{{ tamanoAdjunto(adjunto.bytes) }}</span>
       </li>
     } @empty {

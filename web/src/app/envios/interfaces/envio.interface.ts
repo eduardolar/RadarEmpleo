@@ -107,8 +107,8 @@ export interface Envio {
   /** Una sola dirección; vacía mientras no se escribe (así no se puede enviar) */
   para: string;
   asunto: string;
-  /** Texto plano, con los saltos como `\n` */
-  cuerpo: string;
+  /** Texto plano, con los saltos como `\n`. Null desde el móvil (suele llevar la carta: D7 de la F12) */
+  cuerpo: string | null;
   /** Los que van en el correo */
   adjuntos: AdjuntoEnvio[];
   /** El CV y la carta vigentes de la preparación: entre ellos se elige (para volver a poner la carta) */

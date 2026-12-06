@@ -19,6 +19,11 @@ export class SistemaService {
    * notas y el texto de la oferta sí se pueden mover y editar
    */
   readonly demo = computed(() => this._info()?.modo === 'Demo');
+  /**
+   * El móvil vinculado (el canal remoto, fuera de la demo): de los documentos solo ve el nombre (D7 de la F12). La API
+   * da 403 al archivo, a las sugerencias y a vincular, así que no se ofrece abrirlos, descargarlos ni buscarlos
+   */
+  readonly desdeElMovil = computed(() => !this.demo() && this._info()?.desdeElPc === false);
 
   private readonly _estado = signal<EstadoConexionApi>('comprobando');
   readonly estado = this._estado.asReadonly();

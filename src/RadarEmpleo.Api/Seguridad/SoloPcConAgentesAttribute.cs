@@ -111,13 +111,20 @@ public sealed class DisponibilidadAgentes(IClasificadorCanal clasificador, IOpti
     public bool EnDemo => radar.Value.Modo == ModoEjecucion.Demo;
 
     /// <summary>
-    /// Si la petición es del móvil: llega por el endpoint «Remoto» con la app en modo Local (en la demo no hay móvil). Lo que
-    /// el móvil solo puede leer se le da sin rutas de Curriculum ni contenido de los documentos (D7).
+    /// Si la petición es del móvil: llega por el endpoint «Remoto» con la app en modo Local (en la demo no hay móvil). Decide
+    /// quién puede leer las preparaciones (<see cref="MotivoLectura"/>); qué se le quita de los documentos lo decide
+    /// <see cref="SoloNombreDeDocumentos"/> (D7), que en Local vale para todo canal que no sea el PC (este incluido).
     /// </summary>
     public bool DesdeElMovil(HttpContext http) => !EnDemo && clasificador.Canal(http) == CanalPeticion.Remoto;
 
     /// <summary>Si la petición llega por el endpoint «Local» (el PC) y no por el remoto (el móvil).</summary>
     public bool DesdeElPc(HttpContext http) => clasificador.Canal(http) == CanalPeticion.Local;
+
+    /// <summary>
+    /// Si de los documentos solo se puede ver el nombre (D7 de la F12): en modo Local, por cualquier canal que no sea el PC
+    /// (sin el archivo, su texto ni su ruta). En la demo, no: sus archivos de ejemplo se ven desde cualquier canal.
+    /// </summary>
+    public bool SoloNombreDeDocumentos(HttpContext http) => !EnDemo && !DesdeElPc(http);
 
     /// <summary>
     /// Si la petición viene de la propia app RadarEmpleo, o de una herramienta (sin <c>Sec-Fetch-Site</c> ni <c>Origin</c>), y

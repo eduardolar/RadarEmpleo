@@ -11,7 +11,7 @@ namespace RadarEmpleo.Api.Controllers;
 [Route("api/candidaturas")]
 [Produces("application/json")]
 public class CandidaturasController(CandidaturasService candidaturas, DocumentosService documentos, RecordatoriosService recordatorios,
-    IClasificadorCanal canal) : ControllerBase
+    IClasificadorCanal canal, DisponibilidadAgentes disponibilidad) : ControllerBase
 {
     /// <summary>Lista las candidaturas (más recientes primero) con filtros opcionales.</summary>
     /// <param name="estado">Solo las de este estado.</param>
@@ -22,12 +22,12 @@ public class CandidaturasController(CandidaturasService candidaturas, Documentos
         [FromQuery] EstadoCandidatura? estado, [FromQuery] string? texto, [FromQuery] DateTime? desde) =>
         candidaturas.ListarAsync(new FiltroCandidaturas(estado, texto, desde));
 
-    /// <summary>Ficha completa con historial, notas y recordatorios.</summary>
+    /// <summary>Ficha completa con historial, notas y recordatorios (desde el móvil, los documentos sin ruta ni carpeta).</summary>
     [HttpGet("{id:int}", Name = "ObtenerCandidatura")]
     [ProducesResponseType<CandidaturaDetalleDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<CandidaturaDetalleDto>> Obtener(int id) =>
-        await candidaturas.ObtenerAsync(id) is { } detalle ? detalle : NotFound();
+        await candidaturas.ObtenerAsync(id) is { } detalle ? ParaQuienPregunta(detalle) : NotFound();
 
     /// <summary>
     /// Da de alta una candidatura en «Detectada» (crea o reutiliza la empresa por nombre). El origen lo pone el
@@ -38,7 +38,7 @@ public class CandidaturasController(CandidaturasService candidaturas, Documentos
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<CandidaturaDetalleDto>> Crear(GuardarCandidaturaRequest datos)
     {
-        var detalle = await candidaturas.CrearAsync(datos, canal.Origen(HttpContext));
+        var detalle = ParaQuienPregunta(await candidaturas.CrearAsync(datos, canal.Origen(HttpContext)));
         return CreatedAtRoute("ObtenerCandidatura", new { id = detalle.Id }, detalle);
     }
 
@@ -59,7 +59,7 @@ public class CandidaturasController(CandidaturasService candidaturas, Documentos
     public async Task<ActionResult<CandidaturaDetalleDto>> Editar(int id, GuardarCandidaturaRequest datos)
     {
         if (datos.FechaUltimoCambioLeida is null) throw new ValidacionException(MensajeFaltaVersion, "fechaUltimoCambioLeida");
-        return await candidaturas.EditarAsync(id, datos) is { } detalle ? detalle : NotFound();
+        return await candidaturas.EditarAsync(id, datos) is { } detalle ? ParaQuienPregunta(detalle) : NotFound();
     }
 
     /// <summary>
@@ -80,7 +80,7 @@ public class CandidaturasController(CandidaturasService candidaturas, Documentos
     public async Task<ActionResult<CandidaturaDetalleDto>> GuardarTextoOferta(int id, GuardarTextoOfertaRequest peticion)
     {
         if (peticion.FechaUltimoCambioLeida is null) throw new ValidacionException(MensajeFaltaVersion, "fechaUltimoCambioLeida");
-        return await candidaturas.GuardarTextoOfertaAsync(id, peticion) is { } detalle ? detalle : NotFound();
+        return await candidaturas.GuardarTextoOfertaAsync(id, peticion) is { } detalle ? ParaQuienPregunta(detalle) : NotFound();
     }
 
     /// <summary>Borra la candidatura con su historial, notas y recordatorios.</summary>
@@ -102,7 +102,7 @@ public class CandidaturasController(CandidaturasService candidaturas, Documentos
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<CandidaturaDetalleDto>> CambiarEstado(int id, CambiarEstadoRequest peticion) =>
-        await candidaturas.CambiarEstadoAsync(id, peticion, canal.Origen(HttpContext)) is { } detalle ? detalle : NotFound();
+        await candidaturas.CambiarEstadoAsync(id, peticion, canal.Origen(HttpContext)) is { } detalle ? ParaQuienPregunta(detalle) : NotFound();
 
     /// <summary>
     /// Deshace el cambio de estado <c>cambioId</c> (el apunte del historial que creó el movimiento) si sigue
@@ -120,7 +120,7 @@ public class CandidaturasController(CandidaturasService candidaturas, Documentos
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
     public async Task<ActionResult<CandidaturaDetalleDto>> DeshacerCambioEstado(int id, DeshacerCambioEstadoRequest peticion) =>
-        await candidaturas.DeshacerCambioEstadoAsync(id, peticion) is { } detalle ? detalle : NotFound();
+        await candidaturas.DeshacerCambioEstadoAsync(id, peticion) is { } detalle ? ParaQuienPregunta(detalle) : NotFound();
 
     /// <summary>Añade una nota con la fecha de ahora. El origen lo pone el servidor, como en el alta.</summary>
     [HttpPost("{id:int}/notas")]
@@ -156,10 +156,11 @@ public class CandidaturasController(CandidaturasService candidaturas, Documentos
     /// <summary>
     /// Vincula a la ficha un archivo de Curriculum (normalmente uno de <c>GET /api/documentos/sugeridos</c>)
     /// y lo deja como el vigente de su tipo. Devuelve 400 si la ruta no es válida, 404 si la candidatura no
-    /// existe y 409 si no está el archivo, ya está vinculado o falta la carpeta Curriculum. En la demo, 403.
+    /// existe y 409 si no está el archivo, ya está vinculado o falta la carpeta Curriculum. En la demo y desde el móvil, 403.
     /// </summary>
     [HttpPost("{id:int}/documentos")]
     [NoEnDemo]
+    [SoloPcSalvoDemo]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<DocumentoDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -171,4 +172,11 @@ public class CandidaturasController(CandidaturasService candidaturas, Documentos
         if (documento is null) return NotFound();
         return CreatedAtRoute("ObtenerCandidatura", new { id }, documento);
     }
+
+    /// <summary>
+    /// Desde el móvil en modo Local, los documentos de la ficha van solo con su nombre, sin la ruta ni la carpeta (D7 de la
+    /// F12). Desde el PC y en la demo, completos.
+    /// </summary>
+    private CandidaturaDetalleDto ParaQuienPregunta(CandidaturaDetalleDto detalle) =>
+        disponibilidad.SoloNombreDeDocumentos(HttpContext) ? detalle.ConDocumentosSoloPorNombre() : detalle;
 }

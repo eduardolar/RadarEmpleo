@@ -76,8 +76,8 @@ public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> fac
     /// <summary>
     /// Canjea el código del QR por el token de un móvil nuevo. 409 si el código no vale, ya se ha usado o ha caducado (y un
     /// aviso en el log con el motivo, nunca con el código). Tras <see cref="LimiteCanjear.PorMinuto"/> fallos con un código
-    /// bien formado en un minuto, <see cref="DemasiadosIntentosException"/> (429) aunque el código sea bueno; un código mal
-    /// formado no cuenta. Si el móvil ya estaba vinculado y manda su <paramref name="tokenAnterior"/>, ese móvil queda
+    /// bien formado en un minuto, lo que no vale da <see cref="DemasiadosIntentosException"/> (429) sin decir por qué; el
+    /// código bueno y vigente se canjea igual (D58). Un código mal formado no cuenta. Si el móvil ya estaba vinculado y manda su <paramref name="tokenAnterior"/>, ese móvil queda
     /// desvinculado en la misma operación: al escanear un QR nuevo, el token viejo deja de valer (si el canje falla, sigue).
     /// </summary>
     public async Task<MovilVinculadoDto> CanjearAsync(string? codigo, string? tokenAnterior = null)
@@ -90,19 +90,23 @@ public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> fac
             // La hora, con el cerrojo tomado: así el límite ve los canjes en orden.
             ahora = reloj.AhoraUtc;
             if (hash is null) throw CanjeFallido(DispositivosMovilMensajes.CodigoNoValido, CodigosMovil.CodigoNoValido);
-            if (_limite.Comprobar(ahora) is { } rechazo)
+            // Primero el código: el bueno y vigente vale aunque el límite esté agotado, así que unos códigos falsos no
+            // impiden vincular. Solo lo que no vale pasa por el límite y cuenta como fallo.
+            if (_pendiente is not { Usado: false } bueno || ahora >= bueno.Caduca || !MismoHash(bueno.Hash, hash))
             {
-                // Una vez por bloqueo: una ráfaga no llena el log.
-                if (rechazo.Primero) log.LogWarning("Canje rechazado: demasiados intentos fallidos de vincular un móvil.");
-                throw new DemasiadosIntentosException(DispositivosMovilMensajes.DemasiadosIntentos, rechazo.Espera);
+                if (_limite.Comprobar(ahora) is { } rechazo)
+                {
+                    // Una vez por bloqueo: una ráfaga no llena el log.
+                    if (rechazo.Primero) log.LogWarning("Canje rechazado: demasiados intentos fallidos de vincular un móvil.");
+                    throw new DemasiadosIntentosException(DispositivosMovilMensajes.DemasiadosIntentos, rechazo.Espera);
+                }
+                if (_pendiente is null || !MismoHash(_pendiente.Hash, hash))
+                    throw Fallo(DispositivosMovilMensajes.CodigoNoValido, CodigosMovil.CodigoNoValido);
+                throw _pendiente.Usado
+                    ? Fallo(DispositivosMovilMensajes.CodigoUsado, CodigosMovil.CodigoUsado)
+                    : Fallo(DispositivosMovilMensajes.CodigoCaducado, CodigosMovil.CodigoCaducado);
             }
-            if (_pendiente is null || !MismoHash(_pendiente.Hash, hash))
-                throw Fallo(DispositivosMovilMensajes.CodigoNoValido, CodigosMovil.CodigoNoValido);
-            pendiente = _pendiente;
-            if (pendiente.Usado)
-                throw Fallo(DispositivosMovilMensajes.CodigoUsado, CodigosMovil.CodigoUsado);
-            if (ahora >= pendiente.Caduca)
-                throw Fallo(DispositivosMovilMensajes.CodigoCaducado, CodigosMovil.CodigoCaducado);
+            pendiente = bueno;
             // Usado ya antes de guardar: otro canje a la vez con el mismo código da «ya usado».
             pendiente.Usado = true;
         }

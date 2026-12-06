@@ -83,7 +83,12 @@ public sealed record CandidaturaDetalleDto(
     IReadOnlyList<NotaDto> Notas,
     IReadOnlyList<RecordatorioDto> Recordatorios,
     IReadOnlyList<DocumentoDto> Documentos,
-    bool HayCarpetaCurriculum);
+    bool HayCarpetaCurriculum)
+{
+    /// <summary>La misma ficha con los documentos solo por su nombre (<see cref="DocumentoDto.SoloNombre"/>).</summary>
+    public CandidaturaDetalleDto ConDocumentosSoloPorNombre() =>
+        this with { Documentos = Documentos.Select(d => d.SoloNombre()).ToList() };
+}
 
 /// <summary>Apunte del historial de estados (<paramref name="De"/> es null en el alta).</summary>
 public sealed record CambioEstadoDto(int Id, EstadoCandidatura? De, EstadoCandidatura A, DateTime Fecha, string? Comentario, Origen Origen);

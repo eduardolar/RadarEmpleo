@@ -28,6 +28,7 @@ describe('PanelDocumentos', () => {
       escritorio = true,
       alCerrar = undefined as Documento | undefined,
       modo = 'Local' as ModoEjecucion,
+      desdeElPc = true,
     } = {},
   ): Promise<void> {
     abrirDialogo = vi.fn(() => ({ afterClosed: () => of(alCerrar) }));
@@ -53,7 +54,7 @@ describe('PanelDocumentos', () => {
     TestBed.inject(SistemaService).cargarInfo();
     http
       .expectOne('/api/sistema/info')
-      .flush(crearSistemaInfo({ nombreArchivos: 'Ejemplo_Persona', modo }));
+      .flush(crearSistemaInfo({ nombreArchivos: 'Ejemplo_Persona', modo, desdeElPc }));
     fixture = TestBed.createComponent(PanelDocumentos);
     fixture.componentRef.setInput('candidatura', ficha(documentos));
     await fixture.whenStable();
@@ -116,6 +117,80 @@ describe('PanelDocumentos', () => {
       expect(boton('Buscar otro documento')).toBeUndefined();
       expect(boton('Quitar de la ficha')).toBeUndefined();
       expect(elemento().textContent).toContain('Otros documentos');
+    });
+  });
+
+  describe('desde el móvil vinculado (solo el nombre, D7)', () => {
+    it('sin documentos lo dice, sin «Buscar el CV»', async () => {
+      await crear([], { desdeElPc: false });
+
+      expect(elemento().textContent).toContain('Todavía no hay ningún CV en esta ficha.');
+      expect(elemento().textContent).not.toContain('Lo busco en tu carpeta Curriculum.');
+      expect(elemento().querySelectorAll('button').length).toBe(0);
+    });
+
+    it('aunque la pantalla sea ancha, ni visor ni enlaces al archivo, ni buscar ni quitar', async () => {
+      await crear(
+        [
+          crearDocumento({ id: 4 }),
+          crearDocumento({
+            id: 3,
+            tipo: 'Carta',
+            extension: 'docx',
+            nombreArchivo: 'Carta_Presentacion_Ejemplo_Persona_MarcoTalento.docx',
+          }),
+          crearDocumento(ANTERIOR),
+          crearDocumento({
+            id: 6,
+            tipo: 'GuiaEntrevista',
+            extension: 'docx',
+            nombreArchivo: 'Guia_Entrevista_MarcoTalento.docx',
+          }),
+        ],
+        { desdeElPc: false },
+      );
+
+      expect(iframe()).toBeNull();
+      expect(elemento().querySelectorAll('a').length).toBe(0);
+      expect(boton('Buscar otro documento')).toBeUndefined();
+      expect(boton('Quitar de la ficha')).toBeUndefined();
+      expect(elemento().textContent).toContain('CV · NET · MarcoTalento');
+      expect(elemento().textContent!.replace(/\s+/g, ' ')).toContain(
+        'Para ver el PDF, abre esta ficha en el ordenador.',
+      );
+      expect(otros().textContent).toContain('CV · Viejo');
+    });
+
+    it('un Word tampoco se descarga: lo dice', async () => {
+      await crear(
+        [
+          crearDocumento({
+            id: 3,
+            extension: 'docx',
+            nombreArchivo: 'CV_Ejemplo_Persona_NET_MarcoTalento.docx',
+          }),
+        ],
+        { desdeElPc: false },
+      );
+
+      expect(elemento().querySelectorAll('a').length).toBe(0);
+      expect(elemento().textContent).not.toContain('Es un documento de Word.');
+      expect(elemento().textContent!.replace(/\s+/g, ' ')).toContain(
+        'Para ver el Word, abre esta ficha en el ordenador.',
+      );
+    });
+
+    it('sin ruta ni carpeta (la API no las da al móvil), el nombre y el tipo, sin la carpeta', async () => {
+      const sinRuta = { rutaRelativa: null, carpeta: null };
+      await crear(
+        [crearDocumento({ id: 4, ...sinRuta }), crearDocumento({ ...ANTERIOR, ...sinRuta })],
+        { desdeElPc: false },
+      );
+
+      expect(elemento().textContent).toContain('CV · NET · MarcoTalento');
+      expect(otros().textContent).toContain('CV · Viejo');
+      expect(elemento().textContent).not.toContain('Carpeta:');
+      expect(elemento().textContent).not.toContain('null');
     });
   });
 

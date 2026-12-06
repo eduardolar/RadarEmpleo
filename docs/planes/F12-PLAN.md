@@ -29,7 +29,7 @@ El móvil entra en la API del PC por **Tailscale** (`tailscale serve` con HTTPS 
 
 | Desde el móvil | Qué |
 |---|---|
-| **Sí** | Inicio (recordatorios: hecho, posponer, crear); Tablero en lista con filtro y «Mover a…»; ficha (ver, editar con la versión leída, notas, recordatorios, «Deshacer»); Apuntar (alta rápida, `Origen=Movil` lo decide la API); Rastreos (ver, «→ Detectada», «Ignorar»); Estadísticas; Perfil en lectura; vincular y quitar documentos (como hoy) |
+| **Sí** | Inicio (recordatorios: hecho, posponer, crear); Tablero en lista con filtro y «Mover a…»; ficha (ver, editar con la versión leída, notas, recordatorios, «Deshacer»); Apuntar (alta rápida, `Origen=Movil` lo decide la API); Rastreos (ver, «→ Detectada», «Ignorar»); Estadísticas; Perfil en lectura; documentos: solo el nombre (D7; el archivo, las sugerencias, vincular y quitar dan 403, y no llegan sus rutas, el texto de la carta de la hoja ni el del correo de un envío) |
 | **En lectura** | «Esperan tu OK», envíos (con «Confírmalo en el PC»), preparaciones del CV y la carta (D6), propuestas del perfil |
 | **No (solo PC)** | Todo lo de Claude (analizar, rastreo, preparar, mejorar perfil, extraer registro), el correo (conectar, vista previa, enviar, «Sí, salió»), editar el perfil, vincular móviles. Ya lo cierran los filtros; la F12 no abre ninguno |
 | **Documentos** | Solo el nombre (decisión ya aprobada para la v1, D7) |

@@ -196,7 +196,7 @@ public sealed class EsperanTuOkApiTests
         var lista = await LeerAsync(await http.GetAsync($"/api/candidaturas/{candidatura}/preparaciones", TestContext.Current.CancellationToken), HttpStatusCode.OK);
         var activas = await LeerAsync(await http.GetAsync("/api/preparaciones?activas=true", TestContext.Current.CancellationToken), HttpStatusCode.OK);
 
-        var esperada = ("CV_Persona_Ejemplo_NET.docx", "CV_Persona_Ejemplo_NET_Acme.pdf", "", "CV_Persona_Ejemplo_NET_Acme.pdf", (string?)null,
+        var esperada = ("CV_Persona_Ejemplo_NET.docx", (string?)null, (string?)null, "CV_Persona_Ejemplo_NET_Acme.pdf", (string?)null,
             false, false, false, false);
         Assert.Equal(esperada, Vista(una));
         Assert.Equal(esperada, Vista(Assert.Single(lista.EnumerateArray())));

@@ -42,14 +42,15 @@ import { urlArchivo, urlVisorSegura } from '../../utils/url-archivo';
 interface VistaDocumento {
   documento: Documento;
   nombre: string;
-  carpeta: string;
+  /** Null desde el móvil: la API no dice dónde está */
+  carpeta: string | null;
   etiquetaTipo: string;
   urlArchivo: string;
   /** Solo en escritorio y con un PDF que está en su sitio: si es null, el iframe ni se crea */
   urlVisor: SafeResourceUrl | null;
   /** Se puede abrir en otra pestaña (lo mismo que el visor: escritorio y PDF en su sitio) */
   sePuedeAbrir: boolean;
-  /** Es un Word que está en su sitio: se ofrece descargarlo */
+  /** Es un Word que está en su sitio y no es el móvil: se ofrece descargarlo */
   sePuedeDescargar: boolean;
   tituloVisor: string;
 }
@@ -100,8 +101,13 @@ export class PanelDocumentos {
   protected readonly hayCarpeta = computed(() => this.candidatura().hayCarpetaCurriculum);
 
   protected readonly quitando = signal<number | null>(null);
-  /** En la demo los documentos se ven, pero no se vinculan ni se quitan (la API da 403) */
-  protected readonly soloLectura = this.sistema.demo;
+  /**
+   * En la demo los documentos se ven, pero no se vinculan ni se quitan (la API da 403). Desde el móvil, solo su nombre:
+   * ni se buscan ni se quitan (deshacer sería volver a vincularlo, que es solo del PC)
+   */
+  protected readonly soloLectura = computed(
+    () => this.sistema.demo() || this.sistema.desdeElMovil(),
+  );
 
   // Una SafeResourceUrl nueva en cada recarga de la ficha haría que el iframe volviera a pedir el PDF
   private readonly urlsVisor = new Map<number, SafeResourceUrl>();
@@ -145,11 +151,12 @@ export class PanelDocumentos {
         this.quitando.set(null);
         const mensaje = `He quitado ${sujetoQuitado(documento)} de la ficha. El archivo sigue en su carpeta.`;
         // Deshacer es volver a añadirlo, y eso lo deja como vigente: solo cuadra si lo era. Si el
-        // archivo ya no estaba, tampoco se podría
-        if (documento.vigente && documento.encontrado) {
+        // archivo ya no estaba, tampoco se podría (ni sin su ruta, que desde el móvil no llega)
+        const ruta = documento.rutaRelativa;
+        if (documento.vigente && documento.encontrado && ruta !== null) {
           this.avisos.exito(mensaje, {
             texto: 'Deshacer',
-            alPulsar: () => this.deshacerQuitar(documento),
+            alPulsar: () => this.deshacerQuitar(documento, ruta),
           });
         } else {
           this.avisos.exito(mensaje);
@@ -164,18 +171,16 @@ export class PanelDocumentos {
   }
 
   /** Lo vuelve a añadir con su mismo tipo */
-  private deshacerQuitar(documento: Documento): void {
-    this.documentosService
-      .vincular(documento.candidaturaId, documento.rutaRelativa, documento.tipo)
-      .subscribe({
-        next: () => {
-          this.avisos.exito(`${mayuscula(sujetoQuitado(documento))} vuelve a estar en la ficha.`);
-          this.irAPestana(documento);
-          // El botón «Deshacer» del aviso desaparece con él
-          this.enfocarTitulo();
-        },
-        error: (error: ErrorApi) => this.avisos.error(error.mensaje),
-      });
+  private deshacerQuitar(documento: Documento, ruta: string): void {
+    this.documentosService.vincular(documento.candidaturaId, ruta, documento.tipo).subscribe({
+      next: () => {
+        this.avisos.exito(`${mayuscula(sujetoQuitado(documento))} vuelve a estar en la ficha.`);
+        this.irAPestana(documento);
+        // El botón «Deshacer» del aviso desaparece con él
+        this.enfocarTitulo();
+      },
+      error: (error: ErrorApi) => this.avisos.error(error.mensaje),
+    });
   }
 
   private irAPestana(documento: Documento): void {
@@ -186,16 +191,17 @@ export class PanelDocumentos {
 
   private vista(documento: Documento): VistaDocumento {
     const etiquetaTipo = ETIQUETAS_TIPO_DOCUMENTO[documento.tipo];
-    const conVisor = this.esEscritorio() && documento.encontrado && documento.extension === 'pdf';
+    const conArchivo = documento.encontrado && !this.sistema.desdeElMovil();
+    const conVisor = this.esEscritorio() && conArchivo && documento.extension === 'pdf';
     return {
       documento,
       nombre: nombreLegible(documento.nombreArchivo, this.sistema.info()?.nombreArchivos),
-      carpeta: carpetaLegible(documento.carpeta),
+      carpeta: documento.carpeta === null ? null : carpetaLegible(documento.carpeta),
       etiquetaTipo,
       urlArchivo: urlArchivo(documento.id),
       urlVisor: conVisor ? this.urlVisor(documento.id) : null,
       sePuedeAbrir: conVisor,
-      sePuedeDescargar: documento.encontrado && documento.extension !== 'pdf',
+      sePuedeDescargar: conArchivo && documento.extension !== 'pdf',
       tituloVisor: `${etiquetaTipo} para ${this.candidatura().empresa}, PDF`,
     };
   }

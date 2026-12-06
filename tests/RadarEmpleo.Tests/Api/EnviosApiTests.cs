@@ -351,12 +351,17 @@ public sealed class EnviosApiTests
         Assert.Equal(EnviosController.MensajeCandidaturaNoEncontrada, (await Leer(sinCandidatura)).GetProperty("detail").GetString());
     }
 
+    /// <summary>
+    /// Sin acciones desde el móvil, otra web o la demo; y desde el móvil en modo Local, además sin el texto del correo (suele
+    /// llevar la carta): de los adjuntos, solo el nombre (D7 de la F12).
+    /// </summary>
     [Theory]
-    [InlineData(CanalPeticion.Remoto, null)]
-    [InlineData(CanalPeticion.Local, "cross-site")]
-    public async Task ObtenerYListar_DesdeElMovilUOtraWeb_SeVenSinAcciones(CanalPeticion canal, string? sitio)
+    [InlineData(CanalPeticion.Remoto, "Local", null, false)]
+    [InlineData(CanalPeticion.Local, "Local", "cross-site", true)]
+    [InlineData(CanalPeticion.Publico, "Demo", null, true)]
+    public async Task ObtenerYListar_DesdeElMovilUOtraWeb_SeVenSinAcciones(CanalPeticion canal, string modo, string? sitio, bool conCuerpo)
     {
-        using var fabrica = Fabrica(canal);
+        using var fabrica = Fabrica(canal, modo);
         using var http = fabrica.CreateClient();
         if (sitio is not null) http.DefaultRequestHeaders.Add("Sec-Fetch-Site", sitio);
         var p = await PreparadaAsync(fabrica);
@@ -366,6 +371,9 @@ public sealed class EnviosApiTests
         var lista = await http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{p.CandidaturaId}/envios", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(("EsperaTuOk", borrador.HashResumen, (false, false, false, false)), (Estado(uno), Hash(uno), Puede(uno)));
+        Assert.NotEmpty(borrador.Cuerpo!);
+        Assert.Equal(conCuerpo ? borrador.Cuerpo : null, uno.GetProperty("cuerpo").GetString());
+        Assert.Equal([NombreCv, NombreCarta], uno.GetProperty("adjuntos").EnumerateArray().Select(a => a.GetProperty("nombre").GetString()));
         Assert.Equal(uno.GetRawText(), Assert.Single(lista.EnumerateArray()).GetRawText());
     }
 
@@ -1015,16 +1023,27 @@ public sealed class EnviosApiTests
         Assert.Equal((EstadoCandidatura.Enviada, 1), (candidatura.Estado, candidatura.Notas.Count));
     }
 
-    [Fact]
-    public async Task Hoja_DesdeElMovil_SeVeSinAcciones()
+    /// <summary>
+    /// La hoja se ve por cualquier canal, pero desde el móvil en modo Local sin acciones ni el texto de la carta (D7 de la
+    /// F12: de los documentos, solo el nombre). Desde el PC y en la demo, la carta llega.
+    /// </summary>
+    [Theory]
+    [InlineData("Local", CanalPeticion.Local, true, true)]
+    [InlineData("Local", CanalPeticion.Remoto, false, false)]
+    [InlineData("Demo", CanalPeticion.Publico, false, true)]
+    public async Task Hoja_DesdeElMovilSinAccionesNiElTextoDeLaCarta(string modo, CanalPeticion canal, bool puedeDecir, bool conCarta)
     {
-        using var fabrica = Fabrica(CanalPeticion.Remoto);
+        const string carta = "Estimado equipo de Acme Software:\n\nMe interesa el puesto.";
+        using var fabrica = Fabrica(canal, modo);
         var p = await PreparadaAsync(fabrica);
         await using (var db = await BdAsync(fabrica))
         {
             (await db.Candidaturas.SingleAsync(c => c.Id == p.CandidaturaId, cancellationToken: TestContext.Current.CancellationToken)).Enlace = "https://www.linkedin.com/jobs/view/4000000003";
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
+        using (var docx = DocxDePrueba.Crear(DocxDePrueba.P(DocxDePrueba.R("Estimado equipo de Acme Software:")) +
+                   DocxDePrueba.P(DocxDePrueba.R("Me interesa el puesto."))))
+            File.WriteAllBytes(RutaEnDisco(fabrica, Path.ChangeExtension(NombreCarta, ".docx")), docx.ToArray());
         using var scope = fabrica.Services.CreateScope();
         var envio = (await scope.ServiceProvider.GetRequiredService<EnviosService>()
             .CrearAsync(p.CandidaturaId, new CrearEnvioRequest(CanalEnvio.LinkedIn), TestContext.Current.CancellationToken))!;
@@ -1033,8 +1052,10 @@ public sealed class EnviosApiTests
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         var hoja = await Leer(respuesta);
-        Assert.Equal(("https://www.linkedin.com/jobs/view/4000000003", envio.HashResumen, false),
-            (hoja.GetProperty("enlace").GetString(), hoja.GetProperty("hashResumen").GetString(), hoja.GetProperty("puedeDecirQueLaEnviaste").GetBoolean()));
+        Assert.Equal(("https://www.linkedin.com/jobs/view/4000000003", envio.HashResumen, puedeDecir, conCarta ? carta : null, 2),
+            (hoja.GetProperty("enlace").GetString(), hoja.GetProperty("hashResumen").GetString(), hoja.GetProperty("puedeDecirQueLaEnviaste").GetBoolean(),
+             hoja.GetProperty("textoCarta").GetString(), hoja.GetProperty("adjuntos").GetArrayLength()));
+        Assert.Empty(hoja.GetProperty("avisos").EnumerateArray());
     }
 
     [Theory]
