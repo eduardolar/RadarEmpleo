@@ -671,6 +671,27 @@ public class PreparacionTests
     }
 
     [Fact]
+    public void VolverARevisar_ElAvisoSeBorraAlQuedarselaAsiYAlCambiarElInformeDeUnaLista()
+    {
+        var conFallos = En(EstadoPreparacion.ConFallos);
+        conFallos.VolverARevisar(Ahora);
+        conFallos.Fallar(Luego, "Claude no ha respondido a tiempo.");
+        Assert.NotNull(conFallos.AvisoRevision);
+
+        conFallos.UsarIgualmente(Luego);
+
+        Assert.Null(conFallos.AvisoRevision);
+
+        var lista = En(EstadoPreparacion.Lista);
+        lista.VolverARevisar(Ahora);
+        lista.Fallar(Luego, "Claude no ha respondido a tiempo.");
+
+        lista.CambiarInformeLista("{}");
+
+        Assert.Null(lista.AvisoRevision);
+    }
+
+    [Fact]
     public void VolverARevisar_SiFallaAlPublicar_QuedaEnErrorParaVolverACopiar()
     {
         var p = En(EstadoPreparacion.ConFallos);

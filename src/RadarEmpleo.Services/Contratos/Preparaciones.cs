@@ -128,7 +128,7 @@ public sealed record AvisoAManoDto(TipoDocumento? Documento, string? Tramo, stri
 /// <param name="RevisandoOtraVez">Está en <c>Revisando</c> por «Volver a revisar» (no tras redactar o corregir): si sale
 /// mal o se cancela, vuelve a como estaba.</param>
 /// <param name="AvisoRevision">Por qué no salió la última «Volver a revisar» (falló o se canceló); null si no hay nada que
-/// contar. Se borra al empezar otro paso.</param>
+/// contar. Se borra al empezar otro paso, al quedársela así y al dar un documento por corregido.</param>
 public sealed record PreparacionDto(
     int Id, int CandidaturaId, EstadoPreparacion Estado, bool Activa, int Paso, int Vuelta, int VueltasMaximas,
     string CvPartidaRuta, string Stack, bool ConCarta, string CarpetaSemana,

@@ -185,7 +185,10 @@ public class Preparacion
     /// (Lista o ConFallos). Null en cualquier otro paso: es lo que distingue una «revisión otra vez» de la normal.
     /// </summary>
     public EstadoPreparacion? EstadoAntesDeRevisar { get; private set; }
-    /// <summary>Por qué no salió la última revisión otra vez (falló o se canceló); se borra al empezar otro paso.</summary>
+    /// <summary>
+    /// Por qué no salió la última revisión otra vez (falló o se canceló); se borra al empezar otro paso, al quedársela así
+    /// (<see cref="UsarIgualmente"/>) y al dar un documento por corregido (<see cref="CambiarInformeLista"/>).
+    /// </summary>
     public string? AvisoRevision { get; private set; }
 
     /// <summary>Los documentos que ha publicado en la ficha.</summary>
@@ -338,6 +341,8 @@ public class Preparacion
         if (FallosDeReglas)
             throw new ReglaNegocioException(MensajeFallosDeReglas, CodigosPreparacion.FallosDeReglas);
         AceptadaPorEduardo = true;
+        // Decidida a mano: el aviso de una revisión otra vez anterior ya no viene a cuento.
+        AvisoRevision = null;
         Reposar(EstadoPreparacion.Lista, ahoraUtc);
     }
 
@@ -425,6 +430,7 @@ public class Preparacion
     {
         if (Estado != EstadoPreparacion.Lista) throw new ReglaNegocioException(MensajeOtroPaso, CodigosPreparacion.Cambiada);
         InformeRevisorJson = informeJson;
+        AvisoRevision = null;
     }
 
     /// <summary>
