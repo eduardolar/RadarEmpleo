@@ -54,7 +54,7 @@ Además es mi proyecto de portfolio, con el stack que piden las ofertas a las qu
 
 ### Replanificación del 06/11: «Preparar y enviar»
 
-Al cerrar la F3 decidí que la app tenía que hacer todo el ciclo y no solo enseñarlo. El arquitecto replanificó las fases en [PLAN-AMPLIACION.md](PLAN-AMPLIACION.md): preparar el CV y la carta (F8), enviar por correo (F9) y por portal (F10), un modo automático con salvaguardas (F11), el móvil (F12) y la demo pública (F13).
+Al cerrar la F3 decidí que la app tenía que hacer todo el ciclo y no solo enseñarlo. El arquitecto replanificó las fases en [PLAN-AMPLIACION.md](planes/PLAN-AMPLIACION.md): preparar el CV y la carta (F8), enviar por correo (F9) y por portal (F10), un modo automático con salvaguardas (F11), el móvil (F12) y la demo pública (F13).
 
 Las reglas quedaron claras desde el principio. Yo elijo cada oferta. En modo manual, la app se para antes del último clic. LinkedIn e InfoJobs nunca van en automático. Y la app no escribe en mi registro de candidaturas.
 

@@ -1,6 +1,6 @@
 # F6: Recordatorios, Hoy, estadísticas y Ajustes
 
-Plan del arquitecto del 13/11/2026 para la fila F6 de `docs/PLAN-AMPLIACION.md`. Respeta `docs/PLAN.md` (apartados 7 y 11) y `docs/DISENO.md`. Pendiente de que Eduardo responda a las decisiones del apartado 9; donde no las haya tomado, se sigue la recomendada.
+Plan del arquitecto del 13/11/2026 para la fila F6 de `docs/planes/PLAN-AMPLIACION.md`. Respeta `docs/planes/PLAN.md` (apartados 7 y 11) y `docs/DISENO.md`. Pendiente de que Eduardo responda a las decisiones del apartado 9; donde no las haya tomado, se sigue la recomendada.
 
 ## 1. Resumen
 
@@ -334,7 +334,7 @@ Las secciones 5 a 7 no se pintan si están vacías.
 - `web/src/app/estadisticas/` y `web/src/app/ajustes/` (nuevos); `mas/components/tarjeta-enlace/` (nuevo); `mas/pages/mas-page/*`; `app.routes.ts`; `layout/utils/opciones-menu.ts` y su spec; `candidaturas/services/cambio-estado.service.ts` y su spec.
 - Documentación:
   - `docs/DISENO.md`: Hoy, tarjeta de recordatorio, estados vacíos, Más, Estadísticas y Ajustes.
-  - `docs/PLAN.md` §11: marcar como hecho «Seguimiento al pasar a Entrevista u Oferta».
+  - `docs/planes/PLAN.md` §11: marcar como hecho «Seguimiento al pasar a Entrevista u Oferta».
   - `README.md`: el apartado «Estado».
 
 ## 7. Pasos (en orden)

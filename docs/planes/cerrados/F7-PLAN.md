@@ -1,6 +1,6 @@
 # F7: Agentes base, cola de ejecuciones, bloqueo compartido, gasto del día y hash del registro
 
-Plan del arquitecto del 14/11/2026 para la fila F7 de `docs/PLAN-AMPLIACION.md`. Respeta `docs/PLAN.md` (apartados 4, 5, 6, 7 y 11), `docs/DISENO.md` y los «Cambios aprobados» de `docs/planes/cerrados/F6-PLAN.md`: la pantalla se llama **Inicio** y hay **un solo relleno lima por pantalla**. Eduardo tiene que responder a las decisiones del apartado 10. Donde no lo haga, se sigue la recomendada.
+Plan del arquitecto del 14/11/2026 para la fila F7 de `docs/planes/PLAN-AMPLIACION.md`. Respeta `docs/planes/PLAN.md` (apartados 4, 5, 6, 7 y 11), `docs/DISENO.md` y los «Cambios aprobados» de `docs/planes/cerrados/F6-PLAN.md`: la pantalla se llama **Inicio** y hay **un solo relleno lima por pantalla**. Eduardo tiene que responder a las decisiones del apartado 10. Donde no lo haga, se sigue la recomendada.
 
 > **Estado a 24/11/2026:** la F7a y la F7b están hechas y en `main`; falta la F7c (lanzar rastreo). Qué se hizo, qué decidió Eduardo por el camino, cómo salieron las pruebas con `claude` real y qué sigue pendiente está al final, en «Cierre de la F7b (24/11/2026)». Donde ese cierre y el resto del plan no digan lo mismo, manda el cierre.
 
@@ -857,7 +857,7 @@ Se siguen las convenciones de siempre:
 - Fuera del repositorio y con el OK de Eduardo: `Desktop\Curriculum\_rastreo_semanal.ps1` y `~/.claude/skills/empleo/SKILL.md`.
 
 **Documentación** (al cerrar cada parte)
-- `docs/PLAN.md` §11: marcar como hechos «Endpoint de agentes por nombre», «Origen fijado en el servidor» y «Aplicar se fía del lote del cliente».
+- `docs/planes/PLAN.md` §11: marcar como hechos «Endpoint de agentes por nombre», «Origen fijado en el servidor» y «Aplicar se fía del lote del cliente».
 - `docs/DISENO.md`: sección «Agentes y ejecuciones» (tarjeta de estado, textos, aviso rojo y página) y la fila de Más.
 - `README.md`: «Estado» y la versión probada de Claude Code.
 - Este plan: «Resultado del paso 0» y «Cambios aprobados».
@@ -1206,7 +1206,7 @@ Propuesto por el arquitecto el 15/11/2026 y **aprobado por Eduardo el 15/11/2026
 
 | # | Rama | Qué incluye | Archivos principales | Líneas (código / tests) | Agente | Aceptación |
 |---|---|---|---|---|---|---|
-| 0 | `f7b-plan` | Este plan y los añadidos de AIHawk | `docs/planes/cerrados/F7-PLAN.md`, `docs/PLAN-AMPLIACION.md` | documentación | — | Aprobado por Eduardo |
+| 0 | `f7b-plan` | Este plan y los añadidos de AIHawk | `docs/planes/cerrados/F7-PLAN.md`, `docs/planes/PLAN-AMPLIACION.md` | documentación | — | Aprobado por Eduardo |
 | 1 | `f7b-1-prompts` | Prompts y esquemas de AnalizarEncaje y ExtraerRegistro embebidos; un manejador puede terminar **sin lanzar Claude**; mensajes de tope sin dólares | `prompts/*.md`, `prompts/*.schema.json`, `Services.csproj`, `Agentes/Prompts.cs`, `IManejadorTarea.cs`, `ProcesadorEjecuciones.cs`, `MensajesEjecucion.cs` | 280 / 240 | desarrollador-dotnet | Plantillas embebidas legibles y esquemas válidos con los campos y límites de la tabla 4.4; «sin Claude» deja Ok con coste 0, sin llamar al ejecutor y con el bloqueo liberado |
 | 2 | `f7b-2-descarga-oferta` | `DescargadorOfertas` con las reglas anti-SSRF del apartado 6, HTML a texto y versión falsa | `Services/Ofertas/`: `IDescargadorOfertas`, `DireccionesBloqueadas`, `ConectorSeguro`, `HtmlATexto`, `DescargadorOfertasHttp`, `DescargadorOfertasFalso`; `Program.cs`; `datos-ejemplo/agentes/descargas.json` | 400 / 450 | desarrollador-dotnet (+ auditor-seguridad) | Todos los casos del apartado 6 (https y 443, sin proxy, ≤3 redirecciones revisadas, 15 s, 2 MB descomprimidos, tipos admitidos, todos los rangos, IPv4 dentro de IPv6); con `Ejecutor=Falso` se usa el falso |
 | 3 | `f7b-3-oferta-abierta` | Detector del sistema de selección, `ReglasOfertaAbierta` y comprobador | `Domain/SistemasSeleccion.cs`, `Domain/Enums.cs` (`EstadoOferta`), `Services/Ofertas/ReglasOfertaAbierta.cs`, `ComprobadorOfertaAbierta.cs` | 300 / 400 | desarrollador-dotnet | Reconoce Greenhouse, Lever, Ashby y Workable (cuenta e id); distingue Abierta, Cerrada y NoSeSabe con motivo; una sola descarga de la página, reutilizada para el prompt |
@@ -1222,7 +1222,7 @@ Propuesto por el arquitecto el 15/11/2026 y **aprobado por Eduardo el 15/11/2026
 | 13 | `f7b-13-ajustes-agentes` | Bloque «Agentes de Claude» en Ajustes | `ajustes/pages/ajustes-page/*` | 90 / 150 | desarrollador-angular, después disenador-ui | `dl` sin botones: estado (con `motivoCola`), uso estimado de hoy con «No se cobra aparte: sale del mismo cupo que usas con Claude Code.», tope, versión y «Ver ejecuciones» |
 | 14 | `f7b-14-ficha-encaje` | «Analizar encaje con Claude» y «Descartar: oferta cerrada» en la ficha | `ficha-page/*`, `dialogo-cambio-estado.ts`, `cambio-estado.service.ts`, `portal-desde-enlace.ts` | 230 / 400 | desarrollador-angular, después disenador-ui | Spec de la ficha del apartado 11; con la oferta cerrada propone descartar con el motivo ya elegido, nunca sola; un solo `mat-flat-button` |
 | 15 | `f7b-15-importacion-extraer` | «Extraer el texto libre con Claude» en Importación | `importacion-page/*`, `importacion.service.ts`, `resumen-importacion.ts` | 210 / 400 | desarrollador-angular, después disenador-ui | Spec de Importación del apartado 11; dudas plegadas como texto; un 409 vuelve a previsualizar; un solo relleno; apartado 12, puntos 11-14 con el falso |
-| 16 | `f7b-16-cierre` | Revisión UX, documentación y resultados de la aceptación y la evaluación | `docs/DISENO.md` («Agentes y ejecuciones»), `docs/PLAN.md` §11, `README.md`, `docs/planes/cerrados/F7-PLAN.md` | ~100 / 50 + documentación | experto-ux y disenador-ui | Arreglos de experto-ux hechos; resultados con fecha, hash del prompt y gasto |
+| 16 | `f7b-16-cierre` | Revisión UX, documentación y resultados de la aceptación y la evaluación | `docs/DISENO.md` («Agentes y ejecuciones»), `docs/planes/PLAN.md` §11, `README.md`, `docs/planes/cerrados/F7-PLAN.md` | ~100 / 50 + documentación | experto-ux y disenador-ui | Arreglos de experto-ux hechos; resultados con fecha, hash del prompt y gasto |
 
 Total aproximado: 3.700 líneas de código y 4.700 de tests.
 

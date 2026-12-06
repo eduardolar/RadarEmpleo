@@ -90,7 +90,7 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 ## D04 · El ciclo completo antes que el móvil y la demo, y el último clic siempre mío (06/11/2026)
 
 - **Contexto.** Al cerrar la F3 quise que la app hiciera lo mismo que `/empleo`: rastrear, analizar, adaptar el CV y enviar.
-- **Decisión.** Se replanificó todo ([PLAN-AMPLIACION.md](PLAN-AMPLIACION.md)). Yo elijo cada oferta. En manual, la app se para antes del último clic. LinkedIn e InfoJobs nunca van en automático. La app no escribe en mi registro: deja `radar/envios.md` y `/empleo` lo pasa al registro.
+- **Decisión.** Se replanificó todo ([PLAN-AMPLIACION.md](planes/PLAN-AMPLIACION.md)). Yo elijo cada oferta. En manual, la app se para antes del último clic. LinkedIn e InfoJobs nunca van en automático. La app no escribe en mi registro: deja `radar/envios.md` y `/empleo` lo pasa al registro.
 - **Descartado.** Mandar candidaturas en masa. Copiar de otros proyectos el envío sin revisión, el relleno con datos que no hay o la creación de cuentas.
 - **Consecuencias.** El README lo explica en «Preparar y enviar», para que nadie lea «un agente envía candidaturas» como envíos automáticos en masa.
 - **Matizada por [D45](#d45)**: en LinkedIn, InfoJobs y las webs con cuenta la app ya no rellena nada; prepara la hoja y el envío lo hago yo entero.
