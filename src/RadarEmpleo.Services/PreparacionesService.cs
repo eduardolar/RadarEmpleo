@@ -58,7 +58,7 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
         "salido, no se puede.";
     public const string MensajeCorregidaAMano =
         "Has corregido a mano el CV o la carta de esta preparación: el revisor no vería tu corrección, porque revisa los " +
-        "documentos que preparó la app. Para revisarla otra vez, empieza otra preparación.";
+        "documentos que preparó la app.";
 
     /// <summary>Lo que va en el sitio de la persona en los nombres previstos si falta en la configuración.</summary>
     public const string MarcadorPersona = "Persona";
