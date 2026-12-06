@@ -40,6 +40,7 @@ import {
   RespuestaHabitual,
 } from '../../interfaces/perfil.interface';
 import { PerfilService } from '../../services/perfil.service';
+import { limpiarPregunta } from '../../utils/respuestas-habituales';
 
 // Los mismos topes que la API (RespuestasHabituales.cs)
 export const MAXIMO_RESPUESTAS = 40;
@@ -82,11 +83,6 @@ function resumirCambios(antes: RespuestaHabitual[], ahora: RespuestaHabitual[]):
   return partes.length > 1
     ? `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`
     : (partes[0] ?? '');
-}
-
-/** Como la API: sin espacios en los extremos ni «:» al final (lo pone el formato del archivo) */
-function limpiarPregunta(pregunta: string): string {
-  return pregunta.trim().replace(/:+$/, '').trimEnd();
 }
 
 function unaLinea(control: AbstractControl): ValidationErrors | null {

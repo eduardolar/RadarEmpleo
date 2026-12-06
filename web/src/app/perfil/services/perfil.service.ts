@@ -1,9 +1,9 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
-import { catchError, defer, Observable, Subscription, tap, throwError } from 'rxjs';
+import { catchError, defer, Observable, Subscription, switchMap, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ErrorApi } from '../../core/interfaces/error-api.interface';
-import { convertirErrorApi } from '../../core/utils/error-api';
+import { conErrorApi, convertirErrorApi } from '../../core/utils/error-api';
 import {
   BorradorRespuestas,
   BorradorSeccion,
@@ -12,6 +12,7 @@ import {
   Perfil,
   RespuestaHabitual,
 } from '../interfaces/perfil.interface';
+import { conRespuesta, limpiarPregunta } from '../utils/respuestas-habituales';
 
 const URL_PERFIL = `${environment.apiUrl}/api/perfil`;
 
@@ -87,6 +88,29 @@ export class PerfilService {
   guardarRespuestasHabituales(hash: string, respuestas: RespuestaHabitual[]): Observable<Perfil> {
     return this.guardar(() =>
       this.http.put<Perfil>(`${URL_PERFIL}/respuestas-habituales`, { hash, respuestas }),
+    );
+  }
+
+  /**
+   * Añade una respuesta habitual (o cambia la de esa pregunta) desde fuera del perfil: lee antes el
+   * perfil para guardar la lista de ahora con su hash. Con los mismos errores que guardarSeccion; si la
+   * sección se edita como texto, el error dice por qué
+   */
+  anadirRespuestaHabitual(nueva: RespuestaHabitual): Observable<Perfil> {
+    return this.http.get<Perfil>(URL_PERFIL).pipe(
+      conErrorApi(),
+      switchMap((perfil) => {
+        this._perfil.set(perfil);
+        const { motivoSoloTexto, respuestas } = perfil.respuestasHabituales;
+        if (motivoSoloTexto) {
+          return throwError((): ErrorApi => ({ estado: 0, mensaje: motivoSoloTexto, errores: {} }));
+        }
+        const limpia = {
+          pregunta: limpiarPregunta(nueva.pregunta),
+          respuesta: nueva.respuesta.trim(),
+        };
+        return this.guardarRespuestasHabituales(perfil.hash, conRespuesta(respuestas, limpia));
+      }),
     );
   }
 
