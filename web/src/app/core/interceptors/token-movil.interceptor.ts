@@ -29,8 +29,10 @@ export const tokenMovilInterceptor: HttpInterceptorFn = (peticion, siguiente) =>
     catchError((error: unknown) => {
       const convertido = convertirErrorApi(error);
       if (convertido.estado === 401 && convertido.codigo === CODIGO_MOVIL_NO_VINCULADO) {
-        movil.olvidar(token);
-        void router.navigateByUrl('/vincular');
+        // Con un código ya sustituido (por otra pestaña o un vínculo nuevo), el móvil sigue vinculado
+        if (movil.olvidar(token) || token === null) {
+          void router.navigateByUrl('/vincular');
+        }
       }
       return throwError(() => error);
     }),
