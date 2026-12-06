@@ -156,28 +156,35 @@ public sealed partial class TokenMovilApiTests
     }
 
     /// <summary>
-    /// Cada 401 del remoto deja en el log el método, la ruta y la IP: la última de <c>X-Forwarded-For</c> (la que pone
-    /// <c>tailscale serve</c>) si es una IP; si no, la de la conexión. Nunca el texto de la cabecera tal cual ni el token.
+    /// Los 401 del remoto salen en el log con el método, la ruta y la IP (la última de <c>X-Forwarded-For</c>, la que pone
+    /// <c>tailscale serve</c>, si es una IP; si no, la de la conexión), como mucho uno por minuto y con cuántos se han
+    /// callado. Nunca el texto de la cabecera tal cual ni el token.
     /// </summary>
     [Fact]
-    public async Task Cada401DelRemoto_SaleEnElLog_ConLaIpReenviada()
+    public async Task Los401DelRemoto_SalenEnElLog_UnoPorMinuto_ConLaIpReenviada()
     {
         var registro = new CapturadorRegistro();
-        using var fabrica = Fabrica(registro: registro);
+        var reloj = new RelojFijo(new DateTime(2026, 12, 6, 10, 0, 0, DateTimeKind.Utc));
+        using var fabrica = Fabrica(reloj, registro);
         using var http = fabrica.CreateClient();
         const string tokenFalso = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ0123-_6";
 
         await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, tokenFalso,
             cabeceras: [("X-Forwarded-For", "203.0.113.9, 100.101.102.103")]));
+        for (var i = 0; i < 50; i++) await Es401(await Enviar(http, HttpMethod.Get, "/health", CanalPeticion.Remoto));
+        reloj.Avanzar(TokenMovilMiddleware.IntervaloAvisos - TimeSpan.FromSeconds(1));
+        await Es401(await Enviar(http, HttpMethod.Get, "/health", CanalPeticion.Remoto));
+        reloj.Avanzar(TimeSpan.FromSeconds(1));
         await Es401(await Enviar(http, HttpMethod.Delete, "/api/movil/yo", CanalPeticion.Remoto,
             cabeceras: [("X-Forwarded-For", "no-es-una-ip INFO falso")]));
+        reloj.Avanzar(TokenMovilMiddleware.IntervaloAvisos);
         await Es401(await Enviar(http, HttpMethod.Get, "/health", CanalPeticion.Remoto));
 
         var avisos = registro.Mensajes().Where(m => m.StartsWith("Petición sin un móvil vinculado", StringComparison.Ordinal)).ToList();
         // En memoria no hay conexión: sin una IP reenviada que valga, «desconocida».
         Assert.Equal([
             "Petición sin un móvil vinculado por el canal remoto: GET /api/candidaturas desde 100.101.102.103.",
-            "Petición sin un móvil vinculado por el canal remoto: DELETE /api/movil/yo desde desconocida.",
+            "Petición sin un móvil vinculado por el canal remoto: DELETE /api/movil/yo desde desconocida. Y 51 más sin avisar desde el aviso anterior.",
             "Petición sin un móvil vinculado por el canal remoto: GET /health desde desconocida."
         ], avisos);
         Assert.DoesNotContain(registro.Mensajes(), m => m.Contains(tokenFalso, StringComparison.Ordinal) || m.Contains("INFO falso", StringComparison.Ordinal));
