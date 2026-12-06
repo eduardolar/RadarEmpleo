@@ -179,6 +179,12 @@ public sealed class OpcionesAgentes
     /// </summary>
     public string? ModeloResponderFormulario { get; set; }
 
+    /// <summary>
+    /// El <c>--model</c> de «Preparar la entrevista con Claude» (F15). Vacío: el de por defecto de Claude. Se comprueba al
+    /// arrancar (<see cref="ConfiguracionAgentes.ExigirModeloValido(OpcionesAgentes)"/>).
+    /// </summary>
+    public string? ModeloPrepararEntrevista { get; set; }
+
     /// <summary>Ruta final de <c>claude.exe</c>, con las variables de entorno expandidas.</summary>
     public string RutaClaudeEfectiva() => RadarEmpleo.Services.Agentes.RutasClaude.Efectiva(RutaClaude);
 }

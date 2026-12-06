@@ -75,6 +75,12 @@ public sealed record OpcionesEjecutor(
     public string? ModeloResponderFormulario { get; init; }
 
     /// <summary>
+    /// El <c>--model</c> de PrepararEntrevista; null o vacío, el de por defecto de Claude. Lo comprueba la API al arrancar
+    /// (<c>ConfiguracionAgentes.ExigirModeloValido</c>).
+    /// </summary>
+    public string? ModeloPrepararEntrevista { get; init; }
+
+    /// <summary>
     /// <c>RadarEmpleo:EditarPerfil</c>: apagado, MejorarPerfil no se encola por ningún camino (tampoco al reintentar), que
     /// sus propuestas no se podrían guardar.
     /// </summary>
