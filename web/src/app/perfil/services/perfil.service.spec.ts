@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { ErrorApi } from '../../core/interfaces/error-api.interface';
 import { Perfil } from '../interfaces/perfil.interface';
 import { crearPerfil } from '../utils/perfil-de-prueba';
-import { PerfilService } from './perfil.service';
+import { PerfilService, TEXTO_PERFIL_NO_EDITABLE } from './perfil.service';
 
 describe('PerfilService', () => {
   let service: PerfilService;
@@ -340,10 +340,34 @@ describe('PerfilService', () => {
       peticion.flush(CON_UNA);
     });
 
+    it('si el perfil no se puede editar desde aquí, no guarda (sin llegar al 403) y dice por qué', () => {
+      const resultado = anadir('¿Coche?', 'Sí.');
+      http.expectOne('/api/perfil').flush(crearPerfil({ editable: false }));
+      expect(resultado.error?.mensaje).toBe(TEXTO_PERFIL_NO_EDITABLE);
+
+      const otro = anadir('¿Coche?', 'Sí.');
+      http
+        .expectOne('/api/perfil')
+        .flush(crearPerfil({ editable: false, motivoNoEditable: 'La edición está apagada.' }));
+      expect(otro.error?.mensaje).toBe('La edición está apagada.');
+    });
+
+    it('quita los asteriscos de la pregunta antes de guardarla', () => {
+      anadir('¿Nivel de **inglés**?', 'B2.');
+      http.expectOne('/api/perfil').flush(CON_UNA);
+      const peticion = http.expectOne('/api/perfil/respuestas-habituales');
+      expect(peticion.request.body.respuestas[1]).toEqual({
+        pregunta: '¿Nivel de inglés?',
+        respuesta: 'B2.',
+      });
+      peticion.flush(CON_UNA);
+    });
+
     it('si la sección se edita como texto, no guarda y dice por qué', () => {
       const resultado = anadir('¿Coche?', 'Sí.');
       http.expectOne('/api/perfil').flush(
         crearPerfil({
+          editable: true,
           respuestasHabituales: {
             indice: 1,
             respuestas: [],

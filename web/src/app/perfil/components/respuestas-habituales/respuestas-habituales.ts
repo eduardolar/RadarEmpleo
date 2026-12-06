@@ -40,11 +40,12 @@ import {
   RespuestaHabitual,
 } from '../../interfaces/perfil.interface';
 import { PerfilService } from '../../services/perfil.service';
-import { limpiarPregunta } from '../../utils/respuestas-habituales';
+import { limpiarPregunta, MAXIMO_PREGUNTA } from '../../utils/respuestas-habituales';
+
+export { MAXIMO_PREGUNTA };
 
 // Los mismos topes que la API (RespuestasHabituales.cs)
 export const MAXIMO_RESPUESTAS = 40;
-export const MAXIMO_PREGUNTA = 200;
 export const MAXIMO_RESPUESTA = 1000;
 export const MAXIMO_TOTAL = 20000;
 
