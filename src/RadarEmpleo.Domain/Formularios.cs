@@ -21,7 +21,8 @@ public static partial class ReglasFormulario
 
     /// <summary>
     /// Una pregunta por línea, sin la viñeta o el número del principio («- », «3. », «2) »), sin lo que no se ve y con los
-    /// espacios seguidos como uno solo. Las líneas vacías no cuentan.
+    /// espacios seguidos como uno solo. Las líneas vacías no cuentan, y las de continuación (<see cref="EsContinuacion"/>) van
+    /// con la pregunta de antes.
     /// </summary>
     /// <exception cref="ValidacionException">Sin preguntas, más de <see cref="LargoTexto"/> caracteres, más de
     /// <see cref="MaximoPreguntas"/> preguntas o una de más de <see cref="LargoPregunta"/> (campo <see cref="Campo"/>).</exception>
@@ -32,14 +33,26 @@ public static partial class ReglasFormulario
         var preguntas = new List<string>();
         foreach (var linea in Saltos().Split(texto))
         {
-            var pregunta = Vineta().Replace(Espacios().Replace(Textos.QuitarInvisibles(linea), " ").Trim(), "");
+            var limpia = Espacios().Replace(Textos.QuitarInvisibles(linea), " ").Trim();
+            var pregunta = Vineta().Replace(limpia, "");
             if (pregunta.Length == 0) continue;
-            if (preguntas.Count == MaximoPreguntas) throw new ValidacionException(MensajeDemasiadas, Campo);
-            if (pregunta.Length > LargoPregunta) throw new ValidacionException(MensajePreguntaLarga(preguntas.Count + 1), Campo);
-            preguntas.Add(pregunta);
+            if (pregunta.Length == limpia.Length && preguntas.Count > 0 && EsContinuacion(preguntas[^1], pregunta))
+                pregunta = $"{preguntas[^1]} {pregunta}";
+            else if (preguntas.Count == MaximoPreguntas) throw new ValidacionException(MensajeDemasiadas, Campo);
+            else preguntas.Add("");
+            if (pregunta.Length > LargoPregunta) throw new ValidacionException(MensajePreguntaLarga(preguntas.Count), Campo);
+            preguntas[^1] = pregunta;
         }
         return preguntas.Count > 0 ? preguntas : throw new ValidacionException(MensajeSinPreguntas, Campo);
     }
+
+    /// <summary>
+    /// Una línea sin viñeta que sigue a la anterior en vez de ser otra pregunta: una aclaración entre paréntesis («(indica una
+    /// cifra anual)») o, detrás de una pregunta con «?», una línea sin «?» ni «:». Así hereda su tema: la cifra de
+    /// «Expectativa salarial» sigue siendo del salario.
+    /// </summary>
+    private static bool EsContinuacion(string anterior, string linea) =>
+        linea.StartsWith('(') || (anterior.Contains('?') && !linea.Contains('?') && !linea.Contains(':'));
 
     /// <summary>
     /// ¿Es de un tema que Claude nunca contesta (salario, datos personales y legales, salud, consentimientos,
