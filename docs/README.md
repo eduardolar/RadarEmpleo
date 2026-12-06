@@ -23,15 +23,15 @@ Los escribe el arquitecto antes de cada fase y Eduardo aprueba sus decisiones. E
 - [PLAN.md](planes/PLAN.md): el plan de arquitectura de la versión 1 (27/10/2026). Alcance, arquitectura, dónde viven los datos, seguridad con Claude y modelo de datos. Sigue valiendo salvo las fases de la F4 en adelante de su apartado 8.
 - [PLAN-AMPLIACION.md](planes/PLAN-AMPLIACION.md): la ampliación «Preparar y enviar» (06/11/2026). Sustituye esas fases del plan inicial y su tabla de fases (F4 a F16) dice en qué está cada una.
 
-**Planes vivos** (estado a 05/12/2026)
+**Planes vivos** (estado a 06/12/2026)
 
-| Plan                                                | De qué va                                                      | En qué está                          |
-| --------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------ |
-| [F9](planes/F9-PLAN.md)                             | Enviar la candidatura por correo                               | Código cerrado; falta la prueba real |
-| [F10](planes/F10-PLAN.md)                           | Enviar por un portal                                           | En marcha                            |
-| [F12](planes/F12-PLAN.md)                           | La app en el móvil                                             | En marcha                            |
-| [F13](planes/F13-PLAN.md)                           | Demo pública y portfolio                                       | En marcha                            |
-| [Volver a revisar](planes/VOLVER-A-REVISAR-PLAN.md) | Pasar otra vez el revisor sobre una preparación (amplía la F8) | Hecha la API; falta la pantalla      |
+| Plan                                                | De qué va                                                      | En qué está                            |
+| --------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------- |
+| [F9](planes/F9-PLAN.md)                             | Enviar la candidatura por correo                               | Código cerrado; falta la prueba real   |
+| [F10](planes/F10-PLAN.md)                           | Enviar por un portal                                           | En marcha                              |
+| [F12](planes/F12-PLAN.md)                           | La app en el móvil                                             | En marcha                              |
+| [F13](planes/F13-PLAN.md)                           | Demo pública y portfolio                                       | En marcha                              |
+| [Volver a revisar](planes/VOLVER-A-REVISAR-PLAN.md) | Pasar otra vez el revisor sobre una preparación (amplía la F8) | Hecha la API; la pantalla, en revisión |
 
 **Planes cerrados**, en [planes/cerrados/](planes/cerrados/): [F6](planes/cerrados/F6-PLAN.md) (Inicio, recordatorios, estadísticas y Ajustes), [F7](planes/cerrados/F7-PLAN.md) (agentes base y cola de tareas de Claude), [F8](planes/cerrados/F8-PLAN.md) (preparar el CV y la carta) y [F14](planes/cerrados/F14-PLAN.md) (el perfil desde la app). Las fases F0 a F5 no tienen plan propio: están en los dos planes de la hoja de ruta.
 
