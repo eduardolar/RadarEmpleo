@@ -156,10 +156,11 @@ public class CandidaturasController(CandidaturasService candidaturas, Documentos
     /// <summary>
     /// Vincula a la ficha un archivo de Curriculum (normalmente uno de <c>GET /api/documentos/sugeridos</c>)
     /// y lo deja como el vigente de su tipo. Devuelve 400 si la ruta no es válida, 404 si la candidatura no
-    /// existe y 409 si no está el archivo, ya está vinculado o falta la carpeta Curriculum. En la demo, 403.
+    /// existe y 409 si no está el archivo, ya está vinculado o falta la carpeta Curriculum. En la demo y desde el móvil, 403.
     /// </summary>
     [HttpPost("{id:int}/documentos")]
     [NoEnDemo]
+    [SoloPcSalvoDemo]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<DocumentoDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

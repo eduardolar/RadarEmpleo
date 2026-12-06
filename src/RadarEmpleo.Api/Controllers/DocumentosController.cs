@@ -9,7 +9,8 @@ namespace RadarEmpleo.Api.Controllers;
 
 /// <summary>
 /// Documentos de la ficha: sugerencias, quitar el vínculo y el archivo para verlo (se vinculan desde
-/// <c>POST /api/candidaturas/{id}/documentos</c>). La app nunca borra ni cambia un archivo. En la demo, solo se leen.
+/// <c>POST /api/candidaturas/{id}/documentos</c>). La app nunca borra ni cambia un archivo. En la demo, solo se leen;
+/// desde el móvil, ni las sugerencias ni el archivo (solo el nombre, en la ficha).
 /// </summary>
 [ApiController]
 [Route("api/documentos")]
@@ -18,9 +19,11 @@ public class DocumentosController(DocumentosService documentos) : ControllerBase
 {
     /// <summary>
     /// Archivos de Curriculum que se proponen para la candidatura (máximo 10, el más probable primero).
-    /// Devuelve 400 sin <c>candidaturaId</c>, 404 si la candidatura no existe y 409 sin carpeta Curriculum.
+    /// Devuelve 400 sin <c>candidaturaId</c>, 404 si la candidatura no existe, 409 sin carpeta Curriculum y 403 desde el móvil.
     /// </summary>
     [HttpGet("sugeridos")]
+    [SoloPcSalvoDemo]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<List<DocumentoSugeridoDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -44,9 +47,11 @@ public class DocumentosController(DocumentosService documentos) : ControllerBase
     /// <summary>
     /// El archivo del documento: un PDF para verlo dentro de la ficha (inline) o un .docx para descargarlo
     /// (attachment). Admite rangos. Da 404, sin más detalle, si el documento no existe, falta el archivo o
-    /// la ruta ya no es segura.
+    /// la ruta ya no es segura, y 403 desde el móvil.
     /// </summary>
     [HttpGet("{id:int}/archivo")]
+    [SoloPcSalvoDemo]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status206PartialContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

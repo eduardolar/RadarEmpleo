@@ -14,7 +14,8 @@ namespace RadarEmpleo.Tests.Api;
 /// <summary>
 /// La demo de solo lectura (F13, PR 8a): las preparaciones se ven desde cualquier canal (<c>[LecturaAgentes]</c>) sin poder
 /// lanzar nada, <c>/api/sistema/info</c> lo dice con <c>verPreparaciones</c>, y los documentos y la importación no cambian
-/// nada (<c>[NoEnDemo]</c>). En Local, el móvil también las lee (F12, D6; lo prueba <c>EsperanTuOkApiTests</c>) y lo demás funciona.
+/// nada (<c>[NoEnDemo]</c>). En Local, el móvil también lee las preparaciones (F12, D6; lo prueba <c>EsperanTuOkApiTests</c>)
+/// y de los documentos solo ve el nombre (D7).
 /// </summary>
 public sealed class LecturaDemoApiTests
 {
@@ -155,18 +156,47 @@ public sealed class LecturaDemoApiTests
             ((await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.Documentos.CountAsync(cancellationToken: TestContext.Current.CancellationToken)), documento.RutaRelativa));
     }
 
-    /// <summary>En Local, desde el móvil, quitar y vincular documentos y previsualizar la importación siguen funcionando.</summary>
-    [Fact]
-    public async Task EnLocal_PorElMovil_DocumentosEImportacionSiguen()
+    /// <summary>
+    /// En Local, desde el móvil, de los documentos solo se ve el nombre (D7 de la F12): la ficha los lista y se pueden
+    /// quitar, pero el archivo, las sugerencias y vincular dan 403 sin tocar la BD. Desde el PC, todo. La importación
+    /// sigue por los dos canales.
+    /// </summary>
+    [Theory]
+    [InlineData(CanalPeticion.Local)]
+    [InlineData(CanalPeticion.Remoto)]
+    public async Task EnLocal_DesdeElMovil_DeLosDocumentosSoloSeVeElNombre(CanalPeticion canal)
     {
-        using var fabrica = new FabricaApi(canal: CanalPeticion.Remoto);
+        using var fabrica = new FabricaApi(canal: canal);
         using var http = fabrica.CreateClient();
         var s = await SembrarAsync(fabrica);
 
+        var ficha = await LeerAsync(await http.GetAsync($"/api/candidaturas/{s.Candidatura}", TestContext.Current.CancellationToken), HttpStatusCode.OK);
+        var vinculado = Assert.Single(ficha.GetProperty("documentos").EnumerateArray());
+        Assert.Equal((s.Documento, "CV_Ejemplo_Persona_NET_EmpresaEjemplo.pdf"),
+            (vinculado.GetProperty("id").GetInt32(), vinculado.GetProperty("nombreArchivo").GetString()));
+
+        using var archivo = await http.GetAsync($"/api/documentos/{s.Documento}/archivo", TestContext.Current.CancellationToken);
+        using var sugeridos = await http.GetAsync($"/api/documentos/sugeridos?candidaturaId={s.Candidatura}", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, (await http.DeleteAsync($"/api/documentos/{s.Documento}", TestContext.Current.CancellationToken)).StatusCode);
-        var vincular = await http.PostAsync($"/api/candidaturas/{s.Candidatura}/documentos",
+        using var vincular = await http.PostAsync($"/api/candidaturas/{s.Candidatura}/documentos",
             new StringContent($$"""{"rutaRelativa":"{{CvEjemplo}}"}""", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Created, vincular.StatusCode);
+
+        if (canal == CanalPeticion.Local)
+        {
+            Assert.Equal((HttpStatusCode.OK, "application/pdf", HttpStatusCode.OK, HttpStatusCode.Created),
+                (archivo.StatusCode, archivo.Content.Headers.ContentType?.MediaType, sugeridos.StatusCode, vincular.StatusCode));
+        }
+        else
+        {
+            foreach (var (nombre, respuesta) in new[] { ("archivo", archivo), ("sugeridos", sugeridos), ("vincular", vincular) })
+            {
+                Assert.Equal((nombre, "application/problem+json"), (nombre, respuesta.Content.Headers.ContentType?.MediaType));
+                Assert.Equal((nombre, DisponibilidadAgentes.MensajeSoloElPc), (nombre, await ProhibidoAsync(respuesta)));
+            }
+            // El que había se quitó y vincular no ha creado ninguno.
+            await using var db = await BdAsync(fabrica);
+            Assert.Equal(0, await db.Documentos.CountAsync(d => d.CandidaturaId == s.Candidatura, TestContext.Current.CancellationToken));
+        }
         Assert.Equal(HttpStatusCode.OK, (await http.PostAsync("/api/importacion/tabla/previsualizar", null, TestContext.Current.CancellationToken)).StatusCode);
     }
 
