@@ -92,15 +92,22 @@ Los agentes vienen apagados. Se encienden con `"Agentes": { "Habilitado": true }
 
 ```text
 src/
-  RadarEmpleo.Domain     entidades, estados y reglas de negocio puras (sin dependencias)
-  RadarEmpleo.Data       DbContext, configuración de EF Core y migraciones
-  RadarEmpleo.Services   casos de uso: candidaturas, importación, documentos, rastreos, perfil, agentes
-  RadarEmpleo.Api        controladores, validación y errores como ProblemDetails
+  RadarEmpleo.Domain        entidades, estados y reglas de negocio puras (sin dependencias)
+  RadarEmpleo.Data          DbContext, configuración de EF Core y migraciones
+  RadarEmpleo.Services      casos de uso: candidaturas, importación, documentos, rastreos, perfil, agentes
+  RadarEmpleo.Api           controladores, validación y errores como ProblemDetails
 tests/
-  RadarEmpleo.Tests      unitarios, de servicios contra SQLite y de la API con WebApplicationFactory
-web/                     front en Angular, una carpeta por funcionalidad
-prompts/                 plantillas y esquemas JSON de las tareas de Claude
-docs/                    historia, decisiones, arquitectura, proceso, guía de diseño y planes (índice en docs/README.md)
+  RadarEmpleo.Tests         unitarios, de servicios contra SQLite y de la API con WebApplicationFactory
+  ClaudeSimulado            hace de claude.exe en los tests, sin Claude y sin red
+  EvaluacionEncaje          mide cuánto acierta el análisis de encaje con ofertas inventadas (se lanza a mano y gasta cupo)
+tools/
+  ComprobarDatosPersonales  busca datos personales en el repositorio, el historial y los datos de la demo
+  RadarEmpleo.Demo          genera la carpeta y la BD de la demo para pasarles el comprobador
+web/                        front en Angular, una carpeta por funcionalidad
+prompts/                    plantillas y esquemas JSON de las tareas de Claude
+scripts/                    comprobar datos personales, regenerar los datos de la demo y pasar a PDF
+datos-ejemplo/              registro, perfil y ofertas inventados para probar la app
+docs/                       historia, decisiones, arquitectura, proceso, guía de diseño y planes (índice en docs/README.md)
 ```
 
 Algunas decisiones que me parecen interesantes:
