@@ -1,4 +1,3 @@
-import { Location } from '@angular/common';
 import {
   afterNextRender,
   Component,
@@ -11,7 +10,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
 import { CabeceraPagina } from '../../../shared/components/cabecera-pagina/cabecera-pagina';
 import { MovilService } from '../../services/movil.service';
@@ -45,12 +44,11 @@ export default class VincularPageComponent {
 
   constructor() {
     const fragmento = inject(ActivatedRoute).snapshot.fragment;
+    this.codigo = leerCodigo(fragmento);
     if (fragmento !== null) {
       // El código no se queda en la barra ni en el historial (ni en una captura de la pantalla)
-      const location = inject(Location);
-      location.replaceState(location.path());
+      void inject(Router).navigateByUrl('/vincular', { replaceUrl: true });
     }
-    this.codigo = leerCodigo(fragmento);
     if (this.codigo !== null) {
       this.canjear();
     }

@@ -3,7 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { CLAVE_TOKEN_MOVIL, MovilService } from '../../services/movil.service';
 import VincularPageComponent from './vincular-page.component';
@@ -46,6 +46,8 @@ describe('VincularPageComponent', () => {
   it('borra el código de la barra, lo canjea y dice «Móvil vinculado»', async () => {
     const { harness, pagina } = await abrir('/vincular#c=codigo-del-qr');
 
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/vincular');
     expect(TestBed.inject(Location).path(true)).toBe('/vincular');
     expect(pagina.textContent).toContain('Vinculando este móvil…');
 
