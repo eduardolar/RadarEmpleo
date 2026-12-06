@@ -213,6 +213,7 @@ public sealed partial class TokenMovilApiTests
     [InlineData("/api/ca\r\nndidaturas", "/api/candidaturas")]
     [InlineData("\u0000\u001b[31m/api\u007f\u0085", "[31m/api")]
     [InlineData("/api/ñandú ✓", "/api/ñandú ✓")]
+    [InlineData("/a\u2028b\u2029c\u202Ed", "/abcd")]
     [InlineData("", "")]
     [InlineData(null, "")]
     public void ParaLog_QuitaLosCaracteresDeControl(string? texto, string esperado) =>

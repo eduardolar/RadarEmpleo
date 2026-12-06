@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace RadarEmpleo.Api.Seguridad;
 
 /// <summary>
@@ -39,9 +41,13 @@ public sealed class AvisosLimitados
     public static string Sufijo(int callados) => callados == 0 ? "" : $" Y {callados} más sin avisar desde el aviso anterior.";
 
     /// <summary>
-    /// Un texto de la petición (la ruta, ya descodificada) para el log: sin caracteres de control, que podrían partir la
-    /// línea o fingir otra.
+    /// Un texto de la petición (la ruta, ya descodificada) para el log: sin caracteres de control, separadores de línea o
+    /// de párrafo ni caracteres de formato (como el que invierte el texto), que podrían partir la línea o fingir otra.
     /// </summary>
     public static string ParaLog(string? texto) =>
-        texto is null ? "" : texto.Any(char.IsControl) ? string.Concat(texto.Where(c => !char.IsControl(c))) : texto;
+        texto is null ? "" : texto.Any(Fuera) ? string.Concat(texto.Where(c => !Fuera(c))) : texto;
+
+    private static bool Fuera(char c) => char.IsControl(c)
+        || char.GetUnicodeCategory(c) is UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
+            or UnicodeCategory.Format;
 }
