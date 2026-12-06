@@ -597,3 +597,11 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 - **Decisión.** De cuatro maquetas propuestas, un mosaico de tarjetas (estilo «bento») en el que se ve todo de un vistazo, con un visor que abre cada vídeo sin salir de la página. Textos mínimos: un título y una frase como mucho, sin explicar lo que ya se ve.
 - **Descartado.** El carrusel: de un vistazo solo se ve una pantalla. Las otras tres maquetas.
 - **Consecuencias.** En marcha. Se está probando el mismo mosaico en Inicio de la app.
+
+<a id="d66"></a>
+## D66 · F12: lo que no es ni el PC ni el móvil recibe 403, también con un código válido (06/12/2026)
+
+- **Contexto.** El PR 3 de la F12 endurece los canales ([D50](#d50)): «Local» con un `Host` de la propia máquina y sin cabeceras de proxy, «Remoto» con el `Host` de `Movil:DireccionRemota`. Si no se cumple, el canal pasa a «Desconocido». Hasta ahora «Desconocido» se trataba como el móvil: con el código de un móvil vinculado, pasaba. Así, una web o un proceso del PC que llamara directo al puerto del móvil con un código robado seguiría entrando.
+- **Decisión.** En modo Local, cualquier petición del canal «Desconocido» recibe 403 con `codigo: "CanalNoPermitido"`, antes de mirar el código del móvil: también `canjear`, la web y `/health`. Lo que llega con `Tailscale-Funnel-Request` recibe 403 con `codigo: "Funnel"` por cualquier canal y también en la demo. `Movil:DireccionRemota` entra sola en `AllowedHosts` (solo en Local y solo si es un nombre válido). Cada 401 del remoto deja en el log el método, la ruta y la IP (la última de `X-Forwarded-For` si es una IP; si no, la de la conexión), nunca el código. El proxy de `ng serve` (`web/proxy.conf.json`, sin `xfwd` ni `changeOrigin`) no añade cabeceras y deja `Host: localhost:4200`, así que el PC no cambia.
+- **Descartado.** Seguir aceptando el código del móvil por «Desconocido». Devolver 400 o 401: el 401 haría que el móvil volviera a la pantalla de vincular sin que sirviera de nada.
+- **Consecuencias.** Sin `Movil:DireccionRemota`, el puerto del móvil no responde a nada. Si se apunta `tailscale serve` por error al puerto del PC, el móvil recibe 403 en vez de entrar como el PC. Los nombres de las cabeceras salen de lo que Tailscale documenta y están sin comprobar con Tailscale de verdad: falta el paso 0 ([F12-PLAN.md](planes/F12-PLAN.md) §4.1).
