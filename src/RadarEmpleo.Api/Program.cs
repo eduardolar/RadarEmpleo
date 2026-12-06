@@ -172,6 +172,8 @@ builder.Services.AddHostedService<ComprobacionEscuchaDemo>();
 builder.Services.AddOpenApi();
 // En la demo publicada: un limitador de peticiones por IP (solo en Demo); en los dos modos, el de canjear el código del móvil.
 ProteccionDemo.Registrar(builder.Services);
+// La web de wwwroot: index.html y el service worker, sin caché (para enterarse de una versión nueva).
+builder.Services.Configure<StaticFileOptions>(ArchivosWeb.Configurar);
 
 var app = builder.Build();
 

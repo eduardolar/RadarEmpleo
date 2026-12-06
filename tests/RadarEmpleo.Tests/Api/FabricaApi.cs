@@ -137,6 +137,8 @@ public sealed class FabricaApi : WebApplicationFactory<Program>
     {
         // La demo solo arranca en Production; en Local, Development, como con «dotnet run».
         builder.UseEnvironment(_modo == "Local" ? "Development" : "Production");
+        // Sin la web aunque compilar-web.ps1 haya dejado un wwwroot en el proyecto: los tests que la quieren ponen la suya.
+        builder.UseWebRoot(Path.Combine(_carpetaDatos, "sin-web"));
         var configuracion = new Dictionary<string, string?>
         {
             ["RadarEmpleo:RutaBaseDatos"] = _rutaBd,
