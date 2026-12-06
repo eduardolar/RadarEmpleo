@@ -1,0 +1,46 @@
+{
+  "modo": "Ok",
+  "esperaMs": 5000,
+  "costeUsd": 0.19,
+  "turnos": 1,
+  "salida": {
+    "propuestas": [
+      {
+        "apartado": "Titular",
+        "accion": "Cambiar",
+        "indice": null,
+        "despues": "Desarrollador .NET junior | C#, ASP.NET Core y Angular | Málaga o remoto",
+        "porque": "Dice el puesto que buscas y las tecnologías de tu CV de ejemplo, que es lo primero que se lee.",
+        "apoyos": ["Resumen: desarrollo con C#, ASP.NET Core, Entity Framework y Angular.", "Zona: Málaga o remoto."]
+      },
+      {
+        "apartado": "AcercaDe",
+        "accion": "Cambiar",
+        "indice": null,
+        "despues": "Desarrollo con C#, ASP.NET Core, Entity Framework y Angular. Mi último proyecto es un gestor de tareas de ejemplo con Azure Functions.\n\nBusco un puesto de desarrollador .NET, Angular o full stack, en Málaga o en remoto.",
+        "porque": "Cuenta lo que haces y lo que buscas con frases de tu CV y de tu perfil de ejemplo.",
+        "apoyos": [
+          "Resumen: desarrollo con C#, ASP.NET Core, Entity Framework y Angular.",
+          "Proyectos: gestor de tareas de ejemplo con Azure Functions.",
+          "Puestos: desarrollador .NET, Angular o full stack."
+        ]
+      },
+      {
+        "apartado": "Aptitud",
+        "accion": "Anadir",
+        "indice": null,
+        "despues": "Entity Framework",
+        "porque": "Está en tu CV de ejemplo y no en tus aptitudes.",
+        "apoyos": ["Resumen: desarrollo con C#, ASP.NET Core, Entity Framework y Angular."]
+      },
+      {
+        "apartado": "Aptitud",
+        "accion": "Anadir",
+        "indice": null,
+        "despues": "Azure (2 años)",
+        "porque": "Ejemplo inventado de propuesta que la app descarta: los años no están en el CV de ejemplo.",
+        "apoyos": ["Proyectos: gestor de tareas de ejemplo con Azure Functions."]
+      }
+    ]
+  }
+}

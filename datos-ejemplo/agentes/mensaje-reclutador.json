@@ -1,0 +1,11 @@
+{
+  "modo": "Ok",
+  "esperaMs": 3000,
+  "costeUsd": 0.04,
+  "turnos": 1,
+  "salida": {
+    "nota": "Hola: envié mi candidatura al puesto de desarrollador .NET hace unos días. Me gustaría conectar y seguir el proceso.",
+    "mensaje": "Hola:\n\nHace unos días envié mi candidatura al puesto de desarrollador .NET y quería saber si hay novedades en el proceso.\n\nDesarrollo con C#, ASP.NET Core, Entity Framework y Angular, y el puesto encaja con lo que busco.\n\nGracias por tu tiempo. Un saludo.",
+    "apoyos": ["Resumen: desarrollo con C#, ASP.NET Core, Entity Framework y Angular.", "Puestos: desarrollador .NET, Angular o full stack."]
+  }
+}

@@ -442,6 +442,28 @@ public sealed class AgentesApiTests
         Assert.Equal(0, await db.EjecucionesAgente.CountAsync(cancelacion));
     }
 
+    /// <summary>
+    /// F16: MejorarLinkedIn y MensajeReclutador ya tienen definición, pero hasta que lleguen sus manejadores la app no las
+    /// lanza: la cola responde que todavía no se puede y no crea nada.
+    /// </summary>
+    [Theory]
+    [InlineData(TareaAgente.MejorarLinkedIn)]
+    [InlineData(TareaAgente.MensajeReclutador)]
+    public async Task TareasDeLinkedIn_SinManejadorTodavia_NoSeEncolanNiCreanNada(TareaAgente tarea)
+    {
+        using var fabrica = Fabrica(manejadorDePrueba: false);
+        using (var ambito = fabrica.Services.CreateScope())
+            Assert.DoesNotContain(ambito.ServiceProvider.GetServices<IManejadorTarea>(), m => m.Definicion.Tarea == tarea);
+        Assert.NotNull(DefinicionesTareas.De(tarea));
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(
+            () => fabrica.Services.GetRequiredService<ColaEjecuciones>().EncolarAsync(tarea, cancelacion: TestContext.Current.CancellationToken));
+
+        Assert.Equal("Esta tarea todavía no se puede lanzar desde la app.", error.Message);
+        await using var leer = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(0, await leer.EjecucionesAgente.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public async Task Analizar_UnaOfertaCerrada_TerminaEnOkSinClaudeYConCoste0()
     {

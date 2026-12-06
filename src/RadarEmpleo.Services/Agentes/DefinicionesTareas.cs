@@ -13,8 +13,8 @@ public enum CarpetaTrabajo
 
 /// <summary>
 /// Lo fijo de una tarea: presupuesto, tiempo, carpeta y herramientas. Vive en código: el cliente nunca lo cambia, y de la
-/// configuración solo sale el modelo de ExtraerRegistro, el de Rastreo, el de Redactar, el de Revisar, el de MejorarPerfil, el de ResponderFormulario y el de PrepararEntrevista (<see cref="OpcionesEjecutor.ModeloExtraerRegistro"/>,
-/// <see cref="OpcionesEjecutor.ModeloRastreo"/>, <see cref="OpcionesEjecutor.ModeloRedactar"/>, <see cref="OpcionesEjecutor.ModeloRevisar"/>, <see cref="OpcionesEjecutor.ModeloMejorarPerfil"/>, <see cref="OpcionesEjecutor.ModeloResponderFormulario"/>, <see cref="OpcionesEjecutor.ModeloPrepararEntrevista"/>, con <see cref="ConModelo"/>), que no da más presupuesto, tiempo ni herramientas. En las listas, las marcas <see cref="DefinicionesTareas.MarcaNombreInforme"/> y
+/// configuración solo sale el modelo de ExtraerRegistro, el de Rastreo, el de Redactar, el de Revisar, el de MejorarPerfil, el de ResponderFormulario, el de PrepararEntrevista, el de MejorarLinkedIn y el de MensajeReclutador (<see cref="OpcionesEjecutor.ModeloExtraerRegistro"/>,
+/// <see cref="OpcionesEjecutor.ModeloRastreo"/>, <see cref="OpcionesEjecutor.ModeloRedactar"/>, <see cref="OpcionesEjecutor.ModeloRevisar"/>, <see cref="OpcionesEjecutor.ModeloMejorarPerfil"/>, <see cref="OpcionesEjecutor.ModeloResponderFormulario"/>, <see cref="OpcionesEjecutor.ModeloPrepararEntrevista"/>, <see cref="OpcionesEjecutor.ModeloMejorarLinkedIn"/>, <see cref="OpcionesEjecutor.ModeloMensajeReclutador"/>, con <see cref="ConModelo"/>), que no da más presupuesto, tiempo ni herramientas. En las listas, las marcas <see cref="DefinicionesTareas.MarcaNombreInforme"/> y
 /// <see cref="DefinicionesTareas.MarcaCarpetaDatos"/> las sustituye <see cref="ConstructorArgumentos"/>.
 /// </summary>
 /// <param name="Herramientas">El valor de <c>--tools</c> ("" para ninguna).</param>
@@ -100,7 +100,7 @@ public sealed record PartesTarea(int LargoParte, int MaximoPartes, decimal Presu
 /// <see cref="DominiosRastreo"/> y solo puede escribir su informe. Aunque no lea, se le siguen denegando
 /// <c>~/.claude</c>, la carpeta de datos de la app, <c>appsettings*.json</c> y las carpetas personales, por si una versión
 /// de Claude le diera una herramienta de lectura. Ninguna tarea tiene Bash, Agent ni Skill. Redactar y Revisar (F8) van
-/// también sin ninguna herramienta, como MejorarPerfil (F14b), ResponderFormulario (F10b) y PrepararEntrevista (F15). RellenarEnvio y ConfirmarEnvio todavía no tienen definición.
+/// también sin ninguna herramienta, como MejorarPerfil (F14b), ResponderFormulario (F10b), PrepararEntrevista (F15), MejorarLinkedIn y MensajeReclutador (F16). RellenarEnvio y ConfirmarEnvio todavía no tienen definición.
 /// </summary>
 public static class DefinicionesTareas
 {
@@ -221,9 +221,36 @@ public static class DefinicionesTareas
         NombrePrompt: "preparar-entrevista",
         SalidaConDatosPersonales: true);
 
+    // F16a (plan del 06/12): sin ninguna herramienta ni MCP, como MejorarPerfil. Lo que Eduardo pega de su LinkedIn, el CV
+    // que elige y el perfil le llegan como DATOS en el prompt; solo responde propuestas «después» por apartado con las frases
+    // en que se apoyan (la app pone el «antes» y las comprueba). Nunca abre LinkedIn: la app tampoco. Lo que responde son
+    // textos del perfil de Eduardo: el log no guarda la salida. El modelo se cambia con Agentes:ModeloMejorarLinkedIn.
+    public static readonly DefinicionTarea MejorarLinkedIn = new(
+        TareaAgente.MejorarLinkedIn, 0.60m, TimeSpan.FromMinutes(6), CarpetaTrabajo.Ejecucion,
+        Herramientas: "",
+        Permitidas: null,
+        Denegadas: null,
+        Modelo: null,
+        NombrePrompt: "mejorar-linkedin",
+        SalidaConDatosPersonales: true);
+
+    // F16b (plan del 06/12): sin ninguna herramienta ni MCP. La ficha, el análisis, la oferta, el perfil, el CV y lo que
+    // añade Eduardo (tipo, nombre y comentario) le llegan como DATOS en el prompt; solo responde la nota de conexión y el
+    // mensaje, que Eduardo copia y manda él. Datos de Eduardo: el log no guarda la salida. Con «sonnet»; se cambia con
+    // Agentes:ModeloMensajeReclutador.
+    public static readonly DefinicionTarea MensajeReclutador = new(
+        TareaAgente.MensajeReclutador, 0.20m, TimeSpan.FromMinutes(3), CarpetaTrabajo.Ejecucion,
+        Herramientas: "",
+        Permitidas: null,
+        Denegadas: null,
+        Modelo: "sonnet",
+        NombrePrompt: "mensaje-reclutador",
+        SalidaConDatosPersonales: true);
+
     /// <summary>Las que tienen definición.</summary>
     public static readonly IReadOnlyList<DefinicionTarea> Todas =
-        [AnalizarEncaje, ExtraerRegistro, Rastreo, Redactar, Revisar, MejorarPerfil, ResponderFormulario, PrepararEntrevista];
+        [AnalizarEncaje, ExtraerRegistro, Rastreo, Redactar, Revisar, MejorarPerfil, ResponderFormulario, PrepararEntrevista,
+         MejorarLinkedIn, MensajeReclutador];
 
     /// <summary>La definición de una tarea, o null si todavía no tiene (F9-F10).</summary>
     public static DefinicionTarea? De(TareaAgente tarea) => Todas.FirstOrDefault(d => d.Tarea == tarea);

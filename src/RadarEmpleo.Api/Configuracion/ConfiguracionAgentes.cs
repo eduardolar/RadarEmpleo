@@ -28,6 +28,8 @@ public static class ConfiguracionAgentes
             ModeloMejorarPerfil = SinEspaciosONull(agentes.ModeloMejorarPerfil),
             ModeloResponderFormulario = SinEspaciosONull(agentes.ModeloResponderFormulario),
             ModeloPrepararEntrevista = SinEspaciosONull(agentes.ModeloPrepararEntrevista),
+            ModeloMejorarLinkedIn = SinEspaciosONull(agentes.ModeloMejorarLinkedIn),
+            ModeloMensajeReclutador = SinEspaciosONull(agentes.ModeloMensajeReclutador),
             EditarPerfil = radar.EditarPerfil
         };
     }
@@ -35,7 +37,8 @@ public static class ConfiguracionAgentes
     private static string? SinEspaciosONull(string? valor) => string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
 
     /// <summary>
-    /// <c>Agentes:ModeloExtraerRegistro</c>, <c>Agentes:ModeloRastreo</c>, <c>Agentes:ModeloRedactar</c>, <c>Agentes:ModeloRevisar</c>, <c>Agentes:ModeloMejorarPerfil</c>, <c>Agentes:ModeloResponderFormulario</c> y <c>Agentes:ModeloPrepararEntrevista</c>, cada uno vacío (el de la definición) o un nombre
+    /// <c>Agentes:ModeloExtraerRegistro</c>, <c>Agentes:ModeloRastreo</c>, <c>Agentes:ModeloRedactar</c>, <c>Agentes:ModeloRevisar</c>, <c>Agentes:ModeloMejorarPerfil</c>, <c>Agentes:ModeloResponderFormulario</c>,
+    /// <c>Agentes:ModeloPrepararEntrevista</c>, <c>Agentes:ModeloMejorarLinkedIn</c> y <c>Agentes:ModeloMensajeReclutador</c>, cada uno vacío (el de la definición) o un nombre
     /// de modelo (<see cref="ConstructorArgumentos.EsModeloValido"/>, la misma regla con la que se montan los argumentos).
     /// </summary>
     /// <exception cref="InvalidOperationException">Alguno no es un nombre de modelo válido.</exception>
@@ -48,6 +51,8 @@ public static class ConfiguracionAgentes
         ExigirModeloValido(agentes.ModeloMejorarPerfil, nameof(OpcionesAgentes.ModeloMejorarPerfil));
         ExigirModeloValido(agentes.ModeloResponderFormulario, nameof(OpcionesAgentes.ModeloResponderFormulario));
         ExigirModeloValido(agentes.ModeloPrepararEntrevista, nameof(OpcionesAgentes.ModeloPrepararEntrevista));
+        ExigirModeloValido(agentes.ModeloMejorarLinkedIn, nameof(OpcionesAgentes.ModeloMejorarLinkedIn));
+        ExigirModeloValido(agentes.ModeloMensajeReclutador, nameof(OpcionesAgentes.ModeloMensajeReclutador));
     }
 
     private static void ExigirModeloValido(string? modelo, string clave)

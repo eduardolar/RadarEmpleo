@@ -1,0 +1,49 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["propuestas"],
+  "properties": {
+    "propuestas": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["apartado", "accion", "indice", "despues", "porque", "apoyos"],
+        "properties": {
+          "apartado": {
+            "type": "string",
+            "enum": ["Titular", "AcercaDe", "Aptitud", "Experiencia"]
+          },
+          "accion": {
+            "type": "string",
+            "enum": ["Cambiar", "Anadir", "Quitar"]
+          },
+          "indice": {
+            "type": ["integer", "null"],
+            "minimum": 1
+          },
+          "despues": {
+            "type": "string",
+            "maxLength": 2600
+          },
+          "porque": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "apoyos": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      }
+    }
+  }
+}
