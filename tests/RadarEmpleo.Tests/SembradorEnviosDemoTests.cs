@@ -1,3 +1,5 @@
+extern alias comprobador;
+
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -15,6 +17,7 @@ using RadarEmpleo.Services.Correo;
 using RadarEmpleo.Services.Curriculum;
 using RadarEmpleo.Services.Demo;
 using RadarEmpleo.Tests.Api;
+using comprobador::RadarEmpleo.ComprobarDatosPersonales;
 
 namespace RadarEmpleo.Tests;
 
@@ -23,8 +26,8 @@ namespace RadarEmpleo.Tests;
 /// Enviada, su seguimiento y su nota; un borrador EsperaTuOk cuya vista previa cuadra con los PDF del disco; uno
 /// SinConfirmar; y por portal (F10, PR 5) uno por LinkedIn ya Enviada con su texto pegado y otro en LoTerminasTu cuya hoja se
 /// ve sin acciones; ninguno en Enviando; <c>radar/envios.md</c> como lo escribe la app; la ficha los enseña por la API; al
-/// arrancar otra vez no cambian; y en la demo nada los envía ni los cambia (403). Con BD y carpetas temporales: ningún test
-/// sale a la red.
+/// arrancar otra vez no cambian; en la demo nada los envía ni los cambia (403); y la salida pasa el comprobador de datos
+/// personales. Con BD y carpetas temporales: ningún test sale a la red.
 /// </summary>
 public sealed class SembradorEnviosDemoTests : ArnesSqliteTests, IDisposable
 {
@@ -235,11 +238,12 @@ public sealed class SembradorEnviosDemoTests : ArnesSqliteTests, IDisposable
         using var http = demo.CreateClient();
         var factory = demo.Services.GetRequiredService<IDbContextFactory<AppDbContext>>();
         var antes = await FotoAsync(factory);
-        Envio borrador, sinConfirmar;
+        Envio borrador, sinConfirmar, pendiente;
         await using (var db = await factory.CreateDbContextAsync())
         {
             borrador = await db.Envios.SingleAsync(e => e.Estado == EstadoEnvio.EsperaTuOk);
             sinConfirmar = await db.Envios.SingleAsync(e => e.Estado == EstadoEnvio.SinConfirmar);
+            pendiente = await db.Envios.SingleAsync(e => e.Estado == EstadoEnvio.LoTerminasTu);
         }
 
         var peticiones = new (string Metodo, string Url, object Cuerpo)[]
@@ -249,7 +253,9 @@ public sealed class SembradorEnviosDemoTests : ArnesSqliteTests, IDisposable
             ("POST", $"/api/envios/{borrador.Id}/cancelar", new { }),
             ("POST", $"/api/envios/{sinConfirmar.Id}/ya-enviada", new { }),
             ("POST", $"/api/envios/{sinConfirmar.Id}/no-salio", new { }),
-            ("POST", $"/api/candidaturas/{sinConfirmar.CandidaturaId}/envios", new CrearEnvioRequest(CanalEnvio.Correo))
+            ("POST", $"/api/candidaturas/{sinConfirmar.CandidaturaId}/envios", new CrearEnvioRequest(CanalEnvio.Correo)),
+            ("POST", $"/api/envios/{pendiente.Id}/ya-la-he-enviado", new YaLaHeEnviadoRequest(pendiente.HashResumen, "Solicitud enviada")),
+            ("POST", $"/api/envios/{pendiente.Id}/cancelar", new { })
         };
         foreach (var (metodo, url, cuerpo) in peticiones)
         {
@@ -264,6 +270,60 @@ public sealed class SembradorEnviosDemoTests : ArnesSqliteTests, IDisposable
 
         Assert.Equal(antes, await FotoAsync(factory));
     }
+
+    /// <summary>
+    /// La hoja del pendiente por InfoJobs se ve entera (el enlace, el CV con sus bytes y el resumen que se compara al decir
+    /// «Ya la he enviado»), pero sin acciones aunque la petición se haga pasar por el PC: lo de la hoja lo pinta el front.
+    /// </summary>
+    [Theory]
+    [InlineData(CanalPeticion.Local)]
+    [InlineData(CanalPeticion.Publico)]
+    public async Task EnLaDemo_LaHojaDelPendienteSeVe_SinAcciones(CanalPeticion canal)
+    {
+        using var demo = new FabricaApi("Demo", canal: canal);
+        using var http = demo.CreateClient();
+        Envio pendiente, porLinkedIn;
+        await using (var db = await demo.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
+        {
+            pendiente = await db.Envios.SingleAsync(e => e.Estado == EstadoEnvio.LoTerminasTu);
+            porLinkedIn = await db.Envios.SingleAsync(e => e.Canal == CanalEnvio.LinkedIn);
+        }
+
+        var hoja = (await http.GetFromJsonAsync<HojaSolicitudDto>($"/api/envios/{pendiente.Id}/hoja", FabricaApi.Json))!;
+
+        Assert.Equal((pendiente.Id, CanalEnvio.InfoJobs, "https://empleo.example.com/ofertas/4006", (string?)null, 0, 0, pendiente.HashResumen, false),
+            (hoja.EnvioId, hoja.Canal, hoja.Enlace, hoja.TextoCarta, hoja.RespuestasHabituales.Count, hoja.Avisos.Count, hoja.HashResumen,
+                hoja.PuedeDecirQueLaEnviaste));
+        var cv = Assert.Single(hoja.Adjuntos);
+        Assert.Equal(("CV_Ejemplo_Persona_NET_FaroNorteSistemas.pdf", TipoAdjunto.Cv,
+                new FileInfo(Path.Combine(FabricaApi.CarpetaDatosEjemplo, PreparadorCarpetaDemo.CvDeEjemplo)).Length),
+            (cv.Nombre, cv.Tipo, cv.Bytes));
+        // La del enviado por LinkedIn también se puede ver, igual de sin acciones.
+        var enviada = (await http.GetFromJsonAsync<HojaSolicitudDto>($"/api/envios/{porLinkedIn.Id}/hoja", FabricaApi.Json))!;
+        Assert.Equal((CanalEnvio.LinkedIn, "https://empleo.example.com/ofertas/4010", false), (enviada.Canal, enviada.Enlace, enviada.PuedeDecirQueLaEnviaste));
+    }
+
+    /// <summary>
+    /// Lo que deja la demo (la Curriculum y la BD, también los textos de los envíos por portal) pasa el comprobador de datos
+    /// personales en modo «carpeta», como en el CI con <c>regenerar-datos-demo.ps1</c>, con los patrones del repositorio.
+    /// </summary>
+    [Fact]
+    public async Task LaSalida_PasaElComprobadorDeDatosPersonales()
+    {
+        await Sembrador().SembrarAsync();
+        await using (var db = CreateContext())
+            await db.Database.ExecuteSqlRawAsync("VACUUM INTO {0}", Path.Combine(_raiz, "radar-demo.db"));
+
+        var salida = new StringWriter();
+        var codigo = Consola.Ejecutar(["carpeta", _raiz, "--config", Path.Combine(AppContext.BaseDirectory, "datos-personales")], salida, null);
+
+        Assert.Equal([AvisoSinListaPrivada, "Sin datos personales."], salida.ToString().ReplaceLineEndings("\n").TrimEnd('\n').Split('\n'));
+        Assert.Equal(0, codigo);
+    }
+
+    /// <summary>Lo que dice el comprobador cuando solo busca los patrones genéricos (aquí no hay lista privada).</summary>
+    private const string AvisoSinListaPrivada =
+        "Aviso: sin lista privada (DATOS_PERSONALES_PRIVADOS o --privados): solo se buscan los patrones genéricos.";
 
     /// <summary>Los envíos y las candidaturas con todo lo que puede cambiar al enviar, en un texto.</summary>
     private static async Task<string> FotoAsync(IDbContextFactory<AppDbContext> factory)
