@@ -39,7 +39,7 @@ public static class MensajesEjecucion
 
     /// <summary>El siguiente paso de una preparación de CV y carta no cabe en su tope de uso (<see cref="OpcionesEjecutor.TopePreparacionUsd"/>).</summary>
     public const string TopePreparacion =
-        "Esta preparación ha llegado a su tope de uso estimado y se ha parado para que no gaste más. Si quieres seguir, pide una nueva.";
+        "Esta preparación ha llegado a su tope de uso estimado y se ha parado para que no gaste más.";
 
     /// <summary>Una ejecución que es un paso de una preparación no se reintenta suelta: la reintenta la preparación.</summary>
     public const string PasoDePreparacion =

@@ -58,7 +58,7 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
         "salido, no se puede.";
     public const string MensajeCorregidaAMano =
         "Has corregido a mano el CV o la carta de esta preparación: el revisor no vería tu corrección, porque revisa los " +
-        "documentos que preparó la app. Para revisarla otra vez, empieza otra preparación.";
+        "documentos que preparó la app.";
 
     /// <summary>Lo que va en el sitio de la persona en los nombres previstos si falta en la configuración.</summary>
     public const string MarcadorPersona = "Persona";
@@ -476,7 +476,9 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
             p.CosteUsd, p.Error, p.EstadoAlFallar,
             p.FechaAlta, p.Inicio, p.FechaEstado, p.Fin,
             p.PuedeCancelar, p.PuedeReintentar, p.PuedeUsarIgualmente,
-            p.PuedeVolverARevisar, p.RevisandoOtraVez, p.AvisoRevision);
+            // Tras «Ya lo he corregido» la API daría 409 (el revisor no vería la corrección): no se ofrece.
+            p.PuedeVolverARevisar && InformePreparacion.Leer(p.InformeRevisorJson)?.Corregidos is not { Count: > 0 },
+            p.RevisandoOtraVez, p.RevisionCancelada ? null : p.AvisoRevision, p.RevisionCancelada);
     }
 
     /// <summary>
