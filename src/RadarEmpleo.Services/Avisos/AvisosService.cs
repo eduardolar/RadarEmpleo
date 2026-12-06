@@ -78,6 +78,7 @@ public sealed class AvisosService(IDbContextFactory<AppDbContext> factory, ICloc
         await using var db = await factory.CreateDbContextAsync(cancelacion);
         var pendientes = (await db.SuscripcionesAviso
                 .Where(s => s.DispositivoMovil!.FechaRevocado == null && (s.UltimoResumen == null || s.UltimoResumen != hoy))
+                .OrderBy(s => s.Id)
                 .ToListAsync(cancelacion))
             .Where(s => PuedeIntentar(s.Id, hoy, ahora)).ToList();
         if (pendientes.Count == 0) return 0;

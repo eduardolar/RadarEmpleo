@@ -42,10 +42,17 @@ public class AvisosServiceTests : ArnesSqliteTests
         return movil.Id;
     }
 
+    /// <summary>Un móvil suscrito; con <paramref name="desvinculado"/>, desvinculado después (sin el disparador de la migración: la suscripción se queda).</summary>
     private async Task<int> SuscritoAsync(string nombre = "Móvil de Ana", bool desvinculado = false, string endpoint = Endpoint)
     {
-        var id = await MovilAsync(nombre, desvinculado);
+        var id = await MovilAsync(nombre);
         await _servicio.SuscribirAsync(id, Peticion(endpoint), _ct);
+        if (desvinculado)
+        {
+            await using var db = CreateContext();
+            await db.DispositivosMovil.Where(d => d.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(d => d.FechaRevocado, (DateTime?)AhoraInicial), _ct);
+        }
         return id;
     }
 
@@ -267,6 +274,21 @@ public class AvisosServiceTests : ArnesSqliteTests
     }
 
     [Fact]
+    public async Task SiSeCancelaAMitad_LosYaAvisadosQuedanGuardados()
+    {
+        await SuscritoAsync("Móvil de Ana");
+        await SuscritoAsync("Tableta de Ana", endpoint: Endpoint + "-roto");
+        await RecordatorioAsync(Nueve);
+        var servicio = new AvisosService(Factory, Reloj, new EmisorQueRevienta(_emisor, Endpoint + "-roto", new OperationCanceledException()),
+            NullLogger<AvisosService>.Instance);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => servicio.EnviarResumenSiTocaAsync(_ct));
+
+        Assert.Equal([Endpoint], _emisor.Avisos.Select(a => a.Destino.Endpoint));
+        Assert.Equal(new DateOnly?[] { new DateOnly(2026, 10, 28), null }, (await SuscripcionesAsync()).Select(s => s.UltimoResumen));
+    }
+
+    [Fact]
     public async Task Suscribir_UnMovilYaDesvinculado_Da409_SinGuardarNada()
     {
         var id = await MovilAsync(desvinculado: true);
@@ -298,14 +320,17 @@ public class AvisosServiceTests : ArnesSqliteTests
         Assert.Equal(Endpoint, Assert.Single(await SuscripcionesAsync()).Endpoint);
     }
 
-    /// <summary>Emisor que lanza al mandar a <paramref name="roto"/> (como un cifrado imposible) y pasa lo demás al falso.</summary>
-    private sealed class EmisorQueRevienta(EmisorAvisosFalso falso, string roto) : IEmisorAvisos
+    /// <summary>
+    /// Emisor que lanza <paramref name="error"/> (por defecto, un cifrado imposible) al mandar a <paramref name="roto"/> y pasa
+    /// lo demás al falso.
+    /// </summary>
+    private sealed class EmisorQueRevienta(EmisorAvisosFalso falso, string roto, Exception? error = null) : IEmisorAvisos
     {
         public string ClavePublica() => falso.ClavePublica();
 
         public Task<ResultadoAviso> EnviarAsync(DestinoAviso destino, string contenido, TimeSpan vigencia, CancellationToken cancelacion) =>
             destino.Endpoint == roto
-                ? throw new CryptographicException("El punto no está en la curva.")
+                ? throw error ?? new CryptographicException("El punto no está en la curva.")
                 : falso.EnviarAsync(destino, contenido, vigencia, cancelacion);
     }
 
