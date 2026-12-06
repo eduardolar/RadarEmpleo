@@ -6,9 +6,9 @@
   "salida": {
     "cv": {
       "cambios": [
-        { "tramo": "p1.t1", "texto": "Desarrollador/a .NET y Angular junior (titular inventado para pruebas)" },
+        { "tramo": "p2.t1", "texto": "Desarrollador/a .NET y Angular junior (titular inventado para pruebas)" },
         { "tramo": "p3.t1", "texto": "Perfil de ejemplo: desarrollo de API con .NET y de pantallas con Angular en un proyecto propio inventado." },
-        { "tramo": "p7.t1", "texto": "Aptitudes de ejemplo: C#, .NET, Angular, SQL." }
+        { "tramo": "p4.t1", "texto": "Proyectos: API de ejemplo con .NET y su parte web con Angular." }
       ]
     },
     "carta": {
@@ -21,7 +21,7 @@
     "cambios": [
       "Titular: ahora nombra .NET y Angular, como la oferta (dato inventado).",
       "Perfil: empieza por el proyecto de ejemplo con .NET.",
-      "Aptitudes: C# y .NET pasan al principio."
+      "Proyectos: el de ejemplo con .NET y Angular pasa delante."
     ],
     "puentes": ["Azure: no lo tiene; en la entrevista, contar el despliegue del proyecto de ejemplo (dato inventado)."],
     "dudas": ["La oferta de ejemplo no dice el tipo de contrato."]
