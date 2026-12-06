@@ -1,6 +1,18 @@
 {
   "_leeme": "Excepciones del comprobador de datos personales: el texto exacto que se permite en esos archivos (globs con «/», «*» y «**»). Cada una necesita su motivo: sin él, el comprobador falla. Nunca pongas aquí datos reales: un dato real se quita, no se permite. Los tokens inventados llevan una letra como escape JSON (el valor es el mismo) para que el secret scanning de GitHub no los tome por claves reales.",
   "permitidos": [
+    {"archivo": "tests/RadarEmpleo.Tests/*Formulario*Tests.cs", "texto": "600 123 456", "motivo": "Dato inventado de los tests de las respuestas de formulario: tiene que contar como dato personal."},
+    {"archivo": "tests/RadarEmpleo.Tests/*Formulario*Tests.cs", "texto": "+34 600-12-34-56", "motivo": "Dato inventado de los tests de las respuestas de formulario: tiene que contar como dato personal."},
+    {"archivo": "tests/RadarEmpleo.Tests/*Formulario*Tests.cs", "texto": "612345678", "motivo": "Dato inventado de los tests de las respuestas de formulario: tiene que contar como dato personal."},
+    {"archivo": "tests/RadarEmpleo.Tests/*Formulario*Tests.cs", "texto": "12345678z", "motivo": "Dato inventado de los tests de las respuestas de formulario: tiene que contar como dato personal."},
+    {"archivo": "tests/RadarEmpleo.Tests/*Formulario*Tests.cs", "texto": "12345678Z", "motivo": "Dato inventado de los tests de las respuestas de formulario: tiene que contar como dato personal."},
+    {"archivo": "tests/RadarEmpleo.Tests/*Formulario*Tests.cs", "texto": "X1234567L", "motivo": "Dato inventado de los tests de las respuestas de formulario: tiene que contar como dato personal."},
+    {"archivo": "tests/RadarEmpleo.Tests/*Formulario*Tests.cs", "texto": "+34 (600) 123 456", "motivo": "Dato inventado de los tests de las respuestas de formulario: tiene que contar como dato personal."},
+    {"archivo": "tests/RadarEmpleo.Tests/*Formulario*Tests.cs", "texto": "12345678-Z", "motivo": "Dato inventado de los tests de las respuestas de formulario: tiene que contar como dato personal."},
+    {"archivo": "tests/RadarEmpleo.Tests/*Formulario*Tests.cs", "texto": "12345678 Z", "motivo": "Dato inventado de los tests de las respuestas de formulario: tiene que contar como dato personal."},
+    {"archivo": "tests/RadarEmpleo.Tests/*Formulario*Tests.cs", "texto": "X-1234567-L", "motivo": "Dato inventado de los tests de las respuestas de formulario: tiene que contar como dato personal."},
+    {"archivo": "tests/RadarEmpleo.Tests/*Formulario*Tests.cs", "texto": "600123456", "motivo": "Dato inventado de los tests de las respuestas de formulario: tiene que contar como dato personal."},
+    {"archivo": "tests/RadarEmpleo.Tests/*Formulario*Tests.cs", "texto": "+34 600 123 456", "motivo": "Dato inventado de los tests de las respuestas de formulario: tiene que contar como dato personal."},
     {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "600 000 000", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
     {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "600 000 001", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
     {"archivo": "tests/RadarEmpleo.Tests/ComprobarDatosPersonales*Tests.cs", "texto": "600 000 099", "motivo": "Dato inventado de los tests del comprobador: tiene que dar positivo."},
