@@ -193,7 +193,7 @@ El móvil usa la misma web, servida por la API e instalada como app (PWA). Llega
 
     Nunca `tailscale funnel` (lo abriría a internet) ni `serve` hacia 5180 o 4200 (el móvil entraría como el PC).
 6. En el PC, Ajustes → Móvil → «Vincular un móvil», y escanea el QR con la cámara del móvil.
-7. En Chrome del móvil, menú → «Instalar app». Si el PC no responde, la app enseña lo último que viste (hasta 7 días). Al desvincular el móvil, se borra.
+7. En Chrome del móvil, menú → «Instalar app». Si el PC no responde, la app enseña lo último que viste (hasta 7 días). Al desvincularlo desde el propio móvil, se borra; si lo desvinculas desde el PC, el móvil lo conserva hasta que vuelve a conectar con él.
 
 Para apagarlo: `tailscale serve reset`.
 
