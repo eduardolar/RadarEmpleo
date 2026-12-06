@@ -43,15 +43,19 @@ public sealed class SembradorAgentesDemoTests : ArnesSqliteTests, IDisposable
         await using var db = CreateContext();
         var preparaciones = await db.Preparaciones.Include(p => p.Candidatura).ThenInclude(c => c.Empresa).Include(p => p.Documentos)
             .OrderBy(p => p.Id).ToListAsync();
-        // Las dos últimas son las de los envíos de ejemplo (SembradorEnviosDemo), en la carpeta de la semana pasada.
+        // Las cuatro últimas son las de los envíos de ejemplo (SembradorEnviosDemo): las del correo, en la carpeta de la semana
+        // pasada, y las de los dos por portal, con su canal previsto.
         Assert.Equal([("Pinar Cloud", EstadoPreparacion.Lista, "Semana 2026-11-30 (30 nov - 6 dic)"),
                 ("Marea Fintech", EstadoPreparacion.ConFallos, "Semana 2026-11-30 (30 nov - 6 dic)"),
                 ("Nubeclara Software", EstadoPreparacion.Error, "Semana 2026-11-30 (30 nov - 6 dic)"),
                 ("Sauce Energía", EstadoPreparacion.Lista, "Semana 2026-11-23 (23 - 29 nov)"),
-                ("Olivo Consultores", EstadoPreparacion.Lista, "Semana 2026-11-23 (23 - 29 nov)")],
+                ("Olivo Consultores", EstadoPreparacion.Lista, "Semana 2026-11-23 (23 - 29 nov)"),
+                ("Quimera Games", EstadoPreparacion.Lista, "Semana 2026-11-16 (16 - 22 nov)"),
+                ("Faro Norte Sistemas", EstadoPreparacion.Lista, "Semana 2026-11-30 (30 nov - 6 dic)")],
             preparaciones.Select(p => (p.Candidatura.Empresa.Nombre, p.Estado, p.CarpetaSemana)));
         Assert.All(preparaciones, p => Assert.Equal(SembradorAgentesDemo.CvPartida, p.CvPartidaRuta));
-        Assert.Equal([2, 1], preparaciones[3..].Select(p => p.Documentos.Count));
+        Assert.Equal([2, 1, 1, 1], preparaciones[3..].Select(p => p.Documentos.Count));
+        Assert.Equal([null, null, null, null, null, CanalEnvio.LinkedIn, CanalEnvio.InfoJobs], preparaciones.Select(p => p.CanalPrevisto));
         Assert.True(File.Exists(Path.Combine(Curriculum, SembradorAgentesDemo.CvPartida)));
 
         var lista = preparaciones[0];
@@ -153,7 +157,7 @@ public sealed class SembradorAgentesDemoTests : ArnesSqliteTests, IDisposable
         fechas.AddRange(envios.SelectMany(e => new[] { ("envío alta", (DateTime?)e.FechaAlta), ("envío estado", e.FechaEstado),
             ("envío confirmado", e.ConfirmadoEn), ("envío salió", e.FechaEnvio) }));
 
-        Assert.Equal((4, 5, 3), (ejecuciones.Count, preparaciones.Count, envios.Count));
+        Assert.Equal((4, 7, 5), (ejecuciones.Count, preparaciones.Count, envios.Count));
         Assert.DoesNotContain(fechas, f => f.Fecha > ahora);
         // Lo de hoy, adelantado entero: acaba 15 minutos antes de ahora y dura lo mismo (el rastreo, 2 min; el Error, 11).
         var rastreo = ejecuciones[2];

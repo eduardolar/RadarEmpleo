@@ -152,9 +152,9 @@ public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, ICloc
             Mover(Mover(Alta("Lince Analítica", "Técnico/a de soporte con .NET", Modalidad.Hibrido, "Sevilla", Encaje.Medio, -6),
                 Descartada, -5, MotivoDescarte.DecisionPropia), EstadoCandidatura.Detectada, -3, comentario: "Me lo he vuelto a pensar");
 
-            // Preparadas, con su CV de esta semana
-            Cv(Nota(Mover(Alta("Faro Norte Sistemas", "Desarrollador/a Full Stack .NET y Angular", Modalidad.Remoto, null, Encaje.Alto, -5), Preparada, -1),
-                "CV adaptado: destacar el proyecto de Angular y las pruebas automáticas.", -1), hoy, "FaroNorte", -1);
+            // Preparadas, con su CV de esta semana (el de Faro Norte Sistemas lo publica su preparación: SembradorEnviosDemo)
+            Nota(Mover(Alta("Faro Norte Sistemas", "Desarrollador/a Full Stack .NET y Angular", Modalidad.Remoto, null, Encaje.Alto, -5), Preparada, -1),
+                "CV adaptado: destacar el proyecto de Angular y las pruebas automáticas.", -1);
             Cv(Mover(Alta("Marea Fintech", "Desarrollador/a backend .NET", Modalidad.Hibrido, "Barcelona", Encaje.Medio, -6), Preparada, -2),
                 hoy, "MareaFintech", -2);
             Pendiente(Mover(Alta("Olivo Consultores", "Analista programador/a .NET", Modalidad.Presencial, "Madrid", Encaje.Medio, -8), Preparada, -3),
@@ -162,7 +162,8 @@ public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, ICloc
             Mover(Alta("Pinar Cloud", "Desarrollador/a .NET con Azure", Modalidad.Remoto, null, Encaje.TiroLargo, -3), Preparada, -1);
 
             // Enviadas: el seguimiento a 7 días queda vencido, para hoy, para dentro de unos días o ya hecho
-            Mover(Mover(Alta("Quimera Games", "Programador/a C# (Unity)", Modalidad.Remoto, null, Encaje.Medio, -12), Preparada, -10), Enviada, -9);
+            // La de Quimera Games la pasa a Enviada su solicitud por LinkedIn, hace nueve días (SembradorEnviosDemo).
+            Mover(Alta("Quimera Games", "Programador/a C# (Unity)", Modalidad.Remoto, null, Encaje.Medio, -12), Preparada, -10).Portal = "LinkedIn";
             Cv(Mover(Mover(Alta("Retama Salud", "Desarrollador/a .NET para software sanitario", Modalidad.Hibrido, "Zaragoza", Encaje.Alto, -10),
                 Preparada, -8), Enviada, -7), hoy.AddDays(-7), "RetamaSalud", -8);
             // La de Sauce Energía la pasa a Enviada su correo, hace tres días (SembradorEnviosDemo).
