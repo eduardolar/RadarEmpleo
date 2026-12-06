@@ -68,8 +68,8 @@ public sealed record ContextoAutomatico
     // El borrador
 
     /// <summary>
-    /// False al crearlo (todavía no hay borrador: los tres de abajo no cuentan); true al volver a mirarlo, y entonces le
-    /// faltan los hashes o la fecha, pasa a manual.
+    /// False al crearlo (todavía no hay borrador: los tres de abajo no cuentan); true al volver a mirarlo: si le faltan
+    /// los hashes o la fecha, pasa a manual.
     /// </summary>
     public required bool EsBorradorExistente { get; init; }
     /// <summary>El <see cref="Envio.HashResumen"/> guardado al programarlo.</summary>
@@ -243,7 +243,7 @@ public static class ReglasEnvioAutomatico
                || !string.Equals(c.HashProgramado, c.HashActual, StringComparison.OrdinalIgnoreCase), MotivoCambiado);
             Si(c.EsperandoDesde is not { } desde || c.AhoraUtc - desde > TimeSpan.FromHours(HorasMaximasEsperando), MotivoMuchaEspera);
         }
-        // Fuera de rango, el cálculo de la hora no acabaría nunca.
+        // Fuera de 1-5 no ha pasado por CambiarLimite; con 0 o menos, el cálculo de la hora no acabaría nunca.
         Si(c.Ajustes.LimiteDiario is < AjustesEnvio.LimiteMinimo or > AjustesEnvio.LimiteMaximo, MotivoLimiteNoValido);
         return motivos;
     }
