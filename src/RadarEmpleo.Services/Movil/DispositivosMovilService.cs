@@ -77,9 +77,10 @@ public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> fac
     /// Canjea el código del QR por el token de un móvil nuevo. 409 si el código no vale, ya se ha usado o ha caducado (y un
     /// aviso en el log con el motivo, nunca con el código). Tras <see cref="LimiteCanjear.PorMinuto"/> fallos con un código
     /// bien formado en un minuto, <see cref="DemasiadosIntentosException"/> (429) aunque el código sea bueno; un código mal
-    /// formado no cuenta.
+    /// formado no cuenta. Si el móvil ya estaba vinculado y manda su <paramref name="tokenAnterior"/>, ese móvil queda
+    /// desvinculado en la misma operación: al escanear un QR nuevo, el token viejo deja de valer (si el canje falla, sigue).
     /// </summary>
-    public async Task<MovilVinculadoDto> CanjearAsync(string? codigo)
+    public async Task<MovilVinculadoDto> CanjearAsync(string? codigo, string? tokenAnterior = null)
     {
         var ahora = reloj.AhoraUtc;
         var hash = ReglasMovil.FormatoValido(codigo) ? ReglasMovil.Hash(codigo!) : null;
@@ -108,8 +109,16 @@ public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> fac
         try
         {
             await using var db = await factory.CreateDbContextAsync();
+            await using var transaccion = await db.Database.BeginTransactionAsync();
+            if (ReglasMovil.FormatoValido(tokenAnterior))
+            {
+                var hashAnterior = ReglasMovil.Hash(tokenAnterior!);
+                await db.DispositivosMovil.Where(d => d.HashToken == hashAnterior && d.FechaRevocado == null)
+                    .ExecuteUpdateAsync(s => s.SetProperty(d => d.FechaRevocado, (DateTime?)ahora));
+            }
             db.DispositivosMovil.Add(dispositivo);
             await db.SaveChangesAsync();
+            await transaccion.CommitAsync();
         }
         catch
         {

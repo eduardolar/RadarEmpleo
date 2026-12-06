@@ -93,6 +93,52 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
         Assert.Equal(CodigosMovil.CodigoUsado, (await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.CanjearAsync(codigo))).Codigo);
     }
 
+    /// <summary>
+    /// El móvil ya vinculado escanea un QR nuevo y manda su token de antes: ese vínculo se da de baja en el mismo canje y
+    /// los demás móviles siguen igual. Un token que no es de nadie (o ya desvinculado) no impide el canje.
+    /// </summary>
+    [Fact]
+    public async Task Canjear_ConElTokenAnterior_DesvinculaEseMovil_YNingunOtro()
+    {
+        var ana = await _servicio.CanjearAsync(Codigo(_servicio.CrearVinculo("Móvil de Ana")));
+        var luis = await _servicio.CanjearAsync(Codigo(_servicio.CrearVinculo("Móvil de Luis")));
+        Reloj.Avanzar(TimeSpan.FromHours(1));
+
+        var nuevo = await _servicio.CanjearAsync(Codigo(_servicio.CrearVinculo("Móvil de Ana (nuevo)")), ana.Token);
+
+        Assert.Null(await _servicio.ValidarAsync(ana.Token));
+        Assert.Equal(nuevo.Id, await _servicio.ValidarAsync(nuevo.Token));
+        Assert.Equal(luis.Id, await _servicio.ValidarAsync(luis.Token));
+        await using (var db = CreateContext())
+        {
+            Assert.Equal([(ana.Id, (DateTime?)AhoraInicial.AddHours(1)), (luis.Id, null), (nuevo.Id, null)],
+                (await db.DispositivosMovil.OrderBy(d => d.Id).ToListAsync()).Select(d => (d.Id, d.FechaRevocado)));
+        }
+
+        // Con el token ya desvinculado, uno que no es de nadie o uno mal formado, el canje sale igual y no toca a nadie más.
+        foreach (var anterior in new[] { ana.Token, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ0123-_6", "no es un token" })
+            await _servicio.CanjearAsync(Codigo(_servicio.CrearVinculo("Otro")), anterior);
+        await using (var db = CreateContext())
+        {
+            Assert.Equal(AhoraInicial.AddHours(1), (await db.DispositivosMovil.SingleAsync(d => d.Id == ana.Id)).FechaRevocado);
+            Assert.Equal(5, await db.DispositivosMovil.CountAsync(d => d.FechaRevocado == null));
+        }
+    }
+
+    /// <summary>Si el móvil nuevo no se puede guardar, el de antes sigue vinculado: la baja va en la misma transacción.</summary>
+    [Fact]
+    public async Task Canjear_ConElTokenAnterior_SiNoSePuedeGuardar_ElAnteriorSigueValiendo()
+    {
+        var ana = await _servicio.CanjearAsync(Codigo(_servicio.CrearVinculo("Móvil de Ana")));
+        var servicio = Nuevo(Direccion, FactoryAntesDeGuardar(() => throw new SqliteException("database is locked", 5)));
+
+        await Assert.ThrowsAsync<SqliteException>(() => servicio.CanjearAsync(Codigo(servicio.CrearVinculo("Móvil de Ana")), ana.Token));
+
+        Assert.Equal(ana.Id, await _servicio.ValidarAsync(ana.Token));
+        await using var db = CreateContext();
+        Assert.Equal([(ana.Id, (DateTime?)null)], (await db.DispositivosMovil.ToListAsync()).Select(d => (d.Id, d.FechaRevocado)));
+    }
+
     [Fact]
     public async Task Canjear_A9MinutosY59Vale_YALos10HaCaducado()
     {

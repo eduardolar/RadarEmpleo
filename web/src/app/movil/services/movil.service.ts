@@ -40,7 +40,10 @@ export class MovilService {
       });
   }
 
-  /** Canjea el código del QR. Bien: guarda el código de acceso que devuelve la API */
+  /**
+   * Canjea el código del QR. Bien: guarda el código de acceso que devuelve la API. Si el móvil ya
+   * estaba vinculado, el interceptor manda el código de antes y el PC lo da de baja en el mismo canje
+   */
   canjear(codigo: string): Observable<MovilVinculado> {
     return this.http
       .post<MovilVinculado>(`${environment.apiUrl}/api/movil/canjear`, { codigo })

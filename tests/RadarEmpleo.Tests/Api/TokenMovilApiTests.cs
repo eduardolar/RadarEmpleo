@@ -320,6 +320,28 @@ public sealed partial class TokenMovilApiTests
         Assert.Equal(HttpStatusCode.NotFound, (await Enviar(http, HttpMethod.Delete, "/api/movil/yo")).StatusCode);
     }
 
+    /// <summary>
+    /// El móvil ya vinculado escanea un QR nuevo: el canje lleva su token de antes (como lo pone el interceptor del front) y
+    /// el PC lo da de baja en el mismo canje; en la lista solo queda el nuevo.
+    /// </summary>
+    [Fact]
+    public async Task VolverAVincularElMismoMovil_ElTokenAnteriorDejaDeValer()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var (_, antes) = await Vincular(http);
+
+        var canje = await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, CanalPeticion.Remoto, antes.Token,
+            $$"""{"codigo":"{{await NuevoCodigo(http)}}"}""");
+        var nuevo = (await canje.Content.ReadFromJsonAsync<MovilVinculadoDto>(FabricaApi.Json))!;
+
+        Assert.Equal(HttpStatusCode.OK, canje.StatusCode);
+        await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, antes.Token));
+        Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, nuevo.Token)).StatusCode);
+        var lista = await Leer(await Enviar(http, HttpMethod.Get, "/api/movil/dispositivos"), HttpStatusCode.OK);
+        Assert.Equal([nuevo.Id], lista.EnumerateArray().Select(d => d.GetProperty("id").GetInt32()));
+    }
+
     [Fact]
     public async Task ElCodigoDelQr_EsDeUnSoloUso_YCaducaALos10Minutos()
     {

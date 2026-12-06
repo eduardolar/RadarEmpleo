@@ -33,7 +33,9 @@ public class MovilController(DispositivosMovilService dispositivos) : Controller
     /// El móvil canjea el código del QR por su token, que solo se da esta vez. Solo desde la propia app y con JSON: otra web
     /// abierta en el navegador da 403 y otro tipo de contenido 415, sin gastar intentos. Tras
     /// <see cref="LimiteCanjear.PorMinuto"/> códigos que no valen en un minuto, entre todos los móviles, 429. Con
-    /// <c>Cache-Control: no-store</c>: la respuesta lleva el token y no se puede guardar en ninguna caché.
+    /// <c>Cache-Control: no-store</c>: la respuesta lleva el token y no se puede guardar en ninguna caché. Si el móvil ya
+    /// estaba vinculado, manda su token de antes en <see cref="TokenMovilMiddleware.Cabecera"/> (lo pone el interceptor del
+    /// front) y ese vínculo se da de baja en el mismo canje.
     /// </summary>
     [HttpPost("canjear")]
     [SoloDesdeLaApp]
@@ -43,7 +45,8 @@ public class MovilController(DispositivosMovilService dispositivos) : Controller
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
-    public Task<MovilVinculadoDto> Canjear(CanjearCodigoMovilRequest peticion) => dispositivos.CanjearAsync(peticion.Codigo);
+    public Task<MovilVinculadoDto> Canjear(CanjearCodigoMovilRequest peticion) =>
+        dispositivos.CanjearAsync(peticion.Codigo, Request.Headers[TokenMovilMiddleware.Cabecera] is { Count: 1 } token ? token[0] : null);
 
     /// <summary>Los móviles vinculados.</summary>
     [HttpGet("dispositivos")]

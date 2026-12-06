@@ -109,6 +109,18 @@ describe('tokenMovilInterceptor', () => {
       expect(localStorage.getItem(CLAVE_TOKEN_MOVIL)).toBe('codigo-nuevo');
     });
 
+    it('al canjear un QR nuevo manda el código de antes (el PC lo da de baja) y guarda el nuevo', () => {
+      const movil = TestBed.inject(MovilService);
+      movil.canjear('codigo-del-qr').subscribe();
+
+      const canje = http.expectOne('/api/movil/canjear');
+      expect(canje.request.headers.get(CABECERA_TOKEN_MOVIL)).toBe(TOKEN);
+      canje.flush({ id: 2, nombre: 'Móvil de Ana', token: 'codigo-nuevo' });
+
+      expect(movil.token()).toBe('codigo-nuevo');
+      expect(localStorage.getItem(CLAVE_TOKEN_MOVIL)).toBe('codigo-nuevo');
+    });
+
     it('otros 401 y otros errores no llevan a /vincular ni borran el código', () => {
       cliente.get('/api/candidaturas').subscribe({ error: () => undefined });
       cliente.get('/api/agentes/estado').subscribe({ error: () => undefined });
