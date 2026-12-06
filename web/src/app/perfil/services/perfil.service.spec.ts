@@ -296,4 +296,62 @@ describe('PerfilService', () => {
       });
     });
   });
+
+  describe('añadir una respuesta habitual desde la hoja', () => {
+    const CON_UNA = crearPerfil({
+      editable: true,
+      hash: 'hash-2',
+      respuestasHabituales: {
+        indice: 1,
+        respuestas: [{ pregunta: '¿Disponibilidad?', respuesta: 'Inmediata.' }],
+        motivoSoloTexto: null,
+      },
+    });
+
+    function anadir(pregunta: string, respuesta: string): { error?: ErrorApi } {
+      const resultado: { error?: ErrorApi } = {};
+      service
+        .anadirRespuestaHabitual({ pregunta, respuesta })
+        .subscribe({ error: (e: ErrorApi) => (resultado.error = e) });
+      return resultado;
+    }
+
+    it('lee el perfil y guarda la lista de ahora con la nueva al final, con el hash leído', () => {
+      anadir('  ¿Carnet de conducir?: ', ' Sí, B. ');
+      http.expectOne('/api/perfil').flush(CON_UNA);
+      const peticion = http.expectOne('/api/perfil/respuestas-habituales');
+      expect(peticion.request.body).toEqual({
+        hash: 'hash-2',
+        respuestas: [
+          { pregunta: '¿Disponibilidad?', respuesta: 'Inmediata.' },
+          { pregunta: '¿Carnet de conducir?', respuesta: 'Sí, B.' },
+        ],
+      });
+      peticion.flush(CON_UNA);
+    });
+
+    it('con la misma pregunta, cambia esa respuesta en su sitio', () => {
+      anadir('¿DISPONIBILIDAD?', 'En 15 días.');
+      http.expectOne('/api/perfil').flush(CON_UNA);
+      const peticion = http.expectOne('/api/perfil/respuestas-habituales');
+      expect(peticion.request.body.respuestas).toEqual([
+        { pregunta: '¿DISPONIBILIDAD?', respuesta: 'En 15 días.' },
+      ]);
+      peticion.flush(CON_UNA);
+    });
+
+    it('si la sección se edita como texto, no guarda y dice por qué', () => {
+      const resultado = anadir('¿Coche?', 'Sí.');
+      http.expectOne('/api/perfil').flush(
+        crearPerfil({
+          respuestasHabituales: {
+            indice: 1,
+            respuestas: [],
+            motivoSoloTexto: 'La sección tiene otras líneas. Edítala como texto.',
+          },
+        }),
+      );
+      expect(resultado.error?.mensaje).toBe('La sección tiene otras líneas. Edítala como texto.');
+    });
+  });
 });

@@ -214,6 +214,18 @@ export class AgentesService {
     return this.enviar('mejorar-perfil', `${URL_AGENTES}/mejorar-perfil`);
   }
 
+  /**
+   * Propone respuestas a las preguntas pegadas en la hoja de una solicitud por portal. Si ya hay una en
+   * marcha, la API da 409 «PreguntasEnMarcha» con su `ejecucionId`
+   */
+  lanzarRespuestasFormulario(envioId: number, preguntas: string): Observable<EjecucionAgente> {
+    return this.enviar(
+      `preguntas:${envioId}`,
+      `${environment.apiUrl}/api/envios/${envioId}/preguntas`,
+      { preguntas },
+    );
+  }
+
   /** En curso, la ejecución que vuelve sigue En curso (sin poder cancelar) hasta que la API corta */
   cancelar(ejecucion: EjecucionAgente): Observable<EjecucionAgente> {
     return this.enviar(
@@ -287,13 +299,13 @@ export class AgentesService {
     this.programar();
   }
 
-  private enviar(clave: string, url: string): Observable<EjecucionAgente> {
+  private enviar(clave: string, url: string, cuerpo: object = {}): Observable<EjecucionAgente> {
     return defer(() => {
       if (!this.disponibles() || this.operaciones.has(clave)) {
         return EMPTY;
       }
       this.operaciones.add(clave);
-      return this.http.post<EjecucionAgente>(url, {}).pipe(
+      return this.http.post<EjecucionAgente>(url, cuerpo).pipe(
         tap((ejecucion) => this.registrar(ejecucion)),
         conErrorApi(),
         tap({ error: (error: ErrorApi) => this.siRechazados(error) }),
