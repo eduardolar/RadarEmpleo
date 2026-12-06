@@ -1,4 +1,5 @@
 using System.Buffers.Text;
+using System.Security.Cryptography;
 
 namespace RadarEmpleo.Domain;
 
@@ -90,14 +91,35 @@ public static class ReglasAvisos
         return endpoint;
     }
 
-    /// <summary>Las dos claves del móvil, en base64url sin relleno: la pública, un punto de P-256 sin comprimir (65 bytes); el secreto, 16 bytes. Si no, 400.</summary>
+    /// <summary>
+    /// Las dos claves del móvil, en base64url sin relleno: la pública, un punto de P-256 sin comprimir (65 bytes) que esté en
+    /// la curva; el secreto, 16 bytes. Si no, 400.
+    /// </summary>
     public static (string P256dh, string Auth) ValidarClaves(string? p256dh, string? auth)
     {
-        if (Bytes(p256dh, SuscripcionAviso.LargoP256dh) is not { Length: 65 } clave || clave[0] != 4)
+        if (Bytes(p256dh, SuscripcionAviso.LargoP256dh) is not { Length: 65 } clave || clave[0] != 4 || !EnP256(clave))
             throw new ValidacionException(MensajeClaves, "keys.p256dh");
         if (Bytes(auth, SuscripcionAviso.LargoAuth) is not { Length: 16 })
             throw new ValidacionException(MensajeClaves, "keys.auth");
         return (p256dh!, auth!);
+    }
+
+    /// <summary>Si el punto sin comprimir (0x04, X e Y) está en P-256: si no, el cifrado del aviso fallaría al mandarlo.</summary>
+    private static bool EnP256(byte[] punto)
+    {
+        try
+        {
+            using var clave = ECDiffieHellman.Create(new ECParameters
+            {
+                Curve = ECCurve.NamedCurves.nistP256,
+                Q = new ECPoint { X = punto[1..33], Y = punto[33..] }
+            });
+            return true;
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
     }
 
     private static byte[]? Bytes(string? texto, int largo) =>

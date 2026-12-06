@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Contratos;
+using RadarEmpleo.Services.Movil;
 
 namespace RadarEmpleo.Services.Avisos;
 
@@ -26,18 +27,34 @@ public sealed class AvisosService(IDbContextFactory<AppDbContext> factory, ICloc
     private readonly Lock _cerrojo = new();
     private readonly Dictionary<int, (DateOnly Dia, int Fallos, DateTime Siguiente)> _fallos = [];
 
-    /// <summary>Guarda la suscripción del móvil (la que tuviera antes, fuera). 400 si no es de un navegador o sus claves no valen.</summary>
+    /// <summary>
+    /// Guarda la suscripción del móvil (la que tuviera antes, fuera). 400 si no es de un navegador o sus claves no valen; 409
+    /// si el móvil se acaba de desvincular.
+    /// </summary>
     public async Task SuscribirAsync(int dispositivoId, SuscribirAvisosRequest datos, CancellationToken cancelacion = default)
     {
         var endpoint = ReglasAvisos.ValidarEndpoint(datos.Endpoint);
         var (p256dh, auth) = ReglasAvisos.ValidarClaves(datos.Keys?.P256dh, datos.Keys?.Auth);
-        await using var db = await factory.CreateDbContextAsync(cancelacion);
-        var suscripcion = await db.SuscripcionesAviso.SingleOrDefaultAsync(s => s.DispositivoMovilId == dispositivoId, cancelacion);
-        if (suscripcion is null) db.SuscripcionesAviso.Add(suscripcion = new SuscripcionAviso { DispositivoMovilId = dispositivoId });
-        // Una suscripción nueva recibe el resumen de hoy si aún toca: así se ve que funciona.
-        (suscripcion.Endpoint, suscripcion.P256dh, suscripcion.Auth, suscripcion.FechaAlta, suscripcion.UltimoResumen) =
-            (endpoint, p256dh, auth, reloj.AhoraUtc, null);
-        await db.SaveChangesAsync(cancelacion);
+        for (var intento = 1; ; intento++)
+        {
+            await using var db = await factory.CreateDbContextAsync(cancelacion);
+            if (!await db.DispositivosMovil.AnyAsync(d => d.Id == dispositivoId && d.FechaRevocado == null, cancelacion))
+                throw new ReglaNegocioException(MensajesAvisos.MovilDesvinculado, CodigosMovil.NoVinculado);
+            var suscripcion = await db.SuscripcionesAviso.SingleOrDefaultAsync(s => s.DispositivoMovilId == dispositivoId, cancelacion);
+            if (suscripcion is null) db.SuscripcionesAviso.Add(suscripcion = new SuscripcionAviso { DispositivoMovilId = dispositivoId });
+            // Una suscripción nueva recibe el resumen de hoy si aún toca: así se ve que funciona.
+            (suscripcion.Endpoint, suscripcion.P256dh, suscripcion.Auth, suscripcion.FechaAlta, suscripcion.UltimoResumen) =
+                (endpoint, p256dh, auth, reloj.AhoraUtc, null);
+            try
+            {
+                await db.SaveChangesAsync(cancelacion);
+                return;
+            }
+            catch (DbUpdateException e) when (intento == 1 && ErroresBaseDatos.EsViolacionUnica(e, out _))
+            {
+                // Otra petición del mismo móvil la ha creado a la vez: se vuelve a intentar, ya como cambio de esa.
+            }
+        }
     }
 
     /// <summary>Quita la suscripción del móvil, si la tenía.</summary>
@@ -80,9 +97,10 @@ public sealed class AvisosService(IDbContextFactory<AppDbContext> factory, ICloc
                 resultado = await emisor.EnviarAsync(new DestinoAviso(suscripcion.Endpoint, suscripcion.P256dh, suscripcion.Auth),
                     Contenido(texto), Vigencia, cancelacion);
             }
-            catch (ReglaNegocioException e)
+            catch (Exception e) when (e is not OperationCanceledException)
             {
-                log.LogWarning("No se ha podido mandar el resumen del día: {Motivo}", e.Message);
+                // Una suscripción que no se puede cifrar (o las claves que no se leen) no corta la pasada de las demás.
+                log.LogWarning("No se ha podido mandar el resumen del día ({Fallo}).", DatosEnLog.Fallo(e));
                 resultado = ResultadoAviso.Fallo;
             }
             switch (resultado)
@@ -99,8 +117,10 @@ public sealed class AvisosService(IDbContextFactory<AppDbContext> factory, ICloc
                     if (ApuntarFallo(suscripcion.Id, hoy, ahora) >= IntentosAlDia) suscripcion.UltimoResumen = hoy;
                     break;
             }
+            // Tras cada aviso, y sin cancelar: si algo corta la pasada, los móviles ya avisados no lo vuelven a recibir.
+            await db.SaveChangesAsync(CancellationToken.None);
         }
-        await db.SaveChangesAsync(cancelacion);
+        await db.SaveChangesAsync(CancellationToken.None);
         return enviados;
     }
 
