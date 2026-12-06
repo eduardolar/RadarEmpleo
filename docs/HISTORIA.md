@@ -401,4 +401,4 @@ La página que presenta la app vive en un repositorio aparte, `RadarEmpleo-web`,
 5. **F15 y F16**: preparar entrevistas y propuestas para LinkedIn (solo propone, nunca publica).
 6. **F11**: el modo automático, al final o recortado.
 
-El porqué de este orden está en [DECISIONES.md](DECISIONES.md#d20). Entre medias, sin ser fase: la pantalla de «Volver a revisar» ([VOLVER-A-REVISAR-PLAN.md](planes/VOLVER-A-REVISAR-PLAN.md), [D48](DECISIONES.md#d48)) y pasar a mano el token de cancelación de cada test, el aviso que quedó silenciado al pasar a xUnit v3 ([D53](DECISIONES.md#d53)).
+El porqué de este orden está en [DECISIONES.md](DECISIONES.md#d20). Entre medias, sin ser fase: pasar a mano el token de cancelación de cada test, el aviso que quedó silenciado al pasar a xUnit v3 ([D53](DECISIONES.md#d53)).
