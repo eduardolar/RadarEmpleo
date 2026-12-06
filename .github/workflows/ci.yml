@@ -26,6 +26,7 @@ jobs:
     name: Backend (.NET)
     if: github.event.action != 'edited'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -52,6 +53,8 @@ jobs:
     name: Datos personales
     if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
+    # Cuenta desde que arranca en el runner: la espera a que se apruebe el Environment no entra.
+    timeout-minutes: 15
     # El secreto está solo en este Environment (nunca como secreto del repositorio), con Eduardo de revisor obligatorio:
     # cada ejecución espera a que la apruebe, así una rama del repo con otro ci.yml no lo saca sin que él lo vea (si el PR
     # toca .github/, antes de aprobar mira el diff del workflow). Sus «Deployment branches» van sin restricción: los PR
@@ -163,6 +166,7 @@ jobs:
     name: Web (Angular)
     if: github.event.action != 'edited'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: web
@@ -193,6 +197,7 @@ jobs:
     name: Imagen de la demo
     if: github.event.action != 'edited'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
