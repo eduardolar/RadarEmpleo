@@ -2,7 +2,9 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.Options;
 using RadarEmpleo.Api.Configuracion;
+using RadarEmpleo.Domain;
 using RadarEmpleo.Services;
+using RadarEmpleo.Services.Movil;
 
 namespace RadarEmpleo.Api.Seguridad;
 
@@ -105,11 +107,17 @@ public sealed class DisponibilidadAgentes(IClasificadorCanal clasificador, IOpti
 
     /// <summary>
     /// Si la petición viene de la propia app RadarEmpleo, o de una herramienta (sin <c>Sec-Fetch-Site</c> ni <c>Origin</c>), y
-    /// no de otra web abierta en el navegador (<see cref="Motivo"/> explica las reglas).
+    /// no de otra web abierta en el navegador (<see cref="Motivo"/> explica las reglas). Por el remoto, la app del móvil es
+    /// también <c>https://{Movil:DireccionRemota}</c>: detrás de <c>tailscale serve</c> la API la ve por http, y un navegador
+    /// sin <c>Sec-Fetch-Site</c> (Safari anterior a 16.4) solo manda ese <c>Origin</c>.
     /// </summary>
-    public bool DesdeRadarEmpleo(HttpContext http) => DesdeRadarEmpleo(http.Request, entorno.IsDevelopment());
+    public bool DesdeRadarEmpleo(HttpContext http) =>
+        DesdeRadarEmpleo(http.Request, entorno.IsDevelopment(), clasificador.Canal(http) == CanalPeticion.Remoto
+            && ReglasMovil.DireccionValida(http.RequestServices.GetRequiredService<IOptions<OpcionesMovil>>().Value.DireccionRemota) is { } direccion
+                ? $"https://{direccion}"
+                : null);
 
-    private static bool DesdeRadarEmpleo(HttpRequest peticion, bool desarrollo)
+    private static bool DesdeRadarEmpleo(HttpRequest peticion, bool desarrollo, string? origenRemoto = null)
     {
         var sitio = peticion.Headers["Sec-Fetch-Site"].ToString();
         var origen = peticion.Headers.Origin.ToString();
@@ -119,7 +127,8 @@ public sealed class DisponibilidadAgentes(IClasificadorCanal clasificador, IOpti
         if (sitio.Length == 0 && origen.Length == 0) return true;
         if (sitio.Length > 0 && !sitio.Equals("same-site", StringComparison.OrdinalIgnoreCase)) return false;
         return origen.Equals($"{peticion.Scheme}://{peticion.Host}", StringComparison.OrdinalIgnoreCase)
-            || (desarrollo && origen.Equals(OrigenFrontDesarrollo, StringComparison.OrdinalIgnoreCase));
+            || (desarrollo && origen.Equals(OrigenFrontDesarrollo, StringComparison.OrdinalIgnoreCase))
+            || (origenRemoto is not null && origen.Equals(origenRemoto, StringComparison.OrdinalIgnoreCase));
     }
 }
 

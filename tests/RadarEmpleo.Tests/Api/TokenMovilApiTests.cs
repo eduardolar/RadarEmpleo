@@ -230,6 +230,36 @@ public sealed partial class TokenMovilApiTests
         Assert.Equal(["Móvil de Ana"], await db.DispositivosMovil.Select(d => d.Nombre).ToListAsync());
     }
 
+    /// <summary>
+    /// Un navegador sin <c>Sec-Fetch-Site</c> (Safari anterior a 16.4) detrás de <c>tailscale serve</c>: manda
+    /// <c>Origin: https://{Movil:DireccionRemota}</c> y la API lo ve por http. Por el remoto es la propia app; por el PC, o con
+    /// otro esquema o puerto, no.
+    /// </summary>
+    [Fact]
+    public async Task Canjear_SinSecFetchSite_ConElOrigenDeTailscale_PorElRemotoVale()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var codigo = await NuevoCodigo(http);
+
+        foreach (var (origen, canal) in new[]
+                 {
+                     ($"https://{Direccion}", CanalPeticion.Local),
+                     ($"http://{Direccion}", CanalPeticion.Remoto),
+                     ($"https://{Direccion}:8443", CanalPeticion.Remoto),
+                     ($"https://otro-{Direccion}", CanalPeticion.Remoto)
+                 })
+        {
+            var ajena = await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, canal,
+                json: $$"""{"codigo":"{{codigo}}"}""", cabeceras: [("Origin", origen)]);
+            Assert.True(ajena.StatusCode == HttpStatusCode.Forbidden, $"{origen} por {canal}: {ajena.StatusCode}");
+        }
+
+        var bien = await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, CanalPeticion.Remoto,
+            json: $$"""{"codigo":"{{codigo}}"}""", cabeceras: [("Origin", $"https://{Direccion.ToUpperInvariant()}")]);
+        Assert.Equal("Móvil de Ana", (await Leer(bien, HttpStatusCode.OK)).GetProperty("nombre").GetString());
+    }
+
     /// <summary>Un código nuevo para «Móvil de Ana», sacado de la dirección del QR.</summary>
     private static async Task<string> NuevoCodigo(HttpClient http)
     {
