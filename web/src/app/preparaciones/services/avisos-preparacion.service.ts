@@ -6,7 +6,11 @@ import { CandidaturasService } from '../../candidaturas/services/candidaturas.se
 import { SistemaService } from '../../core/services/sistema.service';
 import { AvisosService } from '../../shared/services/avisos.service';
 import { Preparacion } from '../interfaces/preparacion.interface';
-import { soloFaltaCopiar, textoAvisoTerminada } from '../utils/textos-preparacion';
+import {
+  soloFaltaCopiar,
+  textoAvisoTerminada,
+  textoRevisionNoSalida,
+} from '../utils/textos-preparacion';
 import { PreparacionesService } from './preparaciones.service';
 
 /**
@@ -92,7 +96,9 @@ export class AvisosPreparacionService {
     this.visitadas.delete(id);
     this.avisos.suelto({
       clave: clave(id),
-      mensaje: textoAvisoTerminada(p, this.empresaDe(id)),
+      mensaje: this.preparaciones.revisionNoSalio(p)
+        ? textoRevisionNoSalida(p, this.empresaDe(id))
+        : textoAvisoTerminada(p, this.empresaDe(id)),
       accion: {
         texto: 'Ver ficha',
         alPulsar: () => void this.router.navigate(['/candidaturas', id]),

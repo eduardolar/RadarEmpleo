@@ -33,8 +33,11 @@ describe('AvisosPreparacionService', () => {
   let ultima: Preparacion | null | undefined;
   const detalle = signal<CandidaturaDetalle | null>(null);
   const candidaturas = signal<CandidaturaResumen[]>([]);
+  /** Las que vuelven como estaban de una «Volver a revisar» que no ha salido */
+  const revisionesNoSalidas = new Set<Preparacion>();
 
   beforeEach(() => {
+    revisionesNoSalidas.clear();
     terminada = new Subject();
     avisos = { suelto: vi.fn(), descartar: vi.fn() };
     refrescar = vi.fn();
@@ -56,6 +59,7 @@ describe('AvisosPreparacionService', () => {
             retomarActivas,
             ultimaDe: () => ultima,
             empresaDe: () => empresaRetomada,
+            revisionNoSalio: (p: Preparacion) => revisionesNoSalidas.has(p),
           },
         },
         { provide: SistemaService, useValue: { cargarInfoSiFalta } },
@@ -86,6 +90,25 @@ describe('AvisosPreparacionService', () => {
   }
 
   const pedido = (llamada = 0) => avisos.suelto.mock.calls[llamada][0] as AvisoSueltoPedido;
+
+  it('si una «Volver a revisar» no sale, dice que la preparación sigue como estaba, en tono neutro', async () => {
+    await ir('/tablero');
+    detalle.set(crearDetalle({ id: 12, empresa: 'Acme' }));
+    const lista = crearPreparacion({
+      candidaturaId: 12,
+      estado: 'Lista',
+      avisoRevision: 'Se canceló la revisión: la preparación sigue como estaba.',
+    });
+    revisionesNoSalidas.add(lista);
+    ultima = lista;
+
+    terminada.next(lista);
+
+    expect(pedido().mensaje).toBe(
+      'No ha salido la revisión otra vez del CV y la carta para Acme. Se canceló la revisión: la preparación sigue como estaba.',
+    );
+    expect(pedido().tono).toBe('neutro');
+  });
 
   it('fuera de su ficha, una Lista avisa con la empresa, en tono neutro, y «Ver ficha» lleva a ella', async () => {
     await ir('/tablero');
@@ -278,6 +301,7 @@ describe('AvisosPreparacionService con los avisos de verdad', () => {
             retomarActivas: () => of(undefined),
             ultimaDe: () => ultima,
             empresaDe: () => null,
+            revisionNoSalio: () => false,
           },
         },
         { provide: SistemaService, useValue: { cargarInfoSiFalta: vi.fn() } },

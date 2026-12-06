@@ -1823,6 +1823,25 @@ describe('FichaPageComponent', () => {
         expect(avisos.exito).toHaveBeenCalledWith('Preparación cancelada.');
         expect(avisos.error).not.toHaveBeenCalled();
       });
+
+      it('si «Volver a revisar» no sale, dice que sigue como estaba y no vuelve a leer la ficha', async () => {
+        await crear({ estado: 'Detectada', empresa: 'Acme' }, true);
+        await conAgentes(null, 1, [preparacion({ estado: 'Revisando', revisandoOtraVez: true })]);
+
+        await queda({
+          estado: 'Lista',
+          avisoRevision: 'Claude no ha contestado a tiempo',
+        });
+
+        expect(avisos.neutroLargo).toHaveBeenCalledWith(
+          'No ha salido la revisión otra vez del CV y la carta para Acme. Claude no ha contestado a tiempo.',
+        );
+        expect(avisos.exito).not.toHaveBeenCalled();
+        http.expectNone('/api/candidaturas/1');
+        expect(bloque()?.textContent).toContain(
+          'La última revisión otra vez no salió. Claude no ha contestado a tiempo.',
+        );
+      });
     });
 
     describe('enviar por correo', () => {
