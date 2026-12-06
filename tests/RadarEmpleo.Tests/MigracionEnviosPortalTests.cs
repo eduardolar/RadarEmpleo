@@ -105,11 +105,11 @@ public sealed class MigracionEnviosPortalTests : IDisposable
         Assert.True(File.Exists(_copia));
 
         await using var db = Contexto();
-        var despues = (await db.Envios.AsNoTracking().OrderBy(e => e.Id).ToListAsync())
+        var despues = (await db.Envios.AsNoTracking().OrderBy(e => e.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken))
             .Select(e => (e.Id, e.CandidaturaId, e.Estado, e.HashResumen)).ToList();
         Assert.Equal(_enviosAntes, despues);
         Assert.Equal([EstadoEnvio.Cancelada, EstadoEnvio.Enviada, EstadoEnvio.EsperaTuOk, EstadoEnvio.Fallido], despues.Select(e => e.Estado));
-        Assert.All(await db.Envios.AsNoTracking().ToListAsync(), e => Assert.Equal(CanalEnvio.Correo, e.Canal));
+        Assert.All(await db.Envios.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken), e => Assert.Equal(CanalEnvio.Correo, e.Canal));
         Assert.Equal(IndiceDespues, IndiceQueOcupa(db));
         Assert.False(db.Database.HasPendingModelChanges());
     }
@@ -126,14 +126,14 @@ public sealed class MigracionEnviosPortalTests : IDisposable
 
         await using (var db = Contexto())
         {
-            (await db.Envios.SingleAsync(e => e.Id == primera)).Cancelar(Ahora.AddMinutes(1));
-            await db.SaveChangesAsync();
+            (await db.Envios.SingleAsync(e => e.Id == primera, cancellationToken: TestContext.Current.CancellationToken)).Cancelar(Ahora.AddMinutes(1));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         var segunda = await GuardarAsync(Portal());
 
         await using var lectura = Contexto();
         Assert.Equal([(primera, EstadoEnvio.Cancelada), (segunda, EstadoEnvio.LoTerminasTu)],
-            (await lectura.Envios.Where(e => e.CandidaturaId == 9 && e.Canal == CanalEnvio.LinkedIn).OrderBy(e => e.Id).ToListAsync())
+            (await lectura.Envios.Where(e => e.CandidaturaId == 9 && e.Canal == CanalEnvio.LinkedIn).OrderBy(e => e.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken))
                 .Select(e => (e.Id, e.Estado)));
     }
 
@@ -144,7 +144,7 @@ public sealed class MigracionEnviosPortalTests : IDisposable
         await Assert.ThrowsAsync<DbUpdateException>(() => GuardarAsync(Portal(candidaturaId: 7, preparacionId: 5)));
 
         await using var db = Contexto();
-        Assert.Equal(_enviosAntes.Select(e => e.Id), await db.Envios.OrderBy(e => e.Id).Select(e => e.Id).ToListAsync());
+        Assert.Equal(_enviosAntes.Select(e => e.Id), await db.Envios.OrderBy(e => e.Id).Select(e => e.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public sealed class MigracionEnviosPortalTests : IDisposable
         var id = await GuardarAsync(envio);
 
         await using var db = Contexto();
-        var leido = await db.Envios.AsNoTracking().SingleAsync(e => e.Id == id);
+        var leido = await db.Envios.AsNoTracking().SingleAsync(e => e.Id == id, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((CanalEnvio.LinkedIn, ModoEnvio.Manual, EstadoEnvio.Enviada), (leido.Canal, leido.Modo, leido.Estado));
         Assert.Equal((Enlace, "", "", ""), (leido.Destino, leido.Asunto, leido.Cuerpo, leido.CuentaRemitente));
         Assert.Equal([Cv], leido.LeerAdjuntos());
@@ -163,7 +163,7 @@ public sealed class MigracionEnviosPortalTests : IDisposable
         Assert.Equal(("Solicitud enviada a Acme", (DateTime?)Ahora.AddMinutes(30)), (leido.TextoConfirmacion, leido.FechaEnvio));
         Assert.Equal("LinkedIn Manual Enviada",
             await db.Database.SqlQuery<string>(
-                $"""SELECT "Canal" || ' ' || "Modo" || ' ' || "Estado" AS "Value" FROM "Envios" WHERE "Id" = {id}""").SingleAsync());
+                $"""SELECT "Canal" || ' ' || "Modo" || ' ' || "Estado" AS "Value" FROM "Envios" WHERE "Id" = {id}""").SingleAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -173,7 +173,7 @@ public sealed class MigracionEnviosPortalTests : IDisposable
         db.GetService<IMigrator>().Migrate(MigracionAnterior);
 
         Assert.Equal(IndiceAntes, IndiceQueOcupa(db));
-        Assert.Equal(_enviosAntes, (await db.Envios.AsNoTracking().OrderBy(e => e.Id).ToListAsync())
+        Assert.Equal(_enviosAntes, (await db.Envios.AsNoTracking().OrderBy(e => e.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken))
             .Select(e => (e.Id, e.CandidaturaId, e.Estado, e.HashResumen)).ToList());
     }
 }

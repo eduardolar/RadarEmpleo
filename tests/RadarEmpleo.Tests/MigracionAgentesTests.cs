@@ -60,7 +60,7 @@ public sealed class MigracionAgentesTests : IDisposable
         await MigrarConRastreosAsync();
 
         await using var db = new AppDbContext(_options);
-        var rastreos = await db.Rastreos.AsNoTracking().Include(r => r.Ofertas).OrderBy(r => r.Id).ToListAsync();
+        var rastreos = await db.Rastreos.AsNoTracking().Include(r => r.Ofertas).OrderBy(r => r.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal([3, 4], rastreos.Select(r => r.Id));
         var lunes = rastreos[0];
@@ -71,7 +71,7 @@ public sealed class MigracionAgentesTests : IDisposable
         Assert.Equal("- oferta 1\n- oferta 2", lunes.TextoInforme);
         Assert.Null(lunes.EjecucionAgenteId);
 
-        var ofertas = await db.OfertasRastreo.AsNoTracking().OrderBy(o => o.Id).ToListAsync();
+        var ofertas = await db.OfertasRastreo.AsNoTracking().OrderBy(o => o.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal([10, 11, 12], ofertas.Select(o => o.Id));
         Assert.Equal([3, 3, 4], ofertas.Select(o => o.RastreoId));
         Assert.Equal(7, ofertas[0].CandidaturaId);
@@ -86,8 +86,8 @@ public sealed class MigracionAgentesTests : IDisposable
         // Las claves foráneas siguen en pie después de la reconstrucción.
         using var comprobar = _connection.CreateCommand();
         comprobar.CommandText = "PRAGMA foreign_key_check;";
-        using var lector = await comprobar.ExecuteReaderAsync();
-        Assert.False(await lector.ReadAsync());
+        using var lector = await comprobar.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        Assert.False(await lector.ReadAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -100,22 +100,22 @@ public sealed class MigracionAgentesTests : IDisposable
         {
             var ejecucion = EjecucionAgente.Nueva(TareaAgente.Rastreo, "{}", 3m, 1800, null, new DateTime(2026, 11, 16, 8, 0, 0, DateTimeKind.Utc));
             db.EjecucionesAgente.Add(ejecucion);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             ejecucionId = ejecucion.Id;
 
-            var rastreo = await db.Rastreos.SingleAsync(r => r.Id == 3);
+            var rastreo = await db.Rastreos.SingleAsync(r => r.Id == 3, cancellationToken: TestContext.Current.CancellationToken);
             rastreo.EjecucionAgenteId = ejecucionId;
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         await using (var db = new AppDbContext(_options))
         {
-            Assert.Equal(ejecucionId, (await db.Rastreos.AsNoTracking().SingleAsync(r => r.Id == 3)).EjecucionAgenteId);
-            await db.EjecucionesAgente.Where(e => e.Id == ejecucionId).ExecuteDeleteAsync();
+            Assert.Equal(ejecucionId, (await db.Rastreos.AsNoTracking().SingleAsync(r => r.Id == 3, cancellationToken: TestContext.Current.CancellationToken)).EjecucionAgenteId);
+            await db.EjecucionesAgente.Where(e => e.Id == ejecucionId).ExecuteDeleteAsync(cancellationToken: TestContext.Current.CancellationToken);
         }
 
         await using var lectura = new AppDbContext(_options);
-        var rastreoDespues = await lectura.Rastreos.AsNoTracking().Include(r => r.Ofertas).SingleAsync(r => r.Id == 3);
+        var rastreoDespues = await lectura.Rastreos.AsNoTracking().Include(r => r.Ofertas).SingleAsync(r => r.Id == 3, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Null(rastreoDespues.EjecucionAgenteId);
         Assert.Equal(2, rastreoDespues.Ofertas.Count);
     }
@@ -132,18 +132,18 @@ public sealed class MigracionAgentesTests : IDisposable
             e.Empezar(new DateTime(2026, 11, 16, 8, 1, 0, DateTimeKind.Utc), "aaa", "ppp");
             e.Terminar(new DateTime(2026, 11, 16, 8, 2, 0, DateTimeKind.Utc), 0.1834m, 4, "s", "Encaje medio.", "{}", "aaa", "ppp");
             db.EjecucionesAgente.Add(e);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         await using var lectura = new AppDbContext(_options);
-        var guardada = await lectura.EjecucionesAgente.AsNoTracking().SingleAsync();
+        var guardada = await lectura.EjecucionesAgente.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(EstadoEjecucion.Ok, guardada.Estado);
         Assert.Equal(0.1834m, guardada.CosteUsd);
         Assert.Equal(0.50m, guardada.PresupuestoUsd);
         Assert.Equal(DateTimeKind.Utc, guardada.Inicio!.Value.Kind);
 
         // Borrar la candidatura deja la ejecución, sin ella.
-        await lectura.Candidaturas.Where(c => c.Id == 7).ExecuteDeleteAsync();
-        Assert.Null((await new AppDbContext(_options).EjecucionesAgente.AsNoTracking().SingleAsync()).CandidaturaId);
+        await lectura.Candidaturas.Where(c => c.Id == 7).ExecuteDeleteAsync(cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Null((await new AppDbContext(_options).EjecucionesAgente.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).CandidaturaId);
     }
 }

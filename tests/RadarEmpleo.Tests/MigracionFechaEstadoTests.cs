@@ -37,7 +37,7 @@ public sealed class MigracionFechaEstadoTests : IDisposable
     public async Task Migrar_FilasAntiguas_RellenaFechaEstadoConElUltimoCambioTrasElAltaOLaDeteccion()
     {
         await using (var db = new AppDbContext(_options))
-            await db.GetService<IMigrator>().MigrateAsync(MigracionInicial);
+            await db.GetService<IMigrator>().MigrateAsync(MigracionInicial, TestContext.Current.CancellationToken);
 
         Ejecutar("""
             INSERT INTO "Empresas" ("Id", "Nombre", "NombreNormalizado") VALUES (1, 'Acme', 'acme');
@@ -59,13 +59,13 @@ public sealed class MigracionFechaEstadoTests : IDisposable
             """);
 
         await using (var db = new AppDbContext(_options))
-            await db.Database.MigrateAsync();
+            await db.Database.MigrateAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         await using var lectura = new AppDbContext(_options);
         var fechas = await lectura.Candidaturas.AsNoTracking()
             .OrderBy(c => c.Id)
             .Select(c => new { c.FechaEstado, c.FechaUltimoCambio })
-            .ToListAsync();
+            .ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(new DateTime(2026, 10, 20, 9, 0, 0, DateTimeKind.Utc), fechas[0].FechaEstado);
         Assert.Equal(new DateTime(2026, 10, 22, 8, 15, 30, DateTimeKind.Utc).AddTicks(1234567), fechas[1].FechaEstado);

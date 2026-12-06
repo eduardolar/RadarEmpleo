@@ -127,7 +127,7 @@ public class SeguimientoAlResponderTests : ArnesSqliteTests
         Assert.Equal(EstadoCandidatura.Enviada, deshecha.Estado);
         Assert.Equal(envio, deshecha.FechaEnvio);
         await using var db = CreateContext();
-        var seguimiento = await db.Recordatorios.AsNoTracking().SingleAsync();
+        var seguimiento = await db.Recordatorios.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.False(seguimiento.Hecho);
         Assert.Null(seguimiento.FechaHecho);
     }

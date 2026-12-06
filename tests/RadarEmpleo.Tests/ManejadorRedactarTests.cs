@@ -422,7 +422,7 @@ public sealed class ManejadorRedactarTests : IDisposable
         {
             db.Candidaturas.Add(Candidatura.Nueva(new Empresa { Nombre = "Señorío Digital", NombreNormalizado = "señorio digital" },
                 "Programador", Ahora, Origen.Manual));
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         var id = await ConCvDePreviaConsultoresAsync(vinculo: null, cv: P(R("Desarrollador")) + P(R("Señorío Digital, 2019 - 2024")),
             rutaCv: CarpetaSemana + "/CV_Ejemplo_Persona_NET_SenorioDigital.docx");
@@ -476,7 +476,7 @@ public sealed class ManejadorRedactarTests : IDisposable
                 CandidaturaId = _candidatura, Tipo = TipoDocumento.CV, NombreArchivo = "CV.pdf", RutaRelativa = Path.ChangeExtension(RutaCv, ".pdf"),
                 FechaAlta = Ahora
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         var id = await NuevaAsync(conCarta: false);
 
@@ -507,7 +507,7 @@ public sealed class ManejadorRedactarTests : IDisposable
         {
             db.Candidaturas.Add(Candidatura.Nueva(new Empresa { Nombre = "Zarzatec Sistemas, S.L.", NombreNormalizado = "zarzatec sistemas" },
                 "Programador", Ahora, Origen.Manual));
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         var id = await NuevaAsync(conCarta: false);
 
@@ -527,8 +527,8 @@ public sealed class ManejadorRedactarTests : IDisposable
         await using (var db = _factory.CreateDbContext())
         {
             db.Candidaturas.Add(Candidatura.Nueva(new Empresa { Nombre = "Oracle", NombreNormalizado = "oracle" }, "Programador", Ahora, Origen.Manual));
-            (await db.Candidaturas.SingleAsync(c => c.Id == _candidatura)).Puesto = "Desarrollador .NET con Oracle";
-            await db.SaveChangesAsync();
+            (await db.Candidaturas.SingleAsync(c => c.Id == _candidatura, cancellationToken: TestContext.Current.CancellationToken)).Puesto = "Desarrollador .NET con Oracle";
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         var id = await NuevaAsync(conCarta: false);
 
@@ -546,8 +546,8 @@ public sealed class ManejadorRedactarTests : IDisposable
         await using (var db = _factory.CreateDbContext())
         {
             db.Candidaturas.Add(Candidatura.Nueva(new Empresa { Nombre = "Oracle", NombreNormalizado = "oracle" }, "Programador", Ahora, Origen.Manual));
-            (await db.Candidaturas.SingleAsync(c => c.Id == _candidatura)).TextoOferta = Pegado;
-            await db.SaveChangesAsync();
+            (await db.Candidaturas.SingleAsync(c => c.Id == _candidatura, cancellationToken: TestContext.Current.CancellationToken)).TextoOferta = Pegado;
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         var id = await NuevaAsync(conCarta: false);
 
@@ -730,8 +730,8 @@ public sealed class ManejadorRedactarTests : IDisposable
         // Como con una BD nueva: el mismo id es otra preparación, de otra fecha y con otro CV en el disco.
         await using (var db = _factory.CreateDbContext())
         {
-            (await db.Preparaciones.SingleAsync(p => p.Id == id)).FechaAlta = Ahora.AddDays(1);
-            await db.SaveChangesAsync();
+            (await db.Preparaciones.SingleAsync(p => p.Id == id, cancellationToken: TestContext.Current.CancellationToken)).FechaAlta = Ahora.AddDays(1);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         Guardar(RutaCv, P(R("Analista")));
 
@@ -813,8 +813,8 @@ public sealed class ManejadorRedactarTests : IDisposable
         var (_, manejador, ejecucion) = await PrepararAsync(id);
         await using (var db = _factory.CreateDbContext())
         {
-            (await db.Preparaciones.SingleAsync(p => p.Id == id)).Cancelar(Ahora);
-            await db.SaveChangesAsync();
+            (await db.Preparaciones.SingleAsync(p => p.Id == id, cancellationToken: TestContext.Current.CancellationToken)).Cancelar(Ahora);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         var resultado = await manejador.AplicarAsync(ejecucion, new RespuestaClaude(true, "success", 0.3m, 1, null, null,
             JsonSerializer.SerializeToElement(Salida([Cambio("p1.t1", "Programador")])), null, null), CancellationToken.None);

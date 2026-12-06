@@ -138,32 +138,32 @@ public sealed class MigracionEnviosTests : IDisposable
         Assert.Equal([2L, 2L, 2L, 1L], new[] { "Candidaturas", "Preparaciones", "Documentos", "EjecucionesAgente" }.Select(t => _filasAntes[t]));
 
         await using var db = new AppDbContext(_options);
-        Assert.Empty(await db.Envios.ToListAsync());
+        Assert.Empty(await db.Envios.ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
 
-        var lista = await db.Preparaciones.AsNoTracking().SingleAsync(p => p.Id == 5);
+        var lista = await db.Preparaciones.AsNoTracking().SingleAsync(p => p.Id == 5, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((7, EstadoPreparacion.Lista, VeredictoRevision.Lista), (lista.CandidaturaId, lista.Estado, lista.Veredicto));
         Assert.Equal((CanalEnvio.Correo, "rrhh@acme.example"), (lista.CanalPrevisto, lista.DestinoCorreo));
         Assert.Equal(0.8123m, lista.CosteUsd);
-        var fallida = await db.Preparaciones.AsNoTracking().SingleAsync(p => p.Id == 6);
+        var fallida = await db.Preparaciones.AsNoTracking().SingleAsync(p => p.Id == 6, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((EstadoPreparacion.Error, EstadoPreparacion.Redactando), (fallida.Estado, fallida.EstadoAlFallar));
         Assert.Equal("Se acabó el tiempo.", fallida.Error);
 
-        var documentos = await db.Documentos.AsNoTracking().OrderBy(d => d.Id).ToListAsync();
+        var documentos = await db.Documentos.AsNoTracking().OrderBy(d => d.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal([20, 22], documentos.Select(d => d.Id));
         Assert.All(documentos, d => Assert.Equal((7, 5, true), (d.CandidaturaId, d.PreparacionId, d.Vigente)));
         Assert.Equal(["aaa", "bbb"], documentos.Select(d => d.HashSha256));
 
-        var ejecucion = await db.EjecucionesAgente.AsNoTracking().SingleAsync();
+        var ejecucion = await db.EjecucionesAgente.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((30, TareaAgente.Redactar, 7, 5), (ejecucion.Id, ejecucion.Tarea, ejecucion.CandidaturaId, ejecucion.PreparacionId));
         Assert.Null(ejecucion.EnvioId);
 
-        var candidatura = await db.Candidaturas.AsNoTracking().SingleAsync(c => c.Id == 7);
+        var candidatura = await db.Candidaturas.AsNoTracking().SingleAsync(c => c.Id == 7, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(EstadoCandidatura.Preparada, candidatura.Estado);
 
         using var comprobar = _connection.CreateCommand();
         comprobar.CommandText = "PRAGMA foreign_key_check;";
-        using var lector = await comprobar.ExecuteReaderAsync();
-        Assert.False(await lector.ReadAsync());
+        using var lector = await comprobar.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        Assert.False(await lector.ReadAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -218,13 +218,13 @@ public sealed class MigracionEnviosTests : IDisposable
             var error = await Assert.ThrowsAsync<DbUpdateException>(() => GuardarAsync(Nuevo()));
             Assert.True(ErroresSqlite.EsViolacionUnica(error, out _));
             await using var db = new AppDbContext(_options);
-            Assert.Equal([primero], await db.Envios.Select(e => e.Id).ToListAsync());
+            Assert.Equal([primero], await db.Envios.Select(e => e.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
         }
         else
         {
             var segundo = await GuardarAsync(Nuevo());
             await using var db = new AppDbContext(_options);
-            Assert.Equal([primero, segundo], await db.Envios.OrderBy(e => e.Id).Select(e => e.Id).ToListAsync());
+            Assert.Equal([primero, segundo], await db.Envios.OrderBy(e => e.Id).Select(e => e.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
         }
 
         // El de otra candidatura entra siempre.
@@ -237,13 +237,13 @@ public sealed class MigracionEnviosTests : IDisposable
         var idSinConfirmar = await GuardarAsync(En(EstadoEnvio.SinConfirmar));
         await using (var db = new AppDbContext(_options))
         {
-            (await db.Envios.SingleAsync(e => e.Id == idSinConfirmar)).ConfirmarQueNoSalio(Ahora.AddMinutes(1));
-            await db.SaveChangesAsync();
+            (await db.Envios.SingleAsync(e => e.Id == idSinConfirmar, cancellationToken: TestContext.Current.CancellationToken)).ConfirmarQueNoSalio(Ahora.AddMinutes(1));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         var idNuevo = await GuardarAsync(Nuevo());
 
         await using var lectura = new AppDbContext(_options);
-        var envios = await lectura.Envios.AsNoTracking().OrderBy(e => e.Id).ToListAsync();
+        var envios = await lectura.Envios.AsNoTracking().OrderBy(e => e.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal([(idSinConfirmar, EstadoEnvio.Fallido), (idNuevo, EstadoEnvio.EsperaTuOk)], envios.Select(e => (e.Id, e.Estado)));
     }
 
@@ -254,16 +254,16 @@ public sealed class MigracionEnviosTests : IDisposable
 
         await using var unaPestana = new AppDbContext(_options);
         await using var otraPestana = new AppDbContext(_options);
-        var primero = await unaPestana.Envios.SingleAsync(e => e.Id == id);
-        var segundo = await otraPestana.Envios.SingleAsync(e => e.Id == id);
+        var primero = await unaPestana.Envios.SingleAsync(e => e.Id == id, cancellationToken: TestContext.Current.CancellationToken);
+        var segundo = await otraPestana.Envios.SingleAsync(e => e.Id == id, cancellationToken: TestContext.Current.CancellationToken);
 
         primero.EmpezarEnvio(Cuenta, Ahora.AddMinutes(1));
-        await unaPestana.SaveChangesAsync();
+        await unaPestana.SaveChangesAsync(TestContext.Current.CancellationToken);
         segundo.EmpezarEnvio(Cuenta, Ahora.AddMinutes(2));
-        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => otraPestana.SaveChangesAsync());
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => otraPestana.SaveChangesAsync(TestContext.Current.CancellationToken));
 
         await using var lectura = new AppDbContext(_options);
-        var guardado = await lectura.Envios.AsNoTracking().SingleAsync(e => e.Id == id);
+        var guardado = await lectura.Envios.AsNoTracking().SingleAsync(e => e.Id == id, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((EstadoEnvio.Enviando, Cuenta, Ahora.AddMinutes(1)),
             (guardado.Estado, guardado.CuentaRemitente, guardado.ConfirmadoEn));
     }
@@ -277,17 +277,17 @@ public sealed class MigracionEnviosTests : IDisposable
 
         await using var paraEditar = new AppDbContext(_options);
         await using var paraEnviar = new AppDbContext(_options);
-        var editado = await paraEditar.Envios.SingleAsync(e => e.Id == id);
-        var enviado = await paraEnviar.Envios.SingleAsync(e => e.Id == id);
+        var editado = await paraEditar.Envios.SingleAsync(e => e.Id == id, cancellationToken: TestContext.Current.CancellationToken);
+        var enviado = await paraEnviar.Envios.SingleAsync(e => e.Id == id, cancellationToken: TestContext.Current.CancellationToken);
         resumenOriginal = enviado.HashResumen;
 
         editado.EditarCorreo(Cuenta, "otra@acme.example", "Otro asunto", "Otro texto.", [Cv]);
-        await paraEditar.SaveChangesAsync();
+        await paraEditar.SaveChangesAsync(TestContext.Current.CancellationToken);
         enviado.EmpezarEnvio(Cuenta, Ahora.AddMinutes(1));
-        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => paraEnviar.SaveChangesAsync());
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => paraEnviar.SaveChangesAsync(TestContext.Current.CancellationToken));
 
         await using var lectura = new AppDbContext(_options);
-        var guardado = await lectura.Envios.AsNoTracking().SingleAsync(e => e.Id == id);
+        var guardado = await lectura.Envios.AsNoTracking().SingleAsync(e => e.Id == id, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((EstadoEnvio.EsperaTuOk, "otra@acme.example", "Otro asunto"), (guardado.Estado, guardado.Destino, guardado.Asunto));
         Assert.NotEqual(resumenOriginal, guardado.HashResumen);
         Assert.Equal(editado.HashResumen, guardado.HashResumen);
@@ -301,7 +301,7 @@ public sealed class MigracionEnviosTests : IDisposable
         var id = await GuardarAsync(envio);
 
         await using var db = new AppDbContext(_options);
-        var leido = await db.Envios.AsNoTracking().SingleAsync(e => e.Id == id);
+        var leido = await db.Envios.AsNoTracking().SingleAsync(e => e.Id == id, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal((7, 5), (leido.CandidaturaId, leido.PreparacionId));
         Assert.Equal((CanalEnvio.Correo, ModoEnvio.Manual, EstadoEnvio.SinConfirmar), (leido.Canal, leido.Modo, leido.Estado));
@@ -332,11 +332,11 @@ public sealed class MigracionEnviosTests : IDisposable
         var deOtra = await GuardarAsync(Nuevo(candidaturaId: 8, preparacionId: 6));
 
         await using (var db = new AppDbContext(_options))
-            await db.Candidaturas.Where(c => c.Id == 7).ExecuteDeleteAsync();
+            await db.Candidaturas.Where(c => c.Id == 7).ExecuteDeleteAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         await using var lectura = new AppDbContext(_options);
-        Assert.Equal([deOtra], await lectura.Envios.Select(e => e.Id).ToListAsync());
-        Assert.Equal([6], await lectura.Preparaciones.Select(p => p.Id).ToListAsync());
+        Assert.Equal([deOtra], await lectura.Envios.Select(e => e.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal([6], await lectura.Preparaciones.Select(p => p.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -350,15 +350,15 @@ public sealed class MigracionEnviosTests : IDisposable
         ReconstruirPreparaciones();
 
         await using (var db = new AppDbContext(_options))
-            await db.Candidaturas.Where(c => c.Id == 7).ExecuteDeleteAsync();
+            await db.Candidaturas.Where(c => c.Id == 7).ExecuteDeleteAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         await using var lectura = new AppDbContext(_options);
-        Assert.Equal([deOtra], await lectura.Envios.Select(e => e.Id).ToListAsync());
-        Assert.Equal([6], await lectura.Preparaciones.Select(p => p.Id).ToListAsync());
+        Assert.Equal([deOtra], await lectura.Envios.Select(e => e.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal([6], await lectura.Preparaciones.Select(p => p.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
         using var comprobar = _connection.CreateCommand();
         comprobar.CommandText = "PRAGMA foreign_key_check;";
-        using var lector = await comprobar.ExecuteReaderAsync();
-        Assert.False(await lector.ReadAsync());
+        using var lector = await comprobar.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        Assert.False(await lector.ReadAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>Reconstruye la tabla Preparaciones como lo haría una migración de EF en SQLite, con sus índices.</summary>
@@ -402,14 +402,14 @@ public sealed class MigracionEnviosTests : IDisposable
 
         await using (var db = new AppDbContext(_options))
         {
-            var error = await Assert.ThrowsAsync<SqliteException>(() => db.Preparaciones.Where(p => p.Id == 5).ExecuteDeleteAsync());
+            var error = await Assert.ThrowsAsync<SqliteException>(() => db.Preparaciones.Where(p => p.Id == 5).ExecuteDeleteAsync(cancellationToken: TestContext.Current.CancellationToken));
             Assert.Equal(SqliteConstraintForeignKey, error.SqliteExtendedErrorCode);
         }
 
         await using var lectura = new AppDbContext(_options);
-        Assert.Equal([5, 6], await lectura.Preparaciones.OrderBy(p => p.Id).Select(p => p.Id).ToListAsync());
-        Assert.Equal([id], await lectura.Envios.Select(e => e.Id).ToListAsync());
-        Assert.Equal(2, await lectura.Documentos.CountAsync(d => d.PreparacionId == 5));
+        Assert.Equal([5, 6], await lectura.Preparaciones.OrderBy(p => p.Id).Select(p => p.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal([id], await lectura.Envios.Select(e => e.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(2, await lectura.Documentos.CountAsync(d => d.PreparacionId == 5, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -419,6 +419,6 @@ public sealed class MigracionEnviosTests : IDisposable
         await Assert.ThrowsAsync<DbUpdateException>(() => GuardarAsync(Nuevo(preparacionId: 99)));
 
         await using var lectura = new AppDbContext(_options);
-        Assert.Empty(await lectura.Envios.ToListAsync());
+        Assert.Empty(await lectura.Envios.ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 }

@@ -50,38 +50,38 @@ public sealed class LectorCurriculumTests : IDisposable
     public async Task LeerRegistroAsync_FicheroUtf8SinBomConCrlf_LoDevuelveTalCual()
     {
         var texto = "# Candidaturas\r\n\r\nInformática en Málaga, señor\r\n";
-        await File.WriteAllTextAsync(_registro, texto, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        await File.WriteAllTextAsync(_registro, texto, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), TestContext.Current.CancellationToken);
 
-        Assert.Equal(texto, await _lector.LeerRegistroAsync());
+        Assert.Equal(texto, await _lector.LeerRegistroAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task LeerHashAsync_DeUnArchivoConocido_DaSuSha256EnMinusculas()
     {
-        await File.WriteAllTextAsync(_registro, "abc", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        await File.WriteAllTextAsync(_registro, "abc", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), TestContext.Current.CancellationToken);
 
         Assert.Equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-            await _lector.LeerHashAsync(ArchivoVigilado.Registro));
+            await _lector.LeerHashAsync(ArchivoVigilado.Registro, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task LeerHashAsync_SinElArchivo_DaAusente()
     {
-        Assert.Equal(ILectorCurriculum.HashAusente, await _lector.LeerHashAsync(ArchivoVigilado.Registro));
-        Assert.Equal(ILectorCurriculum.HashAusente, await _lector.LeerHashAsync(ArchivoVigilado.Perfil));
+        Assert.Equal(ILectorCurriculum.HashAusente, await _lector.LeerHashAsync(ArchivoVigilado.Registro, TestContext.Current.CancellationToken));
+        Assert.Equal(ILectorCurriculum.HashAusente, await _lector.LeerHashAsync(ArchivoVigilado.Perfil, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task LeerHashAsync_ConLaCarpetaConfiguradaPeroQueNoEsta_DaAusente()
     {
         var lector = new LectorCurriculum(new RutasCurriculum(Path.Combine(_carpeta, "no-existe")));
-        Assert.Equal(ILectorCurriculum.HashAusente, await lector.LeerHashAsync(ArchivoVigilado.Registro));
+        Assert.Equal(ILectorCurriculum.HashAusente, await lector.LeerHashAsync(ArchivoVigilado.Registro, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task LeerHashAsync_SinCarpetaConfigurada_DaNull()
     {
-        Assert.Null(await new LectorCurriculum(new RutasCurriculum(null)).LeerHashAsync(ArchivoVigilado.Registro));
+        Assert.Null(await new LectorCurriculum(new RutasCurriculum(null)).LeerHashAsync(ArchivoVigilado.Registro, TestContext.Current.CancellationToken));
     }
 
     [FactSoloWindows("abrir un archivo en exclusiva (FileShare.None) solo impide leerlo a otros en Windows")]
@@ -96,10 +96,10 @@ public sealed class LectorCurriculumTests : IDisposable
     [Fact]
     public async Task LeerHashAsync_FicheroAbiertoPorOtroQueEscribe_NoLoBloquea()
     {
-        await File.WriteAllTextAsync(_registro, "contenido");
+        await File.WriteAllTextAsync(_registro, "contenido", TestContext.Current.CancellationToken);
         await using var otro = new FileStream(_registro, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
 
-        Assert.NotNull(await _lector.LeerHashAsync(ArchivoVigilado.Registro));
+        Assert.NotNull(await _lector.LeerHashAsync(ArchivoVigilado.Registro, TestContext.Current.CancellationToken));
         // El otro puede seguir escribiendo después.
         otro.Write("más"u8);
     }
@@ -110,40 +110,40 @@ public sealed class LectorCurriculumTests : IDisposable
         File.Copy(FabricaApi.RutaRegistroEjemplo, _registro);
         File.Copy(FabricaApi.RutaPerfilEjemplo, Path.Combine(_carpeta, RutasCurriculum.ArchivoPerfil));
 
-        var registro = await _lector.LeerRegistroConFechaAsync();
-        var perfil = await _lector.LeerPerfilAsync();
+        var registro = await _lector.LeerRegistroConFechaAsync(TestContext.Current.CancellationToken);
+        var perfil = await _lector.LeerPerfilAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(await _lector.LeerHashAsync(ArchivoVigilado.Registro), registro.Hash);
-        Assert.Equal(await _lector.LeerHashAsync(ArchivoVigilado.Perfil), perfil.Hash);
-        Assert.Equal(await File.ReadAllTextAsync(_registro), registro.Texto);
+        Assert.Equal(await _lector.LeerHashAsync(ArchivoVigilado.Registro, TestContext.Current.CancellationToken), registro.Hash);
+        Assert.Equal(await _lector.LeerHashAsync(ArchivoVigilado.Perfil, TestContext.Current.CancellationToken), perfil.Hash);
+        Assert.Equal(await File.ReadAllTextAsync(_registro, TestContext.Current.CancellationToken), registro.Texto);
     }
 
     [Fact]
     public async Task LeerRegistroAsync_FicheroAbiertoPorOtroQueEscribe_LoLeeIgual()
     {
-        await File.WriteAllTextAsync(_registro, "contenido");
+        await File.WriteAllTextAsync(_registro, "contenido", TestContext.Current.CancellationToken);
         await using var otro = new FileStream(_registro, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
 
-        Assert.Equal("contenido", await _lector.LeerRegistroAsync());
+        Assert.Equal("contenido", await _lector.LeerRegistroAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task LeerRegistroAsync_NoCambiaElFichero()
     {
         File.Copy(FabricaApi.RutaRegistroEjemplo, _registro);
-        var bytes = await File.ReadAllBytesAsync(_registro);
+        var bytes = await File.ReadAllBytesAsync(_registro, TestContext.Current.CancellationToken);
         var fecha = File.GetLastWriteTimeUtc(_registro);
 
-        await _lector.LeerRegistroAsync();
+        await _lector.LeerRegistroAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(bytes, await File.ReadAllBytesAsync(_registro));
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(_registro, TestContext.Current.CancellationToken));
         Assert.Equal(fecha, File.GetLastWriteTimeUtc(_registro));
     }
 
     [Fact]
     public async Task LeerRegistroAsync_SinElRegistro_LanzaReglaNegocioConMensajeClaro()
     {
-        var ex = await Assert.ThrowsAsync<ReglaNegocioException>(() => _lector.LeerRegistroAsync());
+        var ex = await Assert.ThrowsAsync<ReglaNegocioException>(() => _lector.LeerRegistroAsync(TestContext.Current.CancellationToken));
 
         // Dice qué falta, cómo se llama y qué hacer, sin la ruta
         Assert.Equal(
@@ -160,7 +160,7 @@ public sealed class LectorCurriculumTests : IDisposable
     {
         var lector = new LectorCurriculum(new RutasCurriculum(carpeta));
 
-        var ex = await Assert.ThrowsAsync<ReglaNegocioException>(() => lector.LeerRegistroAsync());
+        var ex = await Assert.ThrowsAsync<ReglaNegocioException>(() => lector.LeerRegistroAsync(TestContext.Current.CancellationToken));
         Assert.Contains("carpeta Curriculum", ex.Message);
     }
 
@@ -169,7 +169,7 @@ public sealed class LectorCurriculumTests : IDisposable
     {
         var lector = new LectorCurriculum(new RutasCurriculum(Path.Combine(_carpeta, "no-existe")));
 
-        await Assert.ThrowsAsync<ReglaNegocioException>(() => lector.LeerRegistroAsync());
+        await Assert.ThrowsAsync<ReglaNegocioException>(() => lector.LeerRegistroAsync(TestContext.Current.CancellationToken));
     }
 
     // ---------------------------------------------------------------- codificación y contenido raro del registro
@@ -178,12 +178,12 @@ public sealed class LectorCurriculumTests : IDisposable
     public async Task LeerRegistroConFechaAsync_ConBomUtf8_QuitaLaMarcaYElHashEsElDeLosBytes()
     {
         var texto = "| Fecha | Empresa |\n|---|---|\n";
-        await File.WriteAllTextAsync(_registro, texto, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        await File.WriteAllTextAsync(_registro, texto, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), TestContext.Current.CancellationToken);
 
-        var leido = await _lector.LeerRegistroConFechaAsync();
+        var leido = await _lector.LeerRegistroConFechaAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(texto, leido.Texto);
-        Assert.Equal(await _lector.LeerHashAsync(ArchivoVigilado.Registro), leido.Hash);
+        Assert.Equal(await _lector.LeerHashAsync(ArchivoVigilado.Registro, TestContext.Current.CancellationToken), leido.Hash);
     }
 
     [Theory]
@@ -194,9 +194,9 @@ public sealed class LectorCurriculumTests : IDisposable
     public async Task LeerRegistroAsync_Utf16OUtf32ConBom_LoLeeConSusTildes(string codificacion)
     {
         var texto = "| Fecha | Empresa |\r\n| 2026-09-01 | Señor Pérez |\r\n";
-        await File.WriteAllTextAsync(_registro, texto, Encoding.GetEncoding(codificacion));
+        await File.WriteAllTextAsync(_registro, texto, Encoding.GetEncoding(codificacion), TestContext.Current.CancellationToken);
 
-        Assert.Equal(texto, await _lector.LeerRegistroAsync());
+        Assert.Equal(texto, await _lector.LeerRegistroAsync(TestContext.Current.CancellationToken));
     }
 
     public static TheoryData<byte[]> NoUtf8 => new()
@@ -220,9 +220,9 @@ public sealed class LectorCurriculumTests : IDisposable
     [MemberData(nameof(NoUtf8))]
     public async Task LeerRegistroAsync_NoEsUtf8Valido_LanzaReglaNegocioQueLoDiceSinLaRuta(byte[] bytes)
     {
-        await File.WriteAllBytesAsync(_registro, bytes);
+        await File.WriteAllBytesAsync(_registro, bytes, TestContext.Current.CancellationToken);
 
-        var ex = await Assert.ThrowsAsync<ReglaNegocioException>(() => _lector.LeerRegistroAsync());
+        var ex = await Assert.ThrowsAsync<ReglaNegocioException>(() => _lector.LeerRegistroAsync(TestContext.Current.CancellationToken));
 
         Assert.Contains(RutasCurriculum.ArchivoRegistro, ex.Message);
         Assert.Contains("UTF-8", ex.Message);
@@ -232,29 +232,29 @@ public sealed class LectorCurriculumTests : IDisposable
     [Fact]
     public async Task LeerRegistroConFechaAsync_NoEsUtf8Valido_LanzaReglaNegocioYElHashSiSeCalcula()
     {
-        await File.WriteAllBytesAsync(_registro, [0x4D, 0xE1, 0x6C, 0x61, 0x67, 0x61]);
+        await File.WriteAllBytesAsync(_registro, [0x4D, 0xE1, 0x6C, 0x61, 0x67, 0x61], TestContext.Current.CancellationToken);
 
-        await Assert.ThrowsAsync<ReglaNegocioException>(() => _lector.LeerRegistroConFechaAsync());
+        await Assert.ThrowsAsync<ReglaNegocioException>(() => _lector.LeerRegistroConFechaAsync(TestContext.Current.CancellationToken));
         // El hash no decodifica: el aviso de «ha cambiado» sigue funcionando con un archivo así.
-        Assert.Matches("^[0-9a-f]{64}$", await _lector.LeerHashAsync(ArchivoVigilado.Registro));
+        Assert.Matches("^[0-9a-f]{64}$", await _lector.LeerHashAsync(ArchivoVigilado.Registro, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task LeerPerfilAsync_NoEsUtf8Valido_LanzaReglaNegocioConSuNombre()
     {
-        await File.WriteAllBytesAsync(Path.Combine(_carpeta, RutasCurriculum.ArchivoPerfil), [0x73, 0x65, 0xF1, 0x6F, 0x72]);
+        await File.WriteAllBytesAsync(Path.Combine(_carpeta, RutasCurriculum.ArchivoPerfil), [0x73, 0x65, 0xF1, 0x6F, 0x72], TestContext.Current.CancellationToken);
 
-        var ex = await Assert.ThrowsAsync<ReglaNegocioException>(() => _lector.LeerPerfilAsync());
+        var ex = await Assert.ThrowsAsync<ReglaNegocioException>(() => _lector.LeerPerfilAsync(TestContext.Current.CancellationToken));
         Assert.Contains(RutasCurriculum.ArchivoPerfil, ex.Message);
     }
 
     [Fact]
     public async Task LeerInformesRastreoAsync_UnoQueNoEsUtf8_SeApuntaAparteDeLosQueNoSeAbrenYSeLeenLosDemas()
     {
-        await File.WriteAllBytesAsync(Crear("rastreos/rastreo_2026-11-09.md"), [0x73, 0x65, 0xF1, 0x6F, 0x72]);
+        await File.WriteAllBytesAsync(Crear("rastreos/rastreo_2026-11-09.md"), [0x73, 0x65, 0xF1, 0x6F, 0x72], TestContext.Current.CancellationToken);
         Crear("rastreos/rastreo_2026-11-16.md", "dos");
 
-        var informes = await _lector.LeerInformesRastreoAsync();
+        var informes = await _lector.LeerInformesRastreoAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal("rastreos/rastreo_2026-11-16.md", Assert.Single(informes.Informes).RutaRelativa);
         Assert.Equal(["rastreos/rastreo_2026-11-09.md"], informes.NoUtf8);
@@ -273,18 +273,18 @@ public sealed class LectorCurriculumTests : IDisposable
     [MemberData(nameof(CasiVacios))]
     public async Task LeerRegistroAsync_VacioSoloBomOSoloBlancos_DevuelveElTextoSinLanzar(byte[] bytes, string esperado)
     {
-        await File.WriteAllBytesAsync(_registro, bytes);
+        await File.WriteAllBytesAsync(_registro, bytes, TestContext.Current.CancellationToken);
 
-        Assert.Equal(esperado, await _lector.LeerRegistroAsync());
+        Assert.Equal(esperado, await _lector.LeerRegistroAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task LeerRegistroAsync_FinalesDeLineaMezclados_LosDejaTalCual()
     {
         var texto = "uno\r\ndos\nañadido\rtres\n\rcuatro";
-        await File.WriteAllTextAsync(_registro, texto, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        await File.WriteAllTextAsync(_registro, texto, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), TestContext.Current.CancellationToken);
 
-        Assert.Equal(texto, await _lector.LeerRegistroAsync());
+        Assert.Equal(texto, await _lector.LeerRegistroAsync(TestContext.Current.CancellationToken));
     }
 
     // ---------------------------------------------------------------- registro abierto por otro
@@ -316,30 +316,30 @@ public sealed class LectorCurriculumTests : IDisposable
     [Fact]
     public async Task LeerRegistroConFechaAsync_AbiertoPorUnEditorQueLoComparteTodo_LoLeeYElEditorSigueEscribiendo()
     {
-        await File.WriteAllTextAsync(_registro, "antes");
+        await File.WriteAllTextAsync(_registro, "antes", TestContext.Current.CancellationToken);
         await using (var editor = new FileStream(_registro, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
         {
-            Assert.Equal("antes", (await _lector.LeerRegistroConFechaAsync()).Texto);
+            Assert.Equal("antes", (await _lector.LeerRegistroConFechaAsync(TestContext.Current.CancellationToken)).Texto);
 
             editor.SetLength(0);
             editor.Write("después"u8);
         }
 
-        Assert.Equal("después", await _lector.LeerRegistroAsync());
+        Assert.Equal("después", await _lector.LeerRegistroAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task LeerRegistroAsync_DespuesDeLeer_NoSeQuedaAbiertoYSePuedeSustituir()
     {
-        await File.WriteAllTextAsync(_registro, "viejo");
-        await _lector.LeerRegistroAsync();
+        await File.WriteAllTextAsync(_registro, "viejo", TestContext.Current.CancellationToken);
+        await _lector.LeerRegistroAsync(TestContext.Current.CancellationToken);
 
         // Lo que hace un editor al guardar: escribir aparte y cambiar uno por otro.
         var nuevo = Crear("registro.tmp", "nuevo");
         File.Move(nuevo, _registro, overwrite: true);
         await using (new FileStream(_registro, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
 
-        Assert.Equal("nuevo", await _lector.LeerRegistroAsync());
+        Assert.Equal("nuevo", await _lector.LeerRegistroAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -376,7 +376,7 @@ public sealed class LectorCurriculumTests : IDisposable
         var fecha = new DateTime(2026, 11, 1, 9, 30, 0, DateTimeKind.Utc);
         File.SetLastWriteTimeUtc(ruta, fecha);
 
-        var perfil = await _lector.LeerPerfilAsync();
+        var perfil = await _lector.LeerPerfilAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal("# Perfil\n\n## Filtros de búsqueda\n", perfil.Texto);
         Assert.Equal(fecha, perfil.FechaModificacion);
@@ -386,7 +386,7 @@ public sealed class LectorCurriculumTests : IDisposable
     [Fact]
     public async Task LeerPerfilAsync_SinElPerfil_LanzaReglaNegocioSinLaRuta()
     {
-        var ex = await Assert.ThrowsAsync<ReglaNegocioException>(() => _lector.LeerPerfilAsync());
+        var ex = await Assert.ThrowsAsync<ReglaNegocioException>(() => _lector.LeerPerfilAsync(TestContext.Current.CancellationToken));
 
         Assert.Contains(RutasCurriculum.ArchivoPerfil, ex.Message);
         Assert.DoesNotContain(_carpeta, ex.Message);
@@ -397,7 +397,7 @@ public sealed class LectorCurriculumTests : IDisposable
     {
         var lector = new LectorCurriculum(new RutasCurriculum(null));
 
-        var ex = await Assert.ThrowsAsync<ReglaNegocioException>(() => lector.LeerPerfilAsync());
+        var ex = await Assert.ThrowsAsync<ReglaNegocioException>(() => lector.LeerPerfilAsync(TestContext.Current.CancellationToken));
         Assert.Contains("carpeta Curriculum", ex.Message);
     }
 
@@ -498,7 +498,7 @@ public sealed class LectorCurriculumTests : IDisposable
         {
             Assert.False(leido.Contenido.CanWrite);
             using var lector = new StreamReader(leido.Contenido);
-            Assert.Equal("contenido", await lector.ReadToEndAsync());
+            Assert.Equal("contenido", await lector.ReadToEndAsync(TestContext.Current.CancellationToken));
         }
         Assert.Equal(nombre, leido.NombreArchivo);
         Assert.Equal(tipo, leido.TipoContenido);
@@ -609,11 +609,11 @@ public sealed class LectorCurriculumTests : IDisposable
         Crear(Semana + "/CV.pdf", "pdf");
         var antes = Huella();
 
-        await _lector.LeerPerfilAsync();
-        await _lector.LeerRegistroAsync();
+        await _lector.LeerPerfilAsync(TestContext.Current.CancellationToken);
+        await _lector.LeerRegistroAsync(TestContext.Current.CancellationToken);
         _lector.LeerDocumentosDisponibles();
         await using (_lector.LeerDocumento(Semana + "/CV.pdf")!.Contenido) { }
-        await _lector.LeerInformesRastreoAsync();
+        await _lector.LeerInformesRastreoAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(antes, Huella());
     }
@@ -632,7 +632,7 @@ public sealed class LectorCurriculumTests : IDisposable
         Crear("rastreos/log_2026-11-09.txt", "log");
         Crear("rastreos/notas.md", "no es un informe");
 
-        var informes = await _lector.LeerInformesRastreoAsync();
+        var informes = await _lector.LeerInformesRastreoAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(
             [
@@ -648,7 +648,7 @@ public sealed class LectorCurriculumTests : IDisposable
     [Fact]
     public async Task LeerInformesRastreoAsync_SinCarpetaDeRastreos_TodoVacio()
     {
-        var informes = await _lector.LeerInformesRastreoAsync();
+        var informes = await _lector.LeerInformesRastreoAsync(TestContext.Current.CancellationToken);
 
         Assert.Empty(informes.Informes);
         Assert.Empty(informes.Json);
@@ -661,7 +661,7 @@ public sealed class LectorCurriculumTests : IDisposable
         Crear("rastreos/rastreo_2026-11-16.md", "dos");
         await using var exclusivo = new FileStream(bloqueado, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
-        var informes = await _lector.LeerInformesRastreoAsync();
+        var informes = await _lector.LeerInformesRastreoAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal("rastreos/rastreo_2026-11-16.md", Assert.Single(informes.Informes).RutaRelativa);
         Assert.Equal(["rastreos/rastreo_2026-11-09.md"], informes.NoLeidos);
@@ -672,7 +672,7 @@ public sealed class LectorCurriculumTests : IDisposable
     {
         var lector = new LectorCurriculum(new RutasCurriculum(null));
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => lector.LeerInformesRastreoAsync());
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => lector.LeerInformesRastreoAsync(TestContext.Current.CancellationToken));
         Assert.Equal(RutasCurriculum.MensajeSinCarpeta, error.Message);
     }
 

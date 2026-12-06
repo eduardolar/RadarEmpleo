@@ -58,28 +58,28 @@ public sealed class MigracionVolverARevisarTests : IDisposable
         Assert.True(File.Exists(copia));
         await using (var db = Contexto())
         {
-            var p = await db.Preparaciones.SingleAsync();
+            var p = await db.Preparaciones.SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal((5, EstadoPreparacion.Lista, 2, 1.5m, (EstadoPreparacion?)null, (string?)null, true),
                 (p.Id, p.Estado, p.Paso, p.CosteUsd, p.EstadoAntesDeRevisar, p.AvisoRevision, p.PuedeVolverARevisar));
 
             // Una revisión otra vez cancelada deja el aviso.
             p.VolverARevisar(Ahora);
             p.Cancelar(Ahora);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         await using (var db = Contexto())
         {
-            var p = await db.Preparaciones.SingleAsync();
+            var p = await db.Preparaciones.SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal((EstadoPreparacion.Lista, 3, (EstadoPreparacion?)null, Preparacion.MensajeRevisionCancelada),
                 (p.Estado, p.Paso, p.EstadoAntesDeRevisar, p.AvisoRevision));
 
             // La siguiente guarda el estado al que volver.
             p.VolverARevisar(Ahora);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         await using (var db = Contexto())
         {
-            var p = await db.Preparaciones.AsNoTracking().SingleAsync();
+            var p = await db.Preparaciones.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal((EstadoPreparacion.Revisando, 4, (EstadoPreparacion?)EstadoPreparacion.Lista, (string?)null),
                 (p.Estado, p.Paso, p.EstadoAntesDeRevisar, p.AvisoRevision));
         }

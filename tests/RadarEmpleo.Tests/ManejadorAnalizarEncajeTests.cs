@@ -631,7 +631,7 @@ public sealed class ManejadorAnalizarEncajeTests : IDisposable
         Assert.Null(candidatura.Pega);
         Assert.Equal(0, _exportador.Llamadas);
         await using var db = _factory.CreateDbContext();
-        Assert.False(await db.Notas.AnyAsync());
+        Assert.False(await db.Notas.AnyAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -729,10 +729,10 @@ public sealed class ManejadorAnalizarEncajeTests : IDisposable
     [Fact]
     public async Task Encolar_ValidaLaCandidatura()
     {
-        await Assert.ThrowsAsync<ValidacionException>(() => _cola.EncolarAsync(TareaAgente.AnalizarEncaje));
-        Assert.Null(await _cola.EncolarAsync(TareaAgente.AnalizarEncaje, 999));
+        await Assert.ThrowsAsync<ValidacionException>(() => _cola.EncolarAsync(TareaAgente.AnalizarEncaje, cancelacion: TestContext.Current.CancellationToken));
+        Assert.Null(await _cola.EncolarAsync(TareaAgente.AnalizarEncaje, 999, TestContext.Current.CancellationToken));
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
-            _cola.EncolarAsync(TareaAgente.AnalizarEncaje, Sembrar(EstadoCandidatura.Descartada)));
+            _cola.EncolarAsync(TareaAgente.AnalizarEncaje, Sembrar(EstadoCandidatura.Descartada), TestContext.Current.CancellationToken));
         Assert.Equal(ManejadorAnalizarEncaje.MensajeCandidaturaFinal, error.Message);
     }
 }
