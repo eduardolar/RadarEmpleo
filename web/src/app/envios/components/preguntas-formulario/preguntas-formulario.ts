@@ -397,10 +397,6 @@ export class PreguntasFormulario {
       });
   }
 
-  /**
-   * La última de la candidatura, si es de esta solicitud: la API no dice de qué envío es, así que se
-   * pregunta por sus respuestas en esta solicitud (404 si es de otra, y entonces no se enseña nada)
-   */
   private marcarGuardada(numero: number, anuncio: string): void {
     this.guardadas.update((antes) => new Set(antes).add(numero));
     this.anuncio.set(anuncio);
@@ -411,6 +407,10 @@ export class PreguntasFormulario {
     }
   }
 
+  /**
+   * La última de la candidatura, si es de esta solicitud: la API no dice de qué envío es, así que se
+   * pregunta por sus respuestas en esta solicitud (404 si es de otra, y entonces no se enseña nada)
+   */
   private retomar(id: number): void {
     const libre = () => this.id() === id && this.ejecucion() === null && this.resultado() === null;
     this.agentes
