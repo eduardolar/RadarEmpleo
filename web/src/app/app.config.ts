@@ -4,8 +4,10 @@ import { ApplicationConfig, LOCALE_ID, provideBrowserGlobalErrorListeners } from
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { MAT_DATE_LOCALE, provideNativeDateAdapter } from '@angular/material/core';
 import { provideRouter, withComponentInputBinding, withInMemoryScrolling } from '@angular/router';
+import { provideServiceWorker, SwRegistrationOptions } from '@angular/service-worker';
 import { routes } from './app.routes';
 import { tokenMovilInterceptor } from './core/interceptors/token-movil.interceptor';
+import { opcionesServiceWorker } from './core/utils/opciones-service-worker';
 
 registerLocaleData(localeEs, 'es');
 
@@ -21,5 +23,7 @@ export const appConfig: ApplicationConfig = {
     { provide: LOCALE_ID, useValue: 'es-ES' },
     provideNativeDateAdapter(),
     { provide: MAT_DATE_LOCALE, useValue: 'es-ES' },
+    provideServiceWorker('ngsw-worker.js'),
+    { provide: SwRegistrationOptions, useFactory: opcionesServiceWorker },
   ],
 };
