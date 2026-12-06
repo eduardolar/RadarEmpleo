@@ -91,6 +91,8 @@ public sealed class FotoCurriculumTests : IDisposable
     {
         var foto = Tomar();
         Escribir(Informe, "# Rastreo nuevo\n");
+        // El exportador apunta el .md antes de escribir su temporal.
+        _escrituras.Apuntar("radar/candidaturas.md", EscriturasDeLaApp.Hash("# Radar exportado\n"u8));
         Escribir($"radar/candidaturas.md.{Guid.NewGuid():N}.tmp", "a medias");
         Escribir("radar/.en-curso", "{\"otro\":1}");
         Escribir("Candidaturas/Semana 1/~$_Ejemplo.docx", "bloqueo de Word");
@@ -150,6 +152,61 @@ public sealed class FotoCurriculumTests : IDisposable
         Escribir("Candidaturas/Semana 1/CV_Ejemplo.pdf.tmp", "sin guid");
 
         Assert.Equal(["Candidaturas/Semana 1/CV_Ejemplo.pdf.tmp", $"Candidaturas/Semana 1/Carta.pdf.{guid}.tmp"], foto.Cambios());
+    }
+
+    /// <summary>
+    /// Una exportación de <c>radar/envios.md</c> que sale bien y otra que apunta su hash pero falla al escribir (o que aún
+    /// no ha movido su temporal): en el disco queda lo de la primera, que la app también apuntó, así que no cuenta.
+    /// </summary>
+    [Fact]
+    public void UnaEscrituraQueFallaTrasOtraBuena_LoQueQuedaDeLaBuenaNoCuenta()
+    {
+        Escribir("radar/envios.md", "# Envíos antiguos\n");
+        var foto = Tomar();
+        EscribirComoLaApp("radar/envios.md", "nuevo1");
+        _escrituras.Apuntar("radar/envios.md", EscriturasDeLaApp.Hash("nuevo1"u8));
+        Assert.Empty(foto.Cambios());
+
+        _escrituras.Apuntar("radar/envios.md", EscriturasDeLaApp.Hash("nuevo2"u8));
+
+        Assert.Empty(foto.Cambios());
+    }
+
+    /// <summary>Lo que la app apuntó en esa ruta antes de la foto no vale, aunque después haya apuntado otra cosa.</summary>
+    [Fact]
+    public void UnContenidoApuntadoSoloAntesDeLaFoto_SiCuentaAunqueDespuesSeApunteOtro()
+    {
+        _escrituras.Apuntar("radar/envios.md", EscriturasDeLaApp.Hash("viejo"u8));
+        var foto = Tomar();
+        _escrituras.Apuntar("radar/envios.md", EscriturasDeLaApp.Hash("nuevo"u8));
+        Escribir("radar/envios.md", "viejo", DateTime.UtcNow);
+
+        Assert.Equal(["radar/envios.md"], foto.Cambios());
+    }
+
+    /// <summary>
+    /// El temporal de una ruta que la app solo apuntó antes de la foto sí cuenta (no hay ninguna escritura suya en marcha
+    /// que lo explique), también en <c>radar/</c>. Que desaparezca uno que ya estaba, en cambio, no mete nada: no cuenta.
+    /// </summary>
+    [Fact]
+    public void ElTemporalDeUnaRutaApuntadaSoloAntesDeLaFoto_SiCuenta()
+    {
+        var guid = Guid.NewGuid().ToString("N");
+        var otro = Guid.NewGuid().ToString("N");
+        Escribir($"radar/candidaturas.md.{guid}.tmp", "temporal que ya estaba");
+        _escrituras.Apuntar("radar/candidaturas.md", EscriturasDeLaApp.Hash("radar"u8));
+        _escrituras.Apuntar("Candidaturas/Semana 1/CV_Ejemplo.pdf", EscriturasDeLaApp.Hash("pdf"u8));
+        var foto = Tomar();
+        Escribir($"Candidaturas/Semana 1/CV_Ejemplo.pdf.{guid}.tmp", "colado");
+        Escribir($"radar/candidaturas.md.{otro}.tmp", "colado");
+        Escribir($"radar/envios.md.{guid}.tmp", "colado");
+        File.Delete(Ruta($"radar/candidaturas.md.{guid}.tmp"));
+
+        Assert.Equal(new[]
+            {
+                $"Candidaturas/Semana 1/CV_Ejemplo.pdf.{guid}.tmp", $"radar/candidaturas.md.{otro}.tmp", $"radar/envios.md.{guid}.tmp"
+            }.Order(StringComparer.Ordinal),
+            foto.Cambios());
     }
 
     [Fact]

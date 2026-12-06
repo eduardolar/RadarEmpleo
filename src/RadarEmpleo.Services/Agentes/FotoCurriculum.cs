@@ -16,8 +16,8 @@ namespace RadarEmpleo.Services.Agentes;
 /// No cuentan: lo que la tarea puede escribir (<see cref="Permitidas"/>: el informe de su Rastreo); lo que la propia app ha
 /// escrito desde la foto (<see cref="EscriturasDeLaApp"/>: publicar una preparación, «Ya lo he corregido», los <c>.md</c>
 /// de <c>radar\</c>), pero solo si el archivo tiene justo el contenido que apuntó; los temporales con los que la app
-/// escribe una de esas rutas (<c>&lt;ruta&gt;.&lt;guid&gt;.tmp</c>; en el primer nivel de <c>radar\</c>, todos los
-/// <c>.md.&lt;guid&gt;.tmp</c>); el bloqueo compartido, que es de la propia ejecución; y los
+/// escribe una de esas rutas (<c>&lt;ruta&gt;.&lt;guid&gt;.tmp</c>), si la app ha apuntado esa ruta desde la foto; el
+/// bloqueo compartido, que es de la propia ejecución; y los
 /// archivos de bloqueo de Word (<c>~$…</c>), que aparecen al abrir un documento. Lo demás, lo cambie quien lo cambie,
 /// cuenta: la app no puede saber si fue Claude o la persona.
 /// </para>
@@ -100,8 +100,9 @@ public sealed class FotoCurriculum
         var despues = Listar(_raiz);
         var cambiados = despues.Where(d => !_archivos.TryGetValue(d.Key, out var antes) || Distinto(d.Key, antes, d.Value))
             .Select(d => d.Key)
-            .Where(r => !NoCuenta(r) && !DeLaApp(r));
-        var borrados = _archivos.Keys.Where(r => !despues.ContainsKey(r) && !NoCuenta(r));
+            .Where(r => !NoCuenta(r, _marca) && !DeLaApp(r));
+        // Que desaparezca un temporal de la app no mete nada: vale con que la app haya escrito alguna vez esa ruta.
+        var borrados = _archivos.Keys.Where(r => !despues.ContainsKey(r) && !NoCuenta(r, 0));
         return cambiados.Concat(borrados).Order(StringComparer.Ordinal).ToList();
     }
 
@@ -128,26 +129,27 @@ public sealed class FotoCurriculum
         antes.Tamano != ahora.Tamano || antes.Fecha != ahora.Fecha
         || antes.Hash is { } hash && Hash(Path.Combine(_raiz, ruta)) != hash;
 
-    /// <summary>Lo ha escrito la app desde la foto y tiene justo el contenido que apuntó.</summary>
+    /// <summary>
+    /// Lo ha escrito la app desde la foto y tiene justo el contenido de alguno de sus apuntes desde entonces (no solo el
+    /// último: ver <see cref="EscriturasDeLaApp.ContieneDesde"/>).
+    /// </summary>
     private bool DeLaApp(string ruta) =>
-        _escrituras?.HashDesde(ruta, _marca) is { } hash && Hash(Path.Combine(_raiz, ruta)) == hash;
+        _escrituras is not null && _escrituras.HayDesde(ruta, _marca) && Hash(Path.Combine(_raiz, ruta)) is { } hash
+        && _escrituras.ContieneDesde(ruta, hash, _marca);
 
-    private bool NoCuenta(string ruta)
+    /// <param name="desde">Desde qué marca tiene que haber apuntado la app la ruta de un temporal para que no cuente.</param>
+    private bool NoCuenta(string ruta, long desde)
     {
         if (_permitidas.Contains(ruta)) return true;
         var nombre = ruta[(ruta.LastIndexOf('/') + 1)..];
         if (nombre.StartsWith("~$", StringComparison.Ordinal)) return true;
-        // El temporal con el que la app escribe una ruta suya («Ya lo he corregido», el exportador): «<ruta>.<guid>.tmp».
-        if (RutaDelTemporal(ruta) is { } escrita && _escrituras?.HashDesde(escrita, 0) is not null) return true;
-        // Solo el primer nivel de radar\, que es donde escribe la app (ExportadorRadarMd y BloqueoCompartido).
-        if (!RutaSegura.Comparador.Equals(ruta, $"{CarpetaRadar}/{nombre}")) return false;
-        // Los .md exportados solo no cuentan si casan con lo que apuntó la app (DeLaApp).
-        return nombre == BloqueoCompartido.NombreArchivo || TemporalExportado(nombre);
+        // El temporal con el que la app escribe una ruta suya («Ya lo he corregido», el exportador de radar\):
+        // «<ruta>.<guid>.tmp», solo si la app ha apuntado esa ruta desde la foto (los escritores apuntan antes de escribirlo).
+        if (RutaDelTemporal(ruta) is { } escrita && _escrituras?.HayDesde(escrita, desde) == true) return true;
+        // Solo el primer nivel de radar\, que es donde está el bloqueo compartido (los .md exportados solo no cuentan si
+        // casan con lo que apuntó la app, DeLaApp).
+        return RutaSegura.Comparador.Equals(ruta, $"{CarpetaRadar}/{nombre}") && nombre == BloqueoCompartido.NombreArchivo;
     }
-
-    /// <summary>«candidaturas.md.&lt;32 hexadecimales&gt;.tmp», el temporal de <see cref="ExportadorRadarMd"/>.</summary>
-    private static bool TemporalExportado(string nombre) =>
-        RutaDelTemporal(nombre) is { } escrita && escrita.EndsWith(".md", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// De «&lt;ruta&gt;.&lt;32 hexadecimales&gt;.tmp» (los temporales de la app, con un Guid «N»), la ruta que se está
