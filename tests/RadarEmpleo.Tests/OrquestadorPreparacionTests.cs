@@ -239,7 +239,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     {
         var id = await NuevaAsync();
 
-        var empezada = await _orquestador.EmpezarAsync(id);
+        var empezada = await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.NotNull(empezada);
         var (preparacion, nueva) = empezada.Value;
@@ -257,10 +257,10 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     public async Task Empezar_DosVeces_NoEncolaOtra()
     {
         var id = await NuevaAsync();
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
 
-        var otra = await _cola.EncolarAsync(id, 1);
-        var otraVez = await _orquestador.EmpezarAsync(id);
+        var otra = await _cola.EncolarAsync(id, 1, TestContext.Current.CancellationToken);
+        var otraVez = await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.NotNull(otra);
         Assert.False(otra.Value.Nueva);
@@ -274,9 +274,9 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     [Fact]
     public async Task Empezar_UnaQueNoExiste_EsNull_YNoCreaNada()
     {
-        Assert.Null(await _orquestador.EmpezarAsync(999));
+        Assert.Null(await _orquestador.EmpezarAsync(999, TestContext.Current.CancellationToken));
         await using var db = _factory.CreateDbContext();
-        Assert.Equal(0, await db.EjecucionesAgente.CountAsync());
+        Assert.Equal(0, await db.EjecucionesAgente.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -290,14 +290,14 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
             p.Aprobar(Ahora, null);
         });
 
-        var otroPaso = await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.EncolarAsync(enCola, 2));
-        var terminada = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.EmpezarAsync(lista));
+        var otroPaso = await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.EncolarAsync(enCola, 2, TestContext.Current.CancellationToken));
+        var terminada = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.EmpezarAsync(lista, TestContext.Current.CancellationToken));
 
         Assert.Equal(("Esta preparación ya va por otro paso.", CodigosPreparacion.Cambiada), (otroPaso.Message, otroPaso.Codigo));
         Assert.Equal(CodigosPreparacion.NoActiva, terminada.Codigo);
         Assert.Equal("Esta preparación ya ha terminado.", terminada.Message);
         await using var db = _factory.CreateDbContext();
-        Assert.Equal(0, await db.EjecucionesAgente.CountAsync());
+        Assert.Equal(0, await db.EjecucionesAgente.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -305,11 +305,11 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     [InlineData(TareaAgente.Revisar)]
     public async Task RedactarORevisarSueltas_SinPreparacion_Lanzan409_YNoCreanNada(TareaAgente tarea)
     {
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.EncolarAsync(tarea, _candidatura));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.EncolarAsync(tarea, _candidatura, TestContext.Current.CancellationToken));
 
         Assert.Equal("Esta tarea solo se lanza al preparar el CV y la carta de una candidatura.", error.Message);
         await using var db = _factory.CreateDbContext();
-        Assert.Equal(0, await db.EjecucionesAgente.CountAsync());
+        Assert.Equal(0, await db.EjecucionesAgente.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     // --- Encadenado ---
@@ -325,7 +325,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         };
         _falso.Programar(TareaAgente.Redactar, new RespuestaFalsa(CosteUsd: 0.30m));
         _falso.Programar(TareaAgente.Revisar, new RespuestaFalsa(CosteUsd: 0.12m));
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, await ProcesarTodoAsync());
 
@@ -343,7 +343,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     public async Task ElPasoEncadenado_SeEncolaAlCerrarElAnterior_SinEsperarTurnoPorEl()
     {
         var id = await NuevaAsync();
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.True(await _procesador.ProcesarSiguienteAsync(CancellationToken.None));
 
@@ -363,7 +363,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     {
         var id = await NuevaAsync();
         foreach (var _ in Enumerable.Range(0, 3)) _revisiones.Enqueue(false);
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.Equal(6, await ProcesarTodoAsync());
 
@@ -382,7 +382,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         var id = await NuevaAsync();
         _revisiones.Enqueue(false);
         _revisiones.Enqueue(true);
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.Equal(4, await ProcesarTodoAsync());
 
@@ -395,7 +395,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     {
         var id = await NuevaAsync();
         _falso.Programar(TareaAgente.Redactar, new RespuestaFalsa(ModoFalso.Error, CosteUsd: 0.05m));
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.Equal(1, await ProcesarTodoAsync());
 
@@ -412,7 +412,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     {
         var id = await NuevaAsync();
         _falso.Programar(TareaAgente.Redactar, new RespuestaFalsa(ModoFalso.LimiteDeUso));
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.Equal(1, await ProcesarTodoAsync());
 
@@ -428,7 +428,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     {
         var id = await NuevaAsync();
         _alAplicar = _ => throw new ReglaNegocioException("El CV de partida ya no está en la carpeta.");
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
 
         await ProcesarTodoAsync();
 
@@ -446,7 +446,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
             var resultado = await AplicarComoD2Async(e);
             return resultado with { Siguiente = resultado.Siguiente! with { Paso = 7 } };
         };
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.Equal(1, await ProcesarTodoAsync());
 
@@ -463,7 +463,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     {
         var id = await NuevaAsync();
         _alAplicar = async e => (await AplicarComoD2Async(e)) with { Siguiente = null };
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.Equal(1, await ProcesarTodoAsync());
 
@@ -490,7 +490,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     {
         var id = await NuevaAsync();
         ChocarAlCerrarRedactar(2);
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, await ProcesarTodoAsync());
 
@@ -505,7 +505,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     {
         var id = await NuevaAsync();
         ChocarAlCerrarRedactar(int.MaxValue);
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.Equal(1, await ProcesarTodoAsync());
 
@@ -527,7 +527,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         // De un paso anterior (como tras un «Reintentar»): 0,25 que no se pueden perder.
         var id = await NuevaAsync(p => p.SumarCoste(0.25m));
         ChocarAlCerrarRedactar(int.MaxValue);
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
 
         await ProcesarTodoAsync();
 
@@ -548,7 +548,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
             await db.SaveChangesAsync();
             return new ResultadoTarea("Hecho Redactar.", null);
         };
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.Equal(1, await ProcesarTodoAsync());
 
@@ -562,10 +562,10 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     public async Task Cancelar_SiChocaDosVeces_LoRepiteYQuedaCancelada()
     {
         var id = await NuevaAsync();
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
         _choques.Pendientes = 2;
 
-        var preparacion = await _orquestador.CancelarAsync(id);
+        var preparacion = await _orquestador.CancelarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, _choques.Provocados);
         Assert.NotNull(preparacion);
@@ -577,10 +577,10 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     public async Task Cancelar_SiChocaSiempre_Lanza409EnEspanol_YNoCambiaNada()
     {
         var id = await NuevaAsync();
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
         _choques.Pendientes = int.MaxValue;
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.CancelarAsync(id));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.CancelarAsync(id, TestContext.Current.CancellationToken));
 
         Assert.Equal(("La preparación acaba de cambiar; vuelve a intentarlo.", CodigosPreparacion.Cambiada), (error.Message, error.Codigo));
         Assert.Equal(3, _choques.Provocados);
@@ -598,7 +598,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         CambiarTopes(preparacion: decimal.Parse(tope, System.Globalization.CultureInfo.InvariantCulture));
         var id = await NuevaAsync();
         _falso.Programar(TareaAgente.Redactar, new RespuestaFalsa(CosteUsd: 0.80m));
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
 
         await ProcesarTodoAsync();
 
@@ -620,11 +620,11 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         CambiarTopes(preparacion: 1.40m);
         var id = await NuevaAsync();
         _falso.Programar(TareaAgente.Redactar, new RespuestaFalsa(ModoFalso.Error, CosteUsd: null));
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
         await ProcesarTodoAsync();
         Assert.Equal(1.00m, (await LeerAsync(id)).CosteUsd);
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.ReintentarAsync(id));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.ReintentarAsync(id, TestContext.Current.CancellationToken));
 
         Assert.Equal((MensajesEjecucion.TopePreparacion, CodigosPreparacion.TopePreparacion), (error.Message, error.Codigo));
         var p = await LeerAsync(id);
@@ -638,7 +638,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         CambiarTopes(diario: 1.20m);
         var id = await NuevaAsync();
         _falso.Programar(TareaAgente.Redactar, new RespuestaFalsa(CosteUsd: 0.80m));
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, await ProcesarTodoAsync());
 
@@ -655,7 +655,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         CambiarTopes(diario: 0.90m);
         var id = await NuevaAsync();
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.EmpezarAsync(id));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken));
 
         Assert.Equal((MensajesEjecucion.TopeDiario, CodigosPreparacion.TopeDiario), (error.Message, error.Codigo));
         Assert.Empty(await EjecucionesAsync(id));
@@ -668,11 +668,11 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     {
         var id = await NuevaAsync();
         _falso.ProgramarSecuencia(TareaAgente.Revisar, new RespuestaFalsa(ModoFalso.Error));
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
         await ProcesarTodoAsync();
         Assert.Equal((EstadoPreparacion.Error, EstadoPreparacion.Revisando), ((await LeerAsync(id)).Estado, (await LeerAsync(id)).EstadoAlFallar));
 
-        var preparacion = await _orquestador.ReintentarAsync(id);
+        var preparacion = await _orquestador.ReintentarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.NotNull(preparacion);
         Assert.Equal((EstadoPreparacion.Revisando, 3), (preparacion.Estado, preparacion.Paso));
@@ -688,7 +688,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     {
         var id = await NuevaAsync(p => p.Fallar(Ahora, "Mal"));
 
-        var preparacion = await _orquestador.ReintentarAsync(id);
+        var preparacion = await _orquestador.ReintentarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.NotNull(preparacion);
         Assert.Equal((EstadoPreparacion.EnCola, 0), (preparacion.Estado, preparacion.Paso));
@@ -701,10 +701,10 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     {
         var id = await NuevaAsync();
         foreach (var _ in Enumerable.Range(0, 3)) _revisiones.Enqueue(false);
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
         await ProcesarTodoAsync();
 
-        var preparacion = await _orquestador.ReintentarAsync(id);
+        var preparacion = await _orquestador.ReintentarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.NotNull(preparacion);
         Assert.Equal((EstadoPreparacion.Corrigiendo, 7, 3, 3), (preparacion.Estado, preparacion.Paso, preparacion.Vuelta, preparacion.VueltasMaximas));
@@ -715,14 +715,14 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     public async Task Reintentar_UnaActivaOLista_Lanza409_YUnaQueNoExisteEsNull()
     {
         var id = await NuevaAsync();
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.ReintentarAsync(id));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.ReintentarAsync(id, TestContext.Current.CancellationToken));
 
         Assert.Equal(("Solo se puede reintentar una preparación que ha fallado o ha quedado con fallos.", CodigosPreparacion.NoReintentable),
             (error.Message, error.Codigo));
         Assert.Single(await EjecucionesAsync(id));
-        Assert.Null(await _orquestador.ReintentarAsync(999));
+        Assert.Null(await _orquestador.ReintentarAsync(999, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -740,10 +740,10 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
             viva.PreparacionId = id;
             viva.Paso = 1;
             db.EjecucionesAgente.Add(viva);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.ReintentarAsync(id));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.ReintentarAsync(id, TestContext.Current.CancellationToken));
 
         Assert.Equal(("Esta preparación ya tiene un paso en marcha: espera a que termine.", CodigosPreparacion.Cambiada), (error.Message, error.Codigo));
         var p = await LeerAsync(id);
@@ -756,11 +756,11 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     {
         var id = await NuevaAsync();
         _falso.Programar(TareaAgente.Redactar, new RespuestaFalsa(ModoFalso.Error));
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
         await ProcesarTodoAsync();
         var fallida = Assert.Single(await EjecucionesAsync(id));
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.ReintentarAsync(fallida.Id));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.ReintentarAsync(fallida.Id, TestContext.Current.CancellationToken));
 
         Assert.Equal(MensajesEjecucion.PasoDePreparacion, error.Message);
         Assert.Single(await EjecucionesAsync(id));
@@ -772,10 +772,10 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     public async Task Cancelar_EnCola_CancelaLaPreparacionYSuEjecucionAlMomento()
     {
         var id = await NuevaAsync();
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
         _reloj.Avanzar(TimeSpan.FromMinutes(1));
 
-        var preparacion = await _orquestador.CancelarAsync(id);
+        var preparacion = await _orquestador.CancelarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.NotNull(preparacion);
         Assert.Equal((EstadoPreparacion.Cancelada, Ahora.AddMinutes(1), 0m), (preparacion.Estado, preparacion.Fin, preparacion.CosteUsd));
@@ -788,12 +788,12 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     {
         var id = await NuevaAsync();
         _falso.Programar(TareaAgente.Redactar, new RespuestaFalsa(ModoFalso.NoResponde));
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
         var ejecucionId = (await EjecucionesAsync(id)).Single().Id;
         var procesando = _procesador.ProcesarSiguienteAsync(CancellationToken.None);
         await Esperar.HastaAsync(() => EjecucionAsync(ejecucionId), e => e.Pid is not null, e => $"La ejecución sigue en {e.Estado}.");
 
-        var preparacion = await _orquestador.CancelarAsync(id);
+        var preparacion = await _orquestador.CancelarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.NotNull(preparacion);
         Assert.Equal(EstadoPreparacion.Cancelada, preparacion.Estado);
@@ -811,7 +811,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     public async Task CancelarLaEjecucionCuandoClaudeYaHaRespondido_NoEncadenaElSiguiente_YLaPreparacionQuedaCancelada()
     {
         var id = await NuevaAsync();
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
         var ejecucionId = (await EjecucionesAsync(id)).Single().Id;
         // Ya ha respondido (no mira el corte): la cancelación solo deja la marca y la respuesta llega como buena.
         _falso.AntesDeResponder = async (_, _) => await _cola.CancelarAsync(ejecucionId);
@@ -830,20 +830,20 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     {
         var id = await NuevaAsync(p => p.Cancelar(Ahora));
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.CancelarAsync(id));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.CancelarAsync(id, TestContext.Current.CancellationToken));
 
         Assert.Equal(("Esta preparación ya ha terminado.", CodigosPreparacion.NoActiva), (error.Message, error.Codigo));
-        Assert.Null(await _orquestador.CancelarAsync(999));
+        Assert.Null(await _orquestador.CancelarAsync(999, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task CancelarSueltaLaEjecucionDeUnPaso_CancelaTambienLaPreparacion()
     {
         var id = await NuevaAsync();
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
         var ejecucion = (await EjecucionesAsync(id)).Single();
 
-        await _cola.CancelarAsync(ejecucion.Id);
+        await _cola.CancelarAsync(ejecucion.Id, TestContext.Current.CancellationToken);
 
         var p = await LeerAsync(id);
         Assert.Equal(EstadoPreparacion.Cancelada, p.Estado);
@@ -875,11 +875,11 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
             enCurso.Paso = 1;
             enCurso.Empezar(Ahora, null, null);
             db.EjecucionesAgente.Add(enCurso);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         _reloj.Avanzar(TimeSpan.FromMinutes(10));
 
-        Assert.True(await _procesador.RecuperarAsync());
+        Assert.True(await _procesador.RecuperarAsync(TestContext.Current.CancellationToken));
 
         var p = await LeerAsync(cortada);
         Assert.Equal((EstadoPreparacion.Error, EstadoPreparacion.Revisando), (p.Estado, p.EstadoAlFallar));
@@ -893,7 +893,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         Assert.Equal((EstadoPreparacion.Lista, Ahora), (r.Estado, r.Fin));
 
         // «Reintentar» repite el paso que tocaba.
-        var reintentada = await _orquestador.ReintentarAsync(cortada);
+        var reintentada = await _orquestador.ReintentarAsync(cortada, TestContext.Current.CancellationToken);
         Assert.NotNull(reintentada);
         Assert.Equal((EstadoPreparacion.Revisando, 3), (reintentada.Estado, reintentada.Paso));
         Assert.Equal((TareaAgente.Revisar, EstadoEjecucion.EnCola, 3),
@@ -904,9 +904,9 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     public async Task AlArrancar_ElPasoQueEsperabaEnColaSeCancela_YLaPreparacionQuedaEnError()
     {
         var id = await NuevaAsync();
-        await _orquestador.EmpezarAsync(id);
+        await _orquestador.EmpezarAsync(id, TestContext.Current.CancellationToken);
 
-        Assert.True(await _procesador.RecuperarAsync());
+        Assert.True(await _procesador.RecuperarAsync(TestContext.Current.CancellationToken));
 
         var p = await LeerAsync(id);
         Assert.Equal((EstadoPreparacion.Error, EstadoPreparacion.EnCola, 0m), (p.Estado, p.EstadoAlFallar, p.CosteUsd));
@@ -933,7 +933,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         var id = await ListaAsync();
         _reloj.Avanzar(TimeSpan.FromMinutes(1));
 
-        var preparacion = await _orquestador.VolverARevisarAsync(id);
+        var preparacion = await _orquestador.VolverARevisarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.NotNull(preparacion);
         Assert.Equal((EstadoPreparacion.Revisando, 3, 0, (EstadoPreparacion?)EstadoPreparacion.Lista),
@@ -955,7 +955,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         var id = await ListaAsync();
         _revisiones.Enqueue(false);
 
-        await _orquestador.VolverARevisarAsync(id);
+        await _orquestador.VolverARevisarAsync(id, TestContext.Current.CancellationToken);
         Assert.Equal(1, await ProcesarTodoAsync());
 
         var p = await LeerAsync(id);
@@ -970,7 +970,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         var id = await ListaAsync();
         _falso.Programar(TareaAgente.Revisar, new RespuestaFalsa(ModoFalso.Error, CosteUsd: 0.05m));
 
-        await _orquestador.VolverARevisarAsync(id);
+        await _orquestador.VolverARevisarAsync(id, TestContext.Current.CancellationToken);
         Assert.Equal(1, await ProcesarTodoAsync());
 
         var p = await LeerAsync(id);
@@ -983,9 +983,9 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     public async Task VolverARevisar_SiSeCancela_VuelveAListaConElAviso()
     {
         var id = await ListaAsync();
-        await _orquestador.VolverARevisarAsync(id);
+        await _orquestador.VolverARevisarAsync(id, TestContext.Current.CancellationToken);
 
-        var preparacion = await _orquestador.CancelarAsync(id);
+        var preparacion = await _orquestador.CancelarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.NotNull(preparacion);
         Assert.Equal((EstadoPreparacion.Lista, Preparacion.MensajeRevisionCancelada, 0.02m),
@@ -1004,10 +1004,10 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
 
         if (cabe)
         {
-            Assert.Equal(EstadoPreparacion.Revisando, (await _orquestador.VolverARevisarAsync(id))!.Estado);
+            Assert.Equal(EstadoPreparacion.Revisando, (await _orquestador.VolverARevisarAsync(id, TestContext.Current.CancellationToken))!.Estado);
             return;
         }
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.VolverARevisarAsync(id));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.VolverARevisarAsync(id, TestContext.Current.CancellationToken));
 
         Assert.Equal((MensajesEjecucion.TopePreparacion, CodigosPreparacion.TopePreparacion), (error.Message, error.Codigo));
         var p = await LeerAsync(id);
@@ -1021,7 +1021,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
         var id = await ListaAsync();
         CambiarTopes(diario: 0.51m);
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.VolverARevisarAsync(id));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.VolverARevisarAsync(id, TestContext.Current.CancellationToken));
 
         Assert.Equal((MensajesEjecucion.TopeDiario, CodigosPreparacion.TopeDiario), (error.Message, error.Codigo));
         Assert.Equal((EstadoPreparacion.Lista, 2), ((await LeerAsync(id)).Estado, (await LeerAsync(id)).Paso));
@@ -1032,7 +1032,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     public async Task VolverARevisar_UnaActivaOConFallosDeReglas_Lanza409_YUnaQueNoExisteEsNull()
     {
         var activa = await NuevaAsync();
-        await _orquestador.EmpezarAsync(activa);
+        await _orquestador.EmpezarAsync(activa, TestContext.Current.CancellationToken);
         var deReglas = await NuevaAsync(p =>
         {
             p.EmpezarRedaccion(Ahora);
@@ -1041,12 +1041,12 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
 
         foreach (var id in new[] { activa, deReglas })
         {
-            var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.VolverARevisarAsync(id));
+            var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _orquestador.VolverARevisarAsync(id, TestContext.Current.CancellationToken));
             Assert.Equal((Preparacion.MensajeNoRevisable, CodigosPreparacion.NoRevisable), (error.Message, error.Codigo));
         }
         Assert.Single(await EjecucionesAsync(activa));
         Assert.Empty(await EjecucionesAsync(deReglas));
-        Assert.Null(await _orquestador.VolverARevisarAsync(999));
+        Assert.Null(await _orquestador.VolverARevisarAsync(999, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -1054,7 +1054,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     {
         var id = await ListaAsync();
         _falso.Programar(TareaAgente.Revisar, new RespuestaFalsa(ModoFalso.Error, CosteUsd: 0.05m));
-        await _orquestador.VolverARevisarAsync(id);
+        await _orquestador.VolverARevisarAsync(id, TestContext.Current.CancellationToken);
         _choques.Pendientes = int.MaxValue;
 
         Assert.Equal(1, await ProcesarTodoAsync());
@@ -1069,7 +1069,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
     public async Task VolverARevisar_SiAlCerrarChocaSiempreYSeHabiaCancelado_VuelveAListaConElAvisoDeCancelada()
     {
         var id = await ListaAsync();
-        await _orquestador.VolverARevisarAsync(id);
+        await _orquestador.VolverARevisarAsync(id, TestContext.Current.CancellationToken);
         var ejecucionId = (await EjecucionesAsync(id))[^1].Id;
         _falso.AntesDeResponder = async (_, _) =>
         {
@@ -1098,7 +1098,7 @@ public sealed class OrquestadorPreparacionTests : IAsyncLifetime
             p.VolverARevisar(Ahora);
         });
 
-        Assert.True(await _procesador.RecuperarAsync());
+        Assert.True(await _procesador.RecuperarAsync(TestContext.Current.CancellationToken));
 
         var p = await LeerAsync(id);
         Assert.Equal((EstadoPreparacion.Lista, (string?)null, (EstadoPreparacion?)null, Preparacion.MensajeInterrumpida),
