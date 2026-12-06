@@ -83,6 +83,8 @@ public static class CodigosEnvio
     public const string PortalEnMarcha = "PortalEnMarcha";
     /// <summary>Pedir la hoja de solicitud de un envío por correo: solo la tienen los de un portal.</summary>
     public const string NoEsPortal = "EnvioNoEsPortal";
+    /// <summary>Pegar otras preguntas del formulario mientras Claude responde las anteriores de la misma solicitud (F10b).</summary>
+    public const string PreguntasEnMarcha = "PreguntasEnMarcha";
 }
 
 /// <summary>

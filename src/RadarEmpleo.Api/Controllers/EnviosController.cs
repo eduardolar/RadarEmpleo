@@ -3,6 +3,7 @@ using RadarEmpleo.Api.Errores;
 using RadarEmpleo.Api.Seguridad;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services;
+using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Correo;
 
@@ -200,6 +201,45 @@ public class EnviosController(EnviosService envios, DisponibilidadAgentes dispon
         await envios.HojaAsync(id, cancelacion) is { } hoja
             ? disponibilidad.MotivoSoloPc(HttpContext) is null ? hoja : hoja.SoloLectura()
             : NoEncontrado();
+
+    /// <summary>
+    /// «Responder las preguntas con Claude» (F10b): encola una ResponderFormulario con las preguntas pegadas en la hoja de una
+    /// solicitud por portal pendiente: 202 con la ejecución y su <c>Location</c> (se sigue con
+    /// <c>GET /api/agentes/ejecuciones/{id}</c> y el resultado sale en <see cref="RespuestasFormulario"/>). Solo desde el PC y
+    /// con los agentes encendidos (403 antes de leer el cuerpo). 400 en el campo <c>preguntas</c>; 404 si no existe; 409
+    /// <c>EnvioNoEsPortal</c>, <c>EnvioNoConfirmable</c> (ya no está pendiente), <c>PreguntasEnMarcha</c> (con su
+    /// <c>ejecucionId</c>), sin carpeta Curriculum o con el tope de hoy. Las preguntas van al prompt como datos.
+    /// </summary>
+    [HttpPost("envios/{id:int}/preguntas")]
+    [SoloPcConAgentes]
+    [RequestSizeLimit(PreguntasFormularioRequest.TamanoMaximo)]
+    [ProducesResponseType<EjecucionAgenteDto>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType(StatusCodes.Status415UnsupportedMediaType)]
+    public async Task<ActionResult<EjecucionAgenteDto>> Preguntas(int id, PreguntasFormularioRequest peticion,
+        [FromServices] AgentesService agentes) =>
+        await agentes.EncolarResponderFormularioAsync(id, peticion.Preguntas) is { } ejecucion
+            ? AcceptedAtRoute(AgentesController.RutaObtener, new { id = ejecucion.Id }, ejecucion)
+            : NoEncontrado();
+
+    /// <summary>
+    /// Las respuestas que ha dejado una ResponderFormulario de esta solicitud: una por pregunta, con su estado (Propuesta,
+    /// Revisala o NecesitaTuRespuesta); vacías mientras no ha terminado bien. 404 si no existe o es de otra solicitud.
+    /// </summary>
+    [HttpGet("envios/{id:int}/preguntas/{ejecucionId:int}")]
+    [SoloPcConAgentes]
+    [ProducesResponseType<RespuestasFormularioDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<RespuestasFormularioDto>> RespuestasFormulario(int id, int ejecucionId,
+        [FromServices] AgentesService agentes, CancellationToken cancelacion) =>
+        await agentes.RespuestasFormularioAsync(id, ejecucionId, cancelacion) is { } respuestas
+            ? respuestas
+            : RespuestasValidacion.NoEncontrado(AgentesController.MensajeEjecucionNoEncontrada);
 
     /// <summary>Desde donde no se puede cambiar nada (el móvil, la demo, otra web), sin acciones.</summary>
     private EnvioDto ParaQuienPregunta(EnvioDto envio) =>
