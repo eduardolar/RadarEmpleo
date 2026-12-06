@@ -12,7 +12,7 @@ import { CandidaturasService } from '../../candidaturas/services/candidaturas.se
 import { crearDetalle } from '../../candidaturas/utils/candidatura-de-prueba';
 import { SistemaService } from '../../core/services/sistema.service';
 import { AvisoSueltoPedido, AvisosService } from '../../shared/services/avisos.service';
-import { Preparacion } from '../interfaces/preparacion.interface';
+import { FinRevision, Preparacion } from '../interfaces/preparacion.interface';
 import { crearPreparacion } from '../utils/preparacion-de-prueba';
 import { AvisosPreparacionService } from './avisos-preparacion.service';
 import { PreparacionesService } from './preparaciones.service';
@@ -33,8 +33,11 @@ describe('AvisosPreparacionService', () => {
   let ultima: Preparacion | null | undefined;
   const detalle = signal<CandidaturaDetalle | null>(null);
   const candidaturas = signal<CandidaturaResumen[]>([]);
+  /** Las que acaban una «Volver a revisar», con cómo ha acabado */
+  const finesDeRevision = new Map<Preparacion, FinRevision>();
 
   beforeEach(() => {
+    finesDeRevision.clear();
     terminada = new Subject();
     avisos = { suelto: vi.fn(), descartar: vi.fn() };
     refrescar = vi.fn();
@@ -56,6 +59,7 @@ describe('AvisosPreparacionService', () => {
             retomarActivas,
             ultimaDe: () => ultima,
             empresaDe: () => empresaRetomada,
+            finDeRevision: (p: Preparacion) => finesDeRevision.get(p) ?? null,
           },
         },
         { provide: SistemaService, useValue: { cargarInfoSiFalta } },
@@ -86,6 +90,44 @@ describe('AvisosPreparacionService', () => {
   }
 
   const pedido = (llamada = 0) => avisos.suelto.mock.calls[llamada][0] as AvisoSueltoPedido;
+
+  it.each([
+    [
+      'noSalio',
+      'No salió la nueva revisión del CV y la carta para Acme: Claude ha tardado demasiado.',
+    ],
+    ['lista', 'Revisados otra vez: el CV y la carta para Acme están sin fallos.'],
+    ['conFallos', 'La nueva revisión ha encontrado fallos en el CV y la carta para Acme.'],
+  ] as const)(
+    'al acabar una «Volver a revisar» (%s) lo dice así, en tono neutro',
+    async (fin, texto) => {
+      await ir('/tablero');
+      detalle.set(crearDetalle({ id: 12, empresa: 'Acme' }));
+      const p = crearPreparacion({
+        candidaturaId: 12,
+        estado: fin === 'conFallos' ? 'ConFallos' : 'Lista',
+        avisoRevision: fin === 'noSalio' ? 'Claude ha tardado demasiado' : null,
+      });
+      finesDeRevision.set(p, fin);
+      ultima = p;
+
+      terminada.next(p);
+
+      expect(pedido().mensaje).toBe(texto);
+      expect(pedido().tono).toBe('neutro');
+    },
+  );
+
+  it('una «Volver a revisar» cancelada no avisa: la ha cancelado quien lo usa', async () => {
+    await ir('/tablero');
+    const p = crearPreparacion({ candidaturaId: 12, estado: 'Lista', revisionCancelada: true });
+    finesDeRevision.set(p, 'cancelada');
+    ultima = p;
+
+    terminada.next(p);
+
+    expect(avisos.suelto).not.toHaveBeenCalled();
+  });
 
   it('fuera de su ficha, una Lista avisa con la empresa, en tono neutro, y «Ver ficha» lleva a ella', async () => {
     await ir('/tablero');
@@ -278,6 +320,7 @@ describe('AvisosPreparacionService con los avisos de verdad', () => {
             retomarActivas: () => of(undefined),
             ultimaDe: () => ultima,
             empresaDe: () => null,
+            finDeRevision: () => null,
           },
         },
         { provide: SistemaService, useValue: { cargarInfoSiFalta: vi.fn() } },
