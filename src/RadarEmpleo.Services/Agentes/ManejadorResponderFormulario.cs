@@ -50,14 +50,17 @@ public sealed class ManejadorResponderFormulario(IDbContextFactory<AppDbContext>
         return envio.CandidaturaId;
     }
 
-    /// <summary>Sin Claude ni gasto si se han perdido las preguntas, el envío ya no existe o ya no está pendiente.</summary>
+    /// <summary>
+    /// Sin Claude ni gasto, y como error (no se ha respondido nada), si se han perdido las preguntas o si mientras esperaba
+    /// turno el envío se ha borrado o ya no está pendiente.
+    /// </summary>
     public async Task<PreparacionTarea> ConstruirAsync(EjecucionAgente ejecucion, ContextoTarea contexto, CancellationToken cancelacion)
     {
         if (cola.TomarEntrada(ejecucion.Id) is not { } entrada) throw new ReglaNegocioException(MensajeSinPreguntas);
         await using var db = await factory.CreateDbContextAsync(cancelacion);
         var envio = await db.Envios.AsNoTracking().FirstOrDefaultAsync(e => e.Id == ejecucion.EnvioId, cancelacion);
-        if (envio is null) return PreparacionTarea.Terminada(new ResultadoTarea(MensajeEnvioBorrado, null));
-        if (!envio.PuedeDecirQueLaEnviaste) return PreparacionTarea.Terminada(new ResultadoTarea(Envio.MensajeNoPendientePortal, null));
+        if (envio is null) throw new ReglaNegocioException(MensajeEnvioBorrado);
+        if (!envio.PuedeDecirQueLaEnviaste) throw new ReglaNegocioException(Envio.MensajeNoPendientePortal);
         var candidatura = await db.Candidaturas.AsNoTracking().Include(c => c.Empresa).FirstAsync(c => c.Id == envio.CandidaturaId, cancelacion);
 
         var perfil = (await lector.LeerPerfilAsync(cancelacion)).Texto;

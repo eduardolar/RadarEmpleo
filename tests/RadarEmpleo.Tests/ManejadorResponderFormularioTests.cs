@@ -207,7 +207,7 @@ public sealed class ManejadorResponderFormularioTests : IDisposable
     }
 
     [Fact]
-    public async Task SiLaSolicitudSeDescartaMientrasEsperaEnLaCola_TerminaSinClaudeNiGasto()
+    public async Task SiLaSolicitudSeDescartaMientrasEsperaEnLaCola_FallaSinClaudeNiGasto()
     {
         var envioId = Solicitud();
         var (encolada, _) = (await _cola.EncolarDeEnvioAsync(TareaAgente.ResponderFormulario, envioId, "¿Una?"))!.Value;
@@ -220,8 +220,8 @@ public sealed class ManejadorResponderFormularioTests : IDisposable
         Assert.True(await _procesador.ProcesarSiguienteAsync(CancellationToken.None));
 
         var ejecucion = await LeerAsync(encolada.Id);
-        Assert.Equal((EstadoEjecucion.Ok, Envio.MensajeNoPendientePortal, 0m, (string?)null),
-            (ejecucion.Estado, ejecucion.Resumen, ejecucion.CosteUsd, ejecucion.ResultadoJson));
+        Assert.Equal((EstadoEjecucion.Error, Envio.MensajeNoPendientePortal, (string?)null, 0m, (string?)null),
+            (ejecucion.Estado, ejecucion.Error, ejecucion.Resumen, ejecucion.CosteUsd, ejecucion.ResultadoJson));
         Assert.Empty(_claude.Peticiones);
     }
 
