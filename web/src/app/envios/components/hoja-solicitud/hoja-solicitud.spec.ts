@@ -127,7 +127,16 @@ describe('HojaSolicitud', () => {
     ]);
     expect(texto()).toContain('Me interesa la oferta.');
     expect(elemento().querySelector('dt')!.textContent).toBe('¿Disponibilidad?');
-    expect(elemento().querySelector('dd')!.textContent).toBe('Inmediata.');
+    expect(elemento().querySelector('dd span')!.textContent).toBe('Inmediata.');
+    // Un <dl> bien formado: solo <div> con <dt> y <dd> dentro
+    const lista = elemento().querySelector('dl')!;
+    expect([...lista.children].every((hijo) => hijo.tagName === 'DIV')).toBe(true);
+    expect([...lista.querySelectorAll(':scope > div > *')].map((e) => e.tagName)).toEqual([
+      'DT',
+      'DD',
+    ]);
+    // Las descargas se nombran por su texto visible
+    expect(pdf.every((a) => !a.hasAttribute('aria-label'))).toBe(true);
     expect(texto()).toContain('ya enviaste una candidatura a Acme');
     expect(boton('Ya la he enviado')).toBeDefined();
     expect(boton('Descartar')).toBeDefined();

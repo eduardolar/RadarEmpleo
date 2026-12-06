@@ -33,10 +33,9 @@
         @for (adjunto of h.adjuntos; track adjunto.documentoId) {
           <li class="flex flex-wrap items-baseline gap-x-2">
             <a
-              class="font-medium underline"
+              class="inline-flex min-h-12 items-center font-medium underline"
               [href]="urlArchivo(adjunto.documentoId)"
               download
-              [attr.aria-label]="'Descargar ' + adjunto.nombre"
               >Descargar {{ adjunto.tipo === 'Carta' ? 'la carta' : 'el CV' }}</a
             >
             <span class="min-w-0 break-all text-xs text-on-surface-variant"
@@ -75,20 +74,20 @@
       @if (h.respuestasHabituales.length > 0) {
         <dl class="hoja-solicitud__respuestas mt-1 space-y-2">
           @for (r of h.respuestasHabituales; track $index) {
-            <div class="flex flex-wrap items-start gap-x-2">
-              <div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                <dt class="font-medium">{{ r.pregunta }}</dt>
-                <dd>{{ r.respuesta }}</dd>
-              </div>
-              <button
-                mat-button
-                type="button"
-                class="min-h-12"
-                [attr.aria-label]="'Copiar la respuesta a: ' + r.pregunta"
-                (click)="copiar(r.respuesta, 'Respuesta copiada: ' + r.pregunta)"
-              >
-                Copiar
-              </button>
+            <div>
+              <dt class="font-medium [overflow-wrap:anywhere]">{{ r.pregunta }}</dt>
+              <dd class="flex flex-wrap items-center gap-x-2">
+                <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{{ r.respuesta }}</span>
+                <button
+                  mat-button
+                  type="button"
+                  class="min-h-12"
+                  [attr.aria-label]="'Copiar la respuesta a: ' + r.pregunta"
+                  (click)="copiar(r.respuesta, 'Respuesta copiada: ' + r.pregunta)"
+                >
+                  Copiar
+                </button>
+              </dd>
             </div>
           }
         </dl>
