@@ -153,9 +153,10 @@ public class SalidaResponderFormularioTests
     {
         var datos = Datos with
         {
-            Preguntas = ["¿Has usado Kubernetes?", "¿Tienes coche?", "¿Has trabajado en remoto?", "¿Y C#?"],
+            Preguntas = ["¿Has usado Kubernetes?", "¿Tienes coche?", "¿Has trabajado en remoto?", "¿Y tú?", "¿Tienes experiencia con SQL?",
+                "¿Has trabajado con C#?", "¿Dónde quieres trabajar?"],
             Habituales = [new RespuestaHabitualDto("Carnet y coche", "Sí, B y vehículo propio.")],
-            Cv = "Persona Ejemplo\nDesarrolladora .NET con 1,5 años en C#.\nTrabajo remoto desde 2021."
+            Cv = "Persona Ejemplo\nDesarrolladora .NET con 1,5 años en C# y SQL Server.\nTrabajo remoto desde 2021.\nZona: Málaga o remoto."
         };
 
         var respuestas = SalidaResponderFormulario.Validar(Salida(
@@ -166,10 +167,17 @@ public class SalidaResponderFormularioTests
             // «trabajado» y «Trabajo» tienen la misma raíz.
             R(3, "Sí, desde 2021.", "Cv", "Trabajo remoto desde 2021."),
             // Sin palabras de contenido en la pregunta no se pide nada.
-            R(4, "Sí, 1,5 años.", "Cv", "Desarrolladora .NET con 1,5 años en C#")), datos);
+            R(4, "Sí, 1,5 años.", "Cv", "Desarrolladora .NET con 1,5 años en C#"),
+            // Los nombres técnicos cortos («SQL», «C#») cuentan enteros.
+            R(5, "Sí, 1,5 años.", "Cv", "Desarrolladora .NET con 1,5 años en C# y SQL Server"),
+            R(6, "Sí, 1,5 años.", "Cv", "Desarrolladora .NET con 1,5 años en C#"),
+            // No comparten ninguna palabra: es el coste aceptado (la contesta Eduardo).
+            R(7, "En Málaga o en remoto.", "Cv", "Zona: Málaga o remoto.")), datos);
 
         Assert.Equal([(EstadoRespuestaFormulario.NecesitaTuRespuesta, SalidaResponderFormulario.MotivoSinRelacion),
-                (EstadoRespuestaFormulario.Propuesta, null), (EstadoRespuestaFormulario.Propuesta, null), (EstadoRespuestaFormulario.Propuesta, null)],
+                (EstadoRespuestaFormulario.Propuesta, null), (EstadoRespuestaFormulario.Propuesta, null), (EstadoRespuestaFormulario.Propuesta, null),
+                (EstadoRespuestaFormulario.Propuesta, null), (EstadoRespuestaFormulario.Propuesta, null),
+                (EstadoRespuestaFormulario.NecesitaTuRespuesta, SalidaResponderFormulario.MotivoSinRelacion)],
             respuestas.Select(r => (r.Estado, r.Motivo)));
     }
 

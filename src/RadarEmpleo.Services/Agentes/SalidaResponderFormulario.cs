@@ -114,18 +114,27 @@ public static partial class SalidaResponderFormulario
     }
 
     /// <summary>
-    /// Las raíces de las palabras de contenido del texto: sin tildes ni mayúsculas, de 4 letras o más, sin las vacías
-    /// (<see cref="Vacias"/>) y recortadas a sus 5 primeras letras («trabajar» y «trabajo» son la misma).
+    /// Las raíces de las palabras de contenido del texto: sin tildes ni mayúsculas, enteras aunque lleven «#», «+» o «.»
+    /// («c#», «.net», «c++»; sin el punto final de la frase), de 2 letras o más, con alguna letra, sin las vacías
+    /// (<see cref="Vacias"/>) y recortadas a sus 5 primeros caracteres («trabajar» y «trabajo» son la misma).
     /// </summary>
     private static HashSet<string> Raices(string texto) =>
     [
-        .. Palabra().Matches(TextoComparable.Normalizar(texto)).Select(m => m.Value)
-            .Where(p => p.Length >= 4 && !Vacias.Contains(p)).Select(p => p[..Math.Min(5, p.Length)])
+        .. Termino().Matches(TextoComparable.Normalizar(texto)).Select(m => m.Value.TrimEnd('.'))
+            .Where(p => p.Length >= 2 && p.Any(char.IsLetter) && !Vacias.Contains(p)).Select(p => p[..Math.Min(5, p.Length)])
     ];
 
-    /// <summary>Palabras de 4 letras o más (sin tildes) que salen en cualquier pregunta y no dicen de qué trata.</summary>
+    [GeneratedRegex(@"[\p{L}\d#+.]+", RegexOptions.CultureInvariant)]
+    private static partial Regex Termino();
+
+    /// <summary>Palabras (sin tildes) que salen en cualquier pregunta o frase y no dicen de qué trata.</summary>
     private static readonly HashSet<string> Vacias = new(
     [
+        "de", "el", "la", "lo", "le", "en", "es", "un", "al", "si", "no", "ni", "ha", "he", "se", "te", "me", "mi", "tu", "su", "ya",
+        "yo", "que", "con", "los", "las", "les", "del", "una", "uno", "has", "han", "hay", "por", "sin", "ese", "esa", "eso", "esos",
+        "esas", "mas", "muy", "sus", "tus", "mis", "nos", "son", "ser", "sea", "fue", "vez", "hoy", "to", "of", "in", "on", "at",
+        "is", "it", "be", "do", "an", "as", "or", "if", "we", "us", "my", "by", "the", "and", "you", "are", "was", "can", "did",
+        "for", "how", "any", "our", "had", "who", "why", "its", "yes", "not", "but", "all", "use",
         "cual", "cuales", "como", "donde", "cuando", "cuanto", "cuanta", "cuantos", "cuantas", "tienes", "tiene", "tienen", "tener",
         "tengo", "quieres", "quiere", "puedes", "puede", "podrias", "podria", "estas", "esta", "este", "esto", "estos", "estan",
         "eres", "seria", "serias", "estarias", "algun", "alguna", "alguno", "algunas", "algunos", "sobre", "para", "desde", "hasta",
