@@ -419,9 +419,58 @@ describe('HoyPageComponent', () => {
       expect(texto()).toContain('Todo despejado por hoy. Lo próximo es el mar 17 nov (1 tarea).');
     });
 
-    it('no pinta nada de «Esperan tu OK»', async () => {
+    it('sin envíos esperando no pinta «Esperan tu OK»', async () => {
       await crear();
 
+      expect(texto()).not.toContain('Esperan tu OK');
+    });
+  });
+
+  describe('«Esperan tu OK»', () => {
+    const BORRADOR = {
+      id: 30,
+      candidaturaId: 21,
+      empresa: 'Industrias Ficticias',
+      puesto: 'Dev Full Stack',
+      canal: 'Correo' as const,
+      estado: 'EsperaTuOk' as const,
+      fechaEstado: '2026-11-12T09:00:00Z',
+    };
+
+    it('va la primera del lado, antes de las enviadas sin respuesta, y lleva a la ficha', async () => {
+      await crear({ ...COMPLETO, esperanTuOk: [BORRADOR] });
+
+      expect(titulos()).toEqual([
+        'Para hoy · 2',
+        'Esperan tu OK',
+        'Enviadas sin respuesta',
+        'Próximos 7 días · 1',
+        'Más adelante · 1',
+        'Hechos hoy · 1',
+      ]);
+      const fila = elemento().querySelector<HTMLAnchorElement>('[data-mosaico="esperanTuOk"] a')!;
+      expect(fila.getAttribute('href')).toBe('/candidaturas/21');
+    });
+
+    it('si solo hay envíos esperando, no sale la taza', async () => {
+      await crear(crearPanel({ esperanTuOk: [BORRADOR] }));
+
+      expect(texto()).not.toContain('café tranquilo');
+      expect(titulos()).toEqual(['Para hoy · 0', 'Esperan tu OK', 'Próximos 7 días · 0']);
+    });
+
+    it('con un filtro de día no sale: no es de ningún día', async () => {
+      urlInicial = '/?dia=2026-11-17';
+      await crear({ ...COMPLETO, esperanTuOk: [BORRADOR] });
+
+      expect(texto()).not.toContain('Esperan tu OK');
+    });
+
+    it('con el filtro de esta semana tampoco sale', async () => {
+      urlInicial = '/?semana=esta';
+      await crear({ ...COMPLETO, esperanTuOk: [BORRADOR] });
+
+      expect(texto()).toContain('Mostrando esta semana');
       expect(texto()).not.toContain('Esperan tu OK');
     });
   });

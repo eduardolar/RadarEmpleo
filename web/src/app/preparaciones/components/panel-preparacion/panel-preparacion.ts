@@ -27,6 +27,7 @@ import {
   PAUSA_CANCELAR_MS,
 } from '../../../agentes/components/estado-ejecucion/estado-ejecucion';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
+import { SistemaService } from '../../../core/services/sistema.service';
 import { TIPO_DOCUMENTO_CON_ARTICULO } from '../../../documentos/utils/nombre-legible';
 import { urlArchivo } from '../../../documentos/utils/url-archivo';
 import { confirmar } from '../../../shared/components/dialogo-confirmacion/dialogo-confirmacion';
@@ -140,6 +141,7 @@ export type SituacionPaso = 'hecho' | 'actual' | 'pendiente';
 })
 export class PanelPreparacion {
   private readonly preparaciones = inject(PreparacionesService);
+  private readonly sistema = inject(SistemaService);
   private readonly dialog = inject(MatDialog);
   private readonly documento = inject(DOCUMENT);
   private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -324,15 +326,17 @@ export class PanelPreparacion {
     () => !this.perdida() && this.preparacion().estado === 'ConFallos',
   );
   private readonly esEscritorio = senalEscritorio();
+  /** El móvil no abre los PDF (D7 de la F12): un enlace no lleva su token y daría error */
+  private readonly desdeElPc = computed(() => this.sistema.info()?.desdeElPc !== false);
   private readonly pdfsEnSuSitio = computed(() =>
     this.preparacion().documentos.filter((d) => d.extension === 'pdf' && d.encontrado),
   );
   /**
    * Los PDF que siguen en su sitio: los de la Lista o, con fallos, el borrador si la API lo da. Como en
-   * «CV y carta», solo en escritorio: en el móvil no se ofrece abrirlos
+   * «CV y carta», solo en escritorio y desde el PC: en el móvil no se ofrece abrirlos
    */
   protected readonly pdfs = computed(() => {
-    if ((!this.lista() && !this.conFallos()) || !this.esEscritorio()) {
+    if ((!this.lista() && !this.conFallos()) || !this.esEscritorio() || !this.desdeElPc()) {
       return [];
     }
     const borrador = this.conFallos();

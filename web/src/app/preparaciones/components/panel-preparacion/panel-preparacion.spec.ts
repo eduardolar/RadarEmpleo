@@ -1090,4 +1090,54 @@ describe('PanelPreparacion', () => {
     expect(botones()).toEqual([]);
     expect(TestBed.inject(PreparacionesService).disponibles()).toBe(false);
   });
+
+  describe('desde el móvil (solo lectura, D6 y D7 de la F12)', () => {
+    const PDF_CV = crearDocumento({ id: 31, tipo: 'CV', extension: 'pdf' });
+    // Aunque la API dijera que se puede: el móvil no puede usar los agentes y daría 403
+    const TODO_PERMITIDO: Partial<Preparacion> = {
+      puedeCancelar: true,
+      puedeReintentar: true,
+      puedeUsarIgualmente: true,
+      puedeVolverARevisar: true,
+    };
+
+    function desdeElMovil(): void {
+      TestBed.inject(SistemaService).cargarInfo();
+      http
+        .expectOne('/api/sistema/info')
+        .flush(
+          crearSistemaInfo({ desdeElPc: false, agentesDisponibles: false, verPreparaciones: true }),
+        );
+      fixture.detectChanges();
+    }
+
+    it.each<[string, Partial<Preparacion>]>([
+      ['trabajando', { estado: 'Redactando', fechaEstado: '2026-12-01T10:00:00Z' }],
+      ['con error', { estado: 'Error', estadoAlFallar: 'Redactando', error: 'Claude no contestó' }],
+      ['con fallos', { estado: 'ConFallos', vuelta: 1, documentos: [PDF_CV] }],
+      [
+        'lista con avisos',
+        {
+          estado: 'Lista',
+          veredicto: 'Lista',
+          documentos: [PDF_CV],
+          revisarAMano: [{ documento: 'CV', tramo: 'p4.t1', texto: 'La fecha.' }],
+        },
+      ],
+    ])('%s: ni un botón ni un enlace a los PDF, también en una pantalla grande', (_, cambios) => {
+      crear({ ...TODO_PERMITIDO, ...cambios });
+      desdeElMovil();
+
+      expect(botones()).toEqual([]);
+      expect(elemento().querySelectorAll('a')).toHaveLength(0);
+    });
+
+    it('lista: se ve dónde están los archivos y lo que ha cambiado', () => {
+      crear({ estado: 'Lista', documentos: [PDF_CV], cambios: ['Más Angular arriba'] });
+      desdeElMovil();
+
+      expect(elemento().textContent).toContain('Los archivos están en Curriculum');
+      expect(elemento().textContent).toContain('Más Angular arriba');
+    });
+  });
 });

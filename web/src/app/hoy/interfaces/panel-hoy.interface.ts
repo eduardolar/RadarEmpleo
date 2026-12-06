@@ -2,6 +2,7 @@ import {
   EstadoCandidatura,
   Recordatorio,
 } from '../../candidaturas/interfaces/candidatura.interface';
+import { CanalEnvio, EstadoEnvio } from '../../envios/interfaces/envio.interface';
 
 // Tipos del contrato de GET /api/panel/hoy (RadarEmpleo.Services/Contratos/Recordatorios.cs)
 
@@ -62,6 +63,24 @@ export interface ResumenHoy {
   siguienteDia: string | null;
 }
 
+/** Los estados de un envío que esperan a Eduardo */
+export type EstadoEsperaTuOk = Extract<
+  EstadoEnvio,
+  'EsperaTuOk' | 'NecesitaTuAyuda' | 'LoTerminasTu' | 'SinConfirmar'
+>;
+
+/** Un envío de «Esperan tu OK»: solo de quién es, por dónde va y cómo está (EnvioResumenDto) */
+export interface EnvioEsperaTuOk {
+  id: number;
+  candidaturaId: number;
+  empresa: string;
+  puesto: string;
+  canal: CanalEnvio;
+  estado: EstadoEsperaTuOk;
+  /** Cuándo entró en su estado (UTC con «Z») */
+  fechaEstado: string;
+}
+
 export interface PanelHoy {
   /** Día de Madrid según el servidor, como «2026-11-13»: aquí no se calcula */
   hoy: string;
@@ -77,4 +96,6 @@ export interface PanelHoy {
   /** Cuántas enviadas llevan más de 30 días sin respuesta */
   sinRespuestaAntiguas: number;
   resumen: ResumenHoy;
+  /** Los envíos que esperan a Eduardo, del que más lleva esperando al último. Solo se resuelven desde el PC */
+  esperanTuOk: EnvioEsperaTuOk[];
 }

@@ -49,6 +49,7 @@ export function crearPanel(cambios: Partial<PanelHoy> = {}): PanelHoy {
     sinRespuesta: [],
     sinRespuestaAntiguas: 0,
     resumen: crearResumenHoy(),
+    esperanTuOk: [],
     ...cambios,
   };
 }

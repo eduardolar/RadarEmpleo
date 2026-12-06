@@ -203,8 +203,11 @@
               (anadir)="anadirDesdeDetalle(s.recordatorio)"
             />
           } @else {
-            <!-- Hueco F12: la tarjeta «Esperan tu OK» va aquí, la primera del lado: en el PC queda
-                 junto a «Para hoy» y en el móvil justo debajo -->
+            <!-- La primera del lado: en el PC queda junto a «Para hoy» y en el móvil justo debajo.
+                 Como las enviadas sin respuesta, no es de ningún día: con un filtro puesto, no sale -->
+            @if (!hayFiltro() && p.esperanTuOk.length > 0) {
+              <app-esperan-tu-ok [envios]="p.esperanTuOk" />
+            }
             <h2 id="titulo-resumen" class="sr-only">Resumen</h2>
             <app-resumen-hoy
               [resumen]="p.resumen"
@@ -233,7 +236,7 @@
                   {{ p.sinRespuesta.length + p.sinRespuestaAntiguas }}
                 </p>
                 @if (p.sinRespuesta.length > 0) {
-                  <ul class="flex flex-col">
+                  <ul role="list" class="flex flex-col">
                     @for (enviada of p.sinRespuesta; track enviada.id) {
                       <li class="border-t border-on-naranja/20">
                         <!-- La flecha, como en las tarjetas de cifras: en el móvil no hay ratón que

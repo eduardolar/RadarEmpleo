@@ -516,6 +516,15 @@ describe('PanelEnvio', () => {
       expect(texto()).toContain('Enviado por correo a rrhh@acme.example');
       expect(texto()).not.toContain(TEXTO_SOLO_PC);
     });
+
+    it.each([
+      ['un borrador que Outlook no aceptó', crearEnvio({ error: 'Outlook no lo aceptó' })],
+      ['uno que necesita tu ayuda', crearEnvio({ estado: 'NecesitaTuAyuda', canal: 'LinkedIn' })],
+    ])('%s se ve sin ningún botón', async (_, envio) => {
+      await crear([soloLectura(envio)], movil);
+
+      expect(botones()).toEqual([]);
+    });
   });
 
   describe('en la demo', () => {
