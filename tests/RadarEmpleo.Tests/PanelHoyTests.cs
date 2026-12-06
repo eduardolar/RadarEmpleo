@@ -100,8 +100,8 @@ public class PanelHoyTests : ArnesSqliteTests
         await using (var db = CreateContext())
         {
             // Como los que cerró la migración: hechos, pero sin fecha.
-            (await db.Recordatorios.FindAsync(sinFecha))!.FechaHecho = null;
-            await db.SaveChangesAsync();
+            (await db.Recordatorios.FindAsync(new object?[] { sinFecha }, TestContext.Current.CancellationToken))!.FechaHecho = null;
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var panel = await _recordatorios.PanelHoyAsync();
@@ -176,7 +176,7 @@ public class PanelHoyTests : ArnesSqliteTests
         await using (var db = CreateContext())
         {
             db.Recordatorios.Single(r => r.CandidaturaId == enviada.Id).MarcarHecho(Ahora);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var panel = await _recordatorios.PanelHoyAsync();
