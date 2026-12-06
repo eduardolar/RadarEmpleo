@@ -351,12 +351,17 @@ public sealed class EnviosApiTests
         Assert.Equal(EnviosController.MensajeCandidaturaNoEncontrada, (await Leer(sinCandidatura)).GetProperty("detail").GetString());
     }
 
+    /// <summary>
+    /// Sin acciones desde el móvil, otra web o la demo; y desde el móvil en modo Local, además sin el texto del correo (suele
+    /// llevar la carta): de los adjuntos, solo el nombre (D7 de la F12).
+    /// </summary>
     [Theory]
-    [InlineData(CanalPeticion.Remoto, null)]
-    [InlineData(CanalPeticion.Local, "cross-site")]
-    public async Task ObtenerYListar_DesdeElMovilUOtraWeb_SeVenSinAcciones(CanalPeticion canal, string? sitio)
+    [InlineData(CanalPeticion.Remoto, "Local", null, false)]
+    [InlineData(CanalPeticion.Local, "Local", "cross-site", true)]
+    [InlineData(CanalPeticion.Publico, "Demo", null, true)]
+    public async Task ObtenerYListar_DesdeElMovilUOtraWeb_SeVenSinAcciones(CanalPeticion canal, string modo, string? sitio, bool conCuerpo)
     {
-        using var fabrica = Fabrica(canal);
+        using var fabrica = Fabrica(canal, modo);
         using var http = fabrica.CreateClient();
         if (sitio is not null) http.DefaultRequestHeaders.Add("Sec-Fetch-Site", sitio);
         var p = await PreparadaAsync(fabrica);
@@ -366,6 +371,9 @@ public sealed class EnviosApiTests
         var lista = await http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{p.CandidaturaId}/envios", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(("EsperaTuOk", borrador.HashResumen, (false, false, false, false)), (Estado(uno), Hash(uno), Puede(uno)));
+        Assert.NotEmpty(borrador.Cuerpo!);
+        Assert.Equal(conCuerpo ? borrador.Cuerpo : null, uno.GetProperty("cuerpo").GetString());
+        Assert.Equal([NombreCv, NombreCarta], uno.GetProperty("adjuntos").EnumerateArray().Select(a => a.GetProperty("nombre").GetString()));
         Assert.Equal(uno.GetRawText(), Assert.Single(lista.EnumerateArray()).GetRawText());
     }
 

@@ -160,6 +160,8 @@ export class DialogoEnviarCorreo {
   protected readonly datos = inject<DatosDialogoEnviarCorreo>(MAT_DIALOG_DATA);
   protected readonly tamanoAdjunto = tamanoAdjunto;
   protected readonly urlArchivo = urlArchivo;
+  /** Desde el móvil, de los adjuntos solo el nombre: la API no da el archivo (D7 de la F12) */
+  protected readonly desdeElMovil = this.sistema.desdeElMovil;
   protected readonly textoSinConfirmar = TEXTO_SIN_CONFIRMAR;
   protected readonly textoSoloPc = TEXTO_SOLO_PC;
   protected readonly etiquetas = ETIQUETA_ESTADO_ENVIO;

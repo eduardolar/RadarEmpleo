@@ -275,9 +275,13 @@ public class EnviosController(EnviosService envios, DisponibilidadAgentes dispon
             ? respuestas
             : RespuestasValidacion.NoEncontrado(AgentesController.MensajeEjecucionNoEncontrada);
 
-    /// <summary>Desde donde no se puede cambiar nada (el móvil, la demo, otra web), sin acciones.</summary>
+    /// <summary>
+    /// Desde donde no se puede cambiar nada (el móvil, la demo, otra web), sin acciones; desde el móvil en modo Local,
+    /// además sin el texto del correo (de los documentos, solo el nombre).
+    /// </summary>
     private EnvioDto ParaQuienPregunta(EnvioDto envio) =>
-        disponibilidad.MotivoSoloPc(HttpContext) is null ? envio : envio.SoloLectura();
+        disponibilidad.MotivoSoloPc(HttpContext) is null ? envio
+            : envio.SoloLectura(sinContenido: disponibilidad.SoloNombreDeDocumentos(HttpContext));
 
     private static ActionResult NoEncontrado() => RespuestasValidacion.NoEncontrado(MensajeNoEncontrado);
 

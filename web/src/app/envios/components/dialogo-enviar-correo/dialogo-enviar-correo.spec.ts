@@ -265,6 +265,27 @@ describe('DialogoEnviarCorreo', () => {
     expect(boton('Enviar correo')).toBeUndefined();
   });
 
+  it('desde el móvil, los adjuntos solo por su nombre (sin enlace) y sin el texto del correo', async () => {
+    await crear();
+    TestBed.inject(SistemaService).cargarInfo();
+    http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ desdeElPc: false }));
+    const envio = crearEnvio({
+      puedeEditar: false,
+      puedeConfirmar: false,
+      puedeCancelar: false,
+      cuerpo: null,
+    });
+    http.expectOne({ method: 'POST', url: URL_CREAR }).flush(envio);
+    await fixture.whenStable();
+
+    expect(envio.adjuntos.length).toBe(2);
+    expect(elemento().querySelectorAll('a[href*="/archivo"]').length).toBe(0);
+    for (const adjunto of envio.adjuntos) {
+      expect(texto()).toContain(adjunto.nombre);
+    }
+    expect(elemento().querySelector('textarea')).toBeNull();
+  });
+
   it('Intro en Para o Asunto no envía el correo', async () => {
     await abrir();
     for (const nombre of ['para', 'asunto']) {
