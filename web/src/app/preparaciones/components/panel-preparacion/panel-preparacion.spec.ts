@@ -869,6 +869,162 @@ describe('PanelPreparacion', () => {
     });
   });
 
+  describe('volver a revisar', () => {
+    const LISTA: Partial<Preparacion> = {
+      estado: 'Lista',
+      veredicto: 'Lista',
+      paso: 2,
+      puedeVolverARevisar: true,
+      documentos: [crearDocumento({ id: 31, tipo: 'CV', extension: 'pdf' })],
+    };
+    const REVISANDO: Partial<Preparacion> = {
+      estado: 'Revisando',
+      paso: 3,
+      revisandoOtraVez: true,
+      fechaEstado: '2026-12-01T10:00:00Z',
+    };
+    const gasto = () =>
+      [...elemento().querySelectorAll('[id^="gasto-"]')].map((p) => p.textContent!.trim());
+
+    it('en una Lista va junto a los PDF, con su gasto, y al pulsarlo sigue la revisión otra vez', () => {
+      crear(LISTA);
+
+      const fila = elemento().querySelector('a')!.parentElement!;
+      expect([...fila.children].map((e) => e.textContent!.trim())).toEqual([
+        'Abrir el CV (PDF)',
+        'Volver a revisar',
+      ]);
+      const volver = boton('Volver a revisar');
+      expect(volver.getAttribute('aria-label')).toBe(
+        'Volver a revisar: Preparación del CV y la carta · Acme',
+      );
+      expect(
+        document.getElementById(volver.getAttribute('aria-describedby')!)?.textContent,
+      ).toContain('Volver a revisar usa parte de tu tope diario de Claude; no vuelve a redactar.');
+
+      volver.focus();
+      volver.click();
+      const peticion = http.expectOne('/api/preparaciones/1/volver-a-revisar');
+      expect(peticion.request.method).toBe('POST');
+      expect(peticion.request.body).toEqual({});
+      const revisando = crearPreparacion(REVISANDO);
+      peticion.flush(revisando);
+      cambiar(REVISANDO);
+      fixture.detectChanges();
+
+      expect(document.activeElement).toBe(marco());
+      expect(elemento().querySelector('h3')?.textContent?.trim()).toBe(
+        'Revisando otra vez el CV y la carta',
+      );
+      expect(anuncio()).toBe('Revisando otra vez el CV y la carta…');
+      const pasos = [...elemento().querySelectorAll('ol li')];
+      expect(pasos.map((li) => li.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+        'Redactar (hecho)',
+        'Revisar otra vez',
+      ]);
+      expect(pasos[1].getAttribute('aria-current')).toBe('step');
+      expect(botones()).toEqual(['Cancelar']);
+    });
+
+    it('con fallos del revisor va junto a las otras dos salidas, cada una con su gasto', () => {
+      crear({ estado: 'ConFallos', vuelta: 1, puedeVolverARevisar: true });
+
+      expect(botones()).toEqual(['Corregir otra vez', 'Quedármela así', 'Volver a revisar']);
+      expect(gasto()).toEqual([
+        'Corregir otra vez usa parte de tu tope diario de Claude; quedártela así no gasta nada.',
+        'Volver a revisar usa parte de tu tope diario de Claude; no vuelve a redactar.',
+      ]);
+    });
+
+    it('no sale si la API no deja, ya enviada ni sin agentes (el móvil, la demo)', () => {
+      crear({ ...LISTA, puedeVolverARevisar: false });
+      expect(botones()).toEqual([]);
+
+      cambiar(LISTA);
+      expect(botones()).toEqual(['Volver a revisar']);
+      fixture.componentRef.setInput('pasoEnvio', 'hecho');
+      fixture.detectChanges();
+      expect(botones()).toEqual([]);
+
+      fixture.componentRef.setInput('pasoEnvio', 'otro');
+      TestBed.inject(SistemaService).cargarInfo();
+      http
+        .expectOne('/api/sistema/info')
+        .flush(crearSistemaInfo({ modo: 'Demo', agentesDisponibles: false }));
+      fixture.detectChanges();
+      expect(botones()).toEqual([]);
+      expect(gasto()).toEqual([]);
+    });
+
+    it('cancelarla dice que la preparación quedará como estaba', () => {
+      abrirDialogo.mockReturnValueOnce({ afterClosed: () => of(false) });
+      crear(REVISANDO);
+
+      boton('Cancelar').click();
+
+      expect(abrirDialogo.mock.calls[0][1].data).toEqual({
+        titulo: 'Cancelar la revisión',
+        mensaje:
+          'Claude dejará de revisar otra vez el CV y la carta para Acme y la preparación quedará como estaba. Lo que ya ha gastado de tu tope de hoy no se recupera.',
+        confirmar: 'Cancelar la revisión',
+        cancelar: 'Seguir revisando',
+      });
+    });
+
+    it('si la última no salió, lo dice también en solo lectura', () => {
+      crear({ ...LISTA, avisoRevision: 'Claude no ha contestado a tiempo' });
+      TestBed.inject(SistemaService).cargarInfo();
+      http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ agentesDisponibles: false }));
+      fixture.detectChanges();
+
+      expect(
+        elemento().querySelector('.panel-preparacion__aviso-revision')?.textContent?.trim(),
+      ).toBe('La última revisión otra vez no salió. Claude no ha contestado a tiempo.');
+    });
+
+    it('un 409 EnvioActivo se explica sin jerga y vuelve a leer la ficha', () => {
+      crear(LISTA);
+      let releida = false;
+      fixture.componentInstance.candidaturaCambiada.subscribe(() => (releida = true));
+
+      boton('Volver a revisar').click();
+      http
+        .expectOne('/api/preparaciones/1/volver-a-revisar')
+        .flush(
+          { codigo: 'EnvioActivo', envioActivoId: 7, detail: 'Texto de la API.' },
+          { status: 409, statusText: 'Conflict' },
+        );
+      fixture.detectChanges();
+
+      expect(alerta()).toBe(
+        'No se ha podido volver a revisar. Esta candidatura ya tiene un envío preparado, en marcha o hecho. Para volver a revisar, descarta antes el borrador del correo o la solicitud por el portal; si ya ha salido, no se puede.',
+      );
+      expect(releida).toBe(true);
+      http.expectOne('/api/preparaciones/1').flush(crearPreparacion(LISTA));
+    });
+
+    it('un 409 de tope no vuelve a leer la ficha y no enseña cifras', () => {
+      crear(LISTA);
+      let releida = false;
+      fixture.componentInstance.candidaturaCambiada.subscribe(() => (releida = true));
+
+      boton('Volver a revisar').click();
+      http
+        .expectOne('/api/preparaciones/1/volver-a-revisar')
+        .flush(
+          { codigo: 'TopePreparacion', detail: 'Supera 4,50 USD.' },
+          { status: 409, statusText: 'Conflict' },
+        );
+      fixture.detectChanges();
+
+      expect(alerta()).toBe(
+        'No se ha podido volver a revisar. Esta preparación ya ha llegado a su tope de uso: no se puede volver a revisar. Si hace falta, empieza otra preparación.',
+      );
+      expect(releida).toBe(false);
+      http.expectOne('/api/preparaciones/1').flush(crearPreparacion(LISTA));
+    });
+  });
+
   it('perdida: lo dice, sin pasos ni botones', () => {
     crear({ estado: 'Redactando' }, true);
 

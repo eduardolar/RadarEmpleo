@@ -48,11 +48,14 @@ import {
   relojPreparacion,
   soloFaltaCopiar,
   TEXTO_DURACION_PREPARACION,
+  TEXTO_GASTO_VOLVER_A_REVISAR,
   TEXTO_PERDIDA_PREPARACION,
+  textoAvisoRevision,
   textoRevisarAMano,
   TEXTO_SIN_USAR_IGUALMENTE,
   textoErrorCorregido,
   textoErrorPreparacion,
+  textoErrorVolverARevisar,
   textoGastoReintentar,
   textoEstadoPreparacion,
   textoLista,
@@ -63,7 +66,12 @@ import {
   PasoEnvio,
 } from '../../utils/textos-preparacion';
 
-type Accion = 'cancelar' | 'reintentar' | 'usar-igualmente' | `corregir-${DocumentoCorregible}`;
+type Accion =
+  | 'cancelar'
+  | 'reintentar'
+  | 'usar-igualmente'
+  | 'volver-a-revisar'
+  | `corregir-${DocumentoCorregible}`;
 
 const DEL_DOCUMENTO: Record<DocumentoCorregible, string> = { CV: 'del CV', Carta: 'de la carta' };
 
@@ -74,6 +82,7 @@ const NO_SE_HA_PODIDO: Record<Accion, (p: Preparacion) => string> = {
       ? 'No se ha podido volver a copiar los documentos'
       : 'No se ha podido reintentar',
   'usar-igualmente': () => 'No se ha podido dejarla así',
+  'volver-a-revisar': () => 'No se ha podido volver a revisar',
   'corregir-CV': () => `No se ha podido sacar el PDF ${DEL_DOCUMENTO.CV}`,
   'corregir-Carta': () => `No se ha podido sacar el PDF ${DEL_DOCUMENTO.Carta}`,
 };
@@ -83,6 +92,12 @@ const NO_SE_HA_PODIDO: Record<Accion, (p: Preparacion) => string> = {
  * documento ha cambiado): se vuelve a leer
  */
 const CODIGOS_CANDIDATURA_CAMBIADA = ['YaEnviada', 'EnvioActivo', 'PreparacionCambiada'];
+
+/**
+ * Con estos 409 de «Volver a revisar» la ficha puede no estar como se ve (hay un envío o la candidatura ha cambiado de
+ * estado en otra pestaña): se vuelve a leer
+ */
+const CODIGOS_NO_REVISABLE = ['EnvioActivo', 'PreparacionNoRevisable'];
 
 /** El color acompaña siempre al texto de la insignia */
 const COLOR_INSIGNIA: Record<EstadoPreparacion, string> = {
@@ -194,7 +209,9 @@ export class PanelPreparacion {
   protected readonly titulo = computed(() => {
     const p = this.preparacion();
     if (p.activa && !this.perdida()) {
-      return `Preparando ${documentosDe(p)}`;
+      return p.revisandoOtraVez
+        ? `Revisando otra vez ${documentosDe(p)}`
+        : `Preparando ${documentosDe(p)}`;
     }
     return p.conCarta ? 'Preparación del CV y la carta' : 'Preparación del CV';
   });
@@ -246,7 +263,9 @@ export class PanelPreparacion {
     const p = this.preparacion();
     const actual = PASOS.findIndex((paso) => paso === p.estado);
     const vuelta = textoVuelta(p);
-    return PASOS.map((paso, i) => {
+    // Revisar otra vez no corrige sola: el paso de corregir no se enseña
+    const pasos = p.revisandoOtraVez ? PASOS.filter((paso) => paso !== 'Corrigiendo') : PASOS;
+    return pasos.map((paso, i) => {
       // Corrigiendo se repite: tras la primera corrección ya cuenta como hecho aunque se vuelva a revisar
       const situacion: SituacionPaso =
         i === actual
@@ -254,7 +273,12 @@ export class PanelPreparacion {
           : (actual > i && actual >= 0) || (paso === 'Corrigiendo' && p.vuelta > 0)
             ? 'hecho'
             : 'pendiente';
-      const texto = paso === 'Corrigiendo' && vuelta ? `Corregir (${vuelta})` : TEXTO_PASO[paso];
+      const texto =
+        paso === 'Corrigiendo' && vuelta
+          ? `Corregir (${vuelta})`
+          : paso === 'Revisando' && p.revisandoOtraVez
+            ? 'Revisar otra vez'
+            : TEXTO_PASO[paso];
       return { paso, texto, situacion };
     });
   });
@@ -397,6 +421,22 @@ export class PanelPreparacion {
       this.puedeUsarIgualmente() && this.usarIgualmenteDisponible(),
     ),
   );
+  /**
+   * «Volver a revisar», solo si la API dice que se puede. Ya enviada o con el correo en marcha la API daría 409: no se
+   * ofrece
+   */
+  protected readonly puedeVolverARevisar = computed(
+    () =>
+      this.operable() &&
+      (this.lista() || this.conFallos()) &&
+      this.preparacion().puedeVolverARevisar &&
+      this.pasoEnvio() !== 'hecho',
+  );
+  protected readonly textoGastoVolverARevisar = TEXTO_GASTO_VOLVER_A_REVISAR;
+  /** Por qué no salió la última «Volver a revisar»: en reposo, también en el móvil y la demo */
+  protected readonly avisoRevision = computed(() =>
+    this.lista() || this.conFallos() ? textoAvisoRevision(this.preparacion()) : null,
+  );
   protected readonly textoDuracion = TEXTO_DURACION_PREPARACION;
 
   /** El foco está en el panel: si el botón pulsado desaparece, vuelve al marco y no a <body> */
@@ -480,12 +520,23 @@ export class PanelPreparacion {
       return;
     }
     const p = this.preparacion();
-    confirmar(this.dialog, {
-      titulo: 'Cancelar la preparación',
-      mensaje: `Claude dejará de preparar ${documentosDe(p)} para ${this.empresa()}. Lo que ya ha gastado de tu tope de hoy no se recupera.`,
-      confirmar: 'Cancelar la preparación',
-      cancelar: 'Seguir preparando',
-    })
+    const gastado = 'Lo que ya ha gastado de tu tope de hoy no se recupera.';
+    confirmar(
+      this.dialog,
+      p.revisandoOtraVez
+        ? {
+            titulo: 'Cancelar la revisión',
+            mensaje: `Claude dejará de revisar otra vez ${documentosDe(p)} para ${this.empresa()} y la preparación quedará como estaba. ${gastado}`,
+            confirmar: 'Cancelar la revisión',
+            cancelar: 'Seguir revisando',
+          }
+        : {
+            titulo: 'Cancelar la preparación',
+            mensaje: `Claude dejará de preparar ${documentosDe(p)} para ${this.empresa()}. ${gastado}`,
+            confirmar: 'Cancelar la preparación',
+            cancelar: 'Seguir preparando',
+          },
+    )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((si) => {
         // Con la confirmación abierta ha podido terminar (el seguimiento sigue): cancelar daría un 409
@@ -511,6 +562,10 @@ export class PanelPreparacion {
 
   protected usarIgualmente(): void {
     this.ejecutar('usar-igualmente', (p) => this.preparaciones.usarIgualmente(p));
+  }
+
+  protected volverARevisar(): void {
+    this.ejecutar('volver-a-revisar', (p) => this.preparaciones.volverARevisar(p));
   }
 
   protected corregir(documento: { tipo: DocumentoCorregible; fechaAlta: string }): void {
@@ -558,7 +613,9 @@ export class PanelPreparacion {
           } else {
             const explicacion = corregir
               ? textoErrorCorregido(error)
-              : textoErrorPreparacion(error);
+              : accion === 'volver-a-revisar'
+                ? textoErrorVolverARevisar(error)
+                : textoErrorPreparacion(error);
             this.fallo.set({
               texto:
                 corregir && errorCorregidoSeExplicaSolo(error)
@@ -567,11 +624,12 @@ export class PanelPreparacion {
               conflicto: error.estado === 409,
               corregir,
             });
-            if (
-              corregir &&
-              error.estado === 409 &&
-              CODIGOS_CANDIDATURA_CAMBIADA.includes(error.codigo ?? '')
-            ) {
+            const cambiada = corregir
+              ? CODIGOS_CANDIDATURA_CAMBIADA
+              : accion === 'volver-a-revisar'
+                ? CODIGOS_NO_REVISABLE
+                : [];
+            if (error.estado === 409 && cambiada.includes(error.codigo ?? '')) {
               this.candidaturaCambiada.emit();
             }
           }
