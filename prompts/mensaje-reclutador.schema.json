@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["nota", "mensaje", "apoyos"],
+  "properties": {
+    "nota": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "mensaje": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1200
+    },
+    "apoyos": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      }
+    }
+  }
+}

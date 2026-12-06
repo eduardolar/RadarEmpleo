@@ -73,7 +73,8 @@ public class ConstructorArgumentosTests
         Assert.Same(DefinicionesTareas.Redactar, DefinicionesTareas.De(TareaAgente.Redactar));
         // Las nuevas, al final: el orden de las anteriores no cambia.
         Assert.Equal([TareaAgente.AnalizarEncaje, TareaAgente.ExtraerRegistro, TareaAgente.Rastreo, TareaAgente.Redactar, TareaAgente.Revisar,
-                TareaAgente.MejorarPerfil, TareaAgente.ResponderFormulario, TareaAgente.PrepararEntrevista],
+                TareaAgente.MejorarPerfil, TareaAgente.ResponderFormulario, TareaAgente.PrepararEntrevista,
+                TareaAgente.MejorarLinkedIn, TareaAgente.MensajeReclutador],
             DefinicionesTareas.Todas.Select(d => d.Tarea));
     }
 
@@ -150,6 +151,42 @@ public class ConstructorArgumentosTests
         Assert.Same(DefinicionesTareas.ResponderFormulario, DefinicionesTareas.De(TareaAgente.ResponderFormulario));
         Assert.Equal(8, (int)TareaAgente.ResponderFormulario);
         Assert.Equal(Con("0.30", "--tools", "", "--model", "haiku"), Construir(DefinicionesTareas.ResponderFormulario.ConModelo(" haiku ")));
+    }
+
+    [Fact]
+    public void MejorarLinkedIn_ListaExactaSinNingunaHerramientaNiMcp()
+    {
+        // Plan de la F16 (06/12): solo propone textos para el perfil de LinkedIn; 0,60 USD, 6 min y el modelo por defecto.
+        var argumentos = Construir(DefinicionesTareas.MejorarLinkedIn);
+
+        Assert.Equal(Con("0.60", "--tools", ""), argumentos);
+        Assert.DoesNotContain("--mcp-config", argumentos);
+        Assert.DoesNotContain("--allowedTools", argumentos);
+        Assert.Equal(
+            new DefinicionTarea(TareaAgente.MejorarLinkedIn, 0.60m, TimeSpan.FromMinutes(6), CarpetaTrabajo.Ejecucion, Herramientas: "",
+                Permitidas: null, Denegadas: null, Modelo: null, NombrePrompt: "mejorar-linkedin", SalidaConDatosPersonales: true, Partes: null),
+            DefinicionesTareas.MejorarLinkedIn);
+        Assert.Same(DefinicionesTareas.MejorarLinkedIn, DefinicionesTareas.De(TareaAgente.MejorarLinkedIn));
+        Assert.Same(DefinicionesTareas.MejorarLinkedIn, DefinicionesTareas.MejorarLinkedIn.ConModelo("  "));
+        Assert.Equal(Con("0.60", "--tools", "", "--model", "sonnet"), Construir(DefinicionesTareas.MejorarLinkedIn.ConModelo(" sonnet ")));
+    }
+
+    [Fact]
+    public void MensajeReclutador_ListaExactaSinNingunaHerramientaNiMcp()
+    {
+        // Plan de la F16 (06/12): un borrador corto con los datos de la ficha; 0,20 USD, 3 min y «sonnet».
+        var argumentos = Construir(DefinicionesTareas.MensajeReclutador);
+
+        Assert.Equal(Con("0.20", "--tools", "", "--model", "sonnet"), argumentos);
+        Assert.DoesNotContain("--mcp-config", argumentos);
+        Assert.DoesNotContain("--allowedTools", argumentos);
+        Assert.Equal(
+            new DefinicionTarea(TareaAgente.MensajeReclutador, 0.20m, TimeSpan.FromMinutes(3), CarpetaTrabajo.Ejecucion, Herramientas: "",
+                Permitidas: null, Denegadas: null, Modelo: "sonnet", NombrePrompt: "mensaje-reclutador", SalidaConDatosPersonales: true, Partes: null),
+            DefinicionesTareas.MensajeReclutador);
+        Assert.Same(DefinicionesTareas.MensajeReclutador, DefinicionesTareas.De(TareaAgente.MensajeReclutador));
+        Assert.Same(DefinicionesTareas.MensajeReclutador, DefinicionesTareas.MensajeReclutador.ConModelo(null));
+        Assert.Equal(Con("0.20", "--tools", "", "--model", "haiku"), Construir(DefinicionesTareas.MensajeReclutador.ConModelo(" haiku ")));
     }
 
     [Theory]
@@ -403,8 +440,8 @@ public class ConstructorArgumentosTests
         Assert.Throws<ArgumentException>(() => ConstructorArgumentos.Construir(DefinicionesTareas.AnalizarEncaje, "{no", Valores()));
     }
 
-    private static readonly TareaAgente[] TodasLasTareas =
-        [TareaAgente.AnalizarEncaje, TareaAgente.ExtraerRegistro, TareaAgente.Rastreo, TareaAgente.Redactar, TareaAgente.Revisar, TareaAgente.MejorarPerfil];
+    // Todas las que tienen definición, también las que se añadan.
+    private static readonly TareaAgente[] TodasLasTareas = [.. DefinicionesTareas.Todas.Select(d => d.Tarea)];
 
     public static TheoryData<TareaAgente> Tareas => new(TodasLasTareas);
 
