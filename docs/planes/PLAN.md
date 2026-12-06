@@ -138,7 +138,7 @@ web/                           (Angular + Capacitor)
 prompts/
 datos-ejemplo/
 scripts/
-docs/PLAN.md
+docs/planes/PLAN.md
 ```
 
 **Pantallas** (lateral en el PC, barra inferior en el móvil: Hoy · Tablero · + Apuntar · Rastreos · Más)
@@ -241,7 +241,7 @@ La lista completa, agrupada por destino, está en `F7-PLAN.md`, «Cierre de la F
 
 ## 12. Ampliación pedida por Eduardo el 06/11/2026 (replanificar F4-F6 al cerrar la F3)
 
-> **Replanificado y aprobado el 06/11/2026: ver `docs/PLAN-AMPLIACION.md`** (fases F4-F13, que sustituyen a las F4-F8 del apartado 8).
+> **Replanificado y aprobado el 06/11/2026: ver `docs/planes/PLAN-AMPLIACION.md`** (fases F4-F13, que sustituyen a las F4-F8 del apartado 8).
 
 Eduardo quiere que RadarEmpleo haga **todo el ciclo** de la búsqueda, como el equipo /empleo: rastrear → analizar encaje → **adaptar CV y carta a la oferta** → **enviar la candidatura**.
 

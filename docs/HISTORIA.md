@@ -54,7 +54,7 @@ Además es mi proyecto de portfolio, con el stack que piden las ofertas a las qu
 
 ### Replanificación del 06/11: «Preparar y enviar»
 
-Al cerrar la F3 decidí que la app tenía que hacer todo el ciclo y no solo enseñarlo. El arquitecto replanificó las fases en [PLAN-AMPLIACION.md](PLAN-AMPLIACION.md): preparar el CV y la carta (F8), enviar por correo (F9) y por portal (F10), un modo automático con salvaguardas (F11), el móvil (F12) y la demo pública (F13).
+Al cerrar la F3 decidí que la app tenía que hacer todo el ciclo y no solo enseñarlo. El arquitecto replanificó las fases en [PLAN-AMPLIACION.md](planes/PLAN-AMPLIACION.md): preparar el CV y la carta (F8), enviar por correo (F9) y por portal (F10), un modo automático con salvaguardas (F11), el móvil (F12) y la demo pública (F13).
 
 Las reglas quedaron claras desde el principio. Yo elijo cada oferta. En modo manual, la app se para antes del último clic. LinkedIn e InfoJobs nunca van en automático. Y la app no escribe en mi registro de candidaturas.
 
@@ -88,7 +88,7 @@ En el repo solo quedó el script de la prueba del correo (`scripts/f4-graph-prue
 
 **Qué se buscaba.** Lanzar Claude Code desde la app de forma segura antes de darle ninguna tarea real.
 
-**El paso 0.** Fueron once comprobaciones con `claude` de verdad, sobre datos inventados y con un tope de 1 USD (el detalle está en [F7-PLAN.md](F7-PLAN.md#resultado-del-paso-0)). Salieron varias sorpresas:
+**El paso 0.** Fueron once comprobaciones con `claude` de verdad, sobre datos inventados y con un tope de 1 USD (el detalle está en [F7-PLAN.md](planes/cerrados/F7-PLAN.md#resultado-del-paso-0)). Salieron varias sorpresas:
 - Con `--agent`, la salida no llega en `structured_output` aunque se pase `--json-schema`. Plan B: sin `--agent`, con una plantilla que pide lo que haría ese agente.
 - `--allowedTools "Write(...)"` no deja escribir; `Edit(...)` sí.
 - Una regla de lectura con la ruta absoluta `//C:/...` no deniega nada; escrita como `//c/...`, sí.
@@ -253,7 +253,7 @@ El #135 dejó en lenguaje llano los últimos textos de la API: el aviso de «Mej
 
 ### F13: la demo cerrada y el comprobador de datos personales (04/12 – en marcha)
 
-**Qué se busca.** Publicar una demo de la app con datos inventados sin que se pueda colar nada mío: ni un archivo de la carpeta Curriculum, ni la BD de verdad, ni un dato personal en el repositorio, que es público. El plan del arquitecto, en 11 PR, está en [F13-PLAN.md](F13-PLAN.md).
+**Qué se busca.** Publicar una demo de la app con datos inventados sin que se pueda colar nada mío: ni un archivo de la carpeta Curriculum, ni la BD de verdad, ni un dato personal en el repositorio, que es público. El plan del arquitecto, en 11 PR, está en [F13-PLAN.md](planes/F13-PLAN.md).
 
 **La demo cerrada por construcción (#117).** La revisión encontró una fuga grave: si `appsettings.Local.json` estaba junto a la app, la demo también lo cargaba, y con él las rutas de verdad. Quien la visitara habría visto mi carpeta Curriculum. Se arregló de raíz, no con un parche: en la demo ese archivo se quita de la configuración aunque alguien lo añada, y además la demo no arranca si cualquier cosa podría tocar datos reales ([D40](DECISIONES.md#d40)):
 - Claude, Word, la descarga de ofertas y el correo se registran apagados, y al arrancar se comprueba que siguen así;
@@ -309,13 +309,13 @@ Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vu
 
 ### Volver a revisar una preparación (05/12, en marcha)
 
-**La API (#168).** Una preparación Lista o Con fallos se puede pasar otra vez por el revisor sin empezar de cero, dentro del mismo tope de 4,50 USD ([D48](DECISIONES.md#d48), [VOLVER-A-REVISAR-PLAN.md](VOLVER-A-REVISAR-PLAN.md)). Si la revisión falla, se cancela o se corta (por un cierre de emergencia o un reinicio), la preparación vuelve a como estaba, con un aviso. Si una Lista vuelve sin fallos, no se publica nada.
+**La API (#168).** Una preparación Lista o Con fallos se puede pasar otra vez por el revisor sin empezar de cero, dentro del mismo tope de 4,50 USD ([D48](DECISIONES.md#d48), [VOLVER-A-REVISAR-PLAN.md](planes/VOLVER-A-REVISAR-PLAN.md)). Si la revisión falla, se cancela o se corta (por un cierre de emergencia o un reinicio), la preparación vuelve a como estaba, con un aviso. Si una Lista vuelve sin fallos, no se publica nada.
 
 **Lo que salió en la revisión.** Una preparación corregida a mano con «Ya lo he corregido» no se puede volver a revisar (409 `PreparacionNoRevisable`): el revisor lee la propuesta de la app, no el Word corregido, y si encontraba fallos, «Quedármela así» habría vuelto a dejar vigente el documento sin corregir. Quedó apuntado en D48. Además, «Usarla igualmente» sin documentos nuevos ya no deja una nota falsa en la ficha. La pantalla va en otro PR.
 
 ### F10: enviar por portal (05/12 – en marcha)
 
-**Qué se busca.** Que una candidatura por LinkedIn, InfoJobs o la web de una empresa también quede registrada como enviada desde la app. Solicito yo en mi navegador con una hoja que lo trae todo preparado, porque las condiciones de esos portales prohíben automatizar ([D45](DECISIONES.md#d45)). El plan está en [F10-PLAN.md](F10-PLAN.md).
+**Qué se busca.** Que una candidatura por LinkedIn, InfoJobs o la web de una empresa también quede registrada como enviada desde la app. Solicito yo en mi navegador con una hoja que lo trae todo preparado, porque las condiciones de esos portales prohíben automatizar ([D45](DECISIONES.md#d45)). El plan está en [F10-PLAN.md](planes/F10-PLAN.md).
 
 **El dominio (#165).** Una solicitud por portal empieza pendiente y acaba en «Ya la he enviado» o descartada. La migración `EnviosPortal` deja una sola solicitud abierta por candidatura, sea cual sea el canal. Los enlaces de LinkedIn de más de 254 caracteres se guardan cortos, como `/jobs/view/{id}`, en vez de dar 400.
 
@@ -330,7 +330,7 @@ Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vu
 
 ### F12: el móvil (05/12 – en marcha)
 
-**Qué se busca.** Usar la app desde el móvil por Tailscale, con un código por móvil ([D49](DECISIONES.md#d49) a [D52](DECISIONES.md#d52), [F12-PLAN.md](F12-PLAN.md)).
+**Qué se busca.** Usar la app desde el móvil por Tailscale, con un código por móvil ([D49](DECISIONES.md#d49) a [D52](DECISIONES.md#d52), [F12-PLAN.md](planes/F12-PLAN.md)).
 
 **El token del móvil (#169).** Hasta ahora, cualquier proceso del PC que llegara al endpoint «Remoto» podía leer y cambiar candidaturas. Ahora, por ese canal, cada `/api` y `/health` pide el token de un móvil vinculado; sin él, 401. Para vincular, el PC genera un código de un solo uso que vale 10 minutos y va en el QR; el móvil lo canjea y recibe su token, del que la BD solo guarda el hash. Vincular y desvincular, solo desde el PC. Por dentro, en el recorrido 16 de [ARQUITECTURA.md](ARQUITECTURA.md).
 
@@ -367,9 +367,9 @@ Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vu
 
 1. **F9**: la prueba real del correo.
 2. **F13**: la demo pública con datos inventados (en marcha).
-3. **F10**: enviar por portal (en marcha). Plan aprobado el 05/12 ([F10-PLAN.md](F10-PLAN.md)): en LinkedIn e InfoJobs la app prepara una hoja con todo y solicito yo, porque sus condiciones prohíben automatizar ([D45](DECISIONES.md#d45)).
-4. **F12**: el móvil (en marcha). Plan aprobado el 05/12 ([F12-PLAN.md](F12-PLAN.md)): la misma web instalada como PWA, por Tailscale y con un código por móvil ([D49](DECISIONES.md#d49) a [D52](DECISIONES.md#d52)).
+3. **F10**: enviar por portal (en marcha). Plan aprobado el 05/12 ([F10-PLAN.md](planes/F10-PLAN.md)): en LinkedIn e InfoJobs la app prepara una hoja con todo y solicito yo, porque sus condiciones prohíben automatizar ([D45](DECISIONES.md#d45)).
+4. **F12**: el móvil (en marcha). Plan aprobado el 05/12 ([F12-PLAN.md](planes/F12-PLAN.md)): la misma web instalada como PWA, por Tailscale y con un código por móvil ([D49](DECISIONES.md#d49) a [D52](DECISIONES.md#d52)).
 5. **F15 y F16**: preparar entrevistas y propuestas para LinkedIn (solo propone, nunca publica).
 6. **F11**: el modo automático, al final o recortado.
 
-El porqué de este orden está en [DECISIONES.md](DECISIONES.md#d20). Entre medias, sin ser fase: la pantalla de «Volver a revisar» ([VOLVER-A-REVISAR-PLAN.md](VOLVER-A-REVISAR-PLAN.md), [D48](DECISIONES.md#d48)) y pasar a mano el token de cancelación de cada test, el aviso que quedó silenciado al pasar a xUnit v3 ([D53](DECISIONES.md#d53)).
+El porqué de este orden está en [DECISIONES.md](DECISIONES.md#d20). Entre medias, sin ser fase: la pantalla de «Volver a revisar» ([VOLVER-A-REVISAR-PLAN.md](planes/VOLVER-A-REVISAR-PLAN.md), [D48](DECISIONES.md#d48)) y pasar a mano el token de cancelación de cada test, el aviso que quedó silenciado al pasar a xUnit v3 ([D53](DECISIONES.md#d53)).

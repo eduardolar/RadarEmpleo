@@ -1,6 +1,6 @@
 # «Volver a revisar» una preparación (F8)
 
-Plan del arquitecto, **aprobado por Eduardo el 05/12/2026 con las opciones recomendadas de las seis decisiones** (las A del final; el porqué, en [DECISIONES.md](DECISIONES.md#d48)). Amplía la F8 ([F8-PLAN.md](F8-PLAN.md)) y respeta el envío por correo de la F9 ([F9-PLAN.md](F9-PLAN.md)) y el tope de 4,50 USD por preparación ([D12](DECISIONES.md#d12)). Sirve sobre todo después de cambiar el prompt del revisor.
+Plan del arquitecto, **aprobado por Eduardo el 05/12/2026 con las opciones recomendadas de las seis decisiones** (las A del final; el porqué, en [DECISIONES.md](../DECISIONES.md#d48)). Amplía la F8 ([F8-PLAN.md](cerrados/F8-PLAN.md)) y respeta el envío por correo de la F9 ([F9-PLAN.md](F9-PLAN.md)) y el tope de 4,50 USD por preparación ([D12](../DECISIONES.md#d12)). Sirve sobre todo después de cambiar el prompt del revisor.
 
 **Estado a 05/12/2026.** Hecho el PR1 (#168), con la comprobación 2b que salió en la revisión. Falta el PR2 (la web).
 
