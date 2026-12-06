@@ -182,6 +182,21 @@ public class ReglasEnvioTests
             ReglasEnvio.AvisoMismaEmpresa(actual, [Otra(21, "X", enviadaEn: Ahora.AddDays(-30).AddMinutes(1))], [], Ahora));
     }
 
+    [Fact]
+    public void UltimaAMismaEmpresa_DaLaCandidaturaYLaHoraEnUtc_ONullSinNinguna()
+    {
+        var actual = Candidatura();
+        var otra = Otra(20, "Frontend Angular");
+        var cuando = new DateTime(2026, 12, 2, 23, 30, 0, DateTimeKind.Utc);
+
+        var ultima = ReglasEnvio.UltimaAMismaEmpresa(actual, [actual, otra], [Envio(1, EstadoEnvio.Enviada, 20, cuando: cuando)], Ahora);
+
+        Assert.NotNull(ultima);
+        Assert.Same(otra, ultima.Value.Candidatura);
+        Assert.Equal(cuando, ultima.Value.Fecha);
+        Assert.Null(ReglasEnvio.UltimaAMismaEmpresa(actual, [actual, otra], [], Ahora));
+    }
+
     [Theory]
     [InlineData(EstadoEnvio.EsperaTuOk, ReglasEnvio.MensajeBorradorSinEnviar)]
     [InlineData(EstadoEnvio.Enviando, ReglasEnvio.MensajeCorreoSinConfirmar)]
