@@ -1,6 +1,8 @@
 using System.Net;
 using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Connections.Features;
+using RadarEmpleo.Domain;
+using RadarEmpleo.Services.Movil;
 
 namespace RadarEmpleo.Api.Seguridad;
 
@@ -9,31 +11,63 @@ namespace RadarEmpleo.Api.Seguridad;
 /// «Local», «Remoto» o «Publico» (la demo) con <see cref="MarcarCanal"/>, y aquí se lee esa marca de <see cref="IConnectionItemsFeature"/>.
 /// Si la petición no trae esa característica (plan B), se compara el puerto local con los de
 /// <c>Kestrel:Endpoints:Local:Url</c> y <c>…:Remoto:Url</c> leídos al arrancar (nunca un puerto escrito en el código).
-/// Sin marca ni puerto conocido: <see cref="CanalPeticion.Desconocido"/>, que se trata como Remoto. Además, Local exige
-/// que la conexión venga de la propia máquina (loopback): si alguien cambia la URL de «Local» a <c>0.0.0.0</c>, lo que
-/// llega de fuera no cuenta como el PC.
+/// Sin marca ni puerto conocido: <see cref="CanalPeticion.Desconocido"/>, que falla cerrado. Además (F12, defensa en
+/// profundidad):
+/// <list type="bullet">
+/// <item>Local exige que la conexión venga de la propia máquina (loopback), con un <c>Host</c> de la propia máquina y sin
+/// ninguna cabecera de proxy (<see cref="ConCabecerasDeProxy"/>): un <c>tailscale serve</c> apuntado por error a 5180
+/// llega desde loopback, pero con el nombre del PC en la tailnet y sus cabeceras, y no cuenta como el PC.</item>
+/// <item>Remoto exige el <c>Host</c> de <c>Movil:DireccionRemota</c> (el que deja <c>tailscale serve</c>): un proceso o una
+/// web del PC que llame directo a <c>localhost:5181</c> no pasa, ni con un token. Sin esa dirección, ninguno.</item>
+/// </list>
 /// </summary>
 public sealed class ClasificadorCanalKestrel : IClasificadorCanal
 {
     /// <summary>Clave de la marca en los <c>Items</c> de la conexión.</summary>
     public const string ClaveCanal = "RadarEmpleo.Canal";
 
+    private readonly IConfiguration _configuracion;
     private readonly int? _puertoLocal;
     private readonly int? _puertoRemoto;
 
     public ClasificadorCanalKestrel(IConfiguration configuracion)
     {
+        _configuracion = configuracion;
         _puertoLocal = Puerto(configuracion["Kestrel:Endpoints:Local:Url"]);
         _puertoRemoto = Puerto(configuracion["Kestrel:Endpoints:Remoto:Url"]);
     }
 
-    public CanalPeticion Canal(HttpContext http)
+    public CanalPeticion Canal(HttpContext http) => PorEndpoint(http) switch
     {
-        var canal = PorEndpoint(http);
-        return canal == CanalPeticion.Local && !(http.Connection.RemoteIpAddress is { } ip && IPAddress.IsLoopback(ip))
-            ? CanalPeticion.Desconocido
-            : canal;
-    }
+        CanalPeticion.Local when !DelPc(http) => CanalPeticion.Desconocido,
+        CanalPeticion.Remoto when !DelMovil(http) => CanalPeticion.Desconocido,
+        var canal => canal
+    };
+
+    /// <summary>Desde la propia máquina, a uno de sus nombres y sin pasar por un proxy.</summary>
+    private static bool DelPc(HttpContext http) =>
+        http.Connection.RemoteIpAddress is { } ip && IPAddress.IsLoopback(ip)
+        && HostDeLaMaquina(http.Request.Host.Host)
+        && !ConCabecerasDeProxy(http.Request.Headers);
+
+    /// <summary>Con el <c>Host</c> de <c>Movil:DireccionRemota</c> (sin mirar el puerto). Se lee en cada petición.</summary>
+    private bool DelMovil(HttpContext http) =>
+        ReglasMovil.DireccionValida(_configuracion[$"{OpcionesMovil.Seccion}:{nameof(OpcionesMovil.DireccionRemota)}"]) is { } direccion
+        && http.Request.Host.Host.Equals(direccion, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>«localhost», «127.0.0.1» o «[::1]», con o sin puerto (el puerto ya lo ha quitado <c>HostString.Host</c>).</summary>
+    public static bool HostDeLaMaquina(string host) =>
+        host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host is "127.0.0.1" or "[::1]";
+
+    /// <summary>
+    /// ¿Trae la petición alguna cabecera que ponga un proxy? <c>X-Forwarded-*</c>, <c>Forwarded</c> o <c>Tailscale-*</c>
+    /// (<c>tailscale serve</c> pone <c>X-Forwarded-For/Proto/Host</c> y <c>Tailscale-User-*</c>). El proxy de <c>ng serve</c>
+    /// (<c>web/proxy.conf.json</c>, sin <c>xfwd</c> ni <c>changeOrigin</c>) no añade ninguna y deja <c>Host: localhost:4200</c>.
+    /// </summary>
+    public static bool ConCabecerasDeProxy(IHeaderDictionary cabeceras) =>
+        cabeceras.Keys.Any(nombre => nombre.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase)
+            || nombre.Equals("Forwarded", StringComparison.OrdinalIgnoreCase)
+            || nombre.StartsWith("Tailscale-", StringComparison.OrdinalIgnoreCase));
 
     private CanalPeticion PorEndpoint(HttpContext http)
     {

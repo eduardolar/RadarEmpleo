@@ -251,6 +251,8 @@ using (var scope = app.Services.CreateScope())
 app.UseCabecerasSeguridad();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+// Funnel (internet), 403 siempre; en Local, lo que no llega ni por el canal del PC ni por el del móvil, también (F12).
+app.UseMiddleware<GuardiaCanalesMiddleware>();
 // En la demo: la IP real detrás del proxy, el cuerpo de 64 KB como mucho y el limitador por IP. En Local, nada.
 ProteccionDemo.Usar(app);
 // Por el remoto (el móvil), /api y /health solo con el token de un móvil vinculado (F12). La demo no tiene remoto.

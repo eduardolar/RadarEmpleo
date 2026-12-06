@@ -180,6 +180,24 @@ public sealed class ProteccionDemoApiTests
         Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(bueno, TestContext.Current.CancellationToken)).StatusCode);
     }
 
+    /// <summary>Lo que llega por Tailscale Funnel da 403 también en la demo, antes del limitador.</summary>
+    [Fact]
+    public async Task EnDemo_ConLaCabeceraDeFunnel_Da403()
+    {
+        using var fabrica = new FabricaApi("Demo", configuracion: new Dictionary<string, string?> { ["AllowedHosts"] = "radar-demo.ejemplo.es" });
+        using var cliente = fabrica.CreateClient();
+        var peticion = new HttpRequestMessage(HttpMethod.Get, "/api/candidaturas");
+        peticion.Headers.Host = "radar-demo.ejemplo.es";
+        peticion.Headers.Add(GuardiaCanalesMiddleware.CabeceraFunnel, "?1");
+
+        var respuesta = await cliente.SendAsync(peticion, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Forbidden, respuesta.StatusCode);
+        var problema = await respuesta.Content.ReadFromJsonAsync<ProblemDetails>(TestContext.Current.CancellationToken);
+        Assert.Equal((GuardiaCanalesMiddleware.TituloFunnel, GuardiaCanalesMiddleware.MensajeFunnel),
+            (problema!.Title, problema.Detail));
+    }
+
     [Fact]
     public async Task ConWwwroot_SirveLaApp_YRecargarUnaRutaDeLaSpaDaIndex_PeroLaApiSigueDando404()
     {

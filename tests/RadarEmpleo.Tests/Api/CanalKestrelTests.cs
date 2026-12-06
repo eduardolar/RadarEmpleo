@@ -13,11 +13,12 @@ namespace RadarEmpleo.Tests.Api;
 /// <summary>
 /// La API con Kestrel de verdad (<c>WebApplicationFactory.UseKestrel</c>) y los endpoints «Local» y «Remoto» en dos
 /// puertos libres (nunca 5180/5181 ni los de la demo): el canal se reconoce por el NOMBRE del endpoint, con el
-/// clasificador real.
+/// clasificador real. El móvil llega como detrás de <c>tailscale serve</c>: con el <c>Host</c> de <c>Movil:DireccionRemota</c>.
 /// </summary>
 public sealed class CanalKestrelTests : IDisposable
 {
     private static readonly int[] Prohibidos = [4300, 5180, 5181, 5280, 5281];
+    private const string Direccion = "radar-pc.tail0000.ts.net";
 
     private readonly int _puertoLocal;
     private readonly int _puertoRemoto;
@@ -31,7 +32,8 @@ public sealed class CanalKestrelTests : IDisposable
         _fabrica = new FabricaApi(canal: null, agentes: true, configuracion: new Dictionary<string, string?>
         {
             ["Kestrel:Endpoints:Local:Url"] = $"http://localhost:{_puertoLocal}",
-            ["Kestrel:Endpoints:Remoto:Url"] = $"http://localhost:{_puertoRemoto}"
+            ["Kestrel:Endpoints:Remoto:Url"] = $"http://localhost:{_puertoRemoto}",
+            ["Movil:DireccionRemota"] = Direccion
         });
         _fabrica.UseKestrel();
         _fabrica.StartServer();
@@ -52,10 +54,18 @@ public sealed class CanalKestrelTests : IDisposable
 
     private static HttpClient Cliente(int puerto) => new() { BaseAddress = new Uri($"http://localhost:{puerto}") };
 
+    /// <summary>El remoto con el <c>Host</c> que deja <c>tailscale serve</c>, sin token.</summary>
+    private HttpClient ClienteRemoto(HttpClient? http = null)
+    {
+        http ??= Cliente(_puertoRemoto);
+        http.DefaultRequestHeaders.Host = Direccion;
+        return http;
+    }
+
     /// <summary>El remoto con el token de un móvil vinculado, como el móvil de verdad (sin él, todo da 401).</summary>
     private HttpClient ClienteMovil()
     {
-        var http = Cliente(_puertoRemoto);
+        var http = ClienteRemoto();
         http.DefaultRequestHeaders.Add(TokenMovilMiddleware.Cabecera, _fabrica.TokenMovil);
         return http;
     }
@@ -63,7 +73,7 @@ public sealed class CanalKestrelTests : IDisposable
     [Fact]
     public async Task PorElRemotoSinToken_Da401_YPorElLocalNoLoPide()
     {
-        using var remoto = Cliente(_puertoRemoto);
+        using var remoto = ClienteRemoto();
         using var local = Cliente(_puertoLocal);
 
         foreach (var ruta in new[] { "/api/candidaturas", "/health" })
@@ -269,7 +279,7 @@ public sealed class CanalKestrelTests : IDisposable
     [Fact]
     public async Task CanjearPorElRemoto_ConUnCuerpoDemasiadoGrande_Da413()
     {
-        using var http = ClienteQueEspera(_puertoRemoto);
+        using var http = ClienteRemoto(ClienteQueEspera(_puertoRemoto));
         using var peticion = new HttpRequestMessage(HttpMethod.Post, TokenMovilMiddleware.RutaCanjear)
         {
             Content = new StringContent($$"""{"codigo":"{{new string('x', CanjearCodigoMovilRequest.TamanoMaximo)}}"}""", Encoding.UTF8, "application/json")
@@ -297,5 +307,111 @@ public sealed class CanalKestrelTests : IDisposable
 
         Assert.Equal("Manual", (await desdePc.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("origen").GetString());
         Assert.Equal("Movil", (await desdeMovil.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("origen").GetString());
+    }
+
+    /// <summary>El 403 entero de <see cref="GuardiaCanalesMiddleware"/>.</summary>
+    private static async Task Es403(HttpResponseMessage respuesta, string codigo, string mensaje)
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, respuesta.StatusCode);
+        Assert.Equal("application/problem+json", respuesta.Content.Headers.ContentType?.MediaType);
+        var cuerpo = await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal((codigo, mensaje, 403), (cuerpo.GetProperty("codigo").GetString(), cuerpo.GetProperty("detail").GetString(),
+            cuerpo.GetProperty("status").GetInt32()));
+    }
+
+    private static HttpRequestMessage Get(string url, params (string Nombre, string Valor)[] cabeceras)
+    {
+        var peticion = new HttpRequestMessage(HttpMethod.Get, url);
+        foreach (var (nombre, valor) in cabeceras)
+        {
+            if (nombre == "Host") peticion.Headers.Host = valor;
+            else peticion.Headers.Add(nombre, valor);
+        }
+        return peticion;
+    }
+
+    /// <summary>
+    /// Un <c>tailscale serve</c> (o cualquier proxy) apuntado por error al puerto del PC llega desde loopback: con sus
+    /// cabeceras o el nombre del PC en la tailnet no es el PC, así que ni Claude ni nada (403), tampoco con el token de un móvil.
+    /// </summary>
+    [Theory]
+    [InlineData("Tailscale-User-Login", "ana@ejemplo.example")]
+    [InlineData("X-Forwarded-For", "100.101.102.103")]
+    [InlineData("X-Forwarded-Proto", "https")]
+    [InlineData("Forwarded", "for=100.101.102.103")]
+    [InlineData("Host", Direccion)]
+    public async Task PorElLocal_ConCabecerasDeProxyOUnHostAjeno_Da403EnTodo(string cabecera, string valor)
+    {
+        using var local = Cliente(_puertoLocal);
+
+        foreach (var url in new[] { "/api/agentes/estado", "/api/candidaturas", "/health", TokenMovilMiddleware.RutaCanjear })
+        {
+            await Es403(await local.SendAsync(Get(url, (cabecera, valor)), TestContext.Current.CancellationToken),
+                GuardiaCanalesMiddleware.CodigoCanalNoPermitido, GuardiaCanalesMiddleware.MensajeCanalNoPermitido);
+            await Es403(await local.SendAsync(Get(url, (cabecera, valor), (TokenMovilMiddleware.Cabecera, _fabrica.TokenMovil)),
+                TestContext.Current.CancellationToken), GuardiaCanalesMiddleware.CodigoCanalNoPermitido, GuardiaCanalesMiddleware.MensajeCanalNoPermitido);
+        }
+        // Sin ellas, el PC sigue entrando, también con el Host del proxy de ng serve.
+        Assert.Equal(HttpStatusCode.OK, (await local.SendAsync(Get("/api/agentes/estado", ("Host", "localhost:4200")), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await local.SendAsync(Get("/api/agentes/estado", ("Host", "127.0.0.1")), TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    /// <summary>
+    /// Un proceso o una web del PC que llama directo al puerto del móvil (<c>Host: localhost</c>) no pasa, ni con un token
+    /// bueno ni a <c>canjear</c>; con el <c>Host</c> de la dirección, el mismo token sí.
+    /// </summary>
+    [Fact]
+    public async Task PorElRemoto_SinElHostDeLaDireccion_Da403AunqueLleveToken()
+    {
+        using var directo = Cliente(_puertoRemoto);
+        directo.DefaultRequestHeaders.Add(TokenMovilMiddleware.Cabecera, _fabrica.TokenMovil);
+
+        foreach (var url in new[] { "/api/candidaturas", "/health" })
+            await Es403(await directo.GetAsync(url, TestContext.Current.CancellationToken),
+                GuardiaCanalesMiddleware.CodigoCanalNoPermitido, GuardiaCanalesMiddleware.MensajeCanalNoPermitido);
+        await Es403(await directo.PostAsync(TokenMovilMiddleware.RutaCanjear, new StringContent("""{"codigo":"x"}""", Encoding.UTF8, "application/json"),
+            TestContext.Current.CancellationToken), GuardiaCanalesMiddleware.CodigoCanalNoPermitido, GuardiaCanalesMiddleware.MensajeCanalNoPermitido);
+
+        using var movil = ClienteMovil();
+        Assert.Equal(HttpStatusCode.OK, (await movil.GetAsync("/api/candidaturas", TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    /// <summary>Lo que llega por Tailscale Funnel (desde internet) da 403 por los dos canales, con token o sin él.</summary>
+    [Fact]
+    public async Task ConLaCabeceraDeFunnel_Da403PorLosDosCanales()
+    {
+        using var local = Cliente(_puertoLocal);
+        using var movil = ClienteMovil();
+
+        foreach (var http in new[] { local, movil })
+        foreach (var url in new[] { "/api/candidaturas", "/health", "/", TokenMovilMiddleware.RutaCanjear })
+            await Es403(await http.SendAsync(Get(url, (GuardiaCanalesMiddleware.CabeceraFunnel, "?1")), TestContext.Current.CancellationToken),
+                GuardiaCanalesMiddleware.CodigoFunnel, GuardiaCanalesMiddleware.MensajeFunnel);
+    }
+
+    /// <summary>Sin <c>Movil:DireccionRemota</c>, el remoto rechaza todo, con cualquier <c>Host</c> que admita la API.</summary>
+    [Fact]
+    public async Task SinDireccionRemota_ElRemotoRechazaTodo()
+    {
+        var puertoLocal = PuertoLibre();
+        int puertoRemoto;
+        do puertoRemoto = PuertoLibre(); while (puertoRemoto == puertoLocal);
+        using var fabrica = new FabricaApi(canal: null, configuracion: new Dictionary<string, string?>
+        {
+            ["Kestrel:Endpoints:Local:Url"] = $"http://localhost:{puertoLocal}",
+            ["Kestrel:Endpoints:Remoto:Url"] = $"http://localhost:{puertoRemoto}",
+            ["Movil:DireccionRemota"] = ""
+        });
+        fabrica.UseKestrel();
+        fabrica.StartServer();
+        using var remoto = Cliente(puertoRemoto);
+        remoto.DefaultRequestHeaders.Add(TokenMovilMiddleware.Cabecera, fabrica.TokenMovil);
+
+        foreach (var host in new[] { "localhost", "127.0.0.1", "[::1]" })
+            await Es403(await remoto.SendAsync(Get("/api/candidaturas", ("Host", host)), TestContext.Current.CancellationToken),
+                GuardiaCanalesMiddleware.CodigoCanalNoPermitido, GuardiaCanalesMiddleware.MensajeCanalNoPermitido);
+        // Un Host que no está en AllowedHosts ni llega: 400.
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await remoto.SendAsync(Get("/api/candidaturas", ("Host", Direccion)), TestContext.Current.CancellationToken)).StatusCode);
     }
 }

@@ -103,7 +103,6 @@ public sealed partial class TokenMovilApiTests
 
     [Theory]
     [InlineData(CanalPeticion.Remoto)]
-    [InlineData(CanalPeticion.Desconocido)]
     [InlineData(CanalPeticion.Publico)]
     public async Task SinToken_TodasLasRutasDan401_MenosCanjear_YNoCambianNada(CanalPeticion canal)
     {
@@ -127,6 +126,33 @@ public sealed partial class TokenMovilApiTests
 
         await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
         Assert.Equal((0, 0, 0), (await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.Recordatorios.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.DispositivosMovil.CountAsync(cancellationToken: TestContext.Current.CancellationToken)));
+    }
+
+    /// <summary>
+    /// Por el canal desconocido (ni el PC ni el móvil: un proxy apuntado al puerto del PC, el remoto con otro <c>Host</c>…),
+    /// 403 en todo, también en <c>canjear</c>, en la web y en la documentación, y aunque lleve el token de un móvil vinculado.
+    /// </summary>
+    [Fact]
+    public async Task PorElCanalDesconocido_TodoDa403_AunqueLleveToken_YNoCambiaNada()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var (_, movil) = await Vincular(http);
+
+        foreach (var (metodo, url) in Rutas(fabrica).Append((HttpMethod.Get, "/")).Append((HttpMethod.Get, "/openapi/v1.json")))
+        foreach (var token in new[] { null, movil.Token })
+        {
+            var respuesta = await Enviar(http, metodo, url, CanalPeticion.Desconocido, token, json: metodo == HttpMethod.Get ? null : "{}");
+            Assert.True(respuesta.StatusCode == HttpStatusCode.Forbidden, $"{metodo} {url}: {respuesta.StatusCode}");
+            var cuerpo = await Leer(respuesta, HttpStatusCode.Forbidden);
+            Assert.Equal((GuardiaCanalesMiddleware.TituloCanalNoPermitido, GuardiaCanalesMiddleware.MensajeCanalNoPermitido,
+                    GuardiaCanalesMiddleware.CodigoCanalNoPermitido),
+                (cuerpo.GetProperty("title").GetString(), cuerpo.GetProperty("detail").GetString(), cuerpo.GetProperty("codigo").GetString()));
+        }
+
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+        Assert.Equal((0, 0, 1), (await db.Candidaturas.CountAsync(TestContext.Current.CancellationToken),
+            await db.Recordatorios.CountAsync(TestContext.Current.CancellationToken), await db.DispositivosMovil.CountAsync(TestContext.Current.CancellationToken)));
     }
 
     /// <summary>
