@@ -59,6 +59,16 @@ public static class Fechas
     /// <summary>Medianoche (00:00 en Madrid) del día indicado, en UTC.</summary>
     public static DateTime MedianocheMadridEnUtc(DateTime dia) => MadridAUtc(dia.Date);
 
+    /// <summary>
+    /// Inicio de un filtro «desde» de la query, en UTC. Una fecha sola (sin hora ni zona: <see cref="DateTimeKind.Unspecified"/>
+    /// a las 00:00, que es como llega <c>?desde=2026-10-27</c>) se toma como medianoche en Madrid, que es lo que quiere decir
+    /// quien filtra por día. Cualquier otra se trata como el resto de fechas de entrada (<see cref="AUtc"/>).
+    /// </summary>
+    public static DateTime InicioFiltroDesde(DateTime desde) =>
+        desde.Kind == DateTimeKind.Unspecified && desde.TimeOfDay == TimeSpan.Zero
+            ? MedianocheMadridEnUtc(desde)
+            : AUtc(desde);
+
     private static TimeZoneInfo BuscarZonaMadrid()
     {
         try
