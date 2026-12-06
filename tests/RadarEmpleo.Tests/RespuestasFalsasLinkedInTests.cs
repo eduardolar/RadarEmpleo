@@ -35,7 +35,7 @@ public class RespuestasFalsasLinkedInTests
 
         Assert.Equal("Ok", raiz.GetProperty("modo").GetString());
         Assert.InRange(raiz.GetProperty("costeUsd").GetDecimal(), 0.01m, DefinicionesTareas.MejorarLinkedIn.PresupuestoUsd);
-        Assert.Empty(FueraDelEsquema(salida, Esquema(DefinicionesTareas.MejorarLinkedIn), "salida"));
+        Assert.Empty(ValidadorEsquema.Errores(Esquema(DefinicionesTareas.MejorarLinkedIn), salida));
 
         var propuestas = salida.GetProperty("propuestas").EnumerateArray().ToList();
         Assert.Equal(["Titular", "AcercaDe", "Aptitud", "Aptitud"], propuestas.Select(p => p.GetProperty("apartado").GetString()));
@@ -57,21 +57,11 @@ public class RespuestasFalsasLinkedInTests
 
         Assert.Equal("Ok", raiz.GetProperty("modo").GetString());
         Assert.InRange(raiz.GetProperty("costeUsd").GetDecimal(), 0.01m, DefinicionesTareas.MensajeReclutador.PresupuestoUsd);
-        Assert.Empty(FueraDelEsquema(salida, Esquema(DefinicionesTareas.MensajeReclutador), "salida"));
+        Assert.Empty(ValidadorEsquema.Errores(Esquema(DefinicionesTareas.MensajeReclutador), salida));
         Assert.StartsWith("Hola: ", salida.GetProperty("nota").GetString());
         Assert.StartsWith("Hola:\n", salida.GetProperty("mensaje").GetString());
         var fuentes = Fuentes();
         Assert.All(salida.GetProperty("apoyos").EnumerateArray(), apoyo => Assert.Contains(apoyo.GetString()!, fuentes));
-    }
-
-    [Fact]
-    public void ElComprobadorDeEsquemas_CazaLoQueNoCabe()
-    {
-        var esquema = Esquema(DefinicionesTareas.MensajeReclutador);
-        using var mal = JsonDocument.Parse($$"""{"nota":"{{new string('a', 201)}}","mensaje":"","apoyos":[1],"asunto":"x"}""");
-
-        Assert.Equal(["salida.asunto: no está en el esquema", "salida.nota: más de 200", "salida.mensaje: menos de 1", "salida.apoyos[0]: no es string"],
-            FueraDelEsquema(mal.RootElement, esquema, "salida"));
     }
 
     private static int LargoDe(string apartado) => apartado switch
@@ -80,57 +70,5 @@ public class RespuestasFalsasLinkedInTests
         "AcercaDe" => LimitesLinkedIn.LargoAcercaDe,
         "Aptitud" => LimitesLinkedIn.LargoAptitud,
         _ => LimitesLinkedIn.LargoTextoPuesto
-    };
-
-    /// <summary>
-    /// Lo que no cabe en el esquema, con lo que usan los de <c>prompts/</c>: type, enum, required, additionalProperties,
-    /// properties, items, minLength, maxLength, maxItems y minimum.
-    /// </summary>
-    private static List<string> FueraDelEsquema(JsonElement valor, JsonElement esquema, string ruta)
-    {
-        var fallos = new List<string>();
-        if (esquema.TryGetProperty("type", out var tipo))
-        {
-            var tipos = tipo.ValueKind == JsonValueKind.Array ? tipo.EnumerateArray().Select(t => t.GetString()!).ToList() : [tipo.GetString()!];
-            if (!tipos.Contains(Tipo(valor))) return [$"{ruta}: no es {string.Join(" ni ", tipos)}"];
-        }
-        if (esquema.TryGetProperty("enum", out var valores) && !valores.EnumerateArray().Any(v => JsonElement.DeepEquals(v, valor)))
-            fallos.Add($"{ruta}: no es uno de los del enum");
-        switch (valor.ValueKind)
-        {
-            case JsonValueKind.Object:
-                var propiedades = esquema.GetProperty("properties");
-                foreach (var campo in valor.EnumerateObject().Where(c => !propiedades.TryGetProperty(c.Name, out _)))
-                    fallos.Add($"{ruta}.{campo.Name}: no está en el esquema");
-                foreach (var requerido in esquema.GetProperty("required").EnumerateArray().Select(r => r.GetString()!).Where(r => !valor.TryGetProperty(r, out _)))
-                    fallos.Add($"{ruta}.{requerido}: falta");
-                foreach (var campo in valor.EnumerateObject().Where(c => propiedades.TryGetProperty(c.Name, out _)))
-                    fallos.AddRange(FueraDelEsquema(campo.Value, propiedades.GetProperty(campo.Name), $"{ruta}.{campo.Name}"));
-                break;
-            case JsonValueKind.Array:
-                if (esquema.TryGetProperty("maxItems", out var maximo) && valor.GetArrayLength() > maximo.GetInt32()) fallos.Add($"{ruta}: más de {maximo}");
-                var i = 0;
-                foreach (var elemento in valor.EnumerateArray()) fallos.AddRange(FueraDelEsquema(elemento, esquema.GetProperty("items"), $"{ruta}[{i++}]"));
-                break;
-            case JsonValueKind.String:
-                var largo = valor.GetString()!.Length;
-                if (esquema.TryGetProperty("maxLength", out var maxLength) && largo > maxLength.GetInt32()) fallos.Add($"{ruta}: más de {maxLength}");
-                if (esquema.TryGetProperty("minLength", out var minLength) && largo < minLength.GetInt32()) fallos.Add($"{ruta}: menos de {minLength}");
-                break;
-            case JsonValueKind.Number:
-                if (esquema.TryGetProperty("minimum", out var minimo) && valor.GetDecimal() < minimo.GetDecimal()) fallos.Add($"{ruta}: menos de {minimo}");
-                break;
-        }
-        return fallos;
-    }
-
-    private static string Tipo(JsonElement valor) => valor.ValueKind switch
-    {
-        JsonValueKind.Object => "object",
-        JsonValueKind.Array => "array",
-        JsonValueKind.String => "string",
-        JsonValueKind.Number => valor.TryGetInt64(out _) ? "integer" : "number",
-        JsonValueKind.True or JsonValueKind.False => "boolean",
-        _ => "null"
     };
 }
