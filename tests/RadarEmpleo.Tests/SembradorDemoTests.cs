@@ -100,7 +100,7 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
 
         // Los CV de la ficha están en su sitio, con su hash (los de las preparaciones son de SembradorAgentesDemoTests).
         var documentos = candidaturas.SelectMany(c => c.Documentos).Where(d => d.Origen == OrigenDocumento.Manual).ToList();
-        Assert.Equal(4, documentos.Count);
+        Assert.Equal(3, documentos.Count);
         var hash = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(FabricaApi.CarpetaDatosEjemplo, PreparadorCarpetaDemo.CvDeEjemplo))));
         Assert.All(documentos, d => Assert.Equal((true, hash), (File.Exists(Path.Combine(Curriculum, d.RutaRelativa)), d.HashSha256)));
 

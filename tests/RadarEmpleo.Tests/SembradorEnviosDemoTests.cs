@@ -138,6 +138,10 @@ public sealed class SembradorEnviosDemoTests : ArnesSqliteTests, IDisposable
         Assert.Equal((abierta, abierta, (DateTime?)null, (DateTime?)null, (string?)null, (string?)null),
             (pendiente.FechaAlta, pendiente.FechaEstado, pendiente.ConfirmadoEn, pendiente.FechaEnvio, pendiente.TextoConfirmacion, pendiente.Error));
         Assert.Equal(EstadoCandidatura.Preparada, (await db.Candidaturas.SingleAsync(c => c.Id == pendiente.CandidaturaId)).Estado);
+        // Su único CV es el de la preparación: ninguno manual más nuevo que lo deje como «Anterior».
+        var deFaro = Assert.Single(await db.Documentos.Where(d => d.CandidaturaId == pendiente.CandidaturaId).ToListAsync());
+        Assert.Equal(("CV_Ejemplo_Persona_NET_FaroNorteSistemas.pdf", OrigenDocumento.Preparacion, true),
+            (deFaro.NombreArchivo, deFaro.Origen, deFaro.Vigente));
     }
 
     /// <summary>

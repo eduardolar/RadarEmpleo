@@ -152,9 +152,9 @@ public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, ICloc
             Mover(Mover(Alta("Lince Analítica", "Técnico/a de soporte con .NET", Modalidad.Hibrido, "Sevilla", Encaje.Medio, -6),
                 Descartada, -5, MotivoDescarte.DecisionPropia), EstadoCandidatura.Detectada, -3, comentario: "Me lo he vuelto a pensar");
 
-            // Preparadas, con su CV de esta semana
-            Cv(Nota(Mover(Alta("Faro Norte Sistemas", "Desarrollador/a Full Stack .NET y Angular", Modalidad.Remoto, null, Encaje.Alto, -5), Preparada, -1),
-                "CV adaptado: destacar el proyecto de Angular y las pruebas automáticas.", -1), hoy, "FaroNorte", -1);
+            // Preparadas, con su CV de esta semana (el de Faro Norte Sistemas lo publica su preparación: SembradorEnviosDemo)
+            Nota(Mover(Alta("Faro Norte Sistemas", "Desarrollador/a Full Stack .NET y Angular", Modalidad.Remoto, null, Encaje.Alto, -5), Preparada, -1),
+                "CV adaptado: destacar el proyecto de Angular y las pruebas automáticas.", -1);
             Cv(Mover(Alta("Marea Fintech", "Desarrollador/a backend .NET", Modalidad.Hibrido, "Barcelona", Encaje.Medio, -6), Preparada, -2),
                 hoy, "MareaFintech", -2);
             Pendiente(Mover(Alta("Olivo Consultores", "Analista programador/a .NET", Modalidad.Presencial, "Madrid", Encaje.Medio, -8), Preparada, -3),
