@@ -144,9 +144,9 @@ describe('textos-envio', () => {
       'Claude ha respondido 2 preguntas. 2 necesitan tu respuesta.',
     );
     expect(origenRespuesta({ fuente: 'Perfil', cita: 'Remoto' })).toBe('De tu perfil: «Remoto»');
-    expect(origenRespuesta({ fuente: 'RespuestasHabituales', cita: null })).toBe(
-      'De tus respuestas habituales',
-    );
+    expect(
+      origenRespuesta({ fuente: 'RespuestasHabituales', cita: '- **¿Salario?**: 24.000 €' }),
+    ).toBe('De tus respuestas habituales');
     expect(origenRespuesta({ fuente: null, cita: 'x' })).toBeNull();
   });
 });

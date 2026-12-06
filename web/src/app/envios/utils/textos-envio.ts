@@ -46,13 +46,16 @@ export const NOMBRE_FUENTE: Record<FuenteRespuesta, string> = {
   Cv: 'tu CV',
 };
 
-/** «De tu CV: «Angular (2021-2025)»»: de dónde sale una respuesta; null si no lo dice */
+/**
+ * «De tu CV: «Angular (2021-2025)»»: de dónde sale una respuesta; null si no lo dice. De las respuestas
+ * habituales, sin cita: es la línea del archivo en Markdown y dice lo mismo que la respuesta
+ */
 export function origenRespuesta(r: Pick<RespuestaFormulario, 'fuente' | 'cita'>): string | null {
   if (!r.fuente) {
     return null;
   }
   const de = `De ${NOMBRE_FUENTE[r.fuente]}`;
-  return r.cita ? `${de}: «${r.cita}»` : de;
+  return r.cita && r.fuente !== 'RespuestasHabituales' ? `${de}: «${r.cita}»` : de;
 }
 
 /** «Claude ha respondido 5 preguntas. 2 necesitan tu respuesta.» */

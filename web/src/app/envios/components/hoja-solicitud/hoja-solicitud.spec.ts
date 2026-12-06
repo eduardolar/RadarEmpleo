@@ -6,14 +6,11 @@ import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { Envio, HojaEnvio } from '../../interfaces/envio.interface';
 import { crearAdjunto, crearEnvio } from '../../utils/envio-de-prueba';
+import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { AvisosService } from '../../../shared/services/avisos.service';
 import { TEXTO_SIN_RESPUESTAS, TEXTO_SOLICITUD_YA_NO_EXISTE } from '../../utils/textos-envio';
-import {
-  CONFIRMAR_DESCARTAR,
-  confirmarYaEnviada,
-  HojaSolicitud,
-  TEXTO_NO_COPIADO,
-} from './hoja-solicitud';
+import { CONFIRMAR_DESCARTAR, confirmarYaEnviada, HojaSolicitud } from './hoja-solicitud';
+import { TEXTO_NO_COPIADO } from '../../../shared/utils/portapapeles';
 
 const URL_HOJA = '/api/envios/5/hoja';
 // El mismo que el envío de prueba: la hoja está al día
@@ -84,6 +81,8 @@ describe('HojaSolicitud', () => {
     if (hoja) {
       http.expectOne(URL_HOJA).flush(hoja);
       await fixture.whenStable();
+      // Las preguntas del formulario (con acciones) preguntan por los agentes: aquí, apagados
+      http.match('/api/sistema/info').forEach((r) => r.flush(crearSistemaInfo()));
     }
   }
 
@@ -126,6 +125,7 @@ describe('HojaSolicitud', () => {
       'Descargar la carta',
     ]);
     expect(texto()).toContain('Me interesa la oferta.');
+    expect(elemento().querySelector('app-preguntas-formulario')).not.toBeNull();
     expect(elemento().querySelector('dt')!.textContent).toBe('¿Disponibilidad?');
     expect(elemento().querySelector('dd span')!.textContent).toBe('Inmediata.');
     // Un <dl> bien formado: solo <div> con <dt> y <dd> dentro
@@ -237,6 +237,7 @@ describe('HojaSolicitud', () => {
     expect(boton('Ya la he enviado')).toBeUndefined();
     expect(boton('Descartar')).toBeUndefined();
     expect(elemento().querySelector('textarea')).toBeNull();
+    expect(elemento().querySelector('app-preguntas-formulario')).toBeNull();
     expect(boton('Copiar la carta')).toBeDefined();
     fixture.destroy();
     TestBed.resetTestingModule();
@@ -368,6 +369,7 @@ describe('HojaSolicitud', () => {
     await fixture.whenStable();
     http.expectOne(URL_HOJA).flush(crearHoja());
     await fixture.whenStable();
+    http.expectOne('/api/sistema/info').flush(crearSistemaInfo());
     expect(boton('Ya la he enviado')).toBeDefined();
   });
 

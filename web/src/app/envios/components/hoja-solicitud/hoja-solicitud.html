@@ -104,6 +104,10 @@
       }
     </section>
 
+    @if (conPreguntas()) {
+      <app-preguntas-formulario [envio]="envio()" (guardada)="volverACargar()" />
+    }
+
     <!-- Siempre en el DOM: una región recién insertada no siempre se anuncia -->
     <p class="hoja-solicitud__copiado text-on-surface-variant" role="status">{{ copiado() }}</p>
 

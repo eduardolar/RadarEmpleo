@@ -1,0 +1,401 @@
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  DOCUMENT,
+  ElementRef,
+  inject,
+  Injector,
+  input,
+  linkedSignal,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { catchError, finalize, throwError } from 'rxjs';
+import { EstadoEjecucion } from '../../../agentes/components/estado-ejecucion/estado-ejecucion';
+import { EjecucionAgente } from '../../../agentes/interfaces/ejecucion.interface';
+import { AgentesService, esTerminal } from '../../../agentes/services/agentes.service';
+import { retomarConAgentes } from '../../../agentes/utils/retomar-con-agentes';
+import { AVISO_GASTO } from '../../../agentes/utils/textos-ejecucion';
+import { ErrorApi } from '../../../core/interfaces/error-api.interface';
+import { MAXIMO_RESPUESTA } from '../../../perfil/components/respuestas-habituales/respuestas-habituales';
+import { CODIGOS_PERFIL } from '../../../perfil/interfaces/perfil.interface';
+import { PerfilService } from '../../../perfil/services/perfil.service';
+import { AvisosService } from '../../../shared/services/avisos.service';
+import { conMillares } from '../../../shared/utils/millares';
+import {
+  anunciarOtraVez,
+  copiarAlPortapapeles,
+  TEXTO_NO_COPIADO,
+} from '../../../shared/utils/portapapeles';
+import {
+  CODIGOS_ENVIO,
+  Envio,
+  RespuestaFormulario,
+  RespuestasFormulario,
+} from '../../interfaces/envio.interface';
+import { EnviosService } from '../../services/envios.service';
+import {
+  ETIQUETA_RESPUESTA,
+  LARGO_PREGUNTAS,
+  MAXIMO_PREGUNTAS,
+  origenRespuesta,
+  resumenRespuestas,
+  TEXTO_PERFIL_CAMBIADO_RESPUESTA,
+  TEXTO_REVISALA,
+  TEXTO_SIN_PREGUNTAS,
+  TEXTO_SOLICITUD_YA_NO_EXISTE,
+  TEXTO_TOPE_AGOTADO,
+  textoErrorPortal,
+} from '../../utils/textos-envio';
+
+/** El presupuesto de ResponderFormulario (DefinicionesTareas): si no cabe en lo que queda hoy, no se lanza */
+export const PRESUPUESTO_RESPONDER_USD = 0.3;
+
+const COLOR_ETIQUETA: Record<RespuestaFormulario['estado'], string> = {
+  Propuesta: 'bg-ok-suave text-on-ok',
+  Revisala: 'bg-fosforito-suave text-on-fosforito-suave',
+  NecesitaTuRespuesta: 'bg-error/8 text-error',
+};
+
+/**
+ * «Pegar las preguntas del formulario» en la hoja de una solicitud por portal (F10b): Claude propone
+ * una respuesta por pregunta con de dónde sale, y las que no puede respaldar (o que contestas tú) piden
+ * tu respuesta, que se puede guardar en las respuestas habituales. Solo desde el PC con los agentes:
+ * sin ellos no se pinta nada. Al entrar retoma la última de la candidatura (en marcha o sus respuestas)
+ */
+@Component({
+  imports: [EstadoEjecucion, MatButtonModule, MatFormFieldModule, MatInputModule],
+  selector: 'app-preguntas-formulario',
+  templateUrl: './preguntas-formulario.html',
+  host: { class: 'block' },
+})
+export class PreguntasFormulario {
+  private readonly agentes = inject(AgentesService);
+  private readonly envios = inject(EnviosService);
+  private readonly perfil = inject(PerfilService);
+  private readonly avisos = inject(AvisosService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly documento = inject(DOCUMENT);
+  private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly tarjeta = viewChild(EstadoEjecucion);
+
+  /** Una solicitud por portal pendiente */
+  readonly envio = input.required<Envio>();
+  /** Se ha guardado una respuesta en el perfil: la hoja vuelve a leer las habituales */
+  readonly guardada = output<void>();
+
+  protected readonly avisoGasto = AVISO_GASTO;
+  protected readonly textoTope = TEXTO_TOPE_AGOTADO;
+  protected readonly textoRevisala = TEXTO_REVISALA;
+  protected readonly etiqueta = ETIQUETA_RESPUESTA;
+  protected readonly colorEtiqueta = COLOR_ETIQUETA;
+  protected readonly origen = origenRespuesta;
+  protected readonly largoPreguntas = LARGO_PREGUNTAS;
+  protected readonly textoLargoPreguntas = conMillares(LARGO_PREGUNTAS);
+  protected readonly maximoPreguntas = MAXIMO_PREGUNTAS;
+  protected readonly maximoRespuesta = MAXIMO_RESPUESTA;
+
+  private readonly id = computed(() => this.envio().id);
+  protected readonly puedeLanzar = this.agentes.puedeLanzar;
+
+  protected readonly texto = signal('');
+  /** La tarea que se enseña: la pedida aquí o la que seguía en marcha al entrar */
+  protected readonly ejecucion = linkedSignal<number, EjecucionAgente | null>({
+    source: this.id,
+    computation: () => null,
+  });
+  private readonly perdidaId = signal<number | null>(null);
+  protected readonly resultado = linkedSignal<number, RespuestasFormulario | null>({
+    source: this.id,
+    computation: () => null,
+  });
+  protected readonly lanzando = signal(false);
+  protected readonly errorPedir = signal<string | null>(null);
+  protected readonly anuncio = signal('');
+
+  // Lo de cada respuesta vuelve a empezar con otra tanda
+  private readonly tanda = computed(() => this.resultado()?.ejecucionId ?? null);
+  protected readonly escritas = linkedSignal<number | null, ReadonlyMap<number, string>>({
+    source: this.tanda,
+    computation: () => new Map(),
+  });
+  protected readonly guardadas = linkedSignal<number | null, ReadonlySet<number>>({
+    source: this.tanda,
+    computation: () => new Set(),
+  });
+  protected readonly guardando = signal<number | null>(null);
+  protected readonly errorGuardar = linkedSignal<
+    number | null,
+    { numero: number; mensaje: string } | null
+  >({ source: this.tanda, computation: () => null });
+  protected readonly ultimaCopiada = linkedSignal<number | null, number | null>({
+    source: this.tanda,
+    computation: () => null,
+  });
+
+  private readonly actual = computed(() => {
+    const e = this.ejecucion();
+    return e && this.perdidaId() !== e.id ? (this.agentes.ejecuciones().get(e.id) ?? e) : null;
+  });
+  private readonly enMarcha = computed(() => {
+    const e = this.actual();
+    return e !== null && !esTerminal(e);
+  });
+  protected readonly verFormulario = computed(() => this.puedeLanzar() && !this.enMarcha());
+  /** Lo que queda hoy no llega para otra: el botón se ve, desactivado y con el motivo */
+  protected readonly topeAgotado = computed(
+    () => (this.agentes.estado()?.gasto.disponibleUsd ?? Infinity) < PRESUPUESTO_RESPONDER_USD,
+  );
+  protected readonly visible = computed(
+    () => this.puedeLanzar() || this.ejecucion() !== null || this.resultado() !== null,
+  );
+
+  constructor() {
+    let retomado = false;
+    retomarConAgentes(() => {
+      if (!retomado) {
+        retomado = true;
+        this.retomar();
+      }
+    });
+  }
+
+  protected alEscribir(evento: Event): void {
+    this.texto.set((evento.target as HTMLTextAreaElement).value);
+  }
+
+  protected alEscribirRespuesta(numero: number, evento: Event): void {
+    const valor = (evento.target as HTMLTextAreaElement).value;
+    this.escritas.update((antes) => new Map(antes).set(numero, valor));
+    // Cambiada tras guardarla: se puede volver a guardar
+    this.guardadas.update((antes) => {
+      const sin = new Set(antes);
+      sin.delete(numero);
+      return sin;
+    });
+  }
+
+  protected escrita(numero: number): string {
+    return this.escritas().get(numero) ?? '';
+  }
+
+  protected pedir(): void {
+    if (this.lanzando() || this.topeAgotado()) {
+      return;
+    }
+    const preguntas = this.texto().trim();
+    this.errorPedir.set(null);
+    if (!preguntas) {
+      this.errorPedir.set(TEXTO_SIN_PREGUNTAS);
+      this.enfocar('#preguntas-formulario-texto');
+      return;
+    }
+    this.lanzando.set(true);
+    this.anuncio.set('');
+    this.agentes
+      .lanzarRespuestasFormulario(this.id(), preguntas)
+      .pipe(
+        // Ya hay una: se dice y se sigue esa
+        catchError((error: ErrorApi) => {
+          if (error.codigo === CODIGOS_ENVIO.preguntasEnMarcha && error.ejecucionId !== undefined) {
+            this.errorPedir.set(textoErrorPortal(error));
+            return this.agentes.obtener(error.ejecucionId);
+          }
+          return throwError(() => error);
+        }),
+        finalize(() => this.lanzando.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (e) => this.mostrar(e),
+        error: (error: ErrorApi) => this.alFallarPedir(error),
+      });
+  }
+
+  /** También para `reintentada`: la tarjeta pasa a la nueva */
+  protected guardarEjecucion(e: EjecucionAgente): void {
+    this.ejecucion.set(e);
+  }
+
+  protected alTerminar(e: EjecucionAgente): void {
+    this.ejecucion.set(e);
+    // Lo usado ha cambiado: el tope de hoy, al día
+    this.agentes.cargarEstado();
+    if (e.estado === 'Ok') {
+      this.leer(e.id, true);
+    }
+  }
+
+  protected alPerder(id: number): void {
+    this.perdidaId.set(id);
+  }
+
+  protected async copiar(numero: number, texto: string): Promise<void> {
+    const copiado = await copiarAlPortapapeles(texto);
+    this.ultimaCopiada.set(copiado ? numero : null);
+    const mensaje = copiado ? `Respuesta ${numero} copiada.` : TEXTO_NO_COPIADO;
+    this.anuncio.update((antes) => anunciarOtraVez(antes, mensaje));
+  }
+
+  protected copiarEscrita(numero: number): void {
+    const texto = this.escrita(numero).trim();
+    if (texto) {
+      void this.copiar(numero, texto);
+    }
+  }
+
+  protected guardar(r: RespuestaFormulario): void {
+    const respuesta = this.escrita(r.numero).trim();
+    if (!respuesta || this.guardando() !== null || this.guardadas().has(r.numero)) {
+      return;
+    }
+    this.guardando.set(r.numero);
+    this.errorGuardar.set(null);
+    // Sin cancelar al destruirse: un guardado empezado se termina
+    this.perfil
+      .anadirRespuestaHabitual({ pregunta: r.pregunta, respuesta })
+      .pipe(finalize(() => this.guardando.set(null)))
+      .subscribe({
+        next: () => {
+          this.guardadas.update((antes) => new Set(antes).add(r.numero));
+          this.anuncio.set(`Respuesta ${r.numero} guardada en tus respuestas habituales.`);
+          this.guardada.emit();
+        },
+        error: (error: ErrorApi) => {
+          // Sí se ha guardado, aunque no se haya podido comprobar
+          if (error.codigo === CODIGOS_PERFIL.guardadoSinComprobar) {
+            this.guardadas.update((antes) => new Set(antes).add(r.numero));
+            this.anuncio.set(error.mensaje);
+            return;
+          }
+          this.errorGuardar.set({ numero: r.numero, mensaje: textoErrorGuardar(error) });
+        },
+      });
+  }
+
+  private retomar(): void {
+    this.agentes
+      .ultimaDe('ResponderFormulario', this.envio().candidaturaId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (e) => {
+          // Mientras se preguntaba se ha podido pedir otra
+          if (!e || this.ejecucion() !== null || this.resultado() !== null) {
+            return;
+          }
+          if (!esTerminal(e)) {
+            this.ejecucion.set(e);
+          } else if (e.estado === 'Ok') {
+            this.leer(e.id, false);
+          }
+        },
+        error: () => undefined,
+      });
+  }
+
+  /** Las respuestas de una que ha terminado bien. `alTerminar`: se anuncian y el foco va a la primera */
+  private leer(ejecucionId: number, alTerminar: boolean): void {
+    this.envios
+      .respuestasFormulario(this.id(), ejecucionId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (resultado) => {
+          // Al entrar, una de otra solicitud de la candidatura no tiene nada que enseñar
+          if (resultado.respuestas.length === 0) {
+            return;
+          }
+          this.ejecucion.set(null);
+          this.resultado.set(resultado);
+          if (alTerminar) {
+            this.anuncio.set(resumenRespuestas(resultado.respuestas));
+            this.enfocarSiSeCae('#respuesta-formulario-1');
+          }
+        },
+        error: (error: ErrorApi) => {
+          if (alTerminar) {
+            this.errorPedir.set(error.mensaje);
+          }
+        },
+      });
+  }
+
+  private mostrar(e: EjecucionAgente): void {
+    this.perdidaId.set(null);
+    this.resultado.set(null);
+    this.ejecucion.set(e);
+    if (esTerminal(e)) {
+      if (e.estado === 'Ok') {
+        this.leer(e.id, true);
+      }
+      return;
+    }
+    // El botón desaparece: el foco pasa a la tarjeta y no cae en <body>
+    afterNextRender(
+      () => {
+        if (!this.destroyRef.destroyed) {
+          this.tarjeta()?.enfocar();
+        }
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private alFallarPedir(error: ErrorApi): void {
+    if (error.estado === 404) {
+      this.avisos.error(TEXTO_SOLICITUD_YA_NO_EXISTE);
+    }
+    if (error.estado === 404 || error.codigo === CODIGOS_ENVIO.noConfirmable) {
+      // El panel pasa a enseñar cómo está ahora (sin la hoja si ya no existe)
+      this.envios.obtener(this.id()).subscribe({ error: () => undefined });
+      if (error.estado === 404) {
+        return;
+      }
+    }
+    if (error.estado === 409 && error.codigo === undefined) {
+      // Quizá el tope de hoy: con el estado al día, el botón lo dice
+      this.agentes.cargarEstado();
+    }
+    const campo = error.errores['preguntas'] ?? error.errores['Preguntas'];
+    this.errorPedir.set(campo ? campo.join(' ') : textoErrorPortal(error));
+  }
+
+  private enfocar(selector: string): void {
+    afterNextRender(
+      () => this.elemento.nativeElement.querySelector<HTMLElement>(selector)?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  /** El foco pasa a `selector` si estaba aquí dentro o se ha caído a <body>; si está en otra parte, no se toca */
+  private enfocarSiSeCae(selector: string): void {
+    afterNextRender(
+      () => {
+        const activo = this.documento.activeElement;
+        const host = this.elemento.nativeElement;
+        if (
+          !this.destroyRef.destroyed &&
+          (activo === null || activo === this.documento.body || host.contains(activo))
+        ) {
+          host.querySelector<HTMLElement>(selector)?.focus();
+        }
+      },
+      { injector: this.injector },
+    );
+  }
+}
+
+function textoErrorGuardar(error: ErrorApi): string {
+  if (error.codigo === CODIGOS_PERFIL.cambiado) {
+    return TEXTO_PERFIL_CAMBIADO_RESPUESTA;
+  }
+  const porCampo = Object.values(error.errores).flat();
+  return porCampo.length > 0 ? porCampo.join(' ') : error.mensaje;
+}
