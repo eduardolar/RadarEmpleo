@@ -27,7 +27,7 @@ public sealed partial class EnviosServiceTests
     {
         var p = await PreparadaConEnlaceAsync();
 
-        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn, TestContext.Current.CancellationToken))!;
 
         Assert.Equal((EstadoEnvio.LoTerminasTu, CanalEnvio.LinkedIn, EnlaceOferta, "", "", (string?)null),
             (dto.Estado, dto.Canal, dto.Para, dto.Asunto, dto.Cuerpo, dto.CuentaRemitente));
@@ -41,9 +41,9 @@ public sealed partial class EnviosServiceTests
     public async Task CrearPorLinkedIn_ConUnoAbierto_409EnvioActivoConElMensajeDelPortal()
     {
         var p = await PreparadaConEnlaceAsync();
-        var primero = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        var primero = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn, TestContext.Current.CancellationToken))!;
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().CrearAsync(p.CandidaturaId, PorCorreo));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken));
 
         Es409(error, CodigosEnvio.Activo, ReglasEnvio.MensajeActivoPortal);
         Assert.Equal(primero.Id, error.Extensiones!["envioActivoId"]);
@@ -54,10 +54,10 @@ public sealed partial class EnviosServiceTests
     public async Task YaLaHeEnviado_DejaEnviadaConSeguimientoNotaYRadar_YElDobleClicNoCambiaNada()
     {
         var p = await PreparadaConEnlaceAsync();
-        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn, TestContext.Current.CancellationToken))!;
         var exportados = Exportador.Llamadas;
 
-        var dto = (await Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(creado.HashResumen, "  Solicitud\nenviada  ")))!;
+        var dto = (await Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(creado.HashResumen, "  Solicitud\nenviada  "), TestContext.Current.CancellationToken))!;
 
         Assert.Equal((EstadoEnvio.Enviada, "Solicitud enviada", (DateTime?)AhoraInicial, false),
             (dto.Estado, dto.TextoConfirmacion, dto.FechaEnvio, dto.PuedeDecirQueLaEnviaste));
@@ -73,7 +73,7 @@ public sealed partial class EnviosServiceTests
         Assert.Equal(exportados + 1, Exportador.Llamadas);
 
         // Doble clic: el mismo resumen da cómo está, sin otra nota ni otro radar.
-        var otra = (await Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(creado.HashResumen, "otro texto")))!;
+        var otra = (await Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(creado.HashResumen, "otro texto"), TestContext.Current.CancellationToken))!;
         Assert.Equal((EstadoEnvio.Enviada, "Solicitud enviada"), (otra.Estado, otra.TextoConfirmacion));
         Assert.Single((await CandidaturaAsync(p.CandidaturaId)).Notas);
         Assert.Equal(exportados + 1, Exportador.Llamadas);
@@ -83,9 +83,9 @@ public sealed partial class EnviosServiceTests
     public async Task YaLaHeEnviado_SinTexto_DiceQueLaEnviasteTu()
     {
         var p = await PreparadaConEnlaceAsync();
-        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn, TestContext.Current.CancellationToken))!;
 
-        var dto = (await Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(creado.HashResumen)))!;
+        var dto = (await Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(creado.HashResumen), TestContext.Current.CancellationToken))!;
 
         Assert.Equal("La enviaste tú por LinkedIn.", dto.TextoConfirmacion);
     }
@@ -94,10 +94,10 @@ public sealed partial class EnviosServiceTests
     public async Task YaLaHeEnviado_ConOtroResumen_409SinTocarNada()
     {
         var p = await PreparadaConEnlaceAsync();
-        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn, TestContext.Current.CancellationToken))!;
 
         Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() =>
-                Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(new string('a', 64)))),
+                Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(new string('a', 64)), TestContext.Current.CancellationToken)),
             CodigosEnvio.ResumenCambiado, EnviosService.MensajeResumenCambiadoPortal);
         Assert.Equal(EstadoEnvio.LoTerminasTu, Assert.Single(await EnviosAsync()).Estado);
         Assert.Equal(EstadoCandidatura.Preparada, (await CandidaturaAsync(p.CandidaturaId)).Estado);
@@ -107,15 +107,15 @@ public sealed partial class EnviosServiceTests
     public async Task ConElCvCambiado_LaHojaLoAvisaPrimeroYYaLaHeEnviadoLoApuntaEnLaNota()
     {
         var p = await PreparadaConEnlaceAsync();
-        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
-        Assert.DoesNotContain(EnviosService.AvisoCvCambiado, (await Servicio().HojaAsync(creado.Id))!.Avisos);
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn, TestContext.Current.CancellationToken))!;
+        Assert.DoesNotContain(EnviosService.AvisoCvCambiado, (await Servicio().HojaAsync(creado.Id, TestContext.Current.CancellationToken))!.Avisos);
         Escribir($"{CarpetaSemana}/CV_Ana_Ejemplo_NET_Inditec_{p.CandidaturaId}.pdf", Pdf("otro cv"));
 
-        var hoja = (await Servicio().HojaAsync(creado.Id))!;
+        var hoja = (await Servicio().HojaAsync(creado.Id, TestContext.Current.CancellationToken))!;
         Assert.Equal(EnviosService.AvisoCvCambiado, hoja.Avisos[0]);
         Assert.DoesNotContain(EnviosService.AvisoCartaCambiada, hoja.Avisos);
 
-        var dto = (await Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(hoja.HashResumen)))!;
+        var dto = (await Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(hoja.HashResumen), TestContext.Current.CancellationToken))!;
         Assert.Equal(EstadoEnvio.Enviada, dto.Estado);
         var candidatura = await CandidaturaAsync(p.CandidaturaId);
         Assert.Equal(EstadoCandidatura.Enviada, candidatura.Estado);
@@ -126,20 +126,20 @@ public sealed partial class EnviosServiceTests
     public async Task ConLaCartaCambiada_LaHojaAvisaDeLaCarta()
     {
         var p = await PreparadaConEnlaceAsync();
-        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn, TestContext.Current.CancellationToken))!;
         Escribir($"{CarpetaSemana}/Carta_Presentacion_Ana_Ejemplo_Inditec_{p.CandidaturaId}.pdf", Pdf("otra carta"));
 
-        Assert.Equal(EnviosService.AvisoCartaCambiada, (await Servicio().HojaAsync(creado.Id))!.Avisos[0]);
+        Assert.Equal(EnviosService.AvisoCartaCambiada, (await Servicio().HojaAsync(creado.Id, TestContext.Current.CancellationToken))!.Avisos[0]);
     }
 
     [Fact]
     public async Task YaLaHeEnviado_DeUnCorreo_409NoConfirmable()
     {
         var p = await PreparadaAsync();
-        var borrador = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var borrador = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
 
         Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() =>
-                Servicio().YaLaHeEnviadoAsync(borrador.Id, new YaLaHeEnviadoRequest(borrador.HashResumen))),
+                Servicio().YaLaHeEnviadoAsync(borrador.Id, new YaLaHeEnviadoRequest(borrador.HashResumen), TestContext.Current.CancellationToken)),
             CodigosEnvio.NoConfirmable, Envio.MensajeNoPendientePortal);
     }
 
@@ -147,28 +147,28 @@ public sealed partial class EnviosServiceTests
     public async Task Hoja_ConElEnlaceLosPdfYElAvisoDeLaCartaSinWord_YDeUnCorreo409()
     {
         var p = await PreparadaConEnlaceAsync();
-        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn, TestContext.Current.CancellationToken))!;
 
-        var hoja = (await Servicio().HojaAsync(creado.Id))!;
+        var hoja = (await Servicio().HojaAsync(creado.Id, TestContext.Current.CancellationToken))!;
 
         Assert.Equal((creado.Id, CanalEnvio.LinkedIn, EnlaceOferta, (string?)null), (hoja.EnvioId, hoja.Canal, hoja.Enlace, hoja.TextoCarta));
         Assert.Equal([p.CvId, p.CartaId!.Value], hoja.Adjuntos.Select(a => a.DocumentoId));
         Assert.Equal([EnviosService.AvisoSinTextoCarta], hoja.Avisos);
         // Sin perfil en la carpeta, sin respuestas: la hoja sale igual
         Assert.Empty(hoja.RespuestasHabituales);
-        Assert.Null(await Servicio().HojaAsync(999));
+        Assert.Null(await Servicio().HojaAsync(999, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task Hoja_ConLasRespuestasHabitualesDelPerfil()
     {
         var p = await PreparadaConEnlaceAsync();
-        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn, TestContext.Current.CancellationToken))!;
         await File.WriteAllTextAsync(Path.Combine(_carpeta, RutasCurriculum.ArchivoPerfil),
             "# Perfil de ejemplo\n\n## Puestos\n\n- Backend .NET\n\n## Respuestas habituales de formularios\n\n" +
-            "- **¿Disponibilidad?**: Inmediata.\n- **¿Carnet de conducir?**: Sí, B.\n");
+            "- **¿Disponibilidad?**: Inmediata.\n- **¿Carnet de conducir?**: Sí, B.\n", TestContext.Current.CancellationToken);
 
-        var hoja = (await Servicio().HojaAsync(creado.Id))!;
+        var hoja = (await Servicio().HojaAsync(creado.Id, TestContext.Current.CancellationToken))!;
 
         Assert.Equal([new RespuestaHojaDto("¿Disponibilidad?", "Inmediata."), new RespuestaHojaDto("¿Carnet de conducir?", "Sí, B.")],
             hoja.RespuestasHabituales);
@@ -178,7 +178,7 @@ public sealed partial class EnviosServiceTests
     public async Task MarcarEnviadaAMano_ConLaHojaAbierta_LaCierraComoEnviada()
     {
         var p = await PreparadaConEnlaceAsync();
-        await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn);
+        await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn, TestContext.Current.CancellationToken);
 
         var detalle = (await new CandidaturasService(Factory, Reloj, Exportador)
             .CambiarEstadoAsync(p.CandidaturaId, new CambiarEstadoRequest(EstadoCandidatura.Enviada)))!;
@@ -199,17 +199,17 @@ public sealed partial class EnviosServiceTests
             analisis.Empezar(AhoraInicial, null, null);
             analisis.Terminar(AhoraInicial, 0m, 0, null, "Cerrada.", """{"estadoOferta":"Cerrada","motivoOferta":"404","ofertaLeida":false}""", null, null);
             db.EjecucionesAgente.Add(analisis);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn)),
+        Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn, TestContext.Current.CancellationToken)),
             CodigosPreparacion.OfertaCerrada, EnviosService.MensajeOfertaCerrada);
         Assert.Empty(await EnviosAsync());
 
-        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn with { UsarIgualmente = true }))!;
+        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn with { UsarIgualmente = true }, TestContext.Current.CancellationToken))!;
 
         Assert.Equal(EstadoEnvio.LoTerminasTu, dto.Estado);
-        Assert.Equal([EnviosService.AvisoOfertaCerrada, EnviosService.AvisoSinTextoCarta], (await Servicio().HojaAsync(dto.Id))!.Avisos);
+        Assert.Equal([EnviosService.AvisoOfertaCerrada, EnviosService.AvisoSinTextoCarta], (await Servicio().HojaAsync(dto.Id, TestContext.Current.CancellationToken))!.Avisos);
     }
 
     [Fact]
@@ -222,9 +222,9 @@ public sealed partial class EnviosServiceTests
                 DocxDePrueba.R(" Texto escondido", "<w:vanish/>")) +
             DocxDePrueba.P(DocxDePrueba.R("Un saludo.")));
         Escribir($"{CarpetaSemana}/Carta_Presentacion_Ana_Ejemplo_Inditec_{p.CandidaturaId}.docx", docx.ToArray());
-        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn, TestContext.Current.CancellationToken))!;
 
-        var hoja = (await Servicio().HojaAsync(creado.Id))!;
+        var hoja = (await Servicio().HojaAsync(creado.Id, TestContext.Current.CancellationToken))!;
 
         Assert.Equal("Estimado equipo de Inditec:\n\nMe interesa el puesto.\n\nUn saludo.", hoja.TextoCarta);
         Assert.Empty(hoja.Avisos);
@@ -238,9 +238,9 @@ public sealed partial class EnviosServiceTests
         var p = await PreparadaConEnlaceAsync();
         using var docx = DocxDePrueba.Crear(DocxDePrueba.P(DocxDePrueba.R(texto)));
         Escribir($"{CarpetaSemana}/Carta_Presentacion_Ana_Ejemplo_Inditec_{p.CandidaturaId}.docx", docx.ToArray());
-        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn, TestContext.Current.CancellationToken))!;
 
-        var hoja = (await Servicio().HojaAsync(creado.Id))!;
+        var hoja = (await Servicio().HojaAsync(creado.Id, TestContext.Current.CancellationToken))!;
 
         Assert.Null(hoja.TextoCarta);
         Assert.Equal([EnviosService.AvisoSinTextoCarta], hoja.Avisos);
@@ -253,9 +253,9 @@ public sealed partial class EnviosServiceTests
         const string texto = "Hola equipo \U0001F469‍\U0001F4BB\tUn saludo ❤️";
         using var docx = DocxDePrueba.Crear(DocxDePrueba.P(DocxDePrueba.R(texto)));
         Escribir($"{CarpetaSemana}/Carta_Presentacion_Ana_Ejemplo_Inditec_{p.CandidaturaId}.docx", docx.ToArray());
-        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn, TestContext.Current.CancellationToken))!;
 
-        var hoja = (await Servicio().HojaAsync(creado.Id))!;
+        var hoja = (await Servicio().HojaAsync(creado.Id, TestContext.Current.CancellationToken))!;
 
         Assert.Equal(texto, hoja.TextoCarta);
         Assert.Empty(hoja.Avisos);
@@ -267,9 +267,9 @@ public sealed partial class EnviosServiceTests
         var p = await PreparadaConEnlaceAsync();
         using var docx = LectorDocxSeguridadTests.ConRelacionAUnaParteQueNoExiste();
         Escribir($"{CarpetaSemana}/Carta_Presentacion_Ana_Ejemplo_Inditec_{p.CandidaturaId}.docx", docx.ToArray());
-        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn, TestContext.Current.CancellationToken))!;
 
-        var hoja = (await Servicio().HojaAsync(creado.Id))!;
+        var hoja = (await Servicio().HojaAsync(creado.Id, TestContext.Current.CancellationToken))!;
 
         Assert.Null(hoja.TextoCarta);
         Assert.Equal([EnviosService.AvisoSinTextoCarta], hoja.Avisos);
@@ -279,9 +279,9 @@ public sealed partial class EnviosServiceTests
     public async Task Hoja_DeUnCorreo_409()
     {
         var p = await PreparadaAsync();
-        var borrador = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var borrador = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().HojaAsync(borrador.Id));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().HojaAsync(borrador.Id, TestContext.Current.CancellationToken));
 
         Es409(error, CodigosEnvio.NoEsPortal, EnviosService.MensajeSinHoja);
     }
@@ -303,13 +303,13 @@ public sealed partial class EnviosServiceTests
     public async Task DeshacerHastaEnviada_ConLaHojaAbierta_LaCierraComoEnviada()
     {
         var p = await PreparadaConEnlaceAsync();
-        await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn);
+        await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn, TestContext.Current.CancellationToken);
         // Datos de antes de la regla: la candidatura llegó a Enviada con la solicitud aún pendiente.
         await using (var db = CreateContext())
         {
-            var enviada = await db.Candidaturas.Include(c => c.Recordatorios).Include(c => c.Historial).SingleAsync(c => c.Id == p.CandidaturaId);
+            var enviada = await db.Candidaturas.Include(c => c.Recordatorios).Include(c => c.Historial).SingleAsync(c => c.Id == p.CandidaturaId, cancellationToken: TestContext.Current.CancellationToken);
             enviada.CambiarEstado(EstadoCandidatura.Enviada, AhoraInicial, Origen.Manual);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         var candidaturas = new CandidaturasService(Factory, Reloj, Exportador);
         var entrevista = (await candidaturas.CambiarEstadoAsync(p.CandidaturaId, new CambiarEstadoRequest(EstadoCandidatura.Entrevista)))!;
@@ -328,9 +328,9 @@ public sealed partial class EnviosServiceTests
     public async Task DeshacerLaEnviada_QueCerroLaSolicitud_409YaEnviadaSinTocarNada(bool porYaLaHeEnviado)
     {
         var p = await PreparadaConEnlaceAsync();
-        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn, TestContext.Current.CancellationToken))!;
         var candidaturas = new CandidaturasService(Factory, Reloj, Exportador);
-        if (porYaLaHeEnviado) await Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(creado.HashResumen));
+        if (porYaLaHeEnviado) await Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(creado.HashResumen), TestContext.Current.CancellationToken);
         else await candidaturas.CambiarEstadoAsync(p.CandidaturaId, new CambiarEstadoRequest(EstadoCandidatura.Enviada));
         var antes = await CandidaturaAsync(p.CandidaturaId);
         var cambioId = antes.Historial.MaxBy(h => h.Id)!.Id;
@@ -349,14 +349,14 @@ public sealed partial class EnviosServiceTests
     {
         var p = await PreparadaConEnlaceAsync();
 
-        var canales = (await Servicio().CanalesAsync(p.CandidaturaId))!;
+        var canales = (await Servicio().CanalesAsync(p.CandidaturaId, TestContext.Current.CancellationToken))!;
 
         Assert.Equal(((CanalEnvio?)CanalEnvio.Correo, CanalEnvio.LinkedIn), (canales.CanalPrevisto, canales.CanalSugerido));
         Assert.Equal([CanalEnvio.Correo, CanalEnvio.LinkedIn], canales.Permitidos);
-        Assert.Null(await Servicio().CanalesAsync(999));
+        Assert.Null(await Servicio().CanalesAsync(999, TestContext.Current.CancellationToken));
 
         var error = await Assert.ThrowsAsync<ValidacionException>(() =>
-            Servicio().CrearAsync(p.CandidaturaId, new CrearEnvioRequest(CanalEnvio.InfoJobs)));
+            Servicio().CrearAsync(p.CandidaturaId, new CrearEnvioRequest(CanalEnvio.InfoJobs), TestContext.Current.CancellationToken));
 
         Assert.Equal((EnviosService.MensajeCanalNoPermitido, "canal"), (error.Message, error.Campo));
         Assert.Empty(await EnviosAsync());

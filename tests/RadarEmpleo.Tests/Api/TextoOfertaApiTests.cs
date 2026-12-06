@@ -120,7 +120,7 @@ public sealed class TextoOfertaApiTests : IDisposable
         var respuesta = await GuardarAsync(id, "Buscamos SQL.", version);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        Assert.Equal(JsonValueKind.False, (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("ofertaLeida").ValueKind);
+        Assert.Equal(JsonValueKind.False, (await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("ofertaLeida").ValueKind);
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public sealed class TextoOfertaApiTests : IDisposable
         var respuesta = await GuardarAsync(id, "  Buscamos SQL.\r\n\r\n\r\nHíbrido.  ", version);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        var guardada = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        var guardada = await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("Buscamos SQL.\n\nHíbrido.", guardada.GetProperty("textoOferta").GetString());
         Assert.NotEqual(version, guardada.GetProperty("fechaUltimoCambio").GetString());
         var ficha = await FichaAsync(id);
@@ -155,7 +155,7 @@ public sealed class TextoOfertaApiTests : IDisposable
         var respuesta = await GuardarAsync(id, "Buscamos SQL.", null);
 
         Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
-        var problema = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        var problema = await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(CandidaturasController.MensajeFaltaVersion, problema.GetProperty("errors").GetProperty("fechaUltimoCambioLeida")[0].GetString());
         var ficha = await FichaAsync(id);
         Assert.Equal((JsonValueKind.Null, version), (ficha.GetProperty("textoOferta").ValueKind, ficha.GetProperty("fechaUltimoCambio").GetString()));
@@ -169,7 +169,7 @@ public sealed class TextoOfertaApiTests : IDisposable
         var respuesta = await GuardarAsync(id, new string('a', 20_001), version);
 
         Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
-        var problema = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        var problema = await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("El texto es demasiado largo: pega solo el anuncio, sin el resto de la página (máximo 20 000 caracteres).",
             problema.GetProperty("errors").GetProperty("textoOferta")[0].GetString());
         var ficha = await FichaAsync(id);
@@ -193,12 +193,12 @@ public sealed class TextoOfertaApiTests : IDisposable
     public async Task Vacio_BorraElTexto()
     {
         var (id, version) = await CrearAsync();
-        var guardada = await (await GuardarAsync(id, "Buscamos SQL.", version)).Content.ReadFromJsonAsync<JsonElement>();
+        var guardada = await (await GuardarAsync(id, "Buscamos SQL.", version)).Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
 
         var respuesta = await GuardarAsync(id, "  \n ", guardada.GetProperty("fechaUltimoCambio").GetString());
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        Assert.Equal(JsonValueKind.Null, (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("textoOferta").ValueKind);
+        Assert.Equal(JsonValueKind.Null, (await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("textoOferta").ValueKind);
         Assert.Equal(JsonValueKind.Null, (await FichaAsync(id)).GetProperty("textoOferta").ValueKind);
     }
 
@@ -212,7 +212,7 @@ public sealed class TextoOfertaApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Conflict, respuesta.StatusCode);
         Assert.Equal(ManejadorExcepciones.MensajeCambiadaEnOtraPestana,
-            (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+            (await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("detail").GetString());
         Assert.Equal("Primera pestaña.", (await FichaAsync(id)).GetProperty("textoOferta").GetString());
     }
 
@@ -227,7 +227,7 @@ public sealed class TextoOfertaApiTests : IDisposable
     {
         var (id, _) = await CrearAsync();
 
-        var respuesta = await _http.PutAsync($"/api/candidaturas/{id}/texto-oferta", new StringContent("texto", System.Text.Encoding.UTF8, "text/plain"));
+        var respuesta = await _http.PutAsync($"/api/candidaturas/{id}/texto-oferta", new StringContent("texto", System.Text.Encoding.UTF8, "text/plain"), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, respuesta.StatusCode);
     }

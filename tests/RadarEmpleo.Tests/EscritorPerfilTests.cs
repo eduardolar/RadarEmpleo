@@ -893,7 +893,7 @@ public sealed class EscritorPerfilTests : IDisposable
                 // Como un lector de verdad, lo suelta entre lectura y lectura: en Windows, mientras está abierto no se deja sustituir.
                 Thread.Sleep(1);
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
         try
         {

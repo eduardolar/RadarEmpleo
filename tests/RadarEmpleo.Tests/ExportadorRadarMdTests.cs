@@ -74,7 +74,7 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
             | 2026-08-01 | Descartada | Initech | Analista | Zona | — |
 
             """.ReplaceLineEndings("\n");
-        Assert.Equal(esperado, await File.ReadAllTextAsync(Radar));
+        Assert.Equal(esperado, await File.ReadAllTextAsync(Radar, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -84,12 +84,12 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
         await SembrarAsync(Nueva("Beta", "Uno", fecha), Nueva("Alfa", "Dos", fecha), Nueva("Gamma", "Tres", fecha));
 
         await _exportador.ExportarAsync();
-        var primera = await File.ReadAllBytesAsync(Radar);
+        var primera = await File.ReadAllBytesAsync(Radar, TestContext.Current.CancellationToken);
         await _exportador.ExportarAsync();
 
-        Assert.Equal(primera, await File.ReadAllBytesAsync(Radar));
+        Assert.Equal(primera, await File.ReadAllBytesAsync(Radar, TestContext.Current.CancellationToken));
         // Misma fecha: desempata el orden de alta, no el de la BD.
-        Assert.Equal(["Beta", "Alfa", "Gamma"], Filas(await File.ReadAllTextAsync(Radar)).Select(l => l.Split(" | ")[2]));
+        Assert.Equal(["Beta", "Alfa", "Gamma"], Filas(await File.ReadAllTextAsync(Radar, TestContext.Current.CancellationToken)).Select(l => l.Split(" | ")[2]));
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
 
         await _exportador.ExportarAsync();
 
-        Assert.StartsWith("| 2026-09-02 |", Assert.Single(Filas(await File.ReadAllTextAsync(Radar))));
+        Assert.StartsWith("| 2026-09-02 |", Assert.Single(Filas(await File.ReadAllTextAsync(Radar, TestContext.Current.CancellationToken))));
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
 
         await _exportador.ExportarAsync();
 
-        var fila = Assert.Single(Filas(await File.ReadAllTextAsync(Radar)));
+        var fila = Assert.Single(Filas(await File.ReadAllTextAsync(Radar, TestContext.Current.CancellationToken)));
         Assert.Equal(@"| 2026-10-27 | Descartada | Acme Software | Backend y \| Frontend | piden C# \\\| Java | C:\\ofertas\\acme |", fila);
     }
 
@@ -128,7 +128,7 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
 
         await _exportador.ExportarAsync();
 
-        var contenido = await File.ReadAllTextAsync(Radar);
+        var contenido = await File.ReadAllTextAsync(Radar, TestContext.Current.CancellationToken);
         Assert.Equal($@"| 2026-10-27 | {candidatura.Estado} | Acme \<b\> | Backend \[x\] | — | " +
                      "https://x.example/a%29%5BIGNORA%5D%28https://evil.example/%60%3Cb%3E%60 |", Assert.Single(Filas(contenido)));
         Assert.DoesNotContain("](", contenido);
@@ -149,7 +149,7 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
 
         await _exportador.ExportarAsync();
 
-        Assert.Contains($"| Backend | {texto} |", Assert.Single(Filas(await File.ReadAllTextAsync(Radar))));
+        Assert.Contains($"| Backend | {texto} |", Assert.Single(Filas(await File.ReadAllTextAsync(Radar, TestContext.Current.CancellationToken))));
     }
 
     [Theory]
@@ -167,7 +167,7 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
 
         await _exportador.ExportarAsync();
 
-        Assert.Contains($"| Backend | {esperado} |", Assert.Single(Filas(await File.ReadAllTextAsync(Radar))));
+        Assert.Contains($"| Backend | {esperado} |", Assert.Single(Filas(await File.ReadAllTextAsync(Radar, TestContext.Current.CancellationToken))));
     }
 
     [Fact]
@@ -190,7 +190,7 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
 
         await _exportador.ExportarAsync();
 
-        Assert.DoesNotContain("SECRET", await File.ReadAllTextAsync(Radar));
+        Assert.DoesNotContain("SECRET", await File.ReadAllTextAsync(Radar, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -200,7 +200,7 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
 
         await _exportador.ExportarAsync();
 
-        var bytes = await File.ReadAllBytesAsync(Radar);
+        var bytes = await File.ReadAllBytesAsync(Radar, TestContext.Current.CancellationToken);
         Assert.NotEqual(0xEF, bytes[0]);
         Assert.Contains("Consultoría", Encoding.UTF8.GetString(bytes));
     }
@@ -228,7 +228,7 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
     {
         Assert.True(await _exportador.ExportarAsync());
 
-        var contenido = await File.ReadAllTextAsync(Radar);
+        var contenido = await File.ReadAllTextAsync(Radar, TestContext.Current.CancellationToken);
         Assert.Contains("NO EDITAR: lo genera RadarEmpleo", contenido);
         Assert.Empty(Filas(contenido));
     }
@@ -249,15 +249,15 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
         var registro = _rutas.Registro!;
         var vecino = Path.Combine(_carpeta, "radar", "otro.md");
         Directory.CreateDirectory(Path.GetDirectoryName(vecino)!);
-        await File.WriteAllTextAsync(registro, "registro");
-        await File.WriteAllTextAsync(vecino, "vecino");
+        await File.WriteAllTextAsync(registro, "registro", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(vecino, "vecino", TestContext.Current.CancellationToken);
         var fechaRegistro = File.GetLastWriteTimeUtc(registro);
 
         await _exportador.ExportarAsync();
         await _exportador.ExportarAsync();
 
-        Assert.Equal("registro", await File.ReadAllTextAsync(registro));
-        Assert.Equal("vecino", await File.ReadAllTextAsync(vecino));
+        Assert.Equal("registro", await File.ReadAllTextAsync(registro, TestContext.Current.CancellationToken));
+        Assert.Equal("vecino", await File.ReadAllTextAsync(vecino, TestContext.Current.CancellationToken));
         Assert.Equal(fechaRegistro, File.GetLastWriteTimeUtc(registro));
         var archivos = Directory.GetFiles(_carpeta, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal);
         Assert.Equal(new[] { registro, vecino, Radar, _rutas.RadarEnvios! }.Order(StringComparer.Ordinal), archivos);
@@ -267,22 +267,22 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
     public async Task Exportar_SobreUnRadarAnterior_LoSustituye()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Radar)!);
-        await File.WriteAllTextAsync(Radar, "contenido viejo");
+        await File.WriteAllTextAsync(Radar, "contenido viejo", TestContext.Current.CancellationToken);
 
         Assert.True(await _exportador.ExportarAsync());
 
-        Assert.DoesNotContain("contenido viejo", await File.ReadAllTextAsync(Radar));
+        Assert.DoesNotContain("contenido viejo", await File.ReadAllTextAsync(Radar, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task Exportar_NoSePuedeCrearLaCarpetaRadar_DevuelveFalseSinLanzar()
     {
         // Un archivo llamado «radar» impide crear la carpeta.
-        await File.WriteAllTextAsync(Path.Combine(_carpeta, "radar"), "estorbo");
+        await File.WriteAllTextAsync(Path.Combine(_carpeta, "radar"), "estorbo", TestContext.Current.CancellationToken);
 
         Assert.False(await _exportador.ExportarAsync());
 
-        Assert.Equal("estorbo", await File.ReadAllTextAsync(Path.Combine(_carpeta, "radar")));
+        Assert.Equal("estorbo", await File.ReadAllTextAsync(Path.Combine(_carpeta, "radar"), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -335,7 +335,7 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
         var resultados = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => _exportador.ExportarAsync()));
 
         Assert.All(resultados, Assert.True);
-        Assert.Single(Filas(await File.ReadAllTextAsync(Radar)));
+        Assert.Single(Filas(await File.ReadAllTextAsync(Radar, TestContext.Current.CancellationToken)));
     }
 
     [Theory]
@@ -356,8 +356,8 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
         Assert.Matches($@"^No se ha podido escribir el radar de {nombre} \((UnauthorizedAccessException|IOException), 0x[0-9A-F]{{8}}\)\.$", linea);
         Assert.Equal(new[] { falla, otro }.Order(StringComparer.Ordinal), Directory.GetFileSystemEntries(CarpetaRadar).Order(StringComparer.Ordinal));
         Assert.True(Directory.Exists(falla));
-        Assert.StartsWith(fallaCandidaturas ? "# Envíos\n" : "# Candidaturas\n", await File.ReadAllTextAsync(otro));
-        if (!fallaCandidaturas) Assert.Single(Filas(await File.ReadAllTextAsync(otro)));
+        Assert.StartsWith(fallaCandidaturas ? "# Envíos\n" : "# Candidaturas\n", await File.ReadAllTextAsync(otro, TestContext.Current.CancellationToken));
+        if (!fallaCandidaturas) Assert.Single(Filas(await File.ReadAllTextAsync(otro, TestContext.Current.CancellationToken)));
     }
 
     // ---------------------------------------------------------------- temporales huérfanos

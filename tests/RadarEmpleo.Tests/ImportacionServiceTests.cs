@@ -67,8 +67,8 @@ public class ImportacionServiceTests : ArnesSqliteTests
         Assert.Equal(8, vista.Filas.Count);
         Assert.Empty(vista.SinLeer);
         await using var db = CreateContext();
-        Assert.Equal(0, await db.Candidaturas.CountAsync());
-        Assert.Equal(0, await db.Empresas.CountAsync());
+        Assert.Equal(0, await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(0, await db.Empresas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -121,7 +121,7 @@ public class ImportacionServiceTests : ArnesSqliteTests
         Assert.Equal(8, segunda.SinCambios);
         Assert.Equal(0, (await _importacion.PrevisualizarTablaAsync()).Resumen.Nuevas);
         await using var db = CreateContext();
-        Assert.Equal(8, await db.Candidaturas.CountAsync());
+        Assert.Equal(8, await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -146,7 +146,7 @@ public class ImportacionServiceTests : ArnesSqliteTests
         await AplicarTodoAsync();
 
         await using var db = CreateContext();
-        var talleres = await db.Empresas.Include(e => e.Candidaturas).SingleAsync(e => e.NombreNormalizado == "talleres ficticios");
+        var talleres = await db.Empresas.Include(e => e.Candidaturas).SingleAsync(e => e.NombreNormalizado == "talleres ficticios", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("Talleres Ficticios S.L.", talleres.Nombre);
         Assert.Equal(2, talleres.Candidaturas.Count);
     }
@@ -160,8 +160,8 @@ public class ImportacionServiceTests : ArnesSqliteTests
         await AplicarTodoAsync();
 
         await using var db = CreateContext();
-        Assert.Equal(1, await db.Empresas.CountAsync());
-        Assert.Equal(2, await db.Candidaturas.CountAsync());
+        Assert.Equal(1, await db.Empresas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(2, await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -284,7 +284,7 @@ public class ImportacionServiceTests : ArnesSqliteTests
         var editada = await FichaAsync("Backend senior");
         Assert.Equal("35.000 €", editada.Salario);
         await using var db = CreateContext();
-        Assert.Equal(1, await db.Candidaturas.CountAsync());
+        Assert.Equal(1, await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -342,7 +342,7 @@ public class ImportacionServiceTests : ArnesSqliteTests
         Assert.Equal(new ResultadoAplicacionDto(0, 0, 0, 1, true), resultado);
         Assert.Equal(EstadoCandidatura.Detectada, (await _candidaturas.ObtenerAsync(manual.Id))!.Estado);
         await using var db = CreateContext();
-        Assert.Equal(1, await db.Candidaturas.CountAsync());
+        Assert.Equal(1, await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -378,7 +378,7 @@ public class ImportacionServiceTests : ArnesSqliteTests
 
         Assert.Equal(new ResultadoAplicacionDto(1, 0, 7, 0, true), resultado);
         await using var db = CreateContext();
-        Assert.Equal(clave, (await db.Candidaturas.SingleAsync()).ClaveImportacion);
+        Assert.Equal(clave, (await db.Candidaturas.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).ClaveImportacion);
     }
 
     [Fact]
@@ -430,7 +430,7 @@ public class ImportacionServiceTests : ArnesSqliteTests
 
         Assert.Equal("claves", ex.Campo);
         await using var db = CreateContext();
-        Assert.Equal(0, await db.Candidaturas.CountAsync());
+        Assert.Equal(0, await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -444,7 +444,7 @@ public class ImportacionServiceTests : ArnesSqliteTests
 
         Assert.Equal(ImportacionService.MensajeRegistroCambiado, error.Message);
         await using var db = CreateContext();
-        Assert.Equal(0, await db.Candidaturas.CountAsync());
+        Assert.Equal(0, await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(0, Exportador.Llamadas);
     }
 
@@ -495,7 +495,7 @@ public class ImportacionServiceTests : ArnesSqliteTests
 
         Assert.Equal(ImportacionService.MensajeYaImportadas, error.Message);
         await using var db = CreateContext();
-        Assert.Equal(claveDos, (await db.Candidaturas.SingleAsync()).ClaveImportacion);
+        Assert.Equal(claveDos, (await db.Candidaturas.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).ClaveImportacion);
         Assert.Equal(0, Exportador.Llamadas);
     }
 
@@ -561,10 +561,10 @@ public class ImportacionServiceTests : ArnesSqliteTests
         {
             var preparacion = Preparacion.Nueva(id, "CV.docx", "NET", false, "Semana", Reloj.AhoraUtc);
             db.Preparaciones.Add(preparacion);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             db.Envios.Add(Envio.NuevoPorPortal(id, preparacion.Id, CanalEnvio.InfoJobs, "https://www.infojobs.example/oferta/1",
                 [new AdjuntoEnvio(1, "CV.pdf", 100, new string('a', 64))], Reloj.AhoraUtc));
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         UsarFilas("| 2026-10-25 | Acme | Backend | Remoto | Enviada | — |");
 
@@ -574,7 +574,7 @@ public class ImportacionServiceTests : ArnesSqliteTests
         Assert.Equal(ResultadoFila.AvanzaEstado, fila.Resultado);
         Assert.Equal(EstadoCandidatura.Enviada, (await FichaAsync("Backend")).Estado);
         await using var despues = CreateContext();
-        var envio = await despues.Envios.AsNoTracking().SingleAsync();
+        var envio = await despues.Envios.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((EstadoEnvio.Enviada, "La enviaste tú por InfoJobs."), (envio.Estado, envio.TextoConfirmacion));
     }
 
@@ -672,7 +672,7 @@ public class ImportacionServiceTests : ArnesSqliteTests
         Assert.Equal(ReglasImportacion.MotivoParecida, vista.Filas[1].Motivo);
         Assert.Equal(EstadoCandidatura.Enviada, (await FichaAsync("Dev")).Estado);
         await using var db = CreateContext();
-        Assert.Equal(vista.Filas[0].Clave, (await db.Candidaturas.SingleAsync()).ClaveImportacion);
+        Assert.Equal(vista.Filas[0].Clave, (await db.Candidaturas.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).ClaveImportacion);
     }
 
     [Fact]
@@ -694,7 +694,7 @@ public class ImportacionServiceTests : ArnesSqliteTests
 
         Assert.Equal(3, resultado.Creadas);
         await using var db = CreateContext();
-        var empresas = await db.Empresas.Include(e => e.Candidaturas).OrderBy(e => e.Id).ToListAsync();
+        var empresas = await db.Empresas.Include(e => e.Candidaturas).OrderBy(e => e.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(["acme", "globex"], empresas.Select(e => e.NombreNormalizado));
         Assert.Equal(["Uno", "Dos"], empresas[0].Candidaturas.OrderBy(c => c.Id).Select(c => c.Puesto));
         Assert.Equal("Tres", Assert.Single(empresas[1].Candidaturas).Puesto);
@@ -732,7 +732,7 @@ public class ImportacionServiceTests : ArnesSqliteTests
 
         Assert.Equal(new ResultadoAplicacionDto(8, 0, 0, 0, false), resultado);
         await using var db = CreateContext();
-        Assert.Equal(8, await db.Candidaturas.CountAsync());
+        Assert.Equal(8, await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     // ---------------------------------------------------------------- con la extracción de Claude
@@ -788,7 +788,7 @@ public class ImportacionServiceTests : ArnesSqliteTests
         Assert.Empty(vista.SinLeer);
         Assert.Empty(vista.Fuera);
         await using var db = CreateContext();
-        Assert.Equal(0, await db.Candidaturas.CountAsync());
+        Assert.Equal(0, await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -926,7 +926,7 @@ public class ImportacionServiceTests : ArnesSqliteTests
             Assert.Equal(ImportacionService.MensajeNoEsExtraccion, error.Message);
         }
         await using var db = CreateContext();
-        Assert.Equal(0, await db.Candidaturas.CountAsync());
+        Assert.Equal(0, await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -945,7 +945,7 @@ public class ImportacionServiceTests : ArnesSqliteTests
         Assert.Equal(ImportacionService.MensajeExtraccionCambiada, error.Message);
         Assert.Equal(ImportacionService.MensajeExtraccionCambiada, conElViejo.Message);
         await using var db = CreateContext();
-        Assert.Equal(0, await db.Candidaturas.CountAsync());
+        Assert.Equal(0, await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -967,7 +967,7 @@ public class ImportacionServiceTests : ArnesSqliteTests
             Assert.Equal("claves", ex.Campo);
         }
         await using var db = CreateContext();
-        Assert.Equal(0, await db.Candidaturas.CountAsync());
+        Assert.Equal(0, await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -987,7 +987,7 @@ public class ImportacionServiceTests : ArnesSqliteTests
         Assert.Equal((0, 3), (otraVez.Creadas, otraVez.SinCambios));
         await using var db = CreateContext();
         var secciones = await db.Candidaturas.Include(c => c.Empresa).OrderBy(c => c.Id)
-            .Select(c => new { c.Empresa.Nombre, c.SeccionOrigen, c.Origen }).ToListAsync();
+            .Select(c => new { c.Empresa.Nombre, c.SeccionOrigen, c.Origen }).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         // Las extraídas van por línea: Omega dice el título (línea 5) y Gamma la línea 6; las dos, en «Notas sueltas».
         Assert.Equal(["Acme", "Omega", "Gamma"], secciones.Select(c => c.Nombre));
         Assert.Equal([AnalizadorRegistro.SeccionTabla, "Texto libre del registro: Notas sueltas", "Texto libre del registro: Notas sueltas"],

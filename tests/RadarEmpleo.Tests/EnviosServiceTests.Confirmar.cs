@@ -84,7 +84,7 @@ public sealed partial class EnviosServiceTests
         Reloj.Avanzar(TimeSpan.FromMinutes(5));
         var ahora = AhoraInicial.AddMinutes(5);
 
-        var dto = (await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen.ToUpperInvariant()))!;
+        var dto = (await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen.ToUpperInvariant(), TestContext.Current.CancellationToken))!;
 
         Assert.Equal((EstadoEnvio.Enviada, ahora, ahora, ahora, Envio.TextoAceptado, (string?)null, false),
             (dto.Estado, dto.FechaEstado, dto.ConfirmadoEn, dto.FechaEnvio, dto.TextoConfirmacion, dto.Error, dto.PuedeConfirmar));
@@ -129,7 +129,7 @@ public sealed partial class EnviosServiceTests
             await db.SaveChangesAsync();
         }
 
-        var dto = (await Servicio(FactoryAntesDeConsultar("FROM \"Documentos\"", MoverAMano)).ConfirmarAsync(borrador.Id, borrador.HashResumen))!;
+        var dto = (await Servicio(FactoryAntesDeConsultar("FROM \"Documentos\"", MoverAMano)).ConfirmarAsync(borrador.Id, borrador.HashResumen, TestContext.Current.CancellationToken))!;
 
         Assert.Equal(EstadoEnvio.Enviada, dto.Estado);
         var candidatura = await CandidaturaAsync(p.CandidaturaId);
@@ -145,12 +145,12 @@ public sealed partial class EnviosServiceTests
         var fallo = new DbUpdateException("fallo de prueba");
         var servicio = Servicio(FactoryAlGuardar(db => AnotaEnLaFicha(db) ? throw fallo : Task.CompletedTask));
 
-        var dto = (await servicio.ConfirmarAsync(borrador.Id, borrador.HashResumen))!;
+        var dto = (await servicio.ConfirmarAsync(borrador.Id, borrador.HashResumen, TestContext.Current.CancellationToken))!;
 
         // El aviso queda guardado: también lo ve quien abre el envío después.
         const string aviso = "El correo salió, pero no se pudo anotar en la ficha. Si la candidatura aún no está como Enviada, márcala a mano.";
         Assert.Equal((EstadoEnvio.Enviada, Envio.TextoAceptado, aviso), (dto.Estado, dto.TextoConfirmacion, dto.Error));
-        Assert.Equal(aviso, (await Servicio().ObtenerAsync(borrador.Id))!.Error);
+        Assert.Equal(aviso, (await Servicio().ObtenerAsync(borrador.Id, TestContext.Current.CancellationToken))!.Error);
         var candidatura = await CandidaturaAsync(p.CandidaturaId);
         Assert.Equal(EstadoCandidatura.Preparada, candidatura.Estado);
         Assert.Empty(candidatura.Notas);
@@ -169,7 +169,7 @@ public sealed partial class EnviosServiceTests
         var servicio = Servicio(FactoryAlGuardar(db =>
             AnotaEnLaFicha(db) || DejaEnvioEn(db, EstadoEnvio.Enviada) ? throw new DbUpdateException("fallo de prueba") : Task.CompletedTask));
 
-        var dto = (await servicio.ConfirmarAsync(borrador.Id, borrador.HashResumen))!;
+        var dto = (await servicio.ConfirmarAsync(borrador.Id, borrador.HashResumen, TestContext.Current.CancellationToken))!;
 
         Assert.Equal((EstadoEnvio.SinConfirmar, EnviosService.MotivoAceptadoSinAnotar, true), (dto.Estado, dto.Error, dto.PuedeMarcarEnviada));
         Assert.Equal(EstadoCandidatura.Preparada, (await CandidaturaAsync(p.CandidaturaId)).Estado);
@@ -184,18 +184,18 @@ public sealed partial class EnviosServiceTests
     public async Task Confirmar_ConElMismoResumenOtraVez_DevuelveComoEstaSinMandarOtroYConOtroResumenDa409()
     {
         var (p, borrador) = await BorradorListoAsync();
-        await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen);
+        await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen, TestContext.Current.CancellationToken);
         Reloj.Avanzar(TimeSpan.FromMinutes(1));
 
-        var otraVez = (await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen))!;
+        var otraVez = (await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen, TestContext.Current.CancellationToken))!;
 
         Assert.Equal((EstadoEnvio.Enviada, AhoraInicial), (otraVez.Estado, otraVez.FechaEnvio));
         Assert.Single(_enviador.Mensajes);
         Assert.Equal(1, Exportador.Llamadas);
         Assert.Single((await CandidaturaAsync(p.CandidaturaId)).Notas);
-        Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().ConfirmarAsync(borrador.Id, new string('0', 64))),
+        Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().ConfirmarAsync(borrador.Id, new string('0', 64), TestContext.Current.CancellationToken)),
             CodigosEnvio.NoConfirmable, Envio.MensajeNoConfirmable);
-        Assert.Null(await Servicio().ConfirmarAsync(999, borrador.HashResumen));
+        Assert.Null(await Servicio().ConfirmarAsync(999, borrador.HashResumen, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -205,9 +205,9 @@ public sealed partial class EnviosServiceTests
         var soltar = new TaskCompletionSource();
         _enviador.Barrera = soltar.Task;
 
-        var primera = Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen);
+        var primera = Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen, TestContext.Current.CancellationToken);
         await Esperar.HastaAsync(() => _enviador.Mensajes.Count == 1, "La primera no ha llegado a enviar");
-        var segunda = Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen);
+        var segunda = Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen, TestContext.Current.CancellationToken);
         // La segunda está de verdad esperando su turno mientras la primera envía.
         await Esperar.HastaAsync(() => _guardia.Esperando == 1, "La segunda no está esperando su turno");
         Assert.False(segunda.IsCompleted);
@@ -227,7 +227,7 @@ public sealed partial class EnviosServiceTests
         var servicio = Servicio(FactoryAntesDeGuardar(() => Servicio().EditarAsync(borrador.Id,
             new EditarCorreoEnvioRequest(Cuenta, "Otro asunto", borrador.Cuerpo, [p.CvId], borrador.HashResumen))));
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.ConfirmarAsync(borrador.Id, borrador.HashResumen));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.ConfirmarAsync(borrador.Id, borrador.HashResumen, TestContext.Current.CancellationToken));
 
         Es409(error, CodigosEnvio.ResumenCambiado, EnviosService.MensajeResumenCambiado);
         var guardado = Assert.Single(await EnviosAsync());
@@ -249,7 +249,7 @@ public sealed partial class EnviosServiceTests
                 .ExecuteUpdateAsync(x => x.SetProperty(c => c.FechaUltimoCambio, AhoraInicial.AddSeconds(cambios)));
         }));
 
-        var dto = (await servicio.ConfirmarAsync(borrador.Id, borrador.HashResumen))!;
+        var dto = (await servicio.ConfirmarAsync(borrador.Id, borrador.HashResumen, TestContext.Current.CancellationToken))!;
 
         Assert.Equal((EstadoEnvio.Enviada, 3), (dto.Estado, cambios));
         var candidatura = await CandidaturaAsync(p.CandidaturaId);
@@ -268,7 +268,7 @@ public sealed partial class EnviosServiceTests
         var (_, borrador) = await BorradorListoAsync();
         _enviador.Resultado = ResultadoEnvioCorreo.Rechazado(EnviadorGraph.MotivoCaducado, reconectar: true, codigoHttp: 401);
 
-        var dto = (await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen))!;
+        var dto = (await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen, TestContext.Current.CancellationToken))!;
 
         Assert.Equal((EstadoEnvio.EsperaTuOk, EnviadorGraph.MotivoCaducado), (dto.Estado, dto.Error));
         Assert.Equal([new TokenCorreo(ConexionFija.Token, Cuenta, 7)], _conexion.Caducadas);
@@ -280,7 +280,7 @@ public sealed partial class EnviosServiceTests
         var (p, borrador) = await BorradorListoAsync();
         _enviador.Resultado = ResultadoEnvioCorreo.Rechazado(EnviadorGraph.MotivoSinConexion);
 
-        var dto = (await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen))!;
+        var dto = (await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen, TestContext.Current.CancellationToken))!;
 
         Assert.Equal((EstadoEnvio.EsperaTuOk, EnviadorGraph.MotivoSinConexion, (DateTime?)null, (DateTime?)null, true),
             (dto.Estado, dto.Error, dto.ConfirmadoEn, dto.FechaEnvio, dto.PuedeConfirmar));
@@ -291,7 +291,7 @@ public sealed partial class EnviosServiceTests
         Assert.Empty(_conexion.Caducadas);
 
         _enviador.Resultado = ResultadoEnvioCorreo.Aceptado(202);
-        var otraVez = (await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen))!;
+        var otraVez = (await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen, TestContext.Current.CancellationToken))!;
         Assert.Equal((EstadoEnvio.Enviada, (string?)null), (otraVez.Estado, otraVez.Error));
         Assert.Equal(2, _enviador.Mensajes.Count);
     }
@@ -316,7 +316,7 @@ public sealed partial class EnviosServiceTests
         var (_, borrador) = await BorradorListoAsync();
         _enviador.Barrera = Task.FromException(new InvalidOperationException("roto"));
 
-        var dto = (await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen))!;
+        var dto = (await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen, TestContext.Current.CancellationToken))!;
 
         Assert.Equal((EstadoEnvio.SinConfirmar, EnviosService.MotivoDesconocido), (dto.Estado, dto.Error));
     }
@@ -327,10 +327,10 @@ public sealed partial class EnviosServiceTests
         var (p, borrador) = await BorradorListoAsync();
         var soltar = new TaskCompletionSource();
         _enviador.Barrera = soltar.Task;
-        var envio = Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen);
+        var envio = Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen, TestContext.Current.CancellationToken);
         await Esperar.HastaAsync(() => _enviador.Mensajes.Count == 1, "No ha llegado a enviar");
 
-        Assert.Equal(1, await Servicio().RecuperarAsync()); // la otra API, al arrancar
+        Assert.Equal(1, await Servicio().RecuperarAsync(TestContext.Current.CancellationToken)); // la otra API, al arrancar
         soltar.SetResult();
         var dto = (await envio)!;
 
@@ -348,11 +348,11 @@ public sealed partial class EnviosServiceTests
         var (p, borrador) = await BorradorListoAsync();
         var soltar = new TaskCompletionSource();
         _enviador.Barrera = soltar.Task;
-        var envio = Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen);
+        var envio = Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen, TestContext.Current.CancellationToken);
         await Esperar.HastaAsync(() => _enviador.Mensajes.Count == 1, "No ha llegado a enviar");
 
         await using (var db = CreateContext())
-            await db.Envios.ExecuteUpdateAsync(x => x.SetProperty(e => e.Estado, EstadoEnvio.SinConfirmar).SetProperty(e => e.Error, "Otro motivo."));
+            await db.Envios.ExecuteUpdateAsync(x => x.SetProperty(e => e.Estado, EstadoEnvio.SinConfirmar).SetProperty(e => e.Error, "Otro motivo."), cancellationToken: TestContext.Current.CancellationToken);
         soltar.SetResult();
         var dto = (await envio)!;
 
@@ -391,7 +391,7 @@ public sealed partial class EnviosServiceTests
         Assert.Equal(0, _conexion.PedidosToken);
 
         _opciones.SoloACuentaConectada = false;
-        Assert.Equal(EstadoEnvio.Enviada, (await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen))!.Estado);
+        Assert.Equal(EstadoEnvio.Enviada, (await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen, TestContext.Current.CancellationToken))!.Estado);
         Assert.Equal("rrhh@inditec.example", Assert.Single(_enviador.Mensajes).Para);
     }
 
@@ -399,9 +399,9 @@ public sealed partial class EnviosServiceTests
     public async Task Confirmar_SinDestino_400EnParaSinTocarlo()
     {
         var p = await PreparadaAsync();
-        var borrador = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var borrador = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
 
-        var error = await Assert.ThrowsAsync<ValidacionException>(() => Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen));
+        var error = await Assert.ThrowsAsync<ValidacionException>(() => Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen, TestContext.Current.CancellationToken));
 
         Assert.Equal((ValidacionCorreo.MensajeSinDestino, "para"), (error.Message, error.Campo));
         Assert.Equal(EstadoEnvio.EsperaTuOk, Assert.Single(await EnviosAsync()).Estado);
@@ -432,9 +432,9 @@ public sealed partial class EnviosServiceTests
     public async Task Confirmar_UnBorradorDescartado_Da409EnvioNoConfirmable()
     {
         var (_, borrador) = await BorradorListoAsync();
-        await Servicio().CancelarAsync(borrador.Id);
+        await Servicio().CancelarAsync(borrador.Id, TestContext.Current.CancellationToken);
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen, TestContext.Current.CancellationToken));
 
         Es409(error, CodigosEnvio.NoConfirmable, Envio.MensajeNoConfirmable);
         Assert.Empty(_enviador.Mensajes);
@@ -451,12 +451,12 @@ public sealed partial class EnviosServiceTests
             var envio = Envio.Nuevo(suya.CandidaturaId, otra.PreparacionId, Cuenta, Cuenta, "Asunto", "Cuerpo",
                 [new AdjuntoEnvio(otra.CvId, $"CV_Ana_Ejemplo_NET_Inditec_{otra.CandidaturaId}.pdf", Pdf("cv").Length, Hash(Pdf("cv")))], AhoraInicial);
             db.Envios.Add(envio);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             id = envio.Id;
         }
         var hash = Assert.Single(await EnviosAsync()).HashResumen;
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().ConfirmarAsync(id, hash));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().ConfirmarAsync(id, hash, TestContext.Current.CancellationToken));
 
         Es409(error, CodigosEnvio.SinPreparacionLista, ReglasEnvio.MensajeSinPreparacionLista);
         Assert.Equal(EstadoEnvio.EsperaTuOk, Assert.Single(await EnviosAsync()).Estado);
@@ -473,12 +473,12 @@ public sealed partial class EnviosServiceTests
         // Sin pasar por la API, que ya no deja marcarla Enviada con el borrador (otra copia de la app o una versión vieja sí).
         await using (var db = CreateContext())
         {
-            var candidatura = await db.Candidaturas.Include(c => c.Recordatorios).SingleAsync(c => c.Id == p.CandidaturaId);
+            var candidatura = await db.Candidaturas.Include(c => c.Recordatorios).SingleAsync(c => c.Id == p.CandidaturaId, cancellationToken: TestContext.Current.CancellationToken);
             candidatura.CambiarEstado(estado, AhoraInicial, Origen.Manual, estado == EstadoCandidatura.Descartada ? MotivoDescarte.Otro : null);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen, TestContext.Current.CancellationToken));
 
         Es409(error, CodigosEnvio.CandidaturaNoPreparada, ReglasEnvio.MensajeYaNoPreparada);
         Assert.Empty(_enviador.Mensajes);
@@ -486,7 +486,7 @@ public sealed partial class EnviosServiceTests
         Assert.Equal((EstadoEnvio.EsperaTuOk, (DateTime?)null, borrador.HashResumen), (guardado.Estado, guardado.ConfirmadoEn, guardado.HashResumen));
         Assert.Equal(estado, (await CandidaturaAsync(p.CandidaturaId)).Estado);
         // Se puede descartar el borrador.
-        Assert.Equal(EstadoEnvio.Cancelada, (await Servicio().CancelarAsync(borrador.Id))!.Estado);
+        Assert.Equal(EstadoEnvio.Cancelada, (await Servicio().CancelarAsync(borrador.Id, TestContext.Current.CancellationToken))!.Estado);
     }
 
     // ---------------------------------------------------------------- sin confirmar: «Sí, salió» y «No salió»
@@ -498,7 +498,7 @@ public sealed partial class EnviosServiceTests
         // Eduardo lo confirma dos días después: la candidatura y el seguimiento cuentan desde el día en que salió.
         Reloj.Avanzar(TimeSpan.FromDays(2));
 
-        var dto = (await Servicio().YaEnviadaAsync(envio.Id))!;
+        var dto = (await Servicio().YaEnviadaAsync(envio.Id, TestContext.Current.CancellationToken))!;
 
         Assert.Equal((EstadoEnvio.Enviada, (DateTime?)AhoraInicial, Envio.TextoSalioSegunEduardo, (string?)null),
             (dto.Estado, dto.FechaEnvio, dto.TextoConfirmacion, dto.Error));
@@ -520,7 +520,7 @@ public sealed partial class EnviosServiceTests
         // Salió el martes 27/10; Eduardo lo confirma el viernes 6/11: el del 3/11 ya habría pasado.
         Reloj.Avanzar(TimeSpan.FromDays(10));
 
-        await Servicio().YaEnviadaAsync(envio.Id);
+        await Servicio().YaEnviadaAsync(envio.Id, TestContext.Current.CancellationToken);
 
         var candidatura = await CandidaturaAsync(p.CandidaturaId);
         Assert.Equal((EstadoCandidatura.Enviada, (DateTime?)AhoraInicial), (candidatura.Estado, candidatura.FechaEnvio));
@@ -534,12 +534,12 @@ public sealed partial class EnviosServiceTests
     {
         var (p, envio) = await SinConfirmarAsync();
 
-        var dto = (await Servicio().NoSalioAsync(envio.Id))!;
+        var dto = (await Servicio().NoSalioAsync(envio.Id, TestContext.Current.CancellationToken))!;
 
         Assert.Equal((EstadoEnvio.Fallido, Envio.MensajeNoSalio), (dto.Estado, dto.Error));
         Assert.Equal(EstadoCandidatura.Preparada, (await CandidaturaAsync(p.CandidaturaId)).Estado);
         Assert.Equal(2, Exportador.Llamadas);
-        Assert.Equal(EstadoEnvio.EsperaTuOk, (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!.Estado);
+        Assert.Equal(EstadoEnvio.EsperaTuOk, (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!.Estado);
     }
 
     [Theory]
@@ -551,7 +551,7 @@ public sealed partial class EnviosServiceTests
         Task<EnvioDto?> Decir(int id) => yaEnviada ? Servicio().YaEnviadaAsync(id) : Servicio().NoSalioAsync(id);
 
         Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() => Decir(borrador.Id)), CodigosEnvio.NoConfirmable, Envio.MensajeNoSinConfirmar);
-        await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen);
+        await Servicio().ConfirmarAsync(borrador.Id, borrador.HashResumen, TestContext.Current.CancellationToken);
         Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() => Decir(borrador.Id)), CodigosEnvio.NoConfirmable, Envio.MensajeNoSinConfirmar);
 
         var guardado = Assert.Single(await EnviosAsync());
@@ -569,15 +569,15 @@ public sealed partial class EnviosServiceTests
         var (_, borrador) = await BorradorListoAsync();
         await PasarAEnviandoAsync(borrador.Id);
         var otra = await PreparadaAsync(empresa: "Galandor");
-        await Servicio().CrearAsync(otra.CandidaturaId, PorCorreo);
+        await Servicio().CrearAsync(otra.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken);
         Reloj.Avanzar(TimeSpan.FromMinutes(3));
 
-        Assert.Equal(1, await Servicio().RecuperarAsync());
+        Assert.Equal(1, await Servicio().RecuperarAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal([(EstadoEnvio.SinConfirmar, Envio.MensajeInterrumpido, AhoraInicial.AddMinutes(3)), (EstadoEnvio.EsperaTuOk, null, AhoraInicial)],
             (await EnviosAsync()).Select(e => (e.Estado, e.Error, e.FechaEstado)));
         Assert.Equal(1, Exportador.Llamadas);
-        Assert.Equal(0, await Servicio().RecuperarAsync());
+        Assert.Equal(0, await Servicio().RecuperarAsync(TestContext.Current.CancellationToken));
         Assert.Equal(1, Exportador.Llamadas);
     }
 
@@ -591,7 +591,7 @@ public sealed partial class EnviosServiceTests
         Assert.NotNull(otraApi);
         using var guardiaCola = new GuardiaCola(new OpcionesEjecutor("claude", [], _base, 5m, "") { RutaExclusion = bd });
 
-        Assert.Equal(0, await Servicio(guardiaCola: guardiaCola).RecuperarAsync());
+        Assert.Equal(0, await Servicio(guardiaCola: guardiaCola).RecuperarAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(EstadoEnvio.Enviando, Assert.Single(await EnviosAsync()).Estado);
         Assert.Equal(0, Exportador.Llamadas);
@@ -646,8 +646,8 @@ public sealed partial class EnviosServiceTests
     public async Task MarcarEnviadaAMano_TrasDescartarElBorradorOConfirmarQueNoSalio_Deja(bool borrador)
     {
         var (p, envio) = borrador ? await BorradorListoAsync() : await SinConfirmarAsync();
-        if (borrador) await Servicio().CancelarAsync(envio.Id);
-        else await Servicio().NoSalioAsync(envio.Id);
+        if (borrador) await Servicio().CancelarAsync(envio.Id, TestContext.Current.CancellationToken);
+        else await Servicio().NoSalioAsync(envio.Id, TestContext.Current.CancellationToken);
 
         var detalle = (await new CandidaturasService(Factory, Reloj, Exportador)
             .CambiarEstadoAsync(p.CandidaturaId, new CambiarEstadoRequest(EstadoCandidatura.Enviada)))!;

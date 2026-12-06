@@ -54,7 +54,7 @@ public sealed class RastreosApiTests : IDisposable
     [Fact]
     public async Task Escanear_DevuelveElContrato()
     {
-        var resultado = await (await PostVacioAsync(Escanear)).Content.ReadFromJsonAsync<JsonElement>();
+        var resultado = await (await PostVacioAsync(Escanear)).Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(2, resultado.GetProperty("rastreosNuevos").GetInt32());
         Assert.Equal(0, resultado.GetProperty("rastreosActualizados").GetInt32());
@@ -69,7 +69,7 @@ public sealed class RastreosApiTests : IDisposable
     {
         await EscanearAsync();
 
-        var lista = await _http.GetFromJsonAsync<JsonElement>("/api/rastreos");
+        var lista = await _http.GetFromJsonAsync<JsonElement>("/api/rastreos", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(2, lista.GetArrayLength());
         var primero = lista.EnumerateArray().Single(r => r.GetProperty("fecha").GetString() == "2026-11-09");
         Assert.Equal("TareaLunes", primero.GetProperty("origen").GetString());
@@ -77,7 +77,7 @@ public sealed class RastreosApiTests : IDisposable
         Assert.Equal(2, primero.GetProperty("pendientes").GetInt32());
         Assert.EndsWith("Z", primero.GetProperty("fechaEscaneo").GetString());
 
-        var detalle = await _http.GetFromJsonAsync<JsonElement>($"/api/rastreos/{primero.GetProperty("id").GetInt32()}");
+        var detalle = await _http.GetFromJsonAsync<JsonElement>($"/api/rastreos/{primero.GetProperty("id").GetInt32()}", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("rastreos/rastreo_2026-11-09.md", detalle.GetProperty("rutaInforme").GetString());
         Assert.StartsWith("Semana tranquila.", detalle.GetProperty("informe").GetString());
         var oferta = detalle.GetProperty("ofertas").EnumerateArray().First();
@@ -94,7 +94,7 @@ public sealed class RastreosApiTests : IDisposable
     [Fact]
     public async Task Ver_QueNoExiste_Devuelve404()
     {
-        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/api/rastreos/999")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/api/rastreos/999", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Theory]
@@ -108,20 +108,20 @@ public sealed class RastreosApiTests : IDisposable
             using var contenido = new StringContent(cuerpo, Encoding.UTF8);
             contenido.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse(tipo);
 
-            var respuesta = await _http.PostAsync(url, contenido);
+            var respuesta = await _http.PostAsync(url, contenido, TestContext.Current.CancellationToken);
 
             Assert.Equal(HttpStatusCode.UnsupportedMediaType, respuesta.StatusCode);
         }
-        Assert.Empty((await _http.GetFromJsonAsync<JsonElement>("/api/rastreos")).EnumerateArray());
+        Assert.Empty((await _http.GetFromJsonAsync<JsonElement>("/api/rastreos", cancellationToken: TestContext.Current.CancellationToken)).EnumerateArray());
     }
 
     [Fact]
     public async Task Post_SinCuerpo_Devuelve415YNoHaceNada()
     {
-        var respuesta = await _http.PostAsync(Escanear, null);
+        var respuesta = await _http.PostAsync(Escanear, null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, respuesta.StatusCode);
-        Assert.Empty((await _http.GetFromJsonAsync<JsonElement>("/api/rastreos")).EnumerateArray());
+        Assert.Empty((await _http.GetFromJsonAsync<JsonElement>("/api/rastreos", cancellationToken: TestContext.Current.CancellationToken)).EnumerateArray());
     }
 
     [Fact]
@@ -134,11 +134,11 @@ public sealed class RastreosApiTests : IDisposable
         var respuesta = await PostVacioAsync($"/api/rastreos/ofertas/{oferta.Id}/detectar");
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        var resultado = (await respuesta.Content.ReadFromJsonAsync<ResultadoDeteccionDto>(FabricaApi.Json))!;
+        var resultado = (await respuesta.Content.ReadFromJsonAsync<ResultadoDeteccionDto>(FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.False(resultado.YaExistia);
         Assert.Equal("Convertida", resultado.Oferta.Estado.ToString());
 
-        var ficha = await _http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{resultado.CandidaturaId}");
+        var ficha = await _http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{resultado.CandidaturaId}", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("Detectada", ficha.GetProperty("estado").GetString());
         Assert.Equal("Rastreo", ficha.GetProperty("origen").GetString());
         Assert.Equal(EnlaceLunesUno, ficha.GetProperty("enlace").GetString());
@@ -151,10 +151,10 @@ public sealed class RastreosApiTests : IDisposable
         Assert.Equal(registroAntes, Hash(Ruta(RutasCurriculum.ArchivoRegistro)));
 
         var otraVez = await PostVacioAsync($"/api/rastreos/ofertas/{oferta.Id}/detectar");
-        var segundo = (await otraVez.Content.ReadFromJsonAsync<ResultadoDeteccionDto>(FabricaApi.Json))!;
+        var segundo = (await otraVez.Content.ReadFromJsonAsync<ResultadoDeteccionDto>(FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.True(segundo.YaExistia);
         Assert.Equal(resultado.CandidaturaId, segundo.CandidaturaId);
-        Assert.Single((await _http.GetFromJsonAsync<JsonElement>("/api/candidaturas")).EnumerateArray());
+        Assert.Single((await _http.GetFromJsonAsync<JsonElement>("/api/candidaturas", cancellationToken: TestContext.Current.CancellationToken)).EnumerateArray());
     }
 
     [Fact]
@@ -178,12 +178,12 @@ public sealed class RastreosApiTests : IDisposable
 
         var ignorada = await PostVacioAsync($"/api/rastreos/ofertas/{ofertas[0].Id}/ignorar");
         Assert.Equal(HttpStatusCode.OK, ignorada.StatusCode);
-        Assert.Equal("Ignorada", (await ignorada.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("estado").GetString());
+        Assert.Equal("Ignorada", (await ignorada.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("estado").GetString());
 
         await PostVacioAsync($"/api/rastreos/ofertas/{ofertas[1].Id}/detectar");
         var conflicto = await PostVacioAsync($"/api/rastreos/ofertas/{ofertas[1].Id}/ignorar");
         Assert.Equal(HttpStatusCode.Conflict, conflicto.StatusCode);
-        Assert.Contains("ya está en el tablero", (await conflicto.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+        Assert.Contains("ya está en el tablero", (await conflicto.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("detail").GetString());
     }
 
     [Theory]
@@ -197,9 +197,9 @@ public sealed class RastreosApiTests : IDisposable
     [Fact]
     public async Task Escanear_ConLaTablaYaImportada_LaOfertaRepetidaSaleEnElTablero()
     {
-        var vista = await (await _http.PostAsync("/api/importacion/tabla/previsualizar", null)).Content.ReadFromJsonAsync<JsonElement>();
+        var vista = await (await _http.PostAsync("/api/importacion/tabla/previsualizar", null, TestContext.Current.CancellationToken)).Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         var claves = vista.GetProperty("filas").EnumerateArray().Select(f => f.GetProperty("clave").GetString()).ToList();
-        var aplicar = await _http.PostAsJsonAsync("/api/importacion/lote/aplicar", new { origen = "Tabla", hashRegistro = vista.GetProperty("hashRegistro").GetString(), claves });
+        var aplicar = await _http.PostAsJsonAsync("/api/importacion/lote/aplicar", new { origen = "Tabla", hashRegistro = vista.GetProperty("hashRegistro").GetString(), claves }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, aplicar.StatusCode);
 
         var resultado = await EscanearAsync();
