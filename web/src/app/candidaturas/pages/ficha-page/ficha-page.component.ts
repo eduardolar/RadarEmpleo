@@ -41,7 +41,12 @@ import { SistemaService } from '../../../core/services/sistema.service';
 import { PanelDocumentos } from '../../../documentos/components/panel-documentos/panel-documentos';
 import { PanelEnvio } from '../../../envios/components/panel-envio/panel-envio';
 import { EnviosService } from '../../../envios/services/envios.service';
-import { correoEnMarcha, envioQueSeVe, vistaEnvio } from '../../../envios/utils/vista-envio';
+import {
+  correoEnMarcha,
+  envioQueSeVe,
+  portalPrevisto,
+  vistaEnvio,
+} from '../../../envios/utils/vista-envio';
 import { abrirDialogoPreparar } from '../../../preparaciones/components/dialogo-preparar/dialogo-preparar';
 import { PanelPreparacion } from '../../../preparaciones/components/panel-preparacion/panel-preparacion';
 import { Preparacion } from '../../../preparaciones/interfaces/preparacion.interface';
@@ -278,13 +283,19 @@ export default class FichaPageComponent {
       ? 'Hay un correo sin enviar para esta candidatura: ábrelo en la ficha y envíalo o descártalo.'
       : 'Antes, di en la ficha de la candidatura si el correo salió o no.',
   );
-  /** Qué dice la preparación Lista de lo siguiente: enviarla con el correo de arriba, o nada si ya va */
+  /**
+   * Qué dice la preparación Lista de lo siguiente: enviarla con el botón de arriba (el portal si es el
+   * previsto), o nada si ya va
+   */
   protected readonly pasoEnvio = computed(() => {
     const estado = this.candidatura()?.estado;
     if ((estado !== 'Detectada' && estado !== 'Preparada') || this.correoEnMarcha()) {
       return 'hecho';
     }
-    return this.ofreceEnviarCorreo() ? 'correo' : 'otro';
+    if (!this.ofreceEnviarCorreo()) {
+      return 'otro';
+    }
+    return portalPrevisto(this.envios.canalesDe(this.id())) ? 'portal' : 'correo';
   });
   /**
    * Solo en Detectada: la preparación la pasa a Preparada. Con una Lista, no mientras se vuelve a leer la

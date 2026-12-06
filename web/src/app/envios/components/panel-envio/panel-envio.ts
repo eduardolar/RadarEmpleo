@@ -31,7 +31,7 @@ import {
 } from '../../../shared/components/dialogo-confirmacion/dialogo-confirmacion';
 import { FechaMadridPipe } from '../../../shared/pipes/fecha-madrid.pipe';
 import { AvisosService } from '../../../shared/services/avisos.service';
-import { CanalEnvio, CanalesEnvio, CODIGOS_ENVIO, Envio } from '../../interfaces/envio.interface';
+import { CODIGOS_ENVIO, Envio } from '../../interfaces/envio.interface';
 import { EnviosService } from '../../services/envios.service';
 import {
   ETIQUETA_ESTADO_ENVIO,
@@ -43,7 +43,13 @@ import {
   textoErrorEnvio,
   textoErrorPortal,
 } from '../../utils/textos-envio';
-import { envioQueSeVe, VistaEnvio, vistaEnvio } from '../../utils/vista-envio';
+import {
+  envioQueSeVe,
+  portalOfrecido,
+  portalPrevisto,
+  VistaEnvio,
+  vistaEnvio,
+} from '../../utils/vista-envio';
 import { abrirDialogoEnviarCorreo } from '../dialogo-enviar-correo/dialogo-enviar-correo';
 import { HojaSolicitud } from '../hoja-solicitud/hoja-solicitud';
 
@@ -235,22 +241,12 @@ export class PanelEnvio {
   private readonly pideCanales = computed(() =>
     this.vista() === 'nuevo' && !this.soloLectura() ? this.id() : null,
   );
-  private readonly canales = linkedSignal<number | null, CanalesEnvio | null>({
-    source: this.pideCanales,
-    computation: () => null,
-  });
-  /** El portal que se ofrece: el previsto en la preparación o, si no, el del enlace de la oferta */
-  protected readonly portal = computed<CanalEnvio | null>(() => {
-    const canales = this.canales();
-    const portal = [canales?.canalPrevisto, canales?.canalSugerido].find(
-      (canal) => canal && canal !== 'Correo' && canales?.permitidos.includes(canal),
-    );
-    return portal ?? null;
-  });
-  /** Con el portal previsto en la preparación, su botón es el relleno y el del correo va con borde */
-  protected readonly portalPrimero = computed(
-    () => this.portal() !== null && this.canales()?.canalPrevisto === this.portal(),
+  private readonly canales = computed(() =>
+    this.pideCanales() === null ? null : this.envios.canalesDe(this.id()),
   );
+  protected readonly portal = computed(() => portalOfrecido(this.canales()));
+  /** Con el portal previsto en la preparación, su botón es el relleno y el del correo va con borde */
+  protected readonly portalPrimero = computed(() => portalPrevisto(this.canales()));
   protected readonly nombreCanal = nombreCanal;
   /** Para comprobar si la oferta sigue abierta: solo un enlace https */
   protected readonly enlaceOferta = computed(() => enlaceHttps(this.candidatura().enlace));
@@ -322,9 +318,7 @@ export class PanelEnvio {
         return;
       }
       // Sin canales se ofrece solo el correo, como antes de la F10
-      const peticion = this.envios
-        .canales(id)
-        .subscribe({ next: (canales) => this.canales.set(canales), error: () => undefined });
+      const peticion = this.envios.canales(id).subscribe({ error: () => undefined });
       alLimpiar(() => peticion.unsubscribe());
     });
 

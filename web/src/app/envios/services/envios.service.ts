@@ -91,11 +91,22 @@ export class EnviosService {
     );
   }
 
-  /** Por qué canales se puede enviar la candidatura */
+  /** Los canales de cada candidatura que se han pedido: los leen el panel y la ficha */
+  private readonly _canales = signal<ReadonlyMap<number, CanalesEnvio>>(new Map());
+
+  /** Por qué canales se puede enviar la candidatura; los deja en `canalesDe` */
   canales(candidaturaId: number): Observable<CanalesEnvio> {
-    return this.http
-      .get<CanalesEnvio>(`${URL_CANDIDATURAS}/${candidaturaId}/envios/canales`)
-      .pipe(conErrorApi());
+    return this.http.get<CanalesEnvio>(`${URL_CANDIDATURAS}/${candidaturaId}/envios/canales`).pipe(
+      tap((canales) =>
+        this._canales.update((actuales) => new Map(actuales).set(candidaturaId, canales)),
+      ),
+      conErrorApi(),
+    );
+  }
+
+  /** Los últimos que se conocen de la candidatura, o null (lee la signal) */
+  canalesDe(candidaturaId: number): CanalesEnvio | null {
+    return this._canales().get(candidaturaId) ?? null;
   }
 
   /** La hoja de una solicitud por portal (también desde el móvil, sin acciones) */

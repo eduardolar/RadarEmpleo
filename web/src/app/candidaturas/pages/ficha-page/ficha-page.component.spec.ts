@@ -1909,6 +1909,19 @@ describe('FichaPageComponent', () => {
         expect(siguientePaso()).toContain('envíala con «Revisar y enviar por correo», arriba');
       });
 
+      it('con un portal previsto, el siguiente paso dice que la envíe por el portal', async () => {
+        await entrar('Preparada', [lista()]);
+
+        http.expectOne('/api/candidaturas/1/envios/canales').flush({
+          canalPrevisto: 'InfoJobs',
+          canalSugerido: 'InfoJobs',
+          permitidos: ['Correo', 'InfoJobs'],
+        });
+        await pasan(MARGEN_PINTADO_MS);
+
+        expect(siguientePaso()).toContain('envíala con «Enviar por el portal», arriba');
+      });
+
       it('sin la preparación Lista no sale y «Marcar enviada» sigue siendo el paso siguiente', async () => {
         await entrar('Preparada', []);
         expect(botonPanel('Revisar y enviar por correo')).toBeUndefined();
