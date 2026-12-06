@@ -262,6 +262,12 @@ export class RespuestasHabituales {
     );
   }
 
+  /** En la pregunta, Intro pasa a la respuesta: enviar ya diría que la respuesta está vacía */
+  protected alPulsarIntroPregunta(evento: Event): void {
+    evento.preventDefault();
+    this.elemento.nativeElement.querySelector<HTMLElement>('#respuesta-habitual')?.focus();
+  }
+
   /** En la respuesta, Intro acepta (tiene que ir en una línea) */
   protected alPulsarIntro(evento: Event): void {
     evento.preventDefault();

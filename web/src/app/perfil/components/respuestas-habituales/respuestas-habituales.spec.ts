@@ -214,6 +214,22 @@ describe('RespuestasHabituales', () => {
     expect(document.activeElement?.id).toBe('editar-respuesta-0');
   });
 
+  it('Intro en la pregunta pasa a la respuesta sin enviar ni enseñar errores', async () => {
+    await crear(perfilCon(RESPUESTAS), true);
+    await pulsar('Añadir');
+    await escribir('pregunta-habitual', 'Preaviso');
+
+    const intro = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    elemento().querySelector('#pregunta-habitual')!.dispatchEvent(intro);
+    await fixture.whenStable();
+
+    expect(intro.defaultPrevented).toBe(true);
+    expect(document.activeElement?.id).toBe('respuesta-habitual');
+    expect(elemento().querySelector('form')).not.toBeNull();
+    expect(elemento().querySelector('mat-error')).toBeNull();
+    expect(elemento().querySelectorAll('li').length).toBe(3);
+  });
+
   it('Esc cierra la respuesta sin cambiarla y el foco vuelve a su «Editar»', async () => {
     await crear(perfilCon(RESPUESTAS), true);
     await pulsar('Editar «¿Tienes carnet de conducir?»');
