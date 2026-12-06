@@ -180,7 +180,7 @@ public sealed class RastreoApiTests : IDisposable
         var rastreoId = ok.GetProperty("rastreoId").GetInt32();
 
         // El rastreo nuevo, por la API de la bandeja: origen App, con sus tres ofertas pendientes.
-        var rastreo = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{rastreoId}", FabricaApi.Json))!;
+        var rastreo = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{rastreoId}", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(OrigenRastreo.App, rastreo.Origen);
         Assert.Equal(new DateOnly(2026, 11, 16), rastreo.Fecha);
         Assert.Equal($"rastreos/{InformeDeHoy}", rastreo.RutaInforme);
@@ -190,11 +190,11 @@ public sealed class RastreoApiTests : IDisposable
         Assert.All(rastreo.Ofertas, o => Assert.Null(o.MotivoApartada));
         await using (var db = await BdAsync())
         {
-            Assert.Equal(id, (await db.Rastreos.SingleAsync(r => r.Id == rastreoId)).EjecucionAgenteId);
-            Assert.Equal(1, await db.Rastreos.CountAsync(r => r.Origen == OrigenRastreo.App));
+            Assert.Equal(id, (await db.Rastreos.SingleAsync(r => r.Id == rastreoId, cancellationToken: TestContext.Current.CancellationToken)).EjecucionAgenteId);
+            Assert.Equal(1, await db.Rastreos.CountAsync(r => r.Origen == OrigenRastreo.App, cancellationToken: TestContext.Current.CancellationToken));
             // El informe que se le dejó escribir queda apuntado en la ejecución.
-            Assert.Equal($$"""{"informe":"{{InformeDeHoy}}"}""", (await db.EjecucionesAgente.SingleAsync()).ParametrosJson);
-            var guardado = (await db.EjecucionesAgente.SingleAsync()).ResultadoJson!;
+            Assert.Equal($$"""{"informe":"{{InformeDeHoy}}"}""", (await db.EjecucionesAgente.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).ParametrosJson);
+            var guardado = (await db.EjecucionesAgente.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).ResultadoJson!;
             Assert.Contains("\"encaje\":\"TiroLargo\"", guardado);
             Assert.Contains(Oferta1, guardado);
             Assert.Empty(db.Candidaturas);
@@ -231,15 +231,15 @@ public sealed class RastreoApiTests : IDisposable
         var falso = (EjecutorClaudeFalso)fabrica.Services.GetRequiredService<IEjecutorClaude>();
         falso.Programar(TareaAgente.Rastreo, new RespuestaFalsa(Salida: SalidaDeEjemplo()));
 
-        var id = (await LeerAsync(await http.PostAsync(Url, new StringContent("{}", Encoding.UTF8, "application/json")), HttpStatusCode.Accepted))
+        var id = (await LeerAsync(await http.PostAsync(Url, new StringContent("{}", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken), HttpStatusCode.Accepted))
             .GetProperty("id").GetInt32();
         await Esperar.HastaAsync(() => http.GetFromJsonAsync<JsonElement>($"/api/agentes/ejecuciones/{id}"),
             e => e.GetProperty("estado").GetString() is "Ok" or "Error" or "Cancelada", e => $"La ejecución {id} sigue en {e.GetProperty("estado")}.");
 
         var peticion = Assert.Single(falso.Peticiones);
         Assert.Equal(new[] { "--model", "sonnet" }, peticion.Argumentos.SkipWhile(a => a != "--model").Take(2));
-        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
-        var ejecucion = await db.EjecucionesAgente.SingleAsync();
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+        var ejecucion = await db.EjecucionesAgente.SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(EstadoEjecucion.Ok, ejecucion.Estado);
         Assert.Equal("sonnet", ejecucion.Modelo);
     }
@@ -262,11 +262,11 @@ public sealed class RastreoApiTests : IDisposable
         Assert.Equal("rastreo_2026-11-16_4.md", ConstructorArgumentos.NombreInformeDe(Assert.Single(Falso.Peticiones).Argumentos));
         Assert.True(File.Exists(Ruta("rastreos", "rastreo_2026-11-16_4.md")));
         Assert.Equal(hashLunes, Hash(lunes));
-        var rastreo = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{ok.GetProperty("rastreoId").GetInt32()}", FabricaApi.Json))!;
+        var rastreo = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{ok.GetProperty("rastreoId").GetInt32()}", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal("rastreos/rastreo_2026-11-16_4.md", rastreo.RutaInforme);
         Assert.Equal(OrigenRastreo.App, rastreo.Origen);
         await using var db = await BdAsync();
-        var delLunes = await db.Rastreos.SingleAsync(r => r.Clave == $"rastreos/{InformeDeHoy}");
+        var delLunes = await db.Rastreos.SingleAsync(r => r.Clave == $"rastreos/{InformeDeHoy}", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(OrigenRastreo.TareaLunes, delLunes.Origen);
         Assert.Null(delLunes.EjecucionAgenteId);
         // La del lunes de hoy ya iba entre las vistas.
@@ -345,14 +345,14 @@ public sealed class RastreoApiTests : IDisposable
         EsError(error, MensajesEjecucion.SalidaNoValida);
         var id = error.GetProperty("id").GetInt32();
         await using (var db = await BdAsync())
-            Assert.Null((await db.EjecucionesAgente.SingleAsync()).ResultadoJson);
+            Assert.Null((await db.EjecucionesAgente.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).ResultadoJson);
         (string, EstadoOfertaRastreo, string?)[] esperadas =
         [
             (Oferta1, EstadoOfertaRastreo.Ignorada, "El rastreo no terminó bien y nadie ha comprobado esta oferta."),
             (OfertaDeFuera, EstadoOfertaRastreo.Ignorada, "El enlace no es de un portal conocido: ábrelo con cuidado."),
             (OfertaSoloEnElInforme, EstadoOfertaRastreo.Ignorada, "El rastreo no terminó bien y nadie ha comprobado esta oferta.")
         ];
-        var rastreo = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{error.GetProperty("rastreoId").GetInt32()}", FabricaApi.Json))!;
+        var rastreo = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{error.GetProperty("rastreoId").GetInt32()}", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(OrigenRastreo.App, rastreo.Origen);
         Assert.Equal(esperadas, rastreo.Ofertas.Select(o => (o.Enlace, o.Estado, o.MotivoApartada)).ToArray());
 
@@ -361,7 +361,7 @@ public sealed class RastreoApiTests : IDisposable
         Assert.Equal((0, 0, 0), (escaneo.RastreosNuevos, escaneo.RastreosActualizados, escaneo.OfertasNuevas));
         Assert.Equal(esperadas, ofertas.Where(o => o.Rastreo.Id == rastreo.Id).Select(o => (o.Oferta.Enlace, o.Oferta.Estado, o.Oferta.MotivoApartada)).ToArray());
         await using var bd = await BdAsync();
-        Assert.Equal(id, (await bd.Rastreos.SingleAsync(r => r.Id == rastreo.Id)).EjecucionAgenteId);
+        Assert.Equal(id, (await bd.Rastreos.SingleAsync(r => r.Id == rastreo.Id, cancellationToken: TestContext.Current.CancellationToken)).EjecucionAgenteId);
     }
 
     /// <summary>
@@ -381,9 +381,9 @@ public sealed class RastreoApiTests : IDisposable
         };
 
         var id = (await LeerAsync(await PostAsync(), HttpStatusCode.Accepted)).GetProperty("id").GetInt32();
-        await escrito.Task.WaitAsync(Esperar.Tope);
+        await escrito.Task.WaitAsync(Esperar.Tope, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, (await _http.PostAsync($"/api/agentes/ejecuciones/{id}/cancelar",
-            new StringContent("{}", Encoding.UTF8, "application/json"))).StatusCode);
+            new StringContent("{}", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken)).StatusCode);
         var cancelada = await EsperarAsync(id, "Cancelada");
         Assert.Equal("Cancelada", cancelada.GetProperty("estado").GetString());
         Assert.Equal(JsonValueKind.Null, cancelada.GetProperty("rastreoId").ValueKind);
@@ -400,7 +400,7 @@ public sealed class RastreoApiTests : IDisposable
         ], suyas.Select(o => (o.Oferta.Enlace, o.Oferta.Estado, o.Oferta.MotivoApartada)).ToArray());
         Assert.All(suyas, o => Assert.Equal(OrigenRastreo.App, o.Rastreo.Origen));
         // La ejecución cancelada ya enseña su rastreo.
-        var despues = await _http.GetFromJsonAsync<JsonElement>($"/api/agentes/ejecuciones/{id}");
+        var despues = await _http.GetFromJsonAsync<JsonElement>($"/api/agentes/ejecuciones/{id}", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(suyas[0].Rastreo.Id, despues.GetProperty("rastreoId").GetInt32());
         // Los de los lunes siguen con sus pendientes de siempre: no se filtran.
         Assert.Contains(ofertas, o => o.Rastreo.Origen == OrigenRastreo.TareaLunes && o.Oferta.Estado == EstadoOfertaRastreo.Pendiente
@@ -434,7 +434,7 @@ public sealed class RastreoApiTests : IDisposable
             "1 oferta apartada porque su enlace no es de un portal conocido o lleva datos de más: mírala antes de descartarla. " +
             "1 oferta apartada que no estaba en la respuesta de Claude: mírala antes de descartarla.",
             ok.GetProperty("resumen").GetString());
-        var rastreo = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{ok.GetProperty("rastreoId").GetInt32()}", FabricaApi.Json))!;
+        var rastreo = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{ok.GetProperty("rastreoId").GetInt32()}", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(
         [
             (Oferta1, EstadoOfertaRastreo.Pendiente, null),
@@ -456,24 +456,24 @@ public sealed class RastreoApiTests : IDisposable
         var fallida = await RastrearAsync("Error");
         EsError(fallida, MensajesEjecucion.SalidaNoValida);
         var rastreoFallido = fallida.GetProperty("rastreoId").GetInt32();
-        var antes = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{rastreoFallido}", FabricaApi.Json))!;
+        var antes = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{rastreoFallido}", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal((3, 0), (antes.Total, antes.Pendientes));
 
         Programar();
         var respuesta = await _http.PostAsync($"/api/agentes/ejecuciones/{fallida.GetProperty("id").GetInt32()}/reintentar",
-            new StringContent("{}", Encoding.UTF8, "application/json"));
+            new StringContent("{}", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
         var ok = await EsperarAsync((await LeerAsync(respuesta, HttpStatusCode.Accepted)).GetProperty("id").GetInt32(), "Ok");
 
         Assert.Equal("Ok", ok.GetProperty("estado").GetString());
         Assert.Equal("3 ofertas nuevas en el rastreo de hoy. 1 portal sin revisar.", ok.GetProperty("resumen").GetString());
-        var nuevo = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{ok.GetProperty("rastreoId").GetInt32()}", FabricaApi.Json))!;
+        var nuevo = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{ok.GetProperty("rastreoId").GetInt32()}", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.NotEqual(rastreoFallido, nuevo.Id);
         Assert.Equal("rastreos/rastreo_2026-11-16_2.md", nuevo.RutaInforme);
         Assert.Equal((3, 3), (nuevo.Total, nuevo.Pendientes));
         Assert.All(nuevo.Ofertas, o => Assert.Equal((EstadoOfertaRastreo.Pendiente, (string?)null), (o.Estado, o.MotivoApartada)));
         Assert.Equal(Oferta1, nuevo.Ofertas[0].Enlace);
         // En el fallido ya no queda ninguna: cada oferta está una sola vez.
-        var despues = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{rastreoFallido}", FabricaApi.Json))!;
+        var despues = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{rastreoFallido}", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(0, despues.Total);
         // Y al reintentar no fueron como «ya vistas»: si no, Claude no las habría vuelto a proponer.
         var prompts = Falso.Peticiones.Select(p => p.EntradaEstandar).ToList();
@@ -560,7 +560,7 @@ public sealed class RastreoApiTests : IDisposable
         Assert.Equal(JsonValueKind.Null, error.GetProperty("rastreoId").ValueKind);
         await NingunRastreoDeLaAppAsync();
         await using var db = await BdAsync();
-        Assert.Null((await db.EjecucionesAgente.SingleAsync()).ResultadoJson);
+        Assert.Null((await db.EjecucionesAgente.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).ResultadoJson);
         // El informe se queda donde lo dejó (la app nunca borra nada en Curriculum); el siguiente «Buscar» lo aparta entero.
         Assert.True(File.Exists(Ruta("rastreos", InformeDeHoy)));
     }
@@ -613,9 +613,9 @@ public sealed class RastreoApiTests : IDisposable
         };
 
         var id = (await LeerAsync(await PostAsync(), HttpStatusCode.Accepted)).GetProperty("id").GetInt32();
-        await escrito.Task.WaitAsync(Esperar.Tope);
+        await escrito.Task.WaitAsync(Esperar.Tope, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, (await _http.PostAsync($"/api/agentes/ejecuciones/{id}/cancelar",
-            new StringContent("{}", Encoding.UTF8, "application/json"))).StatusCode);
+            new StringContent("{}", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken)).StatusCode);
         var cancelada = await EsperarAsync(id, "Cancelada");
 
         Assert.Equal("Cancelada", cancelada.GetProperty("estado").GetString());
@@ -684,13 +684,13 @@ public sealed class RastreoApiTests : IDisposable
             "1 oferta apartada porque su enlace no es de un portal conocido o lleva datos de más: mírala antes de descartarla. " +
             "1 oferta apartada que no estaba en la respuesta de Claude: mírala antes de descartarla.",
             ok.GetProperty("resumen").GetString());
-        var rastreo = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{ok.GetProperty("rastreoId").GetInt32()}", FabricaApi.Json))!;
+        var rastreo = (await _http.GetFromJsonAsync<RastreoDetalleDto>($"/api/rastreos/{ok.GetProperty("rastreoId").GetInt32()}", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(
             [(buena, EstadoOfertaRastreo.Pendiente), (deFuera, EstadoOfertaRastreo.Ignorada), (soloEnElInforme, EstadoOfertaRastreo.Ignorada)],
             rastreo.Ofertas.Select(o => (o.Enlace, o.Estado)).ToArray());
         Assert.Equal((3, 1), (rastreo.Total, rastreo.Pendientes));
         // El motivo llega al front tal cual, en la oferta del rastreo.
-        var json = await _http.GetFromJsonAsync<JsonElement>($"/api/rastreos/{rastreo.Id}");
+        var json = await _http.GetFromJsonAsync<JsonElement>($"/api/rastreos/{rastreo.Id}", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal<IEnumerable<string?>>(
             [null, "El enlace no es de un portal conocido: ábrelo con cuidado.", "No estaba en la respuesta de Claude."],
             json.GetProperty("ofertas").EnumerateArray().Select(o => o.GetProperty("motivoApartada").GetString()).ToList());
@@ -714,13 +714,13 @@ public sealed class RastreoApiTests : IDisposable
         Assert.Null(repetida.Headers.Location);
 
         Assert.Equal(HttpStatusCode.OK, (await _http.PostAsync($"/api/agentes/ejecuciones/{id}/cancelar",
-            new StringContent("{}", Encoding.UTF8, "application/json"))).StatusCode);
+            new StringContent("{}", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken)).StatusCode);
         var cancelada = await EsperarAsync(id, "Cancelada");
         Assert.Equal("Cancelada", cancelada.GetProperty("estado").GetString());
         Assert.Single(Falso.Peticiones);
         Assert.Equal(1, Falso.Canceladas);
         await using var db = await BdAsync();
-        Assert.Equal(1, await db.EjecucionesAgente.CountAsync());
+        Assert.Equal(1, await db.EjecucionesAgente.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.False(File.Exists(Ruta("rastreos", InformeDeHoy)));
     }
 
@@ -749,13 +749,13 @@ public sealed class RastreoApiTests : IDisposable
         gastada.Empezar(Ahora.AddHours(-1), null, null);
         gastada.Terminar(Ahora.AddHours(-1), tope - 3.00m + 0.01m, 3, null, "x", null, null, null);
         db.EjecucionesAgente.Add(gastada);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         Assert.Equal(MensajesEjecucion.TopeDiario, await ConflictoAsync());
 
         Directory.Delete(_fabrica.CarpetaCurriculum, recursive: true);
         Assert.Equal(RutasCurriculum.MensajeSinCarpeta, await ConflictoAsync());
 
-        Assert.Equal(1, await db.EjecucionesAgente.CountAsync());
+        Assert.Equal(1, await db.EjecucionesAgente.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Empty(Falso.Peticiones);
     }
 
@@ -765,12 +765,12 @@ public sealed class RastreoApiTests : IDisposable
         Programar();
         // Se encola con el perfil bien y se vacía antes de que le toque: la cola lleva delante una que no responde.
         Falso.Programar(TareaAgente.ExtraerRegistro, new RespuestaFalsa(ModoFalso.NoResponde));
-        var delante = (await LeerAsync(await _http.PostAsync("/api/agentes/extraer-registro", new StringContent("{}", Encoding.UTF8, "application/json")),
+        var delante = (await LeerAsync(await _http.PostAsync("/api/agentes/extraer-registro", new StringContent("{}", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken),
             HttpStatusCode.Accepted)).GetProperty("id").GetInt32();
         var id = (await LeerAsync(await PostAsync(), HttpStatusCode.Accepted)).GetProperty("id").GetInt32();
         await EsperarAsync(delante, "EnCurso");
         File.WriteAllText(RutaPerfil, "");
-        await _http.PostAsync($"/api/agentes/ejecuciones/{delante}/cancelar", new StringContent("{}", Encoding.UTF8, "application/json"));
+        await _http.PostAsync($"/api/agentes/ejecuciones/{delante}/cancelar", new StringContent("{}", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
 
         var error = await EsperarAsync(id, "Error");
 
@@ -787,7 +787,7 @@ public sealed class RastreoApiTests : IDisposable
     public async Task Rastreo_SinJson_Da415YNoCreaNada(string tipo)
     {
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await PostAsync(tipo: tipo)).StatusCode);
-        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await _http.PostAsync(Url, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await _http.PostAsync(Url, null, TestContext.Current.CancellationToken)).StatusCode);
 
         await using var db = await BdAsync();
         Assert.Empty(db.EjecucionesAgente);

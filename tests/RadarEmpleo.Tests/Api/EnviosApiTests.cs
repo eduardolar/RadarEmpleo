@@ -275,13 +275,13 @@ public sealed class EnviosApiTests
             switch (caso)
             {
                 case CasoCrear.YaEnviada:
-                    (await db.Candidaturas.SingleAsync(c => c.Id == p.CandidaturaId))
+                    (await db.Candidaturas.SingleAsync(c => c.Id == p.CandidaturaId, cancellationToken: TestContext.Current.CancellationToken))
                         .CambiarEstado(EstadoCandidatura.Enviada, Ahora.AddHours(-1), Origen.Manual);
                     break;
                 case CasoCrear.PreparacionActiva:
                     var otra = Preparacion.Nueva(p.CandidaturaId, "CV_Persona.docx", "NET", true, Semana, Ahora.AddHours(-1));
                     db.Preparaciones.Add(otra);
-                    await db.SaveChangesAsync();
+                    await db.SaveChangesAsync(TestContext.Current.CancellationToken);
                     activa = otra.Id;
                     break;
                 case CasoCrear.SinAdjuntos:
@@ -291,7 +291,7 @@ public sealed class EnviosApiTests
                     File.WriteAllBytes(RutaEnDisco(fabrica, NombreCv), Pdf("retocado en Word"));
                     break;
             }
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         using var respuesta = await Post(http, $"/api/candidaturas/{p.CandidaturaId}/envios", new { canal = "Correo" });
@@ -338,10 +338,10 @@ public sealed class EnviosApiTests
         var p = await PreparadaAsync(fabrica);
         var borrador = await BorradorAsync(fabrica, p);
 
-        var uno = await http.GetFromJsonAsync<JsonElement>($"/api/envios/{borrador.Id}");
-        var lista = await http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{p.CandidaturaId}/envios");
-        using var noExiste = await http.GetAsync("/api/envios/999");
-        using var sinCandidatura = await http.GetAsync("/api/candidaturas/999/envios");
+        var uno = await http.GetFromJsonAsync<JsonElement>($"/api/envios/{borrador.Id}", cancellationToken: TestContext.Current.CancellationToken);
+        var lista = await http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{p.CandidaturaId}/envios", cancellationToken: TestContext.Current.CancellationToken);
+        using var noExiste = await http.GetAsync("/api/envios/999", TestContext.Current.CancellationToken);
+        using var sinCandidatura = await http.GetAsync("/api/candidaturas/999/envios", TestContext.Current.CancellationToken);
 
         Assert.Equal((borrador.Id, borrador.HashResumen, (true, true, true, false)), (Id(uno), Hash(uno), Puede(uno)));
         Assert.Equal(uno.GetRawText(), Assert.Single(lista.EnumerateArray()).GetRawText());
@@ -362,8 +362,8 @@ public sealed class EnviosApiTests
         var p = await PreparadaAsync(fabrica);
         var borrador = await BorradorAsync(fabrica, p);
 
-        var uno = await http.GetFromJsonAsync<JsonElement>($"/api/envios/{borrador.Id}");
-        var lista = await http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{p.CandidaturaId}/envios");
+        var uno = await http.GetFromJsonAsync<JsonElement>($"/api/envios/{borrador.Id}", cancellationToken: TestContext.Current.CancellationToken);
+        var lista = await http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{p.CandidaturaId}/envios", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(("EsperaTuOk", borrador.HashResumen, (false, false, false, false)), (Estado(uno), Hash(uno), Puede(uno)));
         Assert.Equal(uno.GetRawText(), Assert.Single(lista.EnumerateArray()).GetRawText());
@@ -391,8 +391,8 @@ public sealed class EnviosApiTests
         var p = await PreparadaAsync(fabrica, informe: informe);
         var borrador = await BorradorAsync(fabrica, p);
 
-        var uno = await http.GetFromJsonAsync<JsonElement>($"/api/envios/{borrador.Id}");
-        var lista = await http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{p.CandidaturaId}/envios");
+        var uno = await http.GetFromJsonAsync<JsonElement>($"/api/envios/{borrador.Id}", cancellationToken: TestContext.Current.CancellationToken);
+        var lista = await http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{p.CandidaturaId}/envios", cancellationToken: TestContext.Current.CancellationToken);
 
         var esperado = "El revisor ha visto esto en partes que la app no cambia: en el CV, revisa el teléfono. Cierra esta ventana, " +
             (conBoton
@@ -455,7 +455,7 @@ public sealed class EnviosApiTests
             cuerpo = cuerpo ?? borrador.Cuerpo,
             adjuntosIds = adjuntos ?? [p.CvId, p.CartaId],
             hashResumen = borrador.HashResumen
-        });
+        }, cancellationToken: TestContext.Current.CancellationToken);
 
         await Es400(respuesta, campo, mensaje);
         Assert.Equal(borrador.HashResumen, Assert.Single(await EnviosAsync(fabrica)).HashResumen);
@@ -469,7 +469,7 @@ public sealed class EnviosApiTests
         var p = await PreparadaAsync(fabrica);
         var borrador = await BorradorAsync(fabrica, p);
 
-        using var respuesta = await http.PutAsJsonAsync($"/api/envios/{borrador.Id}/correo", new { para = "", asunto = "A", cuerpo = "B" });
+        using var respuesta = await http.PutAsJsonAsync($"/api/envios/{borrador.Id}/correo", new { para = "", asunto = "A", cuerpo = "B" }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
         var errores = (await Leer(respuesta)).GetProperty("errors");
@@ -483,7 +483,7 @@ public sealed class EnviosApiTests
         using var fabrica = Fabrica();
         using var http = fabrica.CreateClient();
         var p = await PreparadaAsync(fabrica);
-        var borrador = await Leer(await http.GetAsync($"/api/envios/{(await BorradorAsync(fabrica, p)).Id}"));
+        var borrador = await Leer(await http.GetAsync($"/api/envios/{(await BorradorAsync(fabrica, p)).Id}", TestContext.Current.CancellationToken));
         var editado = await Leer(await Put(http, borrador, asunto: "Otro asunto"));
 
         await Es409(await Put(http, borrador, asunto: "Desde otra pestaña"), CodigosEnvio.ResumenCambiado, EnviosService.MensajeResumenCambiado);
@@ -494,7 +494,7 @@ public sealed class EnviosApiTests
         Assert.Equal((EstadoEnvio.Cancelada, "Otro asunto"), Assert.Single(await EnviosAsync(fabrica)) is var e ? (e.Estado, e.Asunto) : default);
 
         using var noExiste = await http.PutAsJsonAsync("/api/envios/999/correo",
-            new { para = "", asunto = "A", cuerpo = "B", adjuntosIds = new[] { 1 }, hashResumen = "x" });
+            new { para = "", asunto = "A", cuerpo = "B", adjuntosIds = new[] { 1 }, hashResumen = "x" }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, noExiste.StatusCode);
         Assert.Equal(EnviosController.MensajeNoEncontrado, (await Leer(noExiste)).GetProperty("detail").GetString());
     }
@@ -591,7 +591,7 @@ public sealed class EnviosApiTests
         var rechazado = await Leer(await Confirmar(http, listo));
 
         Assert.Equal(("EsperaTuOk", EnviadorGraph.MotivoCaducado), (Estado(rechazado), rechazado.GetProperty("error").GetString()));
-        var correo = await http.GetFromJsonAsync<JsonElement>("/api/correo/estado");
+        var correo = await http.GetFromJsonAsync<JsonElement>("/api/correo/estado", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(("Caducado", Cuenta, ConexionCorreo.MotivoCaducado),
             (correo.GetProperty("estado").GetString(), correo.GetProperty("cuenta").GetString(), correo.GetProperty("motivo").GetString()));
         await Es409(await Confirmar(http, rechazado), CodigosCorreo.NoConectado, ConexionCorreo.MensajeNoConectado);
@@ -775,7 +775,7 @@ public sealed class EnviosApiTests
 
         await using var db = await BdAsync(fabrica);
         var candidatura = await db.Candidaturas.AsNoTracking().Include(c => c.Recordatorios).Include(c => c.Historial)
-            .SingleAsync(c => c.Id == p.CandidaturaId);
+            .SingleAsync(c => c.Id == p.CandidaturaId, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((EstadoCandidatura.Preparada, (DateTime?)null, 0, EstadoCandidatura.Preparada),
             (candidatura.Estado, candidatura.FechaEnvio, candidatura.Recordatorios.Count, candidatura.Historial.MaxBy(c => c.Id)!.A));
     }
@@ -791,9 +791,9 @@ public sealed class EnviosApiTests
         await using (var db = await BdAsync(fabrica))
         {
             var enviada = await db.Candidaturas.Include(c => c.Recordatorios).Include(c => c.Historial)
-                .SingleAsync(c => c.Id == p.CandidaturaId);
+                .SingleAsync(c => c.Id == p.CandidaturaId, cancellationToken: TestContext.Current.CancellationToken);
             enviada.CambiarEstado(EstadoCandidatura.Enviada, Ahora, Origen.Manual);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         var entrevista = await Leer(await Post(http, $"/api/candidaturas/{p.CandidaturaId}/estado", new { estado = "Entrevista" }));
         var cambioId = entrevista.GetProperty("historial").EnumerateArray().Last().GetProperty("id").GetInt32();
@@ -802,7 +802,7 @@ public sealed class EnviosApiTests
             "CorreoEnMarcha", ReglasEnvio.MensajeCorreoSinConfirmar);
 
         await using var despues = await BdAsync(fabrica);
-        var candidatura = await despues.Candidaturas.AsNoTracking().Include(c => c.Historial).SingleAsync(c => c.Id == p.CandidaturaId);
+        var candidatura = await despues.Candidaturas.AsNoTracking().Include(c => c.Historial).SingleAsync(c => c.Id == p.CandidaturaId, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((EstadoCandidatura.Entrevista, cambioId), (candidatura.Estado, candidatura.Historial.MaxBy(c => c.Id)!.Id));
         Assert.Equal(EstadoEnvio.SinConfirmar, Assert.Single(await EnviosAsync(fabrica)).Estado);
     }
@@ -913,7 +913,7 @@ public sealed class EnviosApiTests
                 peticion.Headers.Add("Origin", "http://localhost:8099");
             }
 
-            using var respuesta = await http.SendAsync(peticion);
+            using var respuesta = await http.SendAsync(peticion, TestContext.Current.CancellationToken);
 
             Assert.Equal((HttpStatusCode.Forbidden, esperado), (respuesta.StatusCode, (await Leer(respuesta)).GetProperty("detail").GetString()));
         }
@@ -941,7 +941,7 @@ public sealed class EnviosApiTests
         foreach (var tipo in new[] { "text/plain", "application/x-www-form-urlencoded" })
         {
             using var peticion = Peticion(indice, p.CandidaturaId, borrador.Id, tipo);
-            using var respuesta = await http.SendAsync(peticion);
+            using var respuesta = await http.SendAsync(peticion, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.UnsupportedMediaType, respuesta.StatusCode);
         }
 
@@ -961,11 +961,11 @@ public sealed class EnviosApiTests
         var p = await PreparadaAsync(fabrica);
         await using (var db = await BdAsync(fabrica))
         {
-            (await db.Candidaturas.SingleAsync(c => c.Id == p.CandidaturaId)).Enlace = "https://www.linkedin.com/jobs/view/4000000002";
-            await db.SaveChangesAsync();
+            (await db.Candidaturas.SingleAsync(c => c.Id == p.CandidaturaId, cancellationToken: TestContext.Current.CancellationToken)).Enlace = "https://www.linkedin.com/jobs/view/4000000002";
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        using var canales = await http.GetAsync($"/api/candidaturas/{p.CandidaturaId}/envios/canales");
+        using var canales = await http.GetAsync($"/api/candidaturas/{p.CandidaturaId}/envios/canales", TestContext.Current.CancellationToken);
         var losCanales = await Leer(canales);
         Assert.Equal(("Correo", "LinkedIn"),
             (losCanales.GetProperty("canalPrevisto").GetString(), losCanales.GetProperty("canalSugerido").GetString()));
@@ -983,13 +983,13 @@ public sealed class EnviosApiTests
         Assert.Equal(HttpStatusCode.Forbidden, crearMovil.StatusCode);
         using var yaMovil = await Post(http2, $"/api/envios/{Id(envio)}/ya-la-he-enviado", new { hashResumen = new string('a', 64) });
         Assert.Equal(HttpStatusCode.Forbidden, yaMovil.StatusCode);
-        using var hojaMovil = await http2.GetAsync($"/api/envios/{Id(envio)}/hoja");
+        using var hojaMovil = await http2.GetAsync($"/api/envios/{Id(envio)}/hoja", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, hojaMovil.StatusCode);
 
         // Un perfil guardado en Windows-1252 no se lee: la hoja sale igual, sin respuestas habituales.
         File.WriteAllBytes(Path.Combine(fabrica.CarpetaCurriculum, "perfil-busqueda.md"),
             System.Text.Encoding.Latin1.GetBytes("# Perfil\n\n## Respuestas habituales de formularios\n\n- **¿Disponibilidad?**: Inmediata\n"));
-        using var hoja = await http.GetAsync($"/api/envios/{Id(envio)}/hoja");
+        using var hoja = await http.GetAsync($"/api/envios/{Id(envio)}/hoja", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, hoja.StatusCode);
         var laHoja = await Leer(hoja);
         Assert.Equal(["adjuntos", "avisos", "canal", "enlace", "envioId", "hashResumen", "puedeDecirQueLaEnviaste", "respuestasHabituales",
@@ -1011,7 +1011,7 @@ public sealed class EnviosApiTests
             Assert.Equal(("Enviada", "Solicitud enviada"), (Estado(dto), dto.GetProperty("textoConfirmacion").GetString()));
         }
         await using var despues = await BdAsync(fabrica);
-        var candidatura = await despues.Candidaturas.AsNoTracking().Include(c => c.Notas).SingleAsync(c => c.Id == p.CandidaturaId);
+        var candidatura = await despues.Candidaturas.AsNoTracking().Include(c => c.Notas).SingleAsync(c => c.Id == p.CandidaturaId, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((EstadoCandidatura.Enviada, 1), (candidatura.Estado, candidatura.Notas.Count));
     }
 
@@ -1022,14 +1022,14 @@ public sealed class EnviosApiTests
         var p = await PreparadaAsync(fabrica);
         await using (var db = await BdAsync(fabrica))
         {
-            (await db.Candidaturas.SingleAsync(c => c.Id == p.CandidaturaId)).Enlace = "https://www.linkedin.com/jobs/view/4000000003";
-            await db.SaveChangesAsync();
+            (await db.Candidaturas.SingleAsync(c => c.Id == p.CandidaturaId, cancellationToken: TestContext.Current.CancellationToken)).Enlace = "https://www.linkedin.com/jobs/view/4000000003";
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         using var scope = fabrica.Services.CreateScope();
         var envio = (await scope.ServiceProvider.GetRequiredService<EnviosService>()
-            .CrearAsync(p.CandidaturaId, new CrearEnvioRequest(CanalEnvio.LinkedIn)))!;
+            .CrearAsync(p.CandidaturaId, new CrearEnvioRequest(CanalEnvio.LinkedIn), TestContext.Current.CancellationToken))!;
 
-        using var respuesta = await fabrica.CreateClient().GetAsync($"/api/envios/{envio.Id}/hoja");
+        using var respuesta = await fabrica.CreateClient().GetAsync($"/api/envios/{envio.Id}/hoja", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         var hoja = await Leer(respuesta);
@@ -1049,11 +1049,11 @@ public sealed class EnviosApiTests
         var borrador = await BorradorAsync(fabrica, p);
 
         using var peticion = Peticion(indice, p.CandidaturaId, borrador.Id);
-        await Es409(await http.SendAsync(peticion), CodigosCorreo.SinConfigurar, ConexionCorreo.MensajeSinConfigurar);
+        await Es409(await http.SendAsync(peticion, TestContext.Current.CancellationToken), CodigosCorreo.SinConfigurar, ConexionCorreo.MensajeSinConfigurar);
 
         using var movil = Fabrica(CanalPeticion.Remoto, configuracion: sinClientId);
         using var desdeElMovil = Peticion(indice, 1, 1);
-        using var respuesta = await movil.CreateClient().SendAsync(desdeElMovil);
+        using var respuesta = await movil.CreateClient().SendAsync(desdeElMovil, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, respuesta.StatusCode);
         Assert.False((await Leer(respuesta)).TryGetProperty("codigo", out _));
         Assert.Single(await EnviosAsync(fabrica));
@@ -1082,7 +1082,7 @@ public sealed class EnviosApiTests
             de = "intruso@otro.example",
             rutaRelativa = "../../Windows/win.ini",
             adjuntos = new[] { new { documentoId = 1, nombre = "..\\..\\secreto.pdf", ruta = "C:\\secreto.pdf" } }
-        });
+        }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, intruso.StatusCode);
         var editado = await Leer(intruso);
         textos.Add(editado.GetRawText());
@@ -1091,11 +1091,11 @@ public sealed class EnviosApiTests
         Assert.Equal(Cuenta, Assert.Single(await EnviosAsync(fabrica)).CuentaRemitente);
 
         File.WriteAllBytes(RutaEnDisco(fabrica, NombreCv), Pdf("retocado"));
-        textos.Add(await (await Confirmar(http, editado)).Content.ReadAsStringAsync());
+        textos.Add(await (await Confirmar(http, editado)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         File.Delete(RutaEnDisco(fabrica, NombreCv));
-        textos.Add(await (await Confirmar(http, editado)).Content.ReadAsStringAsync());
-        textos.Add(await http.GetStringAsync($"/api/envios/{Id(listo)}"));
-        textos.Add(await http.GetStringAsync($"/api/candidaturas/{p.CandidaturaId}/envios"));
+        textos.Add(await (await Confirmar(http, editado)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        textos.Add(await http.GetStringAsync($"/api/envios/{Id(listo)}", TestContext.Current.CancellationToken));
+        textos.Add(await http.GetStringAsync($"/api/candidaturas/{p.CandidaturaId}/envios", TestContext.Current.CancellationToken));
 
         Assert.All(textos, texto =>
         {
