@@ -115,6 +115,20 @@ public class SalidaResponderFormularioTests
     }
 
     [Fact]
+    public void RespuestaDelEjecutorFalso_ConElPerfilDeEjemplo_UnaPropuestaYDosParaEduardo()
+    {
+        using var ejemplo = JsonDocument.Parse(File.ReadAllText(Path.Combine(Api.FabricaApi.CarpetaDatosEjemplo, "agentes", "responder-formulario.json")));
+        var datos = new DatosResponderFormulario("Empresa Ficticia", "Backend .NET",
+            ["¿Trabajarías en remoto?", "¿Cuál es tu expectativa salarial?", "¿Tienes carnet de conducir?"], [],
+            File.ReadAllText(Api.FabricaApi.RutaPerfilEjemplo), null);
+
+        var respuestas = SalidaResponderFormulario.Validar(ejemplo.RootElement.GetProperty("salida"), datos);
+
+        Assert.Equal([EstadoRespuestaFormulario.Propuesta, EstadoRespuestaFormulario.NecesitaTuRespuesta, EstadoRespuestaFormulario.NecesitaTuRespuesta],
+            respuestas.Select(r => r.Estado));
+    }
+
+    [Fact]
     public void Validar_UnaCitaCortaLaPreguntaHabitualOUnNumeroQueNoEstaEnLaCita_NoRespaldan()
     {
         var datos = Datos with { Preguntas = ["¿Tienes carnet de conducir?", "¿Dónde quieres trabajar?", "¿Cuánto has usado .NET?", "¿Y C#?"] };
