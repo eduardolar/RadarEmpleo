@@ -142,6 +142,18 @@ public sealed class DocxGuiaTests : IDisposable
     }
 
     [Fact]
+    public async Task HacerAsync_Cancelada_LanzaLaCancelacionYNoDejaNada()
+    {
+        using var cancelada = new CancellationTokenSource();
+        await cancelada.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            new PdfGuiaEntrevista(new ConversorPdfFalso(), NullLogger<PdfGuiaEntrevista>.Instance).HacerAsync(Markdown, _carpeta, cancelada.Token));
+
+        Assert.Empty(Directory.GetFileSystemEntries(_carpeta));
+    }
+
+    [Fact]
     public async Task HacerAsync_WordFalla_SinPdfConElAvisoYSinDejarNada()
     {
         var conversor = new ConversorPdfFalso { Fallo = FalloConversionPdf.ErrorDeWord };
