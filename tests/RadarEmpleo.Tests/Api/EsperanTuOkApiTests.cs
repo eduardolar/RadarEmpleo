@@ -73,18 +73,17 @@ public sealed class EsperanTuOkApiTests
     {
         using var fabrica = new FabricaApi();
         using var http = fabrica.CreateClient();
-        int antes, justo;
+        int justo;
         await using (var db = await BdAsync(fabrica))
         {
             // El 02/12/2026 empieza en Madrid el 01/12 a las 23:00 UTC.
-            antes = await EnviosDePrueba.SembrarAsync(db, "Antes Ejemplo", EstadoEnvio.Enviada, new DateTime(2026, 12, 1, 22, 59, 0, DateTimeKind.Utc));
+            await EnviosDePrueba.SembrarAsync(db, "Antes Ejemplo", EstadoEnvio.Enviada, new DateTime(2026, 12, 1, 22, 59, 0, DateTimeKind.Utc));
             justo = await EnviosDePrueba.SembrarAsync(db, "Justo Ejemplo", EstadoEnvio.Enviada, new DateTime(2026, 12, 1, 23, 0, 0, DateTimeKind.Utc));
         }
 
         var lista = await LeerAsync(await http.GetAsync("/api/envios?desde=2026-12-02", TestContext.Current.CancellationToken), HttpStatusCode.OK);
 
         Assert.Equal([justo], Ids(lista));
-        Assert.NotEqual(antes, justo);
     }
 
     [Theory]
