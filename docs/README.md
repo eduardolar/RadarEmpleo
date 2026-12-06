@@ -39,5 +39,4 @@ Cuando una fase se cierra, su plan pasa a `planes/cerrados/` con `git mv` y se a
 
 ## Imágenes y vídeos
 
-- [img/](img/): capturas de la app para el README.
 - [demo/](demo/): vídeos cortos de la app (GIF y MP4), siempre con datos inventados.

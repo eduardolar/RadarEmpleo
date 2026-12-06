@@ -64,7 +64,7 @@ Las reglas quedaron claras desde el principio. Yo elijo cada oferta. En modo man
 
 La idea era dedicar un día a comprobar cosas que no se saben sin probar: si `claude -p` puede usar Chrome sin nadie delante, si deja pulsar «Enviar», si el Word de PowerShell molesta a un Word abierto o si se puede mandar correo con Microsoft Graph.
 
-En el repo solo quedó el script de la prueba del correo (`scripts/f4-graph-prueba.ps1`), y la fase no dejó informe. Por eso la F7 empezó con su propio «paso 0» con Claude de verdad: medio plan dependía de cosas que nadie había comprobado.
+En el repo solo quedó el script de la prueba del correo (`scripts/f4-graph-prueba.ps1`, que se retiró el 06/12/2026 porque ya nada lo usaba), y la fase no dejó informe. Por eso la F7 empezó con su propio «paso 0» con Claude de verdad: medio plan dependía de cosas que nadie había comprobado.
 
 ### F5: documentos, rastreos y perfil (11/11 – 13/11)
 
