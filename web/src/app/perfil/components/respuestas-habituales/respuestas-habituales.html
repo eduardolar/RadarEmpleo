@@ -10,14 +10,11 @@
     }
     <!-- Siempre en la página: los lectores de pantalla solo anuncian regiones que ya existían -->
     <div role="status" class="empty:-mt-3">
-      @if (cambiadaFuera()) {
-        <p class="rounded-md bg-fosforito-suave p-3 text-sm text-on-surface">
-          Estas respuestas han cambiado fuera de la app mientras las editabas. Si guardas, tu lista
-          sustituye a la que hay ahora.
-        </p>
+      @if (avisoFuera(); as aviso) {
+        <p class="rounded-md bg-fosforito-suave p-3 text-sm text-on-surface">{{ aviso }}</p>
       }
     </div>
-    @if (errorGuardar(); as mensaje) {
+    @if (textoError(); as mensaje) {
       <!-- Se lleva el foco aquí al fallar: así se lee y se sigue desde el sitio -->
       <p
         data-error-respuestas
@@ -143,9 +140,10 @@
         id="pregunta-habitual"
         formControlName="pregunta"
         placeholder="Disponibilidad para incorporarte"
+        (keydown.enter)="alPulsarIntroPregunta($event)"
       />
-      <mat-hint align="end">
-        {{ formulario.controls.pregunta.value.length }} de {{ maximoPregunta }}
+      <mat-hint align="end" class="whitespace-nowrap">
+        {{ largoPregunta() }} de {{ maximoPregunta }}
       </mat-hint>
       <mat-error>{{ mensajeError(formulario.controls.pregunta.errors, campoPregunta) }}</mat-error>
     </mat-form-field>
@@ -162,8 +160,8 @@
         (keydown.enter)="alPulsarIntro($event)"
       ></textarea>
       <mat-hint>En una sola línea: Intro la acepta.</mat-hint>
-      <mat-hint align="end">
-        {{ formulario.controls.respuesta.value.length }} de {{ maximoRespuesta }}
+      <mat-hint align="end" class="whitespace-nowrap">
+        {{ largoRespuesta() }} de {{ maximoRespuesta }}
       </mat-hint>
       <mat-error>
         {{ mensajeError(formulario.controls.respuesta.errors, campoRespuesta) }}
