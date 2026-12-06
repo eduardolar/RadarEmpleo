@@ -189,6 +189,37 @@ public sealed partial class EnviosServiceTests
         Assert.Empty(hoja.Avisos);
     }
 
+    [Theory]
+    [InlineData("Hola\U000E0049\U000E0047\U000E004E​‮ equipo­")] // «tag», ancho cero, RLO y guion blando
+    [InlineData("Hola equipo⁦")] // un aislante de dirección suelto
+    public async Task Hoja_ConLaCartaConCaracteresInvisibles_SinTextoYConSuAviso(string texto)
+    {
+        var p = await PreparadaConEnlaceAsync();
+        using var docx = DocxDePrueba.Crear(DocxDePrueba.P(DocxDePrueba.R(texto)));
+        Escribir($"{CarpetaSemana}/Carta_Presentacion_Ana_Ejemplo_Inditec_{p.CandidaturaId}.docx", docx.ToArray());
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+
+        var hoja = (await Servicio().HojaAsync(creado.Id))!;
+
+        Assert.Null(hoja.TextoCarta);
+        Assert.Equal([EnviosService.AvisoSinTextoCarta], hoja.Avisos);
+    }
+
+    [Fact]
+    public async Task Hoja_ConLaCartaConUnEmojiCompuestoYUnTabulador_DaSuTexto()
+    {
+        var p = await PreparadaConEnlaceAsync();
+        const string texto = "Hola equipo \U0001F469‍\U0001F4BB\tUn saludo ❤️";
+        using var docx = DocxDePrueba.Crear(DocxDePrueba.P(DocxDePrueba.R(texto)));
+        Escribir($"{CarpetaSemana}/Carta_Presentacion_Ana_Ejemplo_Inditec_{p.CandidaturaId}.docx", docx.ToArray());
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+
+        var hoja = (await Servicio().HojaAsync(creado.Id))!;
+
+        Assert.Equal(texto, hoja.TextoCarta);
+        Assert.Empty(hoja.Avisos);
+    }
+
     [Fact]
     public async Task Hoja_ConLaCartaEnUnWordQueApuntaAUnaParteQueNoExiste_SinTextoYConSuAviso()
     {
