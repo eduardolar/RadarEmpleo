@@ -227,6 +227,24 @@ public class EnviosController(EnviosService envios, DisponibilidadAgentes dispon
             : NoEncontrado();
 
     /// <summary>
+    /// Las respuestas de la última ResponderFormulario de esta solicitud que terminó bien, para verlas y copiarlas desde
+    /// cualquier sitio (también el móvil, como la hoja): solo lee lo ya guardado, no lanza ni gasta nada, y no enseña las
+    /// ejecuciones de los agentes. 204 si no hay ninguna con respuestas; 404 si la solicitud no existe.
+    /// </summary>
+    [HttpGet("envios/{id:int}/preguntas/ultima")]
+    [ProducesResponseType<RespuestasFormularioDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<RespuestasFormularioDto>> UltimasRespuestasFormulario(int id, [FromServices] AgentesService agentes,
+        CancellationToken cancelacion) =>
+        await agentes.UltimasRespuestasFormularioAsync(id, cancelacion) switch
+        {
+            (false, _) => NoEncontrado(),
+            (true, { } ultimas) => ultimas,
+            _ => NoContent()
+        };
+
+    /// <summary>
     /// Las respuestas que ha dejado una ResponderFormulario de esta solicitud: una por pregunta, con su estado (Propuesta,
     /// Revisala o NecesitaTuRespuesta); vacías mientras no ha terminado bien. 404 si no existe o es de otra solicitud.
     /// </summary>
