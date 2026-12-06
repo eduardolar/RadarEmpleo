@@ -25,6 +25,8 @@
     <None Include="..\..\scripts\datos-personales\*.json" LinkBase="datos-personales" CopyToOutputDirectory="PreserveNewest" />
     <!-- Páginas de ejemplo inventadas (las fichas para invitados de LinkedIn): los tests nunca salen a internet. -->
     <None Include="Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Las interfaces del front con los largos de LinkedIn (F16): un test comprueba que son los mismos que en C#. -->
+    <None Include="..\..\web\src\app\perfil\interfaces\linkedin.interface.ts;..\..\web\src\app\candidaturas\interfaces\mensajes-linkedin.interface.ts" LinkBase="web-contratos" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
