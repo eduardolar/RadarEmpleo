@@ -1,5 +1,7 @@
 # F15. Preparar la entrevista con Claude
 
+**Aprobado por Eduardo el 06/12/2026 con las opciones recomendadas de todas las decisiones.** Las pruebas reales con `claude` siguen necesitando su OK y su tope cada vez.
+
 Plan del arquitecto del 06/12/2026, hecho sobre `origin/main` (0dd8575). Sigue a `PLAN-AMPLIACION.md` (fila F15 y apartado 7d) y copia el patrón de las tareas sin herramientas que ya funcionan: AnalizarEncaje (F7b), Redactar y Revisar (F8), MejorarPerfil (F14b) y ResponderFormulario (F10b). **Pendiente de que Eduardo apruebe las decisiones del apartado 6.**
 
 **Hecho cuando:** en una candidatura de prueba en Entrevista, «Preparar la entrevista con Claude» deja en su carpeta de `Curriculum` un documento con preguntas probables y respuestas sacadas solo de su CV y su perfil (ninguna cifra, empresa ni proyecto que no esté en ellos), preguntas técnicas del stack de la oferta para practicar y preguntas para el entrevistador; se ve en la ficha del PC y del móvil (solo leer) y en la demo con un ejemplo sembrado.
