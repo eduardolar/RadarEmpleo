@@ -93,8 +93,8 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
             candidaturas.GroupBy(c => c.Estado).OrderBy(g => g.Key).ToDictionary(g => g.Key, g => g.Count()));
         Assert.All(candidaturas.Where(c => c.Estado == EstadoCandidatura.Descartada), c => Assert.NotNull(c.MotivoDescarte));
         Assert.Equal(63, await db.CambiosEstado.CountAsync());
-        // Y la del correo que salió (SembradorEnviosDemo).
-        Assert.Equal(5, await db.Notas.CountAsync());
+        // Y las del correo y la solicitud por LinkedIn que salieron (SembradorEnviosDemo).
+        Assert.Equal(6, await db.Notas.CountAsync());
         Assert.Equal(Enum.GetValues<TipoRecordatorio>(), (await db.Recordatorios.Select(r => r.Tipo).Distinct().ToListAsync()).Order());
         Assert.All(candidaturas, c => Assert.EndsWith(".example.com", new Uri(c.Enlace!).Host));
 
@@ -482,7 +482,7 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
         Assert.False(await Sembrador(exportador: new ExportadorFalso { Resultado = false }).SembrarAsync());
 
         await using var db = CreateContext();
-        Assert.Equal((25, 3), (await db.Candidaturas.CountAsync(), await db.Envios.CountAsync()));
+        Assert.Equal((25, 5), (await db.Candidaturas.CountAsync(), await db.Envios.CountAsync()));
         Assert.False(Directory.Exists(Path.Combine(Curriculum, "radar")));
         Assert.True(await Sembrador().SembrarAsync());
         Assert.True(File.Exists(Path.Combine(Curriculum, "radar", "envios.md")));

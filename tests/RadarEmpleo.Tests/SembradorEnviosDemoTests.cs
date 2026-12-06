@@ -21,7 +21,8 @@ namespace RadarEmpleo.Tests;
 /// <summary>
 /// Los envíos de ejemplo de la demo (F13, PR 7, <see cref="SembradorEnviosDemo"/>): uno Enviada con la candidatura en
 /// Enviada, su seguimiento y su nota; un borrador EsperaTuOk cuya vista previa cuadra con los PDF del disco; uno
-/// SinConfirmar; ninguno en Enviando; <c>radar/envios.md</c> como lo escribe la app; la ficha los enseña por la API; al
+/// SinConfirmar; y por portal (F10, PR 5) uno por LinkedIn ya Enviada con su texto pegado y otro en LoTerminasTu cuya hoja se
+/// ve sin acciones; ninguno en Enviando; <c>radar/envios.md</c> como lo escribe la app; la ficha los enseña por la API; al
 /// arrancar otra vez no cambian; y en la demo nada los envía ni los cambia (403). Con BD y carpetas temporales: ningún test
 /// sale a la red.
 /// </summary>
@@ -39,7 +40,7 @@ public sealed class SembradorEnviosDemoTests : ArnesSqliteTests, IDisposable
     }
 
     [Fact]
-    public async Task SiembraLosTres_ConLaFichaDelEnviado_YElBorradorConSuResumenBueno()
+    public async Task SiembraLosCinco_ConLaFichaDeLosEnviados_YElBorradorConSuResumenBueno()
     {
         await Sembrador().SembrarAsync();
 
@@ -47,11 +48,13 @@ public sealed class SembradorEnviosDemoTests : ArnesSqliteTests, IDisposable
         var envios = await db.Envios.Include(e => e.Candidatura).ThenInclude(c => c.Empresa).OrderBy(e => e.Id).ToListAsync();
         Assert.Equal([("Sauce Energía", EstadoEnvio.Enviada, "seleccion.sauce-energia@example.com"),
                 ("Pinar Cloud", EstadoEnvio.EsperaTuOk, "talento.pinar-cloud@example.com"),
-                ("Olivo Consultores", EstadoEnvio.SinConfirmar, "empleo.olivo-consultores@example.com")],
+                ("Olivo Consultores", EstadoEnvio.SinConfirmar, "empleo.olivo-consultores@example.com"),
+                ("Quimera Games", EstadoEnvio.Enviada, "https://empleo.example.com/ofertas/4010"),
+                ("Faro Norte Sistemas", EstadoEnvio.LoTerminasTu, "https://empleo.example.com/ofertas/4006")],
             envios.Select(e => (e.Candidatura.Empresa.Nombre, e.Estado, e.Destino)));
-        Assert.All(envios, e => Assert.Equal((CanalEnvio.Correo, ModoEnvio.Manual, SembradorEnviosDemo.Cuenta),
-            (e.Canal, e.Modo, e.CuentaRemitente)));
-        Assert.All(envios, e => Assert.Equal(PlantillaCorreo.Proponer(e.Candidatura.Puesto, e.Candidatura.Empresa.Nombre, "Persona Ejemplo",
+        Assert.Equal([CanalEnvio.Correo, CanalEnvio.Correo, CanalEnvio.Correo, CanalEnvio.LinkedIn, CanalEnvio.InfoJobs], envios.Select(e => e.Canal));
+        Assert.All(envios[..3], e => Assert.Equal((ModoEnvio.Manual, SembradorEnviosDemo.Cuenta), (e.Modo, e.CuentaRemitente)));
+        Assert.All(envios[..3], e => Assert.Equal(PlantillaCorreo.Proponer(e.Candidatura.Puesto, e.Candidatura.Empresa.Nombre, "Persona Ejemplo",
             conCarta: e.LeerAdjuntos().Count == 2), new CorreoPropuesto(e.Asunto, e.Cuerpo)));
 
         // Enviada hace tres días, como cuando Outlook lo acepta: la candidatura pasa a Enviada ese día, con su seguimiento a
@@ -89,9 +92,55 @@ public sealed class SembradorEnviosDemoTests : ArnesSqliteTests, IDisposable
             (sinConfirmar.Error, sinConfirmar.FechaEnvio, sinConfirmar.TextoConfirmacion));
         Assert.Equal(["CV_Ejemplo_Persona_NET_OlivoConsultores.pdf"], sinConfirmar.LeerAdjuntos().Select(a => a.Nombre));
         Assert.Equal(EstadoCandidatura.Preparada, (await db.Candidaturas.SingleAsync(c => c.Id == sinConfirmar.CandidaturaId)).Estado);
+
+        // Por un portal, sin cuenta, asunto ni cuerpo, con el CV de su preparación Lista (la del canal previsto) y el resumen
+        // de lo que hay en el disco.
+        foreach (var (porPortal, canal, cv) in new[] { (envios[3], CanalEnvio.LinkedIn, "CV_Ejemplo_Persona_NET_QuimeraGames.pdf"),
+                     (envios[4], CanalEnvio.InfoJobs, "CV_Ejemplo_Persona_NET_FaroNorteSistemas.pdf") })
+        {
+            var suya = await db.Preparaciones.SingleAsync(p => p.Id == porPortal.PreparacionId);
+            Assert.Equal((EstadoPreparacion.Lista, porPortal.CandidaturaId, canal), (suya.Estado, suya.CandidaturaId, suya.CanalPrevisto));
+            Assert.Equal((ModoEnvio.Manual, "", "", ""), (porPortal.Modo, porPortal.CuentaRemitente, porPortal.Asunto, porPortal.Cuerpo));
+            Assert.Equal([cv], porPortal.LeerAdjuntos().Select(a => a.Nombre));
+            var suyos = await db.Documentos.Where(d => d.CandidaturaId == porPortal.CandidaturaId).ToListAsync();
+            var releidos = new LectorAdjuntos(new RutasCurriculum(Curriculum), new OpcionesCorreo()).Leer(suya, suyos);
+            Assert.Equal(porPortal.HashResumen, porPortal.CalcularResumen(releidos.Select(l => l.Adjunto)));
+        }
+
+        // Por LinkedIn hace nueve días, con el texto pegado: la candidatura pasa a Enviada ese día a nombre de Eduardo (la
+        // envió él), con su seguimiento y la nota.
+        var linkedIn = envios[3];
+        var envio = ReglasRecordatorio.FechaHoraUtc(new DateOnly(2026, 10, 18), new TimeOnly(11, 30));
+        Assert.Equal((envio, envio, envio, SembradorEnviosDemo.TextoLinkedIn, (string?)null),
+            (linkedIn.FechaEnvio, linkedIn.ConfirmadoEn, linkedIn.FechaEstado, linkedIn.TextoConfirmacion, linkedIn.Error));
+        var quimera = await db.Candidaturas.Include(c => c.Historial).Include(c => c.Recordatorios).Include(c => c.Notas)
+            .SingleAsync(c => c.Id == linkedIn.CandidaturaId);
+        Assert.Equal((EstadoCandidatura.Enviada, envio, "LinkedIn"), (quimera.Estado, quimera.FechaEnvio, quimera.Portal));
+        var pasoLinkedIn = quimera.Historial.OrderBy(h => h.Id).Last();
+        Assert.Equal((EstadoCandidatura.Preparada, EstadoCandidatura.Enviada, envio, Origen.Manual, EnviosService.ComentarioPortal(CanalEnvio.LinkedIn)),
+            (pasoLinkedIn.De, pasoLinkedIn.A, pasoLinkedIn.Fecha, pasoLinkedIn.Origen, pasoLinkedIn.Comentario));
+        var seguimientoLinkedIn = Assert.Single(quimera.Recordatorios);
+        Assert.Equal((ReglasEstado.FechaSeguimiento(envio), seguimientoLinkedIn.Id), (seguimientoLinkedIn.FechaHora, pasoLinkedIn.SeguimientoCreadoId));
+        var notaLinkedIn = Assert.Single(quimera.Notas);
+        Assert.Equal(($"""
+            Enviada por LinkedIn (la enviaste tú desde RadarEmpleo).
+            Confirmación: {SembradorEnviosDemo.TextoLinkedIn}
+            Enlace: https://empleo.example.com/ofertas/4010
+            Adjuntos: CV_Ejemplo_Persona_NET_QuimeraGames.pdf
+            """.ReplaceLineEndings("\n"), envio, Origen.Agente), (notaLinkedIn.Texto, notaLinkedIn.Fecha, notaLinkedIn.Origen));
+
+        // El pendiente, de ayer: Eduardo aún no ha dicho que lo ha enviado, y la candidatura sigue Preparada.
+        var pendiente = envios[4];
+        var abierta = ReglasRecordatorio.FechaHoraUtc(new DateOnly(2026, 10, 26), new TimeOnly(18, 0));
+        Assert.Equal((abierta, abierta, (DateTime?)null, (DateTime?)null, (string?)null, (string?)null),
+            (pendiente.FechaAlta, pendiente.FechaEstado, pendiente.ConfirmadoEn, pendiente.FechaEnvio, pendiente.TextoConfirmacion, pendiente.Error));
+        Assert.Equal(EstadoCandidatura.Preparada, (await db.Candidaturas.SingleAsync(c => c.Id == pendiente.CandidaturaId)).Estado);
     }
 
-    /// <summary><c>radar/envios.md</c> lo escribe el mismo exportador que la app: el enviado y el sin confirmar, el más nuevo primero.</summary>
+    /// <summary>
+    /// <c>radar/envios.md</c> lo escribe el mismo exportador que la app: los dos enviados y el sin confirmar, el más nuevo
+    /// primero (el pendiente por InfoJobs aún no ha salido).
+    /// </summary>
     [Fact]
     public async Task ElRadarDeEnvios_ComoLoEscribeLaApp()
     {
@@ -109,6 +158,7 @@ public sealed class SembradorEnviosDemoTests : ArnesSqliteTests, IDisposable
             |---|---|---|---|---|---|---|---|
             | 2026-10-27 09:38 (sin confirmar) | Olivo Consultores | Analista programador/a .NET | Correo | empleo.olivo-consultores@example.com | Candidatura: Analista programador/a .NET – Persona Ejemplo | CV_Ejemplo_Persona_NET_OlivoConsultores.pdf | https://empleo.example.com/ofertas/4008 |
             | 2026-10-24 11:30 | Sauce Energía | Desarrollador/a de integraciones .NET | Correo | seleccion.sauce-energia@example.com | Candidatura: Desarrollador/a de integraciones .NET – Persona Ejemplo | CV_Ejemplo_Persona_NET_SauceEnergia.pdf, Carta_Presentacion_Ejemplo_Persona_SauceEnergia.pdf | https://empleo.example.com/ofertas/4012 |
+            | 2026-10-18 11:30 | Quimera Games | Programador/a C# (Unity) | LinkedIn | https://empleo.example.com/ofertas/4010 | — | CV_Ejemplo_Persona_NET_QuimeraGames.pdf | https://empleo.example.com/ofertas/4010 |
 
             """.ReplaceLineEndings("\n"), File.ReadAllText(Path.Combine(Curriculum, "radar", "envios.md")));
         Assert.True(File.Exists(Path.Combine(Curriculum, "radar", "candidaturas.md")));
@@ -116,19 +166,20 @@ public sealed class SembradorEnviosDemoTests : ArnesSqliteTests, IDisposable
 
     /// <summary>Por el canal público de la demo, la ficha de cada una enseña su envío, sin ninguna acción.</summary>
     [Fact]
-    public async Task LaFichaDeLaDemo_EnsenaLosTresEnvios()
+    public async Task LaFichaDeLaDemo_EnsenaLosCincoEnvios()
     {
         using var demo = new FabricaApi("Demo", canal: CanalPeticion.Publico);
         using var http = demo.CreateClient();
         var candidaturas = (await http.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas", FabricaApi.Json))!;
 
         var vistos = new List<(string, EstadoCandidatura, EstadoEnvio, string, int, string?, string?)>();
-        foreach (var empresa in new[] { "Sauce Energía", "Pinar Cloud", "Olivo Consultores" })
+        foreach (var empresa in new[] { "Sauce Energía", "Pinar Cloud", "Olivo Consultores", "Quimera Games", "Faro Norte Sistemas" })
         {
             var candidatura = candidaturas.Single(c => c.Empresa == empresa);
             var envio = Assert.Single((await http.GetFromJsonAsync<List<EnvioDto>>($"/api/candidaturas/{candidatura.Id}/envios", FabricaApi.Json))!);
             Assert.Equal(JsonSerializer.Serialize(envio), JsonSerializer.Serialize(await http.GetFromJsonAsync<EnvioDto>($"/api/envios/{envio.Id}", FabricaApi.Json)));
-            Assert.Equal((false, false, false, false), (envio.PuedeEditar, envio.PuedeConfirmar, envio.PuedeCancelar, envio.PuedeMarcarEnviada));
+            Assert.Equal((false, false, false, false, false),
+                (envio.PuedeEditar, envio.PuedeConfirmar, envio.PuedeCancelar, envio.PuedeMarcarEnviada, envio.PuedeDecirQueLaEnviaste));
             Assert.Equal(envio.Adjuntos.Select(a => (a.DocumentoId, a.Nombre, a.Bytes, a.Tipo)), envio.AdjuntosDisponibles.Select(a => (a.DocumentoId, a.Nombre, a.Bytes, a.Tipo)));
             Assert.All(envio.Adjuntos, a => Assert.True(a.Bytes > 0));
             vistos.Add((empresa, candidatura.Estado, envio.Estado, envio.Para, envio.Adjuntos.Count, envio.TextoConfirmacion, envio.Error));
@@ -137,7 +188,10 @@ public sealed class SembradorEnviosDemoTests : ArnesSqliteTests, IDisposable
         Assert.Equal([("Sauce Energía", EstadoCandidatura.Enviada, EstadoEnvio.Enviada, "seleccion.sauce-energia@example.com", 2, Envio.TextoAceptado, null),
                 ("Pinar Cloud", EstadoCandidatura.Preparada, EstadoEnvio.EsperaTuOk, "talento.pinar-cloud@example.com", 2, null, null),
                 ("Olivo Consultores", EstadoCandidatura.Preparada, EstadoEnvio.SinConfirmar, "empleo.olivo-consultores@example.com", 1, null,
-                    EnviosService.MotivoDesconocido)],
+                    EnviosService.MotivoDesconocido),
+                ("Quimera Games", EstadoCandidatura.Enviada, EstadoEnvio.Enviada, "https://empleo.example.com/ofertas/4010", 1,
+                    SembradorEnviosDemo.TextoLinkedIn, null),
+                ("Faro Norte Sistemas", EstadoCandidatura.Preparada, EstadoEnvio.LoTerminasTu, "https://empleo.example.com/ofertas/4006", 1, null, null)],
             vistos);
     }
 
@@ -163,7 +217,8 @@ public sealed class SembradorEnviosDemoTests : ArnesSqliteTests, IDisposable
         Assert.Equal(radarAntes, File.ReadAllBytes(radar));
         // Y el arranque tampoco: el sin confirmar lo sigue estando por su motivo, no porque «la app se cerró mientras enviaba».
         await using var db = await factory.CreateDbContextAsync();
-        Assert.Equal([EstadoEnvio.Enviada, EstadoEnvio.EsperaTuOk, EstadoEnvio.SinConfirmar], await db.Envios.OrderBy(e => e.Id).Select(e => e.Estado).ToListAsync());
+        Assert.Equal([EstadoEnvio.Enviada, EstadoEnvio.EsperaTuOk, EstadoEnvio.SinConfirmar, EstadoEnvio.Enviada, EstadoEnvio.LoTerminasTu],
+            await db.Envios.OrderBy(e => e.Id).Select(e => e.Estado).ToListAsync());
         Assert.Equal(EnviosService.MotivoDesconocido, (await db.Envios.SingleAsync(e => e.Estado == EstadoEnvio.SinConfirmar)).Error);
     }
 

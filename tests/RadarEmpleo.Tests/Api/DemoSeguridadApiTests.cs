@@ -136,11 +136,12 @@ public sealed class DemoSeguridadApiTests
         using var http = fabrica.CreateClient();
         var perfil = Path.Combine(fabrica.CarpetaCurriculum, "perfil-busqueda.md");
         var antes = File.ReadAllBytes(perfil);
-        // Lo sembrado por la demo (SembradorAgentesDemo y SembradorEnviosDemo): cuatro ejecuciones, cinco preparaciones y los
-        // tres envíos de ejemplo, que son los 1, 2 y 3 de las URL: ninguno cambia de estado ni de resumen.
+        // Lo sembrado por la demo (SembradorAgentesDemo y SembradorEnviosDemo): cuatro ejecuciones, siete preparaciones y los
+        // cinco envíos de ejemplo (el 1 es el de las URL): ninguno cambia de estado ni de resumen.
         var factory = fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>();
         var sembrado = await ContarAsync(factory);
-        Assert.Equal((4, 5, "1 Enviada, 2 EsperaTuOk, 3 SinConfirmar"), (sembrado.Ejecuciones, sembrado.Preparaciones, sembrado.Envios));
+        Assert.Equal((4, 7, "1 Enviada, 2 EsperaTuOk, 3 SinConfirmar, 4 Enviada, 5 LoTerminasTu"),
+            (sembrado.Ejecuciones, sembrado.Preparaciones, sembrado.Envios));
 
         foreach (var (metodo, url, agentes) in QueCambian)
         {

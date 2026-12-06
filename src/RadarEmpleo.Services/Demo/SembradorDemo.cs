@@ -162,7 +162,8 @@ public sealed class SembradorDemo(IDbContextFactory<AppDbContext> factory, ICloc
             Mover(Alta("Pinar Cloud", "Desarrollador/a .NET con Azure", Modalidad.Remoto, null, Encaje.TiroLargo, -3), Preparada, -1);
 
             // Enviadas: el seguimiento a 7 días queda vencido, para hoy, para dentro de unos días o ya hecho
-            Mover(Mover(Alta("Quimera Games", "Programador/a C# (Unity)", Modalidad.Remoto, null, Encaje.Medio, -12), Preparada, -10), Enviada, -9);
+            // La de Quimera Games la pasa a Enviada su solicitud por LinkedIn, hace nueve días (SembradorEnviosDemo).
+            Mover(Alta("Quimera Games", "Programador/a C# (Unity)", Modalidad.Remoto, null, Encaje.Medio, -12), Preparada, -10).Portal = "LinkedIn";
             Cv(Mover(Mover(Alta("Retama Salud", "Desarrollador/a .NET para software sanitario", Modalidad.Hibrido, "Zaragoza", Encaje.Alto, -10),
                 Preparada, -8), Enviada, -7), hoy.AddDays(-7), "RetamaSalud", -8);
             // La de Sauce Energía la pasa a Enviada su correo, hace tres días (SembradorEnviosDemo).
