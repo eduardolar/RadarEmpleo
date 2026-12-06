@@ -22,13 +22,14 @@ public sealed class DocumentacionApiTests
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health", TestContext.Current.CancellationToken)).StatusCode);
     }
 
-    /// <summary>«dotnet run» arranca en Development: por el móvil (o sin saber el canal) tampoco se enseñan.</summary>
-    [Theory]
-    [InlineData(CanalPeticion.Remoto)]
-    [InlineData(CanalPeticion.Desconocido)]
-    public async Task OpenApiYScalar_EnDevelopmentPorElRemoto_Dan404(CanalPeticion canal)
+    /// <summary>
+    /// «dotnet run» arranca en Development: por el móvil tampoco se enseñan (sin saber el canal, todo da 403:
+    /// <see cref="TokenMovilApiTests"/>).
+    /// </summary>
+    [Fact]
+    public async Task OpenApiYScalar_EnDevelopmentPorElRemoto_Dan404()
     {
-        using var fabrica = new FabricaApi(canal: canal);
+        using var fabrica = new FabricaApi(canal: CanalPeticion.Remoto);
         using var http = fabrica.CreateClient();
 
         foreach (var url in new[] { "/openapi/v1.json", "/OPENAPI/v1.json", "/scalar", "/scalar/", "/scalar/v1" })

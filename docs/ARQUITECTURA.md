@@ -228,8 +228,8 @@ y termina con `return $"La línea {n + 1} («{principio}»)";`. Su gemela en Typ
 **Qué resuelve.** Que nada de lo que lanza Claude o escribe archivos se pueda pedir desde el móvil, desde la demo o desde una web cualquiera abierta en el mismo PC que llame a `localhost`.
 
 **Cómo funciona. Tres capas:**
-- **El canal.** Kestrel tiene dos endpoints con nombre, «Local» y «Remoto», y cada conexión lleva su marca ([`ClasificadorCanalKestrel`](../src/RadarEmpleo.Api/Seguridad/ClasificadorCanalKestrel.cs)). «Local» exige además una IP de loopback.
-- **El host.** `AllowedHosts` solo admite `localhost;127.0.0.1;[::1]`, que corta el DNS rebinding.
+- **El canal.** Kestrel tiene dos endpoints con nombre, «Local» y «Remoto», y cada conexión lleva su marca ([`ClasificadorCanalKestrel`](../src/RadarEmpleo.Api/Seguridad/ClasificadorCanalKestrel.cs)). «Local» exige además una IP de loopback, un `Host` de la propia máquina y ninguna cabecera de proxy (`X-Forwarded-*`, `Forwarded`, `Tailscale-*`); «Remoto», el `Host` de `Movil:DireccionRemota`. Lo que no cumple es «Desconocido» y recibe 403, igual que lo que llega por Tailscale Funnel ([`GuardiaCanalesMiddleware`](../src/RadarEmpleo.Api/Seguridad/GuardiaCanalesMiddleware.cs), [D66](DECISIONES.md#d66)).
+- **El host.** `AllowedHosts` solo admite `localhost;127.0.0.1;[::1]` y la dirección del móvil (`Movil:DireccionRemota`, que se añade sola), que corta el DNS rebinding.
 - **El origen.** La API no tiene CORS, y los filtros `[SoloPcConAgentes]` y `[SoloPc]` ([`SoloPcConAgentesAttribute.cs`](../src/RadarEmpleo.Api/Seguridad/SoloPcConAgentesAttribute.cs)) miran de dónde viene la petición:
 
 ```csharp

@@ -103,7 +103,6 @@ public sealed partial class TokenMovilApiTests
 
     [Theory]
     [InlineData(CanalPeticion.Remoto)]
-    [InlineData(CanalPeticion.Desconocido)]
     [InlineData(CanalPeticion.Publico)]
     public async Task SinToken_TodasLasRutasDan401_MenosCanjear_YNoCambianNada(CanalPeticion canal)
     {
@@ -127,6 +126,128 @@ public sealed partial class TokenMovilApiTests
 
         await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
         Assert.Equal((0, 0, 0), (await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.Recordatorios.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.DispositivosMovil.CountAsync(cancellationToken: TestContext.Current.CancellationToken)));
+    }
+
+    /// <summary>
+    /// Por el canal desconocido (ni el PC ni el móvil: un proxy apuntado al puerto del PC, el remoto con otro <c>Host</c>…),
+    /// 403 en todo, también en <c>canjear</c>, en la web y en la documentación, y aunque lleve el token de un móvil vinculado.
+    /// </summary>
+    [Fact]
+    public async Task PorElCanalDesconocido_TodoDa403_AunqueLleveToken_YNoCambiaNada()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var (_, movil) = await Vincular(http);
+
+        foreach (var (metodo, url) in Rutas(fabrica).Append((HttpMethod.Get, "/")).Append((HttpMethod.Get, "/openapi/v1.json")))
+        foreach (var token in new[] { null, movil.Token })
+        {
+            var respuesta = await Enviar(http, metodo, url, CanalPeticion.Desconocido, token, json: metodo == HttpMethod.Get ? null : "{}");
+            Assert.True(respuesta.StatusCode == HttpStatusCode.Forbidden, $"{metodo} {url}: {respuesta.StatusCode}");
+            var cuerpo = await Leer(respuesta, HttpStatusCode.Forbidden);
+            Assert.Equal((GuardiaCanalesMiddleware.TituloCanalNoPermitido, GuardiaCanalesMiddleware.MensajeCanalNoPermitido,
+                    GuardiaCanalesMiddleware.CodigoCanalNoPermitido),
+                (cuerpo.GetProperty("title").GetString(), cuerpo.GetProperty("detail").GetString(), cuerpo.GetProperty("codigo").GetString()));
+        }
+
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+        Assert.Equal((0, 0, 1), (await db.Candidaturas.CountAsync(TestContext.Current.CancellationToken),
+            await db.Recordatorios.CountAsync(TestContext.Current.CancellationToken), await db.DispositivosMovil.CountAsync(TestContext.Current.CancellationToken)));
+    }
+
+    /// <summary>
+    /// Los 401 del remoto salen en el log con el método, la ruta y la IP (la última de <c>X-Forwarded-For</c>, la que pone
+    /// <c>tailscale serve</c>, si es una IP; si no, la de la conexión), como mucho uno por minuto y con cuántos se han
+    /// callado. Nunca el texto de la cabecera tal cual ni el token.
+    /// </summary>
+    [Fact]
+    public async Task Los401DelRemoto_SalenEnElLog_UnoPorMinuto_ConLaIpReenviada()
+    {
+        var registro = new CapturadorRegistro();
+        var reloj = new RelojFijo(new DateTime(2026, 12, 6, 10, 0, 0, DateTimeKind.Utc));
+        using var fabrica = Fabrica(reloj, registro);
+        using var http = fabrica.CreateClient();
+        const string tokenFalso = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ0123-_6";
+
+        await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, tokenFalso,
+            cabeceras: [("X-Forwarded-For", "203.0.113.9, 100.101.102.103")]));
+        for (var i = 0; i < 50; i++) await Es401(await Enviar(http, HttpMethod.Get, "/health", CanalPeticion.Remoto));
+        reloj.Avanzar(AvisosLimitados.Intervalo - TimeSpan.FromSeconds(1));
+        await Es401(await Enviar(http, HttpMethod.Get, "/health", CanalPeticion.Remoto));
+        reloj.Avanzar(TimeSpan.FromSeconds(1));
+        await Es401(await Enviar(http, HttpMethod.Delete, "/api/movil/yo", CanalPeticion.Remoto,
+            cabeceras: [("X-Forwarded-For", "no-es-una-ip INFO falso")]));
+        reloj.Avanzar(AvisosLimitados.Intervalo);
+        await Es401(await Enviar(http, HttpMethod.Get, "/health", CanalPeticion.Remoto));
+
+        var avisos = registro.Mensajes().Where(m => m.StartsWith("Petición sin un móvil vinculado", StringComparison.Ordinal)).ToList();
+        // En memoria no hay conexión: sin una IP reenviada que valga, «desconocida».
+        Assert.Equal([
+            "Petición sin un móvil vinculado por el canal remoto: GET /api/candidaturas desde 100.101.102.103.",
+            "Petición sin un móvil vinculado por el canal remoto: DELETE /api/movil/yo desde desconocida. Y 51 más sin avisar desde el aviso anterior.",
+            "Petición sin un móvil vinculado por el canal remoto: GET /health desde desconocida."
+        ], avisos);
+        Assert.DoesNotContain(registro.Mensajes(), m => m.Contains(tokenFalso, StringComparison.Ordinal) || m.Contains("INFO falso", StringComparison.Ordinal));
+    }
+
+    /// <summary>La ruta va al log sin caracteres de control: una ruta con «%0D%0A» no parte la línea ni finge otra.</summary>
+    [Fact]
+    public async Task LaRutaDelAviso_SaleSinCaracteresDeControl()
+    {
+        var registro = new CapturadorRegistro();
+        using var fabrica = Fabrica(registro: registro);
+        using var http = fabrica.CreateClient();
+
+        await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas%0D%0Awarn:%09falso", CanalPeticion.Remoto));
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await Enviar(http, HttpMethod.Get, "/api/x%0Ainfo:%1Bfalso", CanalPeticion.Desconocido)).StatusCode);
+
+        Assert.Equal([
+            "Petición sin un móvil vinculado por el canal remoto: GET /api/candidaturaswarn:falso desde desconocida.",
+            "Petición rechazada: no llega ni por el canal del PC ni por el del móvil. GET /api/xinfo:falso."
+        ], registro.Mensajes().Where(m => m.StartsWith("Petición", StringComparison.Ordinal)).ToList());
+    }
+
+    [Theory]
+    [InlineData("/api/candidaturas", "/api/candidaturas")]
+    [InlineData("/api/ca\r\nndidaturas", "/api/candidaturas")]
+    [InlineData("\u0000\u001b[31m/api\u007f\u0085", "[31m/api")]
+    [InlineData("/api/ñandú ✓", "/api/ñandú ✓")]
+    [InlineData("/a\u2028b\u2029c\u202Ed", "/abcd")]
+    [InlineData("", "")]
+    [InlineData(null, "")]
+    public void ParaLog_QuitaLosCaracteresDeControl(string? texto, string esperado) =>
+        Assert.Equal(esperado, AvisosLimitados.ParaLog(texto));
+
+    /// <summary>
+    /// Los 403 de Funnel y del canal desconocido también avisan como mucho una vez por minuto cada uno, con cuántos se han
+    /// callado: cualquier web abierta en el PC podría provocarlos en bucle.
+    /// </summary>
+    [Fact]
+    public async Task Los403DeLosCanales_SalenEnElLog_UnoPorMinutoCadaUno()
+    {
+        var registro = new CapturadorRegistro();
+        var reloj = new RelojFijo(new DateTime(2026, 12, 6, 10, 0, 0, DateTimeKind.Utc));
+        using var fabrica = Fabrica(reloj, registro);
+        using var http = fabrica.CreateClient();
+
+        for (var i = 0; i < 30; i++)
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto,
+                cabeceras: [(GuardiaCanalesMiddleware.CabeceraFunnel, "?1")])).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Enviar(http, HttpMethod.Get, "/health", CanalPeticion.Desconocido)).StatusCode);
+        }
+        reloj.Avanzar(AvisosLimitados.Intervalo);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Enviar(http, HttpMethod.Get, "/", CanalPeticion.Local,
+            cabeceras: [(GuardiaCanalesMiddleware.CabeceraFunnel, "?1")])).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Enviar(http, HttpMethod.Post, "/api/movil/canjear", CanalPeticion.Desconocido, json: "{}")).StatusCode);
+
+        Assert.Equal([
+            "Petición rechazada: ha llegado por Tailscale Funnel. GET /api/candidaturas.",
+            "Petición rechazada: no llega ni por el canal del PC ni por el del móvil. GET /health.",
+            "Petición rechazada: ha llegado por Tailscale Funnel. GET /. Y 29 más sin avisar desde el aviso anterior.",
+            "Petición rechazada: no llega ni por el canal del PC ni por el del móvil. POST /api/movil/canjear. Y 29 más sin avisar desde el aviso anterior."
+        ], registro.Mensajes().Where(m => m.StartsWith("Petición rechazada", StringComparison.Ordinal)).ToList());
     }
 
     /// <summary>
@@ -455,7 +576,7 @@ public sealed partial class TokenMovilApiTests
         await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, movil.Token));
 
         var mensajes = registro.Mensajes();
-        Assert.Contains("Petición sin un móvil vinculado por el canal remoto: GET /api/candidaturas.", mensajes);
+        Assert.Contains("Petición sin un móvil vinculado por el canal remoto: GET /api/candidaturas desde desconocida.", mensajes);
         Assert.Contains("Intento fallido de vincular un móvil: CodigoUsado.", mensajes);
         // Lo ha registrado todo (también el SQL de EF y los argumentos de las acciones), pero sin el token ni el código.
         Assert.Contains(mensajes, m => m.Contains("DispositivosMovil", StringComparison.Ordinal));

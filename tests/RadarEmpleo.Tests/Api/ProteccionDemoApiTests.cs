@@ -180,6 +180,29 @@ public sealed class ProteccionDemoApiTests
         Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(bueno, TestContext.Current.CancellationToken)).StatusCode);
     }
 
+    /// <summary>
+    /// En la demo no hay Tailscale: la cabecera de Funnel no cambia nada (ni 403 ni aviso en el log; la ráfaga la para el
+    /// limitador de siempre).
+    /// </summary>
+    [Fact]
+    public async Task EnDemo_LaCabeceraDeFunnel_NoCambiaNada()
+    {
+        using var fabrica = new FabricaApi("Demo", configuracion: new Dictionary<string, string?> { ["AllowedHosts"] = "radar-demo.ejemplo.es" });
+        using var cliente = fabrica.CreateClient();
+        async Task<(HttpStatusCode, string)> Pedir(bool conFunnel)
+        {
+            var peticion = new HttpRequestMessage(HttpMethod.Get, "/api/candidaturas");
+            peticion.Headers.Host = "radar-demo.ejemplo.es";
+            if (conFunnel) peticion.Headers.Add(GuardiaCanalesMiddleware.CabeceraFunnel, "?1");
+            var respuesta = await cliente.SendAsync(peticion, TestContext.Current.CancellationToken);
+            return (respuesta.StatusCode, await respuesta.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        }
+
+        var sin = await Pedir(conFunnel: false);
+        Assert.Equal(HttpStatusCode.OK, sin.Item1);
+        Assert.Equal(sin, await Pedir(conFunnel: true));
+    }
+
     [Fact]
     public async Task ConWwwroot_SirveLaApp_YRecargarUnaRutaDeLaSpaDaIndex_PeroLaApiSigueDando404()
     {
