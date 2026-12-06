@@ -88,7 +88,7 @@ En el repo solo quedó el script de la prueba del correo (`scripts/f4-graph-prue
 
 **Qué se buscaba.** Lanzar Claude Code desde la app de forma segura antes de darle ninguna tarea real.
 
-**El paso 0.** Fueron once comprobaciones con `claude` de verdad, sobre datos inventados y con un tope de 1 USD (el detalle está en [F7-PLAN.md](F7-PLAN.md#resultado-del-paso-0)). Salieron varias sorpresas:
+**El paso 0.** Fueron once comprobaciones con `claude` de verdad, sobre datos inventados y con un tope de 1 USD (el detalle está en [F7-PLAN.md](planes/cerrados/F7-PLAN.md#resultado-del-paso-0)). Salieron varias sorpresas:
 - Con `--agent`, la salida no llega en `structured_output` aunque se pase `--json-schema`. Plan B: sin `--agent`, con una plantilla que pide lo que haría ese agente.
 - `--allowedTools "Write(...)"` no deja escribir; `Edit(...)` sí.
 - Una regla de lectura con la ruta absoluta `//C:/...` no deniega nada; escrita como `//c/...`, sí.

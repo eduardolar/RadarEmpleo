@@ -101,7 +101,7 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 - **Contexto.** Medio plan dependía de cómo se comporta `claude -p` (stdin, esquema, permisos, topes, matar el árbol de procesos), y la F4 no había dejado informe.
 - **Decisión.** La F7 se partió en F7a (motor), F7b (dos tareas) y F7c (rastreo). Antes de programar, once comprobaciones con `claude` real sobre datos inventados, con un tope de 1 USD en total.
 - **Descartado.** Programar a ciegas contra la documentación.
-- **Consecuencias.** Salieron sorpresas que cambiaron el diseño: `--agent` no da `structured_output`, `Write(...)` no deja escribir pero `Edit(...)` sí, una regla de lectura con `//C:/` no deniega pero con `//c/` sí, y el tope de presupuesto se pasa un turno. Están en [F7-PLAN.md](F7-PLAN.md#resultado-del-paso-0).
+- **Consecuencias.** Salieron sorpresas que cambiaron el diseño: `--agent` no da `structured_output`, `Write(...)` no deja escribir pero `Edit(...)` sí, una regla de lectura con `//C:/` no deniega pero con `//c/` sí, y el tope de presupuesto se pasa un turno. Están en [F7-PLAN.md](planes/cerrados/F7-PLAN.md#resultado-del-paso-0).
 
 <a id="d06"></a>
 ## D06 · Lanzar `claude.exe` directamente, sin `claude.cmd` (14/11/2026)
