@@ -14,7 +14,8 @@ namespace RadarEmpleo.Services.Agentes;
 /// <item>De un tema que contesta Eduardo (<see cref="ReglasFormulario.EsTemaSensible"/>): solo si la respuesta es literal una
 /// de sus respuestas habituales cuya pregunta tiene todos sus temas (<see cref="ReglasFormulario.Temas"/>), «Revísala» con esa
 /// y, como cita, su línea como va en el perfil (para ver de cuál sale); si
-/// no, «Necesita tu respuesta» aunque Claude conteste.</item>
+/// no, «Necesita tu respuesta» aunque Claude conteste. Igual si es de uno de estos temas la respuesta o la cita, aunque la
+/// pregunta no lo sea.</item>
 /// <item>Si no, «Propuesta» solo si su <c>cita</c> está en su <c>fuente</c> (en las respuestas habituales, en la respuesta, no
 /// en la pregunta; en el perfil, fuera de la sección de las respuestas habituales) y la respalda (<see cref="Respalda"/>); si
 /// no, «Necesita tu respuesta».</item>
@@ -83,6 +84,8 @@ public static partial class SalidaResponderFormulario
         }
         if (leida is null) return Necesita(MotivoSinContestar);
         if (leida is not { NecesitaTuAyuda: false, Respuesta.Length: > 0, Fuente: { } fuente, Cita: { } cita }) return Necesita(MotivoSinDatos);
+        // Segunda barrera: una pregunta sin tema («Cifra anual en euros», suelta detrás de la del salario) puede ser de uno.
+        if (ReglasFormulario.EsTemaSensible(leida.Respuesta) || ReglasFormulario.EsTemaSensible(cita)) return Necesita(MotivoSensible);
         if (ReglasFormulario.TieneDatosPersonales(leida.Respuesta)) return Necesita(MotivoDatosPersonales);
         var comparable = SalidaRevisar.Comparable(cita);
         if (!Respalda(comparable, leida.Respuesta)

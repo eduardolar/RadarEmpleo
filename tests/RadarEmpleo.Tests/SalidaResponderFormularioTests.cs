@@ -216,6 +216,23 @@ public class SalidaResponderFormularioTests
         Assert.Equal((EstadoRespuestaFormulario.Revisala, "- **¿Aceptas el salario de la oferta?**: Sí"), (conUnaDeSalario.Estado, conUnaDeSalario.Cita));
     }
 
+    [Theory]
+    [InlineData("¿Cuál es tu expectativa salarial?\n- Cifra anual en euros")]
+    [InlineData("¿Cuál es tu expectativa salarial?\nCifra anual (€):")]
+    [InlineData("¿Cuál es tu expectativa salarial?\n1. Cifra anual")]
+    public void Validar_UnaPreguntaSinTemaConRespuestaOCitaDeUnTemaSensible_NecesitaTuRespuesta(string pegado)
+    {
+        var preguntas = ReglasFormulario.Partir(pegado);
+        var datos = Datos with { Preguntas = preguntas, Perfil = "## Filtros\n\n- Salario mínimo: 30.000 € brutos al año." };
+
+        var respuestas = SalidaResponderFormulario.Validar(Salida(
+            R(2, "30.000 € brutos al año.", "Perfil", "Salario mínimo: 30.000 € brutos al año.")), datos);
+
+        Assert.Equal(2, preguntas.Count);
+        Assert.Null(ReglasFormulario.Tema(preguntas[1]));
+        Assert.Equal((EstadoRespuestaFormulario.NecesitaTuRespuesta, SalidaResponderFormulario.MotivoSensible), (respuestas[1].Estado, respuestas[1].Motivo));
+    }
+
     [Fact]
     public void Validar_LosDecimalesCuentan_YLosSeparadoresDeMilesNo()
     {
