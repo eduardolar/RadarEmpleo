@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   Component,
@@ -30,10 +31,10 @@ import { FechaActualService } from '../../../shared/services/fecha-actual.servic
 
 /**
  * Bloque «Móvil» de Ajustes. En el PC: los móviles vinculados, vincular uno con un QR, desvincularlo
- * y cambiarle el código. En el móvil: «Desvincular este móvil». En la demo, nada
+ * y volver a vincularlo. En el móvil: «Desvincular este móvil». En la demo, nada
  */
 @Component({
-  imports: [MatButtonModule],
+  imports: [MatButtonModule, NgTemplateOutlet],
   selector: 'app-bloque-movil',
   templateUrl: './bloque-movil.html',
 })
@@ -66,7 +67,10 @@ export class BloqueMovil {
 
   /** El móvil que se está desvinculando (`'este'`, desde el propio móvil) */
   protected readonly operando = signal<number | 'este' | null>(null);
-  protected readonly errorOperacion = signal<string | null>(null);
+  /** El último desvincular que falló, para enseñarlo debajo de su fila (o del botón, en el móvil) */
+  private readonly errorOperacion = signal<{ quien: number | 'este'; mensaje: string } | null>(
+    null,
+  );
 
   private readonly titulo = viewChild.required<ElementRef<HTMLElement>>('titulo');
   private readonly reintentando = signal(false);
@@ -75,6 +79,11 @@ export class BloqueMovil {
     if (!this.demo() && this.desdeElPc()) {
       this.servicio.cargar();
     }
+    // Con la lista al día (recargada o tras desvincular), el error de antes ya no vale
+    effect(() => {
+      this.servicio.dispositivos();
+      untracked(() => this.errorOperacion.set(null));
+    });
     // Si «Reintentar» sale bien, su botón desaparece: el foco va al título
     effect(() => {
       if (this.reintentando() && !this.cargando()) {
@@ -88,12 +97,18 @@ export class BloqueMovil {
     });
   }
 
+  protected errorDe(quien: number | 'este'): string | null {
+    const error = this.errorOperacion();
+    return error?.quien === quien ? error.mensaje : null;
+  }
+
   protected reintentarCarga(): void {
     this.reintentando.set(true);
     this.servicio.cargar();
   }
 
   protected vincular(): void {
+    this.errorOperacion.set(null);
     this.abrirDialogo({}, true);
   }
 
@@ -102,7 +117,7 @@ export class BloqueMovil {
       dispositivo.id,
       {
         titulo: `¿Desvincular «${dispositivo.nombre}»?`,
-        mensaje: 'Deja de entrar al momento. Para volver a usarlo, vincúlalo con otro QR.',
+        mensaje: 'Dejará de ver tus datos al momento. Para volver a usarlo, escanea otro QR.',
         confirmar: 'Desvincular',
       },
       this.servicio.desvincular(dispositivo.id),
@@ -112,13 +127,13 @@ export class BloqueMovil {
   }
 
   /** Desvincular y volver a vincular con el mismo nombre: el QR nuevo sale al momento */
-  protected cambiarCodigo(dispositivo: DispositivoMovil): void {
+  protected volverAVincular(dispositivo: DispositivoMovil): void {
     this.preguntarYDesvincular(
       dispositivo.id,
       {
-        titulo: `¿Cambiar el código de «${dispositivo.nombre}»?`,
-        mensaje: 'El código actual deja de valer ya. Después escanea el QR nuevo con ese móvil.',
-        confirmar: 'Cambiar el código',
+        titulo: `¿Volver a vincular «${dispositivo.nombre}»?`,
+        mensaje: 'Deja de entrar hasta que escanees el QR nuevo con él.',
+        confirmar: 'Volver a vincular',
       },
       this.servicio.desvincular(dispositivo.id),
       () => this.abrirDialogo({ nombre: dispositivo.nombre }, false),
@@ -166,7 +181,7 @@ export class BloqueMovil {
         },
         error: (error: ErrorApi) => {
           this.operando.set(null);
-          this.errorOperacion.set(error.mensaje);
+          this.errorOperacion.set({ quien, mensaje: error.mensaje });
         },
       });
   }

@@ -9,6 +9,7 @@ import { SistemaService } from '../../../core/services/sistema.service';
 import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { DialogoVincular } from '../../../movil/components/dialogo-vincular/dialogo-vincular';
 import { DispositivoMovil } from '../../../movil/interfaces/movil.interface';
+import { DispositivosMovilService } from '../../../movil/services/dispositivos-movil.service';
 import { CLAVE_TOKEN_MOVIL } from '../../../movil/services/movil.service';
 import { BloqueMovil } from './bloque-movil';
 
@@ -89,26 +90,38 @@ describe('BloqueMovil', () => {
       'Móvil viejoÚltimo uso: 1 sept 2026, 12:00 Lleva 96 días sin usarse. Si ya no lo usas, desvincúlalo.',
     );
     expect(boton('Desvincular Móvil viejo')).toBeTruthy();
-    expect(boton('Cambiar el código de Móvil viejo')).toBeTruthy();
+    const volver = boton('Volver a vincular Móvil viejo');
+    expect(volver.textContent!.trim()).toBe('Volver a vincular');
+    expect(volver.hasAttribute('mat-button')).toBe(true);
+    const vincular = boton('Vincular un móvil');
     expect(botones().at(-1)).toBe('Vincular un móvil');
-    expect(texto()).toContain(`Por Tailscale: ${DIRECCION}`);
+    expect(vincular.hasAttribute('mat-stroked-button')).toBe(true);
+    expect(texto()).not.toContain(DIRECCION);
   });
 
-  it('sin dirección en Tailscale: explica cómo ponerla y no deja vincular', () => {
+  it('sin dirección en Tailscale: explica qué falta y no deja vincular', () => {
     pintar();
     responder([], null);
 
-    expect(texto()).toContain('Falta la dirección del PC en Tailscale.');
     expect(texto()).toContain(
-      'Ponla en Movil:DireccionRemota de appsettings.Local.json (por ejemplo, radar-pc.tail0000.ts.net) y reinicia la app.',
+      'Aún no se puede vincular un móvil Falta poner en la configuración de la app la dirección de este PC en Tailscale. Se hace una sola vez. Movil:DireccionRemota en appsettings.Local.json',
     );
-    expect(texto()).toContain('Ningún móvil vinculado.');
+    expect(texto()).not.toContain('tail0000');
     expect(botones()).toEqual([]);
   });
 
-  it('«Vincular un móvil» abre el diálogo y, al cerrarlo, vuelve a pedir la lista', () => {
+  it('sin dirección pero con móviles de antes, aún se pueden desvincular', () => {
+    pintar();
+    responder([ANA], null);
+
+    expect(botones()).toEqual(['Desvincular']);
+  });
+
+  it('sin móviles: para qué sirve y «Vincular un móvil» relleno, que abre el diálogo y al cerrarlo recarga', () => {
     pintar();
     responder([]);
+    expect(texto()).toContain('Vincula el móvil para ver tus candidaturas fuera de casa.');
+    expect(boton('Vincular un móvil').hasAttribute('mat-flat-button')).toBe(true);
 
     boton('Vincular un móvil').click();
 
@@ -126,7 +139,11 @@ describe('BloqueMovil', () => {
     boton('Desvincular Móvil viejo').focus();
 
     boton('Desvincular Móvil viejo').click();
-    expect(abrir.mock.calls[0][1].data.titulo).toBe('¿Desvincular «Móvil viejo»?');
+    expect(abrir.mock.calls[0][1].data).toEqual({
+      titulo: '¿Desvincular «Móvil viejo»?',
+      mensaje: 'Dejará de ver tus datos al momento. Para volver a usarlo, escanea otro QR.',
+      confirmar: 'Desvincular',
+    });
     http.expectOne({ method: 'DELETE', url: '/api/movil/dispositivos/2' }).flush(null);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -135,11 +152,16 @@ describe('BloqueMovil', () => {
     expect(document.activeElement).toBe(elemento().querySelector('h2'));
   });
 
-  it('«Cambiar el código» desvincula y abre el diálogo con el mismo nombre', () => {
+  it('«Volver a vincular» pregunta, desvincula y abre el diálogo con el mismo nombre', () => {
     pintar();
     responder([VIEJO]);
 
-    boton('Cambiar el código de Móvil viejo').click();
+    boton('Volver a vincular Móvil viejo').click();
+    expect(abrir.mock.calls[0][1].data).toEqual({
+      titulo: '¿Volver a vincular «Móvil viejo»?',
+      mensaje: 'Deja de entrar hasta que escanees el QR nuevo con él.',
+      confirmar: 'Volver a vincular',
+    });
     http.expectOne({ method: 'DELETE', url: '/api/movil/dispositivos/2' }).flush(null);
 
     expect(abrir).toHaveBeenLastCalledWith(
@@ -150,18 +172,42 @@ describe('BloqueMovil', () => {
     expect(document.activeElement).toBe(elemento().querySelector('h2'));
   });
 
-  it('si no se puede desvincular, lo dice y el móvil sigue en la lista', () => {
+  it('si no se puede desvincular, lo dice debajo de su fila y se quita al recargar la lista', () => {
     pintar();
-    responder([ANA]);
+    responder([ANA, VIEJO]);
 
-    boton('Desvincular Móvil de Ana').click();
+    boton('Desvincular Móvil viejo').click();
     http
-      .expectOne('/api/movil/dispositivos/1')
+      .expectOne('/api/movil/dispositivos/2')
       .flush({ status: 500 }, { status: 500, statusText: 'Error' });
     fixture.detectChanges();
 
-    expect(elemento().querySelector('[role="alert"]')!.textContent).toContain('código 500');
+    const filas = elemento().querySelectorAll('li');
+    expect(filas[1].querySelector('[role="alert"]')!.textContent).toContain('código 500');
+    expect(filas[0].querySelector('[role="alert"]')).toBeNull();
+    expect(texto()).toContain('Móvil viejo');
+
+    boton('Vincular un móvil').click();
+    responder([ANA, VIEJO]);
+    expect(elemento().querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('si falla una recarga con la lista ya a la vista, lo dice debajo y deja reintentar', () => {
+    pintar();
+    responder([ANA]);
+
+    TestBed.inject(DispositivosMovilService).cargar();
+    http.expectOne('/api/movil/configuracion').error(new ProgressEvent('error'));
+    http.expectOne('/api/movil/dispositivos');
+    fixture.detectChanges();
+
     expect(texto()).toContain('Móvil de Ana');
+    expect(elemento().querySelector('[role="alert"]')!.textContent).toContain(
+      'No se ha podido actualizar la lista. No se puede conectar',
+    );
+    boton('Reintentar').click();
+    responder([ANA]);
+    expect(elemento().querySelector('[role="alert"]')).toBeNull();
   });
 
   it('si falla la carga, «Reintentar» la vuelve a pedir y lleva el foco al título', async () => {
