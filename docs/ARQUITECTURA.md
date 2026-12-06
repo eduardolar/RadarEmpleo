@@ -446,12 +446,15 @@ try
 }
 ```
 
-La foto solo exime un archivo si se apuntó después de tomarla y si su contenido casa con lo apuntado:
+La foto solo exime un archivo si se apuntó después de tomarla y si su contenido casa con alguno de esos apuntes:
 
 ```csharp
 private bool DeLaApp(string ruta) =>
-    _escrituras?.HashDesde(ruta, _marca) is { } hash && Hash(Path.Combine(_raiz, ruta)) == hash;
+    _escrituras is not null && _escrituras.HayDesde(ruta, _marca) && Hash(Path.Combine(_raiz, ruta)) is { } hash
+    && _escrituras.ContieneDesde(ruta, hash, _marca);
 ```
+
+Vale cualquiera de los apuntes, no solo el último, porque una escritura puede apuntar y luego fallar, y entonces en el disco sigue lo de la anterior, que también es de la app (#181). Por eso `EscriturasDeLaApp` guarda los 16 últimos de cada ruta (`ApuntesPorRuta`); si alguno se olvida, la foto lo cuenta como ajeno. Un temporal `<ruta>.<32 hexadecimales>.tmp` solo deja de contar si la app ha apuntado esa ruta después de la foto.
 
 **Por qué así.** Eximir por la ruta dejaría a Claude colar otro contenido en una ruta que la app acaba de usar; por eso se compara el hash. Que los apuntes se pierdan al reiniciar la API no importa: una tarea nunca sobrevive a un reinicio (al arrancar queda en Error sin relanzarse), así que no hay foto vieja que comparar. Lo que escriba otra copia de la API a la vez no está apuntado y cuenta como ajeno, que es el lado seguro.
 
@@ -483,5 +486,15 @@ if (await dispositivos.ValidarAsync(token.Count == 1 ? token[0] : null, http.Req
 ```
 
 `ValidarAsync` busca el hash del token por el índice, sin comparar cadenas, y apunta el último uso como mucho una vez por minuto con una escritura condicionada, que no tumba la petición si la BD está bloqueada. Sin token válido, 401 con `codigo: "MovilNoVinculado"` y el mismo texto exista o no el móvil. Vincular, listar y desvincular llevan `[SoloPc]` en [`MovilController`](../src/RadarEmpleo.Api/Controllers/MovilController.cs).
+
+En la web, la página `/vincular` canjea el código y guarda el token, y [`tokenMovilInterceptor`](../web/src/app/core/interceptors/token-movil.interceptor.ts) lo pone en cada petición, pero solo si va a la propia API (#176):
+
+```ts
+export function esDeLaApi(url: string, base = environment.apiUrl): boolean {
+  return url.startsWith(base) && /^\/(api|health)(?:[/?#]|$)/.test(url.slice(base.length));
+}
+```
+
+Que la URL empiece por la base no basta: lo que sigue tiene que ser `/api` o `/health`. Así, una dirección que solo empieza igual, con un punto o una `@` detrás del puerto, va a otro servidor y sale sin token. Si la API responde 401 `MovilNoVinculado`, el interceptor olvida el token, pero solo si sigue siendo el que se envió, para no borrar uno nuevo que otra pestaña acaba de guardar, y lleva a `/vincular`.
 
 **Por qué así.** Si el QR llevara el token, cualquiera que viera la pantalla o una foto tendría acceso para siempre; con un código que caduca y solo se usa una vez, lo peor que pasa es tener que vincular otra vez. Guardar solo el hash hace que una copia de la BD no sirva para entrar. El canal lo decide el puerto de la conexión, no el `Host` ni las cabeceras, que el cliente puede poner a su gusto.

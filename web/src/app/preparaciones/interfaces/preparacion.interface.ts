@@ -14,8 +14,9 @@ import { Documento, TipoDocumento } from '../../documentos/interfaces/documento.
 //   las candidaturas (para retomarlas al arrancar); 400 sin `activas=true`.
 // - GET /api/candidaturas/{id}/preparaciones → `Preparacion[]`, de la más nueva a la más vieja.
 // - GET /api/candidaturas/{id}/preparaciones/opciones → `OpcionesPreparacion` (forma propuesta aquí).
-// - POST /api/preparaciones/{id}/cancelar | reintentar | usar-igualmente con cuerpo `{}` → la misma
+// - POST /api/preparaciones/{id}/cancelar | reintentar | usar-igualmente | volver-a-revisar con cuerpo `{}` → la misma
 //   `Preparacion` (mismo id) ya cambiada; 409 con ProblemDetails si no se puede (el front la vuelve a pedir).
+//   «volver-a-revisar» da además 409 `PreparacionNoRevisable`, `EnvioActivo` (con `envioActivoId`) o `SinDocumentos`.
 // - POST /api/preparaciones/{id}/documentos/{cv|carta}/corregido con `CorregirDocumento` → la misma
 //   `Preparacion` con el PDF nuevo; 409 con `codigo` PreparacionCambiada, YaEnviada, EnvioActivo o
 //   DocumentoNoCorregible (este con el motivo en `detail`).
@@ -112,7 +113,27 @@ export interface Preparacion {
   /** «Reintentar» en Error y «Pedir que lo corrija otra vez» en ConFallos */
   puedeReintentar: boolean;
   puedeUsarIgualmente: boolean;
+  /**
+   * «Volver a revisar»: en Lista, o en ConFallos sin `fallosDeReglas`. La API puede dar 409 igualmente (no es la
+   * última de la candidatura, hay un correo preparado…)
+   */
+  puedeVolverARevisar: boolean;
+  /** Está en Revisando por «Volver a revisar»: si sale mal o se cancela, vuelve a como estaba */
+  revisandoOtraVez: boolean;
+  /**
+   * Ya en español: por qué falló la última «Volver a revisar»; null si no hay nada que contar (también si la
+   * canceló Eduardo). Se borra al empezar otro paso, al quedársela así y al dar un documento por corregido
+   */
+  avisoRevision: string | null;
+  /** La última «Volver a revisar» la canceló Eduardo: sigue como estaba, sin nada que avisar */
+  revisionCancelada: boolean;
 }
+
+/**
+ * Cómo acaba una «Volver a revisar» (lo sabe el front, no la API): sin fallos, con fallos, falló (vuelve como estaba,
+ * con `avisoRevision`) o la canceló Eduardo
+ */
+export type FinRevision = 'lista' | 'conFallos' | 'noSalio' | 'cancelada';
 
 /** Cuerpo de POST /api/preparaciones/{id}/documentos/{cv|carta}/corregido */
 export interface CorregirDocumento {

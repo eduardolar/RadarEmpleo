@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
+import { provideRouter } from '@angular/router';
 import { of, Subject } from 'rxjs';
 import { CandidaturaDetalle } from '../../../candidaturas/interfaces/candidatura.interface';
 import { crearDetalle } from '../../../candidaturas/utils/candidatura-de-prueba';
@@ -9,10 +10,15 @@ import { SistemaService } from '../../../core/services/sistema.service';
 import { ModoEjecucion } from '../../../core/interfaces/sistema-info.interface';
 import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { AvisosService } from '../../../shared/services/avisos.service';
-import { Envio } from '../../interfaces/envio.interface';
+import { CanalesEnvio, Envio } from '../../interfaces/envio.interface';
 import { EnviosService } from '../../services/envios.service';
 import { crearEnvio } from '../../utils/envio-de-prueba';
-import { TEXTO_SOLO_PC } from '../../utils/textos-envio';
+import {
+  TEXTO_DEMO_PORTAL,
+  TEXTO_SOLO_PC,
+  TEXTO_SOLO_PC_PORTAL,
+  TEXTO_YA_NO_EXISTE,
+} from '../../utils/textos-envio';
 import {
   INTERVALO_ENVIANDO_MS,
   MAXIMO_ENVIANDO_MS,
@@ -26,10 +32,15 @@ import {
   TEXTO_SIN_REINTENTAR,
   TEXTO_SIN_RESPUESTA,
   TEXTO_SOLO_PC_NUEVO,
-  TEXTO_YA_NO_EXISTE,
 } from './panel-envio';
 
 const URL_LISTA = '/api/candidaturas/12/envios';
+const URL_CANALES = '/api/candidaturas/12/envios/canales';
+const SOLO_CORREO: CanalesEnvio = {
+  canalPrevisto: 'Correo',
+  canalSugerido: 'Correo',
+  permitidos: ['Correo'],
+};
 
 /** Lo que el servidor manda desde el móvil: los cuatro `puede…` a false */
 function soloLectura(envio: Envio): Envio {
@@ -50,6 +61,8 @@ interface Opciones {
   modo?: ModoEjecucion;
   /** Con reloj simulado (no vale whenStable) */
   reloj?: boolean;
+  /** Lo que contesta la API de canales si se le pregunta (por defecto, solo el correo) */
+  canales?: CanalesEnvio;
 }
 
 describe('PanelEnvio', () => {
@@ -82,6 +95,7 @@ describe('PanelEnvio', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        provideRouter([]),
         { provide: MatDialog, useValue: { open: abrirDialogo } },
         { provide: AvisosService, useValue: avisos },
       ],
@@ -105,6 +119,12 @@ describe('PanelEnvio', () => {
     document.body.appendChild(fixture.nativeElement as HTMLElement);
     await estable();
     http.expectOne(URL_LISTA).flush(envios);
+    await estable();
+    // Antes de leer la lista se pregunta y, si ya hay un envío, se cancela
+    http
+      .match(URL_CANALES)
+      .filter((peticion) => !peticion.cancelled)
+      .forEach((peticion) => peticion.flush(opciones.canales ?? SOLO_CORREO));
     await estable();
   }
 
@@ -425,6 +445,8 @@ describe('PanelEnvio', () => {
         .flush({ detail: 'No existe.' }, { status: 404, statusText: 'Not Found' });
       await estable();
       expect(avisos.error).toHaveBeenCalledWith(TEXTO_YA_NO_EXISTE);
+      // Sin envío, se vuelve a ofrecer y se pregunta por qué canales
+      http.expectOne(URL_CANALES).flush(SOLO_CORREO);
     });
   });
 
@@ -531,6 +553,143 @@ describe('PanelEnvio', () => {
 
       expect(texto()).toContain('Enviado por correo a rrhh@acme.example');
       expect(botones()).toEqual([]);
+    });
+  });
+
+  describe('por un portal', () => {
+    const LINKEDIN: CanalesEnvio = {
+      canalPrevisto: 'LinkedIn',
+      canalSugerido: 'LinkedIn',
+      permitidos: ['Correo', 'LinkedIn'],
+    };
+    const portal = (cambios: Partial<Envio> = {}) =>
+      crearEnvio({ canal: 'LinkedIn', estado: 'LoTerminasTu', para: '', asunto: '', ...cambios });
+    const HOJA = {
+      envioId: 5,
+      canal: 'LinkedIn',
+      enlace: 'https://www.linkedin.example/jobs/view/123',
+      adjuntos: [],
+      textoCarta: null,
+      respuestasHabituales: [],
+      avisos: [],
+      hashResumen: 'a'.repeat(64),
+      puedeDecirQueLaEnviaste: true,
+    };
+
+    function relleno(): string[] {
+      return [...elemento().querySelectorAll('button.mat-mdc-unelevated-button')].map((b) =>
+        b.textContent!.trim(),
+      );
+    }
+
+    it('previsto en la preparación: «Enviar por el portal» va primero y relleno, y abre la hoja', async () => {
+      await crear([], { canales: LINKEDIN });
+      expect(botones()).toEqual(['Enviar por el portal', 'Revisar y enviar por correo']);
+      expect(relleno()).toEqual(['Enviar por el portal']);
+      expect(texto()).toContain(
+        'Puedes solicitarla tú en LinkedIn, con todo a mano, o enviarla por correo.',
+      );
+
+      boton('Enviar por el portal').focus();
+      boton('Enviar por el portal').click();
+      const peticion = http.expectOne(URL_LISTA);
+      expect(peticion.request.body).toEqual({ canal: 'LinkedIn' });
+      peticion.flush(portal());
+      await estable();
+      http.expectOne('/api/envios/5/hoja').flush(HOJA);
+      await estable();
+
+      expect(elemento().querySelector('app-hoja-solicitud')).not.toBeNull();
+      expect(texto()).toContain('Solicítala en LinkedIn con lo que tienes aquí.');
+      expect(elemento().querySelector('h3')!.textContent).toBe('Solicitud por LinkedIn');
+      // El botón pulsado ya no está: el foco no cae en <body>
+      expect(document.activeElement).toBe(marco());
+    });
+
+    it('solo sugerido por el enlace: el correo sigue siendo el relleno y el portal va detrás', async () => {
+      await crear([], { canales: { ...LINKEDIN, canalPrevisto: 'Correo' } });
+      expect(botones()).toEqual(['Revisar y enviar por correo', 'Enviar por el portal']);
+      expect(relleno()).toEqual(['Revisar y enviar por correo']);
+    });
+
+    it('con la oferta cerrada lo dice, ofrece enviarla igualmente y abrir la oferta para comprobarlo', async () => {
+      await crear([], {
+        canales: LINKEDIN,
+        candidatura: { enlace: 'https://www.linkedin.example/jobs/view/123' },
+      });
+      boton('Enviar por el portal').click();
+      http
+        .expectOne(URL_LISTA)
+        .flush({ codigo: 'OfertaCerrada' }, { status: 409, statusText: 'Conflict' });
+      await estable();
+      expect(elemento().querySelector('[role="alert"]')!.textContent).toContain(
+        'Si sigue abierta, pulsa «Enviar por el portal igualmente».',
+      );
+      expect(botones()).toEqual(['Enviar por el portal igualmente', 'Revisar y enviar por correo']);
+      const comprobar = elemento().querySelector<HTMLAnchorElement>('.panel-envio__comprobar')!;
+      expect(comprobar.textContent).toContain('Abrir la oferta para comprobarlo');
+      expect([comprobar.getAttribute('href'), comprobar.target, comprobar.rel]).toEqual([
+        'https://www.linkedin.example/jobs/view/123',
+        '_blank',
+        'noopener noreferrer',
+      ]);
+
+      boton('Enviar por el portal igualmente').click();
+      const peticion = http.expectOne(URL_LISTA);
+      expect(peticion.request.body).toEqual({ canal: 'LinkedIn', usarIgualmente: true });
+      peticion.flush(portal());
+      await estable();
+      http.expectOne('/api/envios/5/hoja').flush(HOJA);
+      await estable();
+      expect(elemento().querySelector('.panel-envio__comprobar')).toBeNull();
+    });
+
+    it('desde el móvil la hoja se ve sin acciones y dice que se hace en el PC', async () => {
+      await crear([portal({ puedeCancelar: false, puedeDecirQueLaEnviaste: false })], {
+        desdeElPc: false,
+      });
+      http.expectOne('/api/envios/5/hoja').flush({ ...HOJA, puedeDecirQueLaEnviaste: false });
+      await estable();
+
+      expect(texto()).toContain(TEXTO_SOLO_PC_PORTAL);
+      expect(boton('Ya la he enviado')).toBeUndefined();
+      expect(boton('Descartar')).toBeUndefined();
+    });
+
+    it('desde el móvil, sin acciones aunque la API diga que se puede', async () => {
+      await crear([portal()], { desdeElPc: false });
+      http.expectOne('/api/envios/5/hoja').flush(HOJA);
+      await estable();
+
+      expect(texto()).toContain(TEXTO_SOLO_PC_PORTAL);
+      expect(boton('Ya la he enviado')).toBeUndefined();
+      expect(boton('Descartar')).toBeUndefined();
+    });
+
+    it('en la demo, igual: sin acciones aunque la API diga que se puede', async () => {
+      await crear([portal()], { modo: 'Demo' });
+      http.expectOne('/api/envios/5/hoja').flush(HOJA);
+      await estable();
+
+      expect(texto()).toContain(TEXTO_DEMO_PORTAL);
+      expect(boton('Ya la he enviado')).toBeUndefined();
+    });
+
+    it('enviada: dice por dónde y cuándo, con lo que pegó del portal', async () => {
+      await crear(
+        [
+          portal({
+            estado: 'Enviada',
+            fechaEnvio: '2026-12-04T10:05:00Z',
+            textoConfirmacion: 'Solicitud enviada a Acme',
+          }),
+        ],
+        { candidatura: { estado: 'Enviada' } },
+      );
+
+      expect(texto()).toContain('Enviada por LinkedIn el');
+      expect(texto()).toContain('Confirmación: Solicitud enviada a Acme');
+      expect(elemento().querySelector('.insignia-texto')!.textContent).toBe('Enviada');
     });
   });
 });

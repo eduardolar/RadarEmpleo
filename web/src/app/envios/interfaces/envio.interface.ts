@@ -13,9 +13,13 @@
 //   EsperaTuOk a Cancelada y /no-salio solo SinConfirmar a Fallido («No salió»): van separados para que un
 //   «Descartar borrador» con datos viejos nunca dé por no salido un correo que pudo salir. En los dos, otro
 //   estado da 409 (EnvioNoEditable y EnvioNoConfirmable).
+// - Por un portal (F10a): POST de crear con `{ canal: "LinkedIn", usarIgualmente? }` → LoTerminasTu (409
+//   OfertaCerrada sin `usarIgualmente`); GET /api/candidaturas/{id}/envios/canales → `CanalesEnvio`;
+//   GET /api/envios/{id}/hoja → `HojaEnvio`; POST /api/envios/{id}/ya-la-he-enviado con
+//   `{ hashResumen, textoConfirmacion? }` → el `Envio` en Enviada; /cancelar también la descarta.
 // - 403 en los que cambian algo desde el móvil, la Demo o una web ajena: ahí los `puede…` llegan a false.
 
-/** Por dónde se envía. En la F9 solo `Correo` */
+/** Por dónde se envía: por correo (F9) o, la envía Eduardo, por un portal (F10a) */
 export type CanalEnvio = 'Correo' | 'LinkedIn' | 'InfoJobs' | 'WebEmpresa';
 
 /** Quién da el último paso. En la F9 siempre `Manual` */
@@ -59,13 +63,23 @@ export const CODIGOS_ENVIO = {
   correoSinConfigurar: 'CorreoSinConfigurar',
   /** Claude ya está respondiendo las preguntas del formulario de esta solicitud */
   preguntasEnMarcha: 'PreguntasEnMarcha',
+  /** Por un portal, el último análisis dice que la oferta está cerrada: se puede enviar igualmente */
+  ofertaCerrada: 'OfertaCerrada',
+  noEsPortal: 'EnvioNoEsPortal',
 } as const;
 
 export type CodigoEnvio = (typeof CODIGOS_ENVIO)[keyof typeof CODIGOS_ENVIO];
 
 /** Lo que se le pide a la API sobre un envío (o, `crear`, sobre la candidatura) */
 export type OperacionEnvio =
-  'crear' | 'editar' | 'confirmar' | 'enviar' | 'ya-enviada' | 'cancelar' | 'no-salio';
+  | 'crear'
+  | 'editar'
+  | 'confirmar'
+  | 'enviar'
+  | 'ya-enviada'
+  | 'cancelar'
+  | 'no-salio'
+  | 'ya-la-he-enviado';
 
 /** El CV siempre va; la carta se puede quitar */
 export type TipoAdjuntoEnvio = 'Cv' | 'Carta';
@@ -119,6 +133,41 @@ export interface Envio {
   puedeCancelar: boolean;
   /** Sin confirmar: se puede decir que salió */
   puedeMarcarEnviada: boolean;
+  /** Por un portal, pendiente (LoTerminasTu): se puede decir «Ya la he enviado» */
+  puedeDecirQueLaEnviaste: boolean;
+}
+
+/** Respuesta de GET /api/candidaturas/{id}/envios/canales */
+export interface CanalesEnvio {
+  /** El de la última preparación Lista; null si no hay ninguna */
+  canalPrevisto: CanalEnvio | null;
+  /** El que dice el enlace de la oferta: solo una propuesta */
+  canalSugerido: CanalEnvio;
+  /** Los que admite crear (siempre el correo) */
+  permitidos: CanalEnvio[];
+}
+
+/** Una respuesta habitual de formularios del perfil, para copiarla */
+export interface RespuestaHoja {
+  pregunta: string;
+  respuesta: string;
+}
+
+/** Respuesta de GET /api/envios/{id}/hoja: lo que hace falta para solicitar en el portal */
+export interface HojaEnvio {
+  envioId: number;
+  canal: CanalEnvio;
+  /** El de la oferta, con https: se abre en otra pestaña solo si se pulsa */
+  enlace: string;
+  adjuntos: AdjuntoEnvio[];
+  /** La carta sin formato; null sin carta o si no se ha podido leer (lo dice un aviso) */
+  textoCarta: string | null;
+  respuestasHabituales: RespuestaHoja[];
+  /** Ya en español: la misma empresa hace poco, la oferta parece cerrada, la carta */
+  avisos: string[];
+  hashResumen: string;
+  /** Desde el móvil y en la demo, false */
+  puedeDecirQueLaEnviaste: boolean;
 }
 
 /** Lo que se puede cambiar del borrador */

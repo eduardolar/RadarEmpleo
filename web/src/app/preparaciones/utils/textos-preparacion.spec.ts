@@ -13,8 +13,12 @@ import {
   ETIQUETA_ESTADO_PREPARACION,
   relojPreparacion,
   textoAvisoTerminada,
+  textoAvisoRevision,
   textoErrorPreparacion,
+  textoErrorVolverARevisar,
   textoEstadoPreparacion,
+  textoFinRevision,
+  TEXTO_GASTO_PEDIR_REVISION,
   textoLista,
   textoListaPara,
   textoGastoReintentar,
@@ -124,6 +128,16 @@ describe('relojPreparacion', () => {
     ).toBe(`2${NBSP}min 20${NBSP}s`);
   });
 
+  it('revisando otra vez, desde que empezó esa revisión y no desde el inicio de la preparación', () => {
+    const revisando = crearPreparacion({
+      estado: 'Revisando',
+      revisandoOtraVez: true,
+      inicio: '2026-11-28T09:00:00Z',
+      fechaEstado: '2026-12-01T10:01:00Z',
+    });
+    expect(relojPreparacion(revisando, AHORA)).toBe(`20${NBSP}s`);
+  });
+
   it('sin el inicio, desde que entró en su estado', () => {
     expect(relojPreparacion(crearPreparacion({ estado: 'Revisando' }), AHORA)).toBe(
       `1${NBSP}min 20${NBSP}s`,
@@ -158,6 +172,15 @@ describe('textoEstadoPreparacion', () => {
     expect(texto({ estado: 'Revisando' })).toBe('Revisando el CV y la carta…');
     expect(texto({ estado: 'Revisando', vuelta: 1 })).toBe(
       'Revisando la corrección (vuelta 1 de 2)…',
+    );
+  });
+
+  it('revisando otra vez lo dice, aunque ya haya habido correcciones', () => {
+    expect(texto({ estado: 'Revisando', revisandoOtraVez: true, vuelta: 1, conCarta: false })).toBe(
+      'Revisando otra vez el CV…',
+    );
+    expect(texto({ estado: 'Revisando', revisandoOtraVez: true }, AHORA)).toBe(
+      `Revisando otra vez el CV y la carta… · 1${NBSP}min 20${NBSP}s`,
     );
   });
 
@@ -393,6 +416,12 @@ describe('textoGastoReintentar y textoSiguientePaso', () => {
     );
     expect(textoSiguientePaso({ dudas: [], conCarta: true }, 'hecho')).toBeNull();
   });
+
+  it('si el canal previsto es un portal, dice que la envíe por el portal', () => {
+    expect(textoSiguientePaso({ dudas: [], conCarta: false }, 'portal')).toBe(
+      'Siguiente paso: repasa el CV y envíala con «Enviar por el portal», arriba.',
+    );
+  });
 });
 
 describe('lo que hay que revisar a mano', () => {
@@ -475,6 +504,81 @@ describe('lo que hay que revisar a mano', () => {
     );
     expect(fraseRevisarAMano({ documento: 'CV', tramo: null, texto: 'LinkedIn viejo.' })).toBe(
       'En el CV, LinkedIn viejo.',
+    );
+  });
+});
+
+describe('pedir otra revisión', () => {
+  const conflicto = (codigo: string, detalle?: string) => ({
+    estado: 409,
+    mensaje: 'Conflicto.',
+    errores: {},
+    codigo,
+    ...(detalle ? { detalle } : {}),
+  });
+
+  it('el gasto dice qué hace y que usa el tope diario, sin cifras', () => {
+    expect(TEXTO_GASTO_PEDIR_REVISION).toBe(
+      'Claude repasa los mismos documentos, sin cambiarlos. Usa un poco de tu tope diario.',
+    );
+  });
+
+  it('con fallos, una sola línea compara las tres salidas', () => {
+    const conFallos = crearPreparacion({ estado: 'ConFallos' });
+    expect(textoGastoReintentar(conFallos, true, true)).toBe(
+      'Corregir otra vez reescribe lo que falla; pedir otra revisión solo lo repasa. Las dos usan tu tope diario; quedártela así no gasta.',
+    );
+    expect(textoGastoReintentar(conFallos, false, true)).toBe(
+      'Corregir otra vez reescribe lo que falla; pedir otra revisión solo lo repasa. Las dos usan tu tope diario.',
+    );
+  });
+
+  it.each([
+    ['TopePreparacion', 'Esta preparación ya ha gastado lo que tenía. Puedes enviarla como está.'],
+    ['SinDocumentos', 'Ya no están sus documentos en la carpeta.'],
+    ['PreparacionNoRevisable', 'Ya no está lista ni con fallos.'],
+    ['EnvioActivo', 'Hay un envío en marcha. Si es un borrador, descártalo y vuelve a probar.'],
+    ['TopeDiario', 'Hoy ya has llegado al tope de uso de Claude. Podrás seguir mañana.'],
+  ])('un 409 %s tiene su texto corto, aunque la API traiga otro', (codigo, texto) => {
+    expect(textoErrorVolverARevisar(conflicto(codigo, 'Texto largo de la API, 4,50 USD.'))).toBe(
+      texto,
+    );
+  });
+
+  it('fuera de un 409, el mensaje de la API', () => {
+    expect(textoErrorVolverARevisar({ estado: 0, mensaje: 'Sin conexión.', errores: {} })).toBe(
+      'Sin conexión.',
+    );
+  });
+
+  it('el recuadro del panel solo si la última falló, con su motivo tal cual detrás de «:»', () => {
+    expect(textoAvisoRevision(crearPreparacion({ avisoRevision: null }))).toBeNull();
+    expect(textoAvisoRevision(crearPreparacion({ avisoRevision: '  ' }))).toBeNull();
+    expect(textoAvisoRevision(crearPreparacion({ avisoRevision: 'Claude no ha contestado' }))).toBe(
+      'La nueva revisión no salió: Claude no ha contestado.',
+    );
+  });
+
+  it('el aviso al acabar, según cómo ha acabado', () => {
+    const cv = crearPreparacion({ conCarta: false, avisoRevision: 'Claude ha tardado demasiado' });
+    const conCarta = crearPreparacion();
+    expect(textoFinRevision(cv, 'lista', 'Acme')).toBe(
+      'Revisado otra vez: el CV para Acme está sin fallos.',
+    );
+    expect(textoFinRevision(conCarta, 'lista', null)).toBe(
+      'Revisados otra vez: el CV y la carta están sin fallos.',
+    );
+    expect(textoFinRevision(cv, 'conFallos', 'Acme')).toBe(
+      'La nueva revisión ha encontrado fallos en el CV para Acme.',
+    );
+    expect(textoFinRevision(cv, 'noSalio', 'Acme')).toBe(
+      'No salió la nueva revisión del CV para Acme: Claude ha tardado demasiado.',
+    );
+    expect(textoFinRevision(cv, 'cancelada', 'Acme')).toBe(
+      'Revisión cancelada. El CV sigue como estaba.',
+    );
+    expect(textoFinRevision(conCarta, 'cancelada', 'Acme')).toBe(
+      'Revisión cancelada. El CV y la carta siguen como estaban.',
     );
   });
 });

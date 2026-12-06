@@ -129,7 +129,7 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
         var p = await PreparadaAsync();
         Reloj.Avanzar(TimeSpan.FromHours(2));
 
-        Assert.True(await Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion));
+        Assert.True(await Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion, TestContext.Current.CancellationToken));
 
         Assert.Equal(PdfNuevo, File.ReadAllBytes(Ruta(RutaCv)));
         Assert.Equal(Encoding.ASCII.GetBytes("docx CV"), File.ReadAllBytes(Ruta(Path.ChangeExtension(RutaCv, ".docx"))));
@@ -147,16 +147,16 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
         Assert.False(_conversor.Llamadas[0].Docx.StartsWith(_carpeta, StringComparison.OrdinalIgnoreCase));
 
         await using var db = CreateContext();
-        var nota = Assert.Single(await db.Notas.AsNoTracking().Where(n => n.CandidaturaId == p.CandidaturaId).ToListAsync());
+        var nota = Assert.Single(await db.Notas.AsNoTracking().Where(n => n.CandidaturaId == p.CandidaturaId).ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal("Has corregido a mano el CV: la app ha vuelto a sacar «CV_Ana_Ejemplo_NET_Inditec.pdf» de " +
                      "«CV_Ana_Ejemplo_NET_Inditec.docx» y es el que se adjunta.", nota.Texto);
-        var preparacion = await db.Preparaciones.AsNoTracking().SingleAsync(x => x.Id == p.PreparacionId);
+        var preparacion = await db.Preparaciones.AsNoTracking().SingleAsync(x => x.Id == p.PreparacionId, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(EstadoPreparacion.Lista, preparacion.Estado);
         var informe = InformePreparacion.Leer(preparacion.InformeRevisorJson)!;
         Assert.Equal([new AvisoAMano(TipoDocumento.Carta, null, "Falta la firma.")], informe.RevisarAMano);
         Assert.Equal(1, Exportador.Llamadas);
         // El PDF nuevo es adjuntable: el lector lo acepta con su hash.
-        var leidos = Lector().Leer(preparacion, await db.Documentos.AsNoTracking().ToListAsync());
+        var leidos = Lector().Leer(preparacion, await db.Documentos.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(Hash(PdfNuevo), leidos.Single(l => l.Tipo == TipoDocumento.CV).Adjunto.Sha256);
     }
 
@@ -169,11 +169,11 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
         var p = await PreparadaAsync(informe: ConAvisoSinDocumento);
         Reloj.Avanzar(TimeSpan.FromHours(2));
 
-        Assert.True(await Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion));
+        Assert.True(await Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion, TestContext.Current.CancellationToken));
         // Falta la carta: el aviso sin documento puede ser suyo
         Assert.Equal([new AvisoAMano(null, null, "Revisa el teléfono.")], (await InformeAsync()).RevisarAMano);
 
-        Assert.True(await Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.Carta, FechaPublicacion));
+        Assert.True(await Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.Carta, FechaPublicacion, TestContext.Current.CancellationToken));
         var informe = await InformeAsync();
         Assert.Empty(informe.RevisarAMano);
         Assert.Equal([TipoDocumento.CV, TipoDocumento.Carta], informe.Corregidos);
@@ -191,10 +191,10 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
         var p = await PreparadaAsync();
         var borrador = await BorradorAsync(p);
 
-        Assert.True(await Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion));
+        Assert.True(await Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion, TestContext.Current.CancellationToken));
 
         await using var db = CreateContext();
-        var envio = await db.Envios.AsNoTracking().SingleAsync();
+        var envio = await db.Envios.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(EstadoEnvio.EsperaTuOk, envio.Estado);
         Assert.NotEqual(borrador.HashResumen, envio.HashResumen);
         Assert.Equal([new AdjuntoEnvio(p.CvId, "CV_Ana_Ejemplo_NET_Inditec.pdf", PdfNuevo.Length, Hash(PdfNuevo))], envio.LeerAdjuntos());
@@ -208,16 +208,16 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
         await BorradorAsync(p);
         await using (var db = CreateContext())
         {
-            var envio = await db.Envios.SingleAsync();
+            var envio = await db.Envios.SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
             envio.EmpezarEnvio(Cuenta, AhoraInicial);
             envio.Rechazar("Outlook no lo ha aceptado.", AhoraInicial);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        Assert.True(await Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion));
+        Assert.True(await Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion, TestContext.Current.CancellationToken));
 
         await using var otra = CreateContext();
-        var borrador = await otra.Envios.AsNoTracking().SingleAsync();
+        var borrador = await otra.Envios.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((EstadoEnvio.EsperaTuOk, "Outlook no lo ha aceptado."), (borrador.Estado, borrador.Error));
         Assert.Equal(Hash(PdfNuevo), borrador.LeerAdjuntos().Single().Sha256);
         var temporal = Path.GetDirectoryName(_conversor.Llamadas.Single().Docx)!;
@@ -247,7 +247,7 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
         var p = await PreparadaAsync(conDocx: false);
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
-            Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion));
+            Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion, TestContext.Current.CancellationToken));
 
         Assert.Equal(CodigosPreparacion.NoCorregible, error.Codigo);
         Assert.Equal("No está «CV_Ana_Ejemplo_NET_Inditec.docx» al lado del PDF, en la carpeta de la semana: déjalo ahí con el " +
@@ -264,15 +264,15 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
         var borrador = await BorradorAsync(p);
         await using (var db = CreateContext())
         {
-            var envio = await db.Envios.SingleAsync();
+            var envio = await db.Envios.SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
             envio.EmpezarEnvio(Cuenta, AhoraInicial);
             if (estado == EstadoEnvio.Enviada) envio.MarcarEnviada(AhoraInicial);
             else envio.DejarSinConfirmar("No se sabe.", AhoraInicial);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
-            Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion));
+            Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion, TestContext.Current.CancellationToken));
 
         Assert.Equal(CodigosEnvio.Activo, error.Codigo);
         Assert.Equal(DocumentoCorregidoService.MensajeEnvioEnMarcha, error.Message);
@@ -293,12 +293,12 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
                 [new AdjuntoEnvio(p.CvId, "CV.pdf", 100, new string('a', 64))], AhoraInicial);
             if (enviada) envio.YaLaHeEnviado(null, AhoraInicial);
             db.Envios.Add(envio);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             envioId = envio.Id;
         }
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
-            Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion));
+            Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion, TestContext.Current.CancellationToken));
 
         Assert.Equal((CodigosEnvio.Activo, mensaje, (object?)envioId), (error.Codigo, error.Message, error.Extensiones!["envioActivoId"]));
         await NadaCambiadoAsync(p);
@@ -310,13 +310,13 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
         var p = await PreparadaAsync();
         await using (var db = CreateContext())
         {
-            var candidatura = await db.Candidaturas.Include(c => c.Recordatorios).SingleAsync();
+            var candidatura = await db.Candidaturas.Include(c => c.Recordatorios).SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
             candidatura.CambiarEstado(EstadoCandidatura.Enviada, AhoraInicial, Origen.Manual);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
-            Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion));
+            Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion, TestContext.Current.CancellationToken));
 
         Assert.Equal(CodigosEnvio.YaEnviada, error.Codigo);
         await NadaCambiadoAsync(p);
@@ -328,7 +328,7 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
         var p = await PreparadaAsync();
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
-            Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion.AddSeconds(-1)));
+            Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion.AddSeconds(-1), TestContext.Current.CancellationToken));
 
         Assert.Equal(CodigosPreparacion.Cambiada, error.Codigo);
         Assert.Equal(DocumentoCorregidoService.MensajeCambiado, error.Message);
@@ -340,7 +340,7 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
     {
         var p = await PreparadaAsync();
 
-        var error = await Assert.ThrowsAsync<ValidacionException>(() => Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, null));
+        var error = await Assert.ThrowsAsync<ValidacionException>(() => Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, null, TestContext.Current.CancellationToken));
 
         Assert.Equal(DocumentoCorregidoService.CampoFechaAltaLeida, error.Campo);
         await NadaCambiadoAsync(p);
@@ -353,7 +353,7 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
         _conversor.PaginasPdf = 2;
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
-            Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.Carta, FechaPublicacion));
+            Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.Carta, FechaPublicacion, TestContext.Current.CancellationToken));
 
         Assert.Equal(CodigosPreparacion.NoCorregible, error.Codigo);
         Assert.Equal("Con la corrección, la carta ocupa más de una página: déjalo en una y vuelve a pulsar «Ya lo he corregido».", error.Message);
@@ -366,7 +366,7 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
         var p = await PreparadaAsync(docxGuardado: false);
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
-            Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion));
+            Servicio().CorregirAsync(p.PreparacionId, TipoDocumento.CV, FechaPublicacion, TestContext.Current.CancellationToken));
 
         Assert.Equal(CodigosPreparacion.NoCorregible, error.Codigo);
         Assert.Equal(DocumentoCorregidoService.MensajeWordSinCambios, error.Message);
@@ -377,7 +377,7 @@ public sealed class DocumentoCorregidoServiceTests : ArnesSqliteTests, IDisposab
     [Fact]
     public async Task Una_preparacion_que_no_existe_da_false()
     {
-        Assert.False(await Servicio().CorregirAsync(999, TipoDocumento.CV, FechaPublicacion));
+        Assert.False(await Servicio().CorregirAsync(999, TipoDocumento.CV, FechaPublicacion, TestContext.Current.CancellationToken));
         Assert.Empty(_conversor.Llamadas);
     }
 

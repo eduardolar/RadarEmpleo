@@ -37,10 +37,10 @@ public sealed class EstadisticasApiTests : IDisposable
     [Fact]
     public async Task Get_SinDatos_Devuelve200ConLosEstadosYLasSemanasACero()
     {
-        var respuesta = await _http.GetAsync("/api/estadisticas");
+        var respuesta = await _http.GetAsync("/api/estadisticas", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        var json = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        var json = await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(0, json.GetProperty("total").GetInt32());
         // Los estados van por su nombre, como en el resto de la API
         Assert.Equal("Detectada", json.GetProperty("porEstado")[0].GetProperty("estado").GetString());
@@ -53,16 +53,16 @@ public sealed class EstadisticasApiTests : IDisposable
     public async Task Get_TrasEnviarYDescartar_CuentaLaEnviadaYElMotivo()
     {
         var alta = await _http.PostAsJsonAsync("/api/candidaturas",
-            new GuardarCandidaturaRequest("Consultora Ejemplo", "Desarrollador .NET"), FabricaApi.Json);
-        var candidatura = (await alta.Content.ReadFromJsonAsync<CandidaturaDetalleDto>(FabricaApi.Json))!;
+            new GuardarCandidaturaRequest("Consultora Ejemplo", "Desarrollador .NET"), FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken);
+        var candidatura = (await alta.Content.ReadFromJsonAsync<CandidaturaDetalleDto>(FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         _reloj.Avanzar(TimeSpan.FromMinutes(1));
         Assert.Equal(HttpStatusCode.OK, (await _http.PostAsJsonAsync($"/api/candidaturas/{candidatura.Id}/estado",
-            new { estado = "Enviada" }, FabricaApi.Json)).StatusCode);
+            new { estado = "Enviada" }, FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
         _reloj.Avanzar(TimeSpan.FromMinutes(1));
         Assert.Equal(HttpStatusCode.OK, (await _http.PostAsJsonAsync($"/api/candidaturas/{candidatura.Id}/estado",
-            new { estado = "Descartada", motivoDescarte = "Ingles" }, FabricaApi.Json)).StatusCode);
+            new { estado = "Descartada", motivoDescarte = "Ingles" }, FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
 
-        var estadisticas = (await _http.GetFromJsonAsync<EstadisticasDto>("/api/estadisticas", FabricaApi.Json))!;
+        var estadisticas = (await _http.GetFromJsonAsync<EstadisticasDto>("/api/estadisticas", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
 
         Assert.Equal(1, estadisticas.Total);
         Assert.Equal(1, estadisticas.EnviadasPorSemana[^1].Total);

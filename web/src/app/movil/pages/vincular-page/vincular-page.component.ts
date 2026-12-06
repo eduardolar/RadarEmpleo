@@ -12,6 +12,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
 import { CabeceraPagina } from '../../../shared/components/cabecera-pagina/cabecera-pagina';
 import { MovilService } from '../../services/movil.service';
@@ -39,6 +40,8 @@ export default class VincularPageComponent {
   protected readonly vinculando = signal(false);
   protected readonly nombre = signal('');
   protected readonly error = signal<ErrorApi | null>(null);
+  /** Se ha vuelto a escanear un QR ya usado con el móvil vinculado: no pasa nada */
+  protected readonly yaVinculado = signal(false);
 
   /** Lo que lee el lector de pantalla, en un único contenedor que no desaparece al cambiar de estado */
   protected readonly anuncio = computed(() => {
@@ -49,6 +52,9 @@ export default class VincularPageComponent {
     if (this.estado() === 'error' && error !== null) {
       return `No se ha podido vincular. ${error.mensaje}`;
     }
+    if (this.yaVinculado()) {
+      return 'Este móvil ya está vinculado.';
+    }
     return this.estado() === 'vinculado'
       ? `Móvil vinculado. En el PC sale como «${this.nombre()}».`
       : '';
@@ -56,22 +62,32 @@ export default class VincularPageComponent {
 
   private readonly resultado = viewChild<ElementRef<HTMLElement>>('resultado');
   private codigo: string | null = null;
+  private canje?: Subscription;
 
   constructor() {
-    const fragmento = inject(ActivatedRoute).snapshot.fragment;
-    this.codigo = leerCodigo(fragmento);
-    if (fragmento !== null) {
-      // El código no se queda en la barra ni en el historial (ni en una captura de la pantalla)
-      void inject(Router).navigateByUrl('/vincular', { replaceUrl: true });
-    }
-    if (this.codigo !== null) {
-      this.canjear();
-    }
+    const router = inject(Router);
+    // También con la página ya abierta: volver a escanear un QR solo cambia el fragmento
+    inject(ActivatedRoute)
+      .fragment.pipe(takeUntilDestroyed())
+      .subscribe((fragmento) => {
+        if (fragmento === null) {
+          return;
+        }
+        // El código no se queda en la barra ni en el historial (ni en una captura de la pantalla)
+        void router.navigateByUrl('/vincular', { replaceUrl: true });
+        const codigo = leerCodigo(fragmento);
+        if (codigo !== null) {
+          this.canje?.unsubscribe();
+          this.vinculando.set(false);
+          this.codigo = codigo;
+          this.canjear();
+        }
+      });
   }
 
   /** Solo tras un fallo de conexión o de la API: si el código no vale, el PC tiene que dar otro */
   protected reintentable(error: ErrorApi): boolean {
-    return error.estado === 0 || error.estado >= 500;
+    return error.estado === 0 || error.estado === 429 || error.estado >= 500;
   }
 
   /** Al entrar con el código y con «Volver a probar» */
@@ -80,8 +96,10 @@ export default class VincularPageComponent {
       return;
     }
     const reintento = this.estado() === 'error';
+    const yaEstaba = this.movil.vinculado();
+    this.yaVinculado.set(false);
     this.vinculando.set(true);
-    this.movil
+    this.canje = this.movil
       .canjear(this.codigo)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
@@ -99,9 +117,17 @@ export default class VincularPageComponent {
           }
         },
         error: (error: ErrorApi) => {
+          this.vinculando.set(false);
+          if (yaEstaba && error.estado === 409 && this.movil.vinculado()) {
+            // El QR ya usado (o caducado) de este mismo móvil: sigue vinculado, sin alarmas
+            this.codigo = null;
+            this.error.set(null);
+            this.estado.set('sin-codigo');
+            this.yaVinculado.set(true);
+            return;
+          }
           this.error.set(error);
           this.estado.set('error');
-          this.vinculando.set(false);
         },
       });
   }

@@ -103,10 +103,10 @@ public sealed class RecordatoriosApiTests : IDisposable
     [Fact]
     public async Task Post_Suelto_Devuelve201ConLocationYLaFechaEnUtc()
     {
-        var respuesta = await _http.PostAsync(Url, Json(PostLinkedIn));
+        var respuesta = await _http.PostAsync(Url, Json(PostLinkedIn), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
-        var json = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        var json = await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         var id = json.GetProperty("id").GetInt32();
         Assert.EndsWith($"/api/recordatorios/{id}", respuesta.Headers.Location!.ToString());
         Assert.Equal("2026-11-03T08:00:00Z", json.GetProperty("fechaHora").GetString());
@@ -115,9 +115,9 @@ public sealed class RecordatoriosApiTests : IDisposable
         Assert.Equal(JsonValueKind.Null, json.GetProperty("fechaHecho").ValueKind);
         Assert.Equal(JsonValueKind.Null, json.GetProperty("candidaturaId").ValueKind);
 
-        var leido = await _http.GetAsync(respuesta.Headers.Location);
+        var leido = await _http.GetAsync(respuesta.Headers.Location, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, leido.StatusCode);
-        Assert.Equal("Publicar en LinkedIn: post de Supabase", (await leido.Content.ReadFromJsonAsync<RecordatorioDto>(FabricaApi.Json))!.Titulo);
+        Assert.Equal("Publicar en LinkedIn: post de Supabase", (await leido.Content.ReadFromJsonAsync<RecordatorioDto>(FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!.Titulo);
     }
 
     [Fact]
@@ -126,10 +126,10 @@ public sealed class RecordatoriosApiTests : IDisposable
         var candidatura = await CrearCandidaturaAsync();
 
         var respuesta = await _http.PostAsync($"/api/candidaturas/{candidatura.Id}/recordatorios",
-            Json("""{"tipo":"Entrevista","titulo":"Entrevista en Consultora Ejemplo","dia":"2026-11-11","hora":"15:00","notas":"Por Teams"}"""));
+            Json("""{"tipo":"Entrevista","titulo":"Entrevista en Consultora Ejemplo","dia":"2026-11-11","hora":"15:00","notas":"Por Teams"}"""), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
-        var creado = (await respuesta.Content.ReadFromJsonAsync<RecordatorioDto>(FabricaApi.Json))!;
+        var creado = (await respuesta.Content.ReadFromJsonAsync<RecordatorioDto>(FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.EndsWith($"/api/recordatorios/{creado.Id}", respuesta.Headers.Location!.ToString());
         Assert.Equal(candidatura.Id, creado.CandidaturaId);
         Assert.Equal(new DateTime(2026, 11, 11, 14, 0, 0, DateTimeKind.Utc), creado.FechaHora);
@@ -145,7 +145,7 @@ public sealed class RecordatoriosApiTests : IDisposable
         await CambiarEstadoAsync(candidatura.Id, new { estado = "Descartada", motivoDescarte = "Zona" });
 
         var respuesta = await _http.PostAsync($"/api/candidaturas/{candidatura.Id}/recordatorios",
-            Json("""{"tipo":"Plazo","titulo":"Plazo de Consultora Ejemplo","dia":"2026-11-17"}"""));
+            Json("""{"tipo":"Plazo","titulo":"Plazo de Consultora Ejemplo","dia":"2026-11-17"}"""), TestContext.Current.CancellationToken);
 
         Assert.Equal(RecordatoriosService.MensajeCandidaturaFinal, await DetalleConflictoAsync(respuesta));
         Assert.Empty((await FichaAsync(candidatura.Id))!.Recordatorios);
@@ -159,7 +159,7 @@ public sealed class RecordatoriosApiTests : IDisposable
     public async Task Post_HoraQueNoExistePorElCambioDeHora_Devuelve400EnLaHora()
     {
         var errores = await ErroresAsync(await _http.PostAsync(Url,
-            Json("""{"tipo":"Otro","titulo":"Renovar la demanda","dia":"2027-03-28","hora":"02:30"}""")));
+            Json("""{"tipo":"Otro","titulo":"Renovar la demanda","dia":"2027-03-28","hora":"02:30"}"""), TestContext.Current.CancellationToken));
 
         Assert.Equal("Esa hora no existe ese día: el reloj se adelanta de 02:00 a 03:00.", errores.GetProperty("hora")[0].GetString());
         Assert.Empty((await PanelAsync())!.ParaHoy);
@@ -170,7 +170,7 @@ public sealed class RecordatoriosApiTests : IDisposable
     [Fact]
     public async Task Post_CuerpoVacio_Devuelve400ConLosTresCamposEnEspanol()
     {
-        var errores = await ErroresAsync(await _http.PostAsync(Url, Json("{}")));
+        var errores = await ErroresAsync(await _http.PostAsync(Url, Json("{}"), TestContext.Current.CancellationToken));
 
         Assert.Equal("Elige qué tipo de recordatorio es.", errores.GetProperty("tipo")[0].GetString());
         Assert.Equal("El título es obligatorio.", errores.GetProperty("titulo")[0].GetString());
@@ -190,7 +190,7 @@ public sealed class RecordatoriosApiTests : IDisposable
     [InlineData("""{"tipo":"Otro","titulo":"   ","dia":"2026-11-17"}""", "titulo")]
     public async Task Post_ConUnDatoMalo_Devuelve400EnSuCampo(string json, string campo)
     {
-        var errores = await ErroresAsync(await _http.PostAsync(Url, Json(json)));
+        var errores = await ErroresAsync(await _http.PostAsync(Url, Json(json), TestContext.Current.CancellationToken));
 
         Assert.True(errores.TryGetProperty(campo, out var mensajes), $"Falta el error de «{campo}».");
         Assert.NotEmpty(mensajes[0].GetString()!);
@@ -202,8 +202,8 @@ public sealed class RecordatoriosApiTests : IDisposable
         var titulo = new string('a', 201);
         var notas = new string('a', 2001);
 
-        var porTitulo = await ErroresAsync(await _http.PostAsync(Url, Json($$"""{"tipo":"Otro","titulo":"{{titulo}}","dia":"2026-11-17"}""")));
-        var porNotas = await ErroresAsync(await _http.PostAsync(Url, Json($$"""{"tipo":"Otro","titulo":"Algo","dia":"2026-11-17","notas":"{{notas}}"}""")));
+        var porTitulo = await ErroresAsync(await _http.PostAsync(Url, Json($$"""{"tipo":"Otro","titulo":"{{titulo}}","dia":"2026-11-17"}"""), TestContext.Current.CancellationToken));
+        var porNotas = await ErroresAsync(await _http.PostAsync(Url, Json($$"""{"tipo":"Otro","titulo":"Algo","dia":"2026-11-17","notas":"{{notas}}"}"""), TestContext.Current.CancellationToken));
 
         Assert.Equal("El título no puede tener más de 200 caracteres.", porTitulo.GetProperty("titulo")[0].GetString());
         Assert.Equal("Las notas no pueden tener más de 2000 caracteres.", porNotas.GetProperty("notas")[0].GetString());
@@ -214,8 +214,8 @@ public sealed class RecordatoriosApiTests : IDisposable
     {
         var creado = await CrearAsync();
 
-        var hecho = await ErroresAsync(await _http.PostAsync($"{Url}/{creado.Id}/hecho", Json("{}")));
-        var posponer = await ErroresAsync(await _http.PostAsync($"{Url}/{creado.Id}/posponer", Json("{}")));
+        var hecho = await ErroresAsync(await _http.PostAsync($"{Url}/{creado.Id}/hecho", Json("{}"), TestContext.Current.CancellationToken));
+        var posponer = await ErroresAsync(await _http.PostAsync($"{Url}/{creado.Id}/posponer", Json("{}"), TestContext.Current.CancellationToken));
 
         Assert.Equal("Falta decir si está hecho.", hecho.GetProperty("hecho")[0].GetString());
         Assert.Equal("Falta el día.", posponer.GetProperty("dia")[0].GetString());
@@ -234,11 +234,11 @@ public sealed class RecordatoriosApiTests : IDisposable
 
         var respuestas = new[]
         {
-            await _http.PostAsync(Url, Cuerpo(tipo, cuerpo)),
-            await _http.PostAsync($"/api/candidaturas/{candidatura.Id}/recordatorios", Cuerpo(tipo, cuerpo)),
-            await _http.PutAsync($"{Url}/{creado.Id}", Cuerpo(tipo, cuerpo)),
-            await _http.PostAsync($"{Url}/{creado.Id}/hecho", Cuerpo(tipo, tipo == "text/plain" ? """{"hecho":true}""" : "hecho=true")),
-            await _http.PostAsync($"{Url}/{creado.Id}/posponer", Cuerpo(tipo, tipo == "text/plain" ? """{"dia":"2026-11-20"}""" : "dia=2026-11-20")),
+            await _http.PostAsync(Url, Cuerpo(tipo, cuerpo), TestContext.Current.CancellationToken),
+            await _http.PostAsync($"/api/candidaturas/{candidatura.Id}/recordatorios", Cuerpo(tipo, cuerpo), TestContext.Current.CancellationToken),
+            await _http.PutAsync($"{Url}/{creado.Id}", Cuerpo(tipo, cuerpo), TestContext.Current.CancellationToken),
+            await _http.PostAsync($"{Url}/{creado.Id}/hecho", Cuerpo(tipo, tipo == "text/plain" ? """{"hecho":true}""" : "hecho=true"), TestContext.Current.CancellationToken),
+            await _http.PostAsync($"{Url}/{creado.Id}/posponer", Cuerpo(tipo, tipo == "text/plain" ? """{"dia":"2026-11-20"}""" : "dia=2026-11-20"), TestContext.Current.CancellationToken),
         };
 
         Assert.All(respuestas, r => Assert.Equal(HttpStatusCode.UnsupportedMediaType, r.StatusCode));
@@ -259,19 +259,19 @@ public sealed class RecordatoriosApiTests : IDisposable
 
         var respuestas = new[]
         {
-            await _http.GetAsync($"{Url}/999"),
-            await _http.PutAsync($"{Url}/999", Json(valido)),
-            await _http.PostAsync($"{Url}/999/hecho", Json("""{"hecho":true}""")),
-            await _http.PostAsync($"{Url}/999/posponer", Json("""{"dia":"2026-11-20"}""")),
-            await _http.DeleteAsync($"{Url}/999"),
-            await _http.PostAsync("/api/candidaturas/999/recordatorios", Json(valido)),
+            await _http.GetAsync($"{Url}/999", TestContext.Current.CancellationToken),
+            await _http.PutAsync($"{Url}/999", Json(valido), TestContext.Current.CancellationToken),
+            await _http.PostAsync($"{Url}/999/hecho", Json("""{"hecho":true}"""), TestContext.Current.CancellationToken),
+            await _http.PostAsync($"{Url}/999/posponer", Json("""{"dia":"2026-11-20"}"""), TestContext.Current.CancellationToken),
+            await _http.DeleteAsync($"{Url}/999", TestContext.Current.CancellationToken),
+            await _http.PostAsync("/api/candidaturas/999/recordatorios", Json(valido), TestContext.Current.CancellationToken),
         };
 
         foreach (var respuesta in respuestas)
         {
             Assert.Equal(HttpStatusCode.NotFound, respuesta.StatusCode);
             // ProblemDetails, como el resto de 404 de la API.
-            var problema = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+            var problema = await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(404, problema.GetProperty("status").GetInt32());
             Assert.Equal("No se ha encontrado.", problema.GetProperty("title").GetString());
         }
@@ -283,13 +283,13 @@ public sealed class RecordatoriosApiTests : IDisposable
     public async Task Put_CambiaLosDatosYNoSiEstaHecho()
     {
         var creado = await CrearAsync();
-        await _http.PostAsync($"{Url}/{creado.Id}/hecho", Json("""{"hecho":true}"""));
+        await _http.PostAsync($"{Url}/{creado.Id}/hecho", Json("""{"hecho":true}"""), TestContext.Current.CancellationToken);
 
         var respuesta = await _http.PutAsync($"{Url}/{creado.Id}",
-            Json("""{"tipo":"Otro","titulo":"Renovar la demanda","dia":"2026-11-18","hora":"12:30","notas":"Por la web"}"""));
+            Json("""{"tipo":"Otro","titulo":"Renovar la demanda","dia":"2026-11-18","hora":"12:30","notas":"Por la web"}"""), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        var editado = (await respuesta.Content.ReadFromJsonAsync<RecordatorioDto>(FabricaApi.Json))!;
+        var editado = (await respuesta.Content.ReadFromJsonAsync<RecordatorioDto>(FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(TipoRecordatorio.Otro, editado.Tipo);
         Assert.Equal("Renovar la demanda", editado.Titulo);
         Assert.Equal(new DateTime(2026, 11, 18, 11, 30, 0, DateTimeKind.Utc), editado.FechaHora);
@@ -302,20 +302,20 @@ public sealed class RecordatoriosApiTests : IDisposable
     {
         var creado = await CrearAsync();
 
-        var primera = await _http.PostAsync($"{Url}/{creado.Id}/hecho", Json("""{"hecho":true}"""));
+        var primera = await _http.PostAsync($"{Url}/{creado.Id}/hecho", Json("""{"hecho":true}"""), TestContext.Current.CancellationToken);
         _reloj.Avanzar(TimeSpan.FromMinutes(3));
-        var segunda = await _http.PostAsync($"{Url}/{creado.Id}/hecho", Json("""{"hecho":true}"""));
+        var segunda = await _http.PostAsync($"{Url}/{creado.Id}/hecho", Json("""{"hecho":true}"""), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, primera.StatusCode);
         Assert.Equal(HttpStatusCode.OK, segunda.StatusCode);
-        var json = await segunda.Content.ReadFromJsonAsync<JsonElement>();
+        var json = await segunda.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("2026-11-13T09:00:00Z", json.GetProperty("fechaHecho").GetString());
         var panel = (await PanelAsync())!;
         Assert.Empty(panel.ParaHoy);
         Assert.Equal(creado.Id, Assert.Single(panel.HechosHoy).Id);
         Assert.Null(panel.HechosHoy[0].CerradoAlPasarA);
 
-        var pendiente = await _http.PostAsync($"{Url}/{creado.Id}/hecho", Json("""{"hecho":false}"""));
+        var pendiente = await _http.PostAsync($"{Url}/{creado.Id}/hecho", Json("""{"hecho":false}"""), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, pendiente.StatusCode);
         panel = (await PanelAsync())!;
         Assert.Equal(creado.Id, Assert.Single(panel.ParaHoy).Id);
@@ -327,15 +327,15 @@ public sealed class RecordatoriosApiTests : IDisposable
     {
         var creado = await CrearAsync();
 
-        var respuesta = await _http.PostAsync($"{Url}/{creado.Id}/posponer", Json("""{"dia":"2026-11-14"}"""));
+        var respuesta = await _http.PostAsync($"{Url}/{creado.Id}/posponer", Json("""{"dia":"2026-11-14"}"""), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        Assert.Equal("2026-11-14T08:00:00Z", (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("fechaHora").GetString());
+        Assert.Equal("2026-11-14T08:00:00Z", (await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("fechaHora").GetString());
         Assert.Equal(creado.Id, Assert.Single((await PanelAsync())!.Proximos).Id);
 
-        await _http.PostAsync($"{Url}/{creado.Id}/hecho", Json("""{"hecho":true}"""));
+        await _http.PostAsync($"{Url}/{creado.Id}/hecho", Json("""{"hecho":true}"""), TestContext.Current.CancellationToken);
         Assert.Equal("Ya está hecho. Márcalo como pendiente para moverlo.",
-            await DetalleConflictoAsync(await _http.PostAsync($"{Url}/{creado.Id}/posponer", Json("""{"dia":"2026-11-20"}"""))));
+            await DetalleConflictoAsync(await _http.PostAsync($"{Url}/{creado.Id}/posponer", Json("""{"dia":"2026-11-20"}"""), TestContext.Current.CancellationToken)));
         Assert.Equal(new DateTime(2026, 11, 14, 8, 0, 0, DateTimeKind.Utc), (await ObtenerAsync(creado.Id))!.FechaHora);
     }
 
@@ -344,9 +344,9 @@ public sealed class RecordatoriosApiTests : IDisposable
     {
         var creado = await CrearAsync();
 
-        Assert.Equal(HttpStatusCode.NoContent, (await _http.DeleteAsync($"{Url}/{creado.Id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await _http.DeleteAsync($"{Url}/{creado.Id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync($"{Url}/{creado.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await _http.DeleteAsync($"{Url}/{creado.Id}", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.DeleteAsync($"{Url}/{creado.Id}", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync($"{Url}/{creado.Id}", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     /// <summary>
@@ -384,20 +384,20 @@ public sealed class RecordatoriosApiTests : IDisposable
                 new DbContextOptionsBuilder<AppDbContext>(sp.GetRequiredService<DbContextOptions<AppDbContext>>())
                     .AddInterceptors(entreMedias).Options));
         })).CreateClient();
-        var creado = await http.PostAsync(Url, Json(PostLinkedIn));
-        var id = (await creado.Content.ReadFromJsonAsync<RecordatorioDto>(FabricaApi.Json))!.Id;
+        var creado = await http.PostAsync(Url, Json(PostLinkedIn), TestContext.Current.CancellationToken);
+        var id = (await creado.Content.ReadFromJsonAsync<RecordatorioDto>(FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!.Id;
         HttpResponseMessage? otra = null;
         entreMedias.Armar(async () => otra = await http.PostAsync($"{Url}/{id}/{accionOtra}", Json(cuerpoOtra)));
 
-        var respuesta = await http.PostAsync($"{Url}/{id}/{accion}", Json(cuerpo));
+        var respuesta = await http.PostAsync($"{Url}/{id}/{accion}", Json(cuerpo), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, otra!.StatusCode);
         Assert.Equal(esperado, respuesta.StatusCode);
         if (esperado == HttpStatusCode.OK)
         {
-            var devuelto = (await respuesta.Content.ReadFromJsonAsync<RecordatorioDto>(FabricaApi.Json))!;
+            var devuelto = (await respuesta.Content.ReadFromJsonAsync<RecordatorioDto>(FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
             Assert.True(devuelto.Hecho);
-            Assert.Equal((await otra.Content.ReadFromJsonAsync<RecordatorioDto>(FabricaApi.Json))!.FechaHecho, devuelto.FechaHecho);
+            Assert.Equal((await otra.Content.ReadFromJsonAsync<RecordatorioDto>(FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!.FechaHecho, devuelto.FechaHecho);
         }
         else
         {
@@ -413,7 +413,7 @@ public sealed class RecordatoriosApiTests : IDisposable
         await CrearAsync();
         await CrearAsync("""{"tipo":"PublicacionLinkedIn","titulo":"Publicar en LinkedIn: post de Angular","dia":"2026-11-17"}""");
 
-        var json = await _http.GetFromJsonAsync<JsonElement>("/api/panel/hoy");
+        var json = await _http.GetFromJsonAsync<JsonElement>("/api/panel/hoy", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal("2026-11-13", json.GetProperty("hoy").GetString());
         var paraHoy = Assert.Single(json.GetProperty("paraHoy").EnumerateArray());
@@ -445,12 +445,12 @@ public sealed class RecordatoriosApiTests : IDisposable
     public async Task PanelHoy_LaCandidaturaDeUnRecordatorioLlevaElEnlaceDeLaOferta()
     {
         var respuesta = await _http.PostAsJsonAsync("/api/candidaturas",
-            new { empresa = "Consultora Ejemplo", puesto = "Desarrollador .NET", enlace = "https://ejemplo.test/ofertas/1" });
-        var id = (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+            new { empresa = "Consultora Ejemplo", puesto = "Desarrollador .NET", enlace = "https://ejemplo.test/ofertas/1" }, cancellationToken: TestContext.Current.CancellationToken);
+        var id = (await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("id").GetInt32();
         await _http.PostAsync($"/api/candidaturas/{id}/recordatorios",
-            Json("""{"tipo":"Plazo","titulo":"Plazo de la prueba técnica","dia":"2026-11-13"}"""));
+            Json("""{"tipo":"Plazo","titulo":"Plazo de la prueba técnica","dia":"2026-11-13"}"""), TestContext.Current.CancellationToken);
 
-        var json = await _http.GetFromJsonAsync<JsonElement>("/api/panel/hoy");
+        var json = await _http.GetFromJsonAsync<JsonElement>("/api/panel/hoy", cancellationToken: TestContext.Current.CancellationToken);
 
         var candidatura = Assert.Single(json.GetProperty("paraHoy").EnumerateArray()).GetProperty("candidatura");
         Assert.Equal("https://ejemplo.test/ofertas/1", candidatura.GetProperty("enlace").GetString());
@@ -484,7 +484,7 @@ public sealed class RecordatoriosApiTests : IDisposable
         Assert.Equal(EstadoCandidatura.Entrevista, panel.HechosHoy[0].CerradoAlPasarA);
 
         var deshacer = await _http.PostAsync($"/api/candidaturas/{candidatura.Id}/estado/deshacer",
-            Json($$"""{"cambioId":{{entrevista.Historial[^1].Id}}}"""));
+            Json($$"""{"cambioId":{{entrevista.Historial[^1].Id}}}"""), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, deshacer.StatusCode);
         panel = (await PanelAsync())!;
         var devuelto = Assert.Single(panel.ParaHoy);
@@ -499,7 +499,7 @@ public sealed class RecordatoriosApiTests : IDisposable
     {
         var candidatura = await CrearCandidaturaAsync();
         var plazo = await _http.PostAsync($"/api/candidaturas/{candidatura.Id}/recordatorios",
-            Json("""{"tipo":"Plazo","titulo":"Plazo de Consultora Ejemplo","dia":"2026-11-13"}"""));
+            Json("""{"tipo":"Plazo","titulo":"Plazo de Consultora Ejemplo","dia":"2026-11-13"}"""), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, plazo.StatusCode);
         Assert.Single((await PanelAsync())!.ParaHoy);
 
@@ -519,6 +519,6 @@ public sealed class RecordatoriosApiTests : IDisposable
         using var peticion = new HttpRequestMessage(HttpMethod.Get, url);
         peticion.Headers.Host = "evil.example";
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await _http.SendAsync(peticion)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _http.SendAsync(peticion, TestContext.Current.CancellationToken)).StatusCode);
     }
 }

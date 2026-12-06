@@ -48,13 +48,13 @@ public sealed class RegistroErroresBaseDatosTests : IDisposable
         await using (var db = new AppDbContext(_opciones))
         {
             db.Empresas.Add(new Empresa { Nombre = "Acme", NombreNormalizado = "acme" });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         await using (var db = new AppDbContext(_opciones))
         {
             db.Empresas.Add(new Empresa { Nombre = "ACME", NombreNormalizado = "acme" });
-            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(TestContext.Current.CancellationToken));
         }
 
         var eventos = EventosDeError();
@@ -88,7 +88,7 @@ public sealed class RegistroErroresBaseDatosTests : IDisposable
         await using (var db = new AppDbContext(_opciones))
         {
             db.Candidaturas.Add(new Candidatura { EmpresaId = 999, Puesto = "Backend" });
-            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(TestContext.Current.CancellationToken));
         }
 
         var errores = _capturador.Entradas.Where(e => e.Nivel == LogLevel.Error).ToList();

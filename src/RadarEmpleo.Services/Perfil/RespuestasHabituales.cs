@@ -23,11 +23,17 @@ public static partial class RespuestasHabituales
     public const string MensajeOtrasLineas =
         "La sección «Respuestas habituales de formularios» tiene líneas que no son «- **Pregunta**: respuesta». Edítala como texto.";
 
+    public const string MensajeMasDeLasQueCaben =
+        "La sección «Respuestas habituales de formularios» tiene más de 40 respuestas: se ven las 40 primeras. Edítala como texto.";
+
     /// <summary>«- **Pregunta**: respuesta» o «- **Pregunta:** respuesta» (la pregunta sin asteriscos).</summary>
     [GeneratedRegex(@"^ {0,3}[-*+][ \t]+\*\*(?<p>[^*]+?)(?::\*\*|\*\*[ \t]*:)[ \t]*(?<r>.*?)[ \t]*$")]
     private static partial Regex Entrada();
 
-    /// <summary>Las respuestas del perfil analizado, con el índice de su sección (la primera con ese título).</summary>
+    /// <summary>
+    /// Las respuestas del perfil analizado, con el índice de su sección (la primera con ese título). Como mucho
+    /// <see cref="MaximoRespuestas"/>: con más, solo esas y la sección se edita como texto (guardar la lista perdería el resto).
+    /// </summary>
     public static RespuestasHabitualesDto Leer(IReadOnlyList<SeccionPerfilDto> secciones)
     {
         var indice = -1;
@@ -42,7 +48,10 @@ public static partial class RespuestasHabituales
             if (SintaxisPerfil.EsVacia(linea)) continue;
             // Sin respuesta no se podría volver a guardar (Escribir la pide): cuenta como texto que no es una respuesta.
             if (Entrada().Match(linea) is { Success: true } m && m.Groups["r"].Length > 0)
+            {
+                if (respuestas.Count == MaximoRespuestas) return new RespuestasHabitualesDto(indice, respuestas, MensajeMasDeLasQueCaben);
                 respuestas.Add(new RespuestaHabitualDto(m.Groups["p"].Value.Trim(), m.Groups["r"].Value));
+            }
             else otras = true;
         }
         return new RespuestasHabitualesDto(indice, respuestas, otras ? MensajeOtrasLineas : null);

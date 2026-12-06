@@ -87,7 +87,7 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
     private EnviosService Servicio(TestDbContextFactory? factory = null, GuardiaCola? guardiaCola = null) =>
         new(factory ?? Factory, Reloj, _conexion, new LectorAdjuntos(new RutasCurriculum(_carpeta), _opciones), _opciones,
             _enviador, _guardia, Exportador, guardiaCola ?? new GuardiaCola(new OpcionesEjecutor("claude", [], _base, 5m, "")),
-            _botonCorregir, _log);
+            _botonCorregir, new LectorCurriculum(new RutasCurriculum(_carpeta)), _log);
 
     /// <summary>Lo que se crea en el disco y en la ficha para una candidatura con su preparación Lista.</summary>
     private sealed record Preparada(int CandidaturaId, int PreparacionId, int CvId, int? CartaId, int EmpresaId);
@@ -168,7 +168,7 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
     {
         var p = await PreparadaAsync();
 
-        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
 
         var cv = new AdjuntoEnvio(p.CvId, $"CV_Ana_Ejemplo_NET_Inditec_{p.CandidaturaId}.pdf", Pdf("cv").Length, Hash(Pdf("cv")));
         var carta = new AdjuntoEnvio(p.CartaId!.Value, $"Carta_Presentacion_Ana_Ejemplo_Inditec_{p.CandidaturaId}.pdf",
@@ -205,7 +205,7 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
         }.Serializar();
         var p = await PreparadaAsync(conCarta: false, informe: informe);
 
-        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
 
         Assert.Equal(["El revisor ha visto esto en partes que la app no cambia: en el CV, pon «metodologías ágiles» en vez de «Scrum»." + despues,
             "El revisor ha visto esto en partes que la app no cambia: revisa la fecha." + despues], dto.Avisos);
@@ -221,7 +221,7 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
         _opciones.SoloACuentaConectada = false;
         var p = await PreparadaAsync(conCarta: false);
 
-        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
 
         Assert.Equal(((string?)null, "Candidatura: Backend .NET", ""), (dto.CuentaRemitente, dto.Asunto, Assert.Single(await EnviosAsync()).CuentaRemitente));
         Assert.Empty(dto.Avisos);
@@ -234,9 +234,9 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
     {
         var p = await PreparadaAsync(destinoPreparacion: " Empleo@Inditec.example ");
         var servicio = Servicio();
-        var primero = (await servicio.CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var primero = (await servicio.CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
         Assert.Equal("empleo@inditec.example", primero.Para);
-        await servicio.CancelarAsync(primero.Id);
+        await servicio.CancelarAsync(primero.Id, TestContext.Current.CancellationToken);
 
         async Task<int> EnvioAsync(string empresa, string para)
         {
@@ -246,30 +246,30 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
             return envio.Id;
         }
         // Uno descartado a la misma empresa: a falta de otro, es el que se propone.
-        await servicio.CancelarAsync(await EnvioAsync("Inditec", "rrhh@inditec.example"));
-        Assert.Equal("rrhh@inditec.example", (await servicio.CrearAsync(p.CandidaturaId, PorCorreo))!.Para);
-        await servicio.CancelarAsync((await servicio.ListarAsync(p.CandidaturaId))![0].Id);
+        await servicio.CancelarAsync(await EnvioAsync("Inditec", "rrhh@inditec.example"), TestContext.Current.CancellationToken);
+        Assert.Equal("rrhh@inditec.example", (await servicio.CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!.Para);
+        await servicio.CancelarAsync((await servicio.ListarAsync(p.CandidaturaId, TestContext.Current.CancellationToken))![0].Id, TestContext.Current.CancellationToken);
 
         // Uno que salió, aunque haya otro descartado después; uno que salió más tarde pero con un destino que ya no vale no
         // cuenta; y los de otra empresa, tampoco.
         await PasarAEnviandoAsync(await EnvioAsync("Inditec", "seleccion@inditec.example"), enviada: true);
-        await servicio.CancelarAsync(await EnvioAsync("Inditec", "otro@inditec.example"));
+        await servicio.CancelarAsync(await EnvioAsync("Inditec", "otro@inditec.example"), TestContext.Current.CancellationToken);
         var roto = await EnvioAsync("Inditec", "talento@inditec.example");
         await PasarAEnviandoAsync(roto, enviada: true);
         await using (var db = CreateContext())
-            await db.Envios.Where(e => e.Id == roto).ExecuteUpdateAsync(x => x.SetProperty(e => e.Destino, "a@inditec.example, b@inditec.example"));
+            await db.Envios.Where(e => e.Id == roto).ExecuteUpdateAsync(x => x.SetProperty(e => e.Destino, "a@inditec.example, b@inditec.example"), cancellationToken: TestContext.Current.CancellationToken);
         await EnvioAsync("Galandor", "talento@galandor.example");
 
-        Assert.Equal("seleccion@inditec.example", (await servicio.CrearAsync(p.CandidaturaId, PorCorreo))!.Para);
+        Assert.Equal("seleccion@inditec.example", (await servicio.CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!.Para);
     }
 
     [Fact]
     public async Task Crear_ConUnoQueOcupa_Da409EnvioActivoConSuIdYNoCreaOtro()
     {
         var p = await PreparadaAsync();
-        var primero = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var primero = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().CrearAsync(p.CandidaturaId, PorCorreo));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken));
 
         Es409(error, CodigosEnvio.Activo, ReglasEnvio.MensajeActivo);
         Assert.Equal(primero.Id, error.Extensiones!["envioActivoId"]);
@@ -283,7 +283,7 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
         var otro = 0;
         var servicio = Servicio(FactoryAntesDeGuardar(async () => otro = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!.Id));
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.CrearAsync(p.CandidaturaId, PorCorreo));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken));
 
         Es409(error, CodigosEnvio.Activo, ReglasEnvio.MensajeActivo);
         Assert.Equal(otro, error.Extensiones!["envioActivoId"]);
@@ -295,10 +295,10 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
     {
         var p = await PreparadaAsync();
 
-        var error = await Assert.ThrowsAsync<ValidacionException>(() => Servicio().CrearAsync(p.CandidaturaId, new CrearEnvioRequest(null)));
+        var error = await Assert.ThrowsAsync<ValidacionException>(() => Servicio().CrearAsync(p.CandidaturaId, new CrearEnvioRequest(null), TestContext.Current.CancellationToken));
 
         Assert.Equal((EnviosService.MensajeSinCanal, "canal"), (error.Message, error.Campo));
-        Assert.Null(await Servicio().CrearAsync(999, PorCorreo));
+        Assert.Null(await Servicio().CrearAsync(999, PorCorreo, TestContext.Current.CancellationToken));
         Assert.Empty(await EnviosAsync());
     }
 
@@ -311,7 +311,7 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
         var nombre = $"CV_Ana_Ejemplo_NET_Inditec_{p.CandidaturaId}.pdf";
         Escribir($"{CarpetaSemana}/{nombre}", Pdf("cv retocado en Word"));
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().CrearAsync(p.CandidaturaId, PorCorreo));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken));
 
         Es409(error, CodigosEnvio.AdjuntoCambiado, $"«{nombre}» ha cambiado desde que se revisó: no se envía un PDF distinto del " +
                                                    "revisado. Vuelve a dejarlo como estaba o prepara la candidatura otra vez.");
@@ -325,7 +325,7 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
         var carta = $"Carta_Presentacion_Ana_Ejemplo_Inditec_{p.CandidaturaId}.pdf";
         Escribir($"{CarpetaSemana}/{carta}", Pdf("carta retocada"));
 
-        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
 
         Assert.Equal([p.CvId], dto.Adjuntos.Select(a => a.DocumentoId));
         Assert.Equal([p.CvId, p.CartaId!.Value], dto.AdjuntosDisponibles.Select(a => a.DocumentoId));
@@ -340,7 +340,7 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
         _opciones.MaximoAdjuntosBytes = 30;
         var p = await PreparadaAsync();
 
-        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var dto = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
 
         Assert.Equal([p.CvId], dto.Adjuntos.Select(a => a.DocumentoId));
         Assert.Equal(["La carta no va adjunta: con ella los adjuntos ocuparían 0 MB y el máximo son 0 MB.", EnviosService.AvisoSoloACuentaConectada],
@@ -355,11 +355,11 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
     {
         var p = await PreparadaAsync();
         var servicio = Servicio();
-        var creado = (await servicio.CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var creado = (await servicio.CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
         _conexion.Actual = new EstadoCorreo(EstadoConexionCorreo.Conectado, Cuenta: "Otra.Cuenta@Outlook.example", Nombre: "Otra");
 
         var dto = (await servicio.EditarAsync(creado.Id,
-            new EditarCorreoEnvioRequest(" RRHH@Inditec.example ", "Mi candidatura", "Hola:\r\nAdjunto mi CV.", [p.CvId, p.CvId], creado.HashResumen.ToUpperInvariant())))!;
+            new EditarCorreoEnvioRequest(" RRHH@Inditec.example ", "Mi candidatura", "Hola:\r\nAdjunto mi CV.", [p.CvId, p.CvId], creado.HashResumen.ToUpperInvariant()), TestContext.Current.CancellationToken))!;
 
         var cv = new AdjuntoEnvio(p.CvId, $"CV_Ana_Ejemplo_NET_Inditec_{p.CandidaturaId}.pdf", Pdf("cv").Length, Hash(Pdf("cv")));
         Assert.Equal(("rrhh@inditec.example", "Mi candidatura", "Hola:\nAdjunto mi CV.", "otra.cuenta@outlook.example"),
@@ -373,7 +373,7 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
 
         // Y vuelve a ponerla, ya sin cuenta conectada.
         _conexion.Actual = EstadoCorreo.Desconectado;
-        var otraVez = (await servicio.EditarAsync(dto.Id, new EditarCorreoEnvioRequest("", "Mi candidatura", "Hola", [p.CartaId!.Value, p.CvId], dto.HashResumen)))!;
+        var otraVez = (await servicio.EditarAsync(dto.Id, new EditarCorreoEnvioRequest("", "Mi candidatura", "Hola", [p.CartaId!.Value, p.CvId], dto.HashResumen), TestContext.Current.CancellationToken))!;
         Assert.Equal([p.CvId, p.CartaId.Value], otraVez.Adjuntos.Select(a => a.DocumentoId));
         Assert.Equal(((string?)null, ""), (otraVez.CuentaRemitente, otraVez.Para));
     }
@@ -382,13 +382,13 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
     public async Task Obtener_CadaAdjuntoDiceSiEsElCvOLaCarta_YNullSiElDocumentoYaNoEstaEnLaFicha()
     {
         var p = await PreparadaAsync();
-        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
         var json = JsonSerializer.Serialize(creado.Adjuntos.Select(a => a.Tipo),
             new JsonSerializerOptions(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } });
         await using (var db = CreateContext())
-            await db.Documentos.Where(d => d.Id == p.CartaId).ExecuteDeleteAsync();
+            await db.Documentos.Where(d => d.Id == p.CartaId).ExecuteDeleteAsync(cancellationToken: TestContext.Current.CancellationToken);
 
-        var dto = (await Servicio().ObtenerAsync(creado.Id))!;
+        var dto = (await Servicio().ObtenerAsync(creado.Id, TestContext.Current.CancellationToken))!;
 
         Assert.Equal("""["Cv","Carta"]""", json);
         Assert.Equal([TipoAdjunto.Cv, null], dto.Adjuntos.Select(a => a.Tipo));
@@ -404,11 +404,11 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
         var p = await PreparadaAsync();
         var ajena = await PreparadaAsync(empresa: "Galandor");
         var servicio = Servicio();
-        var creado = (await servicio.CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var creado = (await servicio.CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
         int[] ids = adjuntos switch { "carta" => [p.CartaId!.Value], "ajeno" => [p.CvId, ajena.CvId], _ => [] };
 
         var error = await Assert.ThrowsAsync<ValidacionException>(() =>
-            servicio.EditarAsync(creado.Id, new EditarCorreoEnvioRequest("", "Asunto", "Cuerpo", ids, creado.HashResumen)));
+            servicio.EditarAsync(creado.Id, new EditarCorreoEnvioRequest("", "Asunto", "Cuerpo", ids, creado.HashResumen), TestContext.Current.CancellationToken));
 
         Assert.Equal((mensaje, "adjuntosIds"), (error.Message, error.Campo));
         Assert.Equal(creado.HashResumen, Assert.Single(await EnviosAsync()).HashResumen);
@@ -418,10 +418,10 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
     public async Task Editar_ConUnCampoQueNoVale_400EnSuCampoSinCambiarNada()
     {
         var p = await PreparadaAsync();
-        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
 
         var error = await Assert.ThrowsAsync<ValidacionException>(() => Servicio().EditarAsync(creado.Id,
-            new EditarCorreoEnvioRequest("rrhh@inditec.example, otro@inditec.example", "Asunto", "Cuerpo", [p.CvId], creado.HashResumen)));
+            new EditarCorreoEnvioRequest("rrhh@inditec.example, otro@inditec.example", "Asunto", "Cuerpo", [p.CvId], creado.HashResumen), TestContext.Current.CancellationToken));
 
         Assert.Equal((ValidacionCorreo.MensajeDestinoNoValido, "para"), (error.Message, error.Campo));
         Assert.Equal((creado.HashResumen, ""), (Assert.Single(await EnviosAsync()).HashResumen, Assert.Single(await EnviosAsync()).Destino));
@@ -431,10 +431,10 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
     public async Task Editar_ConOtroResumen_Da409ResumenCambiadoSinCambiarNada()
     {
         var p = await PreparadaAsync();
-        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().EditarAsync(creado.Id,
-            new EditarCorreoEnvioRequest("rrhh@inditec.example", "Asunto", "Cuerpo", [p.CvId], new string('0', 64))));
+            new EditarCorreoEnvioRequest("rrhh@inditec.example", "Asunto", "Cuerpo", [p.CvId], new string('0', 64)), TestContext.Current.CancellationToken));
 
         Es409(error, CodigosEnvio.ResumenCambiado, EnviosService.MensajeResumenCambiado);
         Assert.Equal((creado.HashResumen, ""), (Assert.Single(await EnviosAsync()).HashResumen, Assert.Single(await EnviosAsync()).Destino));
@@ -444,13 +444,13 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
     public async Task Editar_SiOtraPestanaLoEditaEntreMedias_Da409ResumenCambiadoYQuedaLoDeLaOtra()
     {
         var p = await PreparadaAsync();
-        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
         var deLaOtra = "";
         var servicio = Servicio(FactoryAntesDeGuardar(async () => deLaOtra = (await Servicio().EditarAsync(creado.Id,
             new EditarCorreoEnvioRequest("otra@inditec.example", "Asunto", "Cuerpo", [p.CvId], creado.HashResumen)))!.HashResumen));
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.EditarAsync(creado.Id,
-            new EditarCorreoEnvioRequest("rrhh@inditec.example", "Asunto", "Cuerpo", [p.CvId], creado.HashResumen)));
+            new EditarCorreoEnvioRequest("rrhh@inditec.example", "Asunto", "Cuerpo", [p.CvId], creado.HashResumen), TestContext.Current.CancellationToken));
 
         Es409(error, CodigosEnvio.ResumenCambiado, EnviosService.MensajeResumenCambiado);
         Assert.Equal((deLaOtra, "otra@inditec.example"), (Assert.Single(await EnviosAsync()).HashResumen, Assert.Single(await EnviosAsync()).Destino));
@@ -460,14 +460,14 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
     public async Task Editar_SinCambiarNadaMientrasSeEmpiezaAEnviar_Da409EnvioNoEditableSinTocarlo()
     {
         var p = await PreparadaAsync();
-        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
         var conDestino = (await Servicio().EditarAsync(creado.Id,
-            new EditarCorreoEnvioRequest(Cuenta, creado.Asunto, creado.Cuerpo, [p.CvId, p.CartaId!.Value], creado.HashResumen)))!;
+            new EditarCorreoEnvioRequest(Cuenta, creado.Asunto, creado.Cuerpo, [p.CvId, p.CartaId!.Value], creado.HashResumen), TestContext.Current.CancellationToken))!;
         // Justo después de leer el borrador, otra pestaña pulsa «Enviar correo»; esta guarda lo mismo que había.
         var servicio = Servicio(FactoryAntesDeConsultar("FROM \"Documentos\"", () => PasarAEnviandoAsync(creado.Id)));
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.EditarAsync(creado.Id,
-            new EditarCorreoEnvioRequest(Cuenta, creado.Asunto, creado.Cuerpo, [p.CvId, p.CartaId.Value], conDestino.HashResumen)));
+            new EditarCorreoEnvioRequest(Cuenta, creado.Asunto, creado.Cuerpo, [p.CvId, p.CartaId.Value], conDestino.HashResumen), TestContext.Current.CancellationToken));
 
         Es409(error, CodigosEnvio.NoEditable, Envio.MensajeNoEditable);
         var guardado = Assert.Single(await EnviosAsync());
@@ -486,16 +486,16 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
             var envio = Envio.Nuevo(suya.CandidaturaId, otra.PreparacionId, Cuenta, "", "Asunto", "Cuerpo",
                 [new AdjuntoEnvio(otra.CvId, "CV.pdf", 1, new string('a', 64))], AhoraInicial);
             db.Envios.Add(envio);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             id = envio.Id;
         }
         var antes = Assert.Single(await EnviosAsync()).HashResumen;
 
         var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().EditarAsync(id,
-            new EditarCorreoEnvioRequest("rrhh@inditec.example", "Asunto", "Cuerpo", [otra.CvId], antes)));
+            new EditarCorreoEnvioRequest("rrhh@inditec.example", "Asunto", "Cuerpo", [otra.CvId], antes), TestContext.Current.CancellationToken));
 
         Es409(error, CodigosEnvio.SinPreparacionLista, ReglasEnvio.MensajeSinPreparacionLista);
-        Assert.Empty((await Servicio().ObtenerAsync(id))!.AdjuntosDisponibles);
+        Assert.Empty((await Servicio().ObtenerAsync(id, TestContext.Current.CancellationToken))!.AdjuntosDisponibles);
         Assert.Equal((antes, ""), (Assert.Single(await EnviosAsync()).HashResumen, Assert.Single(await EnviosAsync()).Destino));
     }
 
@@ -506,37 +506,37 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
     {
         var p = await PreparadaAsync();
         var servicio = Servicio();
-        var creado = (await servicio.CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var creado = (await servicio.CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
         Reloj.Avanzar(TimeSpan.FromMinutes(5));
 
-        var dto = (await servicio.CancelarAsync(creado.Id))!;
+        var dto = (await servicio.CancelarAsync(creado.Id, TestContext.Current.CancellationToken))!;
 
         Assert.Equal((EstadoEnvio.Cancelada, AhoraInicial.AddMinutes(5), false, false, false), (dto.Estado, dto.FechaEstado, dto.PuedeEditar, dto.PuedeConfirmar, dto.PuedeCancelar));
         Assert.Empty(dto.Avisos);
-        Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.CancelarAsync(creado.Id)), CodigosEnvio.NoEditable, Envio.MensajeNoEditable);
+        Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.CancelarAsync(creado.Id, TestContext.Current.CancellationToken)), CodigosEnvio.NoEditable, Envio.MensajeNoEditable);
         Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.EditarAsync(creado.Id,
-            new EditarCorreoEnvioRequest("", "Asunto", "Cuerpo", [p.CvId], creado.HashResumen))), CodigosEnvio.NoEditable, Envio.MensajeNoEditable);
-        var nuevo = (await servicio.CrearAsync(p.CandidaturaId, PorCorreo))!;
+            new EditarCorreoEnvioRequest("", "Asunto", "Cuerpo", [p.CvId], creado.HashResumen), TestContext.Current.CancellationToken)), CodigosEnvio.NoEditable, Envio.MensajeNoEditable);
+        var nuevo = (await servicio.CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
         Assert.Equal([EstadoEnvio.Cancelada, EstadoEnvio.EsperaTuOk], (await EnviosAsync()).Select(e => e.Estado));
-        Assert.Equal([nuevo.Id, creado.Id], (await servicio.ListarAsync(p.CandidaturaId))!.Select(e => e.Id));
-        Assert.Null(await servicio.CancelarAsync(999));
+        Assert.Equal([nuevo.Id, creado.Id], (await servicio.ListarAsync(p.CandidaturaId, TestContext.Current.CancellationToken))!.Select(e => e.Id));
+        Assert.Null(await servicio.CancelarAsync(999, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task Cancelar_UnoSinConfirmar_Da409EnvioNoEditableSinTocarlo()
     {
         var p = await PreparadaAsync();
-        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
         await PasarAEnviandoAsync(creado.Id);
         await using (var db = CreateContext())
         {
-            var envio = await db.Envios.SingleAsync();
+            var envio = await db.Envios.SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
             envio.DejarSinConfirmar("Outlook no ha contestado.", AhoraInicial);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         Reloj.Avanzar(TimeSpan.FromMinutes(5));
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().CancelarAsync(creado.Id));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().CancelarAsync(creado.Id, TestContext.Current.CancellationToken));
 
         Es409(error, CodigosEnvio.NoEditable, Envio.MensajeNoEditable);
         var guardado = Assert.Single(await EnviosAsync());
@@ -547,11 +547,11 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
     public async Task Cancelar_SiOtraPestanaLoEditaEntreMedias_SeDescartaIgual()
     {
         var p = await PreparadaAsync();
-        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
         var servicio = Servicio(FactoryAntesDeGuardar(() => Servicio().EditarAsync(creado.Id,
             new EditarCorreoEnvioRequest("rrhh@inditec.example", "Asunto", "Cuerpo", [p.CvId], creado.HashResumen))));
 
-        var dto = (await servicio.CancelarAsync(creado.Id))!;
+        var dto = (await servicio.CancelarAsync(creado.Id, TestContext.Current.CancellationToken))!;
 
         Assert.Equal((EstadoEnvio.Cancelada, "rrhh@inditec.example"), (dto.Estado, dto.Para));
         Assert.Equal(EstadoEnvio.Cancelada, Assert.Single(await EnviosAsync()).Estado);
@@ -561,11 +561,11 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
     public async Task Cancelar_SiEmpiezaAEnviarseEntreMedias_Da409EnvioNoEditableSinTocarlo()
     {
         var p = await PreparadaAsync();
-        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo))!;
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorCorreo, TestContext.Current.CancellationToken))!;
         var servicio = Servicio(FactoryAntesDeGuardar(() => PasarAEnviandoAsync(creado.Id)));
         Reloj.Avanzar(TimeSpan.FromMinutes(5));
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.CancelarAsync(creado.Id));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.CancelarAsync(creado.Id, TestContext.Current.CancellationToken));
 
         Es409(error, CodigosEnvio.NoEditable, Envio.MensajeNoEditable);
         var guardado = Assert.Single(await EnviosAsync());

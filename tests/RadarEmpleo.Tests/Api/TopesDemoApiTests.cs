@@ -95,22 +95,22 @@ public sealed class TopesDemoApiTests
 
         for (var i = 0; i < 2; i++)
         {
-            Assert.Equal(HttpStatusCode.Created, (await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/notas", new CrearNotaRequest($"Nota {i}"))).StatusCode);
+            Assert.Equal(HttpStatusCode.Created, (await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/notas", new CrearNotaRequest($"Nota {i}"), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
             Assert.Equal(HttpStatusCode.Created, (await RecordatorioAsync(cliente, $"/api/candidaturas/{id}/recordatorios")).StatusCode);
         }
-        await AssertTopeAsync(await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/notas", new CrearNotaRequest("De más")), 2, "notas por candidatura");
+        await AssertTopeAsync(await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/notas", new CrearNotaRequest("De más"), cancellationToken: TestContext.Current.CancellationToken), 2, "notas por candidatura");
         await AssertTopeAsync(await RecordatorioAsync(cliente, $"/api/candidaturas/{id}/recordatorios"), 2, "recordatorios por candidatura");
 
         // El alta ya apunta un cambio (a Detectada): dos más llegan al tope de 3.
         Assert.Equal(1, await EnLaBdAsync(fabrica, db => db.CambiosEstado.CountAsync(c => c.CandidaturaId == id)));
         foreach (var estado in new[] { EstadoCandidatura.Cerrada, EstadoCandidatura.Detectada })
-            Assert.Equal(HttpStatusCode.OK, (await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/estado", new CambiarEstadoRequest(estado), FabricaApi.Json)).StatusCode);
-        await AssertTopeAsync(await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/estado", new CambiarEstadoRequest(EstadoCandidatura.Cerrada), FabricaApi.Json),
+            Assert.Equal(HttpStatusCode.OK, (await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/estado", new CambiarEstadoRequest(estado), FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        await AssertTopeAsync(await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/estado", new CambiarEstadoRequest(EstadoCandidatura.Cerrada), FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken),
             3, "cambios de estado por candidatura");
         // Una transición que no vale da su propio 409, aunque se haya llegado al tope.
-        var mismoEstado = await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/estado", new CambiarEstadoRequest(EstadoCandidatura.Detectada), FabricaApi.Json);
+        var mismoEstado = await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/estado", new CambiarEstadoRequest(EstadoCandidatura.Detectada), FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Conflict, mismoEstado.StatusCode);
-        Assert.Equal("La candidatura ya está en «Detectada».", (await mismoEstado.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+        Assert.Equal("La candidatura ya está en «Detectada».", (await mismoEstado.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("detail").GetString());
 
         Assert.Equal((2, 2, 3, EstadoCandidatura.Detectada), await EnLaBdAsync(fabrica, async db => (
             await db.Notas.CountAsync(n => n.CandidaturaId == id),
@@ -175,13 +175,13 @@ public sealed class TopesDemoApiTests
         await CrearIdAsync(cliente, "Empresa Inventada Dos");
         for (var i = 0; i < 2; i++)
         {
-            Assert.Equal(HttpStatusCode.Created, (await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/notas", new CrearNotaRequest($"Nota {i}"))).StatusCode);
+            Assert.Equal(HttpStatusCode.Created, (await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/notas", new CrearNotaRequest($"Nota {i}"), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
             Assert.Equal(HttpStatusCode.Created, (await RecordatorioAsync(cliente, $"/api/candidaturas/{id}/recordatorios")).StatusCode);
             Assert.Equal(HttpStatusCode.Created, (await RecordatorioAsync(cliente, "/api/recordatorios")).StatusCode);
         }
         // El alta ya apuntó un cambio: este es el segundo.
         Assert.Equal(HttpStatusCode.OK, (await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/estado",
-            new CambiarEstadoRequest(EstadoCandidatura.Preparada), FabricaApi.Json)).StatusCode);
+            new CambiarEstadoRequest(EstadoCandidatura.Preparada), FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
 
         Assert.Equal((2, 2, 2, 2, 2, 2), await EnLaBdAsync(fabrica, async db => (
             await db.Candidaturas.CountAsync(), await db.Empresas.CountAsync(), await db.Notas.CountAsync(n => n.CandidaturaId == id),
@@ -203,8 +203,8 @@ public sealed class TopesDemoApiTests
 
         var id = await CrearIdAsync(cliente);
         Assert.Equal(HttpStatusCode.OK, (await cliente.PostAsJsonAsync($"/api/candidaturas/{id}/estado",
-            new CambiarEstadoRequest(EstadoCandidatura.Preparada), FabricaApi.Json)).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await cliente.DeleteAsync($"/api/candidaturas/{id}")).StatusCode);
+            new CambiarEstadoRequest(EstadoCandidatura.Preparada), FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await cliente.DeleteAsync($"/api/candidaturas/{id}", TestContext.Current.CancellationToken)).StatusCode);
 
         Assert.Equal(sembrado, Radar(fabrica));
         // El de los demás (el sembrador) sigue siendo el de verdad.
@@ -243,18 +243,18 @@ public sealed class TopesDemoApiTests
         var antes = await EnLaBdAsync(fabrica, db => db.Candidaturas.CountAsync());
 
         for (var i = 0; i < 5; i++)
-            Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Peticion(HttpMethod.Get, "/api/candidaturas", "203.0.113.10"))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Peticion(HttpMethod.Get, "/api/candidaturas", "203.0.113.10"), TestContext.Current.CancellationToken)).StatusCode);
         for (var i = 0; i < 2; i++)
-            Assert.Equal(HttpStatusCode.Created, (await cliente.SendAsync(Peticion(HttpMethod.Post, "/api/candidaturas", "203.0.113.10", nueva))).StatusCode);
+            Assert.Equal(HttpStatusCode.Created, (await cliente.SendAsync(Peticion(HttpMethod.Post, "/api/candidaturas", "203.0.113.10", nueva), TestContext.Current.CancellationToken)).StatusCode);
 
-        var rechazada = await cliente.SendAsync(Peticion(HttpMethod.Post, "/api/candidaturas", "203.0.113.10", nueva));
+        var rechazada = await cliente.SendAsync(Peticion(HttpMethod.Post, "/api/candidaturas", "203.0.113.10", nueva), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.TooManyRequests, rechazada.StatusCode);
-        Assert.Equal(ProteccionDemo.MensajeDemasiadas, (await rechazada.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+        Assert.Equal(ProteccionDemo.MensajeDemasiadas, (await rechazada.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("detail").GetString());
         Assert.Equal(HttpStatusCode.TooManyRequests,
-            (await cliente.SendAsync(Peticion(HttpMethod.Delete, "/api/recordatorios/1", "203.0.113.10"))).StatusCode);
+            (await cliente.SendAsync(Peticion(HttpMethod.Delete, "/api/recordatorios/1", "203.0.113.10"), TestContext.Current.CancellationToken)).StatusCode);
         // Las lecturas de la misma IP siguen, y otra IP tiene su propia cuenta de escrituras.
-        Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Peticion(HttpMethod.Get, "/api/candidaturas", "203.0.113.10"))).StatusCode);
-        Assert.Equal(HttpStatusCode.Created, (await cliente.SendAsync(Peticion(HttpMethod.Post, "/api/candidaturas", "203.0.113.20", nueva))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await cliente.SendAsync(Peticion(HttpMethod.Get, "/api/candidaturas", "203.0.113.10"), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await cliente.SendAsync(Peticion(HttpMethod.Post, "/api/candidaturas", "203.0.113.20", nueva), TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(antes + 3, await EnLaBdAsync(fabrica, db => db.Candidaturas.CountAsync()));
     }
 

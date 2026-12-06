@@ -81,7 +81,7 @@ public class RecordatoriosServiceTests : ArnesSqliteTests
         Assert.Null(await _recordatorios.CrearAsync(Post(), candidaturaId: 999));
 
         await using var db = CreateContext();
-        Assert.Empty(await db.Recordatorios.ToListAsync());
+        Assert.Empty(await db.Recordatorios.ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -98,7 +98,7 @@ public class RecordatoriosServiceTests : ArnesSqliteTests
 
         Assert.Equal(RecordatoriosService.MensajeCandidaturaFinal, error.Message);
         await using var db = CreateContext();
-        Assert.Empty(await db.Recordatorios.ToListAsync());
+        Assert.Empty(await db.Recordatorios.ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public class RecordatoriosServiceTests : ArnesSqliteTests
         Assert.Equal("hora", error.Campo);
         Assert.Equal(ReglasRecordatorio.MensajeHoraInexistente, error.Message);
         await using var db = CreateContext();
-        Assert.Empty(await db.Recordatorios.ToListAsync());
+        Assert.Empty(await db.Recordatorios.ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -159,7 +159,7 @@ public class RecordatoriosServiceTests : ArnesSqliteTests
         Assert.Equal("hora", error.Campo);
         Assert.Equal("Pon la hora de la entrevista.", error.Message);
         await using var db = CreateContext();
-        Assert.Empty(await db.Recordatorios.ToListAsync());
+        Assert.Empty(await db.Recordatorios.ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -225,7 +225,7 @@ public class RecordatoriosServiceTests : ArnesSqliteTests
                 FechaHora = new DateTime(2026, 11, 17, 8, 0, 0, DateTimeKind.Utc),
             };
             db.Recordatorios.Add(antigua);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             id = antigua.Id;
         }
 

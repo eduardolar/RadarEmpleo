@@ -38,20 +38,24 @@ public sealed class SembradorAgentesDemoTests : ArnesSqliteTests, IDisposable
     public async Task LaPreparacionLista_TieneSuInformeCompleto_YSusPdfConElHashCorrecto()
     {
         Reloj.AhoraUtc = new DateTime(2026, 12, 2, 7, 0, 0, DateTimeKind.Utc);
-        await Sembrador().SembrarAsync();
+        await Sembrador().SembrarAsync(TestContext.Current.CancellationToken);
 
         await using var db = CreateContext();
         var preparaciones = await db.Preparaciones.Include(p => p.Candidatura).ThenInclude(c => c.Empresa).Include(p => p.Documentos)
-            .OrderBy(p => p.Id).ToListAsync();
-        // Las dos últimas son las de los envíos de ejemplo (SembradorEnviosDemo), en la carpeta de la semana pasada.
+            .OrderBy(p => p.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
+        // Las cuatro últimas son las de los envíos de ejemplo (SembradorEnviosDemo): las del correo, en la carpeta de la semana
+        // pasada, y las de los dos por portal, con su canal previsto.
         Assert.Equal([("Pinar Cloud", EstadoPreparacion.Lista, "Semana 2026-11-30 (30 nov - 6 dic)"),
                 ("Marea Fintech", EstadoPreparacion.ConFallos, "Semana 2026-11-30 (30 nov - 6 dic)"),
                 ("Nubeclara Software", EstadoPreparacion.Error, "Semana 2026-11-30 (30 nov - 6 dic)"),
                 ("Sauce Energía", EstadoPreparacion.Lista, "Semana 2026-11-23 (23 - 29 nov)"),
-                ("Olivo Consultores", EstadoPreparacion.Lista, "Semana 2026-11-23 (23 - 29 nov)")],
+                ("Olivo Consultores", EstadoPreparacion.Lista, "Semana 2026-11-23 (23 - 29 nov)"),
+                ("Quimera Games", EstadoPreparacion.Lista, "Semana 2026-11-16 (16 - 22 nov)"),
+                ("Faro Norte Sistemas", EstadoPreparacion.Lista, "Semana 2026-11-30 (30 nov - 6 dic)")],
             preparaciones.Select(p => (p.Candidatura.Empresa.Nombre, p.Estado, p.CarpetaSemana)));
         Assert.All(preparaciones, p => Assert.Equal(SembradorAgentesDemo.CvPartida, p.CvPartidaRuta));
-        Assert.Equal([2, 1], preparaciones[3..].Select(p => p.Documentos.Count));
+        Assert.Equal([2, 1, 1, 1], preparaciones[3..].Select(p => p.Documentos.Count));
+        Assert.Equal([null, null, null, null, null, CanalEnvio.LinkedIn, CanalEnvio.InfoJobs], preparaciones.Select(p => p.CanalPrevisto));
         Assert.True(File.Exists(Path.Combine(Curriculum, SembradorAgentesDemo.CvPartida)));
 
         var lista = preparaciones[0];
@@ -87,10 +91,10 @@ public sealed class SembradorAgentesDemoTests : ArnesSqliteTests, IDisposable
     [Fact]
     public async Task LasEjecuciones_TerminanBien_ConSuResultado_YLasPropuestasNoSalenComoPerfilCambiado()
     {
-        await Sembrador().SembrarAsync();
+        await Sembrador().SembrarAsync(TestContext.Current.CancellationToken);
 
         await using var db = CreateContext();
-        var ejecuciones = await db.EjecucionesAgente.Include(e => e.Candidatura).ThenInclude(c => c!.Empresa).OrderBy(e => e.Id).ToListAsync();
+        var ejecuciones = await db.EjecucionesAgente.Include(e => e.Candidatura).ThenInclude(c => c!.Empresa).OrderBy(e => e.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal([(TareaAgente.AnalizarEncaje, "Nubeclara Software"), (TareaAgente.AnalizarEncaje, "Atalaya Datos"),
                 (TareaAgente.Rastreo, null), (TareaAgente.MejorarPerfil, null)],
             ejecuciones.Select(e => (e.Tarea, e.Candidatura?.Empresa.Nombre)));
@@ -106,7 +110,7 @@ public sealed class SembradorAgentesDemoTests : ArnesSqliteTests, IDisposable
         // Las propuestas valen con el perfil de la demo tal cual (es lo que compara PropuestasPerfilService) y su «antes» es
         // la línea del perfil.
         var guardadas = ManejadorMejorarPerfil.LeerGuardado(ejecuciones[3].ResultadoJson)!;
-        Assert.Equal(await new LectorCurriculum(new RutasCurriculum(Curriculum)).LeerHashAsync(ArchivoVigilado.Perfil), guardadas.HashPerfil);
+        Assert.Equal(await new LectorCurriculum(new RutasCurriculum(Curriculum)).LeerHashAsync(ArchivoVigilado.Perfil, TestContext.Current.CancellationToken), guardadas.HashPerfil);
         var lineas = File.ReadAllLines(Path.Combine(Curriculum, RutasCurriculum.ArchivoPerfil));
         Assert.All(guardadas.Propuestas, p => Assert.Equal(lineas[p.Linea - 1], p.Antes));
         Assert.Equal([1, 2, 3], guardadas.Propuestas.Select(p => p.Id));
@@ -131,29 +135,29 @@ public sealed class SembradorAgentesDemoTests : ArnesSqliteTests, IDisposable
     public async Task DeMadrugada_NadaDeLoQueYaPasoQuedaEnElFuturo(DateTime ahora)
     {
         Reloj.AhoraUtc = ahora;
-        await Sembrador().SembrarAsync();
+        await Sembrador().SembrarAsync(TestContext.Current.CancellationToken);
 
         await using var db = CreateContext();
-        var ejecuciones = await db.EjecucionesAgente.OrderBy(e => e.Id).ToListAsync();
-        var preparaciones = await db.Preparaciones.OrderBy(p => p.Id).ToListAsync();
+        var ejecuciones = await db.EjecucionesAgente.OrderBy(e => e.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var preparaciones = await db.Preparaciones.OrderBy(p => p.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         var fechas = new List<(string Que, DateTime? Fecha)>();
         fechas.AddRange(ejecuciones.SelectMany(e => new[] { ("ejecución alta", (DateTime?)e.FechaAlta), ("ejecución inicio", e.Inicio),
             ("ejecución fin", e.Fin), ("ejecución proceso", e.InicioProceso) }));
         fechas.AddRange(preparaciones.SelectMany(p => new[] { ("preparación alta", (DateTime?)p.FechaAlta), ("preparación inicio", p.Inicio),
             ("preparación estado", p.FechaEstado), ("preparación fin", p.Fin) }));
-        fechas.AddRange((await db.Candidaturas.ToListAsync()).SelectMany(c => new[] { ("detección", (DateTime?)c.FechaDeteccion),
+        fechas.AddRange((await db.Candidaturas.ToListAsync(cancellationToken: TestContext.Current.CancellationToken)).SelectMany(c => new[] { ("detección", (DateTime?)c.FechaDeteccion),
             ("envío", c.FechaEnvio), ("estado", c.FechaEstado), ("último cambio", c.FechaUltimoCambio) }));
-        fechas.AddRange((await db.CambiosEstado.Select(c => c.Fecha).ToListAsync()).Select(f => ("cambio de estado", (DateTime?)f)));
-        fechas.AddRange((await db.Notas.Select(n => n.Fecha).ToListAsync()).Select(f => ("nota", (DateTime?)f)));
-        fechas.AddRange((await db.Documentos.Select(d => d.FechaAlta).ToListAsync()).Select(f => ("documento", (DateTime?)f)));
-        fechas.AddRange((await db.Recordatorios.Select(r => r.FechaHecho).ToListAsync()).Select(f => ("recordatorio hecho", f)));
-        fechas.AddRange((await db.Rastreos.Select(r => r.FechaEscaneo).ToListAsync()).Select(f => ("escaneo", (DateTime?)f)));
-        fechas.AddRange((await db.OfertasRastreo.Select(o => o.FechaEstado).ToListAsync()).Select(f => ("oferta del rastreo", (DateTime?)f)));
-        var envios = await db.Envios.OrderBy(e => e.Id).ToListAsync();
+        fechas.AddRange((await db.CambiosEstado.Select(c => c.Fecha).ToListAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(f => ("cambio de estado", (DateTime?)f)));
+        fechas.AddRange((await db.Notas.Select(n => n.Fecha).ToListAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(f => ("nota", (DateTime?)f)));
+        fechas.AddRange((await db.Documentos.Select(d => d.FechaAlta).ToListAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(f => ("documento", (DateTime?)f)));
+        fechas.AddRange((await db.Recordatorios.Select(r => r.FechaHecho).ToListAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(f => ("recordatorio hecho", f)));
+        fechas.AddRange((await db.Rastreos.Select(r => r.FechaEscaneo).ToListAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(f => ("escaneo", (DateTime?)f)));
+        fechas.AddRange((await db.OfertasRastreo.Select(o => o.FechaEstado).ToListAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(f => ("oferta del rastreo", (DateTime?)f)));
+        var envios = await db.Envios.OrderBy(e => e.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         fechas.AddRange(envios.SelectMany(e => new[] { ("envío alta", (DateTime?)e.FechaAlta), ("envío estado", e.FechaEstado),
             ("envío confirmado", e.ConfirmadoEn), ("envío salió", e.FechaEnvio) }));
 
-        Assert.Equal((4, 5, 3), (ejecuciones.Count, preparaciones.Count, envios.Count));
+        Assert.Equal((4, 7, 5), (ejecuciones.Count, preparaciones.Count, envios.Count));
         Assert.DoesNotContain(fechas, f => f.Fecha > ahora);
         // Lo de hoy, adelantado entero: acaba 15 minutos antes de ahora y dura lo mismo (el rastreo, 2 min; el Error, 11).
         var rastreo = ejecuciones[2];
@@ -175,11 +179,11 @@ public sealed class SembradorAgentesDemoTests : ArnesSqliteTests, IDisposable
     public async Task AMediaTarde_LoDeHoySaleASuHora()
     {
         Reloj.AhoraUtc = new DateTime(2026, 12, 2, 15, 0, 0, DateTimeKind.Utc);
-        await Sembrador().SembrarAsync();
+        await Sembrador().SembrarAsync(TestContext.Current.CancellationToken);
 
         await using var db = CreateContext();
-        var rastreo = await db.EjecucionesAgente.SingleAsync(e => e.Tarea == TareaAgente.Rastreo);
-        var error = await db.Preparaciones.SingleAsync(p => p.Estado == EstadoPreparacion.Error);
+        var rastreo = await db.EjecucionesAgente.SingleAsync(e => e.Tarea == TareaAgente.Rastreo, cancellationToken: TestContext.Current.CancellationToken);
+        var error = await db.Preparaciones.SingleAsync(p => p.Estado == EstadoPreparacion.Error, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((new DateTime(2026, 12, 2, 6, 47, 0, DateTimeKind.Utc), new DateTime(2026, 12, 2, 6, 49, 0, DateTimeKind.Utc)),
             (rastreo.Inicio, rastreo.Fin));
         Assert.Equal((new DateTime(2026, 12, 2, 7, 30, 0, DateTimeKind.Utc), new DateTime(2026, 12, 2, 7, 31, 0, DateTimeKind.Utc),
@@ -196,9 +200,9 @@ public sealed class SembradorAgentesDemoTests : ArnesSqliteTests, IDisposable
         using var demo = new FabricaApi("Demo", canal: CanalPeticion.Publico);
         using var http = demo.CreateClient();
 
-        var respuesta = await http.GetAsync("/api/preparaciones/1");
+        var respuesta = await http.GetAsync("/api/preparaciones/1", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        var lista = (await respuesta.Content.ReadFromJsonAsync<PreparacionDto>(FabricaApi.Json))!;
+        var lista = (await respuesta.Content.ReadFromJsonAsync<PreparacionDto>(FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal((EstadoPreparacion.Lista, VeredictoRevision.Lista, 2), (lista.Estado, lista.Veredicto, lista.Documentos.Count));
         Assert.Equal(["Se podría citar el proyecto de Azure Functions del portfolio de ejemplo en el resumen."], lista.Sugerencias);
         Assert.Equal([new AvisoAManoDto(TipoDocumento.CV, "contacto", "El enlace del portfolio es de ejemplo: cámbialo por el tuyo antes de enviar.")],
@@ -209,12 +213,12 @@ public sealed class SembradorAgentesDemoTests : ArnesSqliteTests, IDisposable
         Assert.All(lista.Documentos, d => Assert.StartsWith("Candidaturas/Semana ", d.RutaRelativa));
 
         var cv = lista.Documentos.Single(d => d.Tipo == TipoDocumento.CV);
-        using var pdf = await http.GetAsync($"/api/documentos/{cv.Id}/archivo");
+        using var pdf = await http.GetAsync($"/api/documentos/{cv.Id}/archivo", TestContext.Current.CancellationToken);
         Assert.Equal((HttpStatusCode.OK, "application/pdf"), (pdf.StatusCode, pdf.Content.Headers.ContentType?.MediaType));
-        Assert.Equal(File.ReadAllBytes(Path.Combine(FabricaApi.CarpetaDatosEjemplo, PreparadorCarpetaDemo.CvDeEjemplo)), await pdf.Content.ReadAsByteArrayAsync());
+        Assert.Equal(File.ReadAllBytes(Path.Combine(FabricaApi.CarpetaDatosEjemplo, PreparadorCarpetaDemo.CvDeEjemplo)), await pdf.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
 
         using var ambito = demo.Services.CreateScope();
-        var propuestas = (await ambito.ServiceProvider.GetRequiredService<PropuestasPerfilService>().ObtenerAsync(null, null))!;
+        var propuestas = (await ambito.ServiceProvider.GetRequiredService<PropuestasPerfilService>().ObtenerAsync(null, null, TestContext.Current.CancellationToken))!;
         Assert.Equal((false, true, (string?)null, 3), (propuestas.PerfilCambiado, propuestas.Aplicables, propuestas.MotivoNoAplicables, propuestas.Propuestas.Count));
     }
 

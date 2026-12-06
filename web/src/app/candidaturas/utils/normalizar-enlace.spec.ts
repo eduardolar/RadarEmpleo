@@ -1,5 +1,11 @@
 import { FormControl } from '@angular/forms';
-import { enlaceWeb, idOfertaLinkedIn, mismaOferta, normalizarEnlace } from './normalizar-enlace';
+import {
+  enlaceHttps,
+  enlaceWeb,
+  idOfertaLinkedIn,
+  mismaOferta,
+  normalizarEnlace,
+} from './normalizar-enlace';
 
 describe('normalizarEnlace', () => {
   it('deja como está lo que ya es una dirección web', () => {
@@ -118,5 +124,15 @@ describe('idOfertaLinkedIn', () => {
     expect(idOfertaLinkedIn('https://www.linkedin.com:443/jobs/view/4012345678')).toBe(
       '4012345678',
     );
+  });
+});
+
+describe('enlaceHttps', () => {
+  it('solo da los https, normalizados', () => {
+    expect(enlaceHttps('https://www.acme.example/oferta')).toBe('https://www.acme.example/oferta');
+    expect(enlaceHttps('www.acme.example/oferta')).toBe('https://www.acme.example/oferta');
+    expect(enlaceHttps('http://www.acme.example/oferta')).toBeNull();
+    expect(enlaceHttps('javascript:alert(1)')).toBeNull();
+    expect(enlaceHttps(null)).toBeNull();
   });
 });

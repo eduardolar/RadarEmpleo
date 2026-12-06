@@ -55,7 +55,7 @@ public sealed class EjecutorClaudeCliTests : IDisposable
         var entrada = new StringBuilder();
         while (entrada.Length < 140_000) entrada.Append(linea);
 
-        var respuesta = await Ejecutar(Ejecutor($"--sim:registro={Ruta("registro.json")}"), Peticion(entrada.ToString()));
+        var respuesta = await Ejecutar(Ejecutor($"--sim:registro={Ruta("registro.json")}"), Peticion(entrada.ToString()), TestContext.Current.CancellationToken);
 
         Assert.True(respuesta.Correcta);
         Assert.Equal(entrada.ToString(), LeerRegistro().Entrada);
@@ -67,7 +67,7 @@ public sealed class EjecutorClaudeCliTests : IDisposable
         string[] argumentos = ["-p", "--json-schema", """{"type":"object","properties":{"a b":{"type":"string"}}}""", "--tools", "",
             "--disallowedTools", "Read(./Documentos personales/**),Edit(./ofertas-enviadas.md)", "con \"comillas\" y \\barras\\"];
 
-        await Ejecutar(Ejecutor($"--sim:registro={Ruta("registro.json")}"), Peticion(argumentos: argumentos));
+        await Ejecutar(Ejecutor($"--sim:registro={Ruta("registro.json")}"), Peticion(argumentos: argumentos), TestContext.Current.CancellationToken);
 
         Assert.Equal(argumentos, LeerRegistro().Argumentos);
     }
@@ -75,7 +75,7 @@ public sealed class EjecutorClaudeCliTests : IDisposable
     [Fact]
     public async Task LeeStructuredOutputYElCoste()
     {
-        var respuesta = await Ejecutar(Ejecutor(), Peticion());
+        var respuesta = await Ejecutar(Ejecutor(), Peticion(), TestContext.Current.CancellationToken);
 
         Assert.True(respuesta.Correcta);
         Assert.Null(respuesta.Fallo);
@@ -89,7 +89,7 @@ public sealed class EjecutorClaudeCliTests : IDisposable
     [Fact]
     public async Task SinStructuredOutput_LeeResultConVallasComoPlanB()
     {
-        var respuesta = await Ejecutar(Ejecutor("--sim:modo=vallas"), Peticion());
+        var respuesta = await Ejecutar(Ejecutor("--sim:modo=vallas"), Peticion(), TestContext.Current.CancellationToken);
 
         Assert.True(respuesta.Correcta);
         Assert.Equal("Peña", respuesta.SalidaEstructurada!.Value.GetProperty("texto").GetString());
@@ -98,7 +98,7 @@ public sealed class EjecutorClaudeCliTests : IDisposable
     [Fact]
     public async Task SalidaQueNoEsJson_DaSalidaNoValida()
     {
-        var respuesta = await Ejecutar(Ejecutor("--sim:modo=basura"), Peticion());
+        var respuesta = await Ejecutar(Ejecutor("--sim:modo=basura"), Peticion(), TestContext.Current.CancellationToken);
         Assert.False(respuesta.Correcta);
         Assert.Equal(FalloClaude.SalidaNoValida, respuesta.Fallo);
     }
@@ -106,14 +106,14 @@ public sealed class EjecutorClaudeCliTests : IDisposable
     [Fact]
     public async Task CodigoDeSalidaUno_DaCodigoSalida()
     {
-        var respuesta = await Ejecutar(Ejecutor("--sim:modo=codigo1"), Peticion());
+        var respuesta = await Ejecutar(Ejecutor("--sim:modo=codigo1"), Peticion(), TestContext.Current.CancellationToken);
         Assert.Equal(FalloClaude.CodigoSalida, respuesta.Fallo);
     }
 
     [Fact]
     public async Task PresupuestoAgotado_ConCodigoUnoYJson_DaPresupuestoAgotadoConSuCoste()
     {
-        var respuesta = await Ejecutar(Ejecutor("--sim:modo=presupuesto"), Peticion());
+        var respuesta = await Ejecutar(Ejecutor("--sim:modo=presupuesto"), Peticion(), TestContext.Current.CancellationToken);
         Assert.False(respuesta.Correcta);
         Assert.Equal(FalloClaude.PresupuestoAgotado, respuesta.Fallo);
         Assert.Equal("error_max_budget_usd", respuesta.Subtipo);
@@ -123,7 +123,7 @@ public sealed class EjecutorClaudeCliTests : IDisposable
     [Fact]
     public async Task RutaQueNoExiste_DaNoInstalado()
     {
-        var respuesta = await Ejecutar(EjecutorEn(Ruta("no-existe/claude.exe")), Peticion());
+        var respuesta = await Ejecutar(EjecutorEn(Ruta("no-existe/claude.exe")), Peticion(), TestContext.Current.CancellationToken);
         Assert.Equal(FalloClaude.NoInstalado, respuesta.Fallo);
     }
 
@@ -187,7 +187,7 @@ public sealed class EjecutorClaudeCliTests : IDisposable
     [Fact]
     public async Task UnaSalidaEnorme_SeRecortaYDaSalidaNoValida()
     {
-        var respuesta = await Ejecutar(Ejecutor("--sim:modo=grande"), Peticion());
+        var respuesta = await Ejecutar(Ejecutor("--sim:modo=grande"), Peticion(), TestContext.Current.CancellationToken);
 
         Assert.Equal(FalloClaude.SalidaNoValida, respuesta.Fallo);
         Assert.True(new FileInfo(Ruta("logs/ejecucion-1.log")).Length < EjecutorClaudeCli.MaximoSalida + 1024 * 1024);
@@ -196,9 +196,9 @@ public sealed class EjecutorClaudeCliTests : IDisposable
     [Fact]
     public async Task ElLogNoContieneElPrompt()
     {
-        await Ejecutar(Ejecutor(), Peticion("DATO-SECRETO-DEL-PROMPT", ["-p", "--tools", ""]));
+        await Ejecutar(Ejecutor(), Peticion("DATO-SECRETO-DEL-PROMPT", ["-p", "--tools", ""]), TestContext.Current.CancellationToken);
 
-        var log = await File.ReadAllTextAsync(Ruta("logs/ejecucion-1.log"));
+        var log = await File.ReadAllTextAsync(Ruta("logs/ejecucion-1.log"), TestContext.Current.CancellationToken);
         Assert.DoesNotContain("DATO-SECRETO-DEL-PROMPT", log);
         Assert.Contains("-p --tools \"\"", log);
         Assert.Contains("--- stdout ---", log);
@@ -207,10 +207,10 @@ public sealed class EjecutorClaudeCliTests : IDisposable
     [Fact]
     public async Task LasPartes_SeApuntanUnaDetrasDeOtraEnElMismoLog()
     {
-        await Ejecutar(Ejecutor(), Peticion() with { Parte = "1 de 2" });
-        await Ejecutar(Ejecutor(), Peticion() with { Parte = "2 de 2" });
+        await Ejecutar(Ejecutor(), Peticion() with { Parte = "1 de 2" }, TestContext.Current.CancellationToken);
+        await Ejecutar(Ejecutor(), Peticion() with { Parte = "2 de 2" }, TestContext.Current.CancellationToken);
 
-        var log = await File.ReadAllTextAsync(Ruta("logs/ejecucion-1.log"));
+        var log = await File.ReadAllTextAsync(Ruta("logs/ejecucion-1.log"), TestContext.Current.CancellationToken);
         var primera = log.IndexOf("AnalizarEncaje (parte 1 de 2) en ", StringComparison.Ordinal);
         var segunda = log.IndexOf("AnalizarEncaje (parte 2 de 2) en ", StringComparison.Ordinal);
         Assert.True(primera >= 0 && segunda > primera);
@@ -225,11 +225,11 @@ public sealed class EjecutorClaudeCliTests : IDisposable
         File.WriteAllText(Ruta("respuesta.json"), salida);
 
         var respuesta = await Ejecutar(Ejecutor("--sim:modo=respuesta", $"--sim:respuesta={Ruta("respuesta.json")}"),
-            Peticion() with { SalidaPrivada = true });
+            Peticion() with { SalidaPrivada = true }, TestContext.Current.CancellationToken);
 
         Assert.True(respuesta.Correcta);
         Assert.Equal(Centinela, respuesta.SalidaEstructurada!.Value.GetProperty("cita").GetString());
-        var log = await File.ReadAllTextAsync(Ruta("logs/ejecucion-1.log"));
+        var log = await File.ReadAllTextAsync(Ruta("logs/ejecucion-1.log"), TestContext.Current.CancellationToken);
         Assert.DoesNotContain(Centinela, log);
         Assert.Contains("subtype success, is_error false, coste 0.42, turnos 3, tokens: entrada ?", log);
         Assert.Contains($"{Encoding.UTF8.GetByteCount(salida)} bytes, sha256 ", log);
@@ -246,9 +246,9 @@ public sealed class EjecutorClaudeCliTests : IDisposable
             """.Replace("CENTINELA", Centinela, StringComparison.Ordinal);
         File.WriteAllText(Ruta("respuesta.json"), salida);
 
-        await Ejecutar(Ejecutor("--sim:modo=respuesta", $"--sim:respuesta={Ruta("respuesta.json")}"), Peticion() with { SalidaPrivada = true });
+        await Ejecutar(Ejecutor("--sim:modo=respuesta", $"--sim:respuesta={Ruta("respuesta.json")}"), Peticion() with { SalidaPrivada = true }, TestContext.Current.CancellationToken);
 
-        var log = await File.ReadAllTextAsync(Ruta("logs/ejecucion-1.log"));
+        var log = await File.ReadAllTextAsync(Ruta("logs/ejecucion-1.log"), TestContext.Current.CancellationToken);
         Assert.DoesNotContain(Centinela, log);
         Assert.Contains("turnos 1, tokens: entrada 12, caché escrita 30500, caché leída 0, salida 32000, modelo claude-sonnet-4-5-20250929.", log);
     }
@@ -263,10 +263,10 @@ public sealed class EjecutorClaudeCliTests : IDisposable
         File.WriteAllText(Ruta("respuesta.json"), salida);
 
         var respuesta = await Ejecutar(Ejecutor("--sim:modo=respuesta", $"--sim:respuesta={Ruta("respuesta.json")}"),
-            Peticion() with { SalidaPrivada = true });
+            Peticion() with { SalidaPrivada = true }, TestContext.Current.CancellationToken);
 
         Assert.Equal(FalloClaude.LimiteDeUso, respuesta.Fallo);
-        var log = await File.ReadAllTextAsync(Ruta("logs/ejecucion-1.log"));
+        var log = await File.ReadAllTextAsync(Ruta("logs/ejecucion-1.log"), TestContext.Current.CancellationToken);
         Assert.Contains("subtype success, is_error true, result «Claude AI usage limit reached|1765000000», coste 0, turnos 1, " +
             "tokens: entrada 0, caché escrita 0, caché leída 0, salida 0, modelo ?.", log);
     }

@@ -5,6 +5,7 @@ import {
   AvisoAMano,
   DocumentoCorregible,
   EstadoPreparacion,
+  FinRevision,
   Preparacion,
 } from '../interfaces/preparacion.interface';
 
@@ -61,6 +62,72 @@ export function textoErrorPreparacion(error: ErrorApi): string {
     : error.mensaje;
 }
 
+/** La línea de gasto de «Pedir otra revisión» en una Lista */
+export const TEXTO_GASTO_PEDIR_REVISION =
+  'Claude repasa los mismos documentos, sin cambiarlos. Usa un poco de tu tope diario.';
+
+/** Con estos 409 no tiene sentido volver a pedirla: el botón se quita y el mensaje se queda */
+export const CODIGOS_REVISION_DESCARTADA = ['TopePreparacion', 'SinDocumentos'];
+
+/** Los 409 de «Pedir otra revisión» (van detrás de «No se ha podido pedir otra revisión.») */
+const TEXTO_CONFLICTO_PEDIR_REVISION: Record<string, string> = {
+  TopePreparacion: 'Esta preparación ya ha gastado lo que tenía. Puedes enviarla como está.',
+  SinDocumentos: 'Ya no están sus documentos en la carpeta.',
+  PreparacionNoRevisable: 'Ya no está lista ni con fallos.',
+  EnvioActivo: 'Hay un envío en marcha. Si es un borrador, descártalo y vuelve a probar.',
+};
+
+/** El texto de un error de «Pedir otra revisión»; los demás 409 (tope diario, cambiada…), como al reintentar */
+export function textoErrorVolverARevisar(error: ErrorApi): string {
+  const codigo = error.codigo;
+  return error.estado === 409 &&
+    codigo !== undefined &&
+    Object.hasOwn(TEXTO_CONFLICTO_PEDIR_REVISION, codigo)
+    ? TEXTO_CONFLICTO_PEDIR_REVISION[codigo]
+    : textoErrorPreparacion(error);
+}
+
+/**
+ * El recuadro del panel si la última «Pedir otra revisión» falló; null si no hay nada que contar. El motivo va tal cual
+ * tras «:»: suele empezar por «Claude», que no se puede pasar a minúscula
+ */
+export function textoAvisoRevision(preparacion: Pick<Preparacion, 'avisoRevision'>): string | null {
+  const aviso = preparacion.avisoRevision?.trim();
+  return aviso ? `La nueva revisión no salió: ${conPunto(aviso)}` : null;
+}
+
+/**
+ * El aviso al acabar una «Pedir otra revisión» (ver `PreparacionesService.finDeRevision`): sin la empresa si no se
+ * conoce. Cancelada no nombra la empresa: la acaba de cancelar quien lo lee
+ */
+export function textoFinRevision(
+  preparacion: Pick<Preparacion, 'conCarta' | 'avisoRevision'>,
+  fin: FinRevision,
+  empresa: string | null,
+): string {
+  const para = empresa ? ` para ${empresa}` : '';
+  const plural = preparacion.conCarta;
+  switch (fin) {
+    case 'lista':
+      return plural
+        ? `Revisados otra vez: el CV y la carta${para} están sin fallos.`
+        : `Revisado otra vez: el CV${para} está sin fallos.`;
+    case 'conFallos':
+      return `La nueva revisión ha encontrado fallos en ${documentosDe(preparacion)}${para}.`;
+    case 'noSalio': {
+      const de = plural ? 'del CV y la carta' : 'del CV';
+      const aviso = preparacion.avisoRevision?.trim();
+      return aviso
+        ? `No salió la nueva revisión ${de}${para}: ${conPunto(aviso)}`
+        : `No salió la nueva revisión ${de}${para}.`;
+    }
+    case 'cancelada':
+      return plural
+        ? 'Revisión cancelada. El CV y la carta siguen como estaban.'
+        : 'Revisión cancelada. El CV sigue como estaba.';
+  }
+}
+
 /** En qué paso falló, para «No ha salido al revisar» */
 const AL_FALLAR: Record<EstadoPreparacion, string> = {
   EnCola: 'antes de empezar',
@@ -88,7 +155,8 @@ type DatosPreparacion = Pick<
   | 'fallosDeReglas'
   | 'error'
   | 'estadoAlFallar'
->;
+> &
+  Partial<Pick<Preparacion, 'revisandoOtraVez'>>;
 
 /** «el CV y la carta» o «el CV» */
 export function documentosDe(preparacion: Pick<Preparacion, 'conCarta'>): string {
@@ -321,6 +389,7 @@ export function textoReintentar(
 export function textoGastoReintentar(
   preparacion: Pick<Preparacion, 'estado' | 'estadoAlFallar'>,
   sePuedeQuedar: boolean,
+  sePuedePedirRevision = false,
 ): string | null {
   if (soloFaltaCopiar(preparacion)) {
     return null;
@@ -328,16 +397,23 @@ export function textoGastoReintentar(
   if (preparacion.estado !== 'ConFallos') {
     return 'Reintentar usa parte de tu tope diario de Claude.';
   }
+  // Una sola línea para las tres salidas: dos líneas de gasto seguidas se leían como lo mismo
+  if (sePuedePedirRevision) {
+    const gasto = 'Corregir otra vez reescribe lo que falla; pedir otra revisión solo lo repasa.';
+    return sePuedeQuedar
+      ? `${gasto} Las dos usan tu tope diario; quedártela así no gasta.`
+      : `${gasto} Las dos usan tu tope diario.`;
+  }
   return sePuedeQuedar
     ? 'Corregir otra vez usa parte de tu tope diario de Claude; quedártela así no gasta nada.'
     : 'Corregir otra vez usa parte de tu tope diario de Claude.';
 }
 
 /**
- * Lo que toca tras preparar: enviarla con el panel del correo (`correo`), de otra forma (`otro`) o
- * nada, porque ya se ha enviado o hay un correo en marcha (`hecho`)
+ * Lo que toca tras preparar: enviarla con el panel del correo (`correo`), solicitarla en el portal de la
+ * oferta (`portal`), de otra forma (`otro`) o nada, porque ya se ha enviado o hay un envío en marcha (`hecho`)
  */
-export type PasoEnvio = 'correo' | 'otro' | 'hecho';
+export type PasoEnvio = 'correo' | 'portal' | 'otro' | 'hecho';
 
 /**
  * La línea de «siguiente paso» de una Lista: lo que hay que revisar a mano y las dudas primero, si los hay. null si
@@ -353,7 +429,9 @@ export function textoSiguientePaso(
   const envia =
     paso === 'correo'
       ? 'envíala con «Revisar y enviar por correo», arriba'
-      : 'envía la candidatura';
+      : paso === 'portal'
+        ? 'envíala con «Enviar por el portal», arriba'
+        : 'envía la candidatura';
   const antes = [
     ...(hayQueRevisarAMano(preparacion) ? ['corrige lo que se indica abajo'] : []),
     ...(preparacion.dudas.length > 0
@@ -365,17 +443,21 @@ export function textoSiguientePaso(
 
 /**
  * Cuánto lleva trabajando desde que empezó («1 min 20 s»; si aún no consta el inicio, desde que entró en
- * su estado), para pintarlo aparte de la frase (no se anuncia cada segundo). null en cola, en reposo o
+ * su estado), para pintarlo aparte de la frase (no se anuncia cada segundo). Revisando otra vez, desde que
+ * empezó esa revisión: el inicio es el de la preparación, quizá de hace días. null en cola, en reposo o
  * con una fecha inválida
  */
 export function relojPreparacion(
-  preparacion: Pick<Preparacion, 'estado' | 'activa' | 'fechaEstado' | 'inicio'>,
+  preparacion: Pick<Preparacion, 'estado' | 'activa' | 'fechaEstado' | 'inicio'> &
+    Partial<Pick<Preparacion, 'revisandoOtraVez'>>,
   ahora: Date,
 ): string | null {
   if (!preparacion.activa || preparacion.estado === 'EnCola') {
     return null;
   }
-  const desde = preparacion.inicio ?? preparacion.fechaEstado;
+  const desde = preparacion.revisandoOtraVez
+    ? preparacion.fechaEstado
+    : (preparacion.inicio ?? preparacion.fechaEstado);
   return duracion((ahora.getTime() - Date.parse(desde)) / 1000);
 }
 
@@ -394,6 +476,9 @@ export function textoEstadoPreparacion(preparacion: DatosPreparacion, ahora: Dat
     case 'Redactando':
       return conReloj(`Redactando ${documentosDe(preparacion)}…`);
     case 'Revisando':
+      if (preparacion.revisandoOtraVez) {
+        return conReloj(`Revisando otra vez ${documentosDe(preparacion)}…`);
+      }
       return conReloj(
         vuelta === null
           ? `Revisando ${documentosDe(preparacion)}…`

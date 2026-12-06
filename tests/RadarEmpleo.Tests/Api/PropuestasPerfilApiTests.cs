@@ -163,8 +163,8 @@ public sealed class PropuestasPerfilApiTests
         await SembrarAsync(fabrica, guardadas, TareaAgente.Rastreo);
         using var http = fabrica.CreateClient();
 
-        var porId = await http.GetFromJsonAsync<PropuestasPerfilDto>($"/api/perfil/propuestas/{id}", FabricaApi.Json);
-        var ultima = await http.GetFromJsonAsync<PropuestasPerfilDto>("/api/perfil/propuestas", FabricaApi.Json);
+        var porId = await http.GetFromJsonAsync<PropuestasPerfilDto>($"/api/perfil/propuestas/{id}", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken);
+        var ultima = await http.GetFromJsonAsync<PropuestasPerfilDto>("/api/perfil/propuestas", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken);
 
         foreach (var dto in new[] { porId!, ultima! })
         {
@@ -201,7 +201,7 @@ public sealed class PropuestasPerfilApiTests
         if (cambiar) File.AppendAllText(RutaPerfil(fabrica), "- Añadido a mano.\n");
         using var http = fabrica.CreateClient();
 
-        var dto = (await http.GetFromJsonAsync<PropuestasPerfilDto>($"/api/perfil/propuestas/{id}", FabricaApi.Json))!;
+        var dto = (await http.GetFromJsonAsync<PropuestasPerfilDto>($"/api/perfil/propuestas/{id}", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
 
         Assert.Equal(cambiar, dto.PerfilCambiado);
         Assert.False(dto.Aplicables);
@@ -220,10 +220,10 @@ public sealed class PropuestasPerfilApiTests
         var rastreo = await SembrarAsync(fabrica, Propuestas(fabrica), TareaAgente.Rastreo);
 
         await AssertSinPropuestas(http);
-        await AssertProblema(await http.GetAsync("/api/perfil/propuestas/999"), HttpStatusCode.NotFound, PerfilController.MensajeMejoraNoEncontrada);
-        await AssertProblema(await http.GetAsync($"/api/perfil/propuestas/{rastreo}"), HttpStatusCode.NotFound,
+        await AssertProblema(await http.GetAsync("/api/perfil/propuestas/999", TestContext.Current.CancellationToken), HttpStatusCode.NotFound, PerfilController.MensajeMejoraNoEncontrada);
+        await AssertProblema(await http.GetAsync($"/api/perfil/propuestas/{rastreo}", TestContext.Current.CancellationToken), HttpStatusCode.NotFound,
             PerfilController.MensajeMejoraNoEncontrada);
-        await AssertProblema(await http.GetAsync($"/api/perfil/propuestas/{fallida}"), HttpStatusCode.Conflict,
+        await AssertProblema(await http.GetAsync($"/api/perfil/propuestas/{fallida}", TestContext.Current.CancellationToken), HttpStatusCode.Conflict,
             PropuestasPerfilService.MensajeTerminoMal, CodigosPropuestasPerfil.SinPropuestas);
         await AssertProblema(await AplicarAsync(http, 999, HashDelArchivo(fabrica), 1), HttpStatusCode.NotFound,
             PerfilController.MensajeMejoraNoEncontrada);
@@ -253,7 +253,7 @@ public sealed class PropuestasPerfilApiTests
         Assert.Equal(JsonValueKind.Null, perfil.GetProperty("aviso").ValueKind);
         Assert.Equal(Original, File.ReadAllText(Assert.Single(Copias(fabrica))));
 
-        var dto = (await http.GetFromJsonAsync<PropuestasPerfilDto>($"/api/perfil/propuestas/{id}", FabricaApi.Json))!;
+        var dto = (await http.GetFromJsonAsync<PropuestasPerfilDto>($"/api/perfil/propuestas/{id}", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal([1, 2, 3, 4], dto.Aplicadas);
         Assert.Equal(Ahora, dto.FechaAplicadas);
         Assert.False(dto.Aplicables);
@@ -275,7 +275,7 @@ public sealed class PropuestasPerfilApiTests
             File.ReadAllText(RutaPerfil(fabrica)));
         Assert.Equal("- Inglés C1 obligatorio.\n- Más de 5 años de experiencia.\n- Solo presencial fuera de Málaga.",
             perfil.GetProperty("secciones")[1].GetProperty("markdown").GetString());
-        Assert.Equal([3], Ids((await http.GetFromJsonAsync<JsonElement>($"/api/perfil/propuestas/{id}"))));
+        Assert.Equal([3], Ids((await http.GetFromJsonAsync<JsonElement>($"/api/perfil/propuestas/{id}", cancellationToken: TestContext.Current.CancellationToken))));
     }
 
     [Fact]
@@ -290,12 +290,12 @@ public sealed class PropuestasPerfilApiTests
         var perfil = await LeerAsync(await AplicarAsync(http, id, guardadas.HashPerfil), HttpStatusCode.OK);
 
         var url = $"/api/perfil/propuestas/{id}/aplicar";
-        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await http.PostAsync(url, new StringContent("{}", Encoding.UTF8, "text/plain"))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await http.PostAsync(url, new StringContent("{}", Encoding.UTF8, "text/plain"), TestContext.Current.CancellationToken)).StatusCode);
 
         Assert.Equal(guardadas.HashPerfil, perfil.GetProperty("hash").GetString());
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
         Assert.Empty(Copias(fabrica));
-        var dto = (await http.GetFromJsonAsync<PropuestasPerfilDto>($"/api/perfil/propuestas/{id}", FabricaApi.Json))!;
+        var dto = (await http.GetFromJsonAsync<PropuestasPerfilDto>($"/api/perfil/propuestas/{id}", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Empty(dto.Aplicadas);
         Assert.True(dto.Aplicables);
     }
@@ -319,7 +319,7 @@ public sealed class PropuestasPerfilApiTests
 
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
         Assert.Empty(Copias(fabrica));
-        Assert.Empty(Ids(await http.GetFromJsonAsync<JsonElement>($"/api/perfil/propuestas/{id}")));
+        Assert.Empty(Ids(await http.GetFromJsonAsync<JsonElement>($"/api/perfil/propuestas/{id}", cancellationToken: TestContext.Current.CancellationToken)));
     }
 
     [Fact]
@@ -346,7 +346,7 @@ public sealed class PropuestasPerfilApiTests
 
         Assert.Equal(antes, File.ReadAllBytes(RutaPerfil(fabrica)));
         Assert.Empty(Copias(fabrica));
-        Assert.Empty(Ids(await http.GetFromJsonAsync<JsonElement>($"/api/perfil/propuestas/{id}")));
+        Assert.Empty(Ids(await http.GetFromJsonAsync<JsonElement>($"/api/perfil/propuestas/{id}", cancellationToken: TestContext.Current.CancellationToken)));
     }
 
     // --- POST aplicar: 403 ---
@@ -362,7 +362,7 @@ public sealed class PropuestasPerfilApiTests
         using var http = fabrica.CreateClient();
 
         await AssertProblema(await AplicarAsync(http, id, guardadas.HashPerfil, 1), HttpStatusCode.Forbidden, mensaje);
-        await AssertProblema(await http.PostAsync($"/api/perfil/propuestas/{id}/aplicar", new StringContent("x", Encoding.UTF8, "text/plain")),
+        await AssertProblema(await http.PostAsync($"/api/perfil/propuestas/{id}/aplicar", new StringContent("x", Encoding.UTF8, "text/plain"), TestContext.Current.CancellationToken),
             HttpStatusCode.Forbidden, mensaje);
 
         Assert.Equal(Original, File.ReadAllText(RutaPerfil(fabrica)));
@@ -389,7 +389,7 @@ public sealed class PropuestasPerfilApiTests
 
         Assert.Equal(cambiado, File.ReadAllBytes(RutaPerfil(fabrica)));
         Assert.Empty(Copias(fabrica));
-        Assert.Empty(Ids(await http.GetFromJsonAsync<JsonElement>($"/api/perfil/propuestas/{id}")));
+        Assert.Empty(Ids(await http.GetFromJsonAsync<JsonElement>($"/api/perfil/propuestas/{id}", cancellationToken: TestContext.Current.CancellationToken)));
     }
 
     [Fact]
@@ -407,7 +407,7 @@ public sealed class PropuestasPerfilApiTests
 
         Assert.Equal(despues, File.ReadAllBytes(RutaPerfil(fabrica)));
         Assert.Single(Copias(fabrica));
-        Assert.Equal([1], Ids(await http.GetFromJsonAsync<JsonElement>($"/api/perfil/propuestas/{id}")));
+        Assert.Equal([1], Ids(await http.GetFromJsonAsync<JsonElement>($"/api/perfil/propuestas/{id}", cancellationToken: TestContext.Current.CancellationToken)));
     }
 
     [Fact]
@@ -422,7 +422,7 @@ public sealed class PropuestasPerfilApiTests
 
         await AssertProblema(respuesta, HttpStatusCode.Conflict,
             EscritorPerfil.MensajeGuardadoSinPoderLeerlo(Path.GetFileName(Assert.Single(Copias(fabrica)))), CodigosPerfil.GuardadoSinComprobar);
-        Assert.Equal([1], Ids(await http.GetFromJsonAsync<JsonElement>($"/api/perfil/propuestas/{id}")));
+        Assert.Equal([1], Ids(await http.GetFromJsonAsync<JsonElement>($"/api/perfil/propuestas/{id}", cancellationToken: TestContext.Current.CancellationToken)));
     }
 
     [Fact]

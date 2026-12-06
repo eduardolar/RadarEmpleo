@@ -5,3 +5,23 @@ export interface MovilVinculado {
   nombre: string;
   token: string;
 }
+
+/** Un móvil vinculado, en la lista de Ajustes del PC (GET /api/movil/dispositivos) */
+export interface DispositivoMovil {
+  id: number;
+  nombre: string;
+  fechaAlta: string;
+  /** null si aún no ha hecho ninguna petición */
+  ultimoUso: string | null;
+}
+
+/** POST /api/movil/vinculos: lo que lleva el QR (con el código de un solo uso) y cuándo caduca */
+export interface VinculoMovil {
+  url: string;
+  caduca: string;
+}
+
+/** GET /api/movil/configuracion: sin dirección del PC en Tailscale no se puede vincular ninguno */
+export interface ConfiguracionMovil {
+  direccionRemota: string | null;
+}

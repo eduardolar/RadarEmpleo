@@ -271,7 +271,7 @@ principal. Cada bloque es una tarjeta de borde fino (`border-borde-fino`, sin so
   enseña un estado vacío con «Ir al tablero» (con borde). Al final, la letra pequeña en
   monoespaciada dice que solo cuenta lo que está en la app y qué no entra en cada cifra.
 - **Ajustes:** un bloque «Esta app» con el modo y la versión, otro «Agentes de Claude» (ver «Agentes
-  y ejecuciones»), el de «Correo» (ver «Correo y envío») y una línea en monoespaciada con lo que
+  y ejecuciones»), el de «Correo» (ver «Correo y envío»), el de «Móvil» (abajo) y una línea en monoespaciada con lo que
   llegará («Aquí llegarán el envío automático y el cambio del tope diario.»). «Esta app» y «Agentes
   de Claude» son un `dl` a dos columnas, con las etiquetas del mismo ancho para que los valores
   empiecen en la misma columna, y sin botones, salvo los de texto para reintentar. «Correo» no es un
@@ -279,6 +279,22 @@ principal. Cada bloque es una tarjeta de borde fino (`border-borde-fino`, sin so
   En la demo, el modo dice «Demo · datos inventados, se restablecen cada hora» y debajo, en
   frases, que se puede mover y editar candidaturas, que no se guarda nada para siempre y que no se
   usa Claude ni se envía ningún correo.
+- **Móvil (F12):** en el PC, la lista de móviles vinculados con su último uso y, si lleva 60 días o
+  más sin usarse, «Lleva N días sin usarse. Si ya no lo usas, desvincúlalo.» (en texto, no solo
+  color). Cada fila lleva «Volver a vincular» (de texto) y «Desvincular» (borde rojo), los dos con
+  confirmación; si uno falla, el error sale debajo de su fila. Debajo de la lista, «Vincular un
+  móvil» con borde; sin ningún móvil, la frase «Vincula el móvil para ver tus candidaturas fuera de
+  casa.» y el botón relleno. Si una recarga de la lista falla, la lista de antes se queda y el error
+  sale debajo, con «Reintentar». Sin `Movil:DireccionRemota`, como «Correo» cuando aún no se puede
+  conectar: «Aún no se puede vincular un móvil», una frase de qué falta y, en monoespaciada pequeña,
+  dónde se pone; sin botones para vincular.
+- **Diálogo «Vincular un móvil»** («Volver a vincular» si viene de una fila): propone «Mi móvil» o
+  «Móvil N+1», ya seleccionado, así que Intro crea el QR. El QR va negro sobre blanco (también de
+  noche) con su texto alternativo; debajo, qué hacer si no se abre (encender Tailscale) y «Esperando
+  al móvil… Caduca a las HH:MM (X min)». Mientras está a la vista mira la lista cada 3 s y, en cuanto
+  el móvil se vincula, lo dice; el aviso en vivo solo habla al crear el QR, en el último minuto y al
+  caducar, nunca cada segundo. En el móvil el bloque se llama «Este móvil» y solo tiene «Desvincular
+  este móvil», que lleva a `/vincular`. En la demo, «Apagado».
 
 ### Botones
 
@@ -947,6 +963,39 @@ principal; «Marcar enviada» pasa a borde (un solo relleno lima).
   `CorreoEnMarcha` y la tarjeta vuelve a su columna con el aviso. Los dos sitios dicen lo mismo:
   «Hay un correo sin enviar para esta candidatura: ábrelo en la ficha y envíalo o descártalo.» o
   «Antes, di en la ficha de la candidatura si el correo salió o no.».
+
+### Solicitud por un portal (F10a)
+
+En LinkedIn, InfoJobs y las webs de empresa **solicita Eduardo**, en su navegador y con su sesión: la
+app solo le prepara una hoja con lo que necesita y nunca abre ni toca el portal.
+
+- **En el panel** (Preparada, preparación Lista, desde el PC): si la preparación o el enlace de la
+  oferta dicen un portal, sale «Enviar por el portal» junto a «Revisar y enviar por correo». El
+  relleno es el del canal previsto en la preparación; si el portal solo lo sugiere el enlace, el
+  relleno sigue siendo el correo. El relleno va primero también para el tabulador. El título del
+  panel pasa a «Solicitud por LinkedIn» (o «por InfoJobs», «por la web de la empresa»). Con el portal
+  previsto, el «siguiente paso» de la preparación dice «envíala con «Enviar por el portal», arriba».
+- **Oferta cerrada**: si el último análisis dice que ya no admite candidaturas, lo explica en rojo; el
+  botón pasa a «Enviar por el portal igualmente» y debajo sale «Abrir la oferta para comprobarlo».
+- **La hoja** (*Lo terminas tú*), dentro del panel: arriba los avisos, en tono de aviso y no de error;
+  el primero, si el CV o la carta han cambiado desde la revisión (D61), y luego otra candidatura a la
+  misma empresa hace menos de 30 días, la oferta parece cerrada o no se pudo leer la carta. Luego, por
+  bloques con su `h4` en `etiqueta`: «Abrir la oferta en LinkedIn» (con borde; otra pestaña con
+  `noopener noreferrer`, solo al pulsarlo y solo si el enlace es https), «Descargar el CV» y
+  «Descargar la carta» con su nombre y tamaño (48 px de alto), la carta como texto en un recuadro con scroll (se recorre con el teclado) y «Copiar la
+  carta», y las respuestas habituales (pregunta en negrita, respuesta y «Copiar»). Sin respuestas:
+  «Aún no tienes respuestas habituales.» con el enlace «Escríbelas en tu perfil». Lo copiado se
+  anuncia en un `role="status"` («Carta copiada.», también si se copia otra vez) y su botón dice
+  «Copiada»; si el navegador no deja, pide copiarlo a mano.
+- **Al terminar**: el campo «Lo que te dice el portal (opcional)» (hasta 200 caracteres, con
+  contador), «Ya la he enviado» (relleno, pregunta antes: pasa a Enviada con el seguimiento a 7
+  días) y «Descartar» (con borde, pregunta antes). Si la hoja ha cambiado en otra pestaña, lo dice
+  en rojo y la hoja se vuelve a cargar; mientras, «Actualizando la hoja…» y sin botones. Un PDF
+  cambiado no impide «Ya la he enviado»: queda en la nota (D61).
+- **Enviada**: «Enviada por LinkedIn el …» y, si la pegó, «Confirmación: …».
+- **Móvil y demo**: la hoja se ve y se copia, pero sin el campo ni los botones, con «Desde el móvil
+  puedes descargar y copiar…» o «Es la demo: la solicitud se ve, pero no se marca como enviada ni se
+  descarta.».
 
 ### Movimiento
 

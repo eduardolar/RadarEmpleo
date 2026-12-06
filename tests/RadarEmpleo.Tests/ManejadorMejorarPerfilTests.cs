@@ -213,13 +213,13 @@ public sealed class ManejadorMejorarPerfilTests : IDisposable
     [Fact]
     public async Task AlEncolar_ConCandidaturaOSinPerfil_NoSeEncolaNiCreaNada()
     {
-        Assert.Equal("candidaturaId", (await Assert.ThrowsAsync<ValidacionException>(() => _cola.EncolarAsync(TareaAgente.MejorarPerfil, 1))).Campo);
+        Assert.Equal("candidaturaId", (await Assert.ThrowsAsync<ValidacionException>(() => _cola.EncolarAsync(TareaAgente.MejorarPerfil, 1, TestContext.Current.CancellationToken))).Campo);
         File.Delete(_rutas.Perfil!);
         Assert.Equal(RutasCurriculum.MensajeSinPerfil,
-            (await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.EncolarAsync(TareaAgente.MejorarPerfil))).Message);
+            (await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.EncolarAsync(TareaAgente.MejorarPerfil, cancelacion: TestContext.Current.CancellationToken))).Message);
 
         await using var db = _factory.CreateDbContext();
-        Assert.Equal(0, await db.EjecucionesAgente.CountAsync());
+        Assert.Equal(0, await db.EjecucionesAgente.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Theory]

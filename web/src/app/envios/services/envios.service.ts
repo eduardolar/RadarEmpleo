@@ -15,7 +15,15 @@ import {
 import { environment } from '../../../environments/environment';
 import { ErrorApi } from '../../core/interfaces/error-api.interface';
 import { conErrorApi } from '../../core/utils/error-api';
-import { CODIGOS_ENVIO, CorreoEnvio, Envio, OperacionEnvio } from '../interfaces/envio.interface';
+import {
+  CanalEnvio,
+  CanalesEnvio,
+  CODIGOS_ENVIO,
+  CorreoEnvio,
+  Envio,
+  HojaEnvio,
+  OperacionEnvio,
+} from '../interfaces/envio.interface';
 
 const URL_ENVIOS = `${environment.apiUrl}/api/envios`;
 const URL_CANDIDATURAS = `${environment.apiUrl}/api/candidaturas`;
@@ -26,7 +34,8 @@ export const INTERVALO_RELECTURA_MS = 3000;
 
 /**
  * Los envíos de las candidaturas por correo (F9): crear el borrador, editarlo, confirmarlo («Enviar
- * correo»), decir que salió o descartarlo. El estado vive aquí; el diálogo y la ficha solo lo enseñan.
+ * correo»), decir que salió o descartarlo. Por un portal (F10a): crear la solicitud, leer su hoja,
+ * «Ya la he enviado» o descartarla. El estado vive aquí; el diálogo y la ficha solo lo enseñan.
  *
  * Una operación por envío (y una creación por candidatura) a la vez: con otra en marcha (un doble
  * clic en «Enviar correo»), la segunda termina sin emitir y sin pedir nada. Con un error (salvo 403 y 404) llega a quien se suscribe ya convertido y,
@@ -56,13 +65,23 @@ export class EnviosService {
     inject(DestroyRef).onDestroy(() => this.refrescos.unsubscribe());
   }
 
-  /** Crea el borrador del correo con los PDF de la preparación Lista */
-  crear(candidaturaId: number): Observable<Envio> {
+  /**
+   * Crea el borrador del correo (o, por un portal, la solicitud) con los PDF de la preparación Lista.
+   * `usarIgualmente`: por un portal, aunque el último análisis diga que la oferta está cerrada
+   */
+  crear(
+    candidaturaId: number,
+    canal: CanalEnvio = 'Correo',
+    usarIgualmente = false,
+  ): Observable<Envio> {
     return this.operar(
       claveCandidatura(candidaturaId),
       'crear',
       () =>
-        this.http.post<Envio>(`${URL_CANDIDATURAS}/${candidaturaId}/envios`, { canal: 'Correo' }),
+        this.http.post<Envio>(
+          `${URL_CANDIDATURAS}/${candidaturaId}/envios`,
+          usarIgualmente ? { canal, usarIgualmente } : { canal },
+        ),
       (error) => {
         // Ya hay uno: se trae para que la ficha lo enseñe
         if (error.codigo === CODIGOS_ENVIO.activo && error.envioActivoId !== undefined) {
@@ -70,6 +89,29 @@ export class EnviosService {
         }
       },
     );
+  }
+
+  /** Los canales de cada candidatura que se han pedido: los leen el panel y la ficha */
+  private readonly _canales = signal<ReadonlyMap<number, CanalesEnvio>>(new Map());
+
+  /** Por qué canales se puede enviar la candidatura; los deja en `canalesDe` */
+  canales(candidaturaId: number): Observable<CanalesEnvio> {
+    return this.http.get<CanalesEnvio>(`${URL_CANDIDATURAS}/${candidaturaId}/envios/canales`).pipe(
+      tap((canales) =>
+        this._canales.update((actuales) => new Map(actuales).set(candidaturaId, canales)),
+      ),
+      conErrorApi(),
+    );
+  }
+
+  /** Los últimos que se conocen de la candidatura, o null (lee la signal) */
+  canalesDe(candidaturaId: number): CanalesEnvio | null {
+    return this._canales().get(candidaturaId) ?? null;
+  }
+
+  /** La hoja de una solicitud por portal (también desde el móvil, sin acciones) */
+  hoja(id: number): Observable<HojaEnvio> {
+    return this.http.get<HojaEnvio>(`${URL_ENVIOS}/${id}/hoja`).pipe(conErrorApi());
   }
 
   /** Lo pide a la API y lo deja en `envios`; con un 404 lo olvida */
@@ -155,11 +197,28 @@ export class EnviosService {
   }
 
   /**
-   * «Descartar borrador»: solo de uno en EsperaTuOk. En otro estado (datos viejos en pantalla) termina
-   * sin emitir y sin pedir nada
+   * «Ya la he enviado» de una solicitud por portal pendiente, con el `hashResumen` de la hoja que se
+   * vio y lo que dijo el portal (opcional). En otro estado termina sin emitir y sin pedir nada
+   */
+  yaLaHeEnviado(envio: Envio, hashResumen: string, textoConfirmacion: string): Observable<Envio> {
+    if (envio.estado !== 'LoTerminasTu') {
+      return EMPTY;
+    }
+    const texto = textoConfirmacion.trim();
+    return this.operarEnvio(envio, 'ya-la-he-enviado', () =>
+      this.http.post<Envio>(
+        `${URL_ENVIOS}/${envio.id}/ya-la-he-enviado`,
+        texto ? { hashResumen, textoConfirmacion: texto } : { hashResumen },
+      ),
+    );
+  }
+
+  /**
+   * «Descartar borrador» (o la solicitud por portal): solo de uno en EsperaTuOk o LoTerminasTu. En
+   * otro estado (datos viejos en pantalla) termina sin emitir y sin pedir nada
    */
   cancelar(envio: Envio): Observable<Envio> {
-    if (envio.estado !== 'EsperaTuOk') {
+    if (envio.estado !== 'EsperaTuOk' && envio.estado !== 'LoTerminasTu') {
       return EMPTY;
     }
     return this.operarEnvio(envio, 'cancelar', () =>

@@ -302,7 +302,7 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
         Assert.Equal(AhoraInicial, documento.FechaAlta);
         await using (var db = CreateContext())
         {
-            var guardado = await db.Documentos.SingleAsync();
+            var guardado = await db.Documentos.SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(ruta))), guardado.HashSha256);
             Assert.Null(guardado.Paginas);
             Assert.Null(guardado.PreparacionId);
@@ -463,7 +463,7 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
 
         Assert.StartsWith("Otra pestaña acaba de cambiar los documentos de esta ficha", ex.Message);
         await using var db = CreateContext();
-        var queda = await db.Documentos.SingleAsync();
+        var queda = await db.Documentos.SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal($"{Antiguo}/{CvMarcoTalento}.pdf", queda.RutaRelativa);
         Assert.True(queda.Vigente);
     }
@@ -480,7 +480,7 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
         };
         db.Documentos.AddRange(Vigente("a.pdf"), Vigente("b.pdf"));
 
-        var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(TestContext.Current.CancellationToken));
         Assert.True(ErroresBaseDatos.EsViolacionUnica(error, out _));
     }
 
@@ -496,7 +496,7 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
         };
         db.Documentos.AddRange(Cv("a.pdf", true), Cv("b.pdf", false), Cv("c.pdf", false));
 
-        Assert.Equal(3, await db.SaveChangesAsync());
+        Assert.Equal(3, await db.SaveChangesAsync(TestContext.Current.CancellationToken));
     }
 
     [FactSoloWindows("en Linux las mayúsculas cuentan y es otro archivo")]
@@ -645,7 +645,7 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
         await using (leido.Contenido)
         {
             using var lector = new StreamReader(leido.Contenido);
-            Assert.Equal("%PDF-1.4 inventado", await lector.ReadToEndAsync());
+            Assert.Equal("%PDF-1.4 inventado", await lector.ReadToEndAsync(TestContext.Current.CancellationToken));
         }
         Assert.Equal("application/pdf", leido.TipoContenido);
     }
@@ -689,9 +689,9 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
                 CandidaturaId = id, Tipo = TipoDocumento.Otro, NombreArchivo = "DNI.pdf",
                 RutaRelativa = "Documentos personales/DNI.pdf", FechaAlta = AhoraInicial
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
-        var docId = await CreateContext().Documentos.Select(d => d.Id).SingleAsync();
+        var docId = await CreateContext().Documentos.Select(d => d.Id).SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Null(await _documentos.AbrirArchivoAsync(docId));
     }

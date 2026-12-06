@@ -66,7 +66,7 @@ public sealed class DocumentosApiTests : IDisposable
     {
         var id = await CrearCandidaturaAsync();
 
-        var sugeridos = await _http.GetFromJsonAsync<JsonElement>($"/api/documentos/sugeridos?candidaturaId={id}");
+        var sugeridos = await _http.GetFromJsonAsync<JsonElement>($"/api/documentos/sugeridos?candidaturaId={id}", cancellationToken: TestContext.Current.CancellationToken);
 
         var primero = Assert.Single(sugeridos.EnumerateArray());
         Assert.Equal(CvEjemplo, primero.GetProperty("rutaRelativa").GetString());
@@ -83,7 +83,7 @@ public sealed class DocumentosApiTests : IDisposable
     [Fact]
     public async Task Sugeridos_SinCandidaturaId_Devuelve400()
     {
-        var problema = await ProblemaAsync(await _http.GetAsync("/api/documentos/sugeridos"), HttpStatusCode.BadRequest);
+        var problema = await ProblemaAsync(await _http.GetAsync("/api/documentos/sugeridos", TestContext.Current.CancellationToken), HttpStatusCode.BadRequest);
 
         Assert.True(problema.GetProperty("errors").TryGetProperty("candidaturaId", out _));
     }
@@ -91,7 +91,7 @@ public sealed class DocumentosApiTests : IDisposable
     [Fact]
     public async Task Sugeridos_CandidaturaQueNoExiste_Devuelve404()
     {
-        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/api/documentos/sugeridos?candidaturaId=999")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/api/documentos/sugeridos?candidaturaId=999", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -103,12 +103,12 @@ public sealed class DocumentosApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
         Assert.EndsWith($"/api/candidaturas/{id}", respuesta.Headers.Location?.ToString());
-        var documento = (await respuesta.Content.ReadFromJsonAsync<DocumentoDto>(FabricaApi.Json))!;
+        var documento = (await respuesta.Content.ReadFromJsonAsync<DocumentoDto>(FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(TipoDocumento.CV, documento.Tipo);
         Assert.True(documento.Vigente);
         Assert.True(documento.Encontrado);
 
-        var ficha = await _http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}");
+        var ficha = await _http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}", cancellationToken: TestContext.Current.CancellationToken);
         var enFicha = Assert.Single(ficha.GetProperty("documentos").EnumerateArray());
         Assert.Equal(documento.Id, enFicha.GetProperty("id").GetInt32());
         Assert.Equal("Manual", enFicha.GetProperty("origen").GetString());
@@ -132,7 +132,7 @@ public sealed class DocumentosApiTests : IDisposable
 
         var respuesta = await VincularAsync(id, ruta);
 
-        var texto = await respuesta.Content.ReadAsStringAsync();
+        var texto = await respuesta.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var problema = await ProblemaAsync(respuesta, HttpStatusCode.BadRequest);
         Assert.True(problema.GetProperty("errors").TryGetProperty("rutaRelativa", out _));
         Assert.DoesNotContain(_fabrica.CarpetaCurriculum.Replace(@"\", @"\\"), texto, StringComparison.OrdinalIgnoreCase);
@@ -170,7 +170,7 @@ public sealed class DocumentosApiTests : IDisposable
         var id = await CrearCandidaturaAsync();
 
         var respuesta = await _http.PostAsync($"/api/candidaturas/{id}/documentos",
-            new StringContent($$"""{"rutaRelativa":"{{CvEjemplo}}","tipo":3}""", System.Text.Encoding.UTF8, "application/json"));
+            new StringContent($$"""{"rutaRelativa":"{{CvEjemplo}}","tipo":3}""", System.Text.Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
 
         await ProblemaAsync(respuesta, HttpStatusCode.BadRequest);
     }
@@ -181,7 +181,7 @@ public sealed class DocumentosApiTests : IDisposable
         var id = await CrearCandidaturaAsync();
         var documento = await VincularBienAsync(id, CvEjemplo);
 
-        var respuesta = await _http.GetAsync($"/api/documentos/{documento.Id}/archivo");
+        var respuesta = await _http.GetAsync($"/api/documentos/{documento.Id}/archivo", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         Assert.Equal("application/pdf", respuesta.Content.Headers.ContentType?.MediaType);
@@ -194,7 +194,7 @@ public sealed class DocumentosApiTests : IDisposable
         Assert.Equal("same-origin", Cabecera(respuesta, "Cross-Origin-Resource-Policy"));
         Assert.Equal("no-store", Cabecera(respuesta, "Cache-Control"));
         Assert.Equal("bytes", Cabecera(respuesta, "Accept-Ranges"));
-        Assert.Equal(await File.ReadAllBytesAsync(Ruta(CvEjemplo)), await respuesta.Content.ReadAsByteArrayAsync());
+        Assert.Equal(await File.ReadAllBytesAsync(Ruta(CvEjemplo), TestContext.Current.CancellationToken), await respuesta.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -205,10 +205,10 @@ public sealed class DocumentosApiTests : IDisposable
         using var peticion = new HttpRequestMessage(HttpMethod.Get, $"/api/documentos/{documento.Id}/archivo");
         peticion.Headers.Range = new RangeHeaderValue(0, 7);
 
-        var respuesta = await _http.SendAsync(peticion);
+        var respuesta = await _http.SendAsync(peticion, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.PartialContent, respuesta.StatusCode);
-        Assert.Equal("%PDF-1.4"u8.ToArray(), await respuesta.Content.ReadAsByteArrayAsync());
+        Assert.Equal("%PDF-1.4"u8.ToArray(), await respuesta.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -219,7 +219,7 @@ public sealed class DocumentosApiTests : IDisposable
         var id = await CrearCandidaturaAsync();
         var documento = await VincularBienAsync(id, docx);
 
-        var respuesta = await _http.GetAsync($"/api/documentos/{documento.Id}/archivo");
+        var respuesta = await _http.GetAsync($"/api/documentos/{documento.Id}/archivo", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         Assert.Equal("application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -237,7 +237,7 @@ public sealed class DocumentosApiTests : IDisposable
         var id = await CrearCandidaturaAsync();
         var documento = await VincularBienAsync(id, pdf);
 
-        var respuesta = await _http.GetAsync($"/api/documentos/{documento.Id}/archivo");
+        var respuesta = await _http.GetAsync($"/api/documentos/{documento.Id}/archivo", TestContext.Current.CancellationToken);
 
         Assert.Equal("CV Pérez Ñandú.pdf", respuesta.Content.Headers.ContentDisposition?.FileNameStar);
         Assert.Contains("filename*=UTF-8''CV%20P%C3%A9rez%20%C3%91and%C3%BA.pdf",
@@ -247,7 +247,7 @@ public sealed class DocumentosApiTests : IDisposable
     [Fact]
     public async Task Archivo_QueNoExiste_Devuelve404()
     {
-        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/api/documentos/999/archivo")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/api/documentos/999/archivo", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -257,10 +257,10 @@ public sealed class DocumentosApiTests : IDisposable
         var documento = await VincularBienAsync(id, CvEjemplo);
         File.Delete(Ruta(CvEjemplo));
 
-        var respuesta = await _http.GetAsync($"/api/documentos/{documento.Id}/archivo");
+        var respuesta = await _http.GetAsync($"/api/documentos/{documento.Id}/archivo", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, respuesta.StatusCode);
-        Assert.DoesNotContain("CV_Ejemplo", await respuesta.Content.ReadAsStringAsync());
+        Assert.DoesNotContain("CV_Ejemplo", await respuesta.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -269,12 +269,12 @@ public sealed class DocumentosApiTests : IDisposable
         var id = await CrearCandidaturaAsync();
         var documento = await VincularBienAsync(id, CvEjemplo);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await _http.DeleteAsync($"/api/documentos/{documento.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await _http.DeleteAsync($"/api/documentos/{documento.Id}", TestContext.Current.CancellationToken)).StatusCode);
 
         Assert.True(File.Exists(Ruta(CvEjemplo)));
-        var ficha = await _http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}");
+        var ficha = await _http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Empty(ficha.GetProperty("documentos").EnumerateArray());
-        Assert.Equal(HttpStatusCode.NotFound, (await _http.DeleteAsync($"/api/documentos/{documento.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.DeleteAsync($"/api/documentos/{documento.Id}", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -283,7 +283,7 @@ public sealed class DocumentosApiTests : IDisposable
         var id = await CrearCandidaturaAsync();
         Directory.Delete(_fabrica.CarpetaCurriculum, recursive: true);
 
-        var problema = await ProblemaAsync(await _http.GetAsync($"/api/documentos/sugeridos?candidaturaId={id}"), HttpStatusCode.Conflict);
+        var problema = await ProblemaAsync(await _http.GetAsync($"/api/documentos/sugeridos?candidaturaId={id}", TestContext.Current.CancellationToken), HttpStatusCode.Conflict);
 
         Assert.Contains("carpeta Curriculum", problema.GetProperty("detail").GetString());
     }
@@ -293,7 +293,7 @@ public sealed class DocumentosApiTests : IDisposable
     {
         var id = await CrearCandidaturaAsync();
 
-        var ficha = await _http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}");
+        var ficha = await _http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(ficha.GetProperty("hayCarpetaCurriculum").GetBoolean());
     }
@@ -303,7 +303,7 @@ public sealed class DocumentosApiTests : IDisposable
     {
         var id = await CrearCandidaturaAsync();
 
-        var sugeridos = await _http.GetFromJsonAsync<JsonElement>($"/api/documentos/sugeridos?candidaturaId={id}");
+        var sugeridos = await _http.GetFromJsonAsync<JsonElement>($"/api/documentos/sugeridos?candidaturaId={id}", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.False(sugeridos[0].GetProperty("posteriorAlEnvio").GetBoolean());
     }

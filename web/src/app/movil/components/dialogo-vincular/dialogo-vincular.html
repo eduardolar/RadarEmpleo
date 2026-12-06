@@ -1,0 +1,90 @@
+<h2 mat-dialog-title>{{ titulo }}</h2>
+
+<form [formGroup]="formulario" (ngSubmit)="crear()">
+  <mat-dialog-content>
+    <p role="status" class="sr-only">{{ anuncio() }}</p>
+
+    @switch (vista()) {
+      @case ('nombre') {
+        <mat-form-field floatLabel="always" appearance="outline" class="w-full">
+          <mat-label>Nombre del móvil</mat-label>
+          <!-- Seleccionado al entrar: se escribe encima o, con Intro, sale el QR con el propuesto -->
+          <input
+            matInput
+            [formControl]="nombre"
+            [maxlength]="maximo"
+            autocomplete="off"
+            (focus)="$any($event.target).select()"
+          />
+          <mat-hint>Así sale en la lista.</mat-hint>
+          <mat-error>{{ mensajeError(nombre.errors, campoNombre) }}</mat-error>
+        </mat-form-field>
+      }
+      @case ('vinculado') {
+        <p class="font-semibold text-on-surface">«{{ nuevo()!.nombre }}» ya está vinculado.</p>
+      }
+      @default {
+        @if (dibujo(); as qr) {
+          <div class="flex flex-col items-center gap-3">
+            @if (caducado()) {
+              <p class="self-start font-semibold text-on-surface">El QR ha caducado.</p>
+            } @else {
+              <!-- Negro sobre blanco también de noche: las cámaras leen mal un QR invertido -->
+              <svg
+                #foco
+                tabindex="-1"
+                role="img"
+                aria-label="Código QR para vincular el móvil"
+                [attr.viewBox]="'0 0 ' + qr.lado + ' ' + qr.lado"
+                shape-rendering="crispEdges"
+                class="h-auto w-full max-w-60 rounded-lg focus-visible:ring-3 focus-visible:ring-primary focus-visible:outline-none"
+              >
+                <rect [attr.width]="qr.lado" [attr.height]="qr.lado" fill="#fff" />
+                <path [attr.d]="qr.camino" fill="#000" />
+              </svg>
+              <p class="self-start text-sm text-on-surface">
+                Escanéalo con la cámara del móvil. Si no se abre, enciende Tailscale en el móvil y
+                vuelve a escanearlo.
+              </p>
+              @if (caducidad(); as cad) {
+                <p class="self-start text-sm text-on-surface-variant">
+                  Esperando al móvil… Caduca a las {{ cad.hora }}
+                  <span class="whitespace-nowrap tabular-nums">({{ cad.quedan }})</span>
+                </p>
+              }
+            }
+          </div>
+        }
+      }
+    }
+
+    @if (error(); as mensaje) {
+      <p role="alert" class="mt-3 text-sm font-medium text-error">{{ mensaje }}</p>
+    }
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    @switch (vista()) {
+      @case ('vinculado') {
+        <button #foco mat-flat-button type="button" mat-dialog-close>Hecho</button>
+      }
+      @case ('qr') {
+        <button mat-button type="button" mat-dialog-close>Cerrar</button>
+      }
+      @default {
+        <button mat-button type="button" mat-dialog-close>
+          {{ vista() === 'caducado' || volviendo ? 'Cerrar' : 'Cancelar' }}
+        </button>
+        <button #foco mat-flat-button type="submit" disabledInteractive [disabled]="creando()">
+          @if (creando()) {
+            Creando el QR…
+          } @else if (vista() === 'caducado') {
+            Crear otro QR
+          } @else {
+            Crear el QR
+          }
+        </button>
+      }
+    }
+  </mat-dialog-actions>
+</form>

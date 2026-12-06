@@ -89,7 +89,7 @@ public sealed class CorreoApiTests
         Assert.Equal("Persona Ejemplo", conectado.GetProperty("nombre").GetString());
         AssertSinCodigo(conectado);
         Assert.Equal((false, false, true), Puede(conectado));
-        Assert.DoesNotContain(IdentidadCorreoFalsa.TokenFijo, await http.GetStringAsync(UrlEstado));
+        Assert.DoesNotContain(IdentidadCorreoFalsa.TokenFijo, await http.GetStringAsync(UrlEstado, TestContext.Current.CancellationToken));
         Assert.Equal(1, fabrica.IdentidadCorreo.Conexiones);
     }
 
@@ -221,7 +221,7 @@ public sealed class CorreoApiTests
         using var peticion = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(new { }) };
         if (sitio is not null) peticion.Headers.Add("Sec-Fetch-Site", sitio);
 
-        using var respuesta = await http.SendAsync(peticion);
+        using var respuesta = await http.SendAsync(peticion, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Forbidden, respuesta.StatusCode);
         var esperado = canal == CanalPeticion.Remoto ? DisponibilidadAgentes.MensajeSoloElPc
@@ -241,10 +241,10 @@ public sealed class CorreoApiTests
 
         using var ver = new HttpRequestMessage(HttpMethod.Get, UrlEstado);
         ver.Headers.Add("Sec-Fetch-Site", "cross-site");
-        var estado = await Leer(await http.SendAsync(ver));
+        var estado = await Leer(await http.SendAsync(ver, TestContext.Current.CancellationToken));
         using var cancelar = new HttpRequestMessage(HttpMethod.Post, UrlCancelar) { Content = JsonContent.Create(new { }) };
         cancelar.Headers.Add("Sec-Fetch-Site", "cross-site");
-        using var respuesta = await http.SendAsync(cancelar);
+        using var respuesta = await http.SendAsync(cancelar, TestContext.Current.CancellationToken);
 
         Assert.Equal("Conectando", estado.GetProperty("estado").GetString());
         AssertSinCodigo(estado);
@@ -312,7 +312,7 @@ public sealed class CorreoApiTests
         using var fabrica = Fabrica();
         using var http = fabrica.CreateClient();
 
-        using var respuesta = await http.PostAsync(UrlConectar, new StringContent("{}", Encoding.UTF8, "text/plain"));
+        using var respuesta = await http.PostAsync(UrlConectar, new StringContent("{}", Encoding.UTF8, "text/plain"), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, respuesta.StatusCode);
         Assert.Equal(0, fabrica.IdentidadCorreo.Conexiones);
@@ -357,7 +357,7 @@ public sealed class CorreoApiTests
         using var fabrica = Fabrica(canal, modo, clientId);
         using var http = fabrica.CreateClient();
 
-        var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info");
+        var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(disponible, info.GetProperty("correoDisponible").GetBoolean());
     }
