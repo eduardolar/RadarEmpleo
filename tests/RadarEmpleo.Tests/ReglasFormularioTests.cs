@@ -44,6 +44,9 @@ public class ReglasFormularioTests
         Assert.Equal(["¿Nombre?", "(Opcional) ¿Tienes LinkedIn?"], ReglasFormulario.Partir("¿Nombre?\n(Opcional) ¿Tienes LinkedIn?"));
         Assert.Equal(["¿Tienes coche?", "Años de experiencia en .NET", "Nivel de inglés"],
             ReglasFormulario.Partir("¿Tienes coche?\nAños de experiencia en .NET\nNivel de inglés"));
+        // Detrás de un tema sensible solo se junta la línea de justo después, no las siguientes.
+        Assert.Equal(["Nombre completo Años de experiencia en .NET", "Nivel de inglés"],
+            ReglasFormulario.Partir("Nombre completo\nAños de experiencia en .NET\nNivel de inglés"));
     }
 
     [Theory]

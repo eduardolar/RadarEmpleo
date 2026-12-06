@@ -31,13 +31,15 @@ public static partial class ReglasFormulario
         if (string.IsNullOrWhiteSpace(texto)) throw new ValidacionException(MensajeSinPreguntas, Campo);
         if (texto.Length > LargoTexto) throw new ValidacionException(MensajeDemasiadoLargo, Campo);
         var preguntas = new List<string>();
+        var anterior = "";
         foreach (var linea in Saltos().Split(texto))
         {
             var limpia = Espacios().Replace(Textos.QuitarInvisibles(linea), " ").Trim();
             var pregunta = Vineta().Replace(limpia, "");
             if (pregunta.Length == 0) continue;
-            if (preguntas.Count > 0 && !char.IsAsciiDigit(limpia[0]) && EsContinuacion(preguntas[^1], pregunta, pregunta.Length < limpia.Length))
-                pregunta = $"{preguntas[^1]} {pregunta}";
+            var continua = preguntas.Count > 0 && !char.IsAsciiDigit(limpia[0]) && EsContinuacion(anterior, pregunta, pregunta.Length < limpia.Length);
+            anterior = pregunta;
+            if (continua) pregunta = $"{preguntas[^1]} {pregunta}";
             else if (preguntas.Count == MaximoPreguntas) throw new ValidacionException(MensajeDemasiadas, Campo);
             else preguntas.Add("");
             if (pregunta.Length > LargoPregunta) throw new ValidacionException(MensajePreguntaLarga(preguntas.Count), Campo);
@@ -49,9 +51,10 @@ public static partial class ReglasFormulario
     /// <summary>
     /// Una línea sin «?» que sigue a la anterior en vez de ser otra pregunta (una con número delante nunca lo es): una
     /// aclaración que empieza en minúscula o por «Indica», «Especifica», «Cuéntanos»… (aunque lleve viñeta) o, sin viñeta,
-    /// una entre paréntesis («(indica una cifra anual)») o una sin «:» ni tema propio detrás de una de un tema sensible. Así
-    /// hereda su tema: la cifra de «Expectativa salarial» sigue siendo del salario. Una etiqueta suelta como «Nivel de inglés»
-    /// detrás de «¿Tienes coche?» es otra pregunta.
+    /// una entre paréntesis («(indica una cifra anual)») o una sin «:» ni tema propio justo detrás de una línea de un tema
+    /// sensible (<paramref name="anterior"/> es la línea de antes tal cual, no la pregunta ya juntada: así solo se junta una).
+    /// Así hereda su tema: la cifra de «Expectativa salarial» sigue siendo del salario. Una etiqueta suelta como «Nivel de
+    /// inglés» detrás de «¿Tienes coche?» es otra pregunta.
     /// </summary>
     private static bool EsContinuacion(string anterior, string linea, bool conVineta)
     {
