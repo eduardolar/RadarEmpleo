@@ -948,6 +948,35 @@ principal; «Marcar enviada» pasa a borde (un solo relleno lima).
   «Hay un correo sin enviar para esta candidatura: ábrelo en la ficha y envíalo o descártalo.» o
   «Antes, di en la ficha de la candidatura si el correo salió o no.».
 
+### Solicitud por un portal (F10a)
+
+En LinkedIn, InfoJobs y las webs de empresa **solicita Eduardo**, en su navegador y con su sesión: la
+app solo le prepara una hoja con lo que necesita y nunca abre ni toca el portal.
+
+- **En el panel** (Preparada, preparación Lista, desde el PC): si la preparación o el enlace de la
+  oferta dicen un portal, sale «Enviar por el portal» junto a «Revisar y enviar por correo». El
+  relleno es el del canal previsto en la preparación; si el portal solo lo sugiere el enlace, el
+  relleno sigue siendo el correo. El relleno va primero también para el tabulador. El título del
+  panel pasa a «Solicitud por LinkedIn» (o «por InfoJobs», «por la web de la empresa»).
+- **Oferta cerrada**: si el último análisis dice que ya no admite candidaturas, lo explica en rojo
+  con «Usar igualmente» (con borde) debajo.
+- **La hoja** (*Lo terminas tú*), dentro del panel: arriba los avisos (otra candidatura a la misma
+  empresa hace menos de 30 días, la oferta parece cerrada, no se pudo leer la carta). Luego, por
+  bloques con su `h4` en `etiqueta`: «Abrir la oferta en LinkedIn» (con borde; otra pestaña con
+  `noopener noreferrer`, solo al pulsarlo), «Descargar el CV» y «Descargar la carta» con su nombre y
+  tamaño, la carta como texto en un recuadro con scroll (se recorre con el teclado) y «Copiar la
+  carta», y las respuestas habituales (pregunta en negrita, respuesta y «Copiar»). Sin respuestas:
+  «Aún no tienes respuestas habituales.» con el enlace «Escríbelas en tu perfil». Lo copiado se
+  anuncia en un `role="status"` («Carta copiada.»); si el navegador no deja, pide copiarlo a mano.
+- **Al terminar**: el campo «Lo que te dice el portal (opcional)» (hasta 200 caracteres, con
+  contador), «Ya la he enviado» (relleno, pregunta antes: pasa a Enviada con el seguimiento a 7
+  días) y «Descartar» (con borde, pregunta antes). Si la hoja ha cambiado en otra pestaña o un PDF
+  ya no es el revisado, lo dice en rojo y la hoja se vuelve a cargar.
+- **Enviada**: «Enviada por LinkedIn el …» y, si la pegó, «Confirmación: …».
+- **Móvil y demo**: la hoja se ve y se copia, pero sin el campo ni los botones, con «Desde el móvil
+  solo se puede ver…» o «Es la demo: la solicitud se ve, pero no se marca como enviada ni se
+  descarta.».
+
 ### Movimiento
 
 Todo respeta `prefers-reduced-motion`: el sello aparece ya puesto, los botones y las tarjetas no se
