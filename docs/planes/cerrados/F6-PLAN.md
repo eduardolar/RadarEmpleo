@@ -1,5 +1,7 @@
 # F6: Recordatorios, Hoy, estadísticas y Ajustes
 
+> **Plan cerrado.** La F6 está terminada desde el 14/11/2026. Qué se hizo y qué salió por el camino, en [HISTORIA.md](../../HISTORIA.md#f6-inicio-estadísticas-y-ajustes-1311--1411).
+
 Plan del arquitecto del 13/11/2026 para la fila F6 de `docs/planes/PLAN-AMPLIACION.md`. Respeta `docs/planes/PLAN.md` (apartados 7 y 11) y `docs/DISENO.md`. Pendiente de que Eduardo responda a las decisiones del apartado 9; donde no las haya tomado, se sigue la recomendada.
 
 ## 1. Resumen

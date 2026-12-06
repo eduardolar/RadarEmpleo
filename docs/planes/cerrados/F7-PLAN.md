@@ -1,5 +1,7 @@
 # F7: Agentes base, cola de ejecuciones, bloqueo compartido, gasto del día y hash del registro
 
+> **Plan cerrado.** La F7 está terminada desde el 02/12/2026 (F7a, F7b y F7c). Qué se hizo y qué salió por el camino, en [HISTORIA.md](../../HISTORIA.md#f7a-el-motor-de-los-agentes-1411--1611).
+
 Plan del arquitecto del 14/11/2026 para la fila F7 de `docs/planes/PLAN-AMPLIACION.md`. Respeta `docs/planes/PLAN.md` (apartados 4, 5, 6, 7 y 11), `docs/DISENO.md` y los «Cambios aprobados» de `docs/planes/cerrados/F6-PLAN.md`: la pantalla se llama **Inicio** y hay **un solo relleno lima por pantalla**. Eduardo tiene que responder a las decisiones del apartado 10. Donde no lo haga, se sigue la recomendada.
 
 > **Estado a 24/11/2026:** la F7a y la F7b están hechas y en `main`; falta la F7c (lanzar rastreo). Qué se hizo, qué decidió Eduardo por el camino, cómo salieron las pruebas con `claude` real y qué sigue pendiente está al final, en «Cierre de la F7b (24/11/2026)». Donde ese cierre y el resto del plan no digan lo mismo, manda el cierre.
