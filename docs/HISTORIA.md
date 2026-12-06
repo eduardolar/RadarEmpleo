@@ -1,6 +1,6 @@
 # Historia de RadarEmpleo
 
-Cómo ha ido el proyecto fase a fase: qué buscaba cada una, qué se construyó, los PR que importan y los problemas que salieron por el camino. Las decisiones están explicadas una a una en [DECISIONES.md](DECISIONES.md), la forma de trabajar en [PROCESO.md](PROCESO.md) y el código por dentro en [ARQUITECTURA.md](ARQUITECTURA.md). Los planes de cada fase siguen en esta misma carpeta.
+Cómo ha ido el proyecto fase a fase: qué buscaba cada una, qué se construyó, los PR que importan y los problemas que salieron por el camino. Las decisiones están explicadas una a una en [DECISIONES.md](DECISIONES.md), la forma de trabajar en [PROCESO.md](PROCESO.md) y el código por dentro en [ARQUITECTURA.md](ARQUITECTURA.md). Los planes de cada fase están en [planes/](planes/).
 
 ## De dónde sale
 
@@ -28,11 +28,12 @@ Además es mi proyecto de portfolio, con el stack que piden las ofertas a las qu
 | F9 | 04/12 – 05/12 | Enviar la candidatura por correo (falta la prueba real) | #85–#115 (salteados), #130, #134, #149, #156, #160 |
 | F13 | 04/12 – en marcha | Demo cerrada, comprobador de datos personales, datos de ejemplo y lista para publicarse | #117–#119, #123, #125, #128, #129, #132, #138, #140–#142, #146, #148, #158, #162 |
 | Mantenimiento | 05/12 | Angular 22.3, paquetes de npm, fallos que vio el tester, tests más limpios, Dependabot y xUnit v3 | #136, #137, #144, #145, #147, #153, #155, #159, #166 |
-| Seguridad | 05/12 | Las webs del Rastreo, las cabeceras, los enlaces solo http, https y mailto, y la foto de toda la Curriculum | #161, #164, #167 |
-| Documentación | 05/12 | Planes y decisiones al día, el README y los planes aprobados de la F10, la F12 y «Volver a revisar» | #143, #154, #157 |
-| Volver a revisar | 05/12 – en marcha | Pasar otra vez el revisor por una preparación terminada (la API) | #168 |
-| F10 | 05/12 – en marcha | Enviar por portal: el dominio, el servicio y las respuestas habituales | #165, #170–#172 |
-| F12 | 05/12 – en marcha | El móvil: un token por móvil, el canal remoto cerrado sin él y el límite de canjes | #169, #173 |
+| Seguridad | 05/12 – 06/12 | Las webs del Rastreo, las cabeceras, los enlaces solo http, https y mailto, la foto de toda la Curriculum y los arreglos de la auditoría del portal | #161, #164, #167, #179, #181 |
+| Documentación | 05/12 – 06/12 | Planes y decisiones al día, el README, los planes aprobados de la F10, la F12 y «Volver a revisar», y `docs/` ordenado con los planes aparte | #143, #154, #157, #174, #178, #180, #185 |
+| Mantenimiento y CI | 06/12 | CI más estricto, Dependabot también para NuGet y npm, parches y tests de tiempo que fallaban con el PC cargado | #183, #184, #187, #189 |
+| Volver a revisar | 05/12 – 06/12 | Pasar otra vez el revisor por una preparación terminada (la API y la pantalla) | #168, #191 |
+| F10 | 05/12 – en marcha | Enviar por portal: el dominio, el servicio y las respuestas habituales | #165, #170–#172, #182 |
+| F12 | 05/12 – en marcha | El móvil: un token por móvil, el canal remoto cerrado sin él, el límite de canjes y la página `/vincular` | #169, #173, #176 |
 
 ### F0–F2: el plan y el esqueleto (27/10 – 01/11)
 
@@ -307,6 +308,10 @@ Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vu
 
 **La foto de toda la Curriculum (#167).** El Rastreo es la única tarea con Claude que puede escribir en la carpeta Curriculum, y solo se vigilaba lo que se esperaba que tocara. Ahora la app hace una foto de toda la carpeta antes y otra después: ruta, tamaño y fecha de cada archivo, y el hash solo de lo modificado en los últimos segundos. Si cambia o aparece algo que no es su informe, la ejecución queda en Error con las rutas y el informe no se aplica. Lo que escribe la propia app mientras tanto («Dar por lista», «Ya lo he corregido», el radar) no cuenta, pero solo si el archivo tiene justo el contenido que ella apuntó. El mensaje ya no pide reintentar, porque eso vuelve a gastar: dice qué ha cambiado y que, si has sido tú, no pasa nada ([D59](DECISIONES.md#d59)). Pasó dos revisiones. Por dentro, en el recorrido 15 de [ARQUITECTURA.md](ARQUITECTURA.md).
 
+**La foto, sin falsos positivos (06/12, #181).** La foto solo recordaba el último hash que la app había apuntado en cada ruta. Si una exportación de `radar/envios.md` apuntaba su hash y luego fallaba al escribir, en el disco seguía la exportación anterior, correcta, y el Rastreo acababa en Error por un cambio que era de la propia app. Ahora guarda los 16 últimos apuntes de cada ruta y vale cualquiera. En el mismo PR, las direcciones de las ofertas se escriben en `radar/*.md` con los caracteres de Markdown escapados, para que una URL no pueda colar un enlace o una etiqueta en lo que lee `/empleo`.
+
+**La carta con caracteres invisibles (06/12, #179).** La auditoría del portal vio que la hoja copiaba tal cual caracteres que no se ven (de ancho cero, controles de dirección, los «tag» de Unicode). Con ellos se pueden esconder instrucciones para la IA de un portal, y yo las pegaría sin enterarme. Ahora, si la carta lleva alguno, la hoja no da el texto y avisa; los emojis compuestos siguen pasando. Y un `.docx` con una relación a una parte que no existe ya no da 500: cuenta como archivo no válido.
+
 ### Volver a revisar una preparación (05/12, en marcha)
 
 **La API (#168).** Una preparación Lista o Con fallos se puede pasar otra vez por el revisor sin empezar de cero, dentro del mismo tope de 4,50 USD ([D48](DECISIONES.md#d48), [VOLVER-A-REVISAR-PLAN.md](planes/VOLVER-A-REVISAR-PLAN.md)). Si la revisión falla, se cancela o se corta (por un cierre de emergencia o un reinicio), la preparación vuelve a como estaba, con un aviso. Si una Lista vuelve sin fallos, no se publica nada.
@@ -328,6 +333,10 @@ Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vu
 - En el #171, «Deshacer» podía sacar de Enviada una candidatura cuya solicitud por portal ya constaba como enviada, y esa solicitud quedaba enviada para siempre con la candidatura sin enviar. Ahora da 409 ([D56](DECISIONES.md#d56)).
 - Queda por decidir si el texto de confirmación del portal va también en `radar/envios.md`. Haría falta una columna nueva en un archivo que lee `/empleo`; de momento va solo en la nota.
 
+**Las respuestas habituales, más cómodas (06/12, #182).** Lo que vio el tester: Intro en «Pregunta» enviaba el formulario y saltaba «La respuesta está vacía»; ahora pasa a la respuesta. Los contadores cuentan lo mismo que la validación, y tras un 409 sale un solo aviso que dice cuántas respuestas han cambiado fuera de la app, para saber qué se pisa al guardar.
+
+**Un PDF cambiado ya no bloquea «Ya la he enviado» (06/12, en camino).** Si el CV o la carta del disco ya no eran los revisados, «Ya la he enviado» daba 409. Pero en un portal la app no envía nada: cuando lo pulso, los PDF ya están subidos, y negarse dejaba la solicitud pendiente aunque hubiera salido. Decidí que se acepte y quede escrito en la nota, y que la hoja avise lo primero, antes de enviar, si alguno ha cambiado desde la revisión ([D61](DECISIONES.md#d61)). El correo de la F9 sigue sin enviar un PDF distinto del revisado, porque ahí sí lo manda la app. Va con la hoja en la ficha, aún sin fusionar.
+
 ### F12: el móvil (05/12 – en marcha)
 
 **Qué se busca.** Usar la app desde el móvil por Tailscale, con un código por móvil ([D49](DECISIONES.md#d49) a [D52](DECISIONES.md#d52), [F12-PLAN.md](planes/F12-PLAN.md)).
@@ -338,9 +347,29 @@ Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vu
 
 **El límite de canjes (06/12, #173).** `canjear`, la única ruta del canal remoto que no pide token, admite como mucho 5 intentos por minuto entre todos los móviles; el sexto da 429 con `Retry-After` y no vincula nada aunque el código sea bueno. Es global hasta tener el informe del paso 0, y que sea global sigue pendiente de mi OK ([D58](DECISIONES.md#d58)).
 
+**La página `/vincular` (06/12, #176).** El móvil abre la dirección del QR, la página quita el código de la barra de direcciones, lo canjea una sola vez y guarda el token. Desde ahí, un interceptor lo pone en cada petición a la propia API y a ninguna otra dirección; si la API responde que el móvil ya no está vinculado, lo olvida y vuelve a `/vincular`. La revisión pidió cinco arreglos, entre ellos que dos pestañas abiertas no se pisen el token y que una respuesta tardía con el token viejo no borre el nuevo. Falta probarlo con un móvil de verdad, en el paso 0. Por dentro, en el recorrido 16 de [ARQUITECTURA.md](ARQUITECTURA.md).
+
+**Problema: el comprobador vio un correo donde había un ataque.** Uno de los tests de la revisión comprueba que el token no sale hacia una dirección que solo se parece a la de la API, una que empieza igual que `http://pc:5180` pero sigue con una `@` y un dominio de un atacante: para el navegador, lo de antes de la `@` es un usuario y el servidor de verdad es el de después. El comprobador de datos personales leyó el puerto, la `@` y ese dominio como un correo y lo marcó. Se rehízo con el dominio reservado `example.com`, que prueba lo mismo y no parece de nadie.
+
 **Problema: tres migraciones el mismo día.** Las del #165, el #168 y el #169 se hicieron a la vez en ramas distintas. Las dos últimas se volvieron a generar en orden (`EnviosPortal`, `VolverARevisar` y `DispositivosMovil`) para que cada una tuviera su fecha y el modelo completo, y el #169 se apiló sobre el #168. La lección está en [PROCESO.md](PROCESO.md).
 
-## Estado a 05/12/2026
+### Mantenimiento y CI (06/12)
+
+**Un CI más estricto (#184).** Salió de una auditoría de mantenimiento ([D64](DECISIONES.md#d64)). Un push nuevo a un PR cancela la ejecución anterior, salvo en `main`, donde cada push se revisa entero; cada trabajo tiene un tiempo máximo; el build de .NET trata los avisos como errores; y el mínimo de tests descubiertos sube a 6.000, para que una configuración rota no dé verde con la mitad. Dependabot, que solo miraba Docker y Actions, vigila también NuGet y npm cada semana, con los parches y las menores agrupados.
+
+**Lo demás.** Los parches de .NET 10.0.15 y Scalar 2.21 entran sin avisos con `-warnaserror` (#187). Tres tests de tiempo con topes fijos fallaban con el PC cargado; dos pasan a medir que el coste no crece al cuadrado y el otro espera más al proceso simulado (#189). El Claude falso de los datos de ejemplo cambiaba un tramo que no existe en la plantilla, así que la preparación de ejemplo acababa con fallos en vez de lista (#183). Y el README cuenta el CI, el árbol de carpetas y la demo con Docker como están hoy (#185).
+
+### Documentación ordenada y el repositorio, público (06/12)
+
+**`docs/` ordenado (#178, #180).** En la raíz de `docs/` había 16 documentos. Quedan seis y un índice ([README.md](README.md)); los planes pasan a [planes/](planes/) y los de las fases cerradas a [planes/cerrados/](planes/cerrados/), todos con `git mv` para no perder su historial ([D63](DECISIONES.md#d63)). Se corrigieron 69 rutas en 18 archivos y un script comprobó los 290 enlaces relativos de los `.md`. Antes hubo que tocar el comprobador de datos personales (#178): lee su configuración de la rama base, así que sus excepciones para `docs/` tenían que valer en subcarpetas antes de mover nada.
+
+**El repositorio sigue público.** El escáner de secretos de GitHub había abierto una alerta por una clave inventada de los tests del comprobador (ver «Dependabot y el comprobador», más arriba). Me planteé ponerlo privado y decidí que no: la alerta se cerró como «usada en tests» y el repo sigue público, porque es el portfolio ([D62](DECISIONES.md#d62)).
+
+### La web de presentación (06/12, en marcha)
+
+La página que presenta la app vive en un repositorio aparte, `RadarEmpleo-web`, enlazado desde el README. Enseñaba el recorrido en un carrusel que pasa solo. Lo descarté: con un carrusel no se ve todo de un vistazo. De cuatro maquetas, elegí un mosaico (el estilo «bento»), con un visor que abre los vídeos sin salir de la página, y textos mínimos: un título y una frase como mucho, sin explicar lo que ya se ve ([D65](DECISIONES.md#d65)). Se está probando llevar ese mosaico también a Inicio de la app.
+
+## Estado a 06/12/2026
 
 **Hecho y en uso:**
 - tablero, fichas, Deshacer, importación con vista previa, documentos, rastreos, perfil (lectura y edición por secciones desde el PC), Inicio con recordatorios, estadísticas y Ajustes;
@@ -353,11 +382,11 @@ Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vu
 
 **F9 cerrada en el código** (#115), con «Ya lo he corregido» (#134 la API y #149 la pantalla). Falta la prueba real con la app registrada en Entra ID.
 
-**F10 en marcha.** Están el dominio (#165), el servicio y la API de la hoja (#171) y las respuestas habituales (#170, #172). Faltan la hoja en la ficha, la demo, la tarea que propone respuestas y su pantalla.
+**F10 en marcha.** Están el dominio (#165), el servicio y la API de la hoja (#171) y las respuestas habituales (#170, #172, #182). Las reglas de la tarea que propone respuestas están en revisión (#190). Faltan la hoja en la ficha (con [D61](DECISIONES.md#d61)), la demo, el resto de esa tarea y su pantalla.
 
-**F12 en marcha.** Están el token del móvil (#169) y el límite de canjes (#173). Faltan la prueba con Tailscale de verdad (el paso 0), endurecer los canales, las pantallas, la PWA y los avisos.
+**F12 en marcha.** Están el token del móvil (#169), el límite de canjes (#173) y la página `/vincular` (#176). Faltan la prueba con Tailscale de verdad (el paso 0), endurecer los canales, el bloque del móvil en Ajustes, la PWA y los avisos.
 
-**Volver a revisar:** la API está (#168); falta la pantalla.
+**Volver a revisar:** hecha, con la API (#168) y la pantalla, «Pedir otra revisión» en el panel de la preparación (#191).
 
 **F13 en marcha.** Están la demo cerrada, el comprobador en el CI, los datos de ejemplo con sus correos (#158), la solo lectura, el aviso, todo lo necesario para publicarla (#148) y sus topes (#162). Faltan la auditoría del historial con la lista privada, publicarla en Render, que hago yo con mi OK, y el cierre.
 
@@ -372,4 +401,4 @@ Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vu
 5. **F15 y F16**: preparar entrevistas y propuestas para LinkedIn (solo propone, nunca publica).
 6. **F11**: el modo automático, al final o recortado.
 
-El porqué de este orden está en [DECISIONES.md](DECISIONES.md#d20). Entre medias, sin ser fase: la pantalla de «Volver a revisar» ([VOLVER-A-REVISAR-PLAN.md](planes/VOLVER-A-REVISAR-PLAN.md), [D48](DECISIONES.md#d48)) y pasar a mano el token de cancelación de cada test, el aviso que quedó silenciado al pasar a xUnit v3 ([D53](DECISIONES.md#d53)).
+El porqué de este orden está en [DECISIONES.md](DECISIONES.md#d20). Entre medias, sin ser fase: pasar a mano el token de cancelación de cada test, el aviso que quedó silenciado al pasar a xUnit v3 ([D53](DECISIONES.md#d53)).

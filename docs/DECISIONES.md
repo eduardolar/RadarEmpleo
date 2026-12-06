@@ -59,6 +59,18 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 | [D51](#d51) | F12: un código por móvil, vinculado con un QR de un solo uso | 05/12/2026 |
 | [D52](#d52) | F12: qué hace el móvil sin el PC y qué solo puede mirar | 05/12/2026 |
 | [D53](#d53) | Los tests pasan a xUnit v3 con Microsoft.Testing.Platform | 05/12/2026 |
+| [D54](#d54) | F13: los topes de filas de la demo son de todos, no de cada visitante | 05/12/2026 |
+| [D55](#d55) | F10: el canal lo decide la preparación; el del enlace solo se propone | 05/12/2026 |
+| [D56](#d56) | F10: no se deshace una Enviada que dejó enviada una solicitud por portal | 05/12/2026 |
+| [D57](#d57) | F10: la lista de respuestas habituales sin guardar vive en el servicio, no en el editor | 05/12/2026 |
+| [D58](#d58) | F12: el límite de canjes del código del móvil, global hasta tener el paso 0 | 05/12/2026 |
+| [D59](#d59) | El Rastreo se vigila con una foto de toda la Curriculum | 05/12/2026 |
+| [D60](#d60) | En la web, solo son enlaces `http:`, `https:` y `mailto:` | 05/12/2026 |
+| [D61](#d61) | F10: un PDF cambiado se avisa en la hoja, pero no impide «Ya la he enviado» | 06/12/2026 |
+| [D62](#d62) | El repositorio sigue público | 06/12/2026 |
+| [D63](#d63) | Los planes, en `docs/planes/`, y los de las fases cerradas, aparte | 06/12/2026 |
+| [D64](#d64) | Un CI más estricto: cancelar lo viejo, tiempos máximos, avisos como errores y un mínimo de tests | 06/12/2026 |
+| [D65](#d65) | La web de presentación, en mosaico y con textos mínimos | 06/12/2026 |
 
 ---
 
@@ -545,3 +557,43 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 - **Decisión.** Una lista de esquemas permitidos, no de prohibidos: solo `http:`, `https:` y `mailto:`, además de los relativos y las anclas. Cualquier otro sale como texto. Se comprueba en el renderer de `markdown.ts` y otra vez al final, sobre el HTML ya leído, para que no importe cómo llegue escrito (entidades, mayúsculas, tabuladores, `<area>`…). Los informes del Rastreo enseñan su HTML escrito, porque el prompt pide que no lleven. En el servidor, `ReglasInformeRastreo` cuenta como enlace «de fuera» cualquier esquema que no sea https a un portal de la lista.
 - **Descartado.** Prohibir solo los esquemas peligrosos conocidos: siempre puede aparecer otro.
 - **Consecuencias.** Un enlace legítimo con otro esquema se ve como texto y hay que copiarlo. El revisor probó más de 40 formas de colar un esquema. PR #164.
+
+<a id="d61"></a>
+## D61 · F10: un PDF cambiado se avisa en la hoja, pero no impide «Ya la he enviado» (06/12/2026)
+
+- **Contexto.** En la solicitud por portal, «Ya la he enviado» daba 409 `AdjuntoCambiado` si el CV o la carta del disco ya no eran los revisados. Pero la app no envía nada: cuando lo pulso, ya he subido los PDF al portal. Negarse dejaba la solicitud pendiente aunque ya hubiera salido, y el aviso llegaba tarde.
+- **Decisión.** Dos pasos. Antes: la hoja compara el CV y la carta del disco con la huella de la revisión y, si no coinciden, lo avisa la primera de todas («El CV ha cambiado desde que se revisó. Ábrelo y míralo antes de enviarlo.», y lo mismo con la carta). Después: «Ya la he enviado» se acepta igual y la nota de la ficha añade «Un PDF había cambiado desde la revisión.». Sigue el 409 `ResumenCambiado` si la hoja que se veía es vieja (otra pestaña).
+- **Descartado.** Bloquear «Ya la he enviado», o no decir nada.
+- **Consecuencias.** Lo que dice la ficha es lo que pasó, y el aviso llega cuando aún se puede corregir. El correo de la F9 sigue sin enviar un PDF distinto del revisado: ahí sí lo manda la app.
+
+<a id="d62"></a>
+## D62 · El repositorio sigue público (06/12/2026)
+
+- **Contexto.** El escáner de secretos de GitHub abrió una alerta por una clave inventada de los tests del comprobador de datos personales, y me planteé poner el repositorio en privado.
+- **Decisión.** Sigue público: es el portfolio. La alerta se cerró como «usada en tests», y los tokens inventados de los tests van escritos de forma que no parezcan claves reales (#159).
+- **Descartado.** Ponerlo privado, que quita lo que el repo enseña y no arregla nada: lo que importa es que no entre ningún dato real.
+- **Consecuencias.** Siguen las mismas reglas: solo datos inventados, correos de dominios reservados y el comprobador en cada PR ([D41](#d41)).
+
+<a id="d63"></a>
+## D63 · Los planes, en `docs/planes/`, y los de las fases cerradas, aparte (06/12/2026)
+
+- **Contexto.** En `docs/` se habían juntado 16 documentos: los que explican el proyecto y un plan por fase, vivos y cerrados mezclados.
+- **Decisión.** En la raíz de `docs/` quedan HISTORIA, DECISIONES, ARQUITECTURA, PROCESO, DISENO y un índice (`README.md`). Los planes van a `docs/planes/`, y cuando una fase se cierra, su plan pasa a `docs/planes/cerrados/` con `git mv` y se arreglan los enlaces. Si un plan y la historia no dicen lo mismo, manda la historia.
+- **Descartado.** Dejarlo todo en una carpeta, o borrar los planes cerrados, que cuentan qué se pensó antes de cada fase.
+- **Consecuencias.** El comprobador de datos personales tuvo que mirar también las subcarpetas de `docs/` antes de mover nada (#178). PR #180.
+
+<a id="d64"></a>
+## D64 · Un CI más estricto: cancelar lo viejo, tiempos máximos, avisos como errores y un mínimo de tests (06/12/2026)
+
+- **Contexto.** Una auditoría de mantenimiento vio que cada push a un PR lanzaba otra ejecución completa sin parar la anterior, que ningún trabajo tenía tiempo máximo, que los avisos del build de .NET no paraban nada y que Dependabot no vigilaba los paquetes de NuGet ni los de npm.
+- **Decisión.** `concurrency` cancela la ejecución anterior de un PR, salvo en los push a `main`, que se revisan todos, y editar la descripción va en su propio grupo. Tiempos máximos de 15 o 20 minutos por trabajo. Build con `-warnaserror`. El mínimo de tests descubiertos sube a 6.000 ([D53](#d53)). Dependabot, semanal también para NuGet y npm, con parches y menores agrupados y sin saltos de versión mayor.
+- **Descartado.** Dejar el CI como estaba y fiarse de mirar los avisos a mano.
+- **Consecuencias.** Un aviso nuevo rompe el build, así que cada subida de paquetes se comprueba con `-warnaserror` (#187). Si se borran muchos tests a propósito, hay que bajar el mínimo en el mismo PR. PR #184.
+
+<a id="d65"></a>
+## D65 · La web de presentación, en mosaico y con textos mínimos (06/12/2026)
+
+- **Contexto.** La web de presentación (repositorio aparte, `RadarEmpleo-web`) enseñaba el recorrido de la app en un carrusel que pasa solo, con un texto en cada pantalla.
+- **Decisión.** De cuatro maquetas propuestas, un mosaico de tarjetas (estilo «bento») en el que se ve todo de un vistazo, con un visor que abre cada vídeo sin salir de la página. Textos mínimos: un título y una frase como mucho, sin explicar lo que ya se ve.
+- **Descartado.** El carrusel: de un vistazo solo se ve una pantalla. Las otras tres maquetas.
+- **Consecuencias.** En marcha. Se está probando el mismo mosaico en Inicio de la app.

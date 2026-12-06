@@ -19,7 +19,7 @@ Desde el 29/11 las normas fijas van dentro de la definición de cada agente: wor
 
 ## Una fase de principio a fin
 
-1. **Plan.** El arquitecto escribe el plan de la fase (los de cada fase están en esta carpeta) con sus decisiones. Yo las apruebo, casi siempre la opción recomendada, y quedan apuntadas en el plan.
+1. **Plan.** El arquitecto escribe el plan de la fase (están en [planes/](planes/); los de las fases cerradas, en [planes/cerrados/](planes/cerrados/)) con sus decisiones. Yo las apruebo, casi siempre la opción recomendada, y quedan apuntadas en el plan.
 2. **Troceo.** El plan ya llega partido en PR pequeños. Indica cuáles pueden ir en paralelo y cuáles dependen de otro. Por ejemplo, la F8 tiene frentes A (documentos), B (dominio y reglas), C (tareas), D (orquestador, en serie) y E (front).
 3. **Desarrollo.** Cada PR en su rama y en su propio worktree.
 4. **Revisión.** El revisor de código, el tester y el experto en UX trabajan a la vez.
@@ -67,7 +67,9 @@ Esto no fue así desde el principio: los commits de F0 a F6 tenían miles de lí
 
 ## Prettier y el CI
 
-El CI (GitHub Actions) tiene dos trabajos: .NET (restore, build en Release, tests) y Angular (`npm ci`, `npx prettier --check src`, tests con Vitest y `ng build`). Corre en ubuntu.
+El CI (GitHub Actions) corre en ubuntu, en cada PR y en cada push a `main`, con cuatro trabajos: .NET (restore, build en Release, tests), Angular (`npm ci`, `npx prettier --check src`, tests con Vitest y `ng build`), «Datos personales» (el comprobador) e «Imagen de la demo» (construye la imagen de Docker y la prueba).
+
+Desde el 06/12 ([D64](DECISIONES.md#d64)), un push nuevo a un PR cancela la ejecución anterior (en `main` no), cada trabajo tiene un tiempo máximo, el build de .NET trata los avisos como errores y el paso de tests exige un mínimo de tests descubiertos. Dependabot propone cada semana los parches y las menores de NuGet, npm, Docker y Actions; los saltos de versión mayor se hacen a mano.
 
 - **Desde el #18 hay `.gitattributes`** con `* text=auto eol=lf`. La copia de trabajo de Windows va en LF, igual que el CI, y basta con `cd web && npx prettier --check src` antes de subir.
 - CRLF solo en `.ps1`, `.cmd` y `.bat`, porque Windows PowerShell 5.1 los quiere así. Los binarios están marcados: el PDF de ejemplo se dañaba al tratarse como texto.
@@ -95,6 +97,8 @@ El CI (GitHub Actions) tiene dos trabajos: .NET (restore, build en Release, test
 - **Lo que no debe pasar, que no pueda pasar.** En la demo, un archivo de configuración local de más bastaba para enseñar datos reales. El arreglo no fue «acordarse de no ponerlo», sino que la demo lo quite y no arranque si algo podría tocar datos de verdad ([D40](DECISIONES.md#d40)).
 - **El comprobador de datos personales también lee la descripción del PR.** El trabajo «Datos personales» del CI revisa el árbol, cada commit con su mensaje, el título y la descripción. Se relanza solo al editar el título o la descripción (`types: [..., edited]` en `ci.yml`), sin repetir los demás trabajos; así, corregir un dato en la descripción se comprueba al momento. Y como mira cada commit, un dato que entró en uno no se arregla con otro encima: el #163 se cerró y su rama se rehízo sin la ruta de ejemplo con nombre de usuario que llevaba un test (#164).
 - **Un comprobador de seguridad también se revisa como un atacante.** El de datos personales pasó cuatro rondas, y cada una encontró una forma nueva de que se le escapara un dato o de tirarlo (un emoji, un zip que se infla al abrirlo, un archivo renombrado en el historial). Por eso su README dice lo que no ve.
+- **Un dato inventado también tiene que parecer inventado.** Un test que comprueba que el token del móvil no sale hacia una dirección con una `@` tras el puerto llevaba un dominio cualquiera, y el comprobador lo leyó como un correo. Con los tests de las respuestas de formulario pasa al revés: necesitan teléfonos y DNI inventados que sí cuenten como dato personal, y el comprobador los frena (#192). La salida es la misma en los dos casos: dominios reservados como `example.com`, y si el dato tiene que parecer real, una excepción en `permitidos.json` con su texto exacto y su motivo, que llegue a `main` antes que el test, porque el CI lee la configuración de la rama base.
+- **Un test con un tope de tiempo fijo acaba fallando con el PC cargado.** Tres tests medían en segundos y fallaban cuando el equipo iba lento (#189). Lo que se quiere probar es que el coste no se dispara, así que ahora se mide en proporción, con un tope alto solo para un atasco de verdad.
 - **Planificar en trozos desde el principio sale mejor que partir al final.**
 - **Primero que funcione, luego que sea barato** ([D13](DECISIONES.md#d13)). Pero con topes desde el primer día, para que «que funcione» nunca pueda salir caro.
 - **El plan siempre se queda corto en tiempo.** La F7 estaba en 2,5 días y llevó unas dos semanas, con pruebas reales y auditorías de seguridad, de tests y de UX. Las estimaciones ahora parten de lo que de verdad ha costado.

@@ -87,7 +87,7 @@ public sealed partial class EnviosServiceTests : ArnesSqliteTests, IDisposable
     private EnviosService Servicio(TestDbContextFactory? factory = null, GuardiaCola? guardiaCola = null) =>
         new(factory ?? Factory, Reloj, _conexion, new LectorAdjuntos(new RutasCurriculum(_carpeta), _opciones), _opciones,
             _enviador, _guardia, Exportador, guardiaCola ?? new GuardiaCola(new OpcionesEjecutor("claude", [], _base, 5m, "")),
-            _botonCorregir, _log);
+            _botonCorregir, new LectorCurriculum(new RutasCurriculum(_carpeta)), _log);
 
     /// <summary>Lo que se crea en el disco y en la ficha para una candidatura con su preparación Lista.</summary>
     private sealed record Preparada(int CandidaturaId, int PreparacionId, int CvId, int? CartaId, int EmpresaId);

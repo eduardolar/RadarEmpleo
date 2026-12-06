@@ -289,6 +289,18 @@ public sealed class ConfiguracionAgentesTests : IDisposable
     }
 
     [Fact]
+    public void ModeloDeResponderFormulario_LlegaAlEjecutorSinEspacios_YUnoQueNoEsUnNombreNoArranca()
+    {
+        var radar = new OpcionesRadar { RutaBaseDatos = Path.Combine(_raiz, "x.db") };
+        var opciones = ConfiguracionAgentes.Opciones(new OpcionesAgentes { ModeloResponderFormulario = " haiku ", CarpetaDatos = _raiz }, radar);
+
+        Assert.Equal(("haiku", (string?)null), (opciones.ModeloResponderFormulario, opciones.ModeloMejorarPerfil));
+        Assert.Null(ConfiguracionAgentes.Opciones(new OpcionesAgentes { CarpetaDatos = _raiz }, radar).ModeloResponderFormulario);
+        Assert.Equal("Agentes:ModeloResponderFormulario no es un nombre de modelo válido («sonnet», «haiku», «claude-haiku-4-5»…); déjalo vacío para usar el de por defecto.",
+            Assert.Throws<InvalidOperationException>(() => ConfiguracionAgentes.ExigirModeloValido(new OpcionesAgentes { ModeloResponderFormulario = "--tools" })).Message);
+    }
+
+    [Fact]
     public void ModeloDeMejorarPerfil_EnLaConfiguracionDeSerieVaVacio()
     {
         var configuracion = new ConfigurationBuilder()
