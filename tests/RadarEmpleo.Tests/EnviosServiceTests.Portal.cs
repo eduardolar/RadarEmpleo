@@ -190,6 +190,20 @@ public sealed partial class EnviosServiceTests
     }
 
     [Fact]
+    public async Task Hoja_ConLaCartaEnUnWordQueApuntaAUnaParteQueNoExiste_SinTextoYConSuAviso()
+    {
+        var p = await PreparadaConEnlaceAsync();
+        using var docx = LectorDocxSeguridadTests.ConRelacionAUnaParteQueNoExiste();
+        Escribir($"{CarpetaSemana}/Carta_Presentacion_Ana_Ejemplo_Inditec_{p.CandidaturaId}.docx", docx.ToArray());
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+
+        var hoja = (await Servicio().HojaAsync(creado.Id))!;
+
+        Assert.Null(hoja.TextoCarta);
+        Assert.Equal([EnviosService.AvisoSinTextoCarta], hoja.Avisos);
+    }
+
+    [Fact]
     public async Task Hoja_DeUnCorreo_409()
     {
         var p = await PreparadaAsync();
