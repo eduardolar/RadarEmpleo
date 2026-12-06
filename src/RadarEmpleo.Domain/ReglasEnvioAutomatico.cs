@@ -65,8 +65,13 @@ public sealed record ContextoAutomatico
     /// <summary>La última vez que salió una candidatura a la misma empresa (<see cref="ReglasEnvio.UltimaAMismaEmpresa"/>).</summary>
     public required DateTime? UltimoEnvioMismaEmpresa { get; init; }
 
-    // El borrador (null al crearlo)
+    // El borrador
 
+    /// <summary>
+    /// False al crearlo (todavía no hay borrador: los tres de abajo no cuentan); true al volver a mirarlo, y entonces le
+    /// faltan los hashes o la fecha, pasa a manual.
+    /// </summary>
+    public required bool EsBorradorExistente { get; init; }
     /// <summary>El <see cref="Envio.HashResumen"/> guardado al programarlo.</summary>
     public string? HashProgramado { get; init; }
     /// <summary>El resumen calculado ahora con los PDF releídos (<see cref="Envio.CalcularResumen"/>).</summary>
@@ -151,6 +156,8 @@ public static class ReglasEnvioAutomatico
     public const string MotivoMismaOferta = "Esta oferta ya se envió desde otra candidatura.";
     public const string MotivoCambiado = "Lo has cambiado tú.";
     public const string MotivoMuchaEspera = "Llevaba más de un día esperando.";
+    /// <summary>El límite diario guardado no está entre 1 y 5 (no ha pasado por <see cref="AjustesEnvio.CambiarLimite"/>).</summary>
+    public const string MotivoLimiteNoValido = "El límite diario de Ajustes no es válido.";
     public const string MotivoPrimeraVez = "Es el primer envío automático: revísalo y envíalo tú.";
 
     public const string EsperaMargen = "Tienes 15 minutos para pararlo.";
@@ -227,11 +234,17 @@ public static class ReglasEnvioAutomatico
         Si(!c.AdjuntosIntactos, MotivoAdjuntosCambiados);
         if (MotivoDestino(c.Destino, c.CuentaConectada) is { } destino) motivos.Add(destino);
         Si(c.MismaOfertaYaEnviada, MotivoMismaOferta);
-        if (c.UltimoEnvioMismaEmpresa is { } ultimo && ultimo > c.AhoraUtc.AddDays(-ReglasEnvio.DiasAvisoMismaEmpresa)
-                                                    && ultimo <= c.AhoraUtc)
+        // También una fecha futura (un reloj adelantado): ante la duda, no sale.
+        if (c.UltimoEnvioMismaEmpresa is { } ultimo && ultimo > c.AhoraUtc.AddDays(-ReglasEnvio.DiasAvisoMismaEmpresa))
             motivos.Add(MotivoMismaEmpresa(ultimo));
-        Si(!string.Equals(c.HashProgramado, c.HashActual, StringComparison.OrdinalIgnoreCase), MotivoCambiado);
-        Si(c.EsperandoDesde is { } desde && c.AhoraUtc - desde > TimeSpan.FromHours(HorasMaximasEsperando), MotivoMuchaEspera);
+        if (c.EsBorradorExistente)
+        {
+            Si(c.HashProgramado is null || c.HashActual is null
+               || !string.Equals(c.HashProgramado, c.HashActual, StringComparison.OrdinalIgnoreCase), MotivoCambiado);
+            Si(c.EsperandoDesde is not { } desde || c.AhoraUtc - desde > TimeSpan.FromHours(HorasMaximasEsperando), MotivoMuchaEspera);
+        }
+        // Fuera de rango, el cálculo de la hora no acabaría nunca.
+        Si(c.Ajustes.LimiteDiario is < AjustesEnvio.LimiteMinimo or > AjustesEnvio.LimiteMaximo, MotivoLimiteNoValido);
         return motivos;
     }
 

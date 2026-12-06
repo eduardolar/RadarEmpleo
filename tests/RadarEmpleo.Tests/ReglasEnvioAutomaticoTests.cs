@@ -27,6 +27,14 @@ public class ReglasEnvioAutomaticoTests
         return a;
     }
 
+    /// <summary>Unos ajustes activos con un límite que no ha pasado por <see cref="AjustesEnvio.CambiarLimite"/> (como desde la BD).</summary>
+    private static AjustesEnvio ConLimiteGuardado(int limite)
+    {
+        var a = Ajustes();
+        typeof(AjustesEnvio).GetProperty(nameof(AjustesEnvio.LimiteDiario))!.SetValue(a, limite);
+        return a;
+    }
+
     /// <summary>Uno que pasa todas las reglas y sale ya: lleva una hora Lista y no hay ningún automático antes.</summary>
     private static ContextoAutomatico Bueno(DateTime? ahora = null) => new()
     {
@@ -56,6 +64,7 @@ public class ReglasEnvioAutomaticoTests
         Destino = Destino,
         MismaOfertaYaEnviada = false,
         UltimoEnvioMismaEmpresa = null,
+        EsBorradorExistente = true,
         HashProgramado = Hash,
         HashActual = Hash,
         EsperandoDesde = (ahora ?? Ahora).AddMinutes(-50),
@@ -126,6 +135,13 @@ public class ReglasEnvioAutomaticoTests
             "El 08/11/2026 ya salió una candidatura a esta empresa: hace menos de 30 días."),
         ["borrador cambiado"] = (c => c with { HashActual = new string('f', 64) }, "Lo has cambiado tú."),
         ["borrador sin hash al volver a mirarlo"] = (c => c with { HashActual = null }, ReglasEnvioAutomatico.MotivoCambiado),
+        ["borrador sin el hash guardado"] = (c => c with { HashProgramado = null }, ReglasEnvioAutomatico.MotivoCambiado),
+        ["borrador sin ningún hash"] = (c => c with { HashProgramado = null, HashActual = null }, ReglasEnvioAutomatico.MotivoCambiado),
+        ["borrador sin fecha de alta"] = (c => c with { EsperandoDesde = null }, ReglasEnvioAutomatico.MotivoMuchaEspera),
+        ["misma empresa en el futuro"] = (c => c with { UltimoEnvioMismaEmpresa = Utc(2026, 12, 9, 9, 0) },
+            "El 09/12/2026 ya salió una candidatura a esta empresa: hace menos de 30 días."),
+        ["límite diario 0"] = (c => c with { Ajustes = ConLimiteGuardado(0) }, "El límite diario de Ajustes no es válido."),
+        ["límite diario 6"] = (c => c with { Ajustes = ConLimiteGuardado(6) }, ReglasEnvioAutomatico.MotivoLimiteNoValido),
         ["más de un día esperando"] = (c => c with { EsperandoDesde = Ahora.AddHours(-24).AddMinutes(-1) }, "Llevaba más de un día esperando."),
     };
 
@@ -177,13 +193,12 @@ public class ReglasEnvioAutomaticoTests
             Bueno() with { EnviosManualesHechos = 9 },
             Bueno() with { ConCarta = false, HayCarta = false },
             Bueno() with { Destino = " RRHH@Empresa-Prueba.example " },
-            // Hace 30 días justos (o más) ya no cuenta; una fecha futura tampoco.
+            // Hace 30 días justos (o más) ya no cuenta.
             Bueno() with { UltimoEnvioMismaEmpresa = Ahora.AddDays(-30) },
             Bueno() with { UltimoEnvioMismaEmpresa = Ahora.AddDays(-45) },
-            Bueno() with { UltimoEnvioMismaEmpresa = Ahora.AddDays(1) },
             Bueno() with { HashActual = Hash.ToUpperInvariant() },
-            // Al crearlo todavía no hay borrador.
-            Bueno() with { HashProgramado = null, HashActual = null, EsperandoDesde = null },
+            // Al crearlo todavía no hay borrador: ni hashes ni fecha.
+            Bueno() with { EsBorradorExistente = false, HashProgramado = null, HashActual = null, EsperandoDesde = null },
             Bueno() with { EsperandoDesde = Ahora.AddHours(-24) },
             Bueno() with { Gasto = new GastoDelDia(new DateOnly(2026, 12, 8), 14m, 0.99m, 9) },
         };
