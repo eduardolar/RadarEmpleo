@@ -226,6 +226,21 @@ public sealed class ManejadorResponderFormularioTests : IDisposable
     }
 
     [Fact]
+    public async Task SiFallaAntesDeLlegarAlManejador_LasPreguntasNoSeQuedanEnMemoria()
+    {
+        var envioId = Solicitud();
+        var (encolada, _) = (await _cola.EncolarDeEnvioAsync(TareaAgente.ResponderFormulario, envioId, "¿Una?"))!.Value;
+        Directory.Delete(_rutas.Carpeta!, recursive: true);
+
+        Assert.True(await _procesador.ProcesarSiguienteAsync(CancellationToken.None));
+
+        var ejecucion = await LeerAsync(encolada.Id);
+        Assert.Equal((EstadoEjecucion.Error, RutasCurriculum.MensajeSinCarpeta), (ejecucion.Estado, ejecucion.Error));
+        Assert.Null(_cola.TomarEntrada(encolada.Id));
+        Assert.Empty(_claude.Peticiones);
+    }
+
+    [Fact]
     public async Task ConElTopeDiarioPorDebajoDeSuPresupuesto_NoSeEncola()
     {
         using var conTope = new ManejadorResponderFormularioTests(0.29m);

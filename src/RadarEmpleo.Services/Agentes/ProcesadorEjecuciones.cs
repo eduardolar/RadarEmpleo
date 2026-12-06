@@ -169,7 +169,23 @@ public sealed class ProcesadorEjecuciones : BackgroundService
         return true;
     }
 
+    /// <summary>
+    /// Procesa la ejecución y, acabe como acabe (sin manejador, sin carpeta, por el tope, fallo o parada), suelta su entrada
+    /// de memoria (<see cref="ColaEjecuciones.TomarEntrada"/>): las preguntas pegadas no se quedan en la cola.
+    /// </summary>
     private async Task ProcesarAsync(int id, CancellationToken parada)
+    {
+        try
+        {
+            await ProcesarUnaAsync(id, parada);
+        }
+        finally
+        {
+            _cola.TomarEntrada(id);
+        }
+    }
+
+    private async Task ProcesarUnaAsync(int id, CancellationToken parada)
     {
         using var ambito = _ambitos.CreateScope();
         var ejecucion = await LeerAsync(id, parada);
