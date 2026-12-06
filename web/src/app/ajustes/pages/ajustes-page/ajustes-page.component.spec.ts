@@ -21,6 +21,12 @@ describe('AjustesPageComponent', () => {
   });
 
   afterEach(() => {
+    // El bloque del móvil pide su lista en cuanto hay info (sus casos, en su propio spec)
+    http
+      .match((r) => r.url.startsWith('/api/movil/'))
+      .forEach((r) =>
+        r.flush(r.request.url.endsWith('configuracion') ? { direccionRemota: null } : []),
+      );
     http.verify();
     document.body.replaceChildren();
   });
@@ -85,6 +91,24 @@ describe('AjustesPageComponent', () => {
     expect(texto(fixture.nativeElement)).toContain(
       'Aquí llegarán el envío automático y el cambio del tope diario.',
     );
+  });
+
+  it('enseña el bloque del móvil después del correo', () => {
+    const fixture = pintar();
+    http.expectOne('/api/sistema/info').flush(crearSistemaInfo());
+    fixture.detectChanges();
+    responderCorreo();
+    http
+      .expectOne('/api/movil/configuracion')
+      .flush({ direccionRemota: 'radar-pc.tail0000.ts.net' });
+    http.expectOne('/api/movil/dispositivos').flush([]);
+    fixture.detectChanges();
+
+    const titulos = [...(fixture.nativeElement as HTMLElement).querySelectorAll('h2')].map((h) =>
+      h.textContent!.trim(),
+    );
+    expect(titulos.slice(-2)).toEqual(['Correo', 'Móvil']);
+    expect(texto(fixture.nativeElement)).toContain('Ningún móvil vinculado.');
   });
 
   it('si la API no responde, lo dice', () => {
