@@ -179,6 +179,19 @@ describe('PanelDocumentos', () => {
         'Para ver el Word, abre esta ficha en el ordenador.',
       );
     });
+
+    it('sin ruta ni carpeta (la API no las da al móvil), el nombre y el tipo, sin la carpeta', async () => {
+      const sinRuta = { rutaRelativa: null, carpeta: null };
+      await crear(
+        [crearDocumento({ id: 4, ...sinRuta }), crearDocumento({ ...ANTERIOR, ...sinRuta })],
+        { desdeElPc: false },
+      );
+
+      expect(elemento().textContent).toContain('CV · NET · MarcoTalento');
+      expect(otros().textContent).toContain('CV · Viejo');
+      expect(elemento().textContent).not.toContain('Carpeta:');
+      expect(elemento().textContent).not.toContain('null');
+    });
   });
 
   it('con documentos, el diálogo se titula como su botón, «Buscar otro documento»', async () => {

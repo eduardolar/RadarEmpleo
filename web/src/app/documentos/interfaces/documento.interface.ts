@@ -15,10 +15,10 @@ export interface Documento {
   candidaturaId: number;
   tipo: TipoDocumento;
   nombreArchivo: string;
-  /** Ruta dentro de Curriculum, siempre con «/» */
-  rutaRelativa: string;
-  /** Carpeta que lo contiene, con «/» («» si está en la raíz de Curriculum) */
-  carpeta: string;
+  /** Ruta dentro de Curriculum, siempre con «/». Null desde el móvil: de los documentos solo ve el nombre (D7 de la F12) */
+  rutaRelativa: string | null;
+  /** Carpeta que lo contiene, con «/» («» si está en la raíz de Curriculum). Null desde el móvil */
+  carpeta: string | null;
   /** «pdf» o «docx» */
   extension: string;
   /** Si el archivo sigue en su sitio (lo mira la API al pedir la ficha) */

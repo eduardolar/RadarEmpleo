@@ -220,10 +220,14 @@
               <p
                 class="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-on-surface-variant"
               >
-                <ng-container [ngTemplateOutlet]="iconoCarpeta" />
-                <span><span class="sr-only">Carpeta: </span>{{ vista.carpeta }}</span>
+                @if (vista.carpeta !== null) {
+                  <ng-container [ngTemplateOutlet]="iconoCarpeta" />
+                  <span><span class="sr-only">Carpeta: </span>{{ vista.carpeta }}</span>
+                }
                 @if (hayCarpeta() && !vista.documento.encontrado) {
-                  <span aria-hidden="true">·</span>
+                  @if (vista.carpeta !== null) {
+                    <span aria-hidden="true">·</span>
+                  }
                   <span class="font-medium text-error">No se encuentra el archivo</span>
                 }
               </p>
@@ -287,9 +291,11 @@
     <div class="min-w-0">
       <p class="font-medium text-on-surface [overflow-wrap:anywhere]">{{ vista.nombre }}</p>
       <p class="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-on-surface-variant">
-        <ng-container [ngTemplateOutlet]="iconoCarpeta" />
-        <span><span class="sr-only">Carpeta: </span>{{ vista.carpeta }}</span>
-        <span aria-hidden="true">·</span>
+        @if (vista.carpeta !== null) {
+          <ng-container [ngTemplateOutlet]="iconoCarpeta" />
+          <span><span class="sr-only">Carpeta: </span>{{ vista.carpeta }}</span>
+          <span aria-hidden="true">·</span>
+        }
         <span>{{ vista.documento.extension === 'pdf' ? 'PDF' : 'Word' }}</span>
       </p>
     </div>

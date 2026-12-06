@@ -42,7 +42,8 @@ import { urlArchivo, urlVisorSegura } from '../../utils/url-archivo';
 interface VistaDocumento {
   documento: Documento;
   nombre: string;
-  carpeta: string;
+  /** Null desde el móvil: la API no dice dónde está */
+  carpeta: string | null;
   etiquetaTipo: string;
   urlArchivo: string;
   /** Solo en escritorio y con un PDF que está en su sitio: si es null, el iframe ni se crea */
@@ -150,11 +151,12 @@ export class PanelDocumentos {
         this.quitando.set(null);
         const mensaje = `He quitado ${sujetoQuitado(documento)} de la ficha. El archivo sigue en su carpeta.`;
         // Deshacer es volver a añadirlo, y eso lo deja como vigente: solo cuadra si lo era. Si el
-        // archivo ya no estaba, tampoco se podría
-        if (documento.vigente && documento.encontrado) {
+        // archivo ya no estaba, tampoco se podría (ni sin su ruta, que desde el móvil no llega)
+        const ruta = documento.rutaRelativa;
+        if (documento.vigente && documento.encontrado && ruta !== null) {
           this.avisos.exito(mensaje, {
             texto: 'Deshacer',
-            alPulsar: () => this.deshacerQuitar(documento),
+            alPulsar: () => this.deshacerQuitar(documento, ruta),
           });
         } else {
           this.avisos.exito(mensaje);
@@ -169,18 +171,16 @@ export class PanelDocumentos {
   }
 
   /** Lo vuelve a añadir con su mismo tipo */
-  private deshacerQuitar(documento: Documento): void {
-    this.documentosService
-      .vincular(documento.candidaturaId, documento.rutaRelativa, documento.tipo)
-      .subscribe({
-        next: () => {
-          this.avisos.exito(`${mayuscula(sujetoQuitado(documento))} vuelve a estar en la ficha.`);
-          this.irAPestana(documento);
-          // El botón «Deshacer» del aviso desaparece con él
-          this.enfocarTitulo();
-        },
-        error: (error: ErrorApi) => this.avisos.error(error.mensaje),
-      });
+  private deshacerQuitar(documento: Documento, ruta: string): void {
+    this.documentosService.vincular(documento.candidaturaId, ruta, documento.tipo).subscribe({
+      next: () => {
+        this.avisos.exito(`${mayuscula(sujetoQuitado(documento))} vuelve a estar en la ficha.`);
+        this.irAPestana(documento);
+        // El botón «Deshacer» del aviso desaparece con él
+        this.enfocarTitulo();
+      },
+      error: (error: ErrorApi) => this.avisos.error(error.mensaje),
+    });
   }
 
   private irAPestana(documento: Documento): void {
@@ -196,7 +196,7 @@ export class PanelDocumentos {
     return {
       documento,
       nombre: nombreLegible(documento.nombreArchivo, this.sistema.info()?.nombreArchivos),
-      carpeta: carpetaLegible(documento.carpeta),
+      carpeta: documento.carpeta === null ? null : carpetaLegible(documento.carpeta),
       etiquetaTipo,
       urlArchivo: urlArchivo(documento.id),
       urlVisor: conVisor ? this.urlVisor(documento.id) : null,

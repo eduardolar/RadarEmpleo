@@ -23,7 +23,8 @@ public sealed class LecturaDemoApiTests
     private const string Semana = "Semana 2026-11-30 (30 nov - 6 dic)";
 
     /// <summary>El PDF de los datos de ejemplo, que la fábrica copia en la Curriculum temporal.</summary>
-    private const string CvEjemplo = "Candidaturas/Semana 2026-11-02 (2 - 8 nov)/CV_Ejemplo_Persona_NET_EmpresaEjemplo.pdf";
+    private const string CarpetaCvEjemplo = "Candidaturas/Semana 2026-11-02 (2 - 8 nov)";
+    private const string CvEjemplo = CarpetaCvEjemplo + "/CV_Ejemplo_Persona_NET_EmpresaEjemplo.pdf";
 
     private sealed record Sembrado(int Candidatura, int Preparacion, int Documento);
 
@@ -150,6 +151,8 @@ public sealed class LecturaDemoApiTests
 
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"/api/documentos/{s.Documento}/archivo", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"/api/documentos/sugeridos?candidaturaId={s.Candidatura}", TestContext.Current.CancellationToken)).StatusCode);
+        var ficha = await LeerAsync(await http.GetAsync($"/api/candidaturas/{s.Candidatura}", TestContext.Current.CancellationToken), HttpStatusCode.OK);
+        Assert.Equal(CvEjemplo, Assert.Single(ficha.GetProperty("documentos").EnumerateArray()).GetProperty("rutaRelativa").GetString());
         await using var db = await BdAsync(fabrica);
         var documento = await db.Documentos.SingleAsync(d => d.Id == s.Documento, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((antes, CvEjemplo),
@@ -172,8 +175,11 @@ public sealed class LecturaDemoApiTests
 
         var ficha = await LeerAsync(await http.GetAsync($"/api/candidaturas/{s.Candidatura}", TestContext.Current.CancellationToken), HttpStatusCode.OK);
         var vinculado = Assert.Single(ficha.GetProperty("documentos").EnumerateArray());
-        Assert.Equal((s.Documento, "CV_Ejemplo_Persona_NET_EmpresaEjemplo.pdf"),
-            (vinculado.GetProperty("id").GetInt32(), vinculado.GetProperty("nombreArchivo").GetString()));
+        // Desde el móvil, sin la ruta ni la carpeta: solo el nombre.
+        (string? Ruta, string? Carpeta) esperado = canal == CanalPeticion.Local ? (CvEjemplo, CarpetaCvEjemplo) : (null, null);
+        Assert.Equal((s.Documento, "CV_Ejemplo_Persona_NET_EmpresaEjemplo.pdf", esperado.Ruta, esperado.Carpeta),
+            (vinculado.GetProperty("id").GetInt32(), vinculado.GetProperty("nombreArchivo").GetString(),
+             vinculado.GetProperty("rutaRelativa").GetString(), vinculado.GetProperty("carpeta").GetString()));
 
         using var archivo = await http.GetAsync($"/api/documentos/{s.Documento}/archivo", TestContext.Current.CancellationToken);
         using var sugeridos = await http.GetAsync($"/api/documentos/sugeridos?candidaturaId={s.Candidatura}", TestContext.Current.CancellationToken);
