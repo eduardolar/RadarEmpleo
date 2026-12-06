@@ -33,6 +33,7 @@ describe('ActualizacionService', () => {
   }
 
   afterEach(() => {
+    vi.restoreAllMocks();
     // Lo deja como estaba: jsdom no trae service worker
     delete (navigator as { serviceWorker?: unknown }).serviceWorker;
   });
@@ -71,6 +72,19 @@ describe('ActualizacionService', () => {
     });
     hacerVisible();
     expect(checkForUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('al ocultarse la app no pregunta', () => {
+    crear();
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: { controller: {} },
+      configurable: true,
+    });
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+
+    hacerVisible();
+
+    expect(checkForUpdate).not.toHaveBeenCalled();
   });
 
   it('sin service worker (ng serve, los tests) no avisa nunca', () => {

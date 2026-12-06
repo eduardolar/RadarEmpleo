@@ -11,12 +11,12 @@ describe('opcionesServiceWorker', () => {
   let http: HttpTestingController;
   let registrar: () => void;
 
-  function crear(): SwRegistrationOptions {
+  function crear(desarrollo?: boolean): SwRegistrationOptions {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: SwRegistrationOptions, useFactory: opcionesServiceWorker },
+        { provide: SwRegistrationOptions, useFactory: () => opcionesServiceWorker(desarrollo) },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -33,6 +33,16 @@ describe('opcionesServiceWorker', () => {
   it('con ng serve y en los tests (modo desarrollo) no hay service worker', () => {
     expect(crear().enabled).toBe(false);
     http.expectOne('/api/sistema/info');
+  });
+
+  it('con el build de producción y en modo Local, está activado y se registra', () => {
+    const opciones = crear(false);
+    expect(opciones.enabled).toBe(true);
+
+    http.expectOne('/api/sistema/info').flush(crearSistemaInfo());
+    TestBed.tick();
+
+    expect(registrar).toHaveBeenCalledTimes(1);
   });
 
   it('se registra en modo Local cuando la API ha respondido, una vez', () => {
