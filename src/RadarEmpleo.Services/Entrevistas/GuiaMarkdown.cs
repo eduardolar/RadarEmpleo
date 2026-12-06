@@ -46,10 +46,7 @@ public static class GuiaMarkdown
         if (!guia.ConCv) md.Append("> ").Append(AvisoSinCv).Append("\n\n");
 
         md.Append("## Presentación de un minuto\n\n");
-        if (guia.Presentacion is { } presentacion)
-            Respuesta(md, presentacion.Estado, presentacion.Texto, presentacion.Motivo, presentacion.Apoyos);
-        else
-            md.Append("**").Append(PreparalaTu).Append("**\n\n");
+        Respuesta(md, guia.Presentacion.Estado, guia.Presentacion.Texto, guia.Presentacion.Motivo, guia.Presentacion.Apoyos);
 
         if (guia.Preguntas.Count > 0)
         {

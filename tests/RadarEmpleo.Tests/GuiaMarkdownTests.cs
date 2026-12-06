@@ -12,14 +12,14 @@ public sealed class GuiaMarkdownTests
     private static readonly ApoyoGuiaDto ApoyoCv = new(FuenteApoyo.Cv, "Desarrollo de APIs REST con .NET 8 en Nubaria Soft");
 
     private static GuiaEntrevistaDto Guia(bool ofertaLeida = true, bool conCv = true) => new(
-        new PresentacionGuiaDto(EstadoRespuestaGuia.Lista, "Soy desarrolladora .NET con APIs REST.", null, [ApoyoCv]),
+        new PresentacionGuiaDto(EstadoRespuestaGuia.Lista, "Soy desarrolladora .NET con APIs REST.", [ApoyoCv], null),
         [
             new PreguntaGuiaDto("¿Qué has hecho con .NET?", TemaPreguntaEntrevista.Proyecto, EstadoRespuestaGuia.Lista,
-                "APIs REST con .NET 8 en Nubaria Soft.", null, [ApoyoCv, new ApoyoGuiaDto(FuenteApoyo.Perfil, "Busco puestos de backend .NET")]),
+                "APIs REST con .NET 8 en Nubaria Soft.", [ApoyoCv, new ApoyoGuiaDto(FuenteApoyo.Perfil, "Busco puestos de backend .NET")], null),
             new PreguntaGuiaDto("¿Cuánto quieres cobrar?", TemaPreguntaEntrevista.Condiciones, EstadoRespuestaGuia.PreparalaTu,
-                null, "No está en tu perfil.", []),
+                null, [], "No está en tu perfil."),
         ],
-        [new HuecoGuiaDto("Kubernetes", "Se valora Kubernetes", EstadoRespuestaGuia.PreparalaTu, null, "No está en tus datos.", [])],
+        [new HuecoGuiaDto("Kubernetes", "Se valora Kubernetes", EstadoRespuestaGuia.PreparalaTu, null, [], "No está en tus datos.")],
         [new TecnicaGuiaDto("EF Core", "¿Qué es el seguimiento de cambios?", "El contexto guarda el estado de cada entidad.")],
         [new EjercicioGuiaDto("Escribe un endpoint que pagine resultados.", "Usa Skip y Take.")],
         ["¿Cómo es el equipo?", "¿Qué esperáis del puesto en seis meses?", "¿Cuál es el siguiente paso?"],
@@ -110,11 +110,12 @@ public sealed class GuiaMarkdownTests
     }
 
     [Fact]
-    public void Escribir_SinOfertaSinCvSinFechaYSinPresentacion_LoDiceYElChecklistLoSuple()
+    public void Escribir_SinOfertaSinCvSinFechaYPresentacionParaPrepararTu_LoDiceYElChecklistLoSuple()
     {
         var guia = Guia(ofertaLeida: false, conCv: false) with
         {
-            Presentacion = null, Preguntas = [], Huecos = [], Tecnicas = [], Ejercicios = [], ParaElEntrevistador = [],
+            Presentacion = new PresentacionGuiaDto(EstadoRespuestaGuia.PreparalaTu, null, [], null),
+            Preguntas = [], Huecos = [], Tecnicas = [], Ejercicios = [], ParaElEntrevistador = [],
         };
 
         var md = GuiaMarkdown.Escribir(guia, new CabeceraGuia("Nubaria Soft", "Backend", null, "javascript:alert(1)", null));
