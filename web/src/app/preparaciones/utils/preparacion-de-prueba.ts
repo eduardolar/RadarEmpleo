@@ -48,6 +48,7 @@ export function crearPreparacion(cambios: Partial<Preparacion> = {}): Preparacio
     puedeVolverARevisar: false,
     revisandoOtraVez: false,
     avisoRevision: null,
+    revisionCancelada: false,
     ...cambios,
   };
 }

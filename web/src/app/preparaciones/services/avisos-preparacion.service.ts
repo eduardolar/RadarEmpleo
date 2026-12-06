@@ -96,9 +96,10 @@ export class AvisosPreparacionService {
     this.visitadas.delete(id);
     this.avisos.suelto({
       clave: clave(id),
-      mensaje: this.preparaciones.revisionNoSalio(p)
-        ? textoRevisionNoSalida(p, this.empresaDe(id))
-        : textoAvisoTerminada(p, this.empresaDe(id)),
+      mensaje:
+        this.preparaciones.finDeRevision(p) === 'noSalio'
+          ? textoRevisionNoSalida(p, this.empresaDe(id))
+          : textoAvisoTerminada(p, this.empresaDe(id)),
       accion: {
         texto: 'Ver ficha',
         alPulsar: () => void this.router.navigate(['/candidaturas', id]),

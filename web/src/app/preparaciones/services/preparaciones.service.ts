@@ -83,8 +83,8 @@ export class PreparacionesService {
   private readonly _perdida = new Subject<number>();
   readonly perdida$ = this._perdida.asObservable();
 
-  /** Las que han salido por `terminada$` al volver como estaban de una «Volver a revisar» que no salió */
-  private readonly revisionesNoSalidas = new WeakSet<Preparacion>();
+  /** Cómo acabó la «Volver a revisar» de las que han salido por `terminada$` al terminarla */
+  private readonly finesDeRevision = new WeakMap<Preparacion, FinRevision>();
 
   private readonly seguidas = new Set<number>();
   private readonly empresas = new Map<number, string>();
@@ -246,11 +246,11 @@ export class PreparacionesService {
   }
 
   /**
-   * Una que sale por `terminada$` ha vuelto a como estaba porque «Volver a revisar» falló o se canceló: su
-   * `avisoRevision` dice por qué. Sin esto no se distingue de una Lista que ya traía el aviso de antes
+   * Si la que sale por `terminada$` acaba una «Volver a revisar», cómo ha acabado; null si es otra cosa. Sin
+   * esto, una Lista revisada otra vez no se distingue de una recién preparada, ni una que vuelve como estaba
    */
-  revisionNoSalio(preparacion: Preparacion): boolean {
-    return this.revisionesNoSalidas.has(preparacion);
+  finDeRevision(preparacion: Preparacion): FinRevision | null {
+    return this.finesDeRevision.get(preparacion) ?? null;
   }
 
   /**
@@ -308,6 +308,12 @@ export class PreparacionesService {
         error: (error: ErrorApi) => {
           if (error.estado === 409) {
             this.refrescar(preparacion);
+            // Puede que ya no sea la última de su candidatura: se traen las demás
+            if (accion === 'volver-a-revisar' && error.codigo === 'PreparacionNoRevisable') {
+              this.refrescos.add(
+                this.cargarDeCandidatura(preparacion.candidaturaId).subscribe({ error: () => {} }),
+              );
+            }
           } else if (error.estado === 404) {
             this.refrescar(preparacion, () => {
               if (accion === 'usar-igualmente') {
@@ -378,8 +384,9 @@ export class PreparacionesService {
     const conocida = previa ?? operada;
     const cambiada = operada !== undefined && conocida?.estado !== preparacion.estado;
     if (seguida || cambiada) {
-      if (conocida?.revisandoOtraVez && preparacion.avisoRevision !== null) {
-        this.revisionesNoSalidas.add(preparacion);
+      const fin = conocida?.revisandoOtraVez ? finDeRevision(preparacion) : null;
+      if (fin) {
+        this.finesDeRevision.set(preparacion, fin);
       }
       this._terminada.next(preparacion);
     }
@@ -490,6 +497,23 @@ export class PreparacionesService {
   private oculta(): boolean {
     return this.documento.visibilityState === 'hidden';
   }
+}
+
+/** Cómo acaba una «Volver a revisar»: sin fallos, con fallos, falló (vuelve como estaba con su aviso) o cancelada */
+export type FinRevision = 'lista' | 'conFallos' | 'noSalio' | 'cancelada';
+
+/** null si no ha vuelto a Lista ni a ConFallos (falló al dejar los documentos en la semana: es un Error normal) */
+function finDeRevision(preparacion: Preparacion): FinRevision | null {
+  if (preparacion.estado !== 'Lista' && preparacion.estado !== 'ConFallos') {
+    return null;
+  }
+  if (preparacion.revisionCancelada) {
+    return 'cancelada';
+  }
+  if (preparacion.avisoRevision !== null) {
+    return 'noSalio';
+  }
+  return preparacion.estado === 'Lista' ? 'lista' : 'conFallos';
 }
 
 function claveOperacion(id: number): string {

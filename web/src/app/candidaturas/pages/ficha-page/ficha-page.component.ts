@@ -644,7 +644,7 @@ export default class FichaPageComponent {
         { injector: this.injector },
       );
     }
-    if (this.preparaciones.revisionNoSalio(p)) {
+    if (this.preparaciones.finDeRevision(p) === 'noSalio') {
       // Ha vuelto como estaba: no ha cambiado nada que celebrar ni que volver a leer
       this.avisos.neutroLargo(textoRevisionNoSalida(p, this.candidatura()?.empresa ?? null));
     } else if (p.estado === 'Lista') {

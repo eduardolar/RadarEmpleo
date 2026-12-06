@@ -120,8 +120,13 @@ export interface Preparacion {
   puedeVolverARevisar: boolean;
   /** Está en Revisando por «Volver a revisar»: si sale mal o se cancela, vuelve a como estaba */
   revisandoOtraVez: boolean;
-  /** Ya en español: por qué no salió la última «Volver a revisar» (falló o se canceló); null si no hay nada que contar */
+  /**
+   * Ya en español: por qué falló la última «Volver a revisar»; null si no hay nada que contar (también si la
+   * canceló Eduardo). Se borra al empezar otro paso, al quedársela así y al dar un documento por corregido
+   */
   avisoRevision: string | null;
+  /** La última «Volver a revisar» la canceló Eduardo: sigue como estaba, sin nada que avisar */
+  revisionCancelada: boolean;
 }
 
 /** Cuerpo de POST /api/preparaciones/{id}/documentos/{cv|carta}/corregido */
