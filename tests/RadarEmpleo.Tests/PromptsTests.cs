@@ -813,7 +813,7 @@ public class PromptsTests
             .Concat(salida.GetProperty("preguntas").EnumerateArray().SelectMany(p => p.GetProperty("apoyos").EnumerateArray()))
             .Concat(salida.GetProperty("huecos").EnumerateArray().SelectMany(h => h.GetProperty("apoyos").EnumerateArray()))
             .Select(a => (Fuente: a.GetProperty("fuente").GetString(), Cita: a.GetProperty("cita").GetString()!)).ToList();
-        Assert.Equal(6, apoyos.Count);
+        Assert.Equal(7, apoyos.Count);
         Assert.All(apoyos, a => Assert.True(a.Fuente == "Perfil" ? perfil.Contains(a.Cita, StringComparison.Ordinal) : a.Fuente == "Cv" && cv.Contains(a.Cita),
             $"{a.Fuente}: {a.Cita}"));
         // Una pregunta sin respuesta, para que la demo enseñe «Prepárala tú».

@@ -9,7 +9,8 @@
       "apoyos": [
         { "fuente": "Cv", "cita": "Resumen: desarrollo con C#, ASP.NET Core, Entity Framework y Angular." },
         { "fuente": "Cv", "cita": "Proyectos: gestor de tareas de ejemplo con Azure Functions." },
-        { "fuente": "Perfil", "cita": "Puestos: desarrollador .NET, Angular o full stack." }
+        { "fuente": "Perfil", "cita": "Puestos: desarrollador .NET, Angular o full stack." },
+        { "fuente": "Perfil", "cita": "Zona: Málaga o remoto." }
       ]
     },
     "preguntas": [
@@ -36,7 +37,7 @@
       {
         "requisito": "Experiencia con Docker",
         "citaOferta": null,
-        "respuesta": "No lo he usado todavía; lo más cercano es el despliegue en la nube de mi gestor de tareas con Azure Functions.",
+        "respuesta": "No lo he usado todavía; lo más cercano que he hecho es un gestor de tareas de ejemplo con Azure Functions.",
         "apoyos": [{ "fuente": "Cv", "cita": "Proyectos: gestor de tareas de ejemplo con Azure Functions." }]
       }
     ],
