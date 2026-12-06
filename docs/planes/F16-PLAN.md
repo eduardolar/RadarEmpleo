@@ -1,5 +1,7 @@
 # F16. LinkedIn: propuestas para el perfil y borradores de mensajes
 
+**Aprobado por Eduardo el 06/12/2026 con las opciones recomendadas de todas las decisiones.** Las pruebas reales con `claude` siguen necesitando su OK y su tope cada vez.
+
 Plan del arquitecto del 06/12/2026, hecho sobre `origin/main` (4c65233). Sigue a `PLAN-AMPLIACION.md` (fila F16 y apartado 7d). Copia el patrón de «Mejorar mi perfil con Claude» (F14b) y de «Responder las preguntas del formulario» (F10b, con su lectura desde el móvil del #214). **Pendiente de que Eduardo decida las ocho cuestiones del apartado 6.**
 
 **Hecho cuando:** desde la ficha de una candidatura sale un borrador de mensaje al reclutador que se copia con un toque (también desde el móvil); desde el Perfil salen propuestas «antes → después» para el titular, el «Acerca de» y las aptitudes de LinkedIn, sin un dato que no esté en el CV o en el perfil; y **ninguna petición sale a LinkedIn** (ni de la app ni de Claude).
