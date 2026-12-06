@@ -18,10 +18,11 @@ Plan del arquitecto del 04/12/2026, hecho sobre `main` (bc5f638). Sustituye a la
 | 8b | La web en solo lectura en la demo | Hecho: #141 |
 | 10 | Aviso fijo de la demo y sus textos | Hecho: #140 |
 | 9 | Publicar (`wwwroot`, Docker, Render, limitador, cuerpo de 64 KB) | Hecho: #148 |
-| 9b | Lo que faltaba del PR 9, de la auditoría de seguridad: topes de filas en Demo (`Demo:Topes`, 409 «La demo admite como mucho…»), limitador aparte de 30 escrituras por minuto e IP, el radar sin escribir en la demo y `VACUUM` tras sembrar | En revisión: `f13-demo-topes` |
-| 3, 7 y 11 | Auditoría del historial, envíos de ejemplo y cierre | Pendientes en `main` |
+| 9b | Lo que faltaba del PR 9, de la auditoría de seguridad: topes de filas en Demo (`Demo:Topes`, 409 «La demo admite como mucho…»), limitador aparte de 30 escrituras por minuto e IP, el radar sin escribir en la demo y `VACUUM` tras sembrar | Hecho: #162 |
+| 7 | Envíos de ejemplo (Enviada, EsperaTuOk y SinConfirmar) con `radar/envios.md` | Hecho: #158 |
+| 3 y 11 | Auditoría del historial y cierre (con la publicación en Render, que hace Eduardo) | Pendientes |
 
-Las decisiones que salieron al construir están en [DECISIONES.md](DECISIONES.md#d40) (D40 y D41).
+Las decisiones que salieron al construir están en [DECISIONES.md](../DECISIONES.md#d40) (D40, D41 y D54).
 
 ## 1. Resumen
 
@@ -50,7 +51,7 @@ Se publica la app real (la API .NET en modo Demo, que sirve el front desde `wwwr
 
 **A. Nada de datos personales** (árbol actual, encontrado con una búsqueda rápida):
 - Nombre completo dentro del código: `Domain/Documentos.cs` (`NombrePersona`) y `web/src/app/documentos/utils/nombre-legible.ts` (`NOMBRE_PERSONA`), además de tests y specs que lo usan. `NombresCandidatura` ya lo saca de `Preparacion:NombreArchivos`: hay que hacer lo mismo aquí.
-- Rutas locales con el usuario de Windows y `Desktop\Curriculum` en `docs/F6-PLAN.md` y `docs/F7-PLAN.md`.
+- Rutas locales con el usuario de Windows y `Desktop\Curriculum` en `docs/planes/cerrados/F6-PLAN.md` y `docs/planes/cerrados/F7-PLAN.md`.
 - Correos de proveedores reales en tests (`…@hotmail.com`), que no son reales pero tampoco son de dominios reservados.
 - Posibles empresas reales en comentarios y docs: lo dirá la lista privada.
 - Nombre «Eduardo» en 123 archivos: es el rol del usuario y el autor del portfolio (README, «Autor»). **No es dato sensible**, pero hay que decidir dónde se permite (D4).
@@ -127,9 +128,9 @@ Reglas comunes (las de la F7b): como mucho unas 900 líneas añadidas por PR (`g
 
 | # | Rama | Qué incluye | Archivos principales | Líneas (código / tests) | Depende de | Agente | Aceptación |
 |---|---|---|---|---|---|---|---|
-| 0 | `f13-plan` | Este plan | `docs/F13-PLAN.md`, `docs/PLAN-AMPLIACION.md`, `docs/PLAN.md` §8 y §11 | documentación | — | — | Aprobado por Eduardo |
+| 0 | `f13-plan` | Este plan | `docs/planes/F13-PLAN.md`, `docs/planes/PLAN-AMPLIACION.md`, `docs/planes/PLAN.md` §8 y §11 | documentación | — | — | Aprobado por Eduardo |
 | 1 | `f13-1-comprobador` | Comprobador de datos personales (modos `arbol`, `carpeta` e `historial`), patrones, excepciones, lista privada por variable o archivo, binarios, salida tapada; todavía no entra en el CI | `tools/ComprobarDatosPersonales/`, `scripts/datos-personales/*.json`, `scripts/comprobar-datos-personales.ps1`, `RadarEmpleo.slnx` | 380 / 350 | — | desarrollador-dotnet (+ auditor-seguridad) | Tests con un repo de prueba: detecta cada patrón y no da falsos positivos con los marcadores; la letra del DNI se valida; una excepción sin motivo falla; nunca imprime el dato entero; sin lista privada, aviso y no falla |
-| 2 | `f13-2-limpiar-arbol` | El nombre sale de la configuración (`Preparacion:NombreArchivos`, también en `/sistema/info` para `nombre-legible.ts`); rutas de los docs a `%USERPROFILE%`; correos de los tests a dominios reservados; excepciones justificadas; **trabajo `datos-personales` en el CI** | `Domain/Documentos.cs`, `documentos/utils/nombre-legible.ts`, `SistemaController.cs`, tests y specs afectados, `docs/F6-PLAN.md`, `docs/F7-PLAN.md`, `ci.yml` | 250 / 250 | 1 | desarrollador-dotnet + desarrollador-angular | El CI falla con un teléfono inventado en un commit de prueba y pasa sin él; `arbol` en verde con la lista privada en el PC de Eduardo |
+| 2 | `f13-2-limpiar-arbol` | El nombre sale de la configuración (`Preparacion:NombreArchivos`, también en `/sistema/info` para `nombre-legible.ts`); rutas de los docs a `%USERPROFILE%`; correos de los tests a dominios reservados; excepciones justificadas; **trabajo `datos-personales` en el CI** | `Domain/Documentos.cs`, `documentos/utils/nombre-legible.ts`, `SistemaController.cs`, tests y specs afectados, `docs/planes/cerrados/F6-PLAN.md`, `docs/planes/cerrados/F7-PLAN.md`, `ci.yml` | 250 / 250 | 1 | desarrollador-dotnet + desarrollador-angular | El CI falla con un teléfono inventado en un commit de prueba y pasa sin él; `arbol` en verde con la lista privada en el PC de Eduardo |
 | 3 | — (sin rama) | **Auditoría del historial**: `historial` con la lista privada en el PC; informe fuera del repo (nunca en él) | — | 0 | 1 | arquitecto con Eduardo | Informe con qué se encontró, en qué commits y si está también en los PR. Con él Eduardo decide D2 |
 | 4 | `f13-4-demo-cerrada` | Implementaciones apagadas en Demo (ejecutor, conversor, descargador, identidad y enviador de correo) y sin `ProcesadorEjecuciones`; comprobaciones de arranque del punto 2.2 C; canal `Publico` (ni Local ni Remoto, falla cerrado); Scalar y `/openapi` dan 404 en Demo aunque sea Development | `Configuracion/ConfiguracionDemo.cs`, `ConfiguracionAgentes.cs`, `ConfiguracionCorreo.cs`, `Seguridad/CanalPeticion.cs`, `ClasificadorCanalKestrel.cs`, `Program.cs`, `Services/Demo/Apagados.cs`, `Api/DemoSeguridadApiTests.cs` | 300 / 420 | — (en paralelo con 1) | desarrollador-dotnet (+ auditor-seguridad) | Con `Modo=Demo`, cada servicio peligroso resuelto es el apagado; todos los POST de agentes, preparaciones, correo, perfil y envíos dan 403; no arranca con la BD por defecto, con endpoint «Local» ni con `Habilitado`; `/scalar` da 404 en Demo+Development |
 | 5 | `f13-5-sembrador-base` | `PreparadorCarpetaDemo` y `SembradorDemo` (empresas, candidaturas, historial, notas, recordatorios, rastreo y documentos), con fechas relativas; se siembra al arrancar en Demo; consola `tools/RadarEmpleo.Demo` y `scripts/regenerar-datos-demo.ps1` | `Services/Demo/*`, `tools/RadarEmpleo.Demo/`, `scripts/regenerar-datos-demo.ps1`, `Program.cs`, `SembradorDemoTests.cs` | 480 / 330 | 4 | desarrollador-dotnet | Con `FakeClock` en dos fechas distintas, Inicio tiene vencidos, hoy y semana; todos los estados presentes; sembrar dos veces da lo mismo; el comprobador pasa sobre la salida; **nunca** siembra con `Modo=Local` |

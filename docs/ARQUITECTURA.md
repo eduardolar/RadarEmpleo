@@ -47,7 +47,7 @@ Las reglas que importan van en Domain y son funciones puras con sus tests. Por e
 
 - La BD vive fuera del repositorio, en `%LOCALAPPDATA%\RadarEmpleo\radar.db`. Los enums se guardan como texto y las fechas en UTC; los días se calculan en hora de Madrid.
 - La concurrencia es optimista. `Candidatura.FechaUltimoCambio` es token de concurrencia, y en `Preparacion` lo son `Estado` y `Paso`. Un choque da 409, nunca se pisa nada.
-- Las migraciones se aplican solas al arrancar, pero antes se hace una copia ([más abajo](#copia-antes-de-migrar)).
+- Las migraciones se aplican solas al arrancar, pero antes se hace una copia ([más abajo](#8-copia-antes-de-migrar)).
 
 ### Cómo se lanza Claude
 
@@ -248,6 +248,8 @@ return origen.Equals($"{peticion.Scheme}://{peticion.Host}", StringComparison.Or
 
 **Por qué así.** Un `localhost:8099` cualquiera es `same-site` para el navegador. Por eso no basta con mirar el sitio: hace falta que el `Origin` sea la propia API.
 
+Desde el #169, además, todo lo que llega por «Remoto» tiene que traer el token de un móvil vinculado: lo cuenta el recorrido 16.
+
 ### 7. La descarga de la oferta, contra SSRF
 
 **Qué resuelve.** Una oferta (o una redirección) que apunte a la red de casa, al router o a este mismo PC.
@@ -416,3 +418,70 @@ foreach (var c in dato)
 Las rutas pasan por `TaparRuta`, y los hallazgos de la lista privada ni siquiera tapados: solo dicen dónde. Abre los .docx y otros zips por su firma, también uno dentro de otro, y lee el texto de los PDF, con topes para que un archivo preparado para inflarse no lo tumbe. En el historial lee también los blobs binarios por su hash, aunque luego se renombraran. Sale con 0 si no encuentra nada, 1 si encuentra algo y 2 si no ha podido revisarlo todo.
 
 **Lo que no ve.** El [README](../tools/ComprobarDatosPersonales/README.md) lo enumera: letras de otros alfabetos que se parecen a las latinas, base64, datos partidos entre archivos, lo que se ve dentro de una imagen. Pasarlo no es una garantía.
+
+### 15. La foto de la Curriculum mientras trabaja el Rastreo
+
+**Qué resuelve.** El Rastreo es la única tarea con Claude que puede escribir en la carpeta Curriculum. Si cambia algo que no es su informe, el resultado no se aplica ([D59](DECISIONES.md#d59)). La dificultad es que la propia app también escribe ahí mientras tanto (publicar una preparación, «Ya lo he corregido», los `.md` de `radar/`), y eso no puede contar como ajeno.
+
+**Cómo funciona.** [`ProcesadorEjecuciones`](../src/RadarEmpleo.Services/Agentes/ProcesadorEjecuciones.cs) toma una foto antes de lanzar Claude, solo en las tareas que pueden escribir:
+
+```csharp
+var foto = FotoCurriculum.Vigila(definicion)
+    ? FotoCurriculum.Tomar(_rutas.Carpeta!, FotoCurriculum.Permitidas(ejecucion.Tarea, (await LeerAsync(id, corte.Token))?.ParametrosJson),
+        _escrituras)
+    : null;
+```
+
+[`FotoCurriculum`](../src/RadarEmpleo.Services/Agentes/FotoCurriculum.cs) guarda de cada archivo la ruta, el tamaño y la fecha, sin leerlo, y el hash solo de lo modificado en los últimos tres segundos, donde una reescritura podría dejar la misma fecha. No entra en carpetas que sean enlaces. Al terminar, `Cambios()` vuelve a listar y devuelve lo que ha aparecido, cambiado o desaparecido, salvo lo que no cuenta: el informe del Rastreo, los `~$` de Word, el bloqueo compartido y los temporales con los que la app escribe una ruta suya. Si queda algo, la ejecución pasa a Error con las rutas en el mensaje.
+
+Lo que escribe la app lo apunta [`EscriturasDeLaApp`](../src/RadarEmpleo.Services/Curriculum/EscriturasDeLaApp.cs), un singleton en memoria con la ruta, el hash y un contador. Cada escritor apunta el mismo hash dos veces: antes de escribir, por si la foto se toma a mitad, y después, por si se tomó entre el primer apunte y la escritura. Así lo hace [`EscritorCandidaturas`](../src/RadarEmpleo.Services/Curriculum/EscritorCandidaturas.cs) al copiar:
+
+```csharp
+var hash = escrituras is null ? null : EscriturasDeLaApp.HashDe(archivos[i].Origen);
+if (hash is not null) escrituras!.Apuntar(destinos[i].RutaRelativa, hash);
+try
+{
+    File.Copy(archivos[i].Origen, ruta, overwrite: false);
+    if (hash is not null) escrituras!.Apuntar(destinos[i].RutaRelativa, hash);
+}
+```
+
+La foto solo exime un archivo si se apuntó después de tomarla y si su contenido casa con lo apuntado:
+
+```csharp
+private bool DeLaApp(string ruta) =>
+    _escrituras?.HashDesde(ruta, _marca) is { } hash && Hash(Path.Combine(_raiz, ruta)) == hash;
+```
+
+**Por qué así.** Eximir por la ruta dejaría a Claude colar otro contenido en una ruta que la app acaba de usar; por eso se compara el hash. Que los apuntes se pierdan al reiniciar la API no importa: una tarea nunca sobrevive a un reinicio (al arrancar queda en Error sin relanzarse), así que no hay foto vieja que comparar. Lo que escriba otra copia de la API a la vez no está apuntado y cuenta como ajeno, que es el lado seguro.
+
+### 16. El token del móvil: un código de un solo uso que se canjea
+
+**Qué resuelve.** Que por el endpoint «Remoto», el que usará el móvil por Tailscale, no entre nadie sin un móvil vinculado, y que el token no se vea nunca en la pantalla del PC ni en una foto del QR ([D51](DECISIONES.md#d51)).
+
+**Cómo funciona.** Vincular tiene dos pasos en [`DispositivosMovilService`](../src/RadarEmpleo.Services/Movil/DispositivosMovilService.cs). Desde el PC, `CrearVinculo` genera un código de 32 bytes al azar que vale 10 minutos, guarda solo su hash en memoria y lo devuelve en el fragmento de la dirección del QR, que el navegador no manda al servidor:
+
+```csharp
+lock (_cerrojo) _pendiente = new CodigoPendiente(ReglasMovil.Hash(codigo), limpio, caduca);
+// En el fragmento (#): el navegador no lo manda al servidor.
+return new VinculoMovilDto($"https://{direccion}/vincular#c={codigo}", caduca);
+```
+
+El móvil lo canjea en `POST /api/movil/canjear`. `CanjearAsync` compara los hashes en tiempo constante y marca el código como usado antes de guardar, para que dos canjes a la vez vinculen un solo móvil. Si el guardado falla, el código vuelve a valer. El token que recibe el móvil también son 32 bytes al azar, y en la tabla `DispositivosMovil` solo queda su SHA-256, con un índice único.
+
+En cada petición, [`TokenMovilMiddleware`](../src/RadarEmpleo.Api/Seguridad/TokenMovilMiddleware.cs) deja pasar lo que llega por «Local» y lo que no lleva datos; por cualquier otro canal exige la cabecera `X-Radar-Token`:
+
+```csharp
+if (!Protegida(http.Request.Path) || clasificador.Canal(http) == CanalPeticion.Local)
+{
+    await siguiente(http);
+    return;
+}
+
+var token = http.Request.Headers[Cabecera];
+if (await dispositivos.ValidarAsync(token.Count == 1 ? token[0] : null, http.RequestAborted) is { } id)
+```
+
+`ValidarAsync` busca el hash del token por el índice, sin comparar cadenas, y apunta el último uso como mucho una vez por minuto con una escritura condicionada, que no tumba la petición si la BD está bloqueada. Sin token válido, 401 con `codigo: "MovilNoVinculado"` y el mismo texto exista o no el móvil. Vincular, listar y desvincular llevan `[SoloPc]` en [`MovilController`](../src/RadarEmpleo.Api/Controllers/MovilController.cs).
+
+**Por qué así.** Si el QR llevara el token, cualquiera que viera la pantalla o una foto tendría acceso para siempre; con un código que caduca y solo se usa una vez, lo peor que pasa es tener que vincular otra vez. Guardar solo el hash hace que una copia de la BD no sirva para entrar. El canal lo decide el puerto de la conexión, no el `Host` ni las cabeceras, que el cliente puede poner a su gusto.
