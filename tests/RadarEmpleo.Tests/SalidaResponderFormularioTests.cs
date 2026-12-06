@@ -114,6 +114,26 @@ public class SalidaResponderFormularioTests
             (r.Estado, r.Respuesta)));
     }
 
+    [Fact]
+    public void Validar_UnaCitaCortaLaPreguntaHabitualOUnNumeroQueNoEstaEnLaCita_NoRespaldan()
+    {
+        var datos = Datos with { Preguntas = ["¿Tienes carnet de conducir?", "¿Dónde quieres trabajar?", "¿Cuánto has usado .NET?", "¿Y C#?"] };
+
+        var respuestas = SalidaResponderFormulario.Validar(Salida(
+            // La pregunta de una respuesta habitual no es la respuesta.
+            R(1, "Sí", "RespuestasHabituales", "Carnet de conducir"),
+            // Está, pero con 4 letras está en cualquier perfil.
+            R(2, "En Málaga", "Perfil", "Zona"),
+            // El 5 no lo dice la cita.
+            R(3, "5 años", "Cv", "Desarrolladora .NET con 3 años en C#"),
+            R(4, "Sí, 3 años con C#.", "Cv", "Desarrolladora .NET con 3 años en C#")), datos);
+
+        Assert.Equal([SalidaResponderFormulario.MotivoCitaNoEsta, SalidaResponderFormulario.MotivoCitaNoEsta,
+                SalidaResponderFormulario.MotivoCitaNoEsta, null],
+            respuestas.Select(r => r.Motivo));
+        Assert.Equal((EstadoRespuestaFormulario.Propuesta, "Sí, 3 años con C#."), (respuestas[3].Estado, respuestas[3].Respuesta));
+    }
+
     public static TheoryData<string> SalidasNoValidas => new()
     {
         "[]",

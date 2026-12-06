@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Contratos;
 
@@ -12,16 +13,19 @@ namespace RadarEmpleo.Services.Agentes;
 /// <item>De un tema que contesta Eduardo (<see cref="ReglasFormulario.EsTemaSensible"/>): solo si la respuesta es literal una
 /// de sus respuestas habituales, «Revísala» con esa y, como cita, su pregunta y su respuesta (para ver de cuál sale); si
 /// no, «Necesita tu respuesta» aunque Claude conteste.</item>
-/// <item>Si no, «Propuesta» solo si su <c>cita</c> (de 3 caracteres o más) está en su <c>fuente</c>; una cita que no está es
-/// inventada: «Necesita tu respuesta».</item>
+/// <item>Si no, «Propuesta» solo si su <c>cita</c> está en su <c>fuente</c> (en las respuestas habituales, en la respuesta, no
+/// en la pregunta) y la respalda (<see cref="Respalda"/>); si no, «Necesita tu respuesta».</item>
 /// <item>Sin respuesta, sin fuente o sin cita, con <c>necesitaTuAyuda</c>, o sin contestar: «Necesita tu respuesta».</item>
 /// </list>
 /// La cita se busca como en <see cref="SalidaRevisar"/>: letra a letra tras dejar los dos textos en una línea, sin
 /// invisibles, en NFKC y con los espacios seguidos como uno solo. El motivo siempre es un texto fijo de la app.
 /// </summary>
-public static class SalidaResponderFormulario
+public static partial class SalidaResponderFormulario
 {
     public const int LargoRespuesta = 1000, LargoCita = 300, LargoMotivo = 300;
+
+    /// <summary>Las letras que tiene que tener una cita como mínimo (además de dos palabras).</summary>
+    public const int LargoMinimoCita = 15;
 
     public const string MotivoSensible = "Es un tema que contestas tú (salario, datos personales, permisos, consentimientos…).";
     public const string MotivoSinDatos = "No está en tus respuestas habituales, tu perfil ni tu CV.";
@@ -68,16 +72,33 @@ public static class SalidaResponderFormulario
         if (leida is null) return Necesita(MotivoSinContestar);
         if (leida is not { NecesitaTuAyuda: false, Respuesta.Length: > 0, Fuente: { } fuente, Cita: { } cita }) return Necesita(MotivoSinDatos);
         var comparable = SalidaRevisar.Comparable(cita);
-        if (comparable.EnumerateRunes().Count() < SalidaRevisar.LargoMinimoCita
+        if (!Respalda(comparable, leida.Respuesta)
             || !Fuente(fuente, datos).Any(texto => SalidaRevisar.Comparable(texto).Contains(comparable, StringComparison.Ordinal)))
             return Necesita(MotivoCitaNoEsta);
         return new(numero, pregunta, EstadoRespuestaFormulario.Propuesta, leida.Respuesta, fuente, comparable, null);
     }
 
-    /// <summary>Los textos en los que puede estar la cita: cada respuesta habitual (con su pregunta), el perfil o el CV.</summary>
+    /// <summary>
+    /// ¿Puede la cita (ya comparable) respaldar la respuesta? Con <see cref="LargoMinimoCita"/> letras y dos palabras como
+    /// mínimo («Sí», «Málaga» o «.NET» están en cualquier perfil), y con todos los números de la respuesta: un «25.000 €» no
+    /// se apoya en una cita que dice «22.000».
+    /// </summary>
+    private static bool Respalda(string cita, string respuesta) =>
+        cita.Count(char.IsLetter) >= LargoMinimoCita
+        && cita.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2
+        && Numeros(respuesta).IsSubsetOf(Numeros(cita));
+
+    /// <summary>Los números del texto, solo sus cifras: «22.000» y «22000» son el mismo.</summary>
+    private static HashSet<string> Numeros(string texto) =>
+        [.. Numero().Matches(texto).Select(m => new string([.. m.Value.Where(char.IsAsciiDigit)]))];
+
+    [GeneratedRegex(@"\d(?:[\d.,]*\d)?", RegexOptions.CultureInvariant)]
+    private static partial Regex Numero();
+
+    /// <summary>Los textos en los que puede estar la cita: cada respuesta habitual (sin su pregunta), el perfil o el CV.</summary>
     private static IEnumerable<string> Fuente(FuenteRespuesta fuente, DatosResponderFormulario datos) => fuente switch
     {
-        FuenteRespuesta.RespuestasHabituales => datos.Habituales.Select(h => $"{h.Pregunta}: {h.Respuesta}"),
+        FuenteRespuesta.RespuestasHabituales => datos.Habituales.Select(h => h.Respuesta),
         FuenteRespuesta.Perfil => [datos.Perfil],
         _ => datos.Cv is { } cv ? [cv] : []
     };
