@@ -186,7 +186,10 @@ public sealed class LectorAdjuntos(RutasCurriculum rutas, OpcionesCorreo opcione
     /// <summary>
     /// El texto de la carta (<paramref name="cartaPdf"/>) sin formato, sacado del .docx que la preparación deja al lado del PDF
     /// con el mismo nombre (<see cref="LecturaDocx.TextoPlano"/>), con las mismas reglas de ruta que los PDF. Se abre solo
-    /// para leer y sin bloquear a Word. Null si no está, no se puede leer o no es apto.
+    /// para leer y sin bloquear a Word. Null si no está, no se puede leer, no es apto o lleva caracteres que no se ven
+    /// (<see cref="Textos.PrimerInvisibleSalvoEmoji"/>: «tag», ancho cero, controles de dirección, guion blando…): con
+    /// ellos se esconden instrucciones para la IA del portal, y Eduardo copiaría el texto sin verlas. Con null, la hoja
+    /// lleva el aviso de que no se ha podido sacar el texto.
     /// </summary>
     public string? TextoCarta(Documento cartaPdf, string carpetaSemana)
     {
@@ -200,7 +203,9 @@ public sealed class LectorAdjuntos(RutasCurriculum rutas, OpcionesCorreo opcione
             using var archivo = new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             if (!EnLaCarpeta(RutaSegura.ComprobarAbierto(raiz, archivo), carpeta, ".docx")) return null;
             var lectura = LectorDocx.Tramos(archivo);
-            return lectura.Apto && lectura.TextoPlano() is { Length: > 0 } texto ? texto : null;
+            return lectura.Apto && lectura.TextoPlano() is { Length: > 0 } texto && Textos.PrimerInvisibleSalvoEmoji(texto) is null
+                ? texto
+                : null;
         }
         catch (Exception error) when (error is ValidacionException or IOException or UnauthorizedAccessException)
         {
