@@ -88,7 +88,7 @@
               @for (chip of chips(); track chip.tipo) {
                 <button
                   type="button"
-                  class="relative inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm border-2 border-transparent bg-surface-container px-3 text-sm font-semibold text-on-surface transition-colors after:absolute after:-inset-x-0.5 after:-inset-y-2 after:content-[''] hover:bg-surface-container-high focus-visible:ring-[3px] focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none motion-reduce:transition-none aria-pressed:border-enlace aria-pressed:bg-surface-container-lowest aria-pressed:text-enlace"
+                  class="relative inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm border-2 border-transparent bg-surface-container px-3 text-sm font-semibold text-on-surface transition-colors after:absolute after:-inset-x-0.5 after:-inset-y-2 after:content-[''] hover:bg-surface-container-high focus-visible:ring-3 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none motion-reduce:transition-none aria-pressed:border-enlace aria-pressed:bg-surface-container-lowest aria-pressed:text-enlace"
                   [attr.aria-pressed]="chip.tipo === tipoElegido()"
                   (click)="filtrarPorTipo(chip.tipo)"
                 >
@@ -163,9 +163,9 @@
                 }"
               />
             } @else {
-              <!-- Aviso suave, no una tarjeta: fondo de lima casi transparente y una raya a la
-                   izquierda. La fecha y el total son los de «Próximos 7 días»; si está vacía, solo
-                   la primera frase -->
+              <!-- Aviso suave, no una tarjeta: fondo de papel y una raya del color de los enlaces a
+                   la izquierda. La fecha y el total son los de «Próximos 7 días»; si está vacía,
+                   solo la primera frase -->
               <p
                 class="rounded-r-sm border-l-[3px] border-enlace bg-surface-container-lowest px-4 py-3 text-sm text-on-surface"
               >
