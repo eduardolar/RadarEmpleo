@@ -497,7 +497,7 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 ## D53 · Los tests pasan a xUnit v3 con Microsoft.Testing.Platform (05/12/2026)
 
 - **Contexto.** La versión 2 de xUnit solo recibe arreglos críticos, y el SDK de tests, el adaptador y coverlet iban una versión mayor por detrás.
-- **Decisión.** Migrar a `xunit.v3` con Microsoft.Testing.Platform, con un `global.json` que lo indica y el paso «Tests» del CI adaptado. Al hacerlo desaparecen los tres paquetes de VSTest. El aviso que pide pasar el token de cancelación en cada llamada se silencia con su porqué; arreglarlo a mano, archivo por archivo, es opcional.
+- **Decisión.** Migrar a `xunit.v3` con Microsoft.Testing.Platform, con un `global.json` que lo indica y el paso «Tests» del CI adaptado. Al hacerlo desaparecen los tres paquetes de VSTest. El aviso que pide pasar el token de cancelación en cada llamada (xUnit1051) se silenció al principio y se arregló después en cuatro tandas; con el #210 salió el `NoWarn`.
 - **Descartado.** Seguir en v2. La variante de v3 que sigue con VSTest, que xUnit anuncia que dejará de mantener.
 - **Consecuencias.** Es un cambio pequeño y se hace entre dos subfases, para no chocar con las que tocan muchos tests. El CI exige un mínimo de tests descubiertos, así que si un día no se ejecuta ninguno sale en rojo.
 
