@@ -104,6 +104,8 @@ describe('MovilService', () => {
     localStorage.removeItem(CLAVE_TOKEN_MOVIL);
     window.dispatchEvent(new StorageEvent('storage', { key: CLAVE_TOKEN_MOVIL }));
     expect(service.token()).toBeNull();
+    // Otra pestaña lo ha desvinculado: /vincular lo dirá igual que con un 401
+    expect(service.desvinculado()).toBe(true);
 
     // Otras claves no le afectan
     localStorage.setItem(CLAVE_TOKEN_MOVIL, 'T3');
@@ -121,6 +123,21 @@ describe('MovilService', () => {
     expect(peticion.request.method).toBe('DELETE');
     expect(service.token()).toBe('codigo-guardado');
     peticion.flush(null, { status: 204, statusText: 'No Content' });
+
+    expect(hecho).toBe(true);
+    expect(service.token()).toBeNull();
+    expect(localStorage.getItem(CLAVE_TOKEN_MOVIL)).toBeNull();
+  });
+
+  it('si el PC ya no conocía este móvil (404), desvincularEste también borra el código', () => {
+    localStorage.setItem(CLAVE_TOKEN_MOVIL, 'codigo-guardado');
+    const service = crear();
+    let hecho = false;
+    service.desvincularEste().subscribe(() => (hecho = true));
+
+    http
+      .expectOne('/api/movil/yo')
+      .flush({ status: 404 }, { status: 404, statusText: 'Not Found' });
 
     expect(hecho).toBe(true);
     expect(service.token()).toBeNull();

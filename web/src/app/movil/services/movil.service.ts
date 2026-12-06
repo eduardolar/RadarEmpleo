@@ -1,8 +1,9 @@
 import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { fromEvent, Observable, tap } from 'rxjs';
+import { catchError, fromEvent, Observable, of, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { ErrorApi } from '../../core/interfaces/error-api.interface';
 import { conErrorApi } from '../../core/utils/error-api';
 import { MovilVinculado } from '../interfaces/movil.interface';
 
@@ -31,10 +32,10 @@ export class MovilService {
       .subscribe((evento) => {
         if (evento.key === CLAVE_TOKEN_MOVIL || evento.key === null) {
           const token = leerToken();
+          const habia = this._token() !== null;
           this._token.set(token);
-          if (token !== null) {
-            this._desvinculado.set(false);
-          }
+          // Otra pestaña lo ha desvinculado: aquí también se dice, no solo se olvida el código
+          this._desvinculado.set(token === null && (habia || this._desvinculado()));
         }
       });
   }
@@ -58,6 +59,10 @@ export class MovilService {
     const token = this._token();
     return this.http.delete<void>(`${environment.apiUrl}/api/movil/yo`).pipe(
       conErrorApi(),
+      // 404: el PC ya no lo conocía. El resultado es el mismo: aquí se borra
+      catchError((error: ErrorApi) =>
+        error.estado === 404 ? of(undefined) : throwError(() => error),
+      ),
       tap(() => this.olvidar(token)),
     );
   }

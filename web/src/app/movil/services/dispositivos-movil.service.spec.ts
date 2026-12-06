@@ -80,6 +80,26 @@ describe('DispositivosMovilService', () => {
     expect(service.dispositivos()).toEqual([]);
   });
 
+  it('una lista que ya venía de camino no vuelve a pintar el móvil recién desvinculado', () => {
+    cargar([ANA, LUIS]);
+    service.cargar();
+    let comprobada: DispositivoMovil[] = [];
+    service.actualizarLista().subscribe((lista) => (comprobada = lista));
+    const [configuracion, enCamino, deLaComprobacion] = [
+      http.expectOne('/api/movil/configuracion'),
+      ...http.match('/api/movil/dispositivos'),
+    ];
+
+    service.desvincular(1).subscribe();
+    http.expectOne('/api/movil/dispositivos/1').flush(null);
+    configuracion.flush({ direccionRemota: DIRECCION });
+    enCamino.flush([ANA, LUIS]);
+    deLaComprobacion.flush([ANA, LUIS]);
+
+    expect(service.dispositivos()).toEqual([LUIS]);
+    expect(comprobada).toEqual([ANA, LUIS]);
+  });
+
   it('si desvincular falla por otra cosa, la lista se queda y llega el error', () => {
     cargar([ANA]);
     let error: ErrorApi | undefined;

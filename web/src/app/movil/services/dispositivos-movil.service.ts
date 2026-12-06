@@ -36,6 +36,11 @@ export class DispositivosMovilService {
   readonly errorCarga = this._errorCarga.asReadonly();
 
   private carga?: Subscription;
+  /**
+   * Los desvinculados desde aquí: una lista que ya venía de camino al desvincular no los vuelve a
+   * pintar. La API no reutiliza los ids, así que basta con apartarlos
+   */
+  private readonly desvinculados = new Set<number>();
 
   cargar(): void {
     this.carga?.unsubscribe();
@@ -51,7 +56,7 @@ export class DispositivosMovilService {
       .subscribe({
         next: ([configuracion, dispositivos]) => {
           this._direccion.set(configuracion.direccionRemota);
-          this._dispositivos.set(dispositivos);
+          this.ponerLista(dispositivos);
           this._errorCarga.set(null);
         },
         error: (error: ErrorApi) => this._errorCarga.set(error),
@@ -62,7 +67,7 @@ export class DispositivosMovilService {
   actualizarLista(): Observable<DispositivoMovil[]> {
     return this.http.get<DispositivoMovil[]>(`${URL_MOVIL}/dispositivos`).pipe(
       conErrorApi(),
-      tap((dispositivos) => this._dispositivos.set(dispositivos)),
+      tap((dispositivos) => this.ponerLista(dispositivos)),
     );
   }
 
@@ -78,7 +83,14 @@ export class DispositivosMovilService {
       catchError((error: ErrorApi) =>
         error.estado === 404 ? of(undefined) : throwError(() => error),
       ),
-      tap(() => this._dispositivos.update((lista) => lista?.filter((d) => d.id !== id) ?? null)),
+      tap(() => {
+        this.desvinculados.add(id);
+        this._dispositivos.update((lista) => lista?.filter((d) => d.id !== id) ?? null);
+      }),
     );
+  }
+
+  private ponerLista(dispositivos: DispositivoMovil[]): void {
+    this._dispositivos.set(dispositivos.filter((d) => !this.desvinculados.has(d.id)));
   }
 }
