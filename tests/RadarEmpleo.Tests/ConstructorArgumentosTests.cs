@@ -108,7 +108,10 @@ public class ConstructorArgumentosTests
     {
         // F15: al final, para que el valor de las demás no cambie (se guarda como texto, sin migración).
         Assert.Equal(9, (int)TareaAgente.PrepararEntrevista);
-        Assert.Equal(TareaAgente.PrepararEntrevista, Enum.GetValues<TareaAgente>()[^1]);
+        // Detrás, las de la F16: el valor de las demás no cambia.
+        Assert.Equal([TareaAgente.PrepararEntrevista, TareaAgente.MejorarLinkedIn, TareaAgente.MensajeReclutador], Enum.GetValues<TareaAgente>()[^3..]);
+        Assert.Equal((10, 11), ((int)TareaAgente.MejorarLinkedIn, (int)TareaAgente.MensajeReclutador));
+        Assert.Equal(TareaAgente.MensajeReclutador, Enum.GetValues<TareaAgente>()[^1]);
     }
 
     [Fact]

@@ -2,8 +2,8 @@ namespace RadarEmpleo.Domain;
 
 /// <summary>
 /// Tarea fija que la app puede lanzar con Claude. RellenarEnvio y ConfirmarEnvio son de la F9-F10 y todavía no
-/// tienen plantilla: no se pueden encolar. MejorarPerfil (F14b), ResponderFormulario (F10b) y PrepararEntrevista (F15) van
-/// al final para no mover los valores de las demás.
+/// tienen plantilla: no se pueden encolar. MejorarPerfil (F14b), ResponderFormulario (F10b), PrepararEntrevista (F15),
+/// MejorarLinkedIn y MensajeReclutador (F16) van al final para no mover los valores de las demás.
 /// </summary>
 public enum TareaAgente
 {
@@ -16,7 +16,9 @@ public enum TareaAgente
     ConfirmarEnvio,
     MejorarPerfil,
     ResponderFormulario,
-    PrepararEntrevista
+    PrepararEntrevista,
+    MejorarLinkedIn,
+    MensajeReclutador
 }
 
 /// <summary>Estado de una <see cref="EjecucionAgente"/>. Ok, Error y Cancelada son terminales.</summary>
