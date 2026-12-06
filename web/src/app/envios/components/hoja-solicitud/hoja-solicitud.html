@@ -62,9 +62,9 @@
           mat-button
           type="button"
           class="mt-1 min-h-12"
-          (click)="copiar(carta, 'Carta copiada.')"
+          (click)="copiar('carta', carta, 'Carta copiada.')"
         >
-          Copiar la carta
+          {{ ultimaCopiada() === 'carta' ? 'Copiada' : 'Copiar la carta' }}
         </button>
       </section>
     }
@@ -82,10 +82,14 @@
                   mat-button
                   type="button"
                   class="min-h-12"
-                  [attr.aria-label]="'Copiar la respuesta a: ' + r.pregunta"
-                  (click)="copiar(r.respuesta, 'Respuesta copiada: ' + r.pregunta)"
+                  [attr.aria-label]="
+                    (ultimaCopiada() === $index
+                      ? 'Copiada la respuesta a: '
+                      : 'Copiar la respuesta a: ') + r.pregunta
+                  "
+                  (click)="copiar($index, r.respuesta, 'Respuesta copiada: ' + r.pregunta)"
                 >
-                  Copiar
+                  {{ ultimaCopiada() === $index ? 'Copiada' : 'Copiar' }}
                 </button>
               </dd>
             </div>

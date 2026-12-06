@@ -89,6 +89,8 @@ export class HojaSolicitud {
   private readonly intento = signal(0);
   protected readonly texto = signal('');
   protected readonly copiado = signal('');
+  /** Lo último copiado (la carta o el número de la respuesta): su botón dice «Copiada» */
+  protected readonly ultimaCopiada = signal<'carta' | number | null>(null);
   protected readonly errorAccion = signal<string | null>(null);
   protected readonly operacion = computed(() => this.envios.operacionEn(this.envio().id));
   /** La hoja que se ve es la del envío actual: con una vieja no se puede decir que se envió */
@@ -123,8 +125,12 @@ export class HojaSolicitud {
     this.texto.set((evento.target as HTMLTextAreaElement).value);
   }
 
-  protected async copiar(texto: string, hecho: string): Promise<void> {
-    this.copiado.set((await copiarAlPortapapeles(texto)) ? hecho : TEXTO_NO_COPIADO);
+  protected async copiar(que: 'carta' | number, texto: string, hecho: string): Promise<void> {
+    const copiado = await copiarAlPortapapeles(texto);
+    this.ultimaCopiada.set(copiado ? que : null);
+    const mensaje = copiado ? hecho : TEXTO_NO_COPIADO;
+    // Con el mismo texto la región no cambia y el lector no lo vuelve a decir: un espacio duro alterno lo cambia
+    this.copiado.update((antes) => (antes === mensaje ? `${mensaje}\u00a0` : mensaje));
   }
 
   protected yaLaHeEnviado(): void {

@@ -157,6 +157,12 @@ describe('HojaSolicitud', () => {
     await fixture.whenStable();
     expect(escribir).toHaveBeenCalledWith('Estimado equipo de Acme:\nMe interesa la oferta.');
     expect(estado()).toBe('Carta copiada.');
+    // El botón lo dice y, si se copia otra vez, el aviso cambia para que se vuelva a anunciar
+    const anuncio = elemento().querySelector('[role="status"]')!.textContent;
+    boton('Copiada')!.click();
+    await fixture.whenStable();
+    expect(elemento().querySelector('[role="status"]')!.textContent).not.toBe(anuncio);
+    expect(estado()).toBe('Carta copiada.');
 
     const copiarRespuesta = elemento().querySelector<HTMLButtonElement>(
       '[aria-label="Copiar la respuesta a: ¿Disponibilidad?"]',
@@ -165,6 +171,11 @@ describe('HojaSolicitud', () => {
     await fixture.whenStable();
     expect(escribir).toHaveBeenLastCalledWith('Inmediata.');
     expect(estado()).toBe('Respuesta copiada: ¿Disponibilidad?');
+    expect(copiarRespuesta.textContent!.trim()).toBe('Copiada');
+    expect(copiarRespuesta.getAttribute('aria-label')).toBe(
+      'Copiada la respuesta a: ¿Disponibilidad?',
+    );
+    expect(boton('Copiar la carta')).toBeDefined();
 
     escribir.mockReturnValue(Promise.reject(new Error('Sin permiso')));
     copiarRespuesta.click();
