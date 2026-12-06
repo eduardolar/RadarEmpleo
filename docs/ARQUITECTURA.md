@@ -47,7 +47,7 @@ Las reglas que importan van en Domain y son funciones puras con sus tests. Por e
 
 - La BD vive fuera del repositorio, en `%LOCALAPPDATA%\RadarEmpleo\radar.db`. Los enums se guardan como texto y las fechas en UTC; los días se calculan en hora de Madrid.
 - La concurrencia es optimista. `Candidatura.FechaUltimoCambio` es token de concurrencia, y en `Preparacion` lo son `Estado` y `Paso`. Un choque da 409, nunca se pisa nada.
-- Las migraciones se aplican solas al arrancar, pero antes se hace una copia ([más abajo](#copia-antes-de-migrar)).
+- Las migraciones se aplican solas al arrancar, pero antes se hace una copia ([más abajo](#8-copia-antes-de-migrar)).
 
 ### Cómo se lanza Claude
 
