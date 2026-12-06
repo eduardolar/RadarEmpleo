@@ -4,6 +4,12 @@ import { sinCambiosGuard } from './shared/guards/sin-cambios.guard';
 
 export const routes: Routes = [
   {
+    // Fuera del layout: el móvil sin vincular no puede cargar nada de lo que pide el menú
+    path: 'vincular',
+    title: 'Vincular este móvil · RadarEmpleo',
+    loadComponent: () => import('./movil/pages/vincular-page/vincular-page.component'),
+  },
+  {
     path: '',
     // El layout sale en todas las pantallas: diferirlo solo añadiría una descarga más al arrancar
     component: LayoutPageComponent,

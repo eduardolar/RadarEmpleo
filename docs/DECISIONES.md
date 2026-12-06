@@ -496,3 +496,52 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 - **Decisión.** Topes globales en `Demo:Topes`, altos para que no los alcance quien prueba la app: 200 candidaturas, 300 empresas, 60 recordatorios sueltos y, por candidatura, 20 notas, 20 recordatorios y 30 cambios de estado. Al pasarlos, 409 «La demo admite como mucho…; se vacía cada hora.». Al llegar al tope de empresas se borran antes las que no tienen ninguna candidatura (las que dejan las ediciones y los borrados). Lo que frena a un visitante es el limitador de 30 escrituras por minuto e IP; el tamaño lo acotan los topes (unos 15–40 MB como mucho) y el `VACUUM` tras cada resembrado lo devuelve a lo sembrado.
 - **Descartado.** Topes por visitante: en la demo no hay cuentas, y por IP se esquivan cambiando de red y castigan a los que comparten una. Dejar la demo en solo lectura ([D3 del plan de la F13](F13-PLAN.md)), que enseña mucho menos.
 - **Consecuencias.** Alguien con muchas IP aún puede llenar la demo hasta el siguiente resembrado, como mucho una hora. Las empresas que escribe un visitante salen en el autocompletado de los demás hasta entonces, igual que sus candidaturas salen en el tablero.
+
+<a id="d55"></a>
+## D55 · F10: el canal lo decide la preparación; el del enlace solo se propone (05/12/2026)
+
+- **Contexto.** La primera versión del dominio de la F10 deducía el canal del enlace de la oferta: con un enlace de LinkedIn, la candidatura se enviaba por LinkedIn. Pero la preparación del CV y la carta ya dice por dónde se piensa enviar, y en la F9 todo iba por correo.
+- **Decisión.** El canal es el previsto en la preparación o, si no hay uno válido, el correo, como en la F9 (`ReglasEnvio.CanalDe`). Lo que se deduce del enlace va aparte, en `CanalSugerido`, y es solo una propuesta. Al crear un envío solo se admiten tres: el correo, el previsto y el sugerido; cualquier otro da 400 en `canal`. `GET /api/candidaturas/{id}/envios/canales` dice al front cuáles ofrecer.
+- **Descartado.** Que el enlace mande, o admitir cualquier canal que pida el navegador.
+- **Consecuencias.** El correo siempre está disponible, aunque la oferta sea de un portal. Salió en la revisión del #165 y se completó en el #171.
+
+<a id="d56"></a>
+## D56 · F10: no se deshace una Enviada que dejó enviada una solicitud por portal (05/12/2026)
+
+- **Contexto.** Con «Ya la he enviado», o al arrastrar a Enviada una candidatura con la hoja abierta (la D7 del plan), la solicitud por portal queda Enviada. Si después «Deshacer» devolvía la candidatura al estado anterior, la solicitud seguía enviada para siempre con la candidatura sin enviar.
+- **Decisión.** «Deshacer» el paso a Enviada da 409 `YaEnviada` («La solicitud por el portal ya consta como enviada: no se puede deshacer.») si con ese paso quedó enviada una solicitud por portal (`ReglasEnvio.ComprobarDeshacer`). Deshacer cualquier otro cambio sigue igual.
+- **Descartado.** Deshacer también la solicitud: lo que se ha enviado en un portal no se retira desde la app.
+- **Consecuencias.** Como en el correo de la F9, lo que ya ha salido no tiene vuelta atrás. Salió en la revisión del #171.
+
+<a id="d57"></a>
+## D57 · F10: la lista de respuestas habituales sin guardar vive en el servicio, no en el editor (05/12/2026)
+
+- **Contexto.** El editor de respuestas habituales de la página Perfil se vuelve a crear cuando la sección cambia de sitio al releer el perfil, por ejemplo tras un 409 porque el archivo cambió fuera o al crearse la sección la primera vez. Con el borrador dentro del editor, se perdía lo escrito.
+- **Decisión.** La lista sin guardar se guarda en `PerfilService`, como ya se hacía con el borrador de una sección. Tras un 409 sigue ahí, salir de la página pregunta y, si las respuestas cambiaron fuera, la página lo avisa y al guardar va la lista propia con el hash nuevo.
+- **Descartado.** Guardar el borrador en el componente del editor.
+- **Consecuencias.** Un conflicto no hace perder nada; decido yo qué versión se queda. PR #172.
+
+<a id="d58"></a>
+## D58 · F12: el límite de canjes del código del móvil, global hasta tener el paso 0 (propuesta, 05/12/2026)
+
+- **Contexto.** El plan de la F12 pide limitar `POST /api/movil/canjear` a 5 intentos por minuto por IP. Pero detrás de `tailscale serve` todas las peticiones llegan a la API desde la propia máquina, así que un límite por dirección sería en la práctica uno solo para todos. Ir por `X-Forwarded-For` solo vale si Tailscale la pone siempre y el móvil no la puede falsear, y eso no se sabrá hasta el paso 0 (probar Tailscale de verdad).
+- **Estado.** Implementada en el #173 siguiendo el plan, pero que sea global sigue siendo una propuesta pendiente de Eduardo: no está aprobada de forma explícita.
+- **Propuesta.** Un límite global de 5 canjes por minuto para todo `canjear`, que basta porque solo hay un código pendiente a la vez. Se revisa con el informe del paso 0.
+- **Descartado.** Limitar por `RemoteIpAddress`, que detrás del proxy no distingue a nadie, o fiarse de `X-Forwarded-For` sin haberlo comprobado.
+- **Consecuencias.** Alguien que pruebe códigos a ciegas puede impedir un canje durante un minuto, pero no acertar uno: el código tiene 32 bytes al azar y caduca a los 10 minutos. En el #173 es la política `canjear` de [`LimiteCanjear`](../src/RadarEmpleo.Api/Seguridad/LimiteCanjear.cs), con `[EnableRateLimiting]` en la acción: el sexto intento del minuto da 429 con `Retry-After: 60` y no vincula nada aunque el código sea bueno. Si el paso 0 confirma que `X-Forwarded-For` es fiable, se puede pasar a por IP.
+
+<a id="d59"></a>
+## D59 · El Rastreo se vigila con una foto de toda la Curriculum (05/12/2026)
+
+- **Contexto.** El Rastreo es la única tarea con Claude que puede escribir en la carpeta Curriculum. Hasta ahora solo se comprobaban los archivos que se esperaba que tocara (el registro y el perfil, con su hash), así que un cambio en un CV o en otro informe pasaba sin verse.
+- **Decisión.** Antes y después de la tarea, una foto de toda la carpeta (`FotoCurriculum`): ruta, tamaño y fecha de cada archivo, y el hash solo de lo modificado en los últimos segundos. Si cambia, aparece o desaparece algo que no sea su informe, la ejecución queda en Error, nombra las rutas y el informe no se aplica. Lo que escribe la propia app mientras tanto solo se exime si el archivo tiene justo el hash que ella apuntó en `EscriturasDeLaApp`.
+- **Descartado.** Vigilar solo los archivos esperados. Eximir por ruta lo que escribe la app, sin mirar el contenido: Claude podría colar otro archivo en esa ruta.
+- **Consecuencias.** Si cambio algo en la carpeta mientras busca, el rastreo queda en Error aunque no haya pasado nada malo; el mensaje lo dice y no pide reintentar, porque eso vuelve a gastar. PR #167.
+
+<a id="d60"></a>
+## D60 · En la web, solo son enlaces `http:`, `https:` y `mailto:` (05/12/2026)
+
+- **Contexto.** La web pinta como Markdown los informes del Rastreo, que escribe Claude con contenido de webs, y las notas, que en la demo escribe cualquiera. La auditoría vio que un enlace `search-ms:`, `ms-word:` o `file:` salía clicable y abría el Explorador o Word contra un recurso remoto: una vía de phishing.
+- **Decisión.** Una lista de esquemas permitidos, no de prohibidos: solo `http:`, `https:` y `mailto:`, además de los relativos y las anclas. Cualquier otro sale como texto. Se comprueba en el renderer de `markdown.ts` y otra vez al final, sobre el HTML ya leído, para que no importe cómo llegue escrito (entidades, mayúsculas, tabuladores, `<area>`…). Los informes del Rastreo enseñan su HTML escrito, porque el prompt pide que no lleven. En el servidor, `ReglasInformeRastreo` cuenta como enlace «de fuera» cualquier esquema que no sea https a un portal de la lista.
+- **Descartado.** Prohibir solo los esquemas peligrosos conocidos: siempre puede aparecer otro.
+- **Consecuencias.** Un enlace legítimo con otro esquema se ve como texto y hay que copiarlo. El revisor probó más de 40 formas de colar un esquema. PR #164.

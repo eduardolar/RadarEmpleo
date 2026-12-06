@@ -2,6 +2,8 @@
 
 Plan del arquitecto, **aprobado por Eduardo el 05/12/2026 con las opciones recomendadas de las seis decisiones** (las A del final; el porqué, en [DECISIONES.md](DECISIONES.md#d48)). Amplía la F8 ([F8-PLAN.md](F8-PLAN.md)) y respeta el envío por correo de la F9 ([F9-PLAN.md](F9-PLAN.md)) y el tope de 4,50 USD por preparación ([D12](DECISIONES.md#d12)). Sirve sobre todo después de cambiar el prompt del revisor.
 
+**Estado a 05/12/2026.** Hecho el PR1 (#168), con la comprobación 2b que salió en la revisión. Falta el PR2 (la web).
+
 ## Resumen
 Nueva acción `POST /api/preparaciones/{id}/volver-a-revisar`: desde **Lista** o **ConFallos** (con fallos del revisor, no de reglas) la
 preparación pasa a **Revisando** con un paso nuevo y encola **solo Revisar** (presupuesto 0,50) sobre los documentos de su
@@ -85,7 +87,7 @@ Diseñador:
 - Sin diálogo de confirmación (0,50 USD, y Cancelar deja todo como estaba).
 
 ## Reparto
-- **PR1 (API)**: commits — 1) dominio + tests; 2) migración; 3) orquestador + `CerrarSinTokensAsync` + tests; 4) `ManejadorRevisar`
+- **PR1 (API)**, **hecho (#168)**: commits — 1) dominio + tests; 2) migración; 3) orquestador + `CerrarSinTokensAsync` + tests; 4) `ManejadorRevisar`
   (sin publicar desde Lista) + publicador (nota) + tests; 5) servicio + controlador + DTO + tests de API (409 de envío activo, no la
   última, carpeta borrada, tope).
 - **PR2 (web)**: interfaz, servicio, panel, textos, specs; diseño del botón.

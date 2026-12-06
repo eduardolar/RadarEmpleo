@@ -1,0 +1,86 @@
+<!-- Fuera del layout: su propio fondo y su <main>, en una columna estrecha como en el móvil -->
+<main
+  id="principal"
+  class="flex min-h-screen justify-center bg-surface px-5 pt-10 pb-10 text-on-surface antialiased sm:pt-16"
+>
+  <section aria-label="Vincular este móvil" class="flex w-full max-w-md flex-col gap-5">
+    <app-cabecera-pagina
+      titulo="Vincular este móvil"
+      descripcion="Para usar RadarEmpleo en el móvil con los datos de tu PC."
+    />
+
+    <section class="rounded-2xl border border-borde-fino bg-surface-container-lowest p-4 sm:p-5">
+      <p role="status" class="sr-only">{{ anuncio() }}</p>
+      @switch (estado()) {
+        @case ('vinculado') {
+          <div>
+            <h2
+              #resultado
+              tabindex="-1"
+              class="mb-2 rounded-sm text-xl font-extrabold focus-visible:ring-3 focus-visible:ring-primary focus-visible:outline-none"
+            >
+              Móvil vinculado
+            </h2>
+            <p class="text-sm text-on-surface-variant">
+              En el PC sale como «{{ nombre() }}». Ya puedes usar RadarEmpleo en este móvil.
+            </p>
+          </div>
+          <a
+            routerLink="/inicio"
+            class="-mx-1 mt-2 -mb-2 inline-flex min-h-12 items-center rounded-lg px-1 text-sm font-medium text-primary underline decoration-2 underline-offset-4 hover:decoration-[3px] focus-visible:ring-3 focus-visible:ring-primary focus-visible:outline-none"
+          >
+            Ir a Inicio
+          </a>
+        }
+        @case ('error') {
+          @if (error(); as error) {
+            <div>
+              <h2 class="mb-2 text-xl font-extrabold">No se ha podido vincular</h2>
+              <p class="text-sm font-medium text-error">{{ error.mensaje }}</p>
+            </div>
+            @if (reintentable(error)) {
+              <button
+                mat-button
+                type="button"
+                class="mt-2 -ml-3 [--mat-button-text-container-height:48px]"
+                disabledInteractive
+                [disabled]="vinculando()"
+                (click)="canjear()"
+              >
+                {{ vinculando() ? 'Volviendo a probar…' : 'Volver a probar' }}
+              </button>
+            }
+          }
+        }
+        @default {
+          @if (vinculando()) {
+            <p aria-hidden="true" class="text-sm text-on-surface-variant">Vinculando este móvil…</p>
+          } @else {
+            <h2 class="mb-2 text-xl font-extrabold">
+              @if (desvinculado()) {
+                Este móvil ya no está vinculado
+              } @else if (vinculado()) {
+                Este móvil ya está vinculado
+              } @else {
+                Este móvil no está vinculado
+              }
+            </h2>
+            @if (vinculado()) {
+              <a
+                routerLink="/inicio"
+                class="-mx-1 -mb-2 inline-flex min-h-12 items-center rounded-lg px-1 text-sm font-medium text-primary underline decoration-2 underline-offset-4 hover:decoration-[3px] focus-visible:ring-3 focus-visible:ring-primary focus-visible:outline-none"
+              >
+                Ir a Inicio
+              </a>
+            } @else {
+              <p class="text-sm text-on-surface-variant">
+                En el PC, abre Ajustes, pulsa «Vincular un móvil» y escanea el código QR con la
+                cámara de este móvil.
+              </p>
+            }
+          }
+        }
+      }
+    </section>
+  </section>
+</main>
