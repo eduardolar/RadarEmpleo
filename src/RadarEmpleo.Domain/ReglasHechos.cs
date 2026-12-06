@@ -226,10 +226,6 @@ public static partial class ReglasHechos
     [GeneratedRegex(@"[^\s@]+@[^\s@]+\.[^\s@]+", Opciones, TopeMs)]
     private static partial Regex Correo();
 
-    // Nueve cifras o más, juntas o separadas por espacios, puntos, guiones o paréntesis, con o sin «+34» (como en ReglasTramo).
-    [GeneratedRegex(@"(?<![\p{L}\p{N}])\+?\d(?:[ .\-()]{0,2}\d){8,}(?!\p{L})", Opciones, TopeMs)]
-    private static partial Regex Telefono();
-
     /// <summary>
     /// Los datos de <paramref name="texto"/> que no están en ninguna de las <paramref name="fuentes"/>: cifras (de dos
     /// dígitos o más), cantidades con su unidad («5 años», «30 %»), números con letra desde «diez», idiomas y niveles de
@@ -296,7 +292,7 @@ public static partial class ReglasHechos
 
     // La clave de un teléfono son sus nueve últimas cifras: sin separadores ni prefijo («+34 600 11 12 22» es «600111222»).
     private static IEnumerable<Hallazgo> Telefonos(Texto texto) =>
-        from Match m in Telefono().Matches(texto.Plegado)
+        from Match m in ReglasTramo.Telefono().Matches(texto.Plegado)
         let cifras = string.Concat(Ascii(m.Value).Where(char.IsAsciiDigit))
         select new Hallazgo(cifras[^9..], m.Index, m.Length);
 
