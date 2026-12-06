@@ -136,17 +136,17 @@ describe('textos-envio', () => {
       cita: null,
       motivo: null,
     });
-    expect(resumenRespuestas([r('Propuesta')])).toBe('Claude ha respondido 1 pregunta.');
+    expect(resumenRespuestas([r('Propuesta')])).toBe('1 respuesta.');
     expect(resumenRespuestas([r('Propuesta'), r('NecesitaTuRespuesta')])).toBe(
-      'Claude ha respondido 2 preguntas. 1 necesita tu respuesta.',
+      '2 respuestas. 1 tienes que contestarla tú.',
     );
     expect(resumenRespuestas([r('NecesitaTuRespuesta'), r('NecesitaTuRespuesta')])).toBe(
-      'Claude ha respondido 2 preguntas. 2 necesitan tu respuesta.',
+      '2 respuestas. 2 tienes que contestarlas tú.',
     );
     expect(origenRespuesta({ fuente: 'Perfil', cita: 'Remoto' })).toBe('De tu perfil: «Remoto»');
-    expect(origenRespuesta({ fuente: 'RespuestasHabituales', cita: null })).toBe(
-      'De tus respuestas habituales',
-    );
+    expect(
+      origenRespuesta({ fuente: 'RespuestasHabituales', cita: '- **¿Salario?**: 24.000 €' }),
+    ).toBe('De tus respuestas habituales');
     expect(origenRespuesta({ fuente: null, cita: 'x' })).toBeNull();
   });
 });

@@ -12,9 +12,13 @@ import {
   Perfil,
   RespuestaHabitual,
 } from '../interfaces/perfil.interface';
-import { conRespuesta, limpiarPregunta } from '../utils/respuestas-habituales';
+import { conRespuesta, preguntaHabitual, seRecorta } from '../utils/respuestas-habituales';
 
 const URL_PERFIL = `${environment.apiUrl}/api/perfil`;
+
+export const TEXTO_PERFIL_NO_EDITABLE = 'Desde aquí no se puede cambiar tu perfil.';
+export const TEXTO_PREGUNTA_RECORTADA_REPETIDA =
+  'Esta pregunta es muy larga y, recortada, coincide con otra de tus respuestas habituales. Escríbela en tu perfil.';
 
 /** El perfil de búsqueda en signals. Desde el PC se puede cambiar el cuerpo de una sección cada vez */
 @Injectable({ providedIn: 'root' })
@@ -93,8 +97,8 @@ export class PerfilService {
 
   /**
    * Añade una respuesta habitual (o cambia la de esa pregunta) desde fuera del perfil: lee antes el
-   * perfil para guardar la lista de ahora con su hash. Con los mismos errores que guardarSeccion; si la
-   * sección se edita como texto, el error dice por qué
+   * perfil para guardar la lista de ahora con su hash. Con los mismos errores que guardarSeccion; si el
+   * perfil no se puede editar desde aquí o la sección se edita como texto, el error dice por qué
    */
   anadirRespuestaHabitual(nueva: RespuestaHabitual): Observable<Perfil> {
     return this.http.get<Perfil>(URL_PERFIL).pipe(
@@ -102,13 +106,29 @@ export class PerfilService {
       switchMap((perfil) => {
         this._perfil.set(perfil);
         const { motivoSoloTexto, respuestas } = perfil.respuestasHabituales;
-        if (motivoSoloTexto) {
-          return throwError((): ErrorApi => ({ estado: 0, mensaje: motivoSoloTexto, errores: {} }));
+        // Sin llegar al 403: se dice por qué desde aquí no se cambia el perfil
+        const motivo = !perfil.editable
+          ? (perfil.motivoNoEditable ?? TEXTO_PERFIL_NO_EDITABLE)
+          : motivoSoloTexto;
+        if (motivo) {
+          return throwError((): ErrorApi => ({ estado: 0, mensaje: motivo, errores: {} }));
         }
         const limpia = {
-          pregunta: limpiarPregunta(nueva.pregunta),
+          pregunta: preguntaHabitual(nueva.pregunta),
           respuesta: nueva.respuesta.trim(),
         };
+        // Recortada, puede coincidir con la de otra pregunta larga: no se pisa sin avisar
+        const clave = limpia.pregunta.toLowerCase();
+        if (
+          seRecorta(nueva.pregunta) &&
+          respuestas.some((r) => r.pregunta.toLowerCase() === clave)
+        ) {
+          return throwError((): ErrorApi => ({
+            estado: 0,
+            mensaje: TEXTO_PREGUNTA_RECORTADA_REPETIDA,
+            errores: {},
+          }));
+        }
         return this.guardarRespuestasHabituales(perfil.hash, conRespuesta(respuestas, limpia));
       }),
     );

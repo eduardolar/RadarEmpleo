@@ -1020,6 +1020,27 @@ app solo le prepara una hoja con lo que necesita y nunca abre ni toca el portal.
 - **Móvil y demo**: la hoja se ve y se copia, pero sin el campo ni los botones, con «Desde el móvil
   puedes descargar y copiar…» o «Es la demo: la solicitud se ve, pero no se marca como enviada ni se
   descarta.».
+- **Preguntas del formulario (F10b)**, en la hoja, entre las respuestas habituales y «Cuando la
+  hayas enviado»; solo desde el PC con los agentes (en el móvil y la demo no sale). Un campo «Pega
+  las preguntas del formulario» (una por línea, hasta 30 y 4.000 caracteres, con contador) y
+  «Responder con Claude» (con borde) con «Usa un poco de tu tope diario de Claude.» debajo. Con el
+  tope de hoy agotado, el botón se queda desactivado (`disabledInteractive`) y debajo, enlazado con
+  `aria-describedby`, «Hoy ya has llegado al tope de uso de Claude. Podrás seguir mañana.». En
+  marcha, la tarjeta de `estado-ejecucion` en su lugar (el foco pasa a ella); con otra en marcha, el
+  texto de PreguntasEnMarcha en rojo y se sigue esa. Al terminar, encima de la lista, un resumen en
+  un `role="status"` («4 respuestas. 2 tienes que contestarlas tú.»); el foco va al primer «Tu
+  respuesta» pendiente o, si no hay, a la primera. El cuadro de pegar se pliega: «Volver a
+  responder» (si hay algo escrito sin guardar, pregunta antes: «Se borrará lo que has escrito sin
+  guardar.») y «Cambiar las preguntas», que lo despliega. Cada pregunta va en un recuadro con borde
+  fino, numerada y con su insignia (en el móvil, encima de la pregunta): *Propuesta* (verde) con la
+  respuesta, «Copiar» y, en pequeño, «De tu CV: «…»» (de las respuestas habituales, sin la cita);
+  *Revísala* (ámbar, los colores de «Entrevista») igual y con «Comprueba que sigue valiendo.»;
+  *Necesita tu respuesta* (rojo suave) con el motivo, el campo «Tu respuesta» (describe la pregunta,
+  el motivo y el fallo), «Copiar» cuando hay algo escrito y «Guardar en mis respuestas habituales».
+  Al guardar, el botón deja sitio a «✓ Guardada en tus respuestas habituales» en verde (el foco pasa
+  ahí), la insignia pasa a *Contestada* (verde) y la hoja vuelve a leer las habituales. Copiar y
+  guardar se anuncian en otro `role="status"` al final. Si el perfil ha cambiado mientras tanto, lo
+  dice en rojo, lo vuelve a leer y lo escrito sigue ahí. Todos los botones, de 48 px.
 
 ### Movimiento
 

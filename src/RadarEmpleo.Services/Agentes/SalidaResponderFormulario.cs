@@ -32,7 +32,7 @@ public static partial class SalidaResponderFormulario
     /// <summary>Las letras que tiene que tener una cita como mínimo (además de dos palabras).</summary>
     public const int LargoMinimoCita = 15;
 
-    public const string MotivoSensible = "Es un tema que contestas tú (salario, datos personales, permisos, consentimientos…).";
+    public const string MotivoSensible = "Esta la contestas tú.";
     public const string MotivoSinDatos = "No está en tus respuestas habituales, tu perfil ni tu CV.";
     public const string MotivoCitaNoEsta = "Claude no ha podido apoyar su respuesta en tus datos: contéstala tú.";
     public const string MotivoSinContestar = "Claude no la ha contestado.";

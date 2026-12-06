@@ -14,9 +14,14 @@ import {
   DatosConfirmacion,
 } from '../../../shared/components/dialogo-confirmacion/dialogo-confirmacion';
 import { AvisosService } from '../../../shared/services/avisos.service';
-import { copiarAlPortapapeles } from '../../../shared/utils/portapapeles';
+import {
+  anunciarOtraVez,
+  copiarAlPortapapeles,
+  TEXTO_NO_COPIADO,
+} from '../../../shared/utils/portapapeles';
 import { Envio, HojaEnvio } from '../../interfaces/envio.interface';
 import { EnviosService } from '../../services/envios.service';
+import { PreguntasFormulario } from '../preguntas-formulario/preguntas-formulario';
 import {
   nombreCanal,
   tamanoAdjunto,
@@ -27,7 +32,6 @@ import {
 
 /** Lo más que admite la API como texto de confirmación */
 export const LARGO_CONFIRMACION = 200;
-export const TEXTO_NO_COPIADO = 'No se ha podido copiar: selecciona el texto y cópialo a mano.';
 
 export function confirmarYaEnviada(portal: string): DatosConfirmacion {
   return {
@@ -54,7 +58,7 @@ export const CONFIRMAR_DESCARTAR: DatosConfirmacion = {
  * La hoja se vuelve a pedir cuando cambia el resumen del envío (otra pestaña, un 409 ResumenCambiado)
  */
 @Component({
-  imports: [MatButtonModule, MatFormFieldModule, MatInputModule, RouterLink],
+  imports: [MatButtonModule, MatFormFieldModule, MatInputModule, PreguntasFormulario, RouterLink],
   selector: 'app-hoja-solicitud',
   templateUrl: './hoja-solicitud.html',
   host: { class: 'block' },
@@ -114,6 +118,11 @@ export class HojaSolicitud {
     });
   }
 
+  /** Desde el PC y fuera de la demo, con la solicitud pendiente: también se pueden pegar las preguntas */
+  protected readonly conPreguntas = computed(
+    () => this.acciones() && this.envio().puedeDecirQueLaEnviaste,
+  );
+
   protected volverACargar(): void {
     this.intento.update((n) => n + 1);
   }
@@ -126,8 +135,7 @@ export class HojaSolicitud {
     const copiado = await copiarAlPortapapeles(texto);
     this.ultimaCopiada.set(copiado ? que : null);
     const mensaje = copiado ? hecho : TEXTO_NO_COPIADO;
-    // Con el mismo texto la región no cambia y el lector no lo vuelve a decir: un espacio duro alterno lo cambia
-    this.copiado.update((antes) => (antes === mensaje ? `${mensaje}\u00a0` : mensaje));
+    this.copiado.update((antes) => anunciarOtraVez(antes, mensaje));
   }
 
   protected yaLaHeEnviado(): void {
