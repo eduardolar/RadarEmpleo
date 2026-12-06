@@ -28,6 +28,25 @@ public class ReglasFormularioTests
     }
 
     [Theory]
+    [InlineData("Expectativa salarial\nindica una cifra anual", "Expectativa salarial indica una cifra anual")]
+    [InlineData("Expectativa salarial:\nIndica una cifra anual", "Expectativa salarial: Indica una cifra anual")]
+    [InlineData("¿Cuál es tu salario?\n- Indica la cifra anual", "¿Cuál es tu salario? Indica la cifra anual")]
+    [InlineData("Expectativa salarial\nCifra anual en euros", "Expectativa salarial Cifra anual en euros")]
+    public void Partir_UnaAclaracionDetrasDeUnTemaSensible_VaConSuPregunta(string texto, string pregunta)
+    {
+        Assert.Equal([pregunta], ReglasFormulario.Partir(texto));
+        Assert.Equal(TemaSensible.Salario, ReglasFormulario.Tema(pregunta));
+    }
+
+    [Fact]
+    public void Partir_UnaLineaConInterrogacionOUnaEtiquetaSueltaSonOtraPregunta()
+    {
+        Assert.Equal(["¿Nombre?", "(Opcional) ¿Tienes LinkedIn?"], ReglasFormulario.Partir("¿Nombre?\n(Opcional) ¿Tienes LinkedIn?"));
+        Assert.Equal(["¿Tienes coche?", "Años de experiencia en .NET", "Nivel de inglés"],
+            ReglasFormulario.Partir("¿Tienes coche?\nAños de experiencia en .NET\nNivel de inglés"));
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("   \n\t\n")]
     [InlineData("-  \n3.  ")]

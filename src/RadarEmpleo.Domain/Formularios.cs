@@ -36,7 +36,7 @@ public static partial class ReglasFormulario
             var limpia = Espacios().Replace(Textos.QuitarInvisibles(linea), " ").Trim();
             var pregunta = Vineta().Replace(limpia, "");
             if (pregunta.Length == 0) continue;
-            if (pregunta.Length == limpia.Length && preguntas.Count > 0 && EsContinuacion(preguntas[^1], pregunta))
+            if (preguntas.Count > 0 && !char.IsAsciiDigit(limpia[0]) && EsContinuacion(preguntas[^1], pregunta, pregunta.Length < limpia.Length))
                 pregunta = $"{preguntas[^1]} {pregunta}";
             else if (preguntas.Count == MaximoPreguntas) throw new ValidacionException(MensajeDemasiadas, Campo);
             else preguntas.Add("");
@@ -47,12 +47,22 @@ public static partial class ReglasFormulario
     }
 
     /// <summary>
-    /// Una línea sin viñeta que sigue a la anterior en vez de ser otra pregunta: una aclaración entre paréntesis («(indica una
-    /// cifra anual)») o, detrás de una pregunta con «?», una línea sin «?» ni «:». Así hereda su tema: la cifra de
-    /// «Expectativa salarial» sigue siendo del salario.
+    /// Una línea sin «?» que sigue a la anterior en vez de ser otra pregunta (una con número delante nunca lo es): una
+    /// aclaración que empieza en minúscula o por «Indica», «Especifica», «Cuéntanos»… (aunque lleve viñeta) o, sin viñeta,
+    /// una entre paréntesis («(indica una cifra anual)») o una sin «:» ni tema propio detrás de una de un tema sensible. Así
+    /// hereda su tema: la cifra de «Expectativa salarial» sigue siendo del salario. Una etiqueta suelta como «Nivel de inglés»
+    /// detrás de «¿Tienes coche?» es otra pregunta.
     /// </summary>
-    private static bool EsContinuacion(string anterior, string linea) =>
-        linea.StartsWith('(') || (anterior.Contains('?') && !linea.Contains('?') && !linea.Contains(':'));
+    private static bool EsContinuacion(string anterior, string linea, bool conVineta)
+    {
+        if (linea.Contains('?')) return false;
+        if (char.IsLower(linea[0]) || Aclaracion().IsMatch(TextoComparable.Normalizar(linea))) return true;
+        return !conVineta && (linea.StartsWith('(') || (Tema(anterior) is not null && Tema(linea) is null && !linea.Contains(':')));
+    }
+
+    [GeneratedRegex(@"^(?:indica|indique|especifica|especifique|detalla|detalle|cuentanos|cuentanoslo|incluye|incluya|por ejemplo|ej\.|"
+        + @"opcional|please (specify|indicate|include)|e\.g\.)", RegexOptions.CultureInvariant)]
+    private static partial Regex Aclaracion();
 
     /// <summary>
     /// ¿Es de un tema que Claude nunca contesta (salario, datos personales y legales, salud, consentimientos,
