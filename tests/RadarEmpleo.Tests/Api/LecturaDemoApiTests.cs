@@ -52,16 +52,16 @@ public sealed class LecturaDemoApiTests
     }
 
     /// <summary>
-    /// En Local, ver las preparaciones pide lo mismo que usarlas (el PC con los agentes encendidos), salvo desde el móvil, que
-    /// las lee aunque no pueda usar los agentes (F12, D6).
+    /// En Local, para ver las preparaciones solo cuenta el canal: el PC y el móvil las leen con los agentes encendidos o
+    /// apagados (F12, D6); por otro canal, no.
     /// </summary>
     [Theory]
     [InlineData(CanalPeticion.Local, true, null)]
-    [InlineData(CanalPeticion.Local, false, DisponibilidadAgentes.MensajeApagados)]
+    [InlineData(CanalPeticion.Local, false, null)]
     [InlineData(CanalPeticion.Remoto, true, null)]
     [InlineData(CanalPeticion.Remoto, false, null)]
     [InlineData(CanalPeticion.Publico, true, DisponibilidadAgentes.MensajeSoloPc)]
-    public async Task EnLocal_LasPreparacionesSeLeenDesdeElPcConAgentes_YDesdeElMovil(CanalPeticion canal, bool agentes, string? motivo)
+    public async Task EnLocal_LasPreparacionesSeLeenDesdeElPcYDesdeElMovil_ConOSinAgentes(CanalPeticion canal, bool agentes, string? motivo)
     {
         using var fabrica = new FabricaApi(canal: canal, agentes: agentes);
         using var http = fabrica.CreateClient();
@@ -77,7 +77,7 @@ public sealed class LecturaDemoApiTests
 
     /// <summary>
     /// En la demo, <c>[LecturaAgentes]</c> solo deja leer: aunque se pusiera por error en un POST, ese daría 403. En Local,
-    /// el motivo de siempre (aquí, los agentes apagados).
+    /// leer desde el PC vale con los agentes apagados, y lo demás tiene el motivo de siempre (aquí, los agentes apagados).
     /// </summary>
     [Theory]
     [InlineData("Demo", "GET", null)]
@@ -86,7 +86,8 @@ public sealed class LecturaDemoApiTests
     [InlineData("Demo", "PUT", DisponibilidadAgentes.MensajeDemo)]
     [InlineData("Demo", "PATCH", DisponibilidadAgentes.MensajeDemo)]
     [InlineData("Demo", "DELETE", DisponibilidadAgentes.MensajeDemo)]
-    [InlineData("Local", "GET", DisponibilidadAgentes.MensajeApagados)]
+    [InlineData("Local", "GET", null)]
+    [InlineData("Local", "POST", DisponibilidadAgentes.MensajeApagados)]
     public void MotivoLectura_EnDemoSoloGetYHead(string modo, string metodo, string? esperado)
     {
         using var fabrica = new FabricaApi(modo);
@@ -100,7 +101,7 @@ public sealed class LecturaDemoApiTests
     [InlineData("Demo", CanalPeticion.Local, false, true)]
     [InlineData("Demo", CanalPeticion.Publico, false, true)]
     [InlineData("Local", CanalPeticion.Local, true, true)]
-    [InlineData("Local", CanalPeticion.Local, false, false)]
+    [InlineData("Local", CanalPeticion.Local, false, true)]
     [InlineData("Local", CanalPeticion.Remoto, true, true)]
     [InlineData("Local", CanalPeticion.Remoto, false, true)]
     [InlineData("Local", CanalPeticion.Publico, true, false)]
@@ -112,7 +113,7 @@ public sealed class LecturaDemoApiTests
         var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info", cancellationToken: TestContext.Current.CancellationToken);
 
         // En la demo y desde el móvil se ven, pero nunca se lanzan.
-        Assert.Equal((esperado, esperado && modo == "Local" && canal == CanalPeticion.Local),
+        Assert.Equal((esperado, agentes && modo == "Local" && canal == CanalPeticion.Local),
             (info.GetProperty("verPreparaciones").GetBoolean(), info.GetProperty("agentesDisponibles").GetBoolean()));
     }
 
