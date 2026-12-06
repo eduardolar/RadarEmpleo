@@ -312,6 +312,27 @@ public sealed class DocumentosServiceTests : ArnesSqliteTests, IDisposable
     }
 
     [Fact]
+    public async Task UnaGuiaDeEntrevista_SeGuardaConSuOrigenComoTexto_YSaleAsiEnLaFicha()
+    {
+        // F15: OrigenDocumento.Entrevista va como texto en la columna que ya había: sin migración.
+        var cancelacion = TestContext.Current.CancellationToken;
+        var relativa = $"{SemanaMarcoTalento}/Entrevista_Ejemplo_Persona_MarcoTalento.pdf";
+        Crear(relativa, "%PDF-1.4 inventado");
+        var id = await CandidaturaAsync();
+        await using (var db = CreateContext())
+        {
+            var candidatura = await db.Candidaturas.Include(c => c.Documentos).SingleAsync(c => c.Id == id, cancelacion);
+            candidatura.VincularDocumento(TipoDocumento.GuiaEntrevista, Path.GetFileName(relativa), relativa, OrigenDocumento.Entrevista, AhoraInicial);
+            await db.SaveChangesAsync(cancelacion);
+        }
+
+        await using (var db = CreateContext())
+            Assert.Equal(["Entrevista"], await db.Database.SqlQueryRaw<string>("""SELECT "Origen" AS "Value" FROM "Documentos" """).ToListAsync(cancelacion));
+        var documento = Assert.Single((await _candidaturas.ObtenerAsync(id))!.Documentos);
+        Assert.Equal((TipoDocumento.GuiaEntrevista, OrigenDocumento.Entrevista, true), (documento.Tipo, documento.Origen, documento.Vigente));
+    }
+
+    [Fact]
     public async Task Vincular_ConBarrasInvertidas_GuardaLaRutaConBarras()
     {
         Crear($"{SemanaMarcoTalento}/{CvMarcoTalento}.pdf");

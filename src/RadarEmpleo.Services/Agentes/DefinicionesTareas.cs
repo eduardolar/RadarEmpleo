@@ -13,8 +13,8 @@ public enum CarpetaTrabajo
 
 /// <summary>
 /// Lo fijo de una tarea: presupuesto, tiempo, carpeta y herramientas. Vive en código: el cliente nunca lo cambia, y de la
-/// configuración solo sale el modelo de ExtraerRegistro, el de Rastreo, el de Redactar, el de Revisar, el de MejorarPerfil y el de ResponderFormulario (<see cref="OpcionesEjecutor.ModeloExtraerRegistro"/>,
-/// <see cref="OpcionesEjecutor.ModeloRastreo"/>, <see cref="OpcionesEjecutor.ModeloRedactar"/>, <see cref="OpcionesEjecutor.ModeloRevisar"/>, <see cref="OpcionesEjecutor.ModeloMejorarPerfil"/>, <see cref="OpcionesEjecutor.ModeloResponderFormulario"/>, con <see cref="ConModelo"/>), que no da más presupuesto, tiempo ni herramientas. En las listas, las marcas <see cref="DefinicionesTareas.MarcaNombreInforme"/> y
+/// configuración solo sale el modelo de ExtraerRegistro, el de Rastreo, el de Redactar, el de Revisar, el de MejorarPerfil, el de ResponderFormulario y el de PrepararEntrevista (<see cref="OpcionesEjecutor.ModeloExtraerRegistro"/>,
+/// <see cref="OpcionesEjecutor.ModeloRastreo"/>, <see cref="OpcionesEjecutor.ModeloRedactar"/>, <see cref="OpcionesEjecutor.ModeloRevisar"/>, <see cref="OpcionesEjecutor.ModeloMejorarPerfil"/>, <see cref="OpcionesEjecutor.ModeloResponderFormulario"/>, <see cref="OpcionesEjecutor.ModeloPrepararEntrevista"/>, con <see cref="ConModelo"/>), que no da más presupuesto, tiempo ni herramientas. En las listas, las marcas <see cref="DefinicionesTareas.MarcaNombreInforme"/> y
 /// <see cref="DefinicionesTareas.MarcaCarpetaDatos"/> las sustituye <see cref="ConstructorArgumentos"/>.
 /// </summary>
 /// <param name="Herramientas">El valor de <c>--tools</c> ("" para ninguna).</param>
@@ -100,7 +100,7 @@ public sealed record PartesTarea(int LargoParte, int MaximoPartes, decimal Presu
 /// <see cref="DominiosRastreo"/> y solo puede escribir su informe. Aunque no lea, se le siguen denegando
 /// <c>~/.claude</c>, la carpeta de datos de la app, <c>appsettings*.json</c> y las carpetas personales, por si una versión
 /// de Claude le diera una herramienta de lectura. Ninguna tarea tiene Bash, Agent ni Skill. Redactar y Revisar (F8) van
-/// también sin ninguna herramienta, como MejorarPerfil (F14b) y ResponderFormulario (F10b). RellenarEnvio y ConfirmarEnvio todavía no tienen definición.
+/// también sin ninguna herramienta, como MejorarPerfil (F14b), ResponderFormulario (F10b) y PrepararEntrevista (F15). RellenarEnvio y ConfirmarEnvio todavía no tienen definición.
 /// </summary>
 public static class DefinicionesTareas
 {
@@ -207,9 +207,23 @@ public static class DefinicionesTareas
         NombrePrompt: "responder-formulario",
         SalidaConDatosPersonales: true);
 
+    // F15 (plan aprobado por Eduardo el 06/12): sin ninguna herramienta, como Redactar. La ficha, la oferta (pegada o
+    // descargada por la app), el análisis de encaje, el perfil, el CV y la carta que se mandaron le llegan como DATOS en el
+    // prompt (PromptPrepararEntrevista), y solo responde la guía con sus citas, que comprueba SalidaPrepararEntrevista; la
+    // app escribe el .md y el PDF. Lo que responde habla de Eduardo: el log no guarda la salida. Con el modelo por
+    // defecto; se cambia con Agentes:ModeloPrepararEntrevista.
+    public static readonly DefinicionTarea PrepararEntrevista = new(
+        TareaAgente.PrepararEntrevista, 1.00m, TimeSpan.FromMinutes(8), CarpetaTrabajo.Ejecucion,
+        Herramientas: "",
+        Permitidas: null,
+        Denegadas: null,
+        Modelo: null,
+        NombrePrompt: "preparar-entrevista",
+        SalidaConDatosPersonales: true);
+
     /// <summary>Las que tienen definición.</summary>
     public static readonly IReadOnlyList<DefinicionTarea> Todas =
-        [AnalizarEncaje, ExtraerRegistro, Rastreo, Redactar, Revisar, MejorarPerfil, ResponderFormulario];
+        [AnalizarEncaje, ExtraerRegistro, Rastreo, Redactar, Revisar, MejorarPerfil, ResponderFormulario, PrepararEntrevista];
 
     /// <summary>La definición de una tarea, o null si todavía no tiene (F9-F10).</summary>
     public static DefinicionTarea? De(TareaAgente tarea) => Todas.FirstOrDefault(d => d.Tarea == tarea);

@@ -3,7 +3,8 @@
 
 export type TipoDocumento = 'CV' | 'Carta' | 'GuiaEntrevista' | 'Correo' | 'Otro';
 
-export type OrigenDocumento = 'Registro' | 'Manual' | 'Preparacion';
+/** Entrevista: la guía que deja «Preparar la entrevista con Claude» (F15) */
+export type OrigenDocumento = 'Registro' | 'Manual' | 'Preparacion' | 'Entrevista';
 
 /** Por qué se sugiere: lleva el nombre de la empresa, parte de él o es de la semana de la candidatura */
 export type CoincidenciaSugerencia = 'Empresa' | 'Parcial' | 'MismaSemana';

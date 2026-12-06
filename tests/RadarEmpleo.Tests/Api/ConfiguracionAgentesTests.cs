@@ -301,6 +301,31 @@ public sealed class ConfiguracionAgentesTests : IDisposable
     }
 
     [Fact]
+    public void ModeloDePrepararEntrevista_LlegaAlEjecutorSinEspaciosYVacioEsNull_YUnoQueNoEsUnNombreNoArranca()
+    {
+        var radar = new OpcionesRadar { RutaBaseDatos = Path.Combine(_raiz, "x.db") };
+        var opciones = ConfiguracionAgentes.Opciones(new OpcionesAgentes { ModeloPrepararEntrevista = " sonnet ", CarpetaDatos = _raiz }, radar);
+
+        Assert.Equal(("sonnet", (string?)null), (opciones.ModeloPrepararEntrevista, opciones.ModeloResponderFormulario));
+        Assert.Equal(RadarEmpleo.Services.Agentes.DefinicionesTareas.PrepararEntrevista with { Modelo = "sonnet" },
+            RadarEmpleo.Services.Agentes.DefinicionesTareas.PrepararEntrevista.ConModelo(opciones.ModeloPrepararEntrevista));
+        Assert.Null(ConfiguracionAgentes.Opciones(new OpcionesAgentes { ModeloPrepararEntrevista = " ", CarpetaDatos = _raiz }, radar).ModeloPrepararEntrevista);
+        Assert.Equal("Agentes:ModeloPrepararEntrevista no es un nombre de modelo válido («sonnet», «haiku», «claude-haiku-4-5»…); déjalo vacío para usar el de por defecto.",
+            Assert.Throws<InvalidOperationException>(() => ConfiguracionAgentes.ExigirModeloValido(new OpcionesAgentes { ModeloPrepararEntrevista = "--tools" })).Message);
+        Assert.Throws<InvalidOperationException>(() => ConfiguracionAgentes.Opciones(
+            new OpcionesAgentes { ModeloPrepararEntrevista = "sonnet --tools Bash", CarpetaDatos = _raiz }, radar));
+    }
+
+    [Fact]
+    public void ModeloDePrepararEntrevista_EnLaConfiguracionDeSerieVaVacio()
+    {
+        var configuracion = new ConfigurationBuilder()
+            .AddJsonFile(Path.Combine(AppContext.BaseDirectory, "appsettings.json"), optional: false).Build();
+
+        Assert.Equal("", configuracion["Agentes:ModeloPrepararEntrevista"]);
+    }
+
+    [Fact]
     public void ModeloDeMejorarPerfil_EnLaConfiguracionDeSerieVaVacio()
     {
         var configuracion = new ConfigurationBuilder()

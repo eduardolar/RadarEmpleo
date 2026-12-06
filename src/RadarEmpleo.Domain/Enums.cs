@@ -82,13 +82,16 @@ public enum TipoDocumento
 
 /// <summary>
 /// Cómo llegó un documento a la ficha. En la F5 siempre es <see cref="Manual"/>: <see cref="Registro"/>
-/// queda para «Extraer registro» (F7) y <see cref="Preparacion"/> para «Preparar candidatura» (F8).
+/// queda para «Extraer registro» (F7), <see cref="Preparacion"/> para «Preparar candidatura» (F8) y
+/// <see cref="Entrevista"/> para la guía de «Preparar la entrevista con Claude» (F15). Se guarda como texto: añadir uno no
+/// necesita migración.
 /// </summary>
 public enum OrigenDocumento
 {
     Registro,
     Manual,
-    Preparacion
+    Preparacion,
+    Entrevista
 }
 
 /// <summary>

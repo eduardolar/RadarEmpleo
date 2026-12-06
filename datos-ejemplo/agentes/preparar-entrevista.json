@@ -1,0 +1,73 @@
+{
+  "modo": "Ok",
+  "esperaMs": 8000,
+  "costeUsd": 0.36,
+  "turnos": 1,
+  "salida": {
+    "presentacion": {
+      "texto": "Soy desarrollador .NET junior. Trabajo con C#, ASP.NET Core, Entity Framework y Angular, y he hecho un gestor de tareas de ejemplo con Azure Functions. Busco un puesto de desarrollador .NET, Angular o full stack, en Málaga o en remoto (guía inventada para pruebas).",
+      "apoyos": [
+        { "fuente": "Cv", "cita": "Resumen: desarrollo con C#, ASP.NET Core, Entity Framework y Angular." },
+        { "fuente": "Cv", "cita": "Proyectos: gestor de tareas de ejemplo con Azure Functions." },
+        { "fuente": "Perfil", "cita": "Puestos: desarrollador .NET, Angular o full stack." },
+        { "fuente": "Perfil", "cita": "Zona: Málaga o remoto." }
+      ]
+    },
+    "preguntas": [
+      {
+        "pregunta": "Háblame de un proyecto en el que hayas trabajado.",
+        "tema": "Proyecto",
+        "respuesta": "Hice un gestor de tareas de ejemplo con Azure Functions: es el proyecto en el que más he practicado lo que pide el puesto.",
+        "apoyos": [{ "fuente": "Cv", "cita": "Proyectos: gestor de tareas de ejemplo con Azure Functions." }]
+      },
+      {
+        "pregunta": "¿Qué salario buscas?",
+        "tema": "Condiciones",
+        "respuesta": "A partir de 22.000 € brutos al año.",
+        "apoyos": [{ "fuente": "Perfil", "cita": "Salario mínimo: 22.000 € brutos al año." }]
+      },
+      {
+        "pregunta": "Cuéntame un error que hayas cometido y qué aprendiste.",
+        "tema": "Errores",
+        "respuesta": null,
+        "apoyos": []
+      }
+    ],
+    "huecos": [
+      {
+        "requisito": "Experiencia con Docker",
+        "citaOferta": null,
+        "respuesta": "No lo he usado todavía; lo más cercano que he hecho es un gestor de tareas de ejemplo con Azure Functions.",
+        "apoyos": [{ "fuente": "Cv", "cita": "Proyectos: gestor de tareas de ejemplo con Azure Functions." }]
+      }
+    ],
+    "tecnicas": [
+      {
+        "tema": "ASP.NET Core",
+        "pregunta": "¿Qué diferencia hay entre AddScoped, AddTransient y AddSingleton?",
+        "respuesta": "Cambia cuánto vive la instancia: Transient crea una cada vez que se pide, Scoped una por petición y Singleton una para toda la aplicación."
+      },
+      {
+        "tema": "Entity Framework",
+        "pregunta": "¿Para qué sirve una migración?",
+        "respuesta": "Para llevar a la base de datos los cambios del modelo de forma ordenada y repetible, con su forma de deshacerlos."
+      },
+      {
+        "tema": "Angular",
+        "pregunta": "¿Qué es un signal?",
+        "respuesta": "Un valor reactivo: quien lo lee se actualiza solo cuando cambia, sin suscribirse a mano."
+      }
+    ],
+    "ejercicios": [
+      {
+        "enunciado": "Escribe un endpoint que devuelva las tareas pendientes de un usuario, paginadas.",
+        "pista": "Filtra en la consulta, no en memoria, y devuelve el total junto a la página."
+      }
+    ],
+    "paraElEntrevistador": [
+      "¿Cómo es un día normal en el equipo?",
+      "¿Cómo son las primeras semanas de alguien que se incorpora?",
+      "¿Qué esperáis que haya conseguido en los primeros seis meses?"
+    ]
+  }
+}

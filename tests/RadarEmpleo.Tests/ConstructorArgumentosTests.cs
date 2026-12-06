@@ -73,7 +73,7 @@ public class ConstructorArgumentosTests
         Assert.Same(DefinicionesTareas.Redactar, DefinicionesTareas.De(TareaAgente.Redactar));
         // Las nuevas, al final: el orden de las anteriores no cambia.
         Assert.Equal([TareaAgente.AnalizarEncaje, TareaAgente.ExtraerRegistro, TareaAgente.Rastreo, TareaAgente.Redactar, TareaAgente.Revisar,
-                TareaAgente.MejorarPerfil, TareaAgente.ResponderFormulario],
+                TareaAgente.MejorarPerfil, TareaAgente.ResponderFormulario, TareaAgente.PrepararEntrevista],
             DefinicionesTareas.Todas.Select(d => d.Tarea));
     }
 
@@ -104,6 +104,34 @@ public class ConstructorArgumentosTests
     }
 
     [Fact]
+    public void PrepararEntrevista_VaAlFinalDelEnum()
+    {
+        // F15: al final, para que el valor de las demás no cambie (se guarda como texto, sin migración).
+        Assert.Equal(9, (int)TareaAgente.PrepararEntrevista);
+        Assert.Equal(TareaAgente.PrepararEntrevista, Enum.GetValues<TareaAgente>()[^1]);
+    }
+
+    [Fact]
+    public void PrepararEntrevista_ListaExactaSinNingunaHerramientaNiMcp()
+    {
+        // Plan de la F15 (D6): la ficha, la oferta, el análisis, el perfil, el CV y la carta van como datos; 1,00 USD, 8 min y el
+        // modelo por defecto, que se cambia con Agentes:ModeloPrepararEntrevista.
+        var argumentos = Construir(DefinicionesTareas.PrepararEntrevista);
+
+        Assert.Equal(Con("1.00", "--tools", ""), argumentos);
+        Assert.DoesNotContain("--mcp-config", argumentos);
+        Assert.DoesNotContain("--allowedTools", argumentos);
+        Assert.DoesNotContain("--disallowedTools", argumentos);
+        Assert.Equal(
+            new DefinicionTarea(TareaAgente.PrepararEntrevista, 1.00m, TimeSpan.FromMinutes(8), CarpetaTrabajo.Ejecucion, Herramientas: "",
+                Permitidas: null, Denegadas: null, Modelo: null, NombrePrompt: "preparar-entrevista", SalidaConDatosPersonales: true, Partes: null),
+            DefinicionesTareas.PrepararEntrevista);
+        Assert.Same(DefinicionesTareas.PrepararEntrevista, DefinicionesTareas.De(TareaAgente.PrepararEntrevista));
+        Assert.Same(DefinicionesTareas.PrepararEntrevista, DefinicionesTareas.PrepararEntrevista.ConModelo("  "));
+        Assert.Equal(Con("1.00", "--tools", "", "--model", "sonnet"), Construir(DefinicionesTareas.PrepararEntrevista.ConModelo(" sonnet ")));
+    }
+
+    [Fact]
     public void ResponderFormulario_ListaExactaSinNingunaHerramientaNiMcp()
     {
         // Decisiones de Eduardo del 05/12 (F10b): las preguntas van como datos; 0,30 USD, 3 min y «sonnet».
@@ -118,7 +146,6 @@ public class ConstructorArgumentosTests
             DefinicionesTareas.ResponderFormulario);
         Assert.Same(DefinicionesTareas.ResponderFormulario, DefinicionesTareas.De(TareaAgente.ResponderFormulario));
         Assert.Equal(8, (int)TareaAgente.ResponderFormulario);
-        Assert.Equal(TareaAgente.ResponderFormulario, Enum.GetValues<TareaAgente>()[^1]);
         Assert.Equal(Con("0.30", "--tools", "", "--model", "haiku"), Construir(DefinicionesTareas.ResponderFormulario.ConModelo(" haiku ")));
     }
 

@@ -1,0 +1,184 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["presentacion", "preguntas", "huecos", "tecnicas", "ejercicios", "paraElEntrevistador"],
+  "properties": {
+    "presentacion": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["texto", "apoyos"],
+      "properties": {
+        "texto": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "apoyos": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["fuente", "cita"],
+            "properties": {
+              "fuente": {
+                "enum": ["Cv", "Perfil", "Carta"]
+              },
+              "cita": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              }
+            }
+          }
+        }
+      }
+    },
+    "preguntas": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pregunta", "tema", "respuesta", "apoyos"],
+        "properties": {
+          "pregunta": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "tema": {
+            "enum": ["Trayectoria", "Proyecto", "Motivacion", "Equipo", "Fortalezas", "Errores", "Condiciones", "Ingles"]
+          },
+          "respuesta": {
+            "type": ["string", "null"],
+            "minLength": 1,
+            "maxLength": 1200
+          },
+          "apoyos": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["fuente", "cita"],
+              "properties": {
+                "fuente": {
+                  "enum": ["Cv", "Perfil", "Carta"]
+                },
+                "cita": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "huecos": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requisito", "citaOferta", "respuesta", "apoyos"],
+        "properties": {
+          "requisito": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "citaOferta": {
+            "type": ["string", "null"],
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "respuesta": {
+            "type": ["string", "null"],
+            "minLength": 1,
+            "maxLength": 800
+          },
+          "apoyos": {
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["fuente", "cita"],
+              "properties": {
+                "fuente": {
+                  "enum": ["Cv", "Perfil", "Carta"]
+                },
+                "cita": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tecnicas": {
+      "type": "array",
+      "maxItems": 15,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tema", "pregunta", "respuesta"],
+        "properties": {
+          "tema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "pregunta": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "respuesta": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 800
+          }
+        }
+      }
+    },
+    "ejercicios": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["enunciado", "pista"],
+        "properties": {
+          "enunciado": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "pista": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        }
+      }
+    },
+    "paraElEntrevistador": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 6,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      }
+    }
+  }
+}

@@ -250,6 +250,7 @@ describe('textoEstado', () => {
     ['Rastreo', 'Rastreando ofertas… · 1 min 20 s (máximo 5 min)'],
     ['RellenarEnvio', 'Preparando el envío… · 1 min 20 s (máximo 5 min)'],
     ['MejorarPerfil', 'Buscando mejoras para el perfil… · 1 min 20 s (máximo 5 min)'],
+    ['PrepararEntrevista', 'Preparando la entrevista… · 1 min 20 s (máximo 5 min)'],
   ] as const)('en curso (%s): lo que hace y el tiempo con su máximo', (tarea, esperado) => {
     expect(texto({ estado: 'EnCurso', tarea, inicio: '2026-11-23T10:00:00Z' })).toBe(esperado);
   });
@@ -428,6 +429,7 @@ describe('etiquetas', () => {
     expect(NOMBRE_TAREA.RellenarEnvio).toBe('Preparar el envío');
     expect(NOMBRE_TAREA.MejorarPerfil).toBe('Mejorar el perfil');
     expect(NOMBRE_TAREA.ResponderFormulario).toBe('Responder preguntas del formulario');
+    expect(NOMBRE_TAREA.PrepararEntrevista).toBe('Preparar la entrevista');
   });
 });
 
