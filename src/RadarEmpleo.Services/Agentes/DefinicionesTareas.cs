@@ -13,8 +13,8 @@ public enum CarpetaTrabajo
 
 /// <summary>
 /// Lo fijo de una tarea: presupuesto, tiempo, carpeta y herramientas. Vive en código: el cliente nunca lo cambia, y de la
-/// configuración solo sale el modelo de ExtraerRegistro, el de Rastreo, el de Redactar, el de Revisar y el de MejorarPerfil (<see cref="OpcionesEjecutor.ModeloExtraerRegistro"/>,
-/// <see cref="OpcionesEjecutor.ModeloRastreo"/>, <see cref="OpcionesEjecutor.ModeloRedactar"/>, <see cref="OpcionesEjecutor.ModeloRevisar"/>, <see cref="OpcionesEjecutor.ModeloMejorarPerfil"/>, con <see cref="ConModelo"/>), que no da más presupuesto, tiempo ni herramientas. En las listas, las marcas <see cref="DefinicionesTareas.MarcaNombreInforme"/> y
+/// configuración solo sale el modelo de ExtraerRegistro, el de Rastreo, el de Redactar, el de Revisar, el de MejorarPerfil y el de ResponderFormulario (<see cref="OpcionesEjecutor.ModeloExtraerRegistro"/>,
+/// <see cref="OpcionesEjecutor.ModeloRastreo"/>, <see cref="OpcionesEjecutor.ModeloRedactar"/>, <see cref="OpcionesEjecutor.ModeloRevisar"/>, <see cref="OpcionesEjecutor.ModeloMejorarPerfil"/>, <see cref="OpcionesEjecutor.ModeloResponderFormulario"/>, con <see cref="ConModelo"/>), que no da más presupuesto, tiempo ni herramientas. En las listas, las marcas <see cref="DefinicionesTareas.MarcaNombreInforme"/> y
 /// <see cref="DefinicionesTareas.MarcaCarpetaDatos"/> las sustituye <see cref="ConstructorArgumentos"/>.
 /// </summary>
 /// <param name="Herramientas">El valor de <c>--tools</c> ("" para ninguna).</param>
@@ -100,7 +100,7 @@ public sealed record PartesTarea(int LargoParte, int MaximoPartes, decimal Presu
 /// <see cref="DominiosRastreo"/> y solo puede escribir su informe. Aunque no lea, se le siguen denegando
 /// <c>~/.claude</c>, la carpeta de datos de la app, <c>appsettings*.json</c> y las carpetas personales, por si una versión
 /// de Claude le diera una herramienta de lectura. Ninguna tarea tiene Bash, Agent ni Skill. Redactar y Revisar (F8) van
-/// también sin ninguna herramienta, como MejorarPerfil (F14b). RellenarEnvio y ConfirmarEnvio todavía no tienen definición.
+/// también sin ninguna herramienta, como MejorarPerfil (F14b) y ResponderFormulario (F10b). RellenarEnvio y ConfirmarEnvio todavía no tienen definición.
 /// </summary>
 public static class DefinicionesTareas
 {
@@ -194,8 +194,22 @@ public static class DefinicionesTareas
         NombrePrompt: "mejorar-perfil",
         SalidaConDatosPersonales: true);
 
+    // F10b (decisiones de Eduardo del 05/12): sin ninguna herramienta, como AnalizarEncaje. Las preguntas pegadas, la ficha, el
+    // CV de la solicitud, el perfil y las respuestas habituales le llegan como DATOS en el prompt (PromptResponderFormulario),
+    // y solo responde una propuesta por pregunta con su cita, que SalidaResponderFormulario comprueba. Lo que responde son
+    // datos de Eduardo: el log no guarda la salida. Con «sonnet»; se cambia con Agentes:ModeloResponderFormulario.
+    public static readonly DefinicionTarea ResponderFormulario = new(
+        TareaAgente.ResponderFormulario, 0.30m, TimeSpan.FromMinutes(3), CarpetaTrabajo.Ejecucion,
+        Herramientas: "",
+        Permitidas: null,
+        Denegadas: null,
+        Modelo: "sonnet",
+        NombrePrompt: "responder-formulario",
+        SalidaConDatosPersonales: true);
+
     /// <summary>Las que tienen definición.</summary>
-    public static readonly IReadOnlyList<DefinicionTarea> Todas = [AnalizarEncaje, ExtraerRegistro, Rastreo, Redactar, Revisar, MejorarPerfil];
+    public static readonly IReadOnlyList<DefinicionTarea> Todas =
+        [AnalizarEncaje, ExtraerRegistro, Rastreo, Redactar, Revisar, MejorarPerfil, ResponderFormulario];
 
     /// <summary>La definición de una tarea, o null si todavía no tiene (F9-F10).</summary>
     public static DefinicionTarea? De(TareaAgente tarea) => Todas.FirstOrDefault(d => d.Tarea == tarea);

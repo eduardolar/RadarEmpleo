@@ -35,7 +35,7 @@ public sealed class ManejadorRevisar(IDbContextFactory<AppDbContext> factory, IC
 {
     public const string MensajeNoSigue = "La preparación ya no está en este paso: no se ha revisado nada.";
     public const string MensajeCambiada = "La preparación ha cambiado mientras se revisaba (se ha cancelado): no sigue.";
-    public const string MensajeSinDocumentos = "Faltan los documentos que escribió esta vuelta: no se pueden revisar. Empieza otra preparación.";
+    public const string MensajeSinDocumentos = "Faltan los documentos que escribió esta vuelta: no se pueden revisar.";
     /// <summary>El error de una preparación aprobada cuyos documentos no se han podido publicar.</summary>
     public const string MensajeNoPublicada =
         "El revisor ha dado por buenos los documentos, pero no se han podido dejar en la carpeta de la semana. Siguen aprobados: " +

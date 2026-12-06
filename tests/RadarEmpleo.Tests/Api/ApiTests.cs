@@ -68,10 +68,10 @@ public sealed class ApiTests : IDisposable
     [Fact]
     public async Task Health_ApiArrancada_Devuelve200Healthy()
     {
-        var respuesta = await _http.GetAsync("/health");
+        var respuesta = await _http.GetAsync("/health", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        Assert.Equal("Healthy", await respuesta.Content.ReadAsStringAsync());
+        Assert.Equal("Healthy", await respuesta.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public sealed class ApiTests : IDisposable
         using var peticion = new HttpRequestMessage(HttpMethod.Get, "/api/candidaturas");
         peticion.Headers.Host = host;
 
-        var respuesta = await _http.SendAsync(peticion);
+        var respuesta = await _http.SendAsync(peticion, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
     }
@@ -108,7 +108,7 @@ public sealed class ApiTests : IDisposable
         using var peticion = new HttpRequestMessage(HttpMethod.Get, "/api/candidaturas");
         peticion.Headers.Host = host;
 
-        var respuesta = await _http.SendAsync(peticion);
+        var respuesta = await _http.SendAsync(peticion, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
     }
@@ -127,7 +127,7 @@ public sealed class ApiTests : IDisposable
         File.SetLastWriteTimeUtc(otro, DateTime.UtcNow.AddHours(-1));
 
         using var http = fabrica.CreateClient();
-        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/health", TestContext.Current.CancellationToken)).StatusCode);
 
         Assert.False(File.Exists(viejo));
         Assert.True(File.Exists(reciente));
@@ -137,7 +137,7 @@ public sealed class ApiTests : IDisposable
     [Fact]
     public async Task SistemaInfo_ConfiguracionPorDefecto_DevuelveModoLocalYAgentesApagados()
     {
-        var json = await _http.GetFromJsonAsync<JsonElement>("/api/sistema/info");
+        var json = await _http.GetFromJsonAsync<JsonElement>("/api/sistema/info", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal("Local", json.GetProperty("modo").GetString());
         Assert.False(json.GetProperty("agentesHabilitados").GetBoolean());
@@ -151,7 +151,7 @@ public sealed class ApiTests : IDisposable
         using var fabrica = new FabricaApi(configuracion: new Dictionary<string, string?> { ["Preparacion:NombreArchivos"] = " Ejemplo_Persona " });
         using var http = fabrica.CreateClient();
 
-        var json = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info");
+        var json = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal("Ejemplo_Persona", json.GetProperty("nombreArchivos").GetString());
     }
@@ -165,7 +165,7 @@ public sealed class ApiTests : IDisposable
         var respuesta = await CambiarEstadoAsync(creada.Id, new { estado = "Enviada", comentario = "Enviada por la web" });
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
 
-        var detalle = (await _http.GetFromJsonAsync<CandidaturaDetalleDto>($"/api/candidaturas/{creada.Id}", FabricaApi.Json))!;
+        var detalle = (await _http.GetFromJsonAsync<CandidaturaDetalleDto>($"/api/candidaturas/{creada.Id}", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(EstadoCandidatura.Enviada, detalle.Estado);
         Assert.NotNull(detalle.FechaEnvio);
         Assert.Equal(DateTimeKind.Utc, detalle.FechaEnvio!.Value.Kind);
@@ -182,7 +182,7 @@ public sealed class ApiTests : IDisposable
         var creada = await CrearAsync();
         await CambiarEstadoAsync(creada.Id, new { estado = "Enviada" });
 
-        var json = await _http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{creada.Id}");
+        var json = await _http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{creada.Id}", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.EndsWith("Z", json.GetProperty("fechaDeteccion").GetString());
         Assert.EndsWith("Z", json.GetProperty("fechaEnvio").GetString());
@@ -191,7 +191,7 @@ public sealed class ApiTests : IDisposable
         Assert.EndsWith("Z", json.GetProperty("historial")[0].GetProperty("fecha").GetString());
         Assert.EndsWith("Z", json.GetProperty("recordatorios")[0].GetProperty("fechaHora").GetString());
 
-        var lista = await _http.GetFromJsonAsync<JsonElement>("/api/candidaturas");
+        var lista = await _http.GetFromJsonAsync<JsonElement>("/api/candidaturas", cancellationToken: TestContext.Current.CancellationToken);
         Assert.EndsWith("Z", lista[0].GetProperty("fechaDeteccion").GetString());
         Assert.EndsWith("Z", lista[0].GetProperty("fechaEstado").GetString());
     }
@@ -206,7 +206,7 @@ public sealed class ApiTests : IDisposable
         var problema = await AssertBadRequestEnEspanolAsync(respuesta);
         Assert.Equal("El valor de «estado» no es válido.", problema.GetProperty("detail").GetString());
         Assert.True(problema.GetProperty("errors").TryGetProperty("estado", out _));
-        var detalle = (await _http.GetFromJsonAsync<CandidaturaDetalleDto>($"/api/candidaturas/{creada.Id}", FabricaApi.Json))!;
+        var detalle = (await _http.GetFromJsonAsync<CandidaturaDetalleDto>($"/api/candidaturas/{creada.Id}", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(EstadoCandidatura.Detectada, detalle.Estado);
         Assert.Single(detalle.Historial);
     }
@@ -236,7 +236,7 @@ public sealed class ApiTests : IDisposable
         Assert.Equal("El estado es obligatorio.", problema.GetProperty("detail").GetString());
         Assert.Equal("El estado es obligatorio.", problema.GetProperty("errors").GetProperty("estado")[0].GetString());
         // No se ha reabierto en silencio.
-        var detalle = (await _http.GetFromJsonAsync<CandidaturaDetalleDto>($"/api/candidaturas/{creada.Id}", FabricaApi.Json))!;
+        var detalle = (await _http.GetFromJsonAsync<CandidaturaDetalleDto>($"/api/candidaturas/{creada.Id}", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(EstadoCandidatura.Descartada, detalle.Estado);
     }
 
@@ -291,7 +291,7 @@ public sealed class ApiTests : IDisposable
     [Fact]
     public async Task CrearCandidatura_PuestoDemasiadoLargo_Devuelve400ConMensajeEnEspanol()
     {
-        var respuesta = await _http.PostAsJsonAsync("/api/candidaturas", new { empresa = "Acme", puesto = new string('x', 301) });
+        var respuesta = await _http.PostAsJsonAsync("/api/candidaturas", new { empresa = "Acme", puesto = new string('x', 301) }, cancellationToken: TestContext.Current.CancellationToken);
 
         var problema = await AssertBadRequestEnEspanolAsync(respuesta);
         Assert.Equal("El puesto no puede tener más de 300 caracteres.",
@@ -302,11 +302,11 @@ public sealed class ApiTests : IDisposable
     public async Task CrearCandidatura_AnalisisEnElTope_Entra_YConUnCaracterMas_Devuelve400()
     {
         var justo = await _http.PostAsJsonAsync("/api/candidaturas",
-            new { empresa = "Acme", puesto = "Backend", analisis = new string('x', GuardarCandidaturaRequest.LargoAnalisis) });
+            new { empresa = "Acme", puesto = "Backend", analisis = new string('x', GuardarCandidaturaRequest.LargoAnalisis) }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, justo.StatusCode);
 
         var respuesta = await _http.PostAsJsonAsync("/api/candidaturas",
-            new { empresa = "Acme", puesto = "Frontend", analisis = new string('x', GuardarCandidaturaRequest.LargoAnalisis + 1) });
+            new { empresa = "Acme", puesto = "Frontend", analisis = new string('x', GuardarCandidaturaRequest.LargoAnalisis + 1) }, cancellationToken: TestContext.Current.CancellationToken);
 
         var problema = await AssertBadRequestEnEspanolAsync(respuesta);
         Assert.Equal("El análisis no puede tener más de 20000 caracteres.",
@@ -331,10 +331,10 @@ public sealed class ApiTests : IDisposable
         var (id, largo, version) = await CrearConAnalisisLargoAsync();
 
         var respuesta = await _http.PutAsJsonAsync($"/api/candidaturas/{id}",
-            new { empresa = "Acme Software S.L.", puesto = "Otro puesto", analisis = largo, fechaUltimoCambioLeida = version });
+            new { empresa = "Acme Software S.L.", puesto = "Otro puesto", analisis = largo, fechaUltimoCambioLeida = version }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        var ficha = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        var ficha = await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("Otro puesto", ficha.GetProperty("puesto").GetString());
         Assert.Equal(largo, ficha.GetProperty("analisis").GetString());
     }
@@ -347,12 +347,12 @@ public sealed class ApiTests : IDisposable
         var (id, largo, version) = await CrearConAnalisisLargoAsync();
 
         var respuesta = await _http.PutAsJsonAsync($"/api/candidaturas/{id}",
-            new { empresa = "Acme Software S.L.", puesto = "Otro puesto", analisis = "z" + largo[1..] + deMas, fechaUltimoCambioLeida = version });
+            new { empresa = "Acme Software S.L.", puesto = "Otro puesto", analisis = "z" + largo[1..] + deMas, fechaUltimoCambioLeida = version }, cancellationToken: TestContext.Current.CancellationToken);
 
         var problema = await AssertBadRequestEnEspanolAsync(respuesta);
         Assert.Equal("El análisis no puede tener más de 20000 caracteres.",
             problema.GetProperty("errors").GetProperty("analisis")[0].GetString());
-        var ficha = await _http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}");
+        var ficha = await _http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}", cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotEqual("Otro puesto", ficha.GetProperty("puesto").GetString());
         Assert.Equal(largo, ficha.GetProperty("analisis").GetString());
     }
@@ -363,7 +363,7 @@ public sealed class ApiTests : IDisposable
         var (id, largo, version) = await CrearConAnalisisLargoAsync();
 
         var respuesta = await _http.PutAsJsonAsync($"/api/candidaturas/{id}",
-            new { empresa = "Acme Software S.L.", puesto = "Desarrollador .NET", analisis = largo[1..], fechaUltimoCambioLeida = version });
+            new { empresa = "Acme Software S.L.", puesto = "Desarrollador .NET", analisis = largo[1..], fechaUltimoCambioLeida = version }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
     }
@@ -375,11 +375,11 @@ public sealed class ApiTests : IDisposable
         var masCorto = "z" + largo[2..];
 
         var respuesta = await _http.PutAsJsonAsync($"/api/candidaturas/{id}",
-            new { empresa = "Acme Software S.L.", puesto = "Otro puesto", analisis = masCorto, fechaUltimoCambioLeida = version });
+            new { empresa = "Acme Software S.L.", puesto = "Otro puesto", analisis = masCorto, fechaUltimoCambioLeida = version }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         Assert.Equal(GuardarCandidaturaRequest.LargoAnalisis + 49, masCorto.Length);
-        var ficha = await _http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}");
+        var ficha = await _http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("Otro puesto", ficha.GetProperty("puesto").GetString());
         Assert.Equal(masCorto, ficha.GetProperty("analisis").GetString());
     }
@@ -388,7 +388,7 @@ public sealed class ApiTests : IDisposable
     [Fact]
     public async Task CrearCandidatura_EmpresaSinLetrasNiNumeros_Devuelve400()
     {
-        var respuesta = await _http.PostAsJsonAsync("/api/candidaturas", new { empresa = ", S.L.", puesto = "Backend" });
+        var respuesta = await _http.PostAsJsonAsync("/api/candidaturas", new { empresa = ", S.L.", puesto = "Backend" }, cancellationToken: TestContext.Current.CancellationToken);
 
         var problema = await AssertBadRequestEnEspanolAsync(respuesta);
         Assert.StartsWith("El nombre de la empresa no es válido", problema.GetProperty("detail").GetString());
@@ -398,7 +398,7 @@ public sealed class ApiTests : IDisposable
     [Fact]
     public async Task CrearCandidatura_EnlaceQueNoEsWeb_Devuelve400ConElCampoEnlace()
     {
-        var respuesta = await _http.PostAsJsonAsync("/api/candidaturas", new { empresa = "Acme", puesto = "Backend", enlace = "mailto:a@ejemplo.com" });
+        var respuesta = await _http.PostAsJsonAsync("/api/candidaturas", new { empresa = "Acme", puesto = "Backend", enlace = "mailto:a@ejemplo.com" }, cancellationToken: TestContext.Current.CancellationToken);
 
         var problema = await AssertBadRequestEnEspanolAsync(respuesta);
         Assert.Equal("El enlace tiene que ser una dirección web.", problema.GetProperty("errors").GetProperty("enlace")[0].GetString());
@@ -414,7 +414,7 @@ public sealed class ApiTests : IDisposable
                 _http.PostAsJsonAsync("/api/candidaturas", new GuardarCandidaturaRequest(nombre, $"Puesto {i}"), FabricaApi.Json)));
 
             Assert.All(respuestas, r => Assert.Equal(HttpStatusCode.Created, r.StatusCode));
-            var empresas = (await _http.GetFromJsonAsync<List<EmpresaDto>>($"/api/empresas?texto={Uri.EscapeDataString(nombre)}", FabricaApi.Json))!;
+            var empresas = (await _http.GetFromJsonAsync<List<EmpresaDto>>($"/api/empresas?texto={Uri.EscapeDataString(nombre)}", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
             Assert.Equal(8, Assert.Single(empresas).Candidaturas);
         }
     }
@@ -422,13 +422,13 @@ public sealed class ApiTests : IDisposable
     [Fact]
     public async Task Listar_EstadoNumericoEnLaQuery_Devuelve400()
     {
-        await AssertBadRequestEnEspanolAsync(await _http.GetAsync("/api/candidaturas?estado=99"));
+        await AssertBadRequestEnEspanolAsync(await _http.GetAsync("/api/candidaturas?estado=99", TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task Listar_FechaDesdeNoValida_Devuelve400EnEspanol()
     {
-        var problema = await AssertBadRequestEnEspanolAsync(await _http.GetAsync("/api/candidaturas?desde=ayer"));
+        var problema = await AssertBadRequestEnEspanolAsync(await _http.GetAsync("/api/candidaturas?desde=ayer", TestContext.Current.CancellationToken));
 
         Assert.Equal("El valor «ayer» no es válido.", problema.GetProperty("detail").GetString());
         Assert.True(problema.GetProperty("errors").TryGetProperty("desde", out _));
@@ -439,11 +439,11 @@ public sealed class ApiTests : IDisposable
     {
         // 27/10/2026 en Madrid empieza el 26/10 a las 23:00 UTC.
         await _http.PostAsJsonAsync("/api/candidaturas",
-            new GuardarCandidaturaRequest("Acme", "Del 26", FechaDeteccion: new DateTime(2026, 10, 26, 22, 30, 0, DateTimeKind.Utc)), FabricaApi.Json);
+            new GuardarCandidaturaRequest("Acme", "Del 26", FechaDeteccion: new DateTime(2026, 10, 26, 22, 30, 0, DateTimeKind.Utc)), FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken);
         await _http.PostAsJsonAsync("/api/candidaturas",
-            new GuardarCandidaturaRequest("Acme", "Del 27", FechaDeteccion: new DateTime(2026, 10, 26, 23, 30, 0, DateTimeKind.Utc)), FabricaApi.Json);
+            new GuardarCandidaturaRequest("Acme", "Del 27", FechaDeteccion: new DateTime(2026, 10, 26, 23, 30, 0, DateTimeKind.Utc)), FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken);
 
-        var lista = (await _http.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas?desde=2026-10-27", FabricaApi.Json))!;
+        var lista = (await _http.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas?desde=2026-10-27", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
 
         Assert.Contains(lista, c => c.Puesto == "Del 27");
         Assert.DoesNotContain(lista, c => c.Puesto == "Del 26");
@@ -462,7 +462,7 @@ public sealed class ApiTests : IDisposable
 
         Assert.Equal(StatusCodes.Status409Conflict, http.Response.StatusCode);
         http.Response.Body.Position = 0;
-        var problema = await JsonDocument.ParseAsync(http.Response.Body);
+        var problema = await JsonDocument.ParseAsync(http.Response.Body, cancellationToken: TestContext.Current.CancellationToken);
         Assert.StartsWith("Ya existe un registro con esos mismos datos", problema.RootElement.GetProperty("detail").GetString());
     }
 
@@ -478,7 +478,7 @@ public sealed class ApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Conflict, respuesta.StatusCode);
         Assert.Equal("application/problem+json", respuesta.Content.Headers.ContentType?.MediaType);
-        var problema = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        var problema = await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(409, problema.GetProperty("status").GetInt32());
         Assert.Equal("No se puede volver de «Entrevista» a «Detectada»: los estados solo avanzan.",
             problema.GetProperty("detail").GetString());
@@ -487,7 +487,7 @@ public sealed class ApiTests : IDisposable
     [Fact]
     public async Task ObtenerCandidatura_Inexistente_Devuelve404()
     {
-        var respuesta = await _http.GetAsync("/api/candidaturas/12345");
+        var respuesta = await _http.GetAsync("/api/candidaturas/12345", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, respuesta.StatusCode);
     }
@@ -496,23 +496,23 @@ public sealed class ApiTests : IDisposable
     public async Task EditarBorrarYAnadirNota_CandidaturaInexistente_Devuelven404()
     {
         var editar = await _http.PutAsJsonAsync("/api/candidaturas/12345",
-            new GuardarCandidaturaRequest("Acme", "Backend", FechaUltimoCambioLeida: new DateTime(2026, 11, 16, 8, 0, 0, DateTimeKind.Utc)), FabricaApi.Json);
-        var borrar = await _http.DeleteAsync("/api/candidaturas/12345");
-        var nota = await _http.PostAsJsonAsync("/api/candidaturas/12345/notas", new { texto = "Hola" });
+            new GuardarCandidaturaRequest("Acme", "Backend", FechaUltimoCambioLeida: new DateTime(2026, 11, 16, 8, 0, 0, DateTimeKind.Utc)), FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken);
+        var borrar = await _http.DeleteAsync("/api/candidaturas/12345", TestContext.Current.CancellationToken);
+        var nota = await _http.PostAsJsonAsync("/api/candidaturas/12345/notas", new { texto = "Hola" }, cancellationToken: TestContext.Current.CancellationToken);
         var estado = await CambiarEstadoAsync(12345, new { estado = "Enviada" });
 
         Assert.Equal(HttpStatusCode.NotFound, editar.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, borrar.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, nota.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, estado.StatusCode);
-        var problema = await borrar.Content.ReadFromJsonAsync<JsonElement>();
+        var problema = await borrar.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("No se ha encontrado.", problema.GetProperty("title").GetString());
     }
 
     [Fact]
     public async Task CrearCandidatura_SinPuesto_Devuelve400EnEspanol()
     {
-        var respuesta = await _http.PostAsJsonAsync("/api/candidaturas", new { empresa = "Acme" });
+        var respuesta = await _http.PostAsJsonAsync("/api/candidaturas", new { empresa = "Acme" }, cancellationToken: TestContext.Current.CancellationToken);
 
         var problema = await AssertBadRequestEnEspanolAsync(respuesta);
         Assert.Equal("El puesto es obligatorio.", problema.GetProperty("detail").GetString());
@@ -525,14 +525,14 @@ public sealed class ApiTests : IDisposable
         var creada = await CrearAsync(empresa: "Globex, S.A.");
         await CrearAsync(empresa: "GLOBEX", puesto: "Tester");
 
-        var notaRespuesta = await _http.PostAsJsonAsync($"/api/candidaturas/{creada.Id}/notas", new { texto = "Hablar con RR. HH." });
+        var notaRespuesta = await _http.PostAsJsonAsync($"/api/candidaturas/{creada.Id}/notas", new { texto = "Hablar con RR. HH." }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, notaRespuesta.StatusCode);
-        var nota = (await notaRespuesta.Content.ReadFromJsonAsync<NotaDto>(FabricaApi.Json))!;
+        var nota = (await notaRespuesta.Content.ReadFromJsonAsync<NotaDto>(FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
 
-        Assert.Equal(HttpStatusCode.NoContent, (await _http.DeleteAsync($"/api/notas/{nota.Id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await _http.DeleteAsync($"/api/notas/{nota.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await _http.DeleteAsync($"/api/notas/{nota.Id}", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.DeleteAsync($"/api/notas/{nota.Id}", TestContext.Current.CancellationToken)).StatusCode);
 
-        var empresas = (await _http.GetFromJsonAsync<List<EmpresaDto>>("/api/empresas?texto=glob", FabricaApi.Json))!;
+        var empresas = (await _http.GetFromJsonAsync<List<EmpresaDto>>("/api/empresas?texto=glob", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         var empresa = Assert.Single(empresas);
         Assert.Equal(2, empresa.Candidaturas);
     }

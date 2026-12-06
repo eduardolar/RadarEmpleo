@@ -92,7 +92,7 @@ public sealed class AgentesApiTests
         var problema = await LeerAsync(await Enviar(http, metodo, url), HttpStatusCode.Forbidden);
 
         Assert.Equal(DisponibilidadAgentes.MensajeSoloPc, problema.GetProperty("detail").GetString());
-        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
         Assert.Empty(db.EjecucionesAgente);
     }
 
@@ -136,7 +136,7 @@ public sealed class AgentesApiTests
         using var fabrica = Fabrica(modo: "Demo", agentes: false);
         using var http = fabrica.CreateClient();
 
-        var problema = await LeerAsync(await http.GetAsync("/api/agentes/estado"), HttpStatusCode.Forbidden);
+        var problema = await LeerAsync(await http.GetAsync("/api/agentes/estado", TestContext.Current.CancellationToken), HttpStatusCode.Forbidden);
         Assert.Equal(DisponibilidadAgentes.MensajeApagados, problema.GetProperty("detail").GetString());
     }
 
@@ -151,7 +151,7 @@ public sealed class AgentesApiTests
         };
         peticion.Headers.Add("Sec-Fetch-Site", "cross-site");
 
-        var problema = await LeerAsync(await http.SendAsync(peticion), HttpStatusCode.Forbidden);
+        var problema = await LeerAsync(await http.SendAsync(peticion, TestContext.Current.CancellationToken), HttpStatusCode.Forbidden);
         Assert.Equal(DisponibilidadAgentes.MensajeOtroSitio, problema.GetProperty("detail").GetString());
     }
 
@@ -166,10 +166,10 @@ public sealed class AgentesApiTests
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await Enviar(http, "POST", "/api/agentes/ejecuciones/1/reintentar", tipo)).StatusCode);
         var id = await SembrarCandidaturaAsync(fabrica);
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await Enviar(http, "POST", $"/api/agentes/analizar/{id}", tipo)).StatusCode);
-        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await http.PostAsync($"/api/agentes/analizar/{id}", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await http.PostAsync($"/api/agentes/analizar/{id}", null, TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await Enviar(http, "POST", "/api/agentes/extraer-registro", tipo)).StatusCode);
-        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await http.PostAsync("/api/agentes/extraer-registro", null)).StatusCode);
-        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await http.PostAsync("/api/agentes/extraer-registro", null, TestContext.Current.CancellationToken)).StatusCode);
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
         Assert.Empty(db.EjecucionesAgente);
     }
 
@@ -181,7 +181,7 @@ public sealed class AgentesApiTests
         using var peticion = new HttpRequestMessage(HttpMethod.Get, "/api/agentes/estado");
         peticion.Headers.Host = "evil.example";
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await http.SendAsync(peticion)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.SendAsync(peticion, TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -193,7 +193,7 @@ public sealed class AgentesApiTests
         // La ejecución que no existe lo dice en «detail», que es lo que enseña el front.
         foreach (var respuesta in new[]
                  {
-                     await http.GetAsync("/api/agentes/ejecuciones/999"),
+                     await http.GetAsync("/api/agentes/ejecuciones/999", TestContext.Current.CancellationToken),
                      await PostJson(http, "/api/agentes/ejecuciones/999/cancelar"),
                      await PostJson(http, "/api/agentes/ejecuciones/999/reintentar")
                  })
@@ -258,8 +258,8 @@ public sealed class AgentesApiTests
 
         await PostJson(http, $"/api/agentes/ejecuciones/{ejecucionId}/cancelar");
         await EsperarAsync(http, ejecucionId, "Cancelada");
-        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
-        Assert.Equal(1, await db.EjecucionesAgente.CountAsync());
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(1, await db.EjecucionesAgente.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -298,7 +298,7 @@ public sealed class AgentesApiTests
         var problema = await LeerAsync(await PostJson(http, $"/api/agentes/analizar/{id}"), HttpStatusCode.Conflict);
 
         Assert.Equal(ManejadorAnalizarEncaje.MensajeCandidaturaFinal, problema.GetProperty("detail").GetString());
-        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
         Assert.Empty(db.EjecucionesAgente);
     }
 
@@ -311,7 +311,7 @@ public sealed class AgentesApiTests
         using var http = fabrica.CreateClient();
         var id = await SembrarCandidaturaAsync(fabrica);
 
-        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
         // Con lo gastado hoy, el presupuesto de un análisis ya no cabe en el tope por un céntimo.
         var tope = fabrica.Services.GetRequiredService<OpcionesEjecutor>().TopeGastoDiarioUsd;
         var gastado = tope - DefinicionesTareas.AnalizarEncaje.PresupuestoUsd + 0.01m;
@@ -319,7 +319,7 @@ public sealed class AgentesApiTests
         gastada.Empezar(Ahora.AddHours(-1), null, null);
         gastada.Terminar(Ahora.AddHours(-1), gastado, 3, null, "x", null, null, null);
         db.EjecucionesAgente.Add(gastada);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var conTope = await PostJson(http, $"/api/agentes/analizar/{id}");
         Assert.Equal(MensajesEjecucion.TopeDiario, (await LeerAsync(conTope, HttpStatusCode.Conflict)).GetProperty("detail").GetString());
         Assert.Equal("application/problem+json", conTope.Content.Headers.ContentType?.MediaType);
@@ -331,7 +331,7 @@ public sealed class AgentesApiTests
         Assert.Equal(RutasCurriculum.MensajeSinCarpeta, sinCarpeta);
         Assert.DoesNotContain(fabrica.CarpetaCurriculum, sinCarpeta);
 
-        Assert.Equal(1, await db.EjecucionesAgente.CountAsync());
+        Assert.Equal(1, await db.EjecucionesAgente.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -348,7 +348,7 @@ public sealed class AgentesApiTests
                 m => m.Definicion.Tarea == TareaAgente.MejorarPerfil));
         var cola = fabrica.Services.GetRequiredService<ColaEjecuciones>();
 
-        var sinCandidaturas = (await cola.EncolarAsync(TareaAgente.MejorarPerfil))!.Value.Ejecucion.Id;
+        var sinCandidaturas = (await cola.EncolarAsync(TareaAgente.MejorarPerfil, cancelacion: TestContext.Current.CancellationToken))!.Value.Ejecucion.Id;
         var vacia = await EsperarAsync(http, sinCandidaturas, "Ok");
         Assert.Equal(ManejadorMejorarPerfil.MensajeSinCandidaturas, vacia.GetProperty("resumen").GetString());
         Assert.Empty(Falso(fabrica).Peticiones);
@@ -377,8 +377,8 @@ public sealed class AgentesApiTests
 
         await PostJson(http, $"/api/agentes/ejecuciones/{id}/cancelar");
         await EsperarAsync(http, id, "Cancelada");
-        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
-        Assert.Equal(1, await db.EjecucionesAgente.CountAsync());
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(1, await db.EjecucionesAgente.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -391,7 +391,7 @@ public sealed class AgentesApiTests
         var problema = await LeerAsync(await PostJson(http, "/api/agentes/mejorar-perfil"), HttpStatusCode.Forbidden);
 
         Assert.Equal(DisponibilidadAgentes.MensajeEditarPerfilApagado, problema.GetProperty("detail").GetString());
-        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
         Assert.Empty(db.EjecucionesAgente);
     }
 
@@ -403,22 +403,22 @@ public sealed class AgentesApiTests
         using var http = fabrica.CreateClient();
         var fallida = EjecucionAgente.Nueva(TareaAgente.MejorarPerfil, "{}", 1.00m, 600, null, DateTime.UtcNow);
         fallida.Fallar(DateTime.UtcNow, "Claude ha fallado.");
-        await using (var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
+        await using (var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken))
         {
             db.EjecucionesAgente.Add(fallida);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var ejecucion = await LeerAsync(await http.GetAsync($"/api/agentes/ejecuciones/{fallida.Id}"), HttpStatusCode.OK);
+        var ejecucion = await LeerAsync(await http.GetAsync($"/api/agentes/ejecuciones/{fallida.Id}", TestContext.Current.CancellationToken), HttpStatusCode.OK);
         var problema = await LeerAsync(await PostJson(http, $"/api/agentes/ejecuciones/{fallida.Id}/reintentar"), HttpStatusCode.Forbidden);
         var otroCamino = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
-            fabrica.Services.GetRequiredService<ColaEjecuciones>().EncolarAsync(TareaAgente.MejorarPerfil));
+            fabrica.Services.GetRequiredService<ColaEjecuciones>().EncolarAsync(TareaAgente.MejorarPerfil, cancelacion: TestContext.Current.CancellationToken));
 
         Assert.False(ejecucion.GetProperty("puedeReintentar").GetBoolean());
         Assert.Equal(DisponibilidadAgentes.MensajeEditarPerfilApagado, problema.GetProperty("detail").GetString());
         Assert.Equal(PerfilService.MensajeEditarPerfilApagado, otroCamino.Message);
-        await using var leer = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
-        Assert.Equal(1, await leer.EjecucionesAgente.CountAsync());
+        await using var leer = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(1, await leer.EjecucionesAgente.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -436,10 +436,10 @@ public sealed class AgentesApiTests
         Assert.Equal("Cerrada", ok.GetProperty("estadoOferta").GetString());
         Assert.Equal(ManejadorAnalizarEncaje.MensajeOfertaCerrada, ok.GetProperty("resumen").GetString());
         Assert.Empty(Falso(fabrica).Peticiones);
-        var estado = await http.GetFromJsonAsync<JsonElement>("/api/agentes/estado");
+        var estado = await http.GetFromJsonAsync<JsonElement>("/api/agentes/estado", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(0m, estado.GetProperty("gasto").GetProperty("gastadoUsd").GetDecimal());
         // Nunca se descarta sola: la ficha lo propone.
-        var ficha = await http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}");
+        var ficha = await http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("Detectada", ficha.GetProperty("estado").GetString());
     }
 
@@ -471,8 +471,8 @@ public sealed class AgentesApiTests
 
         await PostJson(http, $"/api/agentes/ejecuciones/{ejecucionId}/cancelar");
         await EsperarAsync(http, ejecucionId, "Cancelada");
-        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
-        Assert.Equal(1, await db.EjecucionesAgente.CountAsync());
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(1, await db.EjecucionesAgente.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -480,7 +480,7 @@ public sealed class AgentesApiTests
     {
         using var fabrica = Fabrica(manejadorDePrueba: false);
         using var http = fabrica.CreateClient();
-        using var ejemplo = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(FabricaApi.CarpetaDatosEjemplo, "agentes", "extraer-registro.json")));
+        using var ejemplo = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(FabricaApi.CarpetaDatosEjemplo, "agentes", "extraer-registro.json"), TestContext.Current.CancellationToken));
         Falso(fabrica).Programar(TareaAgente.ExtraerRegistro,
             new RespuestaFalsa(Salida: ejemplo.RootElement.GetProperty("salida").Clone(), CosteUsd: 0.42m));
 
@@ -491,9 +491,9 @@ public sealed class AgentesApiTests
         Assert.Equal(0.42m, ok.GetProperty("costeUsd").GetDecimal());
         Assert.False(ok.GetProperty("registroCambiado").GetBoolean());
         Assert.False(ok.TryGetProperty("resultadoJson", out _));
-        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
         Assert.Empty(db.Candidaturas);
-        Assert.Contains("Empresa Texto Uno S.L.", (await db.EjecucionesAgente.SingleAsync()).ResultadoJson);
+        Assert.Contains("Empresa Texto Uno S.L.", (await db.EjecucionesAgente.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).ResultadoJson);
     }
 
     [Fact]
@@ -509,19 +509,19 @@ public sealed class AgentesApiTests
             (await LeerAsync(await PostJson(http, "/api/agentes/extraer-registro"), HttpStatusCode.Conflict)).GetProperty("detail").GetString());
         File.Move(copia, registro);
 
-        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
         var gastada = EjecucionAgente.Nueva(TareaAgente.AnalizarEncaje, "{}", 0.50m, 300, null, Ahora.AddHours(-1));
         gastada.Empezar(Ahora.AddHours(-1), null, null);
         gastada.Terminar(Ahora.AddHours(-1), 14.01m, 3, null, "x", null, null, null);
         db.EjecucionesAgente.Add(gastada);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         Assert.Equal(MensajesEjecucion.TopeDiario,
             (await LeerAsync(await PostJson(http, "/api/agentes/extraer-registro"), HttpStatusCode.Conflict)).GetProperty("detail").GetString());
 
         Directory.Delete(fabrica.CarpetaCurriculum, recursive: true);
         Assert.Equal(RutasCurriculum.MensajeSinCarpeta,
             (await LeerAsync(await PostJson(http, "/api/agentes/extraer-registro"), HttpStatusCode.Conflict)).GetProperty("detail").GetString());
-        Assert.Equal(1, await db.EjecucionesAgente.CountAsync());
+        Assert.Equal(1, await db.EjecucionesAgente.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -532,7 +532,7 @@ public sealed class AgentesApiTests
     {
         using var fabrica = Fabrica();
         using var http = fabrica.CreateClient();
-        Assert.Equal(HttpStatusCode.BadRequest, (await http.GetAsync($"/api/agentes/ejecuciones{consulta}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.GetAsync($"/api/agentes/ejecuciones{consulta}", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -560,7 +560,7 @@ public sealed class AgentesApiTests
         Assert.False(ok.TryGetProperty("rutaLog", out _));
         Assert.False(ok.TryGetProperty("hashRegistroAntes", out _));
 
-        var lista = await http.GetFromJsonAsync<JsonElement>("/api/agentes/ejecuciones?tarea=ExtraerRegistro&limite=1");
+        var lista = await http.GetFromJsonAsync<JsonElement>("/api/agentes/ejecuciones?tarea=ExtraerRegistro&limite=1", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(id, Assert.Single(lista.EnumerateArray()).GetProperty("id").GetInt32());
     }
 
@@ -612,7 +612,7 @@ public sealed class AgentesApiTests
         var reloj = new RelojFijo(Ahora);
         using var fabrica = Fabrica(reloj: reloj);
         using var http = fabrica.CreateClient();
-        await using (var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
+        await using (var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken))
         {
             var hoy = EjecucionAgente.Nueva(TareaAgente.AnalizarEncaje, "{}", 0.50m, 300, null, Ahora.AddHours(-2));
             hoy.Empezar(Ahora.AddHours(-2), null, null);
@@ -621,13 +621,13 @@ public sealed class AgentesApiTests
             ayer.Empezar(Ahora.AddDays(-1), null, null);
             ayer.Terminar(Ahora.AddDays(-1), 5m, 3, null, "x", null, null, null);
             db.EjecucionesAgente.AddRange(hoy, ayer);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         Falso(fabrica).Programar(TareaAgente.ExtraerRegistro, new RespuestaFalsa(ModoFalso.NoResponde));
         var id = await EncolarAsync(fabrica);
         await EsperarAsync(http, id, "EnCurso");
 
-        var estado = await http.GetFromJsonAsync<JsonElement>("/api/agentes/estado");
+        var estado = await http.GetFromJsonAsync<JsonElement>("/api/agentes/estado", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(estado.GetProperty("disponibles").GetBoolean());
         Assert.Equal(JsonValueKind.Null, estado.GetProperty("motivoNoDisponibles").ValueKind);
@@ -666,7 +666,7 @@ public sealed class AgentesApiTests
             // Un análisis guardado cuando Claude aún devolvía «resumen»: se sigue leyendo.
             (TareaAgente.AnalizarEncaje, """{"estadoOferta":"Abierta","motivoOferta":"x","ofertaLeida":true,"encaje":"Alto","pega":"p","analisis":"a","resumen":"Encaje alto."}"""),
         };
-        await using (var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
+        await using (var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken))
         {
             foreach (var (tarea, json) in resultados)
             {
@@ -675,10 +675,10 @@ public sealed class AgentesApiTests
                 ejecucion.Terminar(Ahora, 0m, null, null, "x", json, null, null);
                 db.EjecucionesAgente.Add(ejecucion);
             }
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var lista = await http.GetFromJsonAsync<JsonElement>("/api/agentes/ejecuciones");
+        var lista = await http.GetFromJsonAsync<JsonElement>("/api/agentes/ejecuciones", cancellationToken: TestContext.Current.CancellationToken);
         var estados = lista.EnumerateArray().Reverse()
             .Select(e => e.GetProperty("estadoOferta") is { ValueKind: JsonValueKind.String } s ? s.GetString() : null).ToList();
 
@@ -694,7 +694,7 @@ public sealed class AgentesApiTests
         using var fabrica = Fabrica(canal, agentes);
         using var http = fabrica.CreateClient();
 
-        var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info");
+        var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(disponibles, info.GetProperty("agentesDisponibles").GetBoolean());
         // Por el móvil no se dice si están habilitados.
@@ -732,10 +732,10 @@ public sealed class AgentesApiTests
         }
 
         using var estado = Peticion("/api/agentes/estado");
-        Assert.Equal(pasa ? HttpStatusCode.OK : HttpStatusCode.Forbidden, (await http.SendAsync(estado)).StatusCode);
+        Assert.Equal(pasa ? HttpStatusCode.OK : HttpStatusCode.Forbidden, (await http.SendAsync(estado, TestContext.Current.CancellationToken)).StatusCode);
         // Sistema dice lo mismo que el filtro.
         using var info = Peticion("/api/sistema/info");
-        var cuerpo = await (await http.SendAsync(info)).Content.ReadFromJsonAsync<JsonElement>();
+        var cuerpo = await (await http.SendAsync(info, TestContext.Current.CancellationToken)).Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(pasa, cuerpo.GetProperty("agentesDisponibles").GetBoolean());
     }
 
@@ -752,7 +752,7 @@ public sealed class AgentesApiTests
         peticion.Headers.Add("Sec-Fetch-Site", "same-origin");
         peticion.Headers.Add("Origin", "http://localhost:4200");
 
-        Assert.Equal(HttpStatusCode.NotFound, (await http.SendAsync(peticion)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.SendAsync(peticion, TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]

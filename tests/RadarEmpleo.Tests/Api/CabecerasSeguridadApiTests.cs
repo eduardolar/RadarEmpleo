@@ -31,7 +31,7 @@ public sealed class CabecerasSeguridadApiTests
         using var fabrica = new FabricaApi();
         using var http = fabrica.CreateClient();
 
-        var respuesta = await http.GetAsync(url);
+        var respuesta = await http.GetAsync(url, TestContext.Current.CancellationToken);
 
         Assert.Equal(codigo, respuesta.StatusCode);
         Assert.Equal(Politica, CabecerasSeguridad.PoliticaContenido);
@@ -49,7 +49,7 @@ public sealed class CabecerasSeguridadApiTests
         using var fabrica = new FabricaApi(configuracion: new Dictionary<string, string?> { ["AllowedHosts"] = "radar.ejemplo.es" });
         using var http = fabrica.CreateClient(new() { BaseAddress = new Uri("https://radar.ejemplo.es") });
 
-        var respuesta = await http.GetAsync("/health");
+        var respuesta = await http.GetAsync("/health", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         Assert.Equal("max-age=31536000", Cabecera(respuesta, "Strict-Transport-Security"));
@@ -66,7 +66,7 @@ public sealed class CabecerasSeguridadApiTests
         using var fabrica = new FabricaApi();
         using var http = fabrica.CreateClient(new() { BaseAddress = new Uri(direccion) });
 
-        var respuesta = await http.GetAsync("/health");
+        var respuesta = await http.GetAsync("/health", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         Assert.False(respuesta.Headers.Contains("Strict-Transport-Security"));
@@ -88,8 +88,8 @@ public sealed class CabecerasSeguridadApiTests
             return peticion;
         }
 
-        var conHttps = await http.SendAsync(Salud("https"));
-        var sinHttps = await http.SendAsync(Salud("http"));
+        var conHttps = await http.SendAsync(Salud("https"), TestContext.Current.CancellationToken);
+        var sinHttps = await http.SendAsync(Salud("http"), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, conHttps.StatusCode);
         Assert.Equal("max-age=31536000", Cabecera(conHttps, "Strict-Transport-Security"));
@@ -105,7 +105,7 @@ public sealed class CabecerasSeguridadApiTests
         using var fabrica = new FabricaApi();
         using var http = fabrica.CreateClient();
 
-        var respuesta = await http.GetAsync("/scalar");
+        var respuesta = await http.GetAsync("/scalar", TestContext.Current.CancellationToken);
 
         Assert.Equal(["img-src 'self' data:"], respuesta.Headers.GetValues("Content-Security-Policy"));
         Assert.Equal("nosniff", Cabecera(respuesta, "X-Content-Type-Options"));

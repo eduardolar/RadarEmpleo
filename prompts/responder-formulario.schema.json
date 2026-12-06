@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["respuestas"],
+  "properties": {
+    "respuestas": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["numero", "respuesta", "fuente", "cita", "necesitaTuAyuda", "motivo"],
+        "properties": {
+          "numero": { "type": "integer", "minimum": 1, "maximum": 30 },
+          "respuesta": { "type": ["string", "null"], "maxLength": 1000 },
+          "fuente": { "enum": ["RespuestasHabituales", "Cv", "Perfil", null] },
+          "cita": { "type": ["string", "null"], "maxLength": 300 },
+          "necesitaTuAyuda": { "type": "boolean" },
+          "motivo": { "type": ["string", "null"], "maxLength": 300 }
+        }
+      }
+    }
+  }
+}

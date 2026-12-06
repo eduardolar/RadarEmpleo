@@ -113,6 +113,60 @@ describe('VincularPageComponent', () => {
     expect(document.activeElement).toBe(titulo);
   });
 
+  it('tras un 429, deja «Volver a probar»', async () => {
+    const { harness, pagina } = await abrir('/vincular#c=codigo-del-qr');
+    http
+      .expectOne('/api/movil/canjear')
+      .flush(
+        { status: 429, detail: 'Demasiados intentos seguidos. Espera un minuto.' },
+        { status: 429, statusText: 'Too Many Requests' },
+      );
+    await harness.fixture.whenStable();
+
+    expect(pagina.querySelector('button')?.textContent).toContain('Volver a probar');
+  });
+
+  it('con la página ya abierta, un QR nuevo escaneado también se canjea', async () => {
+    const { harness, pagina } = await abrir('/vincular#c=codigo-viejo');
+    http
+      .expectOne('/api/movil/canjear')
+      .flush(
+        { status: 409, detail: 'Este código ha caducado.', codigo: 'CodigoCaducado' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await harness.fixture.whenStable();
+
+    await harness.navigateByUrl('/vincular#c=codigo-nuevo');
+    await harness.fixture.whenStable();
+    const peticion = http.expectOne('/api/movil/canjear');
+    expect(peticion.request.body).toEqual({ codigo: 'codigo-nuevo' });
+    peticion.flush(VINCULADO);
+    await harness.fixture.whenStable();
+
+    expect(TestBed.inject(Location).path(true)).toBe('/vincular');
+    expect(pagina.querySelector('h2')?.textContent).toContain('Móvil vinculado');
+  });
+
+  it('si se vuelve a escanear un QR ya usado con el móvil vinculado, lo dice sin alarmas', async () => {
+    localStorage.setItem(CLAVE_TOKEN_MOVIL, 'codigo-guardado');
+    const { harness, pagina } = await abrir('/vincular#c=codigo-usado');
+    http
+      .expectOne('/api/movil/canjear')
+      .flush(
+        { status: 409, detail: 'Este código ya se ha usado.', codigo: 'CodigoUsado' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await harness.fixture.whenStable();
+
+    expect(pagina.querySelector('h2')?.textContent).toContain('Este móvil ya está vinculado');
+    expect(pagina.textContent).toContain('Ese QR ya no hace falta.');
+    expect(pagina.querySelector('[role="status"]')?.textContent).toContain(
+      'Este móvil ya está vinculado.',
+    );
+    expect(pagina.querySelector('.text-error')).toBeNull();
+    expect(localStorage.getItem(CLAVE_TOKEN_MOVIL)).toBe('codigo-guardado');
+  });
+
   it('tras un 401, dice «Este móvil ya no está vinculado» y cómo volver a vincularlo', async () => {
     localStorage.setItem(CLAVE_TOKEN_MOVIL, 'codigo-revocado');
     TestBed.inject(MovilService).olvidar('codigo-revocado');

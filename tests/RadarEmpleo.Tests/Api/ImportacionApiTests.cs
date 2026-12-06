@@ -106,14 +106,14 @@ public sealed class ImportacionApiTests : IDisposable
 
         Assert.Equal([ReglasImportacion.AvisoFechaAproximada], vista["filas"]![2]!["avisos"]!.AsArray().Select(a => a!.GetValue<string>()));
 
-        var candidaturas = await _http.GetFromJsonAsync<JsonElement>("/api/candidaturas");
+        var candidaturas = await _http.GetFromJsonAsync<JsonElement>("/api/candidaturas", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(0, candidaturas.GetArrayLength());
     }
 
     [Fact]
     public async Task Previsualizar_RegistroDeEjemplo_ElHashEsElSha256DelArchivo()
     {
-        var esperado = Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(RutaRegistro)));
+        var esperado = Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(RutaRegistro, TestContext.Current.CancellationToken)));
 
         var vista = await VistaPreviaAsync();
 
@@ -164,9 +164,9 @@ public sealed class ImportacionApiTests : IDisposable
     public async Task Previsualizar_RegistroConBom_DaLasMismasFilasYOtroHash(string codificacion)
     {
         var sinBom = await VistaPreviaAsync();
-        var texto = await File.ReadAllTextAsync(RutaRegistro);
+        var texto = await File.ReadAllTextAsync(RutaRegistro, TestContext.Current.CancellationToken);
         var conBom = codificacion == "utf-8-bom" ? new UTF8Encoding(encoderShouldEmitUTF8Identifier: true) : Encoding.GetEncoding(codificacion);
-        await File.WriteAllTextAsync(RutaRegistro, texto, conBom);
+        await File.WriteAllTextAsync(RutaRegistro, texto, conBom, TestContext.Current.CancellationToken);
 
         // El hash es el de los bytes (BOM incluido): cambia aunque el texto, y con él las filas, sea el mismo.
         var vista = await VistaPreviaAsync();
@@ -180,7 +180,7 @@ public sealed class ImportacionApiTests : IDisposable
     {
         // «| 2026-09-01 | Señor | Uno | Enviada |» con la «ñ» de Windows-1252 (0xF1), tras una cabecera válida.
         await File.WriteAllBytesAsync(RutaRegistro,
-            [.. "| Fecha | Empresa | Puesto | Estado |\n|---|---|---|---|\n| 2026-09-01 | Se"u8, 0xF1, .. "or | Uno | Enviada |\n"u8]);
+            [.. "| Fecha | Empresa | Puesto | Estado |\n|---|---|---|---|\n| 2026-09-01 | Se"u8, 0xF1, .. "or | Uno | Enviada |\n"u8], TestContext.Current.CancellationToken);
 
         var problema = await LeerProblemaAsync(await PrevisualizarAsync(), HttpStatusCode.Conflict);
 
@@ -196,7 +196,7 @@ public sealed class ImportacionApiTests : IDisposable
     [InlineData(new byte[] { 0x20, 0x0D, 0x0A, 0x0A, 0x0D, 0x09 })]
     public async Task Previsualizar_RegistroVacioSoloBomOSoloBlancos_Devuelve409DeSinTabla(byte[] bytes)
     {
-        await File.WriteAllBytesAsync(RutaRegistro, bytes);
+        await File.WriteAllBytesAsync(RutaRegistro, bytes, TestContext.Current.CancellationToken);
 
         var problema = await LeerProblemaAsync(await PrevisualizarAsync(), HttpStatusCode.Conflict);
 
@@ -247,7 +247,7 @@ public sealed class ImportacionApiTests : IDisposable
 
         await LeerResultadoAsync(await AplicarAsync(vista, ClavesAccionables(vista)));
 
-        var lista = (await _http.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas", FabricaApi.Json))!;
+        var lista = (await _http.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(8, lista.Count);
         var fila = Assert.Single(lista, c => c.Puesto == "Desarrollador .NET");
         // 3/8 en Madrid (verano, UTC+2) empieza el 2/8 a las 22:00 UTC.
@@ -371,8 +371,8 @@ public sealed class ImportacionApiTests : IDisposable
     public async Task Aplicar_RegistroEditadoTrasLaVistaPrevia_Da409YAlVolverALeerAplicaLoNuevo()
     {
         var vieja = await VistaPreviaAsync();
-        var registro = await File.ReadAllTextAsync(RutaRegistro);
-        await File.WriteAllTextAsync(RutaRegistro, registro.Replace("| Remoto | Preparada |", "| Remoto | Enviada |", StringComparison.Ordinal));
+        var registro = await File.ReadAllTextAsync(RutaRegistro, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(RutaRegistro, registro.Replace("| Remoto | Preparada |", "| Remoto | Enviada |", StringComparison.Ordinal), TestContext.Current.CancellationToken);
 
         var problema = await LeerProblemaAsync(await AplicarAsync(vieja, ClavesAccionables(vieja)), HttpStatusCode.Conflict);
         Assert.Equal(ImportacionService.MensajeRegistroCambiado, problema.GetProperty("detail").GetString());
@@ -380,7 +380,7 @@ public sealed class ImportacionApiTests : IDisposable
 
         var nueva = await VistaPreviaAsync();
         Assert.Equal(8, (await LeerResultadoAsync(await AplicarAsync(nueva, ClavesAccionables(nueva)))).Creadas);
-        var lista = (await _http.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas", FabricaApi.Json))!;
+        var lista = (await _http.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(EstadoCandidatura.Enviada, Assert.Single(lista, c => c.Puesto == "Programador C#").Estado);
     }
 
@@ -403,7 +403,7 @@ public sealed class ImportacionApiTests : IDisposable
         var resultado = await LeerResultadoAsync(await EnviarAsync(cuerpo));
 
         Assert.Equal(8, resultado.Creadas);
-        var lista = (await _http.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas", FabricaApi.Json))!;
+        var lista = (await _http.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(8, lista.Count);
         Assert.DoesNotContain(lista, c => c.Puesto == "Puesto inventado");
     }
@@ -430,7 +430,7 @@ public sealed class ImportacionApiTests : IDisposable
 
         Assert.All(respuestas, r => Assert.Contains(r.StatusCode, new[] { HttpStatusCode.OK, HttpStatusCode.Conflict }));
         Assert.Contains(respuestas, r => r.StatusCode == HttpStatusCode.OK);
-        var candidaturas = await _http.GetFromJsonAsync<JsonElement>("/api/candidaturas");
+        var candidaturas = await _http.GetFromJsonAsync<JsonElement>("/api/candidaturas", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(8, candidaturas.GetArrayLength());
     }
 
@@ -439,8 +439,8 @@ public sealed class ImportacionApiTests : IDisposable
     {
         var inicial = await VistaPreviaAsync();
         await LeerResultadoAsync(await AplicarAsync(inicial, ClavesAccionables(inicial)));
-        var registro = await File.ReadAllTextAsync(RutaRegistro);
-        await File.WriteAllTextAsync(RutaRegistro, registro.Replace("| Remoto | Preparada |", "| Remoto | Enviada |", StringComparison.Ordinal));
+        var registro = await File.ReadAllTextAsync(RutaRegistro, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(RutaRegistro, registro.Replace("| Remoto | Preparada |", "| Remoto | Enviada |", StringComparison.Ordinal), TestContext.Current.CancellationToken);
         var vista = await VistaPreviaAsync();
         var claves = ClavesAccionables(vista);
         Assert.Single(claves);
@@ -455,9 +455,9 @@ public sealed class ImportacionApiTests : IDisposable
             Assert.Contains(problema.GetProperty("detail").GetString(),
                 new[] { ImportacionService.MensajeCambiadasEnOtraPestana, ImportacionService.MensajeYaImportadas });
         }
-        var lista = (await _http.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas", FabricaApi.Json))!;
+        var lista = (await _http.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         var id = Assert.Single(lista, c => c.Puesto == "Programador C#").Id;
-        var ficha = (await _http.GetFromJsonAsync<CandidaturaDetalleDto>($"/api/candidaturas/{id}", FabricaApi.Json))!;
+        var ficha = (await _http.GetFromJsonAsync<CandidaturaDetalleDto>($"/api/candidaturas/{id}", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(EstadoCandidatura.Enviada, ficha.Estado);
         Assert.Single(ficha.Historial, h => h.A == EstadoCandidatura.Enviada);
         Assert.Single(ficha.Recordatorios);
@@ -466,7 +466,7 @@ public sealed class ImportacionApiTests : IDisposable
     [Fact]
     public async Task PrevisualizarYAplicar_NoCambianElRegistroYSoloApareceElRadar()
     {
-        var antes = SHA256.HashData(await File.ReadAllBytesAsync(RutaRegistro));
+        var antes = SHA256.HashData(await File.ReadAllBytesAsync(RutaRegistro, TestContext.Current.CancellationToken));
         var archivosAntes = Directory.GetFiles(_fabrica.CarpetaCurriculum, "*", SearchOption.AllDirectories);
         var vista = await VistaPreviaAsync();
         Assert.False(File.Exists(RutaRadar)); // la vista previa no escribe nada
@@ -474,7 +474,7 @@ public sealed class ImportacionApiTests : IDisposable
         var resultado = await LeerResultadoAsync(await AplicarAsync(vista, ClavesAccionables(vista)));
 
         Assert.True(resultado.RadarActualizado);
-        Assert.Equal(antes, SHA256.HashData(await File.ReadAllBytesAsync(RutaRegistro)));
+        Assert.Equal(antes, SHA256.HashData(await File.ReadAllBytesAsync(RutaRegistro, TestContext.Current.CancellationToken)));
         Assert.Equal(archivosAntes.Append(RutaRadar).Append(RutaRadarEnvios).Order(StringComparer.Ordinal),
             Directory.GetFiles(_fabrica.CarpetaCurriculum, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal));
     }
@@ -486,7 +486,7 @@ public sealed class ImportacionApiTests : IDisposable
 
         await LeerResultadoAsync(await AplicarAsync(vista, ClavesAccionables(vista)));
 
-        var lineas = await File.ReadAllLinesAsync(RutaRadar);
+        var lineas = await File.ReadAllLinesAsync(RutaRadar, TestContext.Current.CancellationToken);
         Assert.Contains(lineas, l => l.StartsWith("NO EDITAR: lo genera RadarEmpleo", StringComparison.Ordinal));
         Assert.Equal(8, lineas.Count(l => l.StartsWith("| 20", StringComparison.Ordinal)));
     }
@@ -506,12 +506,12 @@ public sealed class ImportacionApiTests : IDisposable
     [Fact]
     public async Task AltaYBorrado_PorLaApi_ActualizanElRadar()
     {
-        var alta = await _http.PostAsJsonAsync("/api/candidaturas", new GuardarCandidaturaRequest("Acme", "Puesto del radar"), FabricaApi.Json);
-        var creada = (await alta.Content.ReadFromJsonAsync<CandidaturaDetalleDto>(FabricaApi.Json))!;
-        Assert.Contains("Puesto del radar", await File.ReadAllTextAsync(RutaRadar));
+        var alta = await _http.PostAsJsonAsync("/api/candidaturas", new GuardarCandidaturaRequest("Acme", "Puesto del radar"), FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken);
+        var creada = (await alta.Content.ReadFromJsonAsync<CandidaturaDetalleDto>(FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
+        Assert.Contains("Puesto del radar", await File.ReadAllTextAsync(RutaRadar, TestContext.Current.CancellationToken));
 
-        await _http.DeleteAsync($"/api/candidaturas/{creada.Id}");
+        await _http.DeleteAsync($"/api/candidaturas/{creada.Id}", TestContext.Current.CancellationToken);
 
-        Assert.DoesNotContain("Puesto del radar", await File.ReadAllTextAsync(RutaRadar));
+        Assert.DoesNotContain("Puesto del radar", await File.ReadAllTextAsync(RutaRadar, TestContext.Current.CancellationToken));
     }
 }

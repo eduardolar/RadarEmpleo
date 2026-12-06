@@ -1,0 +1,182 @@
+@if (hoja(); as h) {
+  <div class="hoja-solicitud mt-3 space-y-4 text-sm text-on-surface">
+    @if (h.avisos.length > 0) {
+      <ul
+        class="hoja-solicitud__avisos space-y-1 rounded-md bg-humo-suave p-3 font-medium [overflow-wrap:anywhere]"
+      >
+        @for (aviso of h.avisos; track aviso) {
+          <li>{{ aviso }}</li>
+        }
+      </ul>
+    }
+
+    <section>
+      <h4 class="etiqueta text-on-surface-variant">La oferta</h4>
+      <!-- Solo se abre si se pulsa, en otra pestaña y sin que el portal sepa de dónde viene -->
+      @if (enlaceOferta(); as enlace) {
+        <a
+          mat-stroked-button
+          class="hoja-solicitud__oferta mt-1 min-h-12"
+          [href]="enlace"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Abrir la oferta en {{ portal() }}<span class="sr-only"> (en otra pestaña)</span></a
+        >
+      } @else {
+        <p class="mt-1">El enlace no empieza por https: búscala tú en {{ portal() }}.</p>
+      }
+    </section>
+
+    <section>
+      <h4 class="etiqueta text-on-surface-variant">Tus PDF</h4>
+      <ul class="mt-1 space-y-1">
+        @for (adjunto of h.adjuntos; track adjunto.documentoId) {
+          <li class="flex flex-wrap items-baseline gap-x-2">
+            <a
+              class="inline-flex min-h-12 items-center font-medium underline"
+              [href]="urlArchivo(adjunto.documentoId)"
+              download
+              >Descargar {{ adjunto.tipo === 'Carta' ? 'la carta' : 'el CV' }}</a
+            >
+            <span class="min-w-0 break-all text-xs text-on-surface-variant"
+              >{{ adjunto.nombre }}, {{ tamanoAdjunto(adjunto.bytes) }}</span
+            >
+          </li>
+        }
+      </ul>
+    </section>
+
+    @if (h.textoCarta; as carta) {
+      <section>
+        <h4 class="etiqueta text-on-surface-variant">La carta, para pegarla</h4>
+        <!-- tabindex: con el teclado se puede bajar por el texto -->
+        <div
+          class="hoja-solicitud__carta mt-1 max-h-48 overflow-auto rounded-md border border-borde-fino p-3 whitespace-pre-line focus-visible:ring-3 focus-visible:ring-primary focus-visible:outline-none"
+          tabindex="0"
+          role="region"
+          aria-label="Texto de la carta"
+        >
+          {{ carta }}
+        </div>
+        <button
+          mat-button
+          type="button"
+          class="mt-1 min-h-12"
+          (click)="copiar('carta', carta, 'Carta copiada.')"
+        >
+          {{ ultimaCopiada() === 'carta' ? 'Copiada' : 'Copiar la carta' }}
+        </button>
+      </section>
+    }
+
+    <section>
+      <h4 class="etiqueta text-on-surface-variant">Respuestas habituales</h4>
+      @if (h.respuestasHabituales.length > 0) {
+        <dl class="hoja-solicitud__respuestas mt-1 space-y-2">
+          @for (r of h.respuestasHabituales; track $index) {
+            <div>
+              <dt class="font-medium [overflow-wrap:anywhere]">{{ r.pregunta }}</dt>
+              <dd class="flex flex-wrap items-center gap-x-2">
+                <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{{ r.respuesta }}</span>
+                <button
+                  mat-button
+                  type="button"
+                  class="min-h-12"
+                  [attr.aria-label]="
+                    (ultimaCopiada() === $index
+                      ? 'Copiada la respuesta a: '
+                      : 'Copiar la respuesta a: ') + r.pregunta
+                  "
+                  (click)="copiar($index, r.respuesta, 'Respuesta copiada: ' + r.pregunta)"
+                >
+                  {{ ultimaCopiada() === $index ? 'Copiada' : 'Copiar' }}
+                </button>
+              </dd>
+            </div>
+          }
+        </dl>
+      } @else {
+        <p class="hoja-solicitud__sin-respuestas mt-1">
+          {{ textoSinRespuestas }}
+          <a routerLink="/perfil" class="font-medium underline">Escríbelas en tu perfil</a>
+          y aquí las tendrás para copiarlas.
+        </p>
+      }
+    </section>
+
+    <!-- Siempre en el DOM: una región recién insertada no siempre se anuncia -->
+    <p class="hoja-solicitud__copiado text-on-surface-variant" role="status">{{ copiado() }}</p>
+
+    @if (errorAccion(); as error) {
+      <p class="hoja-solicitud__error font-medium text-error [overflow-wrap:anywhere]" role="alert">
+        {{ error }}
+      </p>
+    }
+
+    @if (puedeActuar()) {
+      <section>
+        <h4 class="etiqueta text-on-surface-variant">Cuando la hayas enviado</h4>
+        <mat-form-field
+          floatLabel="always"
+          appearance="outline"
+          subscriptSizing="dynamic"
+          class="mt-2 w-full"
+        >
+          <mat-label>Lo que te dice el portal (opcional)</mat-label>
+          <textarea
+            matInput
+            rows="2"
+            [attr.maxlength]="largoConfirmacion"
+            [value]="texto()"
+            [readonly]="operacion() !== null"
+            (input)="alEscribir($event)"
+          ></textarea>
+          <mat-hint>Pega el mensaje de confirmación para guardarlo en la ficha.</mat-hint>
+          <mat-hint align="end" class="whitespace-nowrap"
+            >{{ texto().length }}/{{ largoConfirmacion }}</mat-hint
+          >
+        </mat-form-field>
+        <div class="mt-3 flex flex-wrap gap-3">
+          <button
+            mat-flat-button
+            type="button"
+            class="min-h-12"
+            disabledInteractive
+            [disabled]="operacion() !== null"
+            (click)="yaLaHeEnviado()"
+          >
+            {{ operacion() === 'ya-la-he-enviado' ? 'Anotando…' : 'Ya la he enviado' }}
+          </button>
+          @if (envio().puedeCancelar) {
+            <button
+              mat-stroked-button
+              type="button"
+              class="min-h-12"
+              disabledInteractive
+              [disabled]="operacion() !== null"
+              (click)="descartar()"
+            >
+              {{ operacion() === 'cancelar' ? 'Descartando…' : 'Descartar' }}
+            </button>
+          }
+        </div>
+      </section>
+    }
+  </div>
+}
+@if (errorCarga(); as error) {
+  <div class="mt-3 text-sm">
+    <p class="hoja-solicitud__error-carga font-medium text-error" role="alert">
+      No se ha podido cargar la hoja: {{ error }}
+    </p>
+    <button mat-stroked-button type="button" class="mt-2 min-h-12" (click)="volverACargar()">
+      Volver a cargar
+    </button>
+  </div>
+} @else if (!hoja()) {
+  <p class="mt-3 text-sm text-on-surface-variant" role="status">Cargando la hoja…</p>
+} @else if (!alDia()) {
+  <p class="hoja-solicitud__actualizando mt-3 text-sm text-on-surface-variant" role="status">
+    Actualizando la hoja…
+  </p>
+}

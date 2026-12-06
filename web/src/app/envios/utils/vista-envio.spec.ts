@@ -17,6 +17,9 @@ describe('vista-envio', () => {
       'sin-confirmar',
     );
     expect(vistaEnvio(crearEnvio({ estado: 'Rellenando' }), 'Preparada', true, true)).toBe('otro');
+    expect(vistaEnvio(crearEnvio({ estado: 'LoTerminasTu' }), 'Preparada', true, true)).toBe(
+      'hoja',
+    );
   });
 
   it('un descartado no se ve; borrador, enviando y sin confirmar están en marcha', () => {

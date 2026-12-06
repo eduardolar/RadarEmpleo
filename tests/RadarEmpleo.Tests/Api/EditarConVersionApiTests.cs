@@ -83,7 +83,7 @@ public sealed class EditarConVersionApiTests : IDisposable
     {
         var (id, _) = await CrearAsync();
         await AnalizarAsync(id);
-        var (_, version) = LeerVersion(await _http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}"));
+        var (_, version) = LeerVersion(await _http.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}", cancellationToken: TestContext.Current.CancellationToken));
 
         var respuesta = await EditarAsync(id, "Desarrollador .NET senior", version);
 
@@ -113,10 +113,10 @@ public sealed class EditarConVersionApiTests : IDisposable
 
         var respuesta = conElCampoANull
             ? await EditarAsync(id, "Sin versión", null)
-            : await _http.PutAsJsonAsync($"/api/candidaturas/{id}", new { empresa = "Acme Software S.L.", puesto = "Sin versión", pega = "La del formulario" });
+            : await _http.PutAsJsonAsync($"/api/candidaturas/{id}", new { empresa = "Acme Software S.L.", puesto = "Sin versión", pega = "La del formulario" }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
-        var problema = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+        var problema = await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(CandidaturasController.MensajeFaltaVersion, problema.GetProperty("detail").GetString());
         Assert.Equal(CandidaturasController.MensajeFaltaVersion, problema.GetProperty("errors").GetProperty("fechaUltimoCambioLeida")[0].GetString());
         var ficha = (await FichaAsync(id))!;
