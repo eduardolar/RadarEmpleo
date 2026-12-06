@@ -49,7 +49,11 @@ public sealed class PdfGuiaEntrevista(IConversorPdf conversor, ILogger<PdfGuiaEn
         finally
         {
             try { File.Delete(docx); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* se queda en la carpeta de trabajo */ }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // Se queda en la carpeta de trabajo de la ejecución, fuera de Curriculum.
+                log.LogWarning("No se ha podido borrar el Word intermedio de la guía ({Fallo}).", DatosEnLog.Fallo(error));
+            }
         }
     }
 }
