@@ -111,8 +111,9 @@ public sealed class DisponibilidadAgentes(IClasificadorCanal clasificador, IOpti
     public bool EnDemo => radar.Value.Modo == ModoEjecucion.Demo;
 
     /// <summary>
-    /// Si la petición es del móvil: llega por el endpoint «Remoto» con la app en modo Local (en la demo no hay móvil). Lo que
-    /// el móvil solo puede leer se le da sin rutas de Curriculum ni contenido de los documentos (D7).
+    /// Si la petición es del móvil: llega por el endpoint «Remoto» con la app en modo Local (en la demo no hay móvil). Decide
+    /// quién puede leer las preparaciones (<see cref="MotivoLectura"/>); qué se le quita de los documentos lo decide
+    /// <see cref="SoloNombreDeDocumentos"/> (D7), que en Local vale para todo canal que no sea el PC (este incluido).
     /// </summary>
     public bool DesdeElMovil(HttpContext http) => !EnDemo && clasificador.Canal(http) == CanalPeticion.Remoto;
 

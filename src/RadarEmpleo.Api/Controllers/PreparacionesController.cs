@@ -182,9 +182,13 @@ public class PreparacionesController(PreparacionesService preparaciones, Documen
     /// <summary>El error de un tipo de documento que no es CV ni Carta.</summary>
     public const string MensajeTipoNoCorregible = "Solo se pueden corregir el CV y la carta.";
 
-    /// <summary>Al móvil, sin acciones, sin rutas de Curriculum y sin citas de los documentos (<see cref="PreparacionDto.ParaElMovil"/>).</summary>
+    /// <summary>
+    /// Al móvil, sin acciones, sin rutas de Curriculum y sin citas de los documentos (<see cref="PreparacionDto.ParaElMovil"/>).
+    /// La misma regla que la ficha y los envíos (<see cref="DisponibilidadAgentes.SoloNombreDeDocumentos"/>): por el
+    /// filtro de lectura solo llegan aquí el PC y el móvil, pero si llegara otro canal, también sin nada.
+    /// </summary>
     private PreparacionDto ParaQuienPregunta(PreparacionDto preparacion) =>
-        disponibilidad.DesdeElMovil(HttpContext) ? preparacion.ParaElMovil() : preparacion;
+        disponibilidad.SoloNombreDeDocumentos(HttpContext) ? preparacion.ParaElMovil() : preparacion;
 
     private List<PreparacionDto> ParaQuienPregunta(List<PreparacionDto> lista) => lista.Select(ParaQuienPregunta).ToList();
 
