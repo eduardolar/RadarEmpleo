@@ -9,6 +9,7 @@ using RadarEmpleo.Api.Seguridad;
 using RadarEmpleo.Data;
 using RadarEmpleo.Services;
 using RadarEmpleo.Services.Agentes;
+using RadarEmpleo.Services.Avisos;
 using RadarEmpleo.Services.Correo;
 using RadarEmpleo.Services.Curriculum;
 using RadarEmpleo.Services.Demo;
@@ -119,6 +120,8 @@ builder.Services.AddScoped<IBotonCorregir, BotonCorregirPeticion>();
 builder.Services.AddScoped<EnviosService>();
 // «Ya lo he corregido»: vuelve a sacar el PDF de un .docx corregido a mano.
 builder.Services.AddScoped<DocumentoCorregidoService>();
+// Los avisos al móvil (F12): el resumen del día por Web Push. En la demo, apagados.
+ConfiguracionAvisos.Registrar(builder.Services, builder.Configuration);
 
 // En la demo, Claude, Word, la descarga de ofertas, MSAL y Graph se resuelven apagados (después de registrarlos).
 ConfiguracionDemo.ApagarServiciosPeligrosos(builder.Services);
@@ -196,6 +199,8 @@ ConfiguracionAgentes.ExigirFalsoPermitido(app.Services.GetRequiredService<IOptio
     app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value);
 ConfiguracionAgentes.ExigirModeloValido(app.Services.GetRequiredService<IOptions<OpcionesAgentes>>().Value);
 ConfiguracionCorreo.ExigirValida(app.Services.GetRequiredService<OpcionesCorreo>(),
+    app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value);
+ConfiguracionAvisos.ExigirValida(app.Services.GetRequiredService<OpcionesAvisos>(),
     app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value);
 if (ConfiguracionCorreo.AvisoCarpetaToken(app.Services.GetRequiredService<OpcionesCorreo>()) is { } avisoCorreo)
     app.Logger.LogWarning("{Aviso}", avisoCorreo);

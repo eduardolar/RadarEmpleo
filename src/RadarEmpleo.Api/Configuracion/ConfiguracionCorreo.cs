@@ -82,13 +82,8 @@ public static class ConfiguracionCorreo
     /// <exception cref="InvalidOperationException">La configuración no se admite.</exception>
     public static void ExigirValida(OpcionesCorreo correo, OpcionesRadar radar)
     {
-        if (!string.IsNullOrWhiteSpace(correo.CarpetaToken))
-        {
-            var carpeta = Environment.ExpandEnvironmentVariables(correo.CarpetaToken.Trim());
-            if (carpeta.Contains('%') || !Path.IsPathFullyQualified(carpeta) || carpeta.StartsWith(@"\\", StringComparison.Ordinal)
-                || carpeta.StartsWith("//", StringComparison.Ordinal))
-                throw new InvalidOperationException("Correo:CarpetaToken tiene que ser la ruta completa de una carpeta del disco (C:\\…), o vacía para la de por defecto.");
-        }
+        if (!EsCarpetaDelDisco(correo.CarpetaToken))
+            throw new InvalidOperationException("Correo:CarpetaToken tiene que ser la ruta completa de una carpeta del disco (C:\\…), o vacía para la de por defecto.");
         if (radar.EstaEnCurriculum(correo.CarpetaTokenEfectiva()))
             throw new InvalidOperationException("Correo:CarpetaToken no puede ir dentro de la carpeta Curriculum.");
 
@@ -107,6 +102,18 @@ public static class ConfiguracionCorreo
             throw new InvalidOperationException($"Correo:MaximoAdjuntosBytes tiene que estar entre 1 y {TopeAdjuntosBytes}.");
         if (correo.TiempoEnvio < TimeSpan.FromSeconds(1) || correo.TiempoEnvio > TopeTiempoEnvio)
             throw new InvalidOperationException("Correo:TiempoEnvio tiene que estar entre 00:00:01 y 00:05:00.");
+    }
+
+    /// <summary>
+    /// Si una carpeta de la configuración vale: vacía (la de por defecto) o la ruta completa de una carpeta del disco (ni
+    /// relativa, ni de red, ni con una variable sin resolver).
+    /// </summary>
+    public static bool EsCarpetaDelDisco(string? carpeta)
+    {
+        if (string.IsNullOrWhiteSpace(carpeta)) return true;
+        var ruta = Environment.ExpandEnvironmentVariables(carpeta.Trim());
+        return !ruta.Contains('%') && Path.IsPathFullyQualified(ruta) && !ruta.StartsWith(@"\\", StringComparison.Ordinal)
+            && !ruta.StartsWith("//", StringComparison.Ordinal);
     }
 
     /// <summary>
