@@ -129,7 +129,7 @@ public sealed class ImportacionExtraccionApiTests
         using var http = fabrica.CreateClient();
 
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await PostAsync(http, UrlPrevisualizar(1), tipo: tipo)).StatusCode);
-        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await http.PostAsync(UrlPrevisualizar(1), null)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await http.PostAsync(UrlPrevisualizar(1), null, TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -194,7 +194,7 @@ public sealed class ImportacionExtraccionApiTests
     {
         using var fabrica = Fabrica(CanalPeticion.Remoto, agentes: false);
         using var http = fabrica.CreateClient();
-        var vista = await LeerAsync(await http.PostAsync("/api/importacion/tabla/previsualizar", null), HttpStatusCode.OK);
+        var vista = await LeerAsync(await http.PostAsync("/api/importacion/tabla/previsualizar", null, TestContext.Current.CancellationToken), HttpStatusCode.OK);
 
         var resultado = await LeerAsync(await PostAsync(http, UrlAplicar, new JsonObject
         {
@@ -226,7 +226,7 @@ public sealed class ImportacionExtraccionApiTests
         using var http = fabrica.CreateClient();
         var id = await ExtraerAsync(fabrica, http);
         var vista = await LeerAsync(await PostAsync(http, UrlPrevisualizar(id)), HttpStatusCode.OK);
-        await File.AppendAllTextAsync(RutaRegistro(fabrica), "\n- Una línea más.\n");
+        await File.AppendAllTextAsync(RutaRegistro(fabrica), "\n- Una línea más.\n", TestContext.Current.CancellationToken);
 
         var conElNuevo = await LeerAsync(await AplicarAsync(http, id, HashRegistro(fabrica), ClavesAccionables(vista)), HttpStatusCode.Conflict);
         var conElViejo = await LeerAsync(
@@ -267,8 +267,8 @@ public sealed class ImportacionExtraccionApiTests
         Assert.Equal(9, primera.GetProperty("creadas").GetInt32());
         Assert.Equal((0, 9), (segunda.GetProperty("creadas").GetInt32(), segunda.GetProperty("sinCambios").GetInt32()));
         await using var db = await BdAsync(fabrica);
-        Assert.Equal(9, await db.Candidaturas.CountAsync());
-        var extraida = await db.Candidaturas.SingleAsync(c => c.Empresa.Nombre == "Empresa Texto Uno S.L.");
+        Assert.Equal(9, await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        var extraida = await db.Candidaturas.SingleAsync(c => c.Empresa.Nombre == "Empresa Texto Uno S.L.", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("Texto libre del registro: Notas sueltas de septiembre", extraida.SeccionOrigen);
         Assert.Equal(Origen.Registro, extraida.Origen);
     }
@@ -279,8 +279,8 @@ public sealed class ImportacionExtraccionApiTests
         using var fabrica = Fabrica();
         using var http = fabrica.CreateClient();
         // Unos 40 KB de texto libre delante del registro de ejemplo: el primer mes no cabe en una parte y se reparte en dos.
-        var registro = ManejadorExtraerRegistroTests.RegistroPorMeses(200, 50, 50, 50, 50) + await File.ReadAllTextAsync(RutaRegistro(fabrica));
-        await File.WriteAllTextAsync(RutaRegistro(fabrica), registro);
+        var registro = ManejadorExtraerRegistroTests.RegistroPorMeses(200, 50, 50, 50, 50) + await File.ReadAllTextAsync(RutaRegistro(fabrica), TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(RutaRegistro(fabrica), registro, TestContext.Current.CancellationToken);
         var trozos = PartidorTextoLibre.Partir(AnalizadorRegistro.TextoLibre(registro), DefinicionesTareas.ExtraerRegistro.Partes!.LargoParte);
         var n = trozos.Count;
         Assert.InRange(n, 3, 6);
@@ -313,7 +313,7 @@ public sealed class ImportacionExtraccionApiTests
         Assert.Contains("1 parte no se ha podido leer.", ok.GetProperty("resumen").GetString());
         Assert.Equal(n, falso.Peticiones.Count);
         await using (var db = await BdAsync(fabrica))
-            Assert.Equal(1, await db.EjecucionesAgente.CountAsync());
+            Assert.Equal(1, await db.EjecucionesAgente.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         var vista = await LeerAsync(await PostAsync(http, UrlPrevisualizar(id)), HttpStatusCode.OK);
         var dudas = vista.GetProperty("dudas").EnumerateArray().Select(d => d.GetString()!).ToList();
@@ -334,7 +334,7 @@ public sealed class ImportacionExtraccionApiTests
 
         // Cada cita encaja con su línea del registro.
         await using var bd = await BdAsync(fabrica);
-        var extraccion = ManejadorExtraerRegistro.LeerGuardado((await bd.EjecucionesAgente.SingleAsync()).ResultadoJson)!;
+        var extraccion = ManejadorExtraerRegistro.LeerGuardado((await bd.EjecucionesAgente.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).ResultadoJson)!;
         var combinado = CombinadorLotes.Combinar(AnalizadorRegistro.Analizar(registro), registro, extraccion);
         Assert.All(elegidas, e => Assert.Equal(e.Linea.Numero,
             combinado.Filas.Single(f => f.Empresa == $"Empresa Parte{e.Mes}-{e.Numero} S.L.").Linea));

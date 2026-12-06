@@ -189,7 +189,7 @@ public sealed class PreparacionesApiTests
         using var http = fabrica.CreateClient();
         var id = await CandidaturaAsync(fabrica);
 
-        var o = await LeerAsync(await http.GetAsync($"/api/candidaturas/{id}/preparaciones/opciones"), HttpStatusCode.OK);
+        var o = await LeerAsync(await http.GetAsync($"/api/candidaturas/{id}/preparaciones/opciones", TestContext.Current.CancellationToken), HttpStatusCode.OK);
 
         Assert.True(o.GetProperty("puedePreparar").GetBoolean());
         Assert.Equal(JsonValueKind.Null, o.GetProperty("motivo").ValueKind);
@@ -218,7 +218,7 @@ public sealed class PreparacionesApiTests
         Escribir(fabrica, Cv, Ahora.AddDays(-5));
         Escribir(fabrica, SemanaPasada + "/Carta_Presentacion_Ejemplo_Persona_Viejo.docx", Ahora.AddDays(-5));
 
-        var o = await LeerAsync(await http.GetAsync($"/api/candidaturas/{id}/preparaciones/opciones"), HttpStatusCode.OK);
+        var o = await LeerAsync(await http.GetAsync($"/api/candidaturas/{id}/preparaciones/opciones", TestContext.Current.CancellationToken), HttpStatusCode.OK);
 
         Assert.Equal([(Cv, true)], o.GetProperty("cvsPartida").EnumerateArray()
             .Select(c => (c.GetProperty("rutaRelativa").GetString(), c.GetProperty("tieneCarta").GetBoolean())));
@@ -232,7 +232,7 @@ public sealed class PreparacionesApiTests
         using var http = fabrica.CreateClient();
         var id = await CandidaturaAsync(fabrica, "Backend developer", analizada: false);
 
-        var o = await LeerAsync(await http.GetAsync($"/api/candidaturas/{id}/preparaciones/opciones"), HttpStatusCode.OK);
+        var o = await LeerAsync(await http.GetAsync($"/api/candidaturas/{id}/preparaciones/opciones", TestContext.Current.CancellationToken), HttpStatusCode.OK);
 
         Assert.False(o.GetProperty("puedePreparar").GetBoolean());
         Assert.Equal(PreparacionesService.MensajeSinAnalisis, o.GetProperty("motivo").GetString());
@@ -269,8 +269,8 @@ public sealed class PreparacionesApiTests
         var ejecucion = Assert.Single(db.EjecucionesAgente);
         Assert.Equal((TareaAgente.Redactar, EstadoEjecucion.EnCola, prepId, 1), (ejecucion.Tarea, ejecucion.Estado, ejecucion.PreparacionId, ejecucion.Paso));
         // Y ya se puede ver y listar.
-        Assert.Equal(prepId, (await LeerAsync(await http.GetAsync($"/api/preparaciones/{prepId}"), HttpStatusCode.OK)).GetProperty("id").GetInt32());
-        Assert.Equal([prepId], (await LeerAsync(await http.GetAsync($"/api/candidaturas/{id}/preparaciones"), HttpStatusCode.OK))
+        Assert.Equal(prepId, (await LeerAsync(await http.GetAsync($"/api/preparaciones/{prepId}", TestContext.Current.CancellationToken), HttpStatusCode.OK)).GetProperty("id").GetInt32());
+        Assert.Equal([prepId], (await LeerAsync(await http.GetAsync($"/api/candidaturas/{id}/preparaciones", TestContext.Current.CancellationToken), HttpStatusCode.OK))
             .EnumerateArray().Select(e => e.GetProperty("id").GetInt32()));
     }
 
@@ -285,7 +285,7 @@ public sealed class PreparacionesApiTests
         var problema = await Conflicto(await Preparar(http, id, CvAngular, "Angular"), CodigosPreparacion.Activa, PreparacionesService.MensajeActiva);
 
         Assert.Equal(primera, problema.GetProperty("preparacionActivaId").GetInt32());
-        var o = await LeerAsync(await http.GetAsync($"/api/candidaturas/{id}/preparaciones/opciones"), HttpStatusCode.OK);
+        var o = await LeerAsync(await http.GetAsync($"/api/candidaturas/{id}/preparaciones/opciones", TestContext.Current.CancellationToken), HttpStatusCode.OK);
         Assert.Equal((false, PreparacionesService.MensajeActiva, primera),
             (o.GetProperty("puedePreparar").GetBoolean(), o.GetProperty("motivo").GetString(), o.GetProperty("preparacionActivaId").GetInt32()));
         await using var db = await BdAsync(fabrica);
@@ -355,7 +355,7 @@ public sealed class PreparacionesApiTests
 
         if (codigo is not (CodigosPreparacion.TopeDiario or CodigosPreparacion.AgentesNoDisponibles))
         {
-            var o = await LeerAsync(await http.GetAsync($"/api/candidaturas/{id}/preparaciones/opciones"), HttpStatusCode.OK);
+            var o = await LeerAsync(await http.GetAsync($"/api/candidaturas/{id}/preparaciones/opciones", TestContext.Current.CancellationToken), HttpStatusCode.OK);
             Assert.Equal((false, detalle), (o.GetProperty("puedePreparar").GetBoolean(), o.GetProperty("motivo").GetString()));
         }
         await using var bd = await BdAsync(fabrica);
@@ -374,7 +374,7 @@ public sealed class PreparacionesApiTests
 
         await Conflicto(await PostJson(http, $"/api/preparaciones/{prep}/reintentar"), codigo, detalle);
 
-        Assert.Equal("Error", (await LeerAsync(await http.GetAsync($"/api/preparaciones/{prep}"), HttpStatusCode.OK)).GetProperty("estado").GetString());
+        Assert.Equal("Error", (await LeerAsync(await http.GetAsync($"/api/preparaciones/{prep}", TestContext.Current.CancellationToken), HttpStatusCode.OK)).GetProperty("estado").GetString());
         await using var db = await BdAsync(fabrica);
         Assert.Empty(db.EjecucionesAgente.Where(e => e.Tarea == TareaAgente.Redactar));
     }
@@ -388,7 +388,7 @@ public sealed class PreparacionesApiTests
         for (var n = 2; n <= NombresCandidatura.SufijoMaximo; n++)
             Escribir(fabrica, $"Candidaturas/{Semana}/CV_Ejemplo_Persona_NET_AcmeSoftware_{n}.pdf", Ahora.AddHours(-1));
 
-        var o = await LeerAsync(await http.GetAsync($"/api/candidaturas/{id}/preparaciones/opciones"), HttpStatusCode.OK);
+        var o = await LeerAsync(await http.GetAsync($"/api/candidaturas/{id}/preparaciones/opciones", TestContext.Current.CancellationToken), HttpStatusCode.OK);
 
         Assert.Equal((false, "Ya hay 99 versiones de esta candidatura en la carpeta de la semana. Aparta alguna y vuelve a intentarlo."),
             (o.GetProperty("puedePreparar").GetBoolean(), o.GetProperty("motivo").GetString()));
@@ -455,13 +455,13 @@ public sealed class PreparacionesApiTests
             viva.PreparacionId = prep;
             viva.Paso = 1;
             db.EjecucionesAgente.Add(viva);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         await Conflicto(await PostJson(http, $"/api/preparaciones/{prep}/reintentar"), CodigosPreparacion.Cambiada,
             OrquestadorPreparacion.MensajePasoEnMarcha);
 
-        Assert.Equal("Error", (await LeerAsync(await http.GetAsync($"/api/preparaciones/{prep}"), HttpStatusCode.OK)).GetProperty("estado").GetString());
+        Assert.Equal("Error", (await LeerAsync(await http.GetAsync($"/api/preparaciones/{prep}", TestContext.Current.CancellationToken), HttpStatusCode.OK)).GetProperty("estado").GetString());
     }
 
     [Theory]
@@ -527,7 +527,7 @@ public sealed class PreparacionesApiTests
 
         await Conflicto(await PostJson(http, $"/api/preparaciones/{prep}/reintentar"), CodigosPreparacion.TopePreparacion, MensajesEjecucion.TopePreparacion);
 
-        var p = await LeerAsync(await http.GetAsync($"/api/preparaciones/{prep}"), HttpStatusCode.OK);
+        var p = await LeerAsync(await http.GetAsync($"/api/preparaciones/{prep}", TestContext.Current.CancellationToken), HttpStatusCode.OK);
         Assert.Equal((estado, true), (p.GetProperty("estado").GetString(), p.GetProperty("puedeReintentar").GetBoolean()));
         await using var db = await BdAsync(fabrica);
         Assert.Single(db.EjecucionesAgente);
@@ -567,7 +567,7 @@ public sealed class PreparacionesApiTests
         await Conflicto(await PostJson(http, $"/api/preparaciones/{prep}/cancelar"), CodigosPreparacion.NoActiva, PreparacionesService.MensajeNoActiva);
         // Y ya se puede pedir otra: la lista va de la más nueva a la más vieja.
         var nueva = (await LeerAsync(await Preparar(http, id), HttpStatusCode.Accepted)).GetProperty("id").GetInt32();
-        Assert.Equal([nueva, prep], (await LeerAsync(await http.GetAsync($"/api/candidaturas/{id}/preparaciones"), HttpStatusCode.OK))
+        Assert.Equal([nueva, prep], (await LeerAsync(await http.GetAsync($"/api/candidaturas/{id}/preparaciones", TestContext.Current.CancellationToken), HttpStatusCode.OK))
             .EnumerateArray().Select(e => e.GetProperty("id").GetInt32()));
     }
 
@@ -584,7 +584,7 @@ public sealed class PreparacionesApiTests
             p.AnotarFallos(Ahora, """{"fallos":[{"documento":"CV","tramo":"p1.t2","cita":"","problema":"Falta Azure.","arreglo":"Añádelo."}],"sugerencias":["Más corto"],"revisarAMano":[{"documento":"Carta","tramo":"p1.t1","texto":"La fecha es vieja."},{"documento":null,"tramo":null,"texto":""},null]}""");
         });
 
-        var p = await LeerAsync(await http.GetAsync($"/api/preparaciones/{prep}"), HttpStatusCode.OK);
+        var p = await LeerAsync(await http.GetAsync($"/api/preparaciones/{prep}", TestContext.Current.CancellationToken), HttpStatusCode.OK);
 
         Assert.Equal(("Corrigiendo", "Corregir", 1), (p.GetProperty("estado").GetString(), p.GetProperty("veredicto").GetString(), p.GetProperty("vuelta").GetInt32()));
         var fallo = Assert.Single(p.GetProperty("fallos").EnumerateArray());
@@ -623,7 +623,7 @@ public sealed class PreparacionesApiTests
         await PreparacionAsync(fabrica, tercera, HastaConFallos);
         await PreparacionAsync(fabrica, cuarta, p => p.Fallar(Ahora, "Falló."));
 
-        var lista = (await LeerAsync(await http.GetAsync("/api/preparaciones?activas=true"), HttpStatusCode.OK)).EnumerateArray().ToList();
+        var lista = (await LeerAsync(await http.GetAsync("/api/preparaciones?activas=true", TestContext.Current.CancellationToken), HttpStatusCode.OK)).EnumerateArray().ToList();
 
         Assert.Equal([(revisando, otra, "Revisando", true), (enCola, una, "EnCola", true)], lista.Select(p => (p.GetProperty("id").GetInt32(),
             p.GetProperty("candidaturaId").GetInt32(), p.GetProperty("estado").GetString(), p.GetProperty("activa").GetBoolean())));
@@ -636,7 +636,7 @@ public sealed class PreparacionesApiTests
         using var http = fabrica.CreateClient();
         await PreparacionAsync(fabrica, await CandidaturaAsync(fabrica), p => p.Cancelar(Ahora));
 
-        var lista = await LeerAsync(await http.GetAsync("/api/preparaciones?activas=true"), HttpStatusCode.OK);
+        var lista = await LeerAsync(await http.GetAsync("/api/preparaciones?activas=true", TestContext.Current.CancellationToken), HttpStatusCode.OK);
 
         Assert.Equal(0, lista.GetArrayLength());
     }
@@ -650,7 +650,7 @@ public sealed class PreparacionesApiTests
         using var http = fabrica.CreateClient();
         await PreparacionAsync(fabrica, await CandidaturaAsync(fabrica));
 
-        var problema = await LeerAsync(await http.GetAsync(url), HttpStatusCode.BadRequest);
+        var problema = await LeerAsync(await http.GetAsync(url, TestContext.Current.CancellationToken), HttpStatusCode.BadRequest);
 
         Assert.Equal([PreparacionesController.MensajeSoloActivas],
             problema.GetProperty("errors").GetProperty(PreparacionesController.CampoActivas).EnumerateArray().Select(e => e.GetString()));
@@ -664,11 +664,11 @@ public sealed class PreparacionesApiTests
 
         foreach (var (respuesta, detalle) in new[]
                  {
-                     (await http.GetAsync("/api/preparaciones/999"), PreparacionesController.MensajeNoEncontrada),
+                     (await http.GetAsync("/api/preparaciones/999", TestContext.Current.CancellationToken), PreparacionesController.MensajeNoEncontrada),
                      (await PostJson(http, "/api/preparaciones/999/cancelar"), PreparacionesController.MensajeNoEncontrada),
                      (await PostJson(http, "/api/preparaciones/999/reintentar"), PreparacionesController.MensajeNoEncontrada),
-                     (await http.GetAsync("/api/candidaturas/999/preparaciones"), PreparacionesController.MensajeCandidaturaNoEncontrada),
-                     (await http.GetAsync("/api/candidaturas/999/preparaciones/opciones"), PreparacionesController.MensajeCandidaturaNoEncontrada),
+                     (await http.GetAsync("/api/candidaturas/999/preparaciones", TestContext.Current.CancellationToken), PreparacionesController.MensajeCandidaturaNoEncontrada),
+                     (await http.GetAsync("/api/candidaturas/999/preparaciones/opciones", TestContext.Current.CancellationToken), PreparacionesController.MensajeCandidaturaNoEncontrada),
                      (await Preparar(http, 999), PreparacionesController.MensajeCandidaturaNoEncontrada)
                  })
             Assert.Equal(detalle, (await LeerAsync(respuesta, HttpStatusCode.NotFound)).GetProperty("detail").GetString());
@@ -685,7 +685,7 @@ public sealed class PreparacionesApiTests
             using var cuerpo = new ByteArrayContent("hola"u8.ToArray());
             Assert.Null(cuerpo.Headers.ContentType);
 
-            var problema = await LeerAsync(await http.PostAsync(url, cuerpo), HttpStatusCode.Forbidden);
+            var problema = await LeerAsync(await http.PostAsync(url, cuerpo, TestContext.Current.CancellationToken), HttpStatusCode.Forbidden);
 
             Assert.Equal(DisponibilidadAgentes.MensajeSoloPc, problema.GetProperty("detail").GetString());
         }
@@ -740,12 +740,12 @@ public sealed class PreparacionesApiTests
         Assert.Equal("x", File.ReadAllText(Path.Combine(fabrica.CarpetaCurriculum, "Candidaturas", Semana, "CV_Ejemplo_Persona_NET_AcmeSoftware.pdf")));
         Assert.Equal("docx CV", File.ReadAllText(Path.Combine(fabrica.CarpetaCurriculum, "Candidaturas", Semana, "CV_Ejemplo_Persona_NET_AcmeSoftware_2.docx")));
         await using var db = await BdAsync(fabrica);
-        Assert.Equal(EstadoCandidatura.Preparada, (await db.Candidaturas.SingleAsync(c => c.Id == candidatura)).Estado);
+        Assert.Equal(EstadoCandidatura.Preparada, (await db.Candidaturas.SingleAsync(c => c.Id == candidatura, cancellationToken: TestContext.Current.CancellationToken)).Estado);
 
         // Pedirlo otra vez ya no vale (está Lista) y no duplica nada.
         await Conflicto(await PostJson(http, $"/api/preparaciones/{prep}/usar-igualmente"), CodigosPreparacion.NoUsableIgualmente,
             Preparacion.MensajeNoUsableIgualmente);
-        Assert.Equal(2, await db.Documentos.CountAsync());
+        Assert.Equal(2, await db.Documentos.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(5, Directory.GetFiles(Path.Combine(fabrica.CarpetaCurriculum, "Candidaturas", Semana)).Length);
     }
 
@@ -779,7 +779,7 @@ public sealed class PreparacionesApiTests
         Assert.Equal(ConversorPdfFalsoPdf, File.ReadAllBytes(pdf));
         await using (var db = await BdAsync(fabrica))
             Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(ConversorPdfFalsoPdf)),
-                (await db.Documentos.SingleAsync(d => d.Id == nuevo.GetProperty("id").GetInt32())).HashSha256);
+                (await db.Documentos.SingleAsync(d => d.Id == nuevo.GetProperty("id").GetInt32(), cancellationToken: TestContext.Current.CancellationToken)).HashSha256);
 
         // Otra pestaña con la versión de antes: no se repite.
         await Conflicto(await PostJson(http, url, new { fechaAltaLeida = leida }), CodigosPreparacion.Cambiada,
@@ -802,7 +802,7 @@ public sealed class PreparacionesApiTests
 
         await using var db = await BdAsync(fabrica);
         Assert.Equal((EstadoPreparacion.ConFallos, EstadoCandidatura.Detectada, 0),
-            ((await db.Preparaciones.SingleAsync()).Estado, (await db.Candidaturas.SingleAsync()).Estado, await db.Documentos.CountAsync()));
+            ((await db.Preparaciones.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).Estado, (await db.Candidaturas.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).Estado, await db.Documentos.CountAsync(cancellationToken: TestContext.Current.CancellationToken)));
         Assert.Single(Directory.GetFiles(Path.Combine(fabrica.CarpetaCurriculum, "Candidaturas", Semana)));
     }
 
@@ -834,7 +834,7 @@ public sealed class PreparacionesApiTests
 
         await using var db = await BdAsync(fabrica);
         Assert.Equal((EstadoPreparacion.ConFallos, EstadoCandidatura.Detectada),
-            ((await db.Preparaciones.SingleAsync()).Estado, (await db.Candidaturas.SingleAsync()).Estado));
+            ((await db.Preparaciones.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).Estado, (await db.Candidaturas.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).Estado));
     }
 
     [Fact]
@@ -850,7 +850,7 @@ public sealed class PreparacionesApiTests
 
         await using var db = await BdAsync(fabrica);
         Assert.Equal((EstadoPreparacion.ConFallos, EstadoCandidatura.Detectada),
-            ((await db.Preparaciones.SingleAsync()).Estado, (await db.Candidaturas.SingleAsync()).Estado));
+            ((await db.Preparaciones.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).Estado, (await db.Candidaturas.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).Estado));
     }
 
     // ---------------------------------------------------------------- volver a revisar
@@ -913,7 +913,7 @@ public sealed class PreparacionesApiTests
                 p.GetProperty("revisandoOtraVez").GetBoolean(), p.GetProperty("puedeVolverARevisar").GetBoolean(), p.GetProperty("vuelta").GetInt32()));
         Assert.Equal(JsonValueKind.Null, p.GetProperty("avisoRevision").ValueKind);
         await using var db = await BdAsync(fabrica);
-        var ejecucion = await db.EjecucionesAgente.SingleAsync();
+        var ejecucion = await db.EjecucionesAgente.SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((TareaAgente.Revisar, EstadoEjecucion.EnCola, p.GetProperty("paso").GetInt32(), 0.50m, (int?)prep),
             (ejecucion.Tarea, ejecucion.Estado, ejecucion.Paso!.Value, ejecucion.PresupuestoUsd, ejecucion.PreparacionId));
 
@@ -935,7 +935,7 @@ public sealed class PreparacionesApiTests
             var envio = Envio.Nuevo(candidatura, prep, null, "rrhh@acme.example", "Candidatura: Desarrollador .NET",
                 "Hola:\nAdjunto mi CV.", [new AdjuntoEnvio(20, "CV_Acme.pdf", 120_000, new string('a', 64))], Ahora);
             db.Envios.Add(envio);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             envioId = envio.Id;
         }
 
@@ -946,8 +946,8 @@ public sealed class PreparacionesApiTests
 
         await using (var db = await BdAsync(fabrica))
         {
-            (await db.Envios.SingleAsync()).Cancelar(Ahora);
-            await db.SaveChangesAsync();
+            (await db.Envios.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).Cancelar(Ahora);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         Assert.Equal("Revisando", (await LeerAsync(await VolverARevisar(http, prep), HttpStatusCode.OK)).GetProperty("estado").GetString());
     }
@@ -967,7 +967,7 @@ public sealed class PreparacionesApiTests
             var envio = Envio.NuevoPorPortal(candidatura, prep, CanalEnvio.WebEmpresa, "https://acme.example/empleo/1",
                 [new AdjuntoEnvio(20, "CV_Acme.pdf", 120_000, new string('a', 64))], Ahora);
             db.Envios.Add(envio);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             envioId = envio.Id;
         }
 
@@ -1148,7 +1148,7 @@ public sealed class PreparacionesApiTests
 
         await SinCambiosAsync(fabrica, prep);
         await using var db = await BdAsync(fabrica);
-        Assert.Equal(2, (await db.Preparaciones.SingleAsync()).Paso);
+        Assert.Equal(2, (await db.Preparaciones.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).Paso);
     }
 
     [Fact]
@@ -1195,7 +1195,7 @@ public sealed class PreparacionesApiTests
             var id = await CandidaturaAsync(fabrica);
             Assert.Equal(1, id);
 
-            var respuesta = metodo == "GET" ? await http.GetAsync(url)
+            var respuesta = metodo == "GET" ? await http.GetAsync(url, TestContext.Current.CancellationToken)
                 : url.StartsWith("/api/candidaturas") ? await Preparar(http, id) : await PostJson(http, url);
 
             Assert.Equal(motivo, (await LeerAsync(respuesta, HttpStatusCode.Forbidden)).GetProperty("detail").GetString());

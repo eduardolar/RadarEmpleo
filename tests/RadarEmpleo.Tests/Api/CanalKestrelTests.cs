@@ -68,13 +68,13 @@ public sealed class CanalKestrelTests : IDisposable
 
         foreach (var ruta in new[] { "/api/candidaturas", "/health" })
         {
-            var respuesta = await remoto.GetAsync(ruta);
+            var respuesta = await remoto.GetAsync(ruta, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Unauthorized, respuesta.StatusCode);
-            Assert.Equal(CodigosMovil.NoVinculado, (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("codigo").GetString());
-            Assert.Equal(HttpStatusCode.OK, (await local.GetAsync(ruta)).StatusCode);
+            Assert.Equal(CodigosMovil.NoVinculado, (await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("codigo").GetString());
+            Assert.Equal(HttpStatusCode.OK, (await local.GetAsync(ruta, TestContext.Current.CancellationToken)).StatusCode);
         }
         using var movil = ClienteMovil();
-        Assert.Equal(HttpStatusCode.OK, (await movil.GetAsync("/api/candidaturas")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await movil.GetAsync("/api/candidaturas", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     /// <summary>
@@ -89,13 +89,13 @@ public sealed class CanalKestrelTests : IDisposable
     {
         using var http = Cliente(_puertoLocal);
 
-        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/api/agentes/estado")).StatusCode);
-        var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info");
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/api/agentes/estado", TestContext.Current.CancellationToken)).StatusCode);
+        var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info", cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(info.GetProperty("agentesDisponibles").GetBoolean());
         Assert.True(info.GetProperty("desdeElPc").GetBoolean());
         // Pasa el filtro: 404 porque la ejecución no existe.
         Assert.Equal(HttpStatusCode.NotFound, (await http.PostAsync("/api/agentes/ejecuciones/1/cancelar",
-            new StringContent("{}", Encoding.UTF8, "application/json"))).StatusCode);
+            new StringContent("{}", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -103,13 +103,13 @@ public sealed class CanalKestrelTests : IDisposable
     {
         using var http = ClienteMovil();
 
-        var estado = await http.GetAsync("/api/agentes/estado");
+        var estado = await http.GetAsync("/api/agentes/estado", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, estado.StatusCode);
         Assert.Equal(DisponibilidadAgentes.MensajeSoloPc,
-            (await estado.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+            (await estado.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("detail").GetString());
         Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsync("/api/agentes/ejecuciones/1/cancelar",
-            new StringContent("{}", Encoding.UTF8, "text/plain"))).StatusCode);
-        var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info");
+            new StringContent("{}", Encoding.UTF8, "text/plain"), TestContext.Current.CancellationToken)).StatusCode);
+        var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info", cancellationToken: TestContext.Current.CancellationToken);
         Assert.False(info.GetProperty("agentesDisponibles").GetBoolean());
         Assert.False(info.GetProperty("desdeElPc").GetBoolean());
         Assert.False(info.GetProperty("agentesHabilitados").GetBoolean());
@@ -126,21 +126,21 @@ public sealed class CanalKestrelTests : IDisposable
         using var remoto = ClienteMovil();
         static StringContent Vacio(string tipo = "application/json") => new("{}", Encoding.UTF8, tipo);
 
-        var desdeMovil = await remoto.PostAsync("/api/agentes/extraer-registro", Vacio());
+        var desdeMovil = await remoto.PostAsync("/api/agentes/extraer-registro", Vacio(), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, desdeMovil.StatusCode);
         Assert.Equal(DisponibilidadAgentes.MensajeSoloPc,
-            (await desdeMovil.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
-        Assert.Equal(HttpStatusCode.Forbidden, (await remoto.PostAsync("/api/agentes/extraer-registro", Vacio("text/plain"))).StatusCode);
-        Assert.Equal(0, (await local.GetFromJsonAsync<JsonElement>("/api/agentes/ejecuciones")).GetArrayLength());
+            (await desdeMovil.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("detail").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await remoto.PostAsync("/api/agentes/extraer-registro", Vacio("text/plain"), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(0, (await local.GetFromJsonAsync<JsonElement>("/api/agentes/ejecuciones", cancellationToken: TestContext.Current.CancellationToken)).GetArrayLength());
 
-        var desdePc = await local.PostAsync("/api/agentes/extraer-registro", Vacio());
+        var desdePc = await local.PostAsync("/api/agentes/extraer-registro", Vacio(), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Accepted, desdePc.StatusCode);
-        var ejecucion = await desdePc.Content.ReadFromJsonAsync<JsonElement>();
+        var ejecucion = await desdePc.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("ExtraerRegistro", ejecucion.GetProperty("tarea").GetString());
         Assert.EndsWith($"/api/agentes/ejecuciones/{ejecucion.GetProperty("id").GetInt32()}", desdePc.Headers.Location!.ToString());
-        Assert.Equal(1, (await local.GetFromJsonAsync<JsonElement>("/api/agentes/ejecuciones")).GetArrayLength());
+        Assert.Equal(1, (await local.GetFromJsonAsync<JsonElement>("/api/agentes/ejecuciones", cancellationToken: TestContext.Current.CancellationToken)).GetArrayLength());
         // La que se ha creado por el local tampoco se ve ni se toca por el remoto.
-        Assert.Equal(HttpStatusCode.Forbidden, (await remoto.GetAsync($"/api/agentes/ejecuciones/{ejecucion.GetProperty("id").GetInt32()}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await remoto.GetAsync($"/api/agentes/ejecuciones/{ejecucion.GetProperty("id").GetInt32()}", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     /// <summary>
@@ -154,22 +154,22 @@ public sealed class CanalKestrelTests : IDisposable
         using var remoto = ClienteMovil();
         static StringContent Vacio(string tipo = "application/json") => new("{}", Encoding.UTF8, tipo);
 
-        var desdeMovil = await remoto.PostAsync("/api/agentes/rastreo", Vacio());
+        var desdeMovil = await remoto.PostAsync("/api/agentes/rastreo", Vacio(), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, desdeMovil.StatusCode);
         Assert.Equal(DisponibilidadAgentes.MensajeSoloPc,
-            (await desdeMovil.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
-        Assert.Equal(HttpStatusCode.Forbidden, (await remoto.PostAsync("/api/agentes/rastreo", Vacio("text/plain"))).StatusCode);
-        Assert.Equal(0, (await local.GetFromJsonAsync<JsonElement>("/api/agentes/ejecuciones")).GetArrayLength());
+            (await desdeMovil.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("detail").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await remoto.PostAsync("/api/agentes/rastreo", Vacio("text/plain"), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(0, (await local.GetFromJsonAsync<JsonElement>("/api/agentes/ejecuciones", cancellationToken: TestContext.Current.CancellationToken)).GetArrayLength());
         Assert.Empty(Directory.GetFiles(Path.Combine(_fabrica.CarpetaCurriculum, "rastreos"), "rastreo_*_*"));
 
-        var desdePc = await local.PostAsync("/api/agentes/rastreo", Vacio());
+        var desdePc = await local.PostAsync("/api/agentes/rastreo", Vacio(), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Accepted, desdePc.StatusCode);
-        var ejecucion = await desdePc.Content.ReadFromJsonAsync<JsonElement>();
+        var ejecucion = await desdePc.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("Rastreo", ejecucion.GetProperty("tarea").GetString());
         Assert.EndsWith($"/api/agentes/ejecuciones/{ejecucion.GetProperty("id").GetInt32()}", desdePc.Headers.Location!.ToString());
-        Assert.Equal(1, (await local.GetFromJsonAsync<JsonElement>("/api/agentes/ejecuciones")).GetArrayLength());
+        Assert.Equal(1, (await local.GetFromJsonAsync<JsonElement>("/api/agentes/ejecuciones", cancellationToken: TestContext.Current.CancellationToken)).GetArrayLength());
         // La que se ha creado por el local tampoco se ve ni se toca por el remoto.
-        Assert.Equal(HttpStatusCode.Forbidden, (await remoto.GetAsync($"/api/agentes/ejecuciones/{ejecucion.GetProperty("id").GetInt32()}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await remoto.GetAsync($"/api/agentes/ejecuciones/{ejecucion.GetProperty("id").GetInt32()}", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     /// <summary>
@@ -186,11 +186,11 @@ public sealed class CanalKestrelTests : IDisposable
         };
         peticion.Headers.ExpectContinue = true;
 
-        var respuesta = await http.SendAsync(peticion);
+        var respuesta = await http.SendAsync(peticion, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, respuesta.StatusCode);
         Assert.Equal(ManejadorExcepciones.MensajeDemasiadoGrande,
-            (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+            (await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("detail").GetString());
     }
 
     /// <summary>Los POST que solo admiten <c>{}</c> no leen más de 1 KB: lo que pase da 413 y no hace nada.</summary>
@@ -213,10 +213,10 @@ public sealed class CanalKestrelTests : IDisposable
         };
         peticion.Headers.ExpectContinue = true;
 
-        var respuesta = await http.SendAsync(peticion);
+        var respuesta = await http.SendAsync(peticion, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, respuesta.StatusCode);
-        Assert.Equal(0, (await http.GetFromJsonAsync<JsonElement>("/api/agentes/ejecuciones")).GetArrayLength());
+        Assert.Equal(0, (await http.GetFromJsonAsync<JsonElement>("/api/agentes/ejecuciones", cancellationToken: TestContext.Current.CancellationToken)).GetArrayLength());
     }
 
     /// <summary>Pedir una preparación no lee más de <see cref="PrepararCandidaturaRequest.TamanoMaximo"/>: lo que pase da 413.</summary>
@@ -231,11 +231,11 @@ public sealed class CanalKestrelTests : IDisposable
         };
         peticion.Headers.ExpectContinue = true;
 
-        var respuesta = await http.SendAsync(peticion);
+        var respuesta = await http.SendAsync(peticion, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, respuesta.StatusCode);
         Assert.Equal(ManejadorExcepciones.MensajeDemasiadoGrande,
-            (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+            (await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("detail").GetString());
     }
 
     /// <summary>Los de los envíos del correo no leen más de lo suyo: lo que pase da 413 y no hace nada.</summary>
@@ -255,11 +255,11 @@ public sealed class CanalKestrelTests : IDisposable
         };
         peticion.Headers.ExpectContinue = true;
 
-        var respuesta = await http.SendAsync(peticion);
+        var respuesta = await http.SendAsync(peticion, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, respuesta.StatusCode);
         Assert.Equal(ManejadorExcepciones.MensajeDemasiadoGrande,
-            (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+            (await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("detail").GetString());
     }
 
     /// <summary>
@@ -276,13 +276,13 @@ public sealed class CanalKestrelTests : IDisposable
         };
         peticion.Headers.ExpectContinue = true;
 
-        var respuesta = await http.SendAsync(peticion);
+        var respuesta = await http.SendAsync(peticion, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, respuesta.StatusCode);
         Assert.Equal(ManejadorExcepciones.MensajeDemasiadoGrande,
-            (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+            (await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("detail").GetString());
         using var local = Cliente(_puertoLocal);
-        Assert.Equal(0, (await local.GetFromJsonAsync<JsonElement>("/api/movil/dispositivos")).GetArrayLength());
+        Assert.Equal(0, (await local.GetFromJsonAsync<JsonElement>("/api/movil/dispositivos", cancellationToken: TestContext.Current.CancellationToken)).GetArrayLength());
     }
 
     [Fact]
@@ -292,10 +292,10 @@ public sealed class CanalKestrelTests : IDisposable
         using var remoto = ClienteMovil();
         const string alta = """{"empresa":"Acme","puesto":"Desarrollador .NET","origen":"Agente"}""";
 
-        var desdePc = await local.PostAsync("/api/candidaturas", new StringContent(alta, Encoding.UTF8, "application/json"));
-        var desdeMovil = await remoto.PostAsync("/api/candidaturas", new StringContent(alta, Encoding.UTF8, "application/json"));
+        var desdePc = await local.PostAsync("/api/candidaturas", new StringContent(alta, Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
+        var desdeMovil = await remoto.PostAsync("/api/candidaturas", new StringContent(alta, Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
 
-        Assert.Equal("Manual", (await desdePc.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("origen").GetString());
-        Assert.Equal("Movil", (await desdeMovil.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("origen").GetString());
+        Assert.Equal("Manual", (await desdePc.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("origen").GetString());
+        Assert.Equal("Movil", (await desdeMovil.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("origen").GetString());
     }
 }

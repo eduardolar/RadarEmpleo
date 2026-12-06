@@ -22,7 +22,7 @@ public sealed class PerfilApiTests : IDisposable
     [Fact]
     public async Task Obtener_DevuelveElPerfilPartidoEnSecciones()
     {
-        var perfil = await _http.GetFromJsonAsync<JsonElement>("/api/perfil");
+        var perfil = await _http.GetFromJsonAsync<JsonElement>("/api/perfil", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal("Perfil de búsqueda (ejemplo inventado)", perfil.GetProperty("titulo").GetString());
         Assert.True(perfil.GetProperty("fechaModificacion").GetDateTime() > DateTime.MinValue);
@@ -39,7 +39,7 @@ public sealed class PerfilApiTests : IDisposable
         var ruta = Path.Combine(_fabrica.CarpetaCurriculum, RutasCurriculum.ArchivoPerfil);
         var antes = File.ReadAllBytes(ruta);
 
-        await _http.GetAsync("/api/perfil");
+        await _http.GetAsync("/api/perfil", TestContext.Current.CancellationToken);
 
         Assert.Equal(antes, File.ReadAllBytes(ruta));
     }
@@ -49,10 +49,10 @@ public sealed class PerfilApiTests : IDisposable
     {
         File.Delete(Path.Combine(_fabrica.CarpetaCurriculum, RutasCurriculum.ArchivoPerfil));
 
-        var respuesta = await _http.GetAsync("/api/perfil");
+        var respuesta = await _http.GetAsync("/api/perfil", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Conflict, respuesta.StatusCode);
-        var detalle = (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString();
+        var detalle = (await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("detail").GetString();
         Assert.Equal(
             "Falta tu perfil de búsqueda (perfil-busqueda.md) en la carpeta Curriculum. Ponlo ahí y vuelve a intentarlo.",
             detalle);
@@ -65,10 +65,10 @@ public sealed class PerfilApiTests : IDisposable
         // «Filtros: Málaga» con la «á» de Windows-1252 (0xE1).
         File.WriteAllBytes(Path.Combine(_fabrica.CarpetaCurriculum, RutasCurriculum.ArchivoPerfil), [.. "# Perfil\n\nFiltros: M"u8, 0xE1, .. "laga\n"u8]);
 
-        var respuesta = await _http.GetAsync("/api/perfil");
+        var respuesta = await _http.GetAsync("/api/perfil", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Conflict, respuesta.StatusCode);
-        var detalle = (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString();
+        var detalle = (await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("detail").GetString();
         Assert.Contains("UTF-8", detalle);
         Assert.Contains(RutasCurriculum.ArchivoPerfil, detalle);
         Assert.DoesNotContain(_fabrica.CarpetaCurriculum, detalle);
@@ -77,7 +77,7 @@ public sealed class PerfilApiTests : IDisposable
     [Fact]
     public async Task Modificar_NoHayEndpoint()
     {
-        var respuesta = await _http.PutAsJsonAsync("/api/perfil", new { titulo = "Otro" });
+        var respuesta = await _http.PutAsJsonAsync("/api/perfil", new { titulo = "Otro" }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.MethodNotAllowed, respuesta.StatusCode);
     }

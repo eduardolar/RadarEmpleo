@@ -17,7 +17,7 @@ public class ManejadorExcepcionesTests
         var escritor = new EscritorFalso();
         var http = new DefaultHttpContext();
 
-        var gestionada = await new ManejadorExcepciones(escritor).TryHandleAsync(http, new DbUpdateConcurrencyException("x"), default);
+        var gestionada = await new ManejadorExcepciones(escritor).TryHandleAsync(http, new DbUpdateConcurrencyException("x"), TestContext.Current.CancellationToken);
 
         Assert.True(gestionada);
         Assert.Equal(StatusCodes.Status409Conflict, http.Response.StatusCode);
@@ -33,7 +33,7 @@ public class ManejadorExcepcionesTests
         var http = new DefaultHttpContext();
 
         var gestionada = await new ManejadorExcepciones(escritor).TryHandleAsync(http,
-            new RadarEmpleo.Domain.ReglaNegocioException("No se puede.", codigo), default);
+            new RadarEmpleo.Domain.ReglaNegocioException("No se puede.", codigo), TestContext.Current.CancellationToken);
 
         Assert.True(gestionada);
         Assert.Equal(StatusCodes.Status409Conflict, http.Response.StatusCode);
@@ -52,7 +52,7 @@ public class ManejadorExcepcionesTests
             new RadarEmpleo.Domain.ReglaNegocioException("Ya hay una.", "PreparacionActiva")
             {
                 Extensiones = new Dictionary<string, object?> { ["preparacionActivaId"] = 7 }
-            }, default);
+            }, TestContext.Current.CancellationToken);
 
         Assert.Equal(StatusCodes.Status409Conflict, http.Response.StatusCode);
         Assert.Equal(2, escritor.Problema!.Extensions.Count);
@@ -71,9 +71,9 @@ public class ManejadorExcepcionesTests
         var manejador = new ManejadorExcepciones(new EscritorFalso());
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () => await manejador.TryHandleAsync(new DefaultHttpContext(),
-            new RadarEmpleo.Domain.ValidacionException("Mal.", "ids") { Extensiones = extensiones }, default));
+            new RadarEmpleo.Domain.ValidacionException("Mal.", "ids") { Extensiones = extensiones }, TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<InvalidOperationException>(async () => await manejador.TryHandleAsync(new DefaultHttpContext(),
-            new RadarEmpleo.Domain.ReglaNegocioException("No.") { Extensiones = extensiones }, default));
+            new RadarEmpleo.Domain.ReglaNegocioException("No.") { Extensiones = extensiones }, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -87,7 +87,7 @@ public class ManejadorExcepcionesTests
         var http = new DefaultHttpContext();
 
         var gestionada = await new ManejadorExcepciones(escritor).TryHandleAsync(http,
-            new BadHttpRequestException("Request body too large. The max request body size is 30000000 bytes.", codigo), default);
+            new BadHttpRequestException("Request body too large. The max request body size is 30000000 bytes.", codigo), TestContext.Current.CancellationToken);
 
         Assert.True(gestionada);
         Assert.Equal(esperado, http.Response.StatusCode);

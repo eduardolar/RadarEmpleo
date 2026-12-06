@@ -35,9 +35,9 @@ public sealed class LecturaDemoApiTests
         using var http = fabrica.CreateClient();
         var s = await SembrarAsync(fabrica);
 
-        var lista = await LeerAsync(await http.GetAsync($"/api/candidaturas/{s.Candidatura}/preparaciones"), HttpStatusCode.OK);
-        var una = await LeerAsync(await http.GetAsync($"/api/preparaciones/{s.Preparacion}"), HttpStatusCode.OK);
-        var activas = await LeerAsync(await http.GetAsync("/api/preparaciones?activas=true"), HttpStatusCode.OK);
+        var lista = await LeerAsync(await http.GetAsync($"/api/candidaturas/{s.Candidatura}/preparaciones", TestContext.Current.CancellationToken), HttpStatusCode.OK);
+        var una = await LeerAsync(await http.GetAsync($"/api/preparaciones/{s.Preparacion}", TestContext.Current.CancellationToken), HttpStatusCode.OK);
+        var activas = await LeerAsync(await http.GetAsync("/api/preparaciones?activas=true", TestContext.Current.CancellationToken), HttpStatusCode.OK);
 
         Assert.Equal(s.Preparacion, Assert.Single(lista.EnumerateArray()).GetProperty("id").GetInt32());
         Assert.Equal(("Lista", "Lista", "Más corto", s.Documento),
@@ -46,9 +46,9 @@ public sealed class LecturaDemoApiTests
                 Assert.Single(una.GetProperty("documentos").EnumerateArray()).GetProperty("id").GetInt32()));
         Assert.Empty(activas.EnumerateArray());
         // Pasa el filtro y llega a la validación de siempre.
-        await LeerAsync(await http.GetAsync("/api/preparaciones"), HttpStatusCode.BadRequest);
+        await LeerAsync(await http.GetAsync("/api/preparaciones", TestContext.Current.CancellationToken), HttpStatusCode.BadRequest);
         // Las opciones solo sirven para lanzar: siguen cerradas.
-        Assert.Equal(motivoOpciones, await ProhibidoAsync(await http.GetAsync($"/api/candidaturas/{s.Candidatura}/preparaciones/opciones")));
+        Assert.Equal(motivoOpciones, await ProhibidoAsync(await http.GetAsync($"/api/candidaturas/{s.Candidatura}/preparaciones/opciones", TestContext.Current.CancellationToken)));
     }
 
     /// <summary>En Local, ver las preparaciones sigue pidiendo lo mismo que usarlas: el PC con los agentes encendidos.</summary>
@@ -65,7 +65,7 @@ public sealed class LecturaDemoApiTests
 
         foreach (var url in new[] { $"/api/candidaturas/{s.Candidatura}/preparaciones", $"/api/preparaciones/{s.Preparacion}", "/api/preparaciones?activas=true" })
         {
-            using var respuesta = await http.GetAsync(url);
+            using var respuesta = await http.GetAsync(url, TestContext.Current.CancellationToken);
             if (motivo is null) Assert.Equal((url, HttpStatusCode.OK), (url, respuesta.StatusCode));
             else Assert.Equal((url, motivo), (url, await ProhibidoAsync(respuesta)));
         }
@@ -104,7 +104,7 @@ public sealed class LecturaDemoApiTests
         using var fabrica = new FabricaApi(modo, canal: canal, agentes: agentes);
         using var http = fabrica.CreateClient();
 
-        var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info");
+        var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info", cancellationToken: TestContext.Current.CancellationToken);
 
         // En la demo se ven, pero nunca se lanzan.
         Assert.Equal((esperado, esperado && modo == "Local"),
@@ -126,7 +126,7 @@ public sealed class LecturaDemoApiTests
         // La demo ya arranca con sus datos inventados (SembradorDemo): se compara con lo que había antes.
         (int Candidaturas, int Documentos) antes;
         await using (var dbAntes = await BdAsync(fabrica))
-            antes = (await dbAntes.Candidaturas.CountAsync(), await dbAntes.Documentos.CountAsync());
+            antes = (await dbAntes.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await dbAntes.Documentos.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         var cambian = new (string Metodo, string Url, string Cuerpo)[]
         {
@@ -138,15 +138,15 @@ public sealed class LecturaDemoApiTests
         foreach (var (metodo, url, cuerpo) in cambian)
         {
             using var peticion = new HttpRequestMessage(new HttpMethod(metodo), url) { Content = new StringContent(cuerpo, Encoding.UTF8, "application/json") };
-            Assert.Equal((url, DisponibilidadAgentes.MensajeDemo), (url, await ProhibidoAsync(await http.SendAsync(peticion))));
+            Assert.Equal((url, DisponibilidadAgentes.MensajeDemo), (url, await ProhibidoAsync(await http.SendAsync(peticion, TestContext.Current.CancellationToken))));
         }
 
-        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"/api/documentos/{s.Documento}/archivo")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"/api/documentos/sugeridos?candidaturaId={s.Candidatura}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"/api/documentos/{s.Documento}/archivo", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"/api/documentos/sugeridos?candidaturaId={s.Candidatura}", TestContext.Current.CancellationToken)).StatusCode);
         await using var db = await BdAsync(fabrica);
-        var documento = await db.Documentos.SingleAsync(d => d.Id == s.Documento);
+        var documento = await db.Documentos.SingleAsync(d => d.Id == s.Documento, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((antes, CvEjemplo),
-            ((await db.Candidaturas.CountAsync(), await db.Documentos.CountAsync()), documento.RutaRelativa));
+            ((await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.Documentos.CountAsync(cancellationToken: TestContext.Current.CancellationToken)), documento.RutaRelativa));
     }
 
     /// <summary>En Local, desde el móvil, quitar y vincular documentos y previsualizar la importación siguen funcionando.</summary>
@@ -157,11 +157,11 @@ public sealed class LecturaDemoApiTests
         using var http = fabrica.CreateClient();
         var s = await SembrarAsync(fabrica);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await http.DeleteAsync($"/api/documentos/{s.Documento}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await http.DeleteAsync($"/api/documentos/{s.Documento}", TestContext.Current.CancellationToken)).StatusCode);
         var vincular = await http.PostAsync($"/api/candidaturas/{s.Candidatura}/documentos",
-            new StringContent($$"""{"rutaRelativa":"{{CvEjemplo}}"}""", Encoding.UTF8, "application/json"));
+            new StringContent($$"""{"rutaRelativa":"{{CvEjemplo}}"}""", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, vincular.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await http.PostAsync("/api/importacion/tabla/previsualizar", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.PostAsync("/api/importacion/tabla/previsualizar", null, TestContext.Current.CancellationToken)).StatusCode);
     }
 
     private static async Task<AppDbContext> BdAsync(FabricaApi fabrica) =>
