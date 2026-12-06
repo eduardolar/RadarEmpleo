@@ -473,7 +473,7 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
             var semana = await db.Preparaciones.AsNoTracking()
                 .Where(p => p.Id == envio.PreparacionId && p.CandidaturaId == envio.CandidaturaId)
                 .Select(p => p.CarpetaSemana).FirstOrDefaultAsync(cancelacion);
-            textoCarta = semana is null ? null : lector.TextoCarta(documento, semana);
+            textoCarta = semana is null ? null : lector.TextoDocx(documento, semana);
             if (textoCarta is null) avisos.Add(AvisoSinTextoCarta);
         }
         // TODO F10 (PR 3): las respuestas habituales de formularios del perfil (DocumentoPerfil) cuando esté su sección.

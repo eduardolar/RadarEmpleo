@@ -33,6 +33,9 @@ public sealed class ColaEjecuciones
     private readonly GuardiaCola _guardia;
     private readonly Channel<int> _senal = Channel.CreateUnbounded<int>(new UnboundedChannelOptions { SingleReader = true });
     private readonly ConcurrentDictionary<int, CancellationTokenSource> _activas = new();
+    // La entrada de cada ejecución encolada con EncolarDeEnvioAsync, solo en memoria: un reinicio deja Cancelado lo que
+    // estaba en cola, así que nunca hace falta después.
+    private readonly ConcurrentDictionary<int, string> _entradas = new();
 
     public ColaEjecuciones(IDbContextFactory<AppDbContext> factory, IClock reloj, RutasCurriculum rutas, OpcionesEjecutor opciones,
         IServiceScopeFactory ambitos, GuardiaCola guardia)
@@ -69,13 +72,47 @@ public sealed class ColaEjecuciones
         if (!await manejador.ValidarAsync(candidaturaId, cancelacion)) return null;
         if (!_rutas.HayCarpeta) throw new ReglaNegocioException(RutasCurriculum.MensajeSinCarpeta);
 
-        var definicion = manejador.Definicion;
+        var parametros = candidaturaId is { } id ? JsonSerializer.Serialize(new { candidaturaId = id }) : "{}";
+        return await CrearAsync(manejador.Definicion, parametros, candidaturaId, null, null, cancelacion);
+    }
+
+    /// <summary>
+    /// Encola una tarea de un envío (<see cref="IManejadorTareaDeEnvio"/>) con su <paramref name="entrada"/>, que solo se
+    /// guarda en memoria hasta que el manejador la toma (<see cref="TomarEntrada"/>). Devuelve null si el envío no existe.
+    /// Si ya hay una en cola o en curso para ese envío, la devuelve con <c>Nueva = false</c> sin cambiar su entrada.
+    /// </summary>
+    /// <exception cref="ReglaNegocioException">Esta API no lleva la cola, la tarea no es de un envío o no tiene manejador, sin
+    /// carpeta Curriculum, el envío no la admite o no cabe en el tope de hoy.</exception>
+    public async Task<(EjecucionAgente Ejecucion, bool Nueva)?> EncolarDeEnvioAsync(TareaAgente tarea, int envioId, string entrada,
+        CancellationToken cancelacion = default)
+    {
+        if (!_guardia.LlevaLaCola) throw new ReglaNegocioException(_guardia.Motivo ?? MensajesEjecucion.ColaSinArrancar);
+        using var ambito = _ambitos.CreateScope();
+        if (Manejador(ambito.ServiceProvider, tarea) is not IManejadorTareaDeEnvio manejador)
+            throw new ReglaNegocioException(MensajesEjecucion.SinManejador);
+        if (await manejador.ValidarEnvioAsync(envioId, cancelacion) is not { } candidaturaId) return null;
+        if (!_rutas.HayCarpeta) throw new ReglaNegocioException(RutasCurriculum.MensajeSinCarpeta);
+        var parametros = JsonSerializer.Serialize(new { candidaturaId, envioId });
+        return await CrearAsync(manejador.Definicion, parametros, candidaturaId, envioId, entrada, cancelacion);
+    }
+
+    /// <summary>La entrada de <see cref="EncolarDeEnvioAsync"/>, que deja de estar en memoria; null si no la hay (o ya se tomó).</summary>
+    internal string? TomarEntrada(int ejecucionId) => _entradas.TryRemove(ejecucionId, out var entrada) ? entrada : null;
+
+    /// <summary>
+    /// Crea la ejecución en cola dentro del <see cref="Cerrojo"/>, o devuelve la que ya está en cola o en curso de la misma
+    /// tarea, candidatura y envío (doble clic), si cabe en el tope de hoy.
+    /// </summary>
+    private async Task<(EjecucionAgente Ejecucion, bool Nueva)> CrearAsync(DefinicionTarea definicion, string parametros,
+        int? candidaturaId, int? envioId, string? entrada, CancellationToken cancelacion)
+    {
+        var tarea = definicion.Tarea;
         await Cerrojo.WaitAsync(cancelacion);
         try
         {
             await using var db = await _factory.CreateDbContextAsync(cancelacion);
             var activa = await db.EjecucionesAgente
-                .Where(e => e.Tarea == tarea && e.CandidaturaId == candidaturaId
+                .Where(e => e.Tarea == tarea && e.CandidaturaId == candidaturaId && e.EnvioId == envioId
                     && (e.Estado == EstadoEjecucion.EnCola || e.Estado == EstadoEjecucion.EnCurso))
                 .OrderBy(e => e.Id)
                 .FirstOrDefaultAsync(cancelacion);
@@ -86,14 +123,16 @@ public sealed class ColaEjecuciones
             if (!ReglasGasto.CabeEnElTope(gasto.Dia.Gastado, gasto.Reservado, definicion.PresupuestoUsd, _opciones.TopeGastoDiarioUsd))
                 throw new ReglaNegocioException(MensajesEjecucion.TopeDiario);
 
-            var parametros = candidaturaId is { } id ? JsonSerializer.Serialize(new { candidaturaId = id }) : "{}";
             var ejecucion = EjecucionAgente.Nueva(tarea, parametros, definicion.PresupuestoUsd,
                 (int)definicion.TiempoMaximo.TotalSeconds, definicion.Modelo, ahora, candidaturaId);
+            ejecucion.EnvioId = envioId;
             // Solo espera su turno si hay otra delante; con la cola vacía empieza enseguida (sin motivo de espera).
             if (await db.EjecucionesAgente.AnyAsync(e => e.Estado == EstadoEjecucion.EnCola || e.Estado == EstadoEjecucion.EnCurso, cancelacion))
                 ejecucion.Esperar(MotivoEspera.Turno, null);
             db.EjecucionesAgente.Add(ejecucion);
             await db.SaveChangesAsync(cancelacion);
+            // Antes de avisar al procesador, que es quien la toma.
+            if (entrada is not null) _entradas[ejecucion.Id] = entrada;
             Avisar(ejecucion.Id);
             return (ejecucion, true);
         }
@@ -223,6 +262,7 @@ public sealed class ColaEjecuciones
 
             await PedirCancelacionAsync(db, ejecucion, cancelacion);
             await db.SaveChangesAsync(cancelacion);
+            if (ejecucion.EsTerminal) _entradas.TryRemove(id, out _);
             await CortarAsync(ejecucion);
             return ejecucion;
         }
