@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using RadarEmpleo.Api.Seguridad;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Movil;
@@ -23,11 +24,16 @@ public class MovilController(DispositivosMovilService dispositivos) : Controller
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public VinculoMovilDto Vincular(VincularMovilRequest peticion) => dispositivos.CrearVinculo(peticion.Nombre);
 
-    /// <summary>El móvil canjea el código del QR por su token, que solo se da esta vez.</summary>
+    /// <summary>
+    /// El móvil canjea el código del QR por su token, que solo se da esta vez. Como mucho <see cref="LimiteCanjear.PorMinuto"/>
+    /// por minuto entre todos los móviles (si no, 429).
+    /// </summary>
     [HttpPost("canjear")]
+    [EnableRateLimiting(LimiteCanjear.Politica)]
     [RequestSizeLimit(CanjearCodigoMovilRequest.TamanoMaximo)]
     [ProducesResponseType<MovilVinculadoDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public Task<MovilVinculadoDto> Canjear(CanjearCodigoMovilRequest peticion) => dispositivos.CanjearAsync(peticion.Codigo);
 
     /// <summary>Los móviles vinculados.</summary>
