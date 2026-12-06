@@ -17,7 +17,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { Subscription } from 'rxjs';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
-import { cuentaAtras } from '../../../correo/utils/textos-correo';
+import { cuentaAtras } from '../../../shared/utils/cuenta-atras';
 import { horaMadrid } from '../../../shared/utils/fechas-madrid';
 import { mensajeError, obligatorio } from '../../../shared/utils/validadores';
 import { DispositivosMovilService } from '../../services/dispositivos-movil.service';
