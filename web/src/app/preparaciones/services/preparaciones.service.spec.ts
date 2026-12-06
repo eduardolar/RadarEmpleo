@@ -199,6 +199,12 @@ describe('PreparacionesService', () => {
         'ConFallos',
         { estado: 'Lista', paso: 5, veredicto: 'Corregir', aceptadaPorEduardo: true },
       ],
+      [
+        'volverARevisar',
+        'volver-a-revisar',
+        'Lista',
+        { estado: 'Revisando', paso: 3, revisandoOtraVez: true },
+      ],
     ] as const)('%s: POST con {} a /%s', (metodo, ruta, antes, respuesta) => {
       const preparacion = crearPreparacion({ id: 5, estado: antes });
       const despuesDeOperar = despues(10, { id: 5, ...respuesta });
@@ -234,6 +240,41 @@ describe('PreparacionesService', () => {
       service.cargarDeCandidatura(12).subscribe();
       http.expectOne(URL_DE_CANDIDATURA).flush([lista]);
       expect(terminadas).toEqual([lista]);
+    });
+
+    it('una «Volver a revisar» que se cancela vuelve como estaba y se sabe que no salió', () => {
+      const terminadas: Preparacion[] = [];
+      service.terminada$.subscribe((p) => terminadas.push(p));
+      const lista = crearPreparacion({ estado: 'Lista', paso: 2, puedeVolverARevisar: true });
+      service.volverARevisar(lista).subscribe();
+      const revisando = despues(5, { estado: 'Revisando', paso: 3, revisandoOtraVez: true });
+      http.expectOne(`${URL_PREPARACIONES}/1/volver-a-revisar`).flush(revisando);
+
+      service.cancelar(revisando).subscribe();
+      const deVuelta = despues(9, {
+        estado: 'Lista',
+        paso: 3,
+        avisoRevision: 'Se canceló la revisión: la preparación sigue como estaba.',
+      });
+      http.expectOne(`${URL_PREPARACIONES}/1/cancelar`).flush(deVuelta);
+
+      expect(terminadas).toEqual([deVuelta]);
+      expect(service.revisionNoSalio(deVuelta)).toBe(true);
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS * 2);
+      ninguno();
+    });
+
+    it('quedarse así una ConFallos que aún trae el aviso de una revisión vieja no cuenta como revisión que no salió', () => {
+      const terminadas: Preparacion[] = [];
+      service.terminada$.subscribe((p) => terminadas.push(p));
+      const conFallos = crearPreparacion({ estado: 'ConFallos', paso: 3, avisoRevision: 'Falló.' });
+
+      service.usarIgualmente(conFallos).subscribe();
+      const lista = despues(10, { estado: 'Lista', paso: 3, avisoRevision: 'Falló.' });
+      http.expectOne(`${URL_PREPARACIONES}/1/usar-igualmente`).flush(lista);
+
+      expect(terminadas).toEqual([lista]);
+      expect(service.revisionNoSalio(lista)).toBe(false);
     });
 
     it('cancelar una que se sigue avisa por terminada$ una sola vez', () => {

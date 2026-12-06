@@ -83,6 +83,9 @@ export class PreparacionesService {
   private readonly _perdida = new Subject<number>();
   readonly perdida$ = this._perdida.asObservable();
 
+  /** Las que han salido por `terminada$` al volver como estaban de una «Volver a revisar» que no salió */
+  private readonly revisionesNoSalidas = new WeakSet<Preparacion>();
+
   private readonly seguidas = new Set<number>();
   private readonly empresas = new Map<number, string>();
   private readonly operaciones = new Set<string>();
@@ -237,6 +240,19 @@ export class PreparacionesService {
     return this.operar(preparacion, 'usar-igualmente');
   }
 
+  /** En Lista o ConFallos, revisa otra vez sus documentos (solo el revisor). Mismo id */
+  volverARevisar(preparacion: Preparacion): Observable<Preparacion> {
+    return this.operar(preparacion, 'volver-a-revisar');
+  }
+
+  /**
+   * Una que sale por `terminada$` ha vuelto a como estaba porque «Volver a revisar» falló o se canceló: su
+   * `avisoRevision` dice por qué. Sin esto no se distingue de una Lista que ya traía el aviso de antes
+   */
+  revisionNoSalio(preparacion: Preparacion): boolean {
+    return this.revisionesNoSalidas.has(preparacion);
+  }
+
   /**
    * «Ya lo he corregido»: la API vuelve a sacar el PDF del Word corregido a mano y lo deja como el que se
    * adjunta. `documento` es el PDF que tiene la vista: su `fechaAlta` le dice a la API qué versión se vio
@@ -253,7 +269,7 @@ export class PreparacionesService {
     );
   }
 
-  /** ¿Hay una cancelación, un reintento, un «usarla igualmente» o un «ya lo he corregido» de esa preparación esperando a la API? */
+  /** ¿Hay una cancelación, un reintento, un «usarla igualmente», un «volver a revisar» o un «ya lo he corregido» de esa preparación esperando a la API? */
   ocupada(id: number): boolean {
     return this.operaciones.has(claveOperacion(id));
   }
@@ -274,7 +290,12 @@ export class PreparacionesService {
    */
   private operar(
     preparacion: Preparacion,
-    accion: 'cancelar' | 'reintentar' | 'usar-igualmente' | `documentos/${string}/corregido`,
+    accion:
+      | 'cancelar'
+      | 'reintentar'
+      | 'usar-igualmente'
+      | 'volver-a-revisar'
+      | `documentos/${string}/corregido`,
     cuerpo: object = {},
   ): Observable<Preparacion> {
     return this.enviar(
@@ -357,6 +378,9 @@ export class PreparacionesService {
     const conocida = previa ?? operada;
     const cambiada = operada !== undefined && conocida?.estado !== preparacion.estado;
     if (seguida || cambiada) {
+      if (conocida?.revisandoOtraVez && preparacion.avisoRevision !== null) {
+        this.revisionesNoSalidas.add(preparacion);
+      }
       this._terminada.next(preparacion);
     }
   }

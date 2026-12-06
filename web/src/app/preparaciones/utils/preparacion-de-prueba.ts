@@ -44,6 +44,10 @@ export function crearPreparacion(cambios: Partial<Preparacion> = {}): Preparacio
     puedeCancelar: activa,
     puedeReintentar: estado === 'Error' || estado === 'ConFallos',
     puedeUsarIgualmente: estado === 'ConFallos' && !fallosDeReglas,
+    // Solo si la prueba lo pide: depende de más que el estado (ser la última, no tener envío…)
+    puedeVolverARevisar: false,
+    revisandoOtraVez: false,
+    avisoRevision: null,
     ...cambios,
   };
 }
