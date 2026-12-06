@@ -60,7 +60,9 @@ public sealed class ColaEjecuciones
     /// </summary>
     /// <exception cref="ReglaNegocioException">Esta API no lleva la cola (no se procesaría ni debe reservar presupuesto), tarea
     /// sin manejador, sin carpeta Curriculum, sin sitio en el tope de hoy, o es un paso de una preparación (Redactar,
-    /// Revisar), que solo se encola con su preparación (<see cref="EncolarAsync(int, int, CancellationToken)"/>).</exception>
+    /// Revisar), que solo se encola con su preparación (<see cref="EncolarAsync(int, int, CancellationToken)"/>), o es una
+    /// tarea con entrada (<see cref="IManejadorTareaConEntrada"/>): suelta o al reintentar ya no la tendría
+    /// (<see cref="MensajePideloDesdeSuPantalla"/>; las de un envío lo dicen en su propio <see cref="IManejadorTarea.ValidarAsync"/>).</exception>
     public async Task<(EjecucionAgente Ejecucion, bool Nueva)?> EncolarAsync(TareaAgente tarea, int? candidaturaId = null,
         CancellationToken cancelacion = default)
     {
@@ -69,6 +71,9 @@ public sealed class ColaEjecuciones
         if (!_guardia.LlevaLaCola) throw new ReglaNegocioException(_guardia.Motivo ?? MensajesEjecucion.ColaSinArrancar);
         using var ambito = _ambitos.CreateScope();
         var manejador = Manejador(ambito.ServiceProvider, tarea) ?? throw new ReglaNegocioException(MensajesEjecucion.SinManejador);
+        // Las de un envío (ResponderFormulario) siguen dando el mensaje de su manejador, como antes.
+        if (manejador is IManejadorTareaConEntrada and not IManejadorTareaDeEnvio)
+            throw new ReglaNegocioException(MensajePideloDesdeSuPantalla);
         if (!await manejador.ValidarAsync(candidaturaId, cancelacion)) return null;
         if (!_rutas.HayCarpeta) throw new ReglaNegocioException(RutasCurriculum.MensajeSinCarpeta);
 
@@ -187,6 +192,9 @@ public sealed class ColaEjecuciones
             if (p.EjecucionPendiente is not { } pendiente) throw new ReglaNegocioException(MensajePreparacionTerminada, CodigosPreparacion.NoActiva);
             if (pendiente.Paso != paso) throw new ReglaNegocioException(MensajeOtroPaso, CodigosPreparacion.Cambiada);
         }, cancelacion);
+
+    /// <summary>Una tarea con entrada pedida suelta o al reintentar: su entrada solo vive en memoria y ya no está.</summary>
+    public const string MensajePideloDesdeSuPantalla = "Vuelve a pedirlo desde su pantalla.";
 
     /// <summary>Redactar o Revisar pedidas sueltas, sin preparación.</summary>
     public const string MensajeSoloConPreparacion = "Esta tarea solo se lanza al preparar el CV y la carta de una candidatura.";

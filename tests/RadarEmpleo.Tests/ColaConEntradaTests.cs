@@ -69,7 +69,7 @@ public sealed class ColaConEntradaTests : IDisposable
         public DefinicionTarea Definicion { get; } = ManejadorDePrueba.SinCandidatura with { Tarea = TareaAgente.MejorarPerfil };
 
         public Task<bool> ValidarAsync(int? candidaturaId, CancellationToken cancelacion) =>
-            Task.FromException<bool>(new ReglaNegocioException("Pídelo desde su pantalla."));
+            throw new InvalidOperationException("La cola no lo llama con una tarea con entrada.");
 
         public Task<bool> ValidarEntradaAsync(int? candidaturaId, string entrada, CancellationToken cancelacion)
         {
@@ -166,6 +166,37 @@ public sealed class ColaConEntradaTests : IDisposable
 
         Assert.Equal((primera.Id, false), (otra.Id, nueva));
         Assert.Equal("Primera", _cola.TomarEntrada(primera.Id));
+        Assert.Equal(1, await ContarAsync());
+    }
+
+    [Fact]
+    public async Task SinCandidatura_ConUnaEnMarcha_DevuelveEsa_SinCambiarSuEntrada()
+    {
+        var (primera, _) = (await _cola.EncolarConEntradaAsync(TareaAgente.MejorarPerfil, null, null, "Primera",
+            TestContext.Current.CancellationToken))!.Value;
+
+        var (otra, nueva) = (await _cola.EncolarConEntradaAsync(TareaAgente.MejorarPerfil, null, null, "Segunda",
+            TestContext.Current.CancellationToken))!.Value;
+
+        Assert.Equal((primera.Id, false), (otra.Id, nueva));
+        Assert.Equal("Primera", _cola.TomarEntrada(primera.Id));
+        Assert.Equal(1, await ContarAsync());
+    }
+
+    [Fact]
+    public async Task SueltaOAlReintentar_LaColaPideRepetirlaDesdeSuPantalla()
+    {
+        var suelta = await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.EncolarAsync(TareaAgente.MejorarPerfil, null,
+            TestContext.Current.CancellationToken));
+        var (encolada, _) = (await _cola.EncolarConEntradaAsync(TareaAgente.MejorarPerfil, null, null, "Algo",
+            TestContext.Current.CancellationToken))!.Value;
+        await _cola.CancelarAsync(encolada.Id, TestContext.Current.CancellationToken);
+
+        var reintento = await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.ReintentarAsync(encolada.Id,
+            TestContext.Current.CancellationToken));
+
+        Assert.Equal((ColaEjecuciones.MensajePideloDesdeSuPantalla, ColaEjecuciones.MensajePideloDesdeSuPantalla),
+            (suelta.Message, reintento.Message));
         Assert.Equal(1, await ContarAsync());
     }
 
