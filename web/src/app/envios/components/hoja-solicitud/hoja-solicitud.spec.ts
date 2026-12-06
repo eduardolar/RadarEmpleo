@@ -15,7 +15,8 @@ import {
 } from './hoja-solicitud';
 
 const URL_HOJA = '/api/envios/5/hoja';
-const HASH = 'b'.repeat(64);
+// El mismo que el envío de prueba: la hoja está al día
+const HASH = 'a'.repeat(64);
 
 function portal(cambios: Partial<Envio> = {}): Envio {
   return crearEnvio({
@@ -235,6 +236,33 @@ describe('HojaSolicitud', () => {
     await fixture.whenStable();
     // El aviso sigue: explica por qué no se ha apuntado
     expect(elemento().querySelector('[role="alert"]')).not.toBeNull();
+  });
+
+  it('con la hoja vieja no deja decir que se envió y, si no se puede releer, deja volver a cargarla', async () => {
+    await crear(crearHoja());
+    boton('Ya la he enviado')!.click();
+    http
+      .expectOne('/api/envios/5/ya-la-he-enviado')
+      .flush({ codigo: 'ResumenCambiado' }, { status: 409, statusText: 'Conflict' });
+    const nuevo = portal({ hashResumen: 'd'.repeat(64) });
+    http.expectOne('/api/envios/5').flush(nuevo);
+    fixture.componentRef.setInput('envio', nuevo);
+    await fixture.whenStable();
+
+    expect(boton('Ya la he enviado')).toBeUndefined();
+    expect(texto()).toContain('Actualizando la hoja…');
+    http.expectOne(URL_HOJA).flush({ detail: 'Fallo.' }, { status: 500, statusText: 'Error' });
+    await fixture.whenStable();
+
+    // Se sigue viendo la hoja vieja, sin acciones, con el error y «Volver a cargar»
+    expect(texto()).toContain('Me interesa la oferta.');
+    expect(boton('Ya la he enviado')).toBeUndefined();
+    expect(texto()).toContain('No se ha podido cargar la hoja');
+    boton('Volver a cargar')!.click();
+    await fixture.whenStable();
+    http.expectOne(URL_HOJA).flush(crearHoja({ hashResumen: 'd'.repeat(64) }));
+    await fixture.whenStable();
+    expect(boton('Ya la he enviado')).toBeDefined();
   });
 
   it('con AdjuntoCambiado dice que se descarte o se marque enviada', async () => {

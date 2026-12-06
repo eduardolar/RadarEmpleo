@@ -82,9 +82,12 @@ export class HojaSolicitud {
   protected readonly copiado = signal('');
   protected readonly errorAccion = signal<string | null>(null);
   protected readonly operacion = computed(() => this.envios.operacionEn(this.envio().id));
+  /** La hoja que se ve es la del envío actual: con una vieja no se puede decir que se envió */
+  protected readonly alDia = computed(() => this.hoja()?.hashResumen === this.hashEnvio());
   protected readonly puedeActuar = computed(
     () =>
       this.acciones() &&
+      this.alDia() &&
       this.envio().puedeDecirQueLaEnviaste &&
       !!this.hoja()?.puedeDecirQueLaEnviaste,
   );
