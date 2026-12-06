@@ -12,11 +12,13 @@ import {
   Perfil,
   RespuestaHabitual,
 } from '../interfaces/perfil.interface';
-import { conRespuesta, preguntaHabitual } from '../utils/respuestas-habituales';
+import { conRespuesta, preguntaHabitual, seRecorta } from '../utils/respuestas-habituales';
 
 const URL_PERFIL = `${environment.apiUrl}/api/perfil`;
 
 export const TEXTO_PERFIL_NO_EDITABLE = 'Desde aquí no se puede cambiar tu perfil.';
+export const TEXTO_PREGUNTA_RECORTADA_REPETIDA =
+  'Esta pregunta es muy larga y, recortada, coincide con otra de tus respuestas habituales. Escríbela en tu perfil.';
 
 /** El perfil de búsqueda en signals. Desde el PC se puede cambiar el cuerpo de una sección cada vez */
 @Injectable({ providedIn: 'root' })
@@ -115,6 +117,18 @@ export class PerfilService {
           pregunta: preguntaHabitual(nueva.pregunta),
           respuesta: nueva.respuesta.trim(),
         };
+        // Recortada, puede coincidir con la de otra pregunta larga: no se pisa sin avisar
+        const clave = limpia.pregunta.toLowerCase();
+        if (
+          seRecorta(nueva.pregunta) &&
+          respuestas.some((r) => r.pregunta.toLowerCase() === clave)
+        ) {
+          return throwError((): ErrorApi => ({
+            estado: 0,
+            mensaje: TEXTO_PREGUNTA_RECORTADA_REPETIDA,
+            errores: {},
+          }));
+        }
         return this.guardarRespuestasHabituales(perfil.hash, conRespuesta(respuestas, limpia));
       }),
     );

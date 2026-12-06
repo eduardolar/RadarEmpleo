@@ -23,8 +23,17 @@ export function conRespuesta(
  * del archivo) ni «\» al final, limpia y, si pasa de lo que admite la API, recortada con «…»
  */
 export function preguntaHabitual(pregunta: string): string {
-  const limpia = limpiarPregunta(pregunta.replace(/\*/g, '')).replace(/\\+$/, '').trimEnd();
+  const limpia = limpiaDeFormulario(pregunta);
   return limpia.length > MAXIMO_PREGUNTA
     ? `${limpia.slice(0, MAXIMO_PREGUNTA - 1).trimEnd()}…`
     : limpia;
+}
+
+/** Si `preguntaHabitual` la recorta: dos preguntas largas distintas pueden quedar iguales */
+export function seRecorta(pregunta: string): boolean {
+  return limpiaDeFormulario(pregunta).length > MAXIMO_PREGUNTA;
+}
+
+function limpiaDeFormulario(pregunta: string): string {
+  return limpiarPregunta(pregunta.replace(/\*/g, '')).replace(/\\+$/, '').trimEnd();
 }

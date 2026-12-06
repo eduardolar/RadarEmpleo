@@ -4,7 +4,11 @@ import { TestBed } from '@angular/core/testing';
 import { ErrorApi } from '../../core/interfaces/error-api.interface';
 import { Perfil } from '../interfaces/perfil.interface';
 import { crearPerfil } from '../utils/perfil-de-prueba';
-import { PerfilService, TEXTO_PERFIL_NO_EDITABLE } from './perfil.service';
+import {
+  PerfilService,
+  TEXTO_PERFIL_NO_EDITABLE,
+  TEXTO_PREGUNTA_RECORTADA_REPETIDA,
+} from './perfil.service';
 
 describe('PerfilService', () => {
   let service: PerfilService;
@@ -350,6 +354,30 @@ describe('PerfilService', () => {
         .expectOne('/api/perfil')
         .flush(crearPerfil({ editable: false, motivoNoEditable: 'La edición está apagada.' }));
       expect(otro.error?.mensaje).toBe('La edición está apagada.');
+    });
+
+    it('una pregunta larga que, recortada, coincide con otra que ya tienes no se guarda', () => {
+      const larga = `¿${'a'.repeat(250)}?`;
+      const recortada = `¿${'a'.repeat(198)}…`;
+      const resultado = anadir(larga, 'Sí.');
+      http.expectOne('/api/perfil').flush(
+        crearPerfil({
+          editable: true,
+          respuestasHabituales: {
+            indice: 1,
+            respuestas: [{ pregunta: recortada, respuesta: 'No.' }],
+            motivoSoloTexto: null,
+          },
+        }),
+      );
+      expect(resultado.error?.mensaje).toBe(TEXTO_PREGUNTA_RECORTADA_REPETIDA);
+
+      // Sin otra igual, se guarda recortada
+      anadir(larga, 'Sí.');
+      http.expectOne('/api/perfil').flush(crearPerfil({ editable: true }));
+      const peticion = http.expectOne('/api/perfil/respuestas-habituales');
+      expect(peticion.request.body.respuestas).toEqual([{ pregunta: recortada, respuesta: 'Sí.' }]);
+      peticion.flush(crearPerfil({ editable: true }));
     });
 
     it('quita los asteriscos de la pregunta antes de guardarla', () => {
