@@ -179,7 +179,7 @@ var app = builder.Build();
 ConfiguracionLocal.QuitarEnDemo((IConfigurationManager)app.Configuration);
 ConfiguracionDemo.ExigirModoValido(app.Configuration);
 
-// Antes de abrir la BD: la demo, en Production, con su BD y su Curriculum, solo por «Publico», sin agentes y con los
+// Antes de abrir la BD: en Local, un AllowedHosts concreto; la demo, en Production, con su BD y su Curriculum, solo por «Publico», sin agentes y con los
 // servicios peligrosos apagados; una ruta que parezca una cadena de conexión no se admite, y el ejecutor y el correo
 // falsos nunca con la BD por defecto ni en la demo.
 ConfiguracionDemo.ExigirArranqueSeguro(app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value,

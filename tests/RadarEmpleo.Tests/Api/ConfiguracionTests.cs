@@ -80,6 +80,31 @@ public sealed class ConfiguracionTests : IDisposable
         Assert.DoesNotContain(configuracion.Sources, f => f is FileConfigurationSource { Path: ConfiguracionLocal.ArchivoDemo });
     }
 
+    /// <summary>
+    /// Arrancando la API desde otra carpeta no se carga <c>appsettings.json</c>: sin nada más, <c>AllowedHosts</c> sería «*».
+    /// En Local queda <see cref="ConfiguracionLocal.HostsPorDefecto"/>, por debajo de todo: cualquier configuración lo pisa.
+    /// </summary>
+    [Fact]
+    public void Anadir_EnLocal_SinAllowedHosts_PoneLosDeLaMaquina_YCualquierFuenteLosPisa()
+    {
+        Assert.Equal("localhost;127.0.0.1;[::1]", Construir([])["AllowedHosts"]);
+        Assert.Equal("radar.ejemplo.es", Construir([], """{ "AllowedHosts": "radar.ejemplo.es" }""")["AllowedHosts"]);
+        Assert.Equal("*", Construir(["--AllowedHosts=*"])["AllowedHosts"]);
+    }
+
+    /// <summary>La demo dice el suyo: ni se añade con el modo dicho antes, ni se queda si el modo llega después.</summary>
+    [Fact]
+    public void EnDemo_NoQuedanLosHostsPorDefecto()
+    {
+        Assert.Null(Construir(["--RadarEmpleo:Modo=Demo"])["AllowedHosts"]);
+
+        var configuracion = Construir([]);
+        configuracion.AddInMemoryCollection(new Dictionary<string, string?> { ["RadarEmpleo:Modo"] = "Demo" });
+        ConfiguracionLocal.QuitarEnDemo(configuracion);
+
+        Assert.Null(configuracion["AllowedHosts"]);
+    }
+
     /// <summary>El de la demo publicada: AllowedHosts concreto, sin modo (lo pone la imagen), sin el PC ni el móvil y sin agentes.</summary>
     [Fact]
     public void AppsettingsDemoDelProyecto_HostsConcretos_SinModo_SoloPublico()

@@ -185,12 +185,17 @@ public static class ConfiguracionDemo
     /// <see cref="ConfiguracionAgentes.EsLaDeVerdad"/>), una Curriculum propia (<see cref="RutasProtegidas.EsCurriculumDeLaDemo"/>), sin
     /// más endpoint que «Publico» (ni el del PC ni el del móvil), sin <c>urls</c>, <c>http_ports</c>, <c>https_ports</c> ni
     /// <c>preferHostingUrls</c>, con <c>AllowedHosts</c> concreto y con los agentes apagados. Lo que escucha de verdad se comprueba otra vez con el servidor
-    /// en marcha (<see cref="ComprobacionEscuchaDemo"/>). En Local no mira nada.
+    /// en marcha (<see cref="ComprobacionEscuchaDemo"/>). En Local solo mira que <c>AllowedHosts</c> sea concreto (si no lo
+    /// dice nadie, vale <see cref="ConfiguracionLocal.HostsPorDefecto"/>): nunca «*» ni vacío.
     /// </summary>
-    /// <exception cref="InvalidOperationException">La demo no puede arrancar así.</exception>
+    /// <exception cref="InvalidOperationException">La API no puede arrancar así.</exception>
     public static void ExigirArranqueSeguro(OpcionesRadar radar, OpcionesAgentes agentes, IConfiguration configuracion, string entorno)
     {
-        if (radar.Modo == ModoEjecucion.Local) return;
+        if (radar.Modo == ModoEjecucion.Local)
+        {
+            if (!HostsConcretos(configuracion["AllowedHosts"])) throw new InvalidOperationException(MensajeHostsPermitidosLocal);
+            return;
+        }
         if (!string.Equals(entorno, Environments.Production, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException(MensajeEntorno);
         if (string.IsNullOrWhiteSpace(radar.RutaBaseDatos)
             || ConfiguracionAgentes.CarpetasDatosPosibles().Any(carpeta => ConfiguracionAgentes.EsLaDeVerdad(radar.RutaBaseDatosEfectiva(), carpeta)))
@@ -216,6 +221,9 @@ public static class ConfiguracionDemo
 
     public const string MensajeHostsPermitidos =
         "En la demo, AllowedHosts tiene que decir los nombres concretos por los que se entra (separados por «;»), nunca «*» ni vacío.";
+
+    public const string MensajeHostsPermitidosLocal =
+        "AllowedHosts tiene que decir los nombres concretos por los que se entra a la API (separados por «;», como «localhost;127.0.0.1;[::1]»), nunca «*» ni vacío.";
 
     /// <summary>¿Dice <c>AllowedHosts</c> solo nombres concretos? Ni vacío, ni «*», ni comodines como «*.onrender.com».</summary>
     public static bool HostsConcretos(string? hosts)
