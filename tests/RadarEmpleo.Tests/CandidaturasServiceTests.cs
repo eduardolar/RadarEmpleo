@@ -99,7 +99,7 @@ public class CandidaturasServiceTests : ArnesSqliteTests
 
         Assert.Equal(primera.EmpresaId, segunda.EmpresaId);
         await using var db = CreateContext();
-        Assert.Equal(1, await db.Empresas.CountAsync());
+        Assert.Equal(1, await db.Empresas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -114,7 +114,7 @@ public class CandidaturasServiceTests : ArnesSqliteTests
 
         Assert.Equal("empresa", ex.Campo);
         await using var db = CreateContext();
-        Assert.Equal(0, await db.Empresas.CountAsync());
+        Assert.Equal(0, await db.Empresas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -153,8 +153,8 @@ public class CandidaturasServiceTests : ArnesSqliteTests
 
         Assert.Equal("enlace", ex.Campo);
         await using var db = CreateContext();
-        Assert.Equal(0, await db.Candidaturas.CountAsync());
-        Assert.Equal(0, await db.Empresas.CountAsync());
+        Assert.Equal(0, await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(0, await db.Empresas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -405,23 +405,23 @@ public class CandidaturasServiceTests : ArnesSqliteTests
             var importada = Candidatura.Nueva(empresa, "Importada", AhoraInicial, Origen.Registro);
             importada.ClaveImportacion = "acme|backend|2026-10-27";
             db.Candidaturas.Add(importada);
-            await db.SaveChangesAsync(); // dos NULL en el índice único: sin problema
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken); // dos NULL en el índice único: sin problema
         }
 
         await using (var db = CreateContext())
         {
-            var empresa = await db.Empresas.SingleAsync();
+            var empresa = await db.Empresas.SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
             var repetida = Candidatura.Nueva(empresa, "Importada otra vez", AhoraInicial, Origen.Registro);
             repetida.ClaveImportacion = "acme|backend|2026-10-27";
             db.Candidaturas.Add(repetida);
 
-            var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+            var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(TestContext.Current.CancellationToken));
             Assert.True(ErroresBaseDatos.EsViolacionUnica(error, out var detalle));
             Assert.Contains("Candidaturas.ClaveImportacion", detalle);
         }
 
         await using var lectura = CreateContext();
-        Assert.Equal(3, await lectura.Candidaturas.CountAsync());
+        Assert.Equal(3, await lectura.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -511,11 +511,11 @@ public class CandidaturasServiceTests : ArnesSqliteTests
         Assert.True(await _candidaturas.BorrarAsync(creada.Id));
 
         await using var db = CreateContext();
-        Assert.Equal(0, await db.Candidaturas.CountAsync());
-        Assert.Equal(0, await db.Notas.CountAsync());
-        Assert.Equal(0, await db.CambiosEstado.CountAsync());
-        Assert.Equal(0, await db.Recordatorios.CountAsync());
-        Assert.Equal(1, await db.Empresas.CountAsync());
+        Assert.Equal(0, await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(0, await db.Notas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(0, await db.CambiosEstado.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(0, await db.Recordatorios.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(1, await db.Empresas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -655,7 +655,7 @@ public class CandidaturasServiceTests : ArnesSqliteTests
         Assert.Equal(tras.FechaUltimoCambio, ficha.FechaUltimoCambio);
         Assert.Equal(llamadas, Exportador.Llamadas);
         await using var db = Factory.CreateDbContext();
-        Assert.False(await db.Empresas.AnyAsync(e => e.Nombre == "Empresa nueva"));
+        Assert.False(await db.Empresas.AnyAsync(e => e.Nombre == "Empresa nueva", cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]

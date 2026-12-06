@@ -62,7 +62,7 @@ public sealed class BucleEvaluacionTests : IDisposable
     [Fact]
     public async Task Completa_Da0YElResumenConTodas()
     {
-        var codigo = await Evaluar();
+        var codigo = await Evaluar(TestContext.Current.CancellationToken);
 
         Assert.Equal(BucleEvaluacion.CodigoBien, codigo);
         Assert.Contains("Evaluadas: 3 de 3. Completa.", Resumen);
@@ -77,7 +77,7 @@ public sealed class BucleEvaluacionTests : IDisposable
     {
         EnLaOferta("oferta-02", _ => throw new IOException("Disco roto a mitad."));
 
-        var codigo = await Evaluar();
+        var codigo = await Evaluar(TestContext.Current.CancellationToken);
 
         Assert.Equal(BucleEvaluacion.CodigoError, codigo);
         var resumen = Resumen;
@@ -98,7 +98,7 @@ public sealed class BucleEvaluacionTests : IDisposable
         var codigo = await BucleEvaluacion.EjecutarAsync(
             new EntradaEvaluacion(DefinicionesTareas.AnalizarEncaje, Casos,
                 caso => caso.Id == "oferta-02" ? throw new FileNotFoundException("Falta la oferta.") : "Prompt", _salida, 5m, "hash", Json),
-            _ejecutor, _reloj, _consola, _errores, default);
+            _ejecutor, _reloj, _consola, _errores, TestContext.Current.CancellationToken);
 
         Assert.Equal(BucleEvaluacion.CodigoError, codigo);
         Assert.Contains("Evaluadas: 1 de 3. Cortada por un error (Falta la oferta.).", Resumen);
@@ -116,7 +116,7 @@ public sealed class BucleEvaluacionTests : IDisposable
             return Task.CompletedTask;
         });
 
-        await Evaluar();
+        await Evaluar(TestContext.Current.CancellationToken);
 
         Assert.NotNull(parcial);
         Assert.Contains("Evaluadas: 1 de 3. " + BucleEvaluacion.ParadaEnCurso, parcial);
@@ -167,7 +167,7 @@ public sealed class BucleEvaluacionTests : IDisposable
         // Una carpeta con el nombre del resumen: ni el parcial ni el final se pueden escribir.
         Directory.CreateDirectory(Path.Combine(_salida, "resumen.md"));
 
-        var codigo = await Evaluar();
+        var codigo = await Evaluar(TestContext.Current.CancellationToken);
 
         Assert.Equal(BucleEvaluacion.CodigoError, codigo);
         var errores = _errores.ToString();
@@ -198,7 +198,7 @@ public sealed class BucleEvaluacionTests : IDisposable
 
         var codigo = await BucleEvaluacion.EjecutarAsync(
             new EntradaEvaluacion(DefinicionesTareas.AnalizarEncaje, Casos, caso => "Prompt de " + caso.Id, _salida, 5m, "hash", Json),
-            ejecutor, _reloj, _consola, _errores, default);
+            ejecutor, _reloj, _consola, _errores, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, codigo);
         Assert.Contains("Evaluadas: 0 de 3. No se encuentra claude.exe (usa --ruta-claude). No se ha lanzado nada.", Resumen);
@@ -210,7 +210,7 @@ public sealed class BucleEvaluacionTests : IDisposable
     public async Task ElTope_CortaAntesDeLanzarLaQueNoCabe_YDa0()
     {
         // 0,75 deja lanzar una (0,10 gastado); la segunda ya no cabe con su presupuesto y el margen.
-        var codigo = await Evaluar(tope: 0.75m);
+        var codigo = await Evaluar(tope: 0.75m, corte: TestContext.Current.CancellationToken);
 
         Assert.Equal(BucleEvaluacion.CodigoBien, codigo);
         Assert.Contains("Evaluadas: 1 de 3. Cortada por el tope de gasto", Resumen);

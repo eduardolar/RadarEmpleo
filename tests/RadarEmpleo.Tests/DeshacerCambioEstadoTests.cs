@@ -224,7 +224,7 @@ public class DeshacerCambioEstadoTests : ArnesSqliteTests
 
         Assert.DoesNotContain(detalle.Historial, h => h.A == EstadoCandidatura.Entrevista);
         await using var db = CreateContext();
-        var fila = Assert.Single(await db.CambiosEstado.Where(h => h.CandidaturaId == creada.Id).ToListAsync());
+        var fila = Assert.Single(await db.CambiosEstado.Where(h => h.CandidaturaId == creada.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Null(fila.De);
         Assert.Null(detalle.FechaEnvio);
     }
@@ -321,7 +321,7 @@ public class DeshacerCambioEstadoTests : ArnesSqliteTests
         await CambiarAsync(creada.Id, EstadoCandidatura.Cerrada);
 
         await using var db = CreateContext();
-        var historial = await db.CambiosEstado.AsNoTracking().OrderBy(h => h.Id).ToListAsync();
+        var historial = await db.CambiosEstado.AsNoTracking().OrderBy(h => h.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         var seguimiento = Assert.Single(await RecordatoriosAsync());
         Assert.Equal(seguimiento.Id, historial[1].SeguimientoCreadoId);
         Assert.Equal(seguimiento.Id, historial[2].SeguimientoCerradoId);

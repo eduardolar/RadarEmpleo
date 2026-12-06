@@ -246,15 +246,15 @@ public sealed class ExportadorRadarEnviosTests : ArnesSqliteTests, IDisposable
     {
         await SembrarAsync(EstadoEnvio.Enviada, new DateTime(2026, 9, 2, 8, 0, 0, DateTimeKind.Utc));
         var registro = _rutas.Registro!;
-        await File.WriteAllTextAsync(registro, "# Ofertas enviadas\n\n| Fecha | Empresa |\n|---|---|\n| 2026-09-01 | Acme |\n");
-        var hashAntes = SHA256.HashData(await File.ReadAllBytesAsync(registro));
+        await File.WriteAllTextAsync(registro, "# Ofertas enviadas\n\n| Fecha | Empresa |\n|---|---|\n| 2026-09-01 | Acme |\n", TestContext.Current.CancellationToken);
+        var hashAntes = SHA256.HashData(await File.ReadAllBytesAsync(registro, TestContext.Current.CancellationToken));
         var fechaAntes = File.GetLastWriteTimeUtc(registro);
 
         // Bloqueado para todos mientras se exporta: si la app lo abriera, ni para leer, la exportación fallaría.
         await using (var bloqueo = new FileStream(registro, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             Assert.Equal(Cabecera.Length, (await ExportarAsync()).IndexOf("| 2026-09-02 10:00 | Acme |", StringComparison.Ordinal));
 
-        Assert.Equal(hashAntes, SHA256.HashData(await File.ReadAllBytesAsync(registro)));
+        Assert.Equal(hashAntes, SHA256.HashData(await File.ReadAllBytesAsync(registro, TestContext.Current.CancellationToken)));
         Assert.Equal(fechaAntes, File.GetLastWriteTimeUtc(registro));
     }
 }
