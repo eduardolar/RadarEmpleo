@@ -13,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Api.Seguridad;
+using RadarEmpleo.Services.Avisos;
 using RadarEmpleo.Services.Correo;
 using RadarEmpleo.Services.Curriculum;
 
@@ -68,6 +69,9 @@ public sealed class FabricaApi : WebApplicationFactory<Program>
 
     /// <summary>El Graph falso del envío de correos (solo en modo Local).</summary>
     public EnviadorCorreoFalso EnviadorCorreo => (EnviadorCorreoFalso)Services.GetRequiredService<IEnviadorCorreo>();
+
+    /// <summary>El emisor falso de los avisos al móvil (solo en modo Local).</summary>
+    public EmisorAvisosFalso EmisorAvisos => (EmisorAvisosFalso)Services.GetRequiredService<IEmisorAvisos>();
 
     /// <summary>Carpeta con los datos inventados que acompañan a los tests.</summary>
     public static string CarpetaDatosEjemplo => Path.Combine(AppContext.BaseDirectory, "datos-ejemplo");
@@ -160,7 +164,11 @@ public sealed class FabricaApi : WebApplicationFactory<Program>
             // (ni ClientId: el correo queda sin configurar).
             ["Correo:ClientId"] = ClientIdDePrueba,
             ["Correo:Proveedor"] = _modo == "Local" ? "Falso" : "Graph",
-            ["Correo:CarpetaToken"] = CarpetaToken
+            ["Correo:CarpetaToken"] = CarpetaToken,
+            // Los avisos, siempre con el emisor falso y las claves en la carpeta temporal: ningún test manda un aviso de
+            // verdad ni toca la carpeta de las claves de verdad.
+            ["Avisos:Proveedor"] = _modo == "Local" ? "Falso" : "WebPush",
+            ["Avisos:CarpetaClaves"] = Path.Combine(_carpetaDatos, "avisos")
         };
         // La demo solo arranca con el endpoint «Publico»: los de appsettings.json se apagan dejándolos vacíos, como al desplegar.
         if (_modo != "Local")
