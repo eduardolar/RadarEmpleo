@@ -141,7 +141,24 @@ public sealed record PreparacionDto(
     decimal CosteUsd, string? Error, EstadoPreparacion? EstadoAlFallar,
     DateTime FechaAlta, DateTime? Inicio, DateTime FechaEstado, DateTime? Fin,
     bool PuedeCancelar, bool PuedeReintentar, bool PuedeUsarIgualmente,
-    bool PuedeVolverARevisar, bool RevisandoOtraVez, string? AvisoRevision, bool RevisionCancelada);
+    bool PuedeVolverARevisar, bool RevisandoOtraVez, string? AvisoRevision, bool RevisionCancelada)
+{
+    /// <summary>
+    /// La misma preparación como la ve el móvil (D6 y D7 de la F12): sin acciones, de los archivos solo el nombre (sin su
+    /// ruta ni su carpeta de Curriculum) y de los fallos sin la cita del documento. Los cambios, los puentes, las dudas y el
+    /// veredicto sí van.
+    /// </summary>
+    public PreparacionDto ParaElMovil() => this with
+    {
+        CvPartidaRuta = CvPartidaRuta[(CvPartidaRuta.LastIndexOf('/') + 1)..],
+        Fallos = Fallos.Select(f => f with { Cita = null }).ToList(),
+        Documentos = Documentos.Select(d => d with { RutaRelativa = d.NombreArchivo, Carpeta = "" }).ToList(),
+        PuedeCancelar = false,
+        PuedeReintentar = false,
+        PuedeUsarIgualmente = false,
+        PuedeVolverARevisar = false
+    };
+}
 
 /// <summary>
 /// «Ya lo he corregido»: <c>POST /api/preparaciones/{id}/documentos/{tipo}/corregido</c>.

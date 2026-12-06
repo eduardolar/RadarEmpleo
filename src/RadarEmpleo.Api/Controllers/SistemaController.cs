@@ -22,8 +22,8 @@ namespace RadarEmpleo.Api.Controllers;
 /// <param name="NombreArchivos">La persona de los nombres de los CV y cartas (<c>Preparacion:NombreArchivos</c>), para que
 /// el front la quite al enseñarlos. Null si no está configurada: el nombre nunca va en el código.</param>
 /// <param name="VerPreparaciones">Si desde esta petición se pueden ver las preparaciones del CV y la carta
-/// (<c>[LecturaAgentes]</c>): en Local, como <paramref name="AgentesDisponibles"/>; en la demo, siempre (sin poder lanzar
-/// nada).</param>
+/// (<c>[LecturaAgentes]</c>): en Local, como <paramref name="AgentesDisponibles"/> y, desde el móvil, también (en lectura);
+/// en la demo, siempre (sin poder lanzar nada).</param>
 public sealed record SistemaInfoDto(ModoEjecucion Modo, bool AgentesHabilitados, string Version, bool AgentesDisponibles,
     bool DesdeElPc, bool CorreoDisponible, string? NombreArchivos, bool VerPreparaciones);
 

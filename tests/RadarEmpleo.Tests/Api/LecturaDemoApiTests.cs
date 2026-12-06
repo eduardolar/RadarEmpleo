@@ -14,7 +14,7 @@ namespace RadarEmpleo.Tests.Api;
 /// <summary>
 /// La demo de solo lectura (F13, PR 8a): las preparaciones se ven desde cualquier canal (<c>[LecturaAgentes]</c>) sin poder
 /// lanzar nada, <c>/api/sistema/info</c> lo dice con <c>verPreparaciones</c>, y los documentos y la importación no cambian
-/// nada (<c>[NoEnDemo]</c>). En Local, todo como antes: por el móvil las preparaciones siguen dando 403 y lo demás funciona.
+/// nada (<c>[NoEnDemo]</c>). En Local, el móvil también las lee (F12, D6; lo prueba <c>EsperanTuOkApiTests</c>) y lo demás funciona.
 /// </summary>
 public sealed class LecturaDemoApiTests
 {
@@ -51,13 +51,17 @@ public sealed class LecturaDemoApiTests
         Assert.Equal(motivoOpciones, await ProhibidoAsync(await http.GetAsync($"/api/candidaturas/{s.Candidatura}/preparaciones/opciones", TestContext.Current.CancellationToken)));
     }
 
-    /// <summary>En Local, ver las preparaciones sigue pidiendo lo mismo que usarlas: el PC con los agentes encendidos.</summary>
+    /// <summary>
+    /// En Local, ver las preparaciones pide lo mismo que usarlas (el PC con los agentes encendidos), salvo desde el móvil, que
+    /// las lee aunque no pueda usar los agentes (F12, D6).
+    /// </summary>
     [Theory]
     [InlineData(CanalPeticion.Local, true, null)]
     [InlineData(CanalPeticion.Local, false, DisponibilidadAgentes.MensajeApagados)]
-    [InlineData(CanalPeticion.Remoto, true, DisponibilidadAgentes.MensajeSoloPc)]
+    [InlineData(CanalPeticion.Remoto, true, null)]
+    [InlineData(CanalPeticion.Remoto, false, null)]
     [InlineData(CanalPeticion.Publico, true, DisponibilidadAgentes.MensajeSoloPc)]
-    public async Task EnLocal_LasPreparacionesSoloSeLeenDesdeElPcConAgentes(CanalPeticion canal, bool agentes, string? motivo)
+    public async Task EnLocal_LasPreparacionesSeLeenDesdeElPcConAgentes_YDesdeElMovil(CanalPeticion canal, bool agentes, string? motivo)
     {
         using var fabrica = new FabricaApi(canal: canal, agentes: agentes);
         using var http = fabrica.CreateClient();
@@ -97,7 +101,8 @@ public sealed class LecturaDemoApiTests
     [InlineData("Demo", CanalPeticion.Publico, false, true)]
     [InlineData("Local", CanalPeticion.Local, true, true)]
     [InlineData("Local", CanalPeticion.Local, false, false)]
-    [InlineData("Local", CanalPeticion.Remoto, true, false)]
+    [InlineData("Local", CanalPeticion.Remoto, true, true)]
+    [InlineData("Local", CanalPeticion.Remoto, false, true)]
     [InlineData("Local", CanalPeticion.Publico, true, false)]
     public async Task SistemaInfo_VerPreparaciones(string modo, CanalPeticion canal, bool agentes, bool esperado)
     {
@@ -106,8 +111,8 @@ public sealed class LecturaDemoApiTests
 
         var info = await http.GetFromJsonAsync<JsonElement>("/api/sistema/info", cancellationToken: TestContext.Current.CancellationToken);
 
-        // En la demo se ven, pero nunca se lanzan.
-        Assert.Equal((esperado, esperado && modo == "Local"),
+        // En la demo y desde el móvil se ven, pero nunca se lanzan.
+        Assert.Equal((esperado, esperado && modo == "Local" && canal == CanalPeticion.Local),
             (info.GetProperty("verPreparaciones").GetBoolean(), info.GetProperty("agentesDisponibles").GetBoolean()));
     }
 

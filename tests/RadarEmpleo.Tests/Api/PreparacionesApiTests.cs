@@ -1167,22 +1167,23 @@ public sealed class PreparacionesApiTests
         await SinCambiosAsync(fabrica, deReglas, EstadoPreparacion.ConFallos);
     }
 
-    public static TheoryData<string, string> Endpoints => new()
+    /// <summary>Los de las preparaciones y si son de solo leer (esos, desde el móvil, se pueden: F12, D6).</summary>
+    public static TheoryData<string, string, bool> Endpoints => new()
     {
-        { "GET", "/api/candidaturas/1/preparaciones/opciones" },
-        { "GET", "/api/candidaturas/1/preparaciones" },
-        { "POST", "/api/candidaturas/1/preparaciones" },
-        { "GET", "/api/preparaciones?activas=true" },
-        { "GET", "/api/preparaciones/1" },
-        { "POST", "/api/preparaciones/1/cancelar" },
-        { "POST", "/api/preparaciones/1/reintentar" },
-        { "POST", "/api/preparaciones/1/usar-igualmente" },
-        { "POST", "/api/preparaciones/1/volver-a-revisar" },
+        { "GET", "/api/candidaturas/1/preparaciones/opciones", false },
+        { "GET", "/api/candidaturas/1/preparaciones", true },
+        { "POST", "/api/candidaturas/1/preparaciones", false },
+        { "GET", "/api/preparaciones?activas=true", true },
+        { "GET", "/api/preparaciones/1", true },
+        { "POST", "/api/preparaciones/1/cancelar", false },
+        { "POST", "/api/preparaciones/1/reintentar", false },
+        { "POST", "/api/preparaciones/1/usar-igualmente", false },
+        { "POST", "/api/preparaciones/1/volver-a-revisar", false },
     };
 
     [Theory]
     [MemberData(nameof(Endpoints))]
-    public async Task DesdeElMovilOSinAgentes_Da403YNoCreaNada(string metodo, string url)
+    public async Task DesdeElMovilOSinAgentes_Da403YNoCreaNada(string metodo, string url, bool lectura)
     {
         foreach (var (canal, agentes, motivo) in new[]
                  {
@@ -1190,6 +1191,7 @@ public sealed class PreparacionesApiTests
                      (CanalPeticion.Local, false, DisponibilidadAgentes.MensajeApagados)
                  })
         {
+            if (lectura && canal == CanalPeticion.Remoto) continue;
             using var fabrica = Fabrica(canal, agentes);
             using var http = fabrica.CreateClient();
             var id = await CandidaturaAsync(fabrica);
