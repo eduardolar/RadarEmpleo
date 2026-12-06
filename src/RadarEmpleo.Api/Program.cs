@@ -251,13 +251,15 @@ using (var scope = app.Services.CreateScope())
 app.UseCabecerasSeguridad();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
-// Funnel (internet), 403 siempre; en Local, lo que no llega ni por el canal del PC ni por el del móvil, también (F12).
-app.UseMiddleware<GuardiaCanalesMiddleware>();
 // En la demo: la IP real detrás del proxy, el cuerpo de 64 KB como mucho y el limitador por IP. En Local, nada.
 ProteccionDemo.Usar(app);
-// Por el remoto (el móvil), /api y /health solo con el token de un móvil vinculado (F12). La demo no tiene remoto.
+// Solo en Local (la demo no tiene remoto ni Tailscale), F12: lo que llega por Funnel o no llega ni por el canal del PC ni
+// por el del móvil, 403; por el remoto (el móvil), /api y /health solo con el token de un móvil vinculado.
 if (app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value.Modo == ModoEjecucion.Local)
+{
+    app.UseMiddleware<GuardiaCanalesMiddleware>();
     app.UseMiddleware<TokenMovilMiddleware>();
+}
 
 // Documentación de la API: /openapi/v1.json y la interfaz de Scalar en /scalar. Solo en Development, en modo Local Y
 // solo por el endpoint «Local»: «dotnet run» arranca en Development, así que el entorno solo no basta; por el remoto (el

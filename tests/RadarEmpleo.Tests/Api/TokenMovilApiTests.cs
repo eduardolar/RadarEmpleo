@@ -172,12 +172,12 @@ public sealed partial class TokenMovilApiTests
         await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, tokenFalso,
             cabeceras: [("X-Forwarded-For", "203.0.113.9, 100.101.102.103")]));
         for (var i = 0; i < 50; i++) await Es401(await Enviar(http, HttpMethod.Get, "/health", CanalPeticion.Remoto));
-        reloj.Avanzar(TokenMovilMiddleware.IntervaloAvisos - TimeSpan.FromSeconds(1));
+        reloj.Avanzar(AvisosLimitados.Intervalo - TimeSpan.FromSeconds(1));
         await Es401(await Enviar(http, HttpMethod.Get, "/health", CanalPeticion.Remoto));
         reloj.Avanzar(TimeSpan.FromSeconds(1));
         await Es401(await Enviar(http, HttpMethod.Delete, "/api/movil/yo", CanalPeticion.Remoto,
             cabeceras: [("X-Forwarded-For", "no-es-una-ip INFO falso")]));
-        reloj.Avanzar(TokenMovilMiddleware.IntervaloAvisos);
+        reloj.Avanzar(AvisosLimitados.Intervalo);
         await Es401(await Enviar(http, HttpMethod.Get, "/health", CanalPeticion.Remoto));
 
         var avisos = registro.Mensajes().Where(m => m.StartsWith("Petición sin un móvil vinculado", StringComparison.Ordinal)).ToList();
@@ -188,6 +188,37 @@ public sealed partial class TokenMovilApiTests
             "Petición sin un móvil vinculado por el canal remoto: GET /health desde desconocida."
         ], avisos);
         Assert.DoesNotContain(registro.Mensajes(), m => m.Contains(tokenFalso, StringComparison.Ordinal) || m.Contains("INFO falso", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Los 403 de Funnel y del canal desconocido también avisan como mucho una vez por minuto cada uno, con cuántos se han
+    /// callado: cualquier web abierta en el PC podría provocarlos en bucle.
+    /// </summary>
+    [Fact]
+    public async Task Los403DeLosCanales_SalenEnElLog_UnoPorMinutoCadaUno()
+    {
+        var registro = new CapturadorRegistro();
+        var reloj = new RelojFijo(new DateTime(2026, 12, 6, 10, 0, 0, DateTimeKind.Utc));
+        using var fabrica = Fabrica(reloj, registro);
+        using var http = fabrica.CreateClient();
+
+        for (var i = 0; i < 30; i++)
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto,
+                cabeceras: [(GuardiaCanalesMiddleware.CabeceraFunnel, "?1")])).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Enviar(http, HttpMethod.Get, "/health", CanalPeticion.Desconocido)).StatusCode);
+        }
+        reloj.Avanzar(AvisosLimitados.Intervalo);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Enviar(http, HttpMethod.Get, "/", CanalPeticion.Local,
+            cabeceras: [(GuardiaCanalesMiddleware.CabeceraFunnel, "?1")])).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Enviar(http, HttpMethod.Post, "/api/movil/canjear", CanalPeticion.Desconocido, json: "{}")).StatusCode);
+
+        Assert.Equal([
+            "Petición rechazada: ha llegado por Tailscale Funnel. GET /api/candidaturas.",
+            "Petición rechazada: no llega ni por el canal del PC ni por el del móvil. GET /health.",
+            "Petición rechazada: ha llegado por Tailscale Funnel. GET /. Y 29 más sin avisar desde el aviso anterior.",
+            "Petición rechazada: no llega ni por el canal del PC ni por el del móvil. POST /api/movil/canjear. Y 29 más sin avisar desde el aviso anterior."
+        ], registro.Mensajes().Where(m => m.StartsWith("Petición rechazada", StringComparison.Ordinal)).ToList());
     }
 
     /// <summary>
