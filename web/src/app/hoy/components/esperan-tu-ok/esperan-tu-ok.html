@@ -1,0 +1,37 @@
+<!-- Como «Enviadas sin respuesta» (el rótulo, la cifra grande y una frase por fila con la flecha),
+     pero en neutro: el color del mosaico queda para las entrevistas y las enviadas -->
+<section
+  aria-labelledby="titulo-esperanTuOk"
+  data-mosaico="esperanTuOk"
+  class="flex flex-col gap-3 rounded-2xl border-2 border-trazo bg-surface-container-lowest p-4 text-on-surface"
+>
+  <h2 id="titulo-esperanTuOk" class="etiqueta font-sans">Esperan tu OK</h2>
+  <p
+    data-total-esperan-tu-ok
+    class="font-display text-5xl leading-none font-extrabold tracking-tight"
+  >
+    {{ envios().length }}
+  </p>
+  <ul class="flex flex-col">
+    @for (envio of envios(); track envio.id) {
+      <li class="border-t border-outline-variant">
+        <a
+          [routerLink]="['/candidaturas', envio.candidaturaId]"
+          class="group flex min-h-12 items-center justify-between gap-3 rounded-sm py-1 text-sm underline-offset-2 hover:underline focus-visible:ring-3 focus-visible:ring-primary focus-visible:outline-none"
+        >
+          <!-- Una sola frase, con sus espacios: así la lee entera el lector de pantalla -->
+          <span class="min-w-0">
+            <span class="font-semibold">{{ envio.empresa }}</span> · {{ envio.puesto }} ·
+            <span class="font-mono text-xs">{{ texto(envio) }}</span>
+          </span>
+          <app-flecha-tarjeta />
+        </a>
+      </li>
+    }
+  </ul>
+  @if (!desdeElPc()) {
+    <p data-confirmalo-en-el-pc class="font-mono text-xs text-on-surface-variant">
+      {{ textoMovil }}
+    </p>
+  }
+</section>
