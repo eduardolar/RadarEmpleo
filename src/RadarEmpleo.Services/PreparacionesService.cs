@@ -29,11 +29,8 @@ public sealed record OpcionesPreparacion(string? NombreArchivos)
 /// <see cref="CodigosPreparacion"/> (409).
 /// </summary>
 public sealed class PreparacionesService(IDbContextFactory<AppDbContext> factory, IClock reloj, OrquestadorPreparacion orquestador,
-    ILectorCurriculum lector, RutasCurriculum rutas, OpcionesPreparacion opciones, PublicadorPreparacion publicador,
-    OpcionesEjecutor ejecutor)
+    CatalogoCvs catalogo, RutasCurriculum rutas, PublicadorPreparacion publicador, OpcionesEjecutor ejecutor)
 {
-    private readonly CatalogoCvs _catalogo = new(lector, rutas, opciones);
-
     public const string CampoRutaCvPartida = "rutaCvPartida", CampoConCarta = "conCarta";
 
     public const string MensajeActiva = "Ya se están preparando el CV y la carta de esta candidatura.";
@@ -187,7 +184,7 @@ public sealed class PreparacionesService(IDbContextFactory<AppDbContext> factory
         if (!preparacion.PuedeReintentar)
             throw new ReglaNegocioException(Preparacion.MensajeNoReintentable, CodigosPreparacion.NoReintentable);
         if (preparacion.FalloAlPublicar) return await PublicarAsync(id, p => p.ReintentarPublicacion(reloj.AhoraUtc), cancelacion);
-        if (await ImpedimentoCandidaturaAsync(db, preparacion.Candidatura, _catalogo.Persona(), cancelacion) is { } impedimento)
+        if (await ImpedimentoCandidaturaAsync(db, preparacion.Candidatura, catalogo.Persona(), cancelacion) is { } impedimento)
             throw impedimento;
         try
         {
@@ -310,9 +307,9 @@ public sealed class PreparacionesService(IDbContextFactory<AppDbContext> factory
         if (candidatura is null) return null;
 
         var activaId = await ActivaIdAsync(db, candidaturaId, cancelacion);
-        var persona = _catalogo.Persona();
+        var persona = catalogo.Persona();
         var semana = CarpetasSemana.Nombre(reloj.AhoraUtc);
-        var (archivos, cvs, ilegibles) = await _catalogo.LeerAsync(db, persona, cancelacion);
+        var (archivos, cvs, ilegibles) = await catalogo.LeerAsync(db, persona, cancelacion);
         var stack = CatalogoCvs.StackSugerido(cvs, candidatura.Puesto);
         // El sugerido (el más nuevo con ese stack, o el más nuevo si no hay stack) va primero.
         var sugerido = cvs.FirstOrDefault(c => stack is not null && string.Equals(c.Stack, stack, StringComparison.OrdinalIgnoreCase)) ?? cvs.FirstOrDefault();
