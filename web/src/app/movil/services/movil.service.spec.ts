@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ErrorApi } from '../../core/interfaces/error-api.interface';
+import { DatosSinConexionService } from '../../core/services/datos-sin-conexion.service';
 import { CLAVE_TOKEN_MOVIL, MovilService } from './movil.service';
 
 const VINCULADO = { id: 3, nombre: 'Móvil de prueba', token: 'codigo-de-acceso-nuevo' };
@@ -79,6 +80,18 @@ describe('MovilService', () => {
     expect(service.token()).toBeNull();
     expect(service.desvinculado()).toBe(true);
     expect(localStorage.getItem(CLAVE_TOKEN_MOVIL)).toBeNull();
+  });
+
+  it('al olvidar el código borra también lo guardado para verse sin el PC, y solo entonces', () => {
+    localStorage.setItem(CLAVE_TOKEN_MOVIL, 'codigo-viejo');
+    const service = crear();
+    const borrar = vi.spyOn(TestBed.inject(DatosSinConexionService), 'borrar');
+
+    service.olvidar('otro-codigo');
+    expect(borrar).not.toHaveBeenCalled();
+
+    service.olvidar('codigo-viejo');
+    expect(borrar).toHaveBeenCalledTimes(1);
   });
 
   it('olvidar no borra el código que otra pestaña acaba de guardar, y pasa a usarlo', () => {

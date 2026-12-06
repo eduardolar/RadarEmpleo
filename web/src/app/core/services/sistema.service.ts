@@ -3,10 +3,12 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { EstadoConexionApi, SistemaInfo } from '../interfaces/sistema-info.interface';
+import { DatosSinConexionService } from './datos-sin-conexion.service';
 
 @Injectable({ providedIn: 'root' })
 export class SistemaService {
   private readonly http = inject(HttpClient);
+  private readonly datosSinConexion = inject(DatosSinConexionService);
 
   private readonly _info = signal<SistemaInfo | null>(null);
   readonly info = this._info.asReadonly();
@@ -30,6 +32,7 @@ export class SistemaService {
       next: (info) => {
         this._info.set(info);
         this._estado.set('conectada');
+        this.datosSinConexion.apuntarRespuesta();
       },
       error: () => {
         this._info.set(null);
