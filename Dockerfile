@@ -4,12 +4,11 @@
 #
 #   docker build -t radarempleo-demo .
 #
-# Las imágenes base van por etiqueta, todavía sin digest (@sha256:…): una etiqueta se puede mover. Falta fijarlas con
-# el digest de cada una (sale de «docker buildx imagetools inspect <imagen>», que necesita Docker); Dependabot (ecosistema
-# docker) ya propone las subidas y, con el digest puesto, lo mantendrá al día.
+# Las imágenes base van por etiqueta y digest (@sha256:…), porque una etiqueta se puede mover. El digest sale de
+# «docker buildx imagetools inspect <imagen>» y Dependabot (ecosistema docker) lo mantiene al día.
 
 # --- 1. La web (Angular) ---
-FROM node:24-bookworm-slim AS web
+FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -17,7 +16,7 @@ COPY web/ ./
 RUN npx ng build
 
 # --- 2. La API (.NET) ---
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff AS api
 WORKDIR /src
 # Services incrusta los prompts y el script de PDF; la API lleva la Curriculum inventada de datos-ejemplo.
 COPY prompts/ prompts/
@@ -29,7 +28,7 @@ RUN dotnet publish src/RadarEmpleo.Api/RadarEmpleo.Api.csproj --configuration Re
 RUN test ! -e /app/appsettings.Local.json && test -e /app/appsettings.Demo.json
 
 # --- 3. La imagen final ---
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:446dbac5f41166b69462c29c109999b5bfc893993c4fe112cfe4a25e953272c5
 WORKDIR /app
 COPY --from=api /app ./
 COPY --from=web /src/web/dist/radar-web/browser ./wwwroot
