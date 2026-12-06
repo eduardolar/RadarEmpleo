@@ -57,6 +57,8 @@ export const CODIGOS_ENVIO = {
   cuentaCambiada: 'CuentaCambiada',
   correoNoConectado: 'CorreoNoConectado',
   correoSinConfigurar: 'CorreoSinConfigurar',
+  /** Claude ya está respondiendo las preguntas del formulario de esta solicitud */
+  preguntasEnMarcha: 'PreguntasEnMarcha',
 } as const;
 
 export type CodigoEnvio = (typeof CODIGOS_ENVIO)[keyof typeof CODIGOS_ENVIO];

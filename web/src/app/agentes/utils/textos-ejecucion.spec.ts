@@ -427,6 +427,7 @@ describe('etiquetas', () => {
     expect(NOMBRE_TAREA.ExtraerRegistro).toBe('Lectura del texto libre');
     expect(NOMBRE_TAREA.RellenarEnvio).toBe('Preparar el envío');
     expect(NOMBRE_TAREA.MejorarPerfil).toBe('Mejorar el perfil');
+    expect(NOMBRE_TAREA.ResponderFormulario).toBe('Responder preguntas del formulario');
   });
 });
 

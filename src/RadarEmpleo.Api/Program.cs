@@ -86,6 +86,8 @@ builder.Services.AddScoped<IManejadorTarea, ManejadorRevisar>();
 // Deja los documentos de una preparación Lista en la carpeta de la semana y en la ficha (Revisar y «Usarla igualmente»).
 builder.Services.AddSingleton<PublicadorPreparacion>();
 builder.Services.AddScoped<IManejadorTarea, ManejadorMejorarPerfil>();
+// Propone respuestas a las preguntas de un formulario desde la hoja de envíos (F10b).
+builder.Services.AddScoped<IManejadorTarea, ManejadorResponderFormulario>();
 builder.Services.AddSingleton<BloqueoCompartido>();
 builder.Services.AddSingleton<GuardiaCola>();
 builder.Services.AddSingleton<ColaEjecuciones>();

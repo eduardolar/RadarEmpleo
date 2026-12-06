@@ -16,9 +16,7 @@ namespace RadarEmpleo.Tests.Api;
 /// </summary>
 public class PreguntasFormularioApiTests
 {
-    // TODO F10 (PR 6): quitar el registro de aquí cuando Program.cs registre ManejadorResponderFormulario.
-    private static FabricaApi Fabrica(CanalPeticion canal = CanalPeticion.Local) =>
-        new(canal: canal, agentes: true, servicios: s => s.AddScoped<IManejadorTarea, ManejadorResponderFormulario>());
+    private static FabricaApi Fabrica(CanalPeticion canal = CanalPeticion.Local) => new(canal: canal, agentes: true);
 
     private static EjecutorClaudeFalso Falso(FabricaApi fabrica) => (EjecutorClaudeFalso)fabrica.Services.GetRequiredService<IEjecutorClaude>();
 
