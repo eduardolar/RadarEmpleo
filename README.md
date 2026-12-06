@@ -80,13 +80,13 @@ Los agentes vienen apagados. Se encienden con `"Agentes": { "Habilitado": true }
 
 ## Stack
 
-| Parte | Tecnología                                                                       |
-| ----- | -------------------------------------------------------------------------------- |
-| API   | ASP.NET Core Web API (.NET 10), ProblemDetails, OpenAPI                          |
-| Datos | Entity Framework Core + SQLite, con migraciones                                  |
-| Front | Angular 22 (standalone, signals, zoneless), Tailwind 4 y Angular Material        |
-| Tests | xUnit en .NET y Vitest en Angular                                                |
-| CI    | GitHub Actions: compila y pasa los tests de las dos partes en cada push a `main` |
+| Parte | Tecnología                                                                                                                                               |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API   | ASP.NET Core Web API (.NET 10), ProblemDetails, OpenAPI                                                                                                  |
+| Datos | Entity Framework Core + SQLite, con migraciones                                                                                                          |
+| Front | Angular 22 (standalone, signals, zoneless), Tailwind 4 y Angular Material                                                                                |
+| Tests | xUnit en .NET y Vitest en Angular                                                                                                                        |
+| CI    | GitHub Actions, en cada PR y push a `main`: compila y pasa los tests de las dos partes, construye y prueba la imagen de la demo y busca datos personales |
 
 ## Arquitectura
 
