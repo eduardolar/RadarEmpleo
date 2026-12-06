@@ -208,8 +208,8 @@ public sealed class LecturaDemoApiTests
     }
 
     /// <summary>
-    /// Un canal sin marca falla cerrado como el móvil: el archivo, las sugerencias, quitar y vincular dan 403 y el documento
-    /// sigue en la ficha.
+    /// Un canal sin marca no pasa de la guardia de canales: el archivo, las sugerencias, quitar y vincular dan su 403 y el
+    /// documento sigue en la ficha.
     /// </summary>
     [Fact]
     public async Task EnLocal_PorUnCanalDesconocido_LosDocumentosDan403()
@@ -234,7 +234,7 @@ public sealed class LecturaDemoApiTests
             using (peticion)
             {
                 var url = $"{peticion.Method} {peticion.RequestUri}";
-                Assert.Equal((url, DisponibilidadAgentes.MensajeSoloElPc),
+                Assert.Equal((url, GuardiaCanalesMiddleware.MensajeCanalNoPermitido),
                     (url, await ProhibidoAsync(await http.SendAsync(peticion, TestContext.Current.CancellationToken))));
             }
         }
