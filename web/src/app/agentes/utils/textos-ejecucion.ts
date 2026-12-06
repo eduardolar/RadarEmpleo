@@ -40,6 +40,7 @@ export const NOMBRE_TAREA: Record<TareaAgente, string> = {
   ConfirmarEnvio: 'Confirmación del envío',
   MejorarPerfil: 'Mejorar el perfil',
   ResponderFormulario: 'Responder preguntas del formulario',
+  PrepararEntrevista: 'Preparar la entrevista',
 };
 
 /** La franja fija de arriba en modo Demo */
@@ -59,6 +60,7 @@ const TRABAJANDO: Record<TareaAgente, string> = {
   ConfirmarEnvio: 'Confirmando el envío',
   MejorarPerfil: 'Buscando mejoras para el perfil',
   ResponderFormulario: 'Respondiendo las preguntas del formulario',
+  PrepararEntrevista: 'Preparando la entrevista',
 };
 
 /** Los archivos que vigila el aviso rojo, dichos como los conoce Eduardo y no por su nombre */
