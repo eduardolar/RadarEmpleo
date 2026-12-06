@@ -25,10 +25,11 @@ Además es mi proyecto de portfolio, con el stack que piden las ofertas a las qu
 | F7c | 29/11 – 02/12 | Lanzar el rastreo de ofertas desde la app | #48, #52–#55, #58 |
 | F8 | 29/11 – 05/12 | Preparar el CV y la carta para una oferta, la prueba real y el texto de la oferta | #56–#107, #116, #120, #121, #127, #133, #135, #139 (salteados) |
 | F14 | 30/11 – 04/12 | Editar el perfil desde la app y que Claude proponga mejoras | #60, #62, #72, #75, #78, #79, #84, #87, #100–#109 (salteados) |
-| F9 | 04/12 – 05/12 | Enviar la candidatura por correo (falta la prueba real) | #85–#115 (salteados), #130, #134 |
-| F13 | 04/12 – en marcha | Demo cerrada, comprobador de datos personales y datos de ejemplo | #117–#119, #123, #125, #128, #129, #132, #138, #140, #141 |
-| Mantenimiento | 05/12 | Angular 22.3, dos fallos que vio el tester y xUnit v3 | #136, #137, #166 |
-| Seguridad | 05/12 | Enlaces solo http, https y mailto, y la foto de toda la Curriculum en el Rastreo | #164, #167 |
+| F9 | 04/12 – 05/12 | Enviar la candidatura por correo (falta la prueba real) | #85–#115 (salteados), #130, #134, #149, #156, #160 |
+| F13 | 04/12 – en marcha | Demo cerrada, comprobador de datos personales, datos de ejemplo y lista para publicarse | #117–#119, #123, #125, #128, #129, #132, #138, #140–#142, #146, #148, #158, #162 |
+| Mantenimiento | 05/12 | Angular 22.3, paquetes de npm, fallos que vio el tester, tests más limpios, Dependabot y xUnit v3 | #136, #137, #144, #145, #147, #153, #155, #159, #166 |
+| Seguridad | 05/12 | Las webs del Rastreo, las cabeceras, los enlaces solo http, https y mailto, y la foto de toda la Curriculum | #161, #164, #167 |
+| Documentación | 05/12 | Planes y decisiones al día, el README y los planes aprobados de la F10, la F12 y «Volver a revisar» | #143, #154, #157 |
 | Volver a revisar | 05/12 – en marcha | Pasar otra vez el revisor por una preparación terminada (la API) | #168 |
 | F10 | 05/12 – en marcha | Enviar por portal: el dominio, el servicio y las respuestas habituales | #165, #170–#172 |
 | F12 | 05/12 – en marcha | El móvil: un token por móvil y el canal remoto cerrado sin él | #169 |
@@ -246,7 +247,9 @@ El #135 dejó en lenguaje llano los últimos textos de la API: el aviso de «Mej
 
 **Deshacer tampoco se salta la regla (05/12, #130).** Arrastrar a Enviada con el correo a medias ya daba 409, pero «Deshacer» (por ejemplo, de Entrevista a Enviada) podía devolverla a Enviada sin mirar el correo. Ahora comprueba lo mismo antes de guardar nada.
 
-**«Ya lo he corregido» (05/12, #134, la API).** Cuando el revisor deja cosas para revisar a mano ([D43](DECISIONES.md#d43)), se corrige el Word y el correo no podía adjuntar ese PDF. Con este botón la app vuelve a sacar el PDF del Word corregido, comprueba que tenga una página, lo pone en lugar del anterior, quita los avisos de ese documento y lo deja en el borrador del correo. Es la única vez que la app sustituye un archivo en la carpeta Curriculum ([D44](DECISIONES.md#d44)). La pantalla va en otro PR.
+**«Ya lo he corregido» (05/12, #134, la API).** Cuando el revisor deja cosas para revisar a mano ([D43](DECISIONES.md#d43)), se corrige el Word y el correo no podía adjuntar ese PDF. Con este botón la app vuelve a sacar el PDF del Word corregido, comprueba que tenga una página, lo pone en lugar del anterior, quita los avisos de ese documento y lo deja en el borrador del correo. Es la única vez que la app sustituye un archivo en la carpeta Curriculum ([D44](DECISIONES.md#d44)).
+
+**La pantalla de «Ya lo he corregido» (05/12, #149, #156, #160).** Con la preparación Lista y avisos «revisar a mano», junto a los avisos sale «Ya lo he corregido (el CV / la carta)», que dice qué Word abrir y que hay que guardarlo. La revisión de UX vio que, si no habías guardado el Word, la app decía «Listo» y quitaba los avisos igual: ahora, si el Word no ha cambiado desde que lo preparó, responde 409 y pide guardarlo. Después, el tester vio que en el móvil el error quedaba debajo de la barra de pestañas (#156). Y en la demo, en el móvil o con los agentes apagados, donde el botón no existe, los avisos dejaron de nombrarlo y dicen qué hacer sin él (#160).
 
 ### F13: la demo cerrada y el comprobador de datos personales (04/12 – en marcha)
 
@@ -280,15 +283,27 @@ El README del comprobador dice lo que no ve (homoglifos, base64, imágenes…), 
 
 **Problema: dos PR en verde que juntos rompían main (#132).** El #128 hizo que la demo arrancara con datos, y el #129 traía un test que contaba un solo documento y una sola candidatura. Cada uno pasaba solo; fusionados uno detrás de otro, main quedó en rojo. El test pasó a comparar con lo que había antes de la petición.
 
+**Lista para publicarse, sin publicar (05/12, #148).** La demo ya se puede desplegar, pero nada se despliega solo: `render.yaml` lleva el despliegue automático apagado, y publicarla lo hago yo a mano en Render. En la demo, la API limita las peticiones por IP (429), no acepta cuerpos de más de 64 KB, tampoco por trozos, y no arranca con un `AllowedHosts` vacío o con comodines. La imagen de Docker va sin root y falla si lleva el archivo de configuración local. Un trabajo nuevo del CI construye la imagen, la arranca y prueba la web, el 404 de la API, el host ajeno y el 413. La revisión de seguridad pidió cambios en la primera vuelta y lo aprobó en la segunda. Al pasar por el CI de Linux salieron dos diferencias con Windows: un `curl` con dos cabeceras `Host` se quedaba con la buena y habría dado 200 sin avisar, y la carpeta temporal del runner está dentro de su perfil, que la demo rechaza.
+
+**Los envíos de ejemplo (05/12, #158).** La demo siembra tres correos: uno enviado, un borrador esperando mi OK (con un resumen que coincide con los PDF del disco) y uno sin confirmar, además del radar escrito con el exportador real. Desde la demo los seis endpoints de envíos dan 403. Antes (#146), la revisión había visto que, al resembrar de madrugada, lo sembrado «de hoy» salía terminado a horas que aún no habían llegado.
+
+**Problema: cualquiera podía llenar la demo (05/12, #162).** La auditoría de seguridad dio un hallazgo alto: un visitante podía crear miles de candidaturas hasta el siguiente resembrado (2.000 eran 22 MB y cada alta pasaba de 0,1 a 2,7 s). Ahora hay topes de filas para toda la demo, un límite de 30 escrituras por minuto e IP, las escrituras de los visitantes no reescriben el radar y la BD se compacta tras cada siembra. Los topes son de todos y no de cada visitante, y altos para que no los alcance quien prueba la app ([D54](DECISIONES.md#d54)).
+
 ### Mantenimiento (05/12)
 
 Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vulnerabilidad alta en el servidor de desarrollo; `npm audit` queda a cero. Y el tester, en la regresión de main, vio dos fallos menores (#137): la ficha repetía la modalidad («Remoto / Remoto») y Rastreos decía «No hay nada nuevo.» con ofertas aún por mirar.
 
+**Más limpieza (#144, #145, #147, #153).** Los tests dejan de dejar carpetas en el temporal del sistema y barren las de ejecuciones cortadas de más de un día. Sin propuestas del perfil, la API responde 204 en vez de 404, que dejaba un error rojo en la consola. Un test de Angular que fallaba solo con el PC cargado esperaba con un tiempo fijo a que se cargara una página; ahora espera a que el router la cree, y su comentario, que explicaba mal por qué, se corrigió. Y suben los parches y menores de npm, con `marked` fijada para que cada subida pase por los tests de los enlaces.
+
+**Dependabot y el comprobador (#155, #159).** Los primeros PR de Dependabot fallaban en «Datos personales»: el comprobador tomaba por un correo personal la firma del commit, el buzón de soporte de GitHub. Además, subir la imagen de Docker a .NET 11 rompía una app en .NET 10, así que los saltos de versión mayor en Docker se harán a mano. Después, el escáner de secretos de GitHub abrió una alerta por una clave inventada de los tests del comprobador. Los datos de ejemplo se partieron para que no parezcan claves reales.
+
 **Los tests pasan a xUnit v3 (#166).** Con Microsoft.Testing.Platform, como se aprobó en [D53](DECISIONES.md#d53). Salen el adaptador de VSTest, `Microsoft.NET.Test.Sdk` y coverlet, que no se usaba, y el proyecto de tests pasa a ser un ejecutable. El CI exige ahora un mínimo de tests descubiertos: si un cambio de configuración deja de encontrarlos, sale en rojo en vez de dar verde con cero. Una trampa del cambio: en v3, `IAsyncLifetime` ya incluye `IAsyncDisposable`, y si una clase implementa también `IDisposable`, xUnit solo llama a `DisposeAsync`. La limpieza de esas clases se pasó ahí.
 
-### Seguridad: dos hallazgos de la auditoría (05/12)
+### Seguridad: hallazgos de la auditoría (05/12)
 
-**Enlaces que abrían el Explorador o Word (#164).** Los informes del Rastreo los escribe Claude con contenido de webs, y en la demo cualquiera escribe notas. Un enlace `search-ms:` o `ms-word:` en ese texto se podía pulsar y abría el Explorador o Word contra un recurso remoto, una vía de phishing. Ahora la web solo pinta como enlace `http:`, `https:` y `mailto:` (y los relativos y las anclas); cualquier otro esquema sale como texto. Se comprueba dos veces, la segunda sobre el HTML ya leído, para que no importe cómo venga escrito el enlace. Los informes del Rastreo enseñan su HTML escrito, porque el prompt pide que no lleven. El revisor probó más de 40 formas de colar un esquema. El PR sustituye al #163: un test llevaba una ruta de ejemplo con un nombre de usuario, el comprobador de datos personales la marcaba en cada commit y la rama se rehízo sin ella.
+**Las webs que Claude abre de serie (#161).** La versión de Claude Code de ese día dejaba abrir de serie unas 90 webs aunque no estuvieran en la lista de portales del Rastreo. Ahora el Rastreo las bloquea una a una con reglas que se miran antes que esa lista. También se apartan, con aviso, las ofertas cuyo enlace lleva datos de más (salvo el identificador de la oferta y los parámetros de seguimiento conocidos), y todas las respuestas llevan una CSP completa y otras cabeceras de seguridad.
+
+**Enlaces que abrían el Explorador o Word (#164).** Los informes del Rastreo los escribe Claude con contenido de webs, y en la demo cualquiera escribe notas. Un enlace `search-ms:` o `ms-word:` en ese texto se podía pulsar y abría el Explorador o Word contra un recurso remoto, una vía de phishing. Ahora ([D60](DECISIONES.md#d60)) la web solo pinta como enlace `http:`, `https:` y `mailto:` (y los relativos y las anclas); cualquier otro esquema sale como texto. Se comprueba dos veces, la segunda sobre el HTML ya leído, para que no importe cómo venga escrito el enlace. Los informes del Rastreo enseñan su HTML escrito, porque el prompt pide que no lleven. El revisor probó más de 40 formas de colar un esquema. El PR sustituye al #163: un test llevaba una ruta de ejemplo con un nombre de usuario, el comprobador de datos personales la marcaba en cada commit y la rama se rehízo sin ella.
 
 **La foto de toda la Curriculum (#167).** El Rastreo es la única tarea con Claude que puede escribir en la carpeta Curriculum, y solo se vigilaba lo que se esperaba que tocara. Ahora la app hace una foto de toda la carpeta antes y otra después: ruta, tamaño y fecha de cada archivo, y el hash solo de lo modificado en los últimos segundos. Si cambia o aparece algo que no es su informe, la ejecución queda en Error con las rutas y el informe no se aplica. Lo que escribe la propia app mientras tanto («Dar por lista», «Ya lo he corregido», el radar) no cuenta, pero solo si el archivo tiene justo el contenido que ella apuntó. El mensaje ya no pide reintentar, porque eso vuelve a gastar: dice qué ha cambiado y que, si has sido tú, no pasa nada ([D59](DECISIONES.md#d59)). Pasó dos revisiones. Por dentro, en el recorrido 15 de [ARQUITECTURA.md](ARQUITECTURA.md).
 
@@ -319,7 +334,7 @@ Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vu
 
 **El token del móvil (#169).** Hasta ahora, cualquier proceso del PC que llegara al endpoint «Remoto» podía leer y cambiar candidaturas. Ahora, por ese canal, cada `/api` y `/health` pide el token de un móvil vinculado; sin él, 401. Para vincular, el PC genera un código de un solo uso que vale 10 minutos y va en el QR; el móvil lo canjea y recibe su token, del que la BD solo guarda el hash. Vincular y desvincular, solo desde el PC. Por dentro, en el recorrido 16 de [ARQUITECTURA.md](ARQUITECTURA.md).
 
-**Lo que salió en la auditoría.** Cuatro menores, arreglados en el mismo PR: `canjear` no lee más de 1 KB, el último uso se apunta sin tumbar la petición si la BD está bloqueada, los canjes fallidos quedan en el log sin el código y, si no se puede guardar el móvil, el código no se gasta. Queda para el siguiente PR el límite de 5 canjes por minuto: detrás de `tailscale serve` todas las peticiones llegan desde la misma dirección, así que un límite «por IP» no serviría ([D58](DECISIONES.md#d58)).
+**Lo que salió en la auditoría.** Cuatro menores, arreglados en el mismo PR: `canjear` no lee más de 1 KB, el último uso se apunta sin tumbar la petición si la BD está bloqueada, los canjes fallidos quedan en el log sin el código y, si no se puede guardar el móvil, el código no se gasta. Queda para el siguiente PR el límite de 5 canjes por minuto: detrás de `tailscale serve` todas las peticiones llegan desde la misma dirección, así que un límite «por IP» no serviría. La propuesta es un límite global hasta tener el paso 0, pendiente de mi OK ([D58](DECISIONES.md#d58)).
 
 **Problema: tres migraciones el mismo día.** Las del #165, el #168 y el #169 se hicieron a la vez en ramas distintas. Las dos últimas se volvieron a generar en orden (`EnviosPortal`, `VolverARevisar` y `DispositivosMovil`) para que cada una tuviera su fecha y el modelo completo, y el #169 se apiló sobre el #168. La lección está en [PROCESO.md](PROCESO.md).
 
@@ -342,7 +357,7 @@ Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vu
 
 **Volver a revisar:** la API está (#168); falta la pantalla.
 
-**F13 en marcha.** Están la demo cerrada, el comprobador en el CI, los datos de ejemplo, la solo lectura y el aviso. Faltan los correos de ejemplo, publicarla y el cierre.
+**F13 en marcha.** Están la demo cerrada, el comprobador en el CI, los datos de ejemplo con sus correos (#158), la solo lectura, el aviso, todo lo necesario para publicarla (#148) y sus topes (#162). Faltan la auditoría del historial con la lista privada, publicarla en Render, que hago yo con mi OK, y el cierre.
 
 **Pruebas reales pendientes**, cada una con su tope y mi OK: el encaje con dos ofertas reales (una abierta y otra cerrada), la evaluación completa de las 20 ofertas, el primer rastreo desde la app y el primer correo.
 
