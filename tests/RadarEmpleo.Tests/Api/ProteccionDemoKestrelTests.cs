@@ -51,20 +51,20 @@ public sealed class ProteccionDemoKestrelTests : IDisposable
     {
         using var http = Cliente();
         var creada = await http.PostAsJsonAsync("/api/candidaturas",
-            new GuardarCandidaturaRequest("Acme Software S.L.", "Desarrollador .NET"), FabricaApi.Json);
+            new GuardarCandidaturaRequest("Acme Software S.L.", "Desarrollador .NET"), FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, creada.StatusCode);
-        var ficha = await creada.Content.ReadFromJsonAsync<JsonElement>();
+        var ficha = await creada.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         var id = ficha.GetProperty("id").GetInt32();
         var version = ficha.GetProperty("fechaUltimoCambio").GetString()!;
 
         using var peticion = TextoOfertaPorTrozos(id, version, 100 * 1024);
-        var respuesta = await http.SendAsync(peticion);
+        var respuesta = await http.SendAsync(peticion, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, respuesta.StatusCode);
         Assert.Equal(ProteccionDemo.MensajeCuerpoGrande,
-            (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+            (await respuesta.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("detail").GetString());
         using var otro = Cliente();
-        var despues = await otro.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}");
+        var despues = await otro.GetFromJsonAsync<JsonElement>($"/api/candidaturas/{id}", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((JsonValueKind.Null, version),
             (despues.GetProperty("textoOferta").ValueKind, despues.GetProperty("fechaUltimoCambio").GetString()));
     }
@@ -75,11 +75,11 @@ public sealed class ProteccionDemoKestrelTests : IDisposable
     {
         using var http = Cliente();
         var creada = await http.PostAsJsonAsync("/api/candidaturas",
-            new GuardarCandidaturaRequest("Acme Software S.L.", "Desarrollador .NET"), FabricaApi.Json);
-        var ficha = await creada.Content.ReadFromJsonAsync<JsonElement>();
+            new GuardarCandidaturaRequest("Acme Software S.L.", "Desarrollador .NET"), FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken);
+        var ficha = await creada.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
 
         using var peticion = TextoOfertaPorTrozos(ficha.GetProperty("id").GetInt32(), ficha.GetProperty("fechaUltimoCambio").GetString()!, 30 * 1024);
-        var respuesta = await http.SendAsync(peticion);
+        var respuesta = await http.SendAsync(peticion, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
     }

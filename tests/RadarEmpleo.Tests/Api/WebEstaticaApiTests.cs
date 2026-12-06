@@ -40,7 +40,7 @@ public sealed class WebEstaticaApiTests : IDisposable
         using var fabrica = new FabricaApi();
         using var cliente = Cliente(fabrica);
 
-        var respuesta = await cliente.GetAsync(ruta);
+        var respuesta = await cliente.GetAsync(ruta, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         Assert.True(respuesta.Headers.CacheControl?.NoCache, $"{ruta} debería ir con no-cache");
@@ -52,11 +52,11 @@ public sealed class WebEstaticaApiTests : IDisposable
         using var fabrica = new FabricaApi("Demo");
         using var cliente = Cliente(fabrica);
 
-        var raiz = await cliente.GetAsync("/");
-        var noExiste = await cliente.GetAsync("/api/no-existe");
+        var raiz = await cliente.GetAsync("/", TestContext.Current.CancellationToken);
+        var noExiste = await cliente.GetAsync("/api/no-existe", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, raiz.StatusCode);
-        Assert.Equal("<!doctype html><title>RadarEmpleo</title>", await raiz.Content.ReadAsStringAsync());
+        Assert.Equal("<!doctype html><title>RadarEmpleo</title>", await raiz.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.True(raiz.Headers.CacheControl?.NoCache, "index.html debería ir con no-cache");
         Assert.Equal(HttpStatusCode.NotFound, noExiste.StatusCode);
         Assert.NotEqual("text/html", noExiste.Content.Headers.ContentType?.MediaType);
@@ -68,7 +68,7 @@ public sealed class WebEstaticaApiTests : IDisposable
         using var fabrica = new FabricaApi();
         using var cliente = Cliente(fabrica);
 
-        var respuesta = await cliente.GetAsync("/main-ABC123.js");
+        var respuesta = await cliente.GetAsync("/main-ABC123.js", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         Assert.Null(respuesta.Headers.CacheControl);
@@ -80,8 +80,8 @@ public sealed class WebEstaticaApiTests : IDisposable
         using var fabrica = new FabricaApi();
         using var cliente = Cliente(fabrica);
 
-        var manifiesto = await cliente.GetAsync("/manifest.webmanifest");
-        var worker = await cliente.GetAsync("/ngsw-worker.js");
+        var manifiesto = await cliente.GetAsync("/manifest.webmanifest", TestContext.Current.CancellationToken);
+        var worker = await cliente.GetAsync("/ngsw-worker.js", TestContext.Current.CancellationToken);
 
         Assert.Equal("application/manifest+json", manifiesto.Content.Headers.ContentType?.MediaType);
         Assert.Equal("text/javascript", worker.Content.Headers.ContentType?.MediaType);
@@ -97,10 +97,10 @@ public sealed class WebEstaticaApiTests : IDisposable
         using var fabrica = new FabricaApi(canal: CanalPeticion.Remoto, movilVinculado: false);
         using var cliente = Cliente(fabrica);
 
-        Assert.Equal(HttpStatusCode.OK, (await cliente.GetAsync("/ngsw-worker.js")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await cliente.GetAsync("/manifest.webmanifest")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await cliente.GetAsync("/vincular")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await cliente.GetAsync("/api/candidaturas")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await cliente.GetAsync("/ngsw-worker.js", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await cliente.GetAsync("/manifest.webmanifest", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await cliente.GetAsync("/vincular", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await cliente.GetAsync("/api/candidaturas", TestContext.Current.CancellationToken)).StatusCode);
     }
 
 }
