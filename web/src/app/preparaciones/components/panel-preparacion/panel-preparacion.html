@@ -76,6 +76,41 @@
     />
   }
 
+  <!-- Volvió como estaba: el veredicto y los documentos de antes siguen valiendo -->
+  @if (avisoRevision(); as aviso) {
+    <p
+      class="panel-preparacion__aviso-revision mt-2 rounded-sm border-l-4 border-borde-fino bg-surface-container-high px-3 py-2 text-sm text-on-surface [overflow-wrap:anywhere]"
+    >
+      {{ aviso }}
+    </p>
+  }
+
+  <!-- Secundario (sin borde): no compite con abrir los PDF ni con enviar -->
+  <ng-template #botonVolverARevisar>
+    <button
+      mat-button
+      type="button"
+      class="panel-preparacion__volver-a-revisar min-h-12"
+      disabledInteractive
+      [disabled]="ocupada()"
+      [attr.aria-label]="'Pedir otra revisión: ' + nombre()"
+      [attr.aria-describedby]="
+        (lista() ? 'gasto-volver-a-revisar-' : 'gasto-reintentar-') + preparacion().id
+      "
+      (click)="volverARevisar()"
+    >
+      Pedir otra revisión
+    </button>
+  </ng-template>
+  <ng-template #gastoVolverARevisar>
+    <p
+      [id]="'gasto-volver-a-revisar-' + preparacion().id"
+      class="mt-2 text-xs text-on-surface-variant"
+    >
+      {{ textoGastoVolverARevisar }}
+    </p>
+  </ng-template>
+
   @if (lista() && siguientePaso(); as siguiente) {
     <p class="panel-preparacion__siguiente mt-2 text-sm text-on-surface">{{ siguiente }}</p>
   }
@@ -151,7 +186,7 @@
     <ng-container *ngTemplateOutlet="aMano" />
   }
 
-  @if (pdfs().length > 0) {
+  @if (pdfs().length > 0 || (lista() && puedeVolverARevisar())) {
     <div class="mt-3 flex flex-wrap gap-2">
       @for (pdf of pdfs(); track pdf.id) {
         <a
@@ -165,7 +200,22 @@
           {{ pdf.texto }} (PDF)
         </a>
       }
+      @if (lista() && puedeVolverARevisar()) {
+        <ng-container *ngTemplateOutlet="botonVolverARevisar" />
+      }
     </div>
+    @if (lista() && puedeVolverARevisar()) {
+      <ng-container *ngTemplateOutlet="gastoVolverARevisar" />
+    }
+  }
+  <!-- Fuera del bloque de arriba: si el 409 quita el botón, el mensaje se queda -->
+  @if (!perdida() && errorPedirRevision(); as error) {
+    <p
+      class="panel-preparacion__error-accion mt-2 text-sm font-medium text-error [overflow-wrap:anywhere]"
+      role="alert"
+    >
+      {{ error }}
+    </p>
   }
 
   @if (lista()) {
@@ -221,7 +271,12 @@
     </p>
   }
 
-  @if (puedeCancelar() || puedeReintentar() || puedeUsarIgualmente()) {
+  @if (
+    puedeCancelar() ||
+    puedeReintentar() ||
+    puedeUsarIgualmente() ||
+    (conFallos() && puedeVolverARevisar())
+  ) {
     <div class="mt-3 flex flex-wrap gap-3">
       @if (puedeCancelar()) {
         <button
@@ -267,6 +322,9 @@
         >
           Quedármela así
         </button>
+      }
+      @if (conFallos() && puedeVolverARevisar()) {
+        <ng-container *ngTemplateOutlet="botonVolverARevisar" />
       }
     </div>
     @if (puedeReintentar() && gastoReintentar(); as gasto) {

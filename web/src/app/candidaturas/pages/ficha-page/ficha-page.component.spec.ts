@@ -1823,6 +1823,48 @@ describe('FichaPageComponent', () => {
         expect(avisos.exito).toHaveBeenCalledWith('Preparación cancelada.');
         expect(avisos.error).not.toHaveBeenCalled();
       });
+
+      it('si «Volver a revisar» no sale, lo dice en el aviso y en el panel, y no vuelve a leer la ficha', async () => {
+        await crear({ estado: 'Detectada', empresa: 'Acme' }, true);
+        await conAgentes(null, 1, [preparacion({ estado: 'Revisando', revisandoOtraVez: true })]);
+
+        await queda({ estado: 'Lista', avisoRevision: 'Claude no ha contestado a tiempo' });
+
+        expect(avisos.neutroLargo).toHaveBeenCalledWith(
+          'No salió la nueva revisión del CV y la carta para Acme: Claude no ha contestado a tiempo.',
+        );
+        expect(avisos.exito).not.toHaveBeenCalled();
+        http.expectNone('/api/candidaturas/1');
+        expect(bloque()?.textContent).toContain(
+          'La nueva revisión no salió: Claude no ha contestado a tiempo.',
+        );
+      });
+
+      it('si se cancela «Volver a revisar», un solo aviso corto y sin recuadro en el panel', async () => {
+        await crear({ estado: 'Detectada', empresa: 'Acme' }, true);
+        await conAgentes(null, 1, [preparacion({ estado: 'Revisando', revisandoOtraVez: true })]);
+
+        await queda({ estado: 'Lista', revisionCancelada: true });
+
+        expect(avisos.exito).toHaveBeenCalledExactlyOnceWith(
+          'Revisión cancelada. El CV y la carta siguen como estaban.',
+        );
+        expect(avisos.neutroLargo).not.toHaveBeenCalled();
+        http.expectNone('/api/candidaturas/1');
+        expect(bloque()?.querySelector('.panel-preparacion__aviso-revision')).toBeNull();
+      });
+
+      it('si «Volver a revisar» sale sin fallos, lo dice y vuelve a leer la ficha', async () => {
+        await crear({ estado: 'Detectada', empresa: 'Acme' }, true);
+        await conAgentes(null, 1, [preparacion({ estado: 'Revisando', revisandoOtraVez: true })]);
+
+        await queda({ estado: 'Lista', veredicto: 'Lista' });
+        await preparada();
+
+        expect(avisos.exito).toHaveBeenCalledExactlyOnceWith(
+          'Revisados otra vez: el CV y la carta para Acme están sin fallos.',
+        );
+      });
     });
 
     describe('enviar por correo', () => {

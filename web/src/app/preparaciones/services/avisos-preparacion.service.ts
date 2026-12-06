@@ -6,7 +6,11 @@ import { CandidaturasService } from '../../candidaturas/services/candidaturas.se
 import { SistemaService } from '../../core/services/sistema.service';
 import { AvisosService } from '../../shared/services/avisos.service';
 import { Preparacion } from '../interfaces/preparacion.interface';
-import { soloFaltaCopiar, textoAvisoTerminada } from '../utils/textos-preparacion';
+import {
+  soloFaltaCopiar,
+  textoAvisoTerminada,
+  textoFinRevision,
+} from '../utils/textos-preparacion';
 import { PreparacionesService } from './preparaciones.service';
 
 /**
@@ -63,8 +67,10 @@ export class AvisosPreparacionService {
       if (p.estado === 'Lista') {
         this.candidaturas.refrescar();
       }
-      // Cancelada es que alguien la ha cancelado: no hay nada que contar
-      if (p.estado !== 'Cancelada' && this.fichaAbierta() !== p.candidaturaId) {
+      // Cancelada (o su revisión otra vez) es que alguien la ha cancelado: no hay nada que contar
+      const cancelada =
+        p.estado === 'Cancelada' || this.preparaciones.finDeRevision(p) === 'cancelada';
+      if (!cancelada && this.fichaAbierta() !== p.candidaturaId) {
         this.avisar(p);
       }
     });
@@ -90,9 +96,12 @@ export class AvisosPreparacionService {
   private avisar(p: Preparacion): void {
     const id = p.candidaturaId;
     this.visitadas.delete(id);
+    const finRevision = this.preparaciones.finDeRevision(p);
     this.avisos.suelto({
       clave: clave(id),
-      mensaje: textoAvisoTerminada(p, this.empresaDe(id)),
+      mensaje: finRevision
+        ? textoFinRevision(p, finRevision, this.empresaDe(id))
+        : textoAvisoTerminada(p, this.empresaDe(id)),
       accion: {
         texto: 'Ver ficha',
         alPulsar: () => void this.router.navigate(['/candidaturas', id]),

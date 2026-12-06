@@ -7,6 +7,7 @@ using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Correo;
 using RadarEmpleo.Services.Curriculum;
+using RadarEmpleo.Services.Perfil;
 
 namespace RadarEmpleo.Services;
 
@@ -19,7 +20,7 @@ namespace RadarEmpleo.Services;
 /// </summary>
 public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, IClock reloj, IConexionCorreo conexion,
     LectorAdjuntos lector, OpcionesCorreo opciones, IEnviadorCorreo enviador, GuardiaEnvios guardia, IExportadorRadar exportador,
-    GuardiaCola guardiaCola, IBotonCorregir botonCorregir, ILogger<EnviosService> log)
+    GuardiaCola guardiaCola, IBotonCorregir botonCorregir, ILectorCurriculum curriculum, ILogger<EnviosService> log)
 {
     public const string CampoCanal = "canal";
 
@@ -33,14 +34,15 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     public const string MensajeCanalNoPermitido =
         "Esta candidatura no se puede enviar por ese canal: elige el correo, el previsto en la preparación o el del enlace de la oferta.";
     public const string MensajeOfertaCerrada =
-        "Según el último análisis, la oferta ya no admite candidaturas. Si sabes que sigue abierta, pulsa «Usar igualmente».";
+        "Según el último análisis, la oferta ya no admite candidaturas. Si sigue abierta, pulsa «Enviar por el portal igualmente».";
     public const string MensajeResumenCambiadoPortal =
-        "La solicitud ha cambiado desde que abriste la hoja (en otra pestaña o un PDF en el disco): vuelve a cargarla.";
+        "La hoja ha cambiado en otra pestaña o en la carpeta, y ya la ves al día. Si ya la has enviado, vuelve a pulsar «Ya la he enviado».";
+    public const string AvisoCvCambiado = "El CV ha cambiado desde que se revisó. Ábrelo y míralo antes de enviarlo.";
+    public const string AvisoCartaCambiada = "La carta ha cambiado desde que se revisó. Ábrela y mírala antes de enviarla.";
+    /// <summary>La línea que añade a la nota «Ya la he enviado» con un PDF distinto del revisado (D61).</summary>
+    public const string NotaPdfCambiado = "Un PDF había cambiado desde la revisión.";
     public const string AvisoOfertaCerrada = "La oferta parece cerrada según el último análisis: compruébalo antes de solicitar.";
     public const string AvisoSinTextoCarta = "No se ha podido sacar el texto de la carta: cópialo de su Word o del PDF.";
-    public const string MensajeAdjuntoCambiadoPortal =
-        "Un PDF de esta solicitud ha cambiado desde que se revisó: descarta la solicitud y prepárala otra vez, o mueve la " +
-        "candidatura a Enviada.";
     public const string MensajeSinHoja = "Este envío es por correo: no tiene hoja de solicitud.";
     public const string MensajeResumenCambiado =
         "El correo ha cambiado desde que abriste la vista previa (en otra pestaña o un PDF en el disco): vuelve a cargarla.";
@@ -159,8 +161,9 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     /// <summary>
     /// «Ya la he enviado» de una solicitud por portal: LoTerminasTu → Enviada con el texto pegado (o «La enviaste tú por …»), la
     /// candidatura en Enviada (origen Manual: la envió él) con su seguimiento y una nota, y <c>envios.md</c> regenerado.
-    /// Repetirlo con el mismo resumen (doble clic) devuelve cómo está sin tocar nada. Antes relee los PDF: si han cambiado
-    /// desde que se abrió la hoja, no se apunta. Null si no existe.
+    /// Repetirlo con el mismo resumen (doble clic) devuelve cómo está sin tocar nada. Un PDF que ha cambiado desde la revisión
+    /// no lo impide (D61: la app no envía nada, solo apunta lo que Eduardo ya ha hecho; la hoja ya se lo avisó): la nota lo
+    /// dice (<see cref="NotaPdfCambiado"/>). Null si no existe.
     /// <para>
     /// No exige que la candidatura siga en Preparada (el correo sí, en <see cref="ConfirmarAsync"/>): aquí la app no manda
     /// nada, solo apunta lo que Eduardo ya ha hecho en el portal, y negarse dejaría la solicitud pendiente aunque ya haya
@@ -169,9 +172,8 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     /// </para>
     /// </summary>
     /// <exception cref="ValidacionException">El texto no vale (campo <c>textoConfirmacion</c>).</exception>
-    /// <exception cref="ReglaNegocioException"><see cref="CodigosEnvio.NoConfirmable"/> (no está pendiente),
-    /// <see cref="CodigosEnvio.ResumenCambiado"/>, <see cref="CodigosEnvio.AdjuntoCambiado"/> y los demás de
-    /// <see cref="LectorAdjuntos.Leer"/>: en todos sigue como estaba.</exception>
+    /// <exception cref="ReglaNegocioException"><see cref="CodigosEnvio.NoConfirmable"/> (no está pendiente) o
+    /// <see cref="CodigosEnvio.ResumenCambiado"/> (la hoja que se veía es vieja): sigue como estaba.</exception>
     public Task<EnvioDto?> YaLaHeEnviadoAsync(int id, YaLaHeEnviadoRequest peticion, CancellationToken cancelacion = default) =>
         GuardarCambioAsync(id, async (db, envio, ahora) =>
         {
@@ -180,19 +182,17 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
                 throw new ReglaNegocioException(Envio.MensajeNoPendientePortal, CodigosEnvio.NoConfirmable);
             if (!string.Equals(envio.HashResumen, peticion.HashResumen, StringComparison.OrdinalIgnoreCase))
                 throw new ReglaNegocioException(MensajeResumenCambiadoPortal, CodigosEnvio.ResumenCambiado);
+            var pdfCambiado = false;
             try
             {
                 await ReleerAdjuntosAsync(db, envio, cancelacion);
             }
-            catch (ReglaNegocioException error) when (error.Codigo is CodigosEnvio.AdjuntoCambiado or CodigosEnvio.ResumenCambiado)
+            catch (ReglaNegocioException)
             {
-                // Los mensajes del correo dicen que se vuelva a cargar la vista previa: aquí hay que decir qué hacer.
-                throw error.Codigo == CodigosEnvio.AdjuntoCambiado
-                    ? new ReglaNegocioException(MensajeAdjuntoCambiadoPortal, CodigosEnvio.AdjuntoCambiado)
-                    : new ReglaNegocioException(MensajeResumenCambiadoPortal, CodigosEnvio.ResumenCambiado);
+                pdfCambiado = true;
             }
             envio.YaLaHeEnviado(peticion.TextoConfirmacion, ahora);
-            await AnotarEnviadaAsync(db, envio, ahora);
+            await AnotarEnviadaAsync(db, envio, ahora, pdfCambiado);
             return true;
         }, exportar: true, cancelacion);
 
@@ -453,7 +453,8 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
 
     /// <summary>
     /// La hoja de una solicitud por portal: el enlace, los PDF, la carta sin formato (de su .docx), las respuestas habituales
-    /// y los avisos del envío, más «la oferta parece cerrada» si lo dice el último análisis. Null si no existe.
+    /// y los avisos del envío, más «la oferta parece cerrada» si lo dice el último análisis y, los primeros, si el CV o la
+    /// carta del disco ya no son los revisados. Null si no existe.
     /// </summary>
     /// <exception cref="ReglaNegocioException">El envío es por correo (<see cref="CodigosEnvio.NoEsPortal"/>).</exception>
     public async Task<HojaSolicitudDto?> HojaAsync(int id, CancellationToken cancelacion = default)
@@ -465,20 +466,50 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         var avisos = dto.Avisos.ToList();
         if (await OfertaCerradaAsync(db, envio.CandidaturaId, cancelacion)) avisos.Add(AvisoOfertaCerrada);
 
+        var semana = await db.Preparaciones.AsNoTracking()
+            .Where(p => p.Id == envio.PreparacionId && p.CandidaturaId == envio.CandidaturaId)
+            .Select(p => p.CarpetaSemana).FirstOrDefaultAsync(cancelacion);
+        var guardados = envio.LeerAdjuntos();
+        var ids = guardados.Select(a => a.DocumentoId).ToList();
+        var documentos = await db.Documentos.AsNoTracking()
+            .Where(d => d.CandidaturaId == envio.CandidaturaId && ids.Contains(d.Id)).ToListAsync(cancelacion);
+        // Lo primero de la hoja: un PDF distinto del revisado se ve antes de subirlo al portal (D61).
+        var cambiados = guardados
+            .Select(a => (Guardado: a, Documento: documentos.FirstOrDefault(d => d.Id == a.DocumentoId)))
+            .Where(x => x.Documento is null || semana is null || !lector.SigueComoSeReviso(x.Documento, semana)
+                        || !string.Equals(x.Documento.HashSha256, x.Guardado.Sha256, StringComparison.OrdinalIgnoreCase))
+            .Select(x => x.Documento?.Tipo == TipoDocumento.Carta ? AvisoCartaCambiada : AvisoCvCambiado)
+            .Distinct().ToList();
+        avisos.InsertRange(0, cambiados);
+
         string? textoCarta = null;
-        if (dto.Adjuntos.FirstOrDefault(a => a.Tipo == TipoAdjunto.Carta) is { } carta)
+        if (dto.Adjuntos.FirstOrDefault(a => a.Tipo == TipoAdjunto.Carta) is { } carta
+            && documentos.FirstOrDefault(d => d.Id == carta.DocumentoId) is { } documento)
         {
-            var documento = await db.Documentos.AsNoTracking()
-                .FirstAsync(d => d.Id == carta.DocumentoId && d.CandidaturaId == envio.CandidaturaId, cancelacion);
-            var semana = await db.Preparaciones.AsNoTracking()
-                .Where(p => p.Id == envio.PreparacionId && p.CandidaturaId == envio.CandidaturaId)
-                .Select(p => p.CarpetaSemana).FirstOrDefaultAsync(cancelacion);
             textoCarta = semana is null ? null : lector.TextoCarta(documento, semana);
             if (textoCarta is null) avisos.Add(AvisoSinTextoCarta);
         }
-        // TODO F10 (PR 3): las respuestas habituales de formularios del perfil (DocumentoPerfil) cuando esté su sección.
-        return new HojaSolicitudDto(envio.Id, envio.Canal, envio.Destino, dto.Adjuntos, textoCarta, [], avisos, envio.HashResumen,
+        return new HojaSolicitudDto(envio.Id, envio.Canal, envio.Destino, dto.Adjuntos, textoCarta,
+            await RespuestasHabitualesAsync(cancelacion), avisos, envio.HashResumen,
             envio.PuedeDecirQueLaEnviaste);
+    }
+
+    /// <summary>
+    /// Las «Respuestas habituales de formularios» del perfil, para copiarlas en la hoja. Sin perfil (o sin poder leerlo),
+    /// ninguna: la hoja sirve igual, y el front ya dice que aún no hay.
+    /// </summary>
+    private async Task<IReadOnlyList<RespuestaHojaDto>> RespuestasHabitualesAsync(CancellationToken cancelacion)
+    {
+        try
+        {
+            var perfil = AnalizadorPerfil.Analizar((await curriculum.LeerPerfilAsync(cancelacion)).Texto);
+            return RespuestasHabituales.Leer(perfil.Secciones).Respuestas.Select(r => new RespuestaHojaDto(r.Pregunta, r.Respuesta)).ToList();
+        }
+        catch (ReglaNegocioException error)
+        {
+            log.LogInformation("La hoja de solicitud va sin respuestas habituales: {Motivo}", error.Message);
+            return [];
+        }
     }
 
     public async Task<EnvioDto?> ObtenerAsync(int id, CancellationToken cancelacion = default)
@@ -542,10 +573,10 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     /// eso ya ha pasado (<see cref="ReglasEstado.FechaSeguimiento(DateTime, DateTime)"/>), si no hay otro) si todavía puede, y una nota de ahora con el destino, el asunto y los adjuntos. Se guarda con el envío, en
     /// el mismo <c>SaveChanges</c> (una sola transacción).
     /// </summary>
-    private async Task AnotarEnviadaAsync(AppDbContext db, Envio envio, DateTime ahora)
+    private async Task AnotarEnviadaAsync(AppDbContext db, Envio envio, DateTime ahora, bool pdfCambiado = false)
     {
         var candidatura = await db.Candidaturas.Include(c => c.Recordatorios).SingleAsync(c => c.Id == envio.CandidaturaId);
-        if (!AnotarEnviada(candidatura, envio, ahora))
+        if (!AnotarEnviada(candidatura, envio, ahora, pdfCambiado))
             log.LogWarning("Envío {EnvioId}: la candidatura {CandidaturaId} ya estaba en {Estado}; se deja como está.",
                 envio.Id, candidatura.Id, candidatura.Estado);
     }
@@ -554,7 +585,7 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     /// Lo de <see cref="AnotarEnviadaAsync"/> sobre <paramref name="candidatura"/> (con sus recordatorios cargados), sin BD:
     /// también lo usa el sembrador de la demo. False si la candidatura ya no podía pasar a Enviada (entonces solo va la nota).
     /// </summary>
-    internal static bool AnotarEnviada(Candidatura candidatura, Envio envio, DateTime ahora)
+    internal static bool AnotarEnviada(Candidatura candidatura, Envio envio, DateTime ahora, bool pdfCambiado = false)
     {
         var anotada = candidatura.PuedePasarA(EstadoCandidatura.Enviada);
         if (anotada)
@@ -567,7 +598,7 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
             // Confirmado más de una semana después de salir: el seguimiento, hoy y no ya vencido.
             if (cambio.SeguimientoCreado is { } seguimiento) seguimiento.FechaHora = ReglasEstado.FechaSeguimiento(salio, ahora);
         }
-        candidatura.Notas.Add(new Nota { CandidaturaId = candidatura.Id, Texto = NotaEnviada(envio), Fecha = ahora, Origen = Origen.Agente });
+        candidatura.Notas.Add(new Nota { CandidaturaId = candidatura.Id, Texto = NotaEnviada(envio, pdfCambiado), Fecha = ahora, Origen = Origen.Agente });
         return anotada;
     }
 
@@ -575,11 +606,11 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
     /// «Correo enviado desde RadarEmpleo. Outlook aceptó el correo.» con el destino, el asunto y los adjuntos; por un portal,
     /// «Enviada por LinkedIn (la enviaste tú desde RadarEmpleo).» con el texto de confirmación, el enlace y los adjuntos.
     /// </summary>
-    public static string NotaEnviada(Envio envio) => envio.Canal == CanalEnvio.Correo
+    public static string NotaEnviada(Envio envio, bool pdfCambiado = false) => envio.Canal == CanalEnvio.Correo
         ? $"Correo enviado desde RadarEmpleo. {envio.TextoConfirmacion}\nPara: {envio.Destino}\nAsunto: {envio.Asunto}\n" +
           $"Adjuntos: {string.Join(", ", envio.LeerAdjuntos().Select(a => a.Nombre))}"
         : $"{ComentarioPortal(envio.Canal)}.\nConfirmación: {envio.TextoConfirmacion}\nEnlace: {envio.Destino}\n" +
-          $"Adjuntos: {string.Join(", ", envio.LeerAdjuntos().Select(a => a.Nombre))}";
+          $"Adjuntos: {string.Join(", ", envio.LeerAdjuntos().Select(a => a.Nombre))}" + (pdfCambiado ? $"\n{NotaPdfCambiado}" : "");
 
     /// <summary>«Enviada por LinkedIn (la enviaste tú desde RadarEmpleo)»: el comentario del historial de una por portal.</summary>
     public static string ComentarioPortal(CanalEnvio canal) => $"Enviada por {Envio.NombrePortal(canal)} (la enviaste tú desde RadarEmpleo)";

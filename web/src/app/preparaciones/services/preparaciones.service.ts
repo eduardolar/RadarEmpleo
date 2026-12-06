@@ -25,6 +25,7 @@ import { Documento } from '../../documentos/interfaces/documento.interface';
 import {
   CorregirDocumento,
   DocumentoCorregible,
+  FinRevision,
   OpcionesPreparacion,
   Preparacion,
   PrepararCandidatura,
@@ -82,6 +83,9 @@ export class PreparacionesService {
   /** Una seguida que la API ya no encuentra: sin esto, la pantalla la vería trabajando para siempre */
   private readonly _perdida = new Subject<number>();
   readonly perdida$ = this._perdida.asObservable();
+
+  /** Cómo acabó la «Volver a revisar» de las que han salido por `terminada$` al terminarla */
+  private readonly finesDeRevision = new WeakMap<Preparacion, FinRevision>();
 
   private readonly seguidas = new Set<number>();
   private readonly empresas = new Map<number, string>();
@@ -237,6 +241,19 @@ export class PreparacionesService {
     return this.operar(preparacion, 'usar-igualmente');
   }
 
+  /** En Lista o ConFallos, revisa otra vez sus documentos (solo el revisor). Mismo id */
+  volverARevisar(preparacion: Preparacion): Observable<Preparacion> {
+    return this.operar(preparacion, 'volver-a-revisar');
+  }
+
+  /**
+   * Si la que sale por `terminada$` acaba una «Volver a revisar», cómo ha acabado; null si es otra cosa. Sin
+   * esto, una Lista revisada otra vez no se distingue de una recién preparada, ni una que vuelve como estaba
+   */
+  finDeRevision(preparacion: Preparacion): FinRevision | null {
+    return this.finesDeRevision.get(preparacion) ?? null;
+  }
+
   /**
    * «Ya lo he corregido»: la API vuelve a sacar el PDF del Word corregido a mano y lo deja como el que se
    * adjunta. `documento` es el PDF que tiene la vista: su `fechaAlta` le dice a la API qué versión se vio
@@ -253,7 +270,7 @@ export class PreparacionesService {
     );
   }
 
-  /** ¿Hay una cancelación, un reintento, un «usarla igualmente» o un «ya lo he corregido» de esa preparación esperando a la API? */
+  /** ¿Hay una cancelación, un reintento, un «usarla igualmente», un «volver a revisar» o un «ya lo he corregido» de esa preparación esperando a la API? */
   ocupada(id: number): boolean {
     return this.operaciones.has(claveOperacion(id));
   }
@@ -274,7 +291,12 @@ export class PreparacionesService {
    */
   private operar(
     preparacion: Preparacion,
-    accion: 'cancelar' | 'reintentar' | 'usar-igualmente' | `documentos/${string}/corregido`,
+    accion:
+      | 'cancelar'
+      | 'reintentar'
+      | 'usar-igualmente'
+      | 'volver-a-revisar'
+      | `documentos/${string}/corregido`,
     cuerpo: object = {},
   ): Observable<Preparacion> {
     return this.enviar(
@@ -287,6 +309,12 @@ export class PreparacionesService {
         error: (error: ErrorApi) => {
           if (error.estado === 409) {
             this.refrescar(preparacion);
+            // Puede que ya no sea la última de su candidatura: se traen las demás
+            if (accion === 'volver-a-revisar' && error.codigo === 'PreparacionNoRevisable') {
+              this.refrescos.add(
+                this.cargarDeCandidatura(preparacion.candidaturaId).subscribe({ error: () => {} }),
+              );
+            }
           } else if (error.estado === 404) {
             this.refrescar(preparacion, () => {
               if (accion === 'usar-igualmente') {
@@ -357,6 +385,10 @@ export class PreparacionesService {
     const conocida = previa ?? operada;
     const cambiada = operada !== undefined && conocida?.estado !== preparacion.estado;
     if (seguida || cambiada) {
+      const fin = conocida?.revisandoOtraVez ? finDeRevision(preparacion) : null;
+      if (fin) {
+        this.finesDeRevision.set(preparacion, fin);
+      }
       this._terminada.next(preparacion);
     }
   }
@@ -466,6 +498,20 @@ export class PreparacionesService {
   private oculta(): boolean {
     return this.documento.visibilityState === 'hidden';
   }
+}
+
+/** null si no ha vuelto a Lista ni a ConFallos (falló al dejar los documentos en la semana: es un Error normal) */
+function finDeRevision(preparacion: Preparacion): FinRevision | null {
+  if (preparacion.estado !== 'Lista' && preparacion.estado !== 'ConFallos') {
+    return null;
+  }
+  if (preparacion.revisionCancelada) {
+    return 'cancelada';
+  }
+  if (preparacion.avisoRevision !== null) {
+    return 'noSalio';
+  }
+  return preparacion.estado === 'Lista' ? 'lista' : 'conFallos';
 }
 
 function claveOperacion(id: number): string {

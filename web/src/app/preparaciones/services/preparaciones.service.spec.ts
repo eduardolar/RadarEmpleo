@@ -199,6 +199,12 @@ describe('PreparacionesService', () => {
         'ConFallos',
         { estado: 'Lista', paso: 5, veredicto: 'Corregir', aceptadaPorEduardo: true },
       ],
+      [
+        'volverARevisar',
+        'volver-a-revisar',
+        'Lista',
+        { estado: 'Revisando', paso: 3, revisandoOtraVez: true },
+      ],
     ] as const)('%s: POST con {} a /%s', (metodo, ruta, antes, respuesta) => {
       const preparacion = crearPreparacion({ id: 5, estado: antes });
       const despuesDeOperar = despues(10, { id: 5, ...respuesta });
@@ -234,6 +240,78 @@ describe('PreparacionesService', () => {
       service.cargarDeCandidatura(12).subscribe();
       http.expectOne(URL_DE_CANDIDATURA).flush([lista]);
       expect(terminadas).toEqual([lista]);
+    });
+
+    /** Pide «Volver a revisar» de una Lista y deja la respuesta: ya se sigue */
+    function revisarOtraVez(): Preparacion {
+      const lista = crearPreparacion({ estado: 'Lista', paso: 2, puedeVolverARevisar: true });
+      service.volverARevisar(lista).subscribe();
+      const revisando = despues(5, { estado: 'Revisando', paso: 3, revisandoOtraVez: true });
+      http.expectOne(`${URL_PREPARACIONES}/1/volver-a-revisar`).flush(revisando);
+      return revisando;
+    }
+
+    it('una «Volver a revisar» que cancela Eduardo acaba como cancelada', () => {
+      const terminadas: Preparacion[] = [];
+      service.terminada$.subscribe((p) => terminadas.push(p));
+      const revisando = revisarOtraVez();
+
+      service.cancelar(revisando).subscribe();
+      const deVuelta = despues(9, { estado: 'Lista', paso: 3, revisionCancelada: true });
+      http.expectOne(`${URL_PREPARACIONES}/1/cancelar`).flush(deVuelta);
+
+      expect(terminadas).toEqual([deVuelta]);
+      expect(service.finDeRevision(deVuelta)).toBe('cancelada');
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS * 2);
+      ninguno();
+    });
+
+    it.each([
+      [{ estado: 'Lista', avisoRevision: 'Claude no ha respondido a tiempo.' }, 'noSalio'],
+      [{ estado: 'Lista', veredicto: 'Lista' }, 'lista'],
+      [{ estado: 'ConFallos', veredicto: 'Corregir' }, 'conFallos'],
+      [{ estado: 'Error', estadoAlFallar: 'Lista' }, null],
+    ] as const)('lo que trae el seguimiento al acabar (%o) es %s', (cambios, fin) => {
+      const terminadas: Preparacion[] = [];
+      service.terminada$.subscribe((p) => terminadas.push(p));
+      revisarOtraVez();
+
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      const acabada = despues(30, { paso: 3, ...cambios });
+      seguimiento().flush(acabada);
+
+      expect(terminadas).toEqual([acabada]);
+      expect(service.finDeRevision(acabada)).toBe(fin);
+    });
+
+    it('quedarse así una ConFallos que aún trae el aviso de una revisión vieja no acaba ninguna revisión', () => {
+      const terminadas: Preparacion[] = [];
+      service.terminada$.subscribe((p) => terminadas.push(p));
+      const conFallos = crearPreparacion({ estado: 'ConFallos', paso: 3, avisoRevision: 'Falló.' });
+
+      service.usarIgualmente(conFallos).subscribe();
+      const lista = despues(10, { estado: 'Lista', paso: 3, avisoRevision: 'Falló.' });
+      http.expectOne(`${URL_PREPARACIONES}/1/usar-igualmente`).flush(lista);
+
+      expect(terminadas).toEqual([lista]);
+      expect(service.finDeRevision(lista)).toBeNull();
+    });
+
+    it('un 409 PreparacionNoRevisable vuelve a pedir la preparación y las de su candidatura', () => {
+      const lista = crearPreparacion({ estado: 'Lista', paso: 2, puedeVolverARevisar: true });
+      let error: ErrorApi | undefined;
+      service.volverARevisar(lista).subscribe({ error: (e: ErrorApi) => (error = e) });
+      http
+        .expectOne(`${URL_PREPARACIONES}/1/volver-a-revisar`)
+        .flush({ codigo: 'PreparacionNoRevisable' }, { status: 409, statusText: 'Conflict' });
+
+      expect(error?.codigo).toBe('PreparacionNoRevisable');
+      seguimiento().flush(lista);
+      const nueva = crearPreparacion({ id: 2, estado: 'Redactando', paso: 1 });
+      http.expectOne(URL_DE_CANDIDATURA).flush([nueva, lista]);
+      expect(service.ultimaDe(12)).toEqual(nueva);
+      vi.advanceTimersByTime(INTERVALO_SEGUIMIENTO_MS);
+      seguimiento(2).flush(despues(5, { id: 2, estado: 'Cancelada' }));
     });
 
     it('cancelar una que se sigue avisa por terminada$ una sola vez', () => {

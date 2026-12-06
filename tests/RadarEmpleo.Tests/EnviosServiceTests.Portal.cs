@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services;
 using RadarEmpleo.Services.Contratos;
+using RadarEmpleo.Services.Curriculum;
 
 namespace RadarEmpleo.Tests;
 
@@ -90,7 +91,7 @@ public sealed partial class EnviosServiceTests
     }
 
     [Fact]
-    public async Task YaLaHeEnviado_ConElPdfCambiadoOOtroResumen_409SinTocarNada()
+    public async Task YaLaHeEnviado_ConOtroResumen_409SinTocarNada()
     {
         var p = await PreparadaConEnlaceAsync();
         var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
@@ -98,13 +99,37 @@ public sealed partial class EnviosServiceTests
         Es409(await Assert.ThrowsAsync<ReglaNegocioException>(() =>
                 Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(new string('a', 64)))),
             CodigosEnvio.ResumenCambiado, EnviosService.MensajeResumenCambiadoPortal);
-        Escribir($"{CarpetaSemana}/CV_Ana_Ejemplo_NET_Inditec_{p.CandidaturaId}.pdf", Pdf("otro cv"));
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() =>
-            Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(creado.HashResumen)));
-
-        Es409(error, CodigosEnvio.AdjuntoCambiado, EnviosService.MensajeAdjuntoCambiadoPortal);
         Assert.Equal(EstadoEnvio.LoTerminasTu, Assert.Single(await EnviosAsync()).Estado);
         Assert.Equal(EstadoCandidatura.Preparada, (await CandidaturaAsync(p.CandidaturaId)).Estado);
+    }
+
+    [Fact]
+    public async Task ConElCvCambiado_LaHojaLoAvisaPrimeroYYaLaHeEnviadoLoApuntaEnLaNota()
+    {
+        var p = await PreparadaConEnlaceAsync();
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        Assert.DoesNotContain(EnviosService.AvisoCvCambiado, (await Servicio().HojaAsync(creado.Id))!.Avisos);
+        Escribir($"{CarpetaSemana}/CV_Ana_Ejemplo_NET_Inditec_{p.CandidaturaId}.pdf", Pdf("otro cv"));
+
+        var hoja = (await Servicio().HojaAsync(creado.Id))!;
+        Assert.Equal(EnviosService.AvisoCvCambiado, hoja.Avisos[0]);
+        Assert.DoesNotContain(EnviosService.AvisoCartaCambiada, hoja.Avisos);
+
+        var dto = (await Servicio().YaLaHeEnviadoAsync(creado.Id, new YaLaHeEnviadoRequest(hoja.HashResumen)))!;
+        Assert.Equal(EstadoEnvio.Enviada, dto.Estado);
+        var candidatura = await CandidaturaAsync(p.CandidaturaId);
+        Assert.Equal(EstadoCandidatura.Enviada, candidatura.Estado);
+        Assert.EndsWith("\n" + EnviosService.NotaPdfCambiado, Assert.Single(candidatura.Notas).Texto);
+    }
+
+    [Fact]
+    public async Task ConLaCartaCambiada_LaHojaAvisaDeLaCarta()
+    {
+        var p = await PreparadaConEnlaceAsync();
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        Escribir($"{CarpetaSemana}/Carta_Presentacion_Ana_Ejemplo_Inditec_{p.CandidaturaId}.pdf", Pdf("otra carta"));
+
+        Assert.Equal(EnviosService.AvisoCartaCambiada, (await Servicio().HojaAsync(creado.Id))!.Avisos[0]);
     }
 
     [Fact]
@@ -129,8 +154,24 @@ public sealed partial class EnviosServiceTests
         Assert.Equal((creado.Id, CanalEnvio.LinkedIn, EnlaceOferta, (string?)null), (hoja.EnvioId, hoja.Canal, hoja.Enlace, hoja.TextoCarta));
         Assert.Equal([p.CvId, p.CartaId!.Value], hoja.Adjuntos.Select(a => a.DocumentoId));
         Assert.Equal([EnviosService.AvisoSinTextoCarta], hoja.Avisos);
+        // Sin perfil en la carpeta, sin respuestas: la hoja sale igual
         Assert.Empty(hoja.RespuestasHabituales);
         Assert.Null(await Servicio().HojaAsync(999));
+    }
+
+    [Fact]
+    public async Task Hoja_ConLasRespuestasHabitualesDelPerfil()
+    {
+        var p = await PreparadaConEnlaceAsync();
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        await File.WriteAllTextAsync(Path.Combine(_carpeta, RutasCurriculum.ArchivoPerfil),
+            "# Perfil de ejemplo\n\n## Puestos\n\n- Backend .NET\n\n## Respuestas habituales de formularios\n\n" +
+            "- **¿Disponibilidad?**: Inmediata.\n- **¿Carnet de conducir?**: Sí, B.\n");
+
+        var hoja = (await Servicio().HojaAsync(creado.Id))!;
+
+        Assert.Equal([new RespuestaHojaDto("¿Disponibilidad?", "Inmediata."), new RespuestaHojaDto("¿Carnet de conducir?", "Sí, B.")],
+            hoja.RespuestasHabituales);
     }
 
     [Fact]

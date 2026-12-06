@@ -50,8 +50,9 @@ export function crearEnvio(cambios: Partial<Envio> = {}): Envio {
     textoConfirmacion: null,
     puedeEditar: borrador,
     puedeConfirmar: borrador,
-    puedeCancelar: borrador,
+    puedeCancelar: borrador || estado === 'LoTerminasTu',
     puedeMarcarEnviada: estado === 'SinConfirmar',
+    puedeDecirQueLaEnviaste: estado === 'LoTerminasTu',
     ...cambios,
   };
 }
