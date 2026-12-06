@@ -10,6 +10,8 @@
 **/obj/
 **/node_modules/
 web/dist/
+# La web compilada en el PC (compilar-web.ps1): la imagen compila la suya
+src/RadarEmpleo.Api/wwwroot/
 web/.angular/
 **/appsettings.Local.json
 **/*.db

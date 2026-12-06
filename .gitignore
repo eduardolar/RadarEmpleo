@@ -513,3 +513,6 @@ coverage/
 .DS_Store
 Thumbs.db
 .idea/
+
+# La web compilada por scripts/compilar-web.ps1 (F12): se genera en cada PC, no se sube
+src/RadarEmpleo.Api/wwwroot/
