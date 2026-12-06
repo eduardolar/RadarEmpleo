@@ -444,7 +444,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         var ejecucion = await EncolarAsync();
         await _procesador.ProcesarSiguienteAsync(CancellationToken.None);
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.ReintentarAsync(ejecucion.Id));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.ReintentarAsync(ejecucion.Id, TestContext.Current.CancellationToken));
         Assert.Equal(ColaEjecuciones.MensajeYaTerminoBien, error.Message);
     }
 
@@ -496,32 +496,32 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         var (guardiaB, colaB, segunda) = OtraApi();
         try
         {
-            Assert.True(await primera.RecuperarAsync());
+            Assert.True(await primera.RecuperarAsync(TestContext.Current.CancellationToken));
             // La primera está trabajando: una en curso y otra en cola.
             var enCurso = EjecucionAgente.Nueva(TareaAgente.ExtraerRegistro, "{}", 1m, 600, null, _reloj.AhoraUtc);
             enCurso.Empezar(_reloj.AhoraUtc, "aaa", "ppp");
             enCurso.AnotarProceso(EjecutorClaudeFalso.PidFalso, _reloj.AhoraUtc);
             await GuardarAsync(enCurso);
-            var enCola = (await colaA.EncolarAsync(TareaAgente.AnalizarEncaje, _candidatura))!.Value.Ejecucion;
+            var enCola = (await colaA.EncolarAsync(TareaAgente.AnalizarEncaje, _candidatura, TestContext.Current.CancellationToken))!.Value.Ejecucion;
 
             // La segunda no toca nada, no encola (ni reserva presupuesto) y lo dice en el estado.
-            Assert.False(await segunda.RecuperarAsync());
+            Assert.False(await segunda.RecuperarAsync(TestContext.Current.CancellationToken));
             Assert.False(await segunda.ProcesarSiguienteAsync(CancellationToken.None));
             Assert.Equal(EstadoEjecucion.EnCurso, (await LeerAsync(enCurso.Id)).Estado);
             Assert.Equal(EstadoEjecucion.EnCola, (await LeerAsync(enCola.Id)).Estado);
             Assert.Empty(_falso.Peticiones);
-            var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => colaB.EncolarAsync(TareaAgente.ExtraerRegistro));
+            var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => colaB.EncolarAsync(TareaAgente.ExtraerRegistro, cancelacion: TestContext.Current.CancellationToken));
             Assert.Equal(MensajesEjecucion.OtraCopiaLlevaLaCola, error.Message);
             await using (var db = _factory.CreateDbContext())
-                Assert.Equal(2, await db.EjecucionesAgente.CountAsync());
-            var estado = await new AgentesService(_factory, _reloj, colaB, _falso, _opciones, guardiaB).EstadoAsync(true, null);
+                Assert.Equal(2, await db.EjecucionesAgente.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+            var estado = await new AgentesService(_factory, _reloj, colaB, _falso, _opciones, guardiaB).EstadoAsync(true, null, TestContext.Current.CancellationToken);
             Assert.False(estado.LlevaLaCola);
             Assert.Equal(MensajesEjecucion.OtraCopiaLlevaLaCola, estado.MotivoCola);
-            Assert.True((await new AgentesService(_factory, _reloj, colaA, _falso, _opciones, guardiaA).EstadoAsync(true, null)).LlevaLaCola);
+            Assert.True((await new AgentesService(_factory, _reloj, colaA, _falso, _opciones, guardiaA).EstadoAsync(true, null, TestContext.Current.CancellationToken)).LlevaLaCola);
 
             // Cuando la primera se cierra, la segunda la coge y recupera.
             guardiaA.Dispose();
-            Assert.True(await segunda.RecuperarAsync());
+            Assert.True(await segunda.RecuperarAsync(TestContext.Current.CancellationToken));
             Assert.Equal(EstadoEjecucion.Error, (await LeerAsync(enCurso.Id)).Estado);
         }
         finally
@@ -540,15 +540,15 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         var (guardiaB, colaB, segunda) = OtraApi();
         try
         {
-            Assert.True(await primera.RecuperarAsync());
-            Assert.False(await segunda.RecuperarAsync());
+            Assert.True(await primera.RecuperarAsync(TestContext.Current.CancellationToken));
+            Assert.False(await segunda.RecuperarAsync(TestContext.Current.CancellationToken));
             _falso.Programar(TareaAgente.ExtraerRegistro, new RespuestaFalsa(ModoFalso.NoResponde, CosteUsd: 0.3m));
-            var ejecucion = (await colaA.EncolarAsync(TareaAgente.ExtraerRegistro))!.Value.Ejecucion;
+            var ejecucion = (await colaA.EncolarAsync(TareaAgente.ExtraerRegistro, cancelacion: TestContext.Current.CancellationToken))!.Value.Ejecucion;
             var procesando = primera.ProcesarSiguienteAsync(CancellationToken.None);
             await EsperarAsync(ejecucion.Id, e => e.Estado == EstadoEjecucion.EnCurso && e.Pid is not null);
 
             // La segunda no lleva la cola: no la puede dar por cancelada (la primera sigue gastando), solo marcarla.
-            var marcada = await colaB.CancelarAsync(ejecucion.Id);
+            var marcada = await colaB.CancelarAsync(ejecucion.Id, TestContext.Current.CancellationToken);
             Assert.Equal(EstadoEjecucion.EnCurso, marcada!.Estado);
             Assert.True(marcada.CancelacionPedida);
 
@@ -652,7 +652,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         Assert.Equal(0m, final.CosteUsd);
         Assert.Empty(_falso.Peticiones);
         await using var db = _factory.CreateDbContext();
-        Assert.Equal(0m, (await ColaEjecuciones.LeerGastoAsync(db, _reloj.AhoraUtc)).Dia.Gastado);
+        Assert.Equal(0m, (await ColaEjecuciones.LeerGastoAsync(db, _reloj.AhoraUtc, TestContext.Current.CancellationToken)).Dia.Gastado);
     }
 
     [Fact]
@@ -730,7 +730,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         huerfana.Empezar(_reloj.AhoraUtc, null, null);
         await GuardarAsync(huerfana);
 
-        var cancelada = await _cola.CancelarAsync(huerfana.Id);
+        var cancelada = await _cola.CancelarAsync(huerfana.Id, TestContext.Current.CancellationToken);
 
         Assert.Equal(EstadoEjecucion.Cancelada, cancelada!.Estado);
         Assert.Equal(EstadoEjecucion.Cancelada, (await LeerAsync(huerfana.Id)).Estado);
@@ -790,7 +790,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         // Un lector que no comparte el borrado (como Get-Content en la tarea de los lunes), durante un momento.
         var lector = new FileStream(RutaBloqueo, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
 
-        var soltando = Task.Run(tomado.Dispose);
+        var soltando = Task.Run(tomado.Dispose, TestContext.Current.CancellationToken);
         // Soltar cierra su archivo y enseguida intenta borrarlo, que en Windows falla mientras el lector siga abierto. El
         // lector se cierra en cuanto se ve cerrado el del bloqueo (ya se puede abrir para escribir), sin esperar un tiempo
         // fijo: el borrado llega en uno de los reintentos, que son pausas reales del propio Dispose (hasta 5
@@ -917,9 +917,9 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
     [Fact]
     public async Task EncolarDosVecesLoMismo_DevuelveLaMisma()
     {
-        var primera = await _cola.EncolarAsync(TareaAgente.AnalizarEncaje, _candidatura);
-        var segunda = await _cola.EncolarAsync(TareaAgente.AnalizarEncaje, _candidatura);
-        var otraCandidatura = await _cola.EncolarAsync(TareaAgente.AnalizarEncaje, _otraCandidatura);
+        var primera = await _cola.EncolarAsync(TareaAgente.AnalizarEncaje, _candidatura, TestContext.Current.CancellationToken);
+        var segunda = await _cola.EncolarAsync(TareaAgente.AnalizarEncaje, _candidatura, TestContext.Current.CancellationToken);
+        var otraCandidatura = await _cola.EncolarAsync(TareaAgente.AnalizarEncaje, _otraCandidatura, TestContext.Current.CancellationToken);
 
         Assert.True(primera!.Value.Nueva);
         Assert.False(segunda!.Value.Nueva);
@@ -930,13 +930,13 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
     [Fact]
     public async Task Encolar_LoQueNoExiste_DaNull()
     {
-        Assert.Null(await _cola.EncolarAsync(TareaAgente.AnalizarEncaje, -1));
+        Assert.Null(await _cola.EncolarAsync(TareaAgente.AnalizarEncaje, -1, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task Encolar_UnaTareaSinManejador_Lanza()
     {
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.EncolarAsync(TareaAgente.RellenarEnvio));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.EncolarAsync(TareaAgente.RellenarEnvio, cancelacion: TestContext.Current.CancellationToken));
         Assert.Equal(MensajesEjecucion.SinManejador, error.Message);
     }
 
@@ -944,7 +944,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
     public async Task Encolar_SinCarpetaCurriculum_Lanza()
     {
         var cola = Cola(_opciones, _guardia, new RutasCurriculum(Path.Combine(_raiz, "no-existe")));
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => cola.EncolarAsync(TareaAgente.ExtraerRegistro));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => cola.EncolarAsync(TareaAgente.ExtraerRegistro, cancelacion: TestContext.Current.CancellationToken));
         Assert.Equal(RutasCurriculum.MensajeSinCarpeta, error.Message);
     }
 
@@ -953,9 +953,9 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
     {
         _opciones = _opciones with { TopeGastoDiarioUsd = 0.6m };
         var cola = Cola(_opciones, _guardia);
-        await cola.EncolarAsync(TareaAgente.ExtraerRegistro);
+        await cola.EncolarAsync(TareaAgente.ExtraerRegistro, cancelacion: TestContext.Current.CancellationToken);
 
-        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => cola.EncolarAsync(TareaAgente.AnalizarEncaje, _candidatura));
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => cola.EncolarAsync(TareaAgente.AnalizarEncaje, _candidatura, TestContext.Current.CancellationToken));
         Assert.Equal(MensajesEjecucion.TopeDiario, error.Message);
     }
 
@@ -1034,7 +1034,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
 
         var procesando = _procesador.ProcesarSiguienteAsync(CancellationToken.None);
         await EsperarAsync(ejecucion.Id, e => e.Estado == EstadoEjecucion.EnCurso && e.Pid is not null);
-        var cancelada = await _cola.CancelarAsync(ejecucion.Id);
+        var cancelada = await _cola.CancelarAsync(ejecucion.Id, TestContext.Current.CancellationToken);
         Assert.Equal(EstadoEjecucion.EnCurso, cancelada!.Estado);
         Assert.True(cancelada.CancelacionPedida);
         await procesando;
@@ -1049,12 +1049,12 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
     public async Task CancelarEnCola_QuedaCanceladaYNoSeLanza()
     {
         var ejecucion = await EncolarAsync();
-        Assert.Equal(EstadoEjecucion.Cancelada, (await _cola.CancelarAsync(ejecucion.Id))!.Estado);
+        Assert.Equal(EstadoEjecucion.Cancelada, (await _cola.CancelarAsync(ejecucion.Id, TestContext.Current.CancellationToken))!.Estado);
 
         Assert.False(await _procesador.ProcesarSiguienteAsync(CancellationToken.None));
         Assert.Empty(_falso.Peticiones);
-        await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.CancelarAsync(ejecucion.Id));
-        Assert.Null(await _cola.CancelarAsync(9999));
+        await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.CancelarAsync(ejecucion.Id, TestContext.Current.CancellationToken));
+        Assert.Null(await _cola.CancelarAsync(9999, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -1064,13 +1064,13 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         var ejecucion = await EncolarAsync(TareaAgente.AnalizarEncaje, _candidatura);
         await _procesador.ProcesarSiguienteAsync(CancellationToken.None);
 
-        var otra = await _cola.ReintentarAsync(ejecucion.Id);
+        var otra = await _cola.ReintentarAsync(ejecucion.Id, TestContext.Current.CancellationToken);
 
         Assert.True(otra!.Value.Nueva);
         Assert.NotEqual(ejecucion.Id, otra.Value.Ejecucion.Id);
         Assert.Equal(_candidatura, otra.Value.Ejecucion.CandidaturaId);
         Assert.Equal($$"""{"candidaturaId":{{_candidatura}}}""", otra.Value.Ejecucion.ParametrosJson);
-        await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.ReintentarAsync(otra.Value.Ejecucion.Id));
+        await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.ReintentarAsync(otra.Value.Ejecucion.Id, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -1085,7 +1085,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         // El bloqueo que dejó la API anterior: su pid ya no existe.
         EscribirBloqueo(BloqueoEjecucion.QuienRadar, EjecutorClaudeFalso.PidFalso, _reloj.AhoraUtc.AddMinutes(10));
 
-        await _procesador.RecuperarAsync();
+        await _procesador.RecuperarAsync(TestContext.Current.CancellationToken);
 
         var curso = await LeerAsync(enCurso.Id);
         Assert.Equal(EstadoEjecucion.Error, curso.Estado);
@@ -1102,7 +1102,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
     {
         EscribirBloqueo(BloqueoEjecucion.QuienTareaLunes, EjecutorClaudeFalso.PidFalso, _reloj.AhoraUtc.AddMinutes(-5));
 
-        await _procesador.RecuperarAsync();
+        await _procesador.RecuperarAsync(TestContext.Current.CancellationToken);
 
         Assert.True(File.Exists(RutaBloqueo));
     }
@@ -1120,7 +1120,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         var carpetaVieja = Directory.CreateDirectory(Path.Combine(_opciones.CarpetaEjecuciones, "1"));
         carpetaVieja.LastWriteTimeUtc = _reloj.AhoraUtc.AddDays(-61);
 
-        await _procesador.RecuperarAsync();
+        await _procesador.RecuperarAsync(TestContext.Current.CancellationToken);
 
         Assert.False(File.Exists(viejo));
         Assert.True(File.Exists(nuevo));
@@ -1176,7 +1176,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         // Sin preparación en la BD y cambiada hace poco: se queda.
         Directory.SetLastWriteTimeUtc(Path.Combine(_opciones.CarpetaPreparaciones, "901"), reciente);
 
-        await _procesador.RecuperarAsync();
+        await _procesador.RecuperarAsync(TestContext.Current.CancellationToken);
 
         var quedan = Directory.GetDirectories(_opciones.CarpetaPreparaciones).Select(Path.GetFileName).Order(StringComparer.Ordinal);
         Assert.Equal(conservadas.Append("901").Order(StringComparer.Ordinal), quedan);
@@ -1188,7 +1188,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
     {
         await PreparacionAsync(p => p.Cancelar(_reloj.AhoraUtc.AddDays(-61)));
 
-        Assert.True(await _procesador.RecuperarAsync());
+        Assert.True(await _procesador.RecuperarAsync(TestContext.Current.CancellationToken));
 
         Assert.False(Directory.Exists(_opciones.CarpetaPreparaciones));
     }
@@ -1219,10 +1219,10 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         using var procesador = new ProcesadorEjecuciones(new TestDbContextFactory(opcionesBd), _reloj, _rutas, _opciones, _cola, _bloqueo, _falso,
             new LectorCurriculum(_rutas), _servicios.GetRequiredService<IServiceScopeFactory>(), _guardia, NullLogger<ProcesadorEjecuciones>.Instance);
 
-        Assert.True(await procesador.RecuperarAsync());
+        Assert.True(await procesador.RecuperarAsync(TestContext.Current.CancellationToken));
 
         await using (var db = _factory.CreateDbContext())
-            Assert.Equal(EstadoPreparacion.Redactando, (await db.Preparaciones.SingleAsync(p => p.Id == idReintentada)).Estado);
+            Assert.Equal(EstadoPreparacion.Redactando, (await db.Preparaciones.SingleAsync(p => p.Id == idReintentada, cancellationToken: TestContext.Current.CancellationToken)).Estado);
         Assert.True(File.Exists(Path.Combine(_opciones.CarpetaPreparaciones, reintentada, "vuelta-0", "cv.docx")));
         Assert.False(Directory.Exists(Path.Combine(_opciones.CarpetaPreparaciones, cancelada)));
     }
@@ -1410,7 +1410,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
         Assert.Equal([1, 2, 3],
             ManejadorDePrueba.PartesRecibidas!.Select(p => p.Respuesta.SalidaEstructurada!.Value.GetProperty("parte").GetInt32()));
         await using var db = _factory.CreateDbContext();
-        Assert.Equal(1, await db.EjecucionesAgente.CountAsync());
+        Assert.Equal(1, await db.EjecucionesAgente.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.False(File.Exists(RutaBloqueo));
     }
 
@@ -1541,7 +1541,7 @@ public sealed class ProcesadorEjecucionesTests : IAsyncLifetime
 
         var procesando = _procesador.ProcesarSiguienteAsync(CancellationToken.None);
         await Esperar.HastaAsync(() => _falso.Peticiones.Count == 2, "La segunda parte no ha empezado.");
-        await _cola.CancelarAsync(ejecucion.Id);
+        await _cola.CancelarAsync(ejecucion.Id, TestContext.Current.CancellationToken);
         await procesando;
 
         var final = await LeerAsync(ejecucion.Id);
