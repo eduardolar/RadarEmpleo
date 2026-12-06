@@ -1,0 +1,101 @@
+import { HttpClient } from '@angular/common/http';
+import { computed, inject, Injectable, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { fromEvent, Observable, tap } from 'rxjs';
+import { environment } from '../../../environments/environment';
+import { conErrorApi } from '../../core/utils/error-api';
+import { MovilVinculado } from '../interfaces/movil.interface';
+
+export const CLAVE_TOKEN_MOVIL = 'radar-empleo.movil-token';
+
+/**
+ * El código de acceso de este móvil (F12), guardado en el dispositivo. En el PC no hay ninguno y las
+ * peticiones salen como siempre
+ */
+@Injectable({ providedIn: 'root' })
+export class MovilService {
+  private readonly http = inject(HttpClient);
+
+  private readonly _token = signal<string | null>(leerToken());
+  readonly token = this._token.asReadonly();
+  readonly vinculado = computed(() => this._token() !== null);
+
+  /** El PC ha dejado de aceptar el código guardado: la página de vincular lo explica */
+  private readonly _desvinculado = signal(false);
+  readonly desvinculado = this._desvinculado.asReadonly();
+
+  constructor() {
+    // Lo que otra pestaña guarde o borre vale también aquí: si no, mandaría un código ya sustituido
+    fromEvent<StorageEvent>(window, 'storage')
+      .pipe(takeUntilDestroyed())
+      .subscribe((evento) => {
+        if (evento.key === CLAVE_TOKEN_MOVIL || evento.key === null) {
+          const token = leerToken();
+          this._token.set(token);
+          if (token !== null) {
+            this._desvinculado.set(false);
+          }
+        }
+      });
+  }
+
+  /** Canjea el código del QR. Bien: guarda el código de acceso que devuelve la API */
+  canjear(codigo: string): Observable<MovilVinculado> {
+    return this.http
+      .post<MovilVinculado>(`${environment.apiUrl}/api/movil/canjear`, { codigo })
+      .pipe(
+        conErrorApi(),
+        tap((vinculado) => {
+          guardarToken(vinculado.token);
+          this._token.set(vinculado.token);
+          this._desvinculado.set(false);
+        }),
+      );
+  }
+
+  /**
+   * La API ha contestado «no vinculado» a una petición que llevaba `tokenEnviado`. Solo se borra si
+   * sigue siendo el guardado, aquí y en el dispositivo: una respuesta tardía con el código viejo (de
+   * esta pestaña o de otra) no puede borrar el de un vínculo recién hecho. Devuelve si lo ha borrado
+   */
+  olvidar(tokenEnviado: string | null): boolean {
+    const guardado = leerToken();
+    if (guardado !== null && guardado !== tokenEnviado) {
+      // Otra pestaña ya se ha vinculado de nuevo: se usa su código
+      this._token.set(guardado);
+      return false;
+    }
+    if (tokenEnviado === null || tokenEnviado !== this._token()) {
+      return false;
+    }
+    borrarToken();
+    this._token.set(null);
+    this._desvinculado.set(true);
+    return true;
+  }
+}
+
+function leerToken(): string | null {
+  try {
+    const valor = localStorage.getItem(CLAVE_TOKEN_MOVIL);
+    return valor !== null && valor.trim() !== '' ? valor : null;
+  } catch {
+    return null;
+  }
+}
+
+function guardarToken(token: string): void {
+  try {
+    localStorage.setItem(CLAVE_TOKEN_MOVIL, token);
+  } catch {
+    // Sin almacenamiento (modo privado estricto) el vínculo dura hasta cerrar la pestaña
+  }
+}
+
+function borrarToken(): void {
+  try {
+    localStorage.removeItem(CLAVE_TOKEN_MOVIL);
+  } catch {
+    // Sin almacenamiento no había nada guardado
+  }
+}
