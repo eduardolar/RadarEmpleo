@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services;
 using RadarEmpleo.Services.Contratos;
+using RadarEmpleo.Services.Curriculum;
 
 namespace RadarEmpleo.Tests;
 
@@ -129,8 +130,24 @@ public sealed partial class EnviosServiceTests
         Assert.Equal((creado.Id, CanalEnvio.LinkedIn, EnlaceOferta, (string?)null), (hoja.EnvioId, hoja.Canal, hoja.Enlace, hoja.TextoCarta));
         Assert.Equal([p.CvId, p.CartaId!.Value], hoja.Adjuntos.Select(a => a.DocumentoId));
         Assert.Equal([EnviosService.AvisoSinTextoCarta], hoja.Avisos);
+        // Sin perfil en la carpeta, sin respuestas: la hoja sale igual
         Assert.Empty(hoja.RespuestasHabituales);
         Assert.Null(await Servicio().HojaAsync(999));
+    }
+
+    [Fact]
+    public async Task Hoja_ConLasRespuestasHabitualesDelPerfil()
+    {
+        var p = await PreparadaConEnlaceAsync();
+        var creado = (await Servicio().CrearAsync(p.CandidaturaId, PorLinkedIn))!;
+        await File.WriteAllTextAsync(Path.Combine(_carpeta, RutasCurriculum.ArchivoPerfil),
+            "# Perfil de ejemplo\n\n## Puestos\n\n- Backend .NET\n\n## Respuestas habituales de formularios\n\n" +
+            "- **¿Disponibilidad?**: Inmediata.\n- **¿Carnet de conducir?**: Sí, B.\n");
+
+        var hoja = (await Servicio().HojaAsync(creado.Id))!;
+
+        Assert.Equal([new RespuestaHojaDto("¿Disponibilidad?", "Inmediata."), new RespuestaHojaDto("¿Carnet de conducir?", "Sí, B.")],
+            hoja.RespuestasHabituales);
     }
 
     [Fact]

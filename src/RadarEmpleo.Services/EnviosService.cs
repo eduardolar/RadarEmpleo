@@ -7,6 +7,7 @@ using RadarEmpleo.Services.Agentes;
 using RadarEmpleo.Services.Contratos;
 using RadarEmpleo.Services.Correo;
 using RadarEmpleo.Services.Curriculum;
+using RadarEmpleo.Services.Perfil;
 
 namespace RadarEmpleo.Services;
 
@@ -19,7 +20,7 @@ namespace RadarEmpleo.Services;
 /// </summary>
 public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, IClock reloj, IConexionCorreo conexion,
     LectorAdjuntos lector, OpcionesCorreo opciones, IEnviadorCorreo enviador, GuardiaEnvios guardia, IExportadorRadar exportador,
-    GuardiaCola guardiaCola, IBotonCorregir botonCorregir, ILogger<EnviosService> log)
+    GuardiaCola guardiaCola, IBotonCorregir botonCorregir, ILectorCurriculum curriculum, ILogger<EnviosService> log)
 {
     public const string CampoCanal = "canal";
 
@@ -476,9 +477,27 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
             textoCarta = semana is null ? null : lector.TextoCarta(documento, semana);
             if (textoCarta is null) avisos.Add(AvisoSinTextoCarta);
         }
-        // TODO F10 (PR 3): las respuestas habituales de formularios del perfil (DocumentoPerfil) cuando esté su sección.
-        return new HojaSolicitudDto(envio.Id, envio.Canal, envio.Destino, dto.Adjuntos, textoCarta, [], avisos, envio.HashResumen,
+        return new HojaSolicitudDto(envio.Id, envio.Canal, envio.Destino, dto.Adjuntos, textoCarta,
+            await RespuestasHabitualesAsync(cancelacion), avisos, envio.HashResumen,
             envio.PuedeDecirQueLaEnviaste);
+    }
+
+    /// <summary>
+    /// Las «Respuestas habituales de formularios» del perfil, para copiarlas en la hoja. Sin perfil (o sin poder leerlo),
+    /// ninguna: la hoja sirve igual, y el front ya dice que aún no hay.
+    /// </summary>
+    private async Task<IReadOnlyList<RespuestaHojaDto>> RespuestasHabitualesAsync(CancellationToken cancelacion)
+    {
+        try
+        {
+            var perfil = AnalizadorPerfil.Analizar((await curriculum.LeerPerfilAsync(cancelacion)).Texto);
+            return RespuestasHabituales.Leer(perfil.Secciones).Respuestas.Select(r => new RespuestaHojaDto(r.Pregunta, r.Respuesta)).ToList();
+        }
+        catch (ReglaNegocioException error)
+        {
+            log.LogInformation("La hoja de solicitud va sin respuestas habituales: {Motivo}", error.Message);
+            return [];
+        }
     }
 
     public async Task<EnvioDto?> ObtenerAsync(int id, CancellationToken cancelacion = default)
