@@ -525,10 +525,10 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 ## D58 · F12: el límite de canjes del código del móvil, global hasta tener el paso 0 (propuesta, 05/12/2026)
 
 - **Contexto.** El plan de la F12 pide limitar `POST /api/movil/canjear` a 5 intentos por minuto por IP. Pero detrás de `tailscale serve` todas las peticiones llegan a la API desde la propia máquina, así que un límite por dirección sería en la práctica uno solo para todos. Ir por `X-Forwarded-For` solo vale si Tailscale la pone siempre y el móvil no la puede falsear, y eso no se sabrá hasta el paso 0 (probar Tailscale de verdad).
-- **Estado.** Propuesta, pendiente de Eduardo: sale del plan y de la auditoría del #169, pero no está aprobada de forma explícita.
+- **Estado.** Implementada en el #173 siguiendo el plan, pero que sea global sigue siendo una propuesta pendiente de Eduardo: no está aprobada de forma explícita.
 - **Propuesta.** Un límite global de 5 canjes por minuto para todo `canjear`, que basta porque solo hay un código pendiente a la vez. Se revisa con el informe del paso 0.
 - **Descartado.** Limitar por `RemoteIpAddress`, que detrás del proxy no distingue a nadie, o fiarse de `X-Forwarded-For` sin haberlo comprobado.
-- **Consecuencias.** Alguien que pruebe códigos a ciegas puede impedir un canje durante un minuto, pero no acertar uno: el código tiene 32 bytes al azar y caduca a los 10 minutos. Iría en el PR 3 de la F12, junto con endurecer los canales; en el #169 todavía no está.
+- **Consecuencias.** Alguien que pruebe códigos a ciegas puede impedir un canje durante un minuto, pero no acertar uno: el código tiene 32 bytes al azar y caduca a los 10 minutos. En el #173 es la política `canjear` de [`LimiteCanjear`](../src/RadarEmpleo.Api/Seguridad/LimiteCanjear.cs), con `[EnableRateLimiting]` en la acción: el sexto intento del minuto da 429 con `Retry-After: 60` y no vincula nada aunque el código sea bueno. Si el paso 0 confirma que `X-Forwarded-For` es fiable, se puede pasar a por IP.
 
 <a id="d59"></a>
 ## D59 · El Rastreo se vigila con una foto de toda la Curriculum (05/12/2026)

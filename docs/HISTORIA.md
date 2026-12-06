@@ -32,7 +32,7 @@ Además es mi proyecto de portfolio, con el stack que piden las ofertas a las qu
 | Documentación | 05/12 | Planes y decisiones al día, el README y los planes aprobados de la F10, la F12 y «Volver a revisar» | #143, #154, #157 |
 | Volver a revisar | 05/12 – en marcha | Pasar otra vez el revisor por una preparación terminada (la API) | #168 |
 | F10 | 05/12 – en marcha | Enviar por portal: el dominio, el servicio y las respuestas habituales | #165, #170–#172 |
-| F12 | 05/12 – en marcha | El móvil: un token por móvil y el canal remoto cerrado sin él | #169 |
+| F12 | 05/12 – en marcha | El móvil: un token por móvil, el canal remoto cerrado sin él y el límite de canjes | #169, #173 |
 
 ### F0–F2: el plan y el esqueleto (27/10 – 01/11)
 
@@ -334,7 +334,9 @@ Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vu
 
 **El token del móvil (#169).** Hasta ahora, cualquier proceso del PC que llegara al endpoint «Remoto» podía leer y cambiar candidaturas. Ahora, por ese canal, cada `/api` y `/health` pide el token de un móvil vinculado; sin él, 401. Para vincular, el PC genera un código de un solo uso que vale 10 minutos y va en el QR; el móvil lo canjea y recibe su token, del que la BD solo guarda el hash. Vincular y desvincular, solo desde el PC. Por dentro, en el recorrido 16 de [ARQUITECTURA.md](ARQUITECTURA.md).
 
-**Lo que salió en la auditoría.** Cuatro menores, arreglados en el mismo PR: `canjear` no lee más de 1 KB, el último uso se apunta sin tumbar la petición si la BD está bloqueada, los canjes fallidos quedan en el log sin el código y, si no se puede guardar el móvil, el código no se gasta. Queda para el siguiente PR el límite de 5 canjes por minuto: detrás de `tailscale serve` todas las peticiones llegan desde la misma dirección, así que un límite «por IP» no serviría. La propuesta es un límite global hasta tener el paso 0, pendiente de mi OK ([D58](DECISIONES.md#d58)).
+**Lo que salió en la auditoría.** Cuatro menores, arreglados en el mismo PR: `canjear` no lee más de 1 KB, el último uso se apunta sin tumbar la petición si la BD está bloqueada, los canjes fallidos quedan en el log sin el código y, si no se puede guardar el móvil, el código no se gasta. Quedó para después el límite de 5 canjes por minuto: detrás de `tailscale serve` todas las peticiones llegan desde la misma dirección, así que un límite «por IP» no serviría.
+
+**El límite de canjes (06/12, #173).** `canjear`, la única ruta del canal remoto que no pide token, admite como mucho 5 intentos por minuto entre todos los móviles; el sexto da 429 con `Retry-After` y no vincula nada aunque el código sea bueno. Es global hasta tener el informe del paso 0, y que sea global sigue pendiente de mi OK ([D58](DECISIONES.md#d58)).
 
 **Problema: tres migraciones el mismo día.** Las del #165, el #168 y el #169 se hicieron a la vez en ramas distintas. Las dos últimas se volvieron a generar en orden (`EnviosPortal`, `VolverARevisar` y `DispositivosMovil`) para que cada una tuviera su fecha y el modelo completo, y el #169 se apiló sobre el #168. La lección está en [PROCESO.md](PROCESO.md).
 
@@ -353,7 +355,7 @@ Angular sube a 22.3 (#136) porque la versión anterior traía un Vite con una vu
 
 **F10 en marcha.** Están el dominio (#165), el servicio y la API de la hoja (#171) y las respuestas habituales (#170, #172). Faltan la hoja en la ficha, la demo, la tarea que propone respuestas y su pantalla.
 
-**F12 en marcha.** Está el token del móvil (#169). Faltan la prueba con Tailscale de verdad (el paso 0), endurecer los canales con el límite de canjes, las pantallas, la PWA y los avisos.
+**F12 en marcha.** Están el token del móvil (#169) y el límite de canjes (#173). Faltan la prueba con Tailscale de verdad (el paso 0), endurecer los canales, las pantallas, la PWA y los avisos.
 
 **Volver a revisar:** la API está (#168); falta la pantalla.
 
