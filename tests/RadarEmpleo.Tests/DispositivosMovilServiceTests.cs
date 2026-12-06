@@ -56,10 +56,10 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
         Assert.True(ReglasMovil.FormatoValido(movil.Token));
         Assert.NotEqual(codigo, movil.Token);
         await using var db = CreateContext();
-        var fila = Assert.Single(await db.DispositivosMovil.ToListAsync());
+        var fila = Assert.Single(await db.DispositivosMovil.ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal((movil.Id, "Móvil de Ana", ReglasMovil.Hash(movil.Token), AhoraInicial, (DateTime?)null, (DateTime?)null),
             (fila.Id, fila.Nombre, fila.HashToken, fila.FechaAlta, fila.UltimoUso, fila.FechaRevocado));
-        Assert.Equal(movil.Id, await _servicio.ValidarAsync(movil.Token));
+        Assert.Equal(movil.Id, await _servicio.ValidarAsync(movil.Token, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
         Assert.Equal((DispositivosMovilMensajes.CodigoUsado, CodigosMovil.CodigoUsado), (error.Message, error.Codigo));
         Assert.Equal(["Intento fallido de vincular un móvil: CodigoUsado."], _registro.Mensajes);
         await using var db = CreateContext();
-        Assert.Equal(1, await db.DispositivosMovil.CountAsync());
+        Assert.Equal(1, await db.DispositivosMovil.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     /// <summary>Si no se puede guardar el móvil (la BD está bloqueada), el código no se gasta: el móvil puede reintentarlo.</summary>
@@ -85,12 +85,12 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
 
         await Assert.ThrowsAsync<SqliteException>(() => servicio.CanjearAsync(codigo));
         await using (var db = CreateContext())
-            Assert.Equal(0, await db.DispositivosMovil.CountAsync());
+            Assert.Equal(0, await db.DispositivosMovil.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         var movil = await servicio.CanjearAsync(codigo);
 
         Assert.Equal("Móvil de Ana", movil.Nombre);
-        Assert.Equal(movil.Id, await servicio.ValidarAsync(movil.Token));
+        Assert.Equal(movil.Id, await servicio.ValidarAsync(movil.Token, TestContext.Current.CancellationToken));
         Assert.Equal(CodigosMovil.CodigoUsado, (await Assert.ThrowsAsync<ReglaNegocioException>(() => servicio.CanjearAsync(codigo))).Codigo);
     }
 
@@ -107,13 +107,13 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
 
         var nuevo = await _servicio.CanjearAsync(Codigo(_servicio.CrearVinculo("Móvil de Ana (nuevo)")), ana.Token);
 
-        Assert.Null(await _servicio.ValidarAsync(ana.Token));
-        Assert.Equal(nuevo.Id, await _servicio.ValidarAsync(nuevo.Token));
-        Assert.Equal(luis.Id, await _servicio.ValidarAsync(luis.Token));
+        Assert.Null(await _servicio.ValidarAsync(ana.Token, TestContext.Current.CancellationToken));
+        Assert.Equal(nuevo.Id, await _servicio.ValidarAsync(nuevo.Token, TestContext.Current.CancellationToken));
+        Assert.Equal(luis.Id, await _servicio.ValidarAsync(luis.Token, TestContext.Current.CancellationToken));
         await using (var db = CreateContext())
         {
             Assert.Equal([(ana.Id, (DateTime?)AhoraInicial.AddHours(1)), (luis.Id, null), (nuevo.Id, null)],
-                (await db.DispositivosMovil.OrderBy(d => d.Id).ToListAsync()).Select(d => (d.Id, d.FechaRevocado)));
+                (await db.DispositivosMovil.OrderBy(d => d.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(d => (d.Id, d.FechaRevocado)));
         }
 
         // Con el token ya desvinculado, uno que no es de nadie o uno mal formado, el canje sale igual y no toca a nadie más.
@@ -121,8 +121,8 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
             await _servicio.CanjearAsync(Codigo(_servicio.CrearVinculo("Otro")), anterior);
         await using (var db = CreateContext())
         {
-            Assert.Equal(AhoraInicial.AddHours(1), (await db.DispositivosMovil.SingleAsync(d => d.Id == ana.Id)).FechaRevocado);
-            Assert.Equal(5, await db.DispositivosMovil.CountAsync(d => d.FechaRevocado == null));
+            Assert.Equal(AhoraInicial.AddHours(1), (await db.DispositivosMovil.SingleAsync(d => d.Id == ana.Id, cancellationToken: TestContext.Current.CancellationToken)).FechaRevocado);
+            Assert.Equal(5, await db.DispositivosMovil.CountAsync(d => d.FechaRevocado == null, cancellationToken: TestContext.Current.CancellationToken));
         }
     }
 
@@ -135,9 +135,9 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
 
         await Assert.ThrowsAsync<SqliteException>(() => servicio.CanjearAsync(Codigo(servicio.CrearVinculo("Móvil de Ana")), ana.Token));
 
-        Assert.Equal(ana.Id, await _servicio.ValidarAsync(ana.Token));
+        Assert.Equal(ana.Id, await _servicio.ValidarAsync(ana.Token, TestContext.Current.CancellationToken));
         await using var db = CreateContext();
-        Assert.Equal([(ana.Id, (DateTime?)null)], (await db.DispositivosMovil.ToListAsync()).Select(d => (d.Id, d.FechaRevocado)));
+        Assert.Equal([(ana.Id, (DateTime?)null)], (await db.DispositivosMovil.ToListAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(d => (d.Id, d.FechaRevocado)));
     }
 
     [Fact]
@@ -154,7 +154,7 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
         Assert.Equal((DispositivosMovilMensajes.CodigoCaducado, CodigosMovil.CodigoCaducado), (error.Message, error.Codigo));
         Assert.Equal(["Intento fallido de vincular un móvil: CodigoCaducado."], _registro.Mensajes);
         await using var db = CreateContext();
-        Assert.Equal(["Móvil"], await db.DispositivosMovil.Select(d => d.Nombre).ToListAsync());
+        Assert.Equal(["Móvil"], await db.DispositivosMovil.Select(d => d.Nombre).ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -205,7 +205,7 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
         // El aviso del bloqueo, una sola vez aunque se rechacen dos.
         Assert.Equal(["Canje rechazado: demasiados intentos fallidos de vincular un móvil."], _registro.Mensajes.Skip(avisosAntes));
         await using (var db = CreateContext())
-            Assert.Equal(0, await db.DispositivosMovil.CountAsync());
+            Assert.Equal(0, await db.DispositivosMovil.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         Reloj.Avanzar(TimeSpan.FromSeconds(40));
         Assert.Equal("Móvil de Ana", (await _servicio.CanjearAsync(codigo)).Nombre);
@@ -248,7 +248,7 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
             (resultados.Count(r => r == 409), resultados.Count(r => r == 429)));
         Assert.Single(_registro.Mensajes, m => m == "Canje rechazado: demasiados intentos fallidos de vincular un móvil.");
         await using var db = CreateContext();
-        Assert.Equal(0, await db.DispositivosMovil.CountAsync());
+        Assert.Equal(0, await db.DispositivosMovil.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     /// <summary>Un reloj que, en cada lectura, da un milisegundo menos que la anterior.</summary>
@@ -292,13 +292,13 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
     {
         var movil = await _servicio.CanjearAsync(Codigo(_servicio.CrearVinculo("Móvil")));
 
-        await _servicio.ValidarAsync(movil.Token);
+        await _servicio.ValidarAsync(movil.Token, TestContext.Current.CancellationToken);
         Reloj.Avanzar(TimeSpan.FromSeconds(59));
-        await _servicio.ValidarAsync(movil.Token);
+        await _servicio.ValidarAsync(movil.Token, TestContext.Current.CancellationToken);
         Assert.Equal(AhoraInicial, (await UltimoUso()));
 
         Reloj.Avanzar(TimeSpan.FromSeconds(1));
-        await _servicio.ValidarAsync(movil.Token);
+        await _servicio.ValidarAsync(movil.Token, TestContext.Current.CancellationToken);
         Assert.Equal(AhoraInicial.AddMinutes(1), await UltimoUso());
     }
 
@@ -317,7 +317,7 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
             await db.DispositivosMovil.ExecuteUpdateAsync(s => s.SetProperty(d => d.UltimoUso, (DateTime?)otraPeticion));
         }));
 
-        Assert.Equal(movil.Id, await servicio.ValidarAsync(movil.Token));
+        Assert.Equal(movil.Id, await servicio.ValidarAsync(movil.Token, TestContext.Current.CancellationToken));
 
         Assert.Equal(otraPeticion, await UltimoUso());
     }
@@ -329,7 +329,7 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
         var movil = await _servicio.CanjearAsync(Codigo(_servicio.CrearVinculo("Móvil")));
         var servicio = Nuevo(Direccion, FactoryAntesDeEscribir("UPDATE", () => throw new SqliteException("database is locked", 5)));
 
-        Assert.Equal(movil.Id, await servicio.ValidarAsync(movil.Token));
+        Assert.Equal(movil.Id, await servicio.ValidarAsync(movil.Token, TestContext.Current.CancellationToken));
 
         Assert.Null(await UltimoUso());
         var aviso = Assert.Single(_registro.Mensajes);
@@ -346,7 +346,7 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
     {
         await _servicio.CanjearAsync(Codigo(_servicio.CrearVinculo("Móvil")));
 
-        Assert.Null(await _servicio.ValidarAsync(token));
+        Assert.Null(await _servicio.ValidarAsync(token, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -369,13 +369,13 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
 
         Assert.True(await _servicio.DesvincularAsync(ana.Id));
 
-        Assert.Null(await _servicio.ValidarAsync(ana.Token));
-        Assert.Equal(luis.Id, await _servicio.ValidarAsync(luis.Token));
+        Assert.Null(await _servicio.ValidarAsync(ana.Token, TestContext.Current.CancellationToken));
+        Assert.Equal(luis.Id, await _servicio.ValidarAsync(luis.Token, TestContext.Current.CancellationToken));
         var lista = await _servicio.ListarAsync();
         Assert.Equal([new DispositivoMovilDto(luis.Id, "Móvil de Luis", AhoraInicial, AhoraInicial.AddHours(1))], lista);
         Assert.False(await _servicio.DesvincularAsync(ana.Id));
         Assert.False(await _servicio.DesvincularAsync(999));
         await using var db = CreateContext();
-        Assert.Equal(AhoraInicial.AddHours(1), (await db.DispositivosMovil.SingleAsync(d => d.Id == ana.Id)).FechaRevocado);
+        Assert.Equal(AhoraInicial.AddHours(1), (await db.DispositivosMovil.SingleAsync(d => d.Id == ana.Id, cancellationToken: TestContext.Current.CancellationToken)).FechaRevocado);
     }
 }

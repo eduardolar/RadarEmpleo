@@ -125,8 +125,8 @@ public sealed partial class TokenMovilApiTests
         await Es401(await Enviar(http, HttpMethod.Get, "/API/Candidaturas/", canal));
         await Es401(await Enviar(http, HttpMethod.Get, "/api/movil/canjear/otra", canal));
 
-        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
-        Assert.Equal((0, 0, 0), (await db.Candidaturas.CountAsync(), await db.Recordatorios.CountAsync(), await db.DispositivosMovil.CountAsync()));
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+        Assert.Equal((0, 0, 0), (await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.Recordatorios.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.DispositivosMovil.CountAsync(cancellationToken: TestContext.Current.CancellationToken)));
     }
 
     /// <summary>
@@ -167,8 +167,8 @@ public sealed partial class TokenMovilApiTests
         Assert.Empty((await Leer(await Enviar(http, HttpMethod.Get, "/api/movil/dispositivos"), HttpStatusCode.OK)).EnumerateArray());
         await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto));
 
-        await using (var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
-            Assert.Equal(0, await db.DispositivosMovil.CountAsync());
+        await using (var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken))
+            Assert.Equal(0, await db.DispositivosMovil.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         // Pasado el minuto desde el primer fallo, un código bueno vale (el de antes lo han sustituido los «Otro»).
         reloj.Avanzar(TimeSpan.FromSeconds(45));
@@ -226,8 +226,8 @@ public sealed partial class TokenMovilApiTests
         // Lleva el token: ninguna caché lo puede guardar.
         Assert.Equal("no-store", bien.Headers.CacheControl?.ToString());
         Assert.False(bien.Headers.Contains("Pragma"));
-        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
-        Assert.Equal(["Móvil de Ana"], await db.DispositivosMovil.Select(d => d.Nombre).ToListAsync());
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(["Móvil de Ana"], await db.DispositivosMovil.Select(d => d.Nombre).ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -363,7 +363,7 @@ public sealed partial class TokenMovilApiTests
 
         var canje = await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, CanalPeticion.Remoto, antes.Token,
             $$"""{"codigo":"{{await NuevoCodigo(http)}}"}""");
-        var nuevo = (await canje.Content.ReadFromJsonAsync<MovilVinculadoDto>(FabricaApi.Json))!;
+        var nuevo = (await canje.Content.ReadFromJsonAsync<MovilVinculadoDto>(FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!;
 
         Assert.Equal(HttpStatusCode.OK, canje.StatusCode);
         await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, antes.Token));
@@ -394,8 +394,8 @@ public sealed partial class TokenMovilApiTests
         Assert.Equal((DispositivosMovilMensajes.CodigoCaducado, CodigosMovil.CodigoCaducado),
             (caducado.GetProperty("detail").GetString(), caducado.GetProperty("codigo").GetString()));
 
-        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
-        Assert.Equal(["Móvil de Ana"], await db.DispositivosMovil.Select(d => d.Nombre).ToListAsync());
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(["Móvil de Ana"], await db.DispositivosMovil.Select(d => d.Nombre).ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -417,9 +417,9 @@ public sealed partial class TokenMovilApiTests
         using var fabrica = new FabricaApi();
         using var http = fabrica.CreateClient();
 
-        var configuracion = await http.GetFromJsonAsync<JsonElement>("/api/movil/configuracion");
+        var configuracion = await http.GetFromJsonAsync<JsonElement>("/api/movil/configuracion", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(JsonValueKind.Null, configuracion.GetProperty("direccionRemota").ValueKind);
-        var error = await Leer(await http.PostAsJsonAsync("/api/movil/vinculos", new { nombre = "Móvil" }), HttpStatusCode.Conflict);
+        var error = await Leer(await http.PostAsJsonAsync("/api/movil/vinculos", new { nombre = "Móvil" }, cancellationToken: TestContext.Current.CancellationToken), HttpStatusCode.Conflict);
 
         Assert.Equal((DispositivosMovilMensajes.SinDireccion, CodigosMovil.SinDireccion),
             (error.GetProperty("detail").GetString(), error.GetProperty("codigo").GetString()));
@@ -431,10 +431,10 @@ public sealed partial class TokenMovilApiTests
         using var fabrica = new FabricaApi("Demo", canal: CanalPeticion.Publico);
         using var http = fabrica.CreateClient();
 
-        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/api/candidaturas")).StatusCode);
-        var canjear = await Leer(await http.PostAsJsonAsync("/api/movil/canjear", new { codigo = "x" }), HttpStatusCode.Forbidden);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/api/candidaturas", TestContext.Current.CancellationToken)).StatusCode);
+        var canjear = await Leer(await http.PostAsJsonAsync("/api/movil/canjear", new { codigo = "x" }, cancellationToken: TestContext.Current.CancellationToken), HttpStatusCode.Forbidden);
         Assert.Equal(DisponibilidadAgentes.MensajeDemo, canjear.GetProperty("detail").GetString());
-        var configuracion = await Leer(await http.GetAsync("/api/movil/configuracion"), HttpStatusCode.Forbidden);
+        var configuracion = await Leer(await http.GetAsync("/api/movil/configuracion", TestContext.Current.CancellationToken), HttpStatusCode.Forbidden);
         Assert.Equal(DisponibilidadAgentes.MensajeDemo, configuracion.GetProperty("detail").GetString());
     }
 
@@ -468,7 +468,7 @@ public sealed partial class TokenMovilApiTests
         {
             await using var lectura = new FileStream(archivo, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var memoria = new MemoryStream();
-            await lectura.CopyToAsync(memoria);
+            await lectura.CopyToAsync(memoria, TestContext.Current.CancellationToken);
             var bytes = memoria.ToArray();
             Assert.Equal(-1, bytes.AsSpan().IndexOf(Encoding.UTF8.GetBytes(movil.Token)));
             Assert.Equal(-1, bytes.AsSpan().IndexOf(Encoding.UTF8.GetBytes(codigo)));
