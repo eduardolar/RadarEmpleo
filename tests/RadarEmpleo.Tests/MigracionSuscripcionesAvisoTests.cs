@@ -69,6 +69,8 @@ public sealed class MigracionSuscripcionesAvisoTests : IDisposable
         await using (var db = Contexto())
         {
             await db.Database.MigrateAsync(_ct);
+            Assert.Equal("""CREATE UNIQUE INDEX "IX_SuscripcionesAviso_DispositivoMovilId" ON "SuscripcionesAviso" ("DispositivoMovilId")""",
+                Sql(db, "IX_SuscripcionesAviso_DispositivoMovilId"));
             Assert.Equal(["Móvil de Ana", "Tableta de Ana", "Móvil viejo"],
                 await db.DispositivosMovil.OrderBy(d => d.Id).Select(d => d.Nombre).ToListAsync(_ct));
             foreach (var movil in new[] { 1, 2, 3 }) await SuscribirAsync(db, movil, _ct);
