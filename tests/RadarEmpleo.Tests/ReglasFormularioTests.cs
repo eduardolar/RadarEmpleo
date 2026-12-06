@@ -103,6 +103,25 @@ public class ReglasFormularioTests
     [InlineData("Afiliación política", TemaSensible.Identidad)]
     [InlineData("Veteran status", TemaSensible.Identidad)]
     [InlineData("¿Autorizas el tratamiento de tus datos?", TemaSensible.Consentimiento)]
+    [InlineData("¿Tienes autorización de trabajo?", TemaSensible.Permiso)]
+    [InlineData("¿Tienes permiso para trabajar en España?", TemaSensible.Permiso)]
+    [InlineData("¿Cuánto quieres ganar?", TemaSensible.Salario)]
+    [InlineData("Tarifa por hora", TemaSensible.Salario)]
+    [InlineData("Daily rate", TemaSensible.Salario)]
+    [InlineData("How much do you expect to earn?", TemaSensible.Salario)]
+    [InlineData("Rango económico", TemaSensible.Salario)]
+    [InlineData("How old are you?", TemaSensible.Edad)]
+    [InlineData("¿Has sido condenado?", TemaSensible.Antecedentes)]
+    [InlineData("¿Nos permites que conservemos tu CV?", TemaSensible.Consentimiento)]
+    [InlineData("¿Podemos guardar tu CV?", TemaSensible.Consentimiento)]
+    [InlineData("Lugar de residencia", TemaSensible.DatosPersonales)]
+    [InlineData("¿En qué ciudad vives?", TemaSensible.DatosPersonales)]
+    [InlineData("Número de contacto", TemaSensible.DatosPersonales)]
+    [InlineData("Nombre completo", TemaSensible.DatosPersonales)]
+    [InlineData("¿Cómo te llamas?", TemaSensible.DatosPersonales)]
+    [InlineData("¿Estás disponible para empezar ya?", TemaSensible.Disponibilidad)]
+    [InlineData("¿Estás disponible para viajar?", TemaSensible.Disponibilidad)]
+    [InlineData("¿Tienes alguna condición médica?", TemaSensible.Salud)]
     public void Tema_SalarioDatosPersonalesYConsentimientos_ConSuTema(string pregunta, TemaSensible tema)
     {
         Assert.Equal(tema, ReglasFormulario.Tema(pregunta));
@@ -132,6 +151,15 @@ public class ReglasFormularioTests
     [InlineData("How do you handle technical debt?")]
     [InlineData("Experience with acceptance testing?")]
     [InlineData("¿Eres veterano en .NET?")]
+    [InlineData("¿Has diseñado sistemas de alta disponibilidad?")]
+    [InlineData("How do you avoid race conditions?")]
+    [InlineData("¿Has gestionado procesos hijos?")]
+    [InlineData("¿Escribes pruebas de aceptación?")]
+    [InlineData("Have you implemented Saga compensation?")]
+    [InlineData("¿Has integrado pagos con Visa?")]
+    [InlineData("¿Has incorporado tests?")]
+    [InlineData("¿Has trabajado con envíos de correo?")]
+    [InlineData("How do you validate an IP address?")]
     public void Tema_LoDeLaExperienciaNo(string pregunta) =>
         Assert.Equal((null, false), (ReglasFormulario.Tema(pregunta), ReglasFormulario.EsTemaSensible(pregunta)));
 

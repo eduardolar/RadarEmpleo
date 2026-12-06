@@ -110,24 +110,33 @@ public static partial class ReglasFormulario
     private static partial Regex DatosPersonales();
 
     // Sobre el texto ya sin tildes ni mayúsculas, un grupo por tema (con el nombre de TemaSensible). Las raíces sin «\b» al
-    // final cubren el plural y los verbos («aceptas»).
-    [GeneratedRegex(@"(?<Salario>salari|sueldo|retribu|remunera|\bbruto|pretension|expectativas? economica|\bcobrar|esperas ganar|"
-        + @"\bsalary|compensation|\bpay\b|\bwage)"
-        + @"|(?<Disponibilidad>disponibilidad|\bincorpor|preaviso|cuando (puedes|podrias) (empezar|comenzar)|fecha de (inicio|incorporacion)|"
-        + @"availability|notice period|start date|when can you start)"
-        + @"|(?<Permiso>permiso de (trabajo|residencia)|autorizad[oa]s? para trabajar|autorizacion (de|para) trabajar|\bvisado|\bvisa\b|patrocin|"
+    // final cubren el plural y los verbos («aceptas»). Los lookarounds quitan lo técnico: «alta disponibilidad», «race
+    // condition», «procesos hijos», «pruebas de aceptación», «Saga compensation», «pagos con Visa», «envíos de correo»…
+    [GeneratedRegex(@"(?<Salario>salari|sueldo|retribu|remunera|\bbruto|pretension|expectativas? economica|\bcobrar|"
+        + @"(esperas|quieres|pretendes|deseas) ganar|\btarifa|rango economico|"
+        + @"\bsalary|(?<!saga )compensation|\bpay\b|\bwage|(daily|hourly|day) rate|expect(ing)? to earn)"
+        + @"|(?<Disponibilidad>(?<!alta )disponibilidad|\bincorpora(cion|rte|rse|rias|ria)\b|preaviso|cuando (puedes|podrias) (empezar|comenzar)|"
+        + @"fecha de (inicio|incorporacion)|disponible para (empezar|comenzar|incorporarte|viajar)|"
+        + @"(?<!high )availability|notice period|start date|when can you start)"
+        + @"|(?<Permiso>permiso (de|para) (trabajo|trabajar|residencia)|autorizad[oa]s? para trabajar|autorizacion (de|para) (trabajo|trabajar)|"
+        + @"\bvisado|(?<!(pago|pagos|tarjeta|tarjetas|payment|payments|card|cards) (con |with |de )?)\bvisa\b(?! (y|o|and|or) mastercard)|patrocin|"
         + @"work permit|work authori[sz]ation|authori[sz]ed to work|eligible to work|right to work|sponsor)"
-        + @"|(?<Edad>\bedad\b|nacimiento|cuantos años tienes|\bage\b|date of birth|18 or older|over 18)"
+        + @"|(?<Edad>\bedad\b|nacimiento|cuantos años tienes|\bage\b|date of birth|18 or older|over 18|how old)"
         + @"|(?<Salud>discapacidad|minusvalia|diversidad funcional|(tu|estado de|problemas? de) salud|enfermedad|embaraz|baja medica|"
-        + @"disabilit|pregnan|medical condition|health (condition|issue|problem))"
-        + @"|(?<Identidad>nacionalidad|\bgenero\b|\bsexo\b|estado civil|\bhijos\b|religio|creencias|ideologia|afiliacion politica|\betnia|\braza\b|"
-        + @"orientacion sexual|sindica|nationality|citizenship|\bgender|\bsex\b|marital|\brace\b|ethnic|\bveteran\b)"
-        + @"|(?<Antecedentes>antecedentes|penales|delitos sexuales|criminal|convict|background check)"
-        + @"|(?<Consentimiento>\bacept|consentimiento|\bconsient|\bautoriz(o|as|a|amos|ar)\b|\brgpd\b|\bgdpr\b|proteccion de datos|privacidad|"
+        + @"condicion(es)? medica|disabilit|pregnan|medical condition|health (condition|issue|problem))"
+        + @"|(?<Identidad>nacionalidad|\bgenero\b|\bsexo\b|estado civil|(?<!(proceso|procesos|nodo|nodos|hilo|hilos|elemento|elementos) )\bhijos\b|"
+        + @"religio|creencias|ideologia|afiliacion politica|\betnia|\braza\b|"
+        + @"orientacion sexual|sindica|nationality|citizenship|\bgender|\bsex\b|marital|\brace\b(?! conditions?)|ethnic|\bveteran\b)"
+        + @"|(?<Antecedentes>antecedentes|penales|delitos sexuales|\bcondena|criminal|convict|background check)"
+        + @"|(?<Consentimiento>(?<!(prueba|pruebas|test|tests|criterio|criterios) de )\bacept|consentimiento|\bconsient|"
+        + @"\bautoriz(o|as|a|amos|ar)\b|\brgpd\b|\bgdpr\b|proteccion de datos|privacidad|"
+        + @"(conserv|guard|almacen)\w* (tu|su) (cv|curriculum)|"
         + @"condiciones de uso|terminos y condiciones|ceder (tus|mis|los) datos|\bconsent|privacy|\bagree\b|\baccept\b|terms and conditions)"
         + @"|(?<DatosPersonales>\bdni\b|\bnie\b|pasaporte|seguridad social|\biban\b|cuenta bancaria|domicilio|direccion (postal|completa)|"
-        + @"tu direccion|ciudad de residencia|codigo postal|donde vives|\btelefono|(numero de|telefono) movil|\bcorreo\b|\be-?mail\b|"
-        + @"\baddress|\bphone|zip code|postal code)",
+        + @"tu direccion|(ciudad|lugar) de residencia|ciudad (vives|resides)|codigo postal|donde vives|\btelefono|(numero de|telefono) movil|"
+        + @"numero de contacto|nombre completo|nombre y apellidos|como te llamas|"
+        + @"(?<!(envio|envios|servidor|servidores|cliente|bandeja|gestor|sistema|sistemas) de )\bcorreo\b|\be-?mail\b|"
+        + @"(?<!(ip|mac|memory|web|url) )\baddress|\bphone|zip code|postal code|full name)",
         RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex TemasSensibles();
 
