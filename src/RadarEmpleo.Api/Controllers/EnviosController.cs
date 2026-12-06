@@ -78,6 +78,21 @@ public class EnviosController(EnviosService envios, DisponibilidadAgentes dispon
     public async Task<ActionResult<List<EnvioDto>>> Listar(int candidaturaId, CancellationToken cancelacion) =>
         await envios.ListarAsync(candidaturaId, cancelacion) is { } lista ? lista.Select(ParaQuienPregunta).ToList() : CandidaturaNoEncontrada();
 
+    /// <summary>
+    /// Los envíos de todas las candidaturas, del último en cambiar de estado al primero, solo con de quién son, el canal, el
+    /// estado y desde cuándo (sin el correo ni los adjuntos). Se puede ver desde cualquier sitio, también el móvil.
+    /// </summary>
+    /// <param name="desde">Solo los que han entrado en su estado desde este momento. Una fecha sola (2026-12-01) es desde la
+    /// medianoche de Madrid.</param>
+    /// <param name="estado">Solo los que están en este estado.</param>
+    /// <param name="cancelacion">Se corta si el navegador se va (solo lee).</param>
+    [HttpGet("envios")]
+    [ProducesResponseType<List<EnvioResumenDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public Task<List<EnvioResumenDto>> ListarTodos([FromQuery] DateTime? desde, [FromQuery] EstadoEnvio? estado,
+        CancellationToken cancelacion) =>
+        envios.ListarTodosAsync(desde, estado, cancelacion);
+
     /// <summary>Un envío.</summary>
     [HttpGet("envios/{id:int}", Name = RutaObtener)]
     [ProducesResponseType<EnvioDto>(StatusCodes.Status200OK)]

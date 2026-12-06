@@ -1167,13 +1167,14 @@ public sealed class PreparacionesApiTests
         await SinCambiosAsync(fabrica, deReglas, EstadoPreparacion.ConFallos);
     }
 
+    /// <summary>
+    /// Los de las preparaciones que cambian algo o solo sirven para lanzar (las opciones). Los de solo leer se pueden desde el
+    /// móvil y con los agentes apagados (F12, D6): los prueban <c>LecturaDemoApiTests</c> y <c>EsperanTuOkApiTests</c>.
+    /// </summary>
     public static TheoryData<string, string> Endpoints => new()
     {
         { "GET", "/api/candidaturas/1/preparaciones/opciones" },
-        { "GET", "/api/candidaturas/1/preparaciones" },
         { "POST", "/api/candidaturas/1/preparaciones" },
-        { "GET", "/api/preparaciones?activas=true" },
-        { "GET", "/api/preparaciones/1" },
         { "POST", "/api/preparaciones/1/cancelar" },
         { "POST", "/api/preparaciones/1/reintentar" },
         { "POST", "/api/preparaciones/1/usar-igualmente" },

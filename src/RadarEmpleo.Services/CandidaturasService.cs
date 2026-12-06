@@ -73,7 +73,7 @@ public class CandidaturasService
             consulta = consulta.Where(c => c.Estado == estado);
         if (filtro.Desde is { } desde)
         {
-            var desdeUtc = InicioFiltroDesde(desde);
+            var desdeUtc = Fechas.InicioFiltroDesde(desde);
             consulta = consulta.Where(c => c.FechaDeteccion >= desdeUtc);
         }
 
@@ -471,17 +471,6 @@ public class CandidaturasService
             ?? throw new ValidacionException("El enlace tiene que ser una dirección web.", "enlace");
         return TextoOpcional(normalizado);
     }
-
-    /// <summary>
-    /// Inicio del filtro «desde» en UTC. Una fecha sola (sin hora ni zona: <see cref="DateTimeKind.Unspecified"/>
-    /// a las 00:00, que es como llega <c>?desde=2026-10-27</c>) se toma como medianoche en Madrid, que es
-    /// lo que quiere decir quien filtra por día. Cualquier otra se trata como el resto de fechas de
-    /// entrada (<see cref="Fechas.AUtc"/>).
-    /// </summary>
-    private static DateTime InicioFiltroDesde(DateTime desde) =>
-        desde.Kind == DateTimeKind.Unspecified && desde.TimeOfDay == TimeSpan.Zero
-            ? Fechas.MedianocheMadridEnUtc(desde)
-            : Fechas.AUtc(desde);
 
     private static CandidaturaResumenDto AResumen(Candidatura c) => new(
         c.Id, c.EmpresaId, c.Empresa.Nombre, c.Puesto, c.Enlace, c.Portal, c.Modalidad, c.Ubicacion,

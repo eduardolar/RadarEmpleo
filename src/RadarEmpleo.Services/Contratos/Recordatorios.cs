@@ -52,6 +52,8 @@ public sealed record EnviadaSinRespuestaDto(int Id, string Empresa, string Puest
 /// <param name="SinRespuesta">Enviadas hace entre 7 y 30 días, de la más reciente a la más antigua.</param>
 /// <param name="SinRespuestaAntiguas">Cuántas enviadas llevan más de 30 días sin respuesta.</param>
 /// <param name="Resumen">Las cifras y la semana que acompañan a la lista.</param>
+/// <param name="EsperanTuOk">Los envíos que esperan a Eduardo (en EsperaTuOk, NecesitaTuAyuda, LoTerminasTu o SinConfirmar),
+/// del que más lleva esperando al último. Solo se resuelven desde el PC: el móvil los enseña con «Confírmalo en el PC».</param>
 public sealed record PanelHoyDto(
     DateOnly Hoy,
     IReadOnlyList<RecordatorioAgendaDto> ParaHoy,
@@ -60,4 +62,5 @@ public sealed record PanelHoyDto(
     IReadOnlyList<RecordatorioAgendaDto> HechosHoy,
     IReadOnlyList<EnviadaSinRespuestaDto> SinRespuesta,
     int SinRespuestaAntiguas,
-    ResumenHoyDto Resumen);
+    ResumenHoyDto Resumen,
+    IReadOnlyList<EnvioResumenDto> EsperanTuOk);

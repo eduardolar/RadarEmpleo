@@ -10,7 +10,8 @@ namespace RadarEmpleo.Api.Controllers;
 /// <summary>
 /// Preparar el CV y la carta de una candidatura con Claude (F8): lo que propone el diálogo, pedirla, verla, cancelarla,
 /// reintentarla, volver a revisarla y usarla igualmente. Como los demás endpoints de agentes, solo desde el PC y con los agentes encendidos (<c>[SoloPcConAgentes]</c>:
-/// 403 si no, antes de leer el cuerpo); verlas (los GET con <c>[LecturaAgentes]</c>), también en la demo. Los 409 llevan su <c>codigo</c> (<see cref="CodigosPreparacion"/>) y el de una
+/// 403 si no, antes de leer el cuerpo); verlas (los GET con <c>[LecturaAgentes]</c>), también en la demo y desde el móvil (este,
+/// sin acciones, sin rutas ni citas de los documentos: <see cref="PreparacionDto.ParaElMovil"/>). Los 409 llevan su <c>codigo</c> (<see cref="CodigosPreparacion"/>) y el de una
 /// preparación ya en marcha, además, <c>preparacionActivaId</c>. Lo que llega en la petición nunca va al prompt: la ruta
 /// del CV tiene que ser una de las que ofrece la app y el stack, solo letras y números. Los POST no se cortan si el
 /// navegador se va: así nunca queda una preparación creada sin su paso en la cola.
@@ -19,7 +20,8 @@ namespace RadarEmpleo.Api.Controllers;
 [Route("api")]
 [Produces("application/json")]
 [SoloPcConAgentes]
-public class PreparacionesController(PreparacionesService preparaciones, DocumentoCorregidoService corregidos) : ControllerBase
+public class PreparacionesController(PreparacionesService preparaciones, DocumentoCorregidoService corregidos,
+    DisponibilidadAgentes disponibilidad) : ControllerBase
 {
     public const string RutaObtener = "ObtenerPreparacion";
 
@@ -69,7 +71,7 @@ public class PreparacionesController(PreparacionesService preparaciones, Documen
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<List<PreparacionDto>>> Listar(int candidaturaId, CancellationToken cancelacion) =>
-        await preparaciones.ListarAsync(candidaturaId, cancelacion) is { } lista ? lista : CandidaturaNoEncontrada();
+        await preparaciones.ListarAsync(candidaturaId, cancelacion) is { } lista ? ParaQuienPregunta(lista) : CandidaturaNoEncontrada();
 
     /// <summary>
     /// Las preparaciones activas de todas las candidaturas (en cola, redactando, revisando o corrigiendo), de la más nueva a
@@ -80,8 +82,10 @@ public class PreparacionesController(PreparacionesService preparaciones, Documen
     [ProducesResponseType<List<PreparacionDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public Task<List<PreparacionDto>> Activas([FromQuery] bool? activas, CancellationToken cancelacion) =>
-        activas == true ? preparaciones.ListarActivasAsync(cancelacion) : throw new ValidacionException(MensajeSoloActivas, CampoActivas);
+    public async Task<List<PreparacionDto>> Activas([FromQuery] bool? activas, CancellationToken cancelacion) =>
+        activas == true
+            ? ParaQuienPregunta(await preparaciones.ListarActivasAsync(cancelacion))
+            : throw new ValidacionException(MensajeSoloActivas, CampoActivas);
 
     /// <summary>Una preparación (el front la pide cada 5 s mientras está activa).</summary>
     [HttpGet("preparaciones/{id:int}", Name = RutaObtener)]
@@ -90,7 +94,7 @@ public class PreparacionesController(PreparacionesService preparaciones, Documen
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<PreparacionDto>> Obtener(int id, CancellationToken cancelacion) =>
-        await preparaciones.ObtenerAsync(id, cancelacion) is { } preparacion ? preparacion : NoEncontrada();
+        await preparaciones.ObtenerAsync(id, cancelacion) is { } preparacion ? ParaQuienPregunta(preparacion) : NoEncontrada();
 
     /// <summary>La deja Cancelada y corta el paso en marcha: 200 con ella. 409 si ya ha terminado.</summary>
     [HttpPost("preparaciones/{id:int}/cancelar")]
@@ -177,6 +181,12 @@ public class PreparacionesController(PreparacionesService preparaciones, Documen
 
     /// <summary>El error de un tipo de documento que no es CV ni Carta.</summary>
     public const string MensajeTipoNoCorregible = "Solo se pueden corregir el CV y la carta.";
+
+    /// <summary>Al móvil, sin acciones, sin rutas de Curriculum y sin citas de los documentos (<see cref="PreparacionDto.ParaElMovil"/>).</summary>
+    private PreparacionDto ParaQuienPregunta(PreparacionDto preparacion) =>
+        disponibilidad.DesdeElMovil(HttpContext) ? preparacion.ParaElMovil() : preparacion;
+
+    private List<PreparacionDto> ParaQuienPregunta(List<PreparacionDto> lista) => lista.Select(ParaQuienPregunta).ToList();
 
     private static ActionResult NoEncontrada() => RespuestasValidacion.NoEncontrado(MensajeNoEncontrada);
 

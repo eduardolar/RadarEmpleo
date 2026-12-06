@@ -138,7 +138,8 @@ public class RecordatoriosService
 
     /// <summary>
     /// El panel de Hoy. Los cortes de día salen de la medianoche de Madrid de cada día (no de sumar 24 h,
-    /// que falla los días de cambio de hora). Lleva el resumen de <see cref="EstadisticasService.ResumenHoyAsync"/>.
+    /// que falla los días de cambio de hora). Lleva el resumen de <see cref="EstadisticasService.ResumenHoyAsync"/> y los
+    /// envíos que esperan a Eduardo (<see cref="Envio.EstadosQueEsperanTuOk"/>).
     /// </summary>
     public async Task<PanelHoyDto> PanelHoyAsync()
     {
@@ -173,6 +174,12 @@ public class RecordatoriosService
                 hoy.DayNumber - ReglasRecordatorio.DiaMadrid(c.FechaEnvio).DayNumber))
             .ToList();
 
+        // Los envíos que esperan a Eduardo, del que más lleva esperando al último.
+        var esperanTuOk = await EnviosService.Resumenes(db.Envios.AsNoTracking()
+                .Where(e => Envio.EstadosQueEsperanTuOk.Contains(e.Estado))
+                .OrderBy(e => e.FechaEstado).ThenBy(e => e.Id))
+            .ToListAsync();
+
         return new PanelHoyDto(
             hoy,
             pendientes.Where(r => r.FechaHora < manana).Select(AAgenda).ToList(),
@@ -182,7 +189,8 @@ public class RecordatoriosService
             sinRespuesta.Where(c => c.DiasDesdeEnvio is >= DiasSinRespuestaMinimo and <= DiasSinRespuestaMaximo)
                 .OrderByDescending(c => c.FechaEnvio).ThenByDescending(c => c.Id).ToList(),
             sinRespuesta.Count(c => c.DiasDesdeEnvio > DiasSinRespuestaMaximo),
-            await _estadisticas.ResumenHoyAsync());
+            await _estadisticas.ResumenHoyAsync(),
+            esperanTuOk);
     }
 
     public static RecordatorioDto ADto(Recordatorio r) =>

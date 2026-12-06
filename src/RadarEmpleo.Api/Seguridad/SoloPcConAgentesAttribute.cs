@@ -93,14 +93,28 @@ public sealed class DisponibilidadAgentes(IClasificadorCanal clasificador, IOpti
 
     /// <summary>
     /// Por qué no se pueden VER los resultados de los agentes (las preparaciones) desde esta petición, o null si se puede.
-    /// En la demo, sus datos de ejemplo se leen desde cualquier canal, pero solo con GET o HEAD (lo demás, <see cref="MensajeDemo"/>);
-    /// en Local, lo mismo que para usarlos (<see cref="Motivo"/>: por el móvil, 403 como siempre).
+    /// En la demo, sus datos de ejemplo se leen desde cualquier canal, pero solo con GET o HEAD (lo demás, <see cref="MensajeDemo"/>).
+    /// En Local, con GET o HEAD solo cuenta el canal: el PC y el móvil (el «Remoto», ya con su token) los leen si vienen de la
+    /// app (<see cref="DesdeRadarEmpleo(HttpContext)"/>), aunque los agentes estén apagados o el móvil no pueda usarlos (D6 de
+    /// la F12); por otro canal, <see cref="MensajeSoloPc"/>. Lo demás, lo mismo que para usarlos (<see cref="Motivo"/>).
     /// </summary>
-    public string? MotivoLectura(HttpContext http) => !EnDemo ? Motivo(http)
-        : HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method) ? null : MensajeDemo;
+    public string? MotivoLectura(HttpContext http)
+    {
+        var soloLee = HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method);
+        if (EnDemo) return soloLee ? null : MensajeDemo;
+        if (!soloLee) return Motivo(http);
+        if (!DesdeElPc(http) && !DesdeElMovil(http)) return MensajeSoloPc;
+        return DesdeRadarEmpleo(http) ? null : MensajeOtroSitio;
+    }
 
     /// <summary>Si la app va en modo Demo (datos de ejemplo que cualquiera puede ver).</summary>
     public bool EnDemo => radar.Value.Modo == ModoEjecucion.Demo;
+
+    /// <summary>
+    /// Si la petición es del móvil: llega por el endpoint «Remoto» con la app en modo Local (en la demo no hay móvil). Lo que
+    /// el móvil solo puede leer se le da sin rutas de Curriculum ni contenido de los documentos (D7).
+    /// </summary>
+    public bool DesdeElMovil(HttpContext http) => !EnDemo && clasificador.Canal(http) == CanalPeticion.Remoto;
 
     /// <summary>Si la petición llega por el endpoint «Local» (el PC) y no por el remoto (el móvil).</summary>
     public bool DesdeElPc(HttpContext http) => clasificador.Canal(http) == CanalPeticion.Local;
