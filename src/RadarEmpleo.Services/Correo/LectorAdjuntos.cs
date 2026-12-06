@@ -184,6 +184,24 @@ public sealed class LectorAdjuntos(RutasCurriculum rutas, OpcionesCorreo opcione
     }
 
     /// <summary>
+    /// Si el PDF de <paramref name="documento"/> sigue en su sitio y es el revisado (el de su huella). False si ha cambiado,
+    /// no está o no se puede leer: la hoja de una solicitud lo avisa antes de que Eduardo lo suba al portal.
+    /// </summary>
+    public bool SigueComoSeReviso(Documento documento, string carpetaSemana)
+    {
+        if (!rutas.HayCarpeta) return false;
+        try
+        {
+            LeerUno(documento, Carpeta(carpetaSemana));
+            return true;
+        }
+        catch (ReglaNegocioException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// El texto de la carta (<paramref name="cartaPdf"/>) sin formato, sacado del .docx que la preparación deja al lado del PDF
     /// con el mismo nombre (<see cref="LecturaDocx.TextoPlano"/>), con las mismas reglas de ruta que los PDF. Se abre solo
     /// para leer y sin bloquear a Word. Null si no está, no se puede leer, no es apto o lleva caracteres que no se ven

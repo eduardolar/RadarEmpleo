@@ -545,3 +545,11 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 - **Decisión.** Una lista de esquemas permitidos, no de prohibidos: solo `http:`, `https:` y `mailto:`, además de los relativos y las anclas. Cualquier otro sale como texto. Se comprueba en el renderer de `markdown.ts` y otra vez al final, sobre el HTML ya leído, para que no importe cómo llegue escrito (entidades, mayúsculas, tabuladores, `<area>`…). Los informes del Rastreo enseñan su HTML escrito, porque el prompt pide que no lleven. En el servidor, `ReglasInformeRastreo` cuenta como enlace «de fuera» cualquier esquema que no sea https a un portal de la lista.
 - **Descartado.** Prohibir solo los esquemas peligrosos conocidos: siempre puede aparecer otro.
 - **Consecuencias.** Un enlace legítimo con otro esquema se ve como texto y hay que copiarlo. El revisor probó más de 40 formas de colar un esquema. PR #164.
+
+<a id="d61"></a>
+## D61 · F10: un PDF cambiado se avisa en la hoja, pero no impide «Ya la he enviado» (06/12/2026)
+
+- **Contexto.** En la solicitud por portal, «Ya la he enviado» daba 409 `AdjuntoCambiado` si el CV o la carta del disco ya no eran los revisados. Pero la app no envía nada: cuando lo pulso, ya he subido los PDF al portal. Negarse dejaba la solicitud pendiente aunque ya hubiera salido, y el aviso llegaba tarde.
+- **Decisión.** Dos pasos. Antes: la hoja compara el CV y la carta del disco con la huella de la revisión y, si no coinciden, lo avisa la primera de todas («El CV ha cambiado desde que se revisó. Ábrelo y míralo antes de enviarlo.», y lo mismo con la carta). Después: «Ya la he enviado» se acepta igual y la nota de la ficha añade «Un PDF había cambiado desde la revisión.». Sigue el 409 `ResumenCambiado` si la hoja que se veía es vieja (otra pestaña).
+- **Descartado.** Bloquear «Ya la he enviado», o no decir nada.
+- **Consecuencias.** Lo que dice la ficha es lo que pasó, y el aviso llega cuando aún se puede corregir. El correo de la F9 sigue sin enviar un PDF distinto del revisado: ahí sí lo manda la app.

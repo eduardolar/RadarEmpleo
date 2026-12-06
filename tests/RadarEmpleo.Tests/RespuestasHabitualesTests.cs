@@ -35,6 +35,18 @@ public sealed class RespuestasHabitualesTests
     }
 
     [Fact]
+    public void Leer_ConMasDeCuarenta_DaLasCuarentaPrimerasYPideEditarlaComoTexto()
+    {
+        var markdown = string.Join("\n", Enumerable.Range(1, 45).Select(i => $"- **Pregunta {i}**: respuesta {i}"));
+
+        var leido = RespuestasHabituales.Leer([new SeccionPerfilDto(RespuestasHabituales.Titulo, markdown)]);
+
+        Assert.Equal(RespuestasHabituales.MaximoRespuestas, leido.Respuestas.Count);
+        Assert.Equal(R("Pregunta 40", "respuesta 40"), leido.Respuestas[^1]);
+        Assert.Equal(RespuestasHabituales.MensajeMasDeLasQueCaben, leido.MotivoSoloTexto);
+    }
+
+    [Fact]
     public void Escribir_YLeer_DanLoMismo()
     {
         var respuestas = new[] { R("¿Cómo nos conociste?", "Por LinkedIn: una oferta."), R("Preaviso", "15 días") };
