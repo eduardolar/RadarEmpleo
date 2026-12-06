@@ -69,6 +69,12 @@ public sealed record OpcionesEjecutor(
     public string? ModeloMejorarPerfil { get; init; }
 
     /// <summary>
+    /// El <c>--model</c> de ResponderFormulario; null o vacío, el de su definición («sonnet»). Lo comprueba la API al arrancar
+    /// (<c>ConfiguracionAgentes.ExigirModeloValido</c>).
+    /// </summary>
+    public string? ModeloResponderFormulario { get; init; }
+
+    /// <summary>
     /// <c>RadarEmpleo:EditarPerfil</c>: apagado, MejorarPerfil no se encola por ningún camino (tampoco al reintentar), que
     /// sus propuestas no se podrían guardar.
     /// </summary>
