@@ -13,14 +13,18 @@
     <section>
       <h4 class="etiqueta text-on-surface-variant">La oferta</h4>
       <!-- Solo se abre si se pulsa, en otra pestaña y sin que el portal sepa de dónde viene -->
-      <a
-        mat-stroked-button
-        class="hoja-solicitud__oferta mt-1 min-h-12"
-        [href]="h.enlace"
-        target="_blank"
-        rel="noopener noreferrer"
-        >Abrir la oferta en {{ portal() }}<span class="sr-only"> (en otra pestaña)</span></a
-      >
+      @if (enlaceOferta(); as enlace) {
+        <a
+          mat-stroked-button
+          class="hoja-solicitud__oferta mt-1 min-h-12"
+          [href]="enlace"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Abrir la oferta en {{ portal() }}<span class="sr-only"> (en otra pestaña)</span></a
+        >
+      } @else {
+        <p class="mt-1">El enlace no empieza por https: búscala tú en {{ portal() }}.</p>
+      }
     </section>
 
     <section>

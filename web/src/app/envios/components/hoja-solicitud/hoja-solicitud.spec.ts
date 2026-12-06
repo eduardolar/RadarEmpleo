@@ -269,6 +269,17 @@ describe('HojaSolicitud', () => {
     expect(boton('Ya la he enviado')).toBeDefined();
   });
 
+  it('solo enlaza la oferta si es https', async () => {
+    await crear(crearHoja({ enlace: 'javascript:alert(1)' }));
+    expect(elemento().querySelector('.hoja-solicitud__oferta')).toBeNull();
+    expect(texto()).toContain('El enlace no empieza por https');
+    fixture.destroy();
+    TestBed.resetTestingModule();
+
+    await crear(crearHoja({ enlace: 'http://www.linkedin.example/jobs/view/123' }));
+    expect(elemento().querySelector('.hoja-solicitud__oferta')).toBeNull();
+  });
+
   it('sin permiso para descartarla, no ofrece «Descartar»', async () => {
     await crear(crearHoja(), true, portal({ puedeCancelar: false }));
     expect(boton('Ya la he enviado')).toBeDefined();
