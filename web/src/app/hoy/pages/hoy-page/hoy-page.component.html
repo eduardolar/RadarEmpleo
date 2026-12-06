@@ -83,7 +83,7 @@
               role="group"
               data-filtros
               aria-label="Filtrar las tareas por tipo"
-              class="flex flex-wrap gap-x-2 gap-y-3 py-2"
+              class="flex scroll-mt-4 flex-wrap gap-x-2 gap-y-3 py-2"
             >
               @for (chip of chips(); track chip.tipo) {
                 <button
@@ -102,7 +102,10 @@
             </div>
           }
           @if (avisoFecha(); as aviso) {
-            <p data-aviso-dia class="flex flex-wrap items-center gap-x-2 text-sm text-on-surface">
+            <p
+              data-aviso-dia
+              class="flex scroll-mt-4 flex-wrap items-center gap-x-2 text-sm text-on-surface"
+            >
               <!-- Lo lee el aviso role="status" de arriba, con el día entero -->
               <span aria-hidden="true">
                 Mostrando {{ aviso.prefijo }}<span class="font-semibold">{{ aviso.corto }}</span>

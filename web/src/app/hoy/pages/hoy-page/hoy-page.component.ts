@@ -1,11 +1,14 @@
+import { MediaMatcher } from '@angular/cdk/layout';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import {
+  afterNextRender,
   afterRenderEffect,
   Component,
   computed,
   effect,
   ElementRef,
   inject,
+  Injector,
   signal,
   untracked,
   viewChild,
@@ -119,6 +122,10 @@ export default class HoyPageComponent {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private readonly movimientoReducido = inject(MediaMatcher).matchMedia(
+    '(prefers-reduced-motion: reduce)',
+  );
   private readonly inicio = viewChild.required<ElementRef<HTMLElement>>('inicio');
   private readonly tarjetas = viewChildren(TarjetaRecordatorio);
   private readonly panelLateral = viewChild<ElementRef<HTMLElement>>('panelLateral');
@@ -461,6 +468,9 @@ export default class HoyPageComponent {
     this.diaElegido.set(nuevo);
     this.ponerEnUrl(PARAMETRO_DIA, nuevo);
     this.filtrarPorSemana(false);
+    if (nuevo !== null) {
+      this.irAlFiltro('[data-aviso-dia]');
+    }
   }
 
   /**
@@ -474,6 +484,9 @@ export default class HoyPageComponent {
     this.diaElegido.set(null);
     this.ponerEnUrl(PARAMETRO_DIA, null);
     this.filtrarPorSemana(!quitar);
+    if (!quitar) {
+      this.irAlFiltro('[data-filtros]');
+    }
   }
 
   /** «Quitar filtro» del aviso del día (o de la semana): el botón desaparece, así que el foco pasa a los chips */
@@ -558,6 +571,36 @@ export default class HoyPageComponent {
     if (panel !== null) {
       this.reelegir.set({ id, panel });
     }
+  }
+
+  /**
+   * En el móvil el calendario y las cifras quedan debajo de «Para hoy»: al filtrar desde ellos, lo que
+   * cambia queda fuera de la vista. Se sube a los filtros (el aviso del día o los chips) y el foco se
+   * queda en ellos: en el botón que quita el filtro o en el chip puesto
+   */
+  private irAlFiltro(selector: string): void {
+    if (this.pantallaGrande()) {
+      return;
+    }
+    afterNextRender(
+      () => {
+        const raiz = this.elemento.nativeElement;
+        const destino =
+          raiz.querySelector<HTMLElement>(selector) ?? raiz.querySelector('[data-aviso-dia]');
+        if (!destino) {
+          return;
+        }
+        // jsdom no implementa scrollIntoView
+        destino.scrollIntoView?.({
+          block: 'start',
+          behavior: this.movimientoReducido.matches ? 'instant' : 'smooth',
+        });
+        destino
+          .querySelector<HTMLElement>('[data-quitar-dia], [aria-pressed="true"]')
+          ?.focus({ preventScroll: true });
+      },
+      { injector: this.injector },
+    );
   }
 
   private filtrarPorSemana(activa: boolean): void {

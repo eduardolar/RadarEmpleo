@@ -1,4 +1,4 @@
-import { BreakpointObserver } from '@angular/cdk/layout';
+import { BreakpointObserver, MediaMatcher } from '@angular/cdk/layout';
 import { Location } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -144,6 +144,7 @@ describe('HoyPageComponent', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
     http.verify();
   });
 
@@ -1494,6 +1495,17 @@ describe('HoyPageComponent', () => {
       return [...elemento().querySelectorAll('article')].map((a) => a.getAttribute('aria-label')!);
     }
 
+    /** jsdom no implementa scrollIntoView: uno de prueba, que se quita al acabar cada test */
+    function espiarDesplazamiento(): ReturnType<typeof vi.fn> {
+      const espia = vi.fn();
+      HTMLElement.prototype.scrollIntoView = espia;
+      return espia;
+    }
+
+    afterEach(() => {
+      delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+    });
+
     describe('por tipo', () => {
       it('con un tipo elegido no salen las enviadas sin respuesta: no son recordatorios', async () => {
         await crear(PANEL);
@@ -1691,6 +1703,50 @@ describe('HoyPageComponent', () => {
         ]);
       });
 
+      it('en el móvil lleva la vista al aviso y deja el foco en su «Quitar filtro»', async () => {
+        const desplazar = espiarDesplazamiento();
+        await crear(PANEL);
+
+        dia('13').click();
+        await fixture.whenStable();
+
+        const avisoDia = elemento().querySelector('[data-aviso-dia]');
+        expect(desplazar).toHaveBeenCalledExactlyOnceWith({ block: 'start', behavior: 'smooth' });
+        expect(desplazar.mock.contexts[0]).toBe(avisoDia);
+        expect(document.activeElement).toBe(avisoDia!.querySelector('[data-quitar-dia]'));
+
+        // Al quitarlo con otro clic en el mismo día no hay aviso al que ir: la vista no se mueve
+        dia('13').click();
+        await fixture.whenStable();
+        expect(desplazar).toHaveBeenCalledTimes(1);
+      });
+
+      it('sin animación si se prefiere menos movimiento', async () => {
+        vi.spyOn(MediaMatcher.prototype, 'matchMedia').mockImplementation(
+          (consulta: string) =>
+            ({ matches: consulta.includes('reduced-motion') }) as MediaQueryList,
+        );
+        const desplazar = espiarDesplazamiento();
+        await crear(PANEL);
+
+        dia('13').click();
+        await fixture.whenStable();
+
+        expect(desplazar).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' });
+      });
+
+      it('en escritorio el calendario está al lado de la lista: ni se desplaza ni se mueve el foco', async () => {
+        grande = true;
+        const desplazar = espiarDesplazamiento();
+        await crear(PANEL);
+
+        dia('13').click();
+        await fixture.whenStable();
+
+        expect(desplazar).not.toHaveBeenCalled();
+        expect(document.activeElement).not.toBe(elemento().querySelector('[data-quitar-dia]'));
+      });
+
       it('otro clic en el mismo día quita el filtro', async () => {
         await crear(PANEL);
         dia('13').click();
@@ -1864,6 +1920,23 @@ describe('HoyPageComponent', () => {
         expect(pulsados()).toEqual(['Todas']);
         expect(parametro('semana')).toBeNull();
         expect(aviso()).toBeNull();
+      });
+
+      it('en el móvil lleva la vista a los chips y deja el foco en el de las entrevistas', async () => {
+        const desplazar = espiarDesplazamiento();
+        await crear(CON_ENTREVISTAS);
+
+        cifraEntrevistas()!.click();
+        await fixture.whenStable();
+
+        expect(desplazar).toHaveBeenCalledExactlyOnceWith({ block: 'start', behavior: 'smooth' });
+        expect(desplazar.mock.contexts[0]).toBe(elemento().querySelector('[data-filtros]'));
+        expect(document.activeElement).toBe(chip('Entrevistas'));
+
+        // Al quitarlo, la vista no se mueve
+        cifraEntrevistas()!.click();
+        await fixture.whenStable();
+        expect(desplazar).toHaveBeenCalledTimes(1);
       });
 
       it('con el filtro de un día puesto, la cifra lo cambia por el de la semana', async () => {
