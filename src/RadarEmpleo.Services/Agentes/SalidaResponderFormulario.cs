@@ -106,7 +106,23 @@ public static partial class SalidaResponderFormulario
     /// separador decimal: «22.000», «22,000» y «22000» son el mismo, y «1,5» y «1.5» también, pero «1,5» y «15» no.
     /// </summary>
     private static HashSet<string> Numeros(string texto) =>
-        [.. Numero().Matches(texto).Select(m => Miles().Replace(m.Value, "").Replace('.', ','))];
+    [
+        .. Numero().Matches(texto).Select(m => Miles().Replace(m.Value, "").Replace('.', ',')),
+        // Y los de «uno» a «veinte», las decenas, «cien» y «mil» en letra: «Diez años» necesita un «10» o un «diez» en la cita.
+        .. Palabra().Matches(TextoComparable.Normalizar(texto)).Select(m => EnLetra.GetValueOrDefault(m.Value)).OfType<string>()
+    ];
+
+    private static readonly Dictionary<string, string> EnLetra = new[]
+    {
+        "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce",
+        "quince", "dieciseis", "diecisiete", "dieciocho", "diecinueve", "veinte"
+    }.Select((palabra, i) => (palabra, valor: i + 1))
+        .Concat(new[] { "treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa" }.Select((palabra, i) => (palabra, valor: 30 + 10 * i)))
+        .Append(("cien", 100)).Append(("mil", 1000))
+        .ToDictionary(p => p.Item1, p => p.Item2.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparer.Ordinal);
+
+    [GeneratedRegex(@"\p{L}+", RegexOptions.CultureInvariant)]
+    private static partial Regex Palabra();
 
     [GeneratedRegex(@"[0-9](?:[0-9.,]*[0-9])?", RegexOptions.CultureInvariant)]
     private static partial Regex Numero();

@@ -238,6 +238,21 @@ public class SalidaResponderFormularioTests
         Assert.Equal(SalidaResponderFormulario.MotivoCitaNoEsta, respuestas[0].Motivo);
     }
 
+    [Fact]
+    public void Validar_UnNumeroEnLetra_NecesitaLaMismaPalabraOSuCifraEnLaCita()
+    {
+        var datos = Datos with { Preguntas = ["¿Cuántos años con C#?", "¿Cuántos años con SQL Server?", "¿Cuántos años con .NET?"] };
+
+        var respuestas = SalidaResponderFormulario.Validar(Salida(
+            R(1, "Diez años.", "Cv", "Desarrolladora .NET con 3 años en C#"),
+            R(2, "Tres años.", "Cv", "Desarrolladora .NET con 3 años en C# y SQL Server"),
+            R(3, "Tres años con .NET.", "Cv", "Desarrolladora .NET con 3 años")), datos);
+
+        Assert.Equal([EstadoRespuestaFormulario.NecesitaTuRespuesta, EstadoRespuestaFormulario.Propuesta, EstadoRespuestaFormulario.Propuesta],
+            respuestas.Select(r => r.Estado));
+        Assert.Equal(SalidaResponderFormulario.MotivoCitaNoEsta, respuestas[0].Motivo);
+    }
+
     public static TheoryData<string> SalidasNoValidas => new()
     {
         "[]",
