@@ -70,7 +70,7 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
         Assert.Empty(resultado.Avisos);
 
         await using var db = CreateContext();
-        var rastreos = await db.Rastreos.Include(r => r.Ofertas).OrderBy(r => r.Id).ToListAsync();
+        var rastreos = await db.Rastreos.Include(r => r.Ofertas).OrderBy(r => r.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(["registro:2026-11-03:rastreo 03/11 (martes, ejemplo inventado)", "rastreos/rastreo_2026-11-09.md"],
             rastreos.Select(r => r.Clave));
         Assert.Equal(new DateOnly(2026, 11, 3), rastreos[0].Fecha);
@@ -99,9 +99,9 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
 
         Assert.Equal((0, 0, 0, 0, 3), Cuentas(segundo));
         await using var db = CreateContext();
-        Assert.Equal(2, await db.Rastreos.CountAsync());
-        Assert.Equal(8, await db.OfertasRastreo.CountAsync());
-        Assert.All(await db.Rastreos.ToListAsync(), r => Assert.Equal(AhoraEscaneo, r.FechaEscaneo));
+        Assert.Equal(2, await db.Rastreos.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(8, await db.OfertasRastreo.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.All(await db.Rastreos.ToListAsync(cancellationToken: TestContext.Current.CancellationToken), r => Assert.Equal(AhoraEscaneo, r.FechaEscaneo));
     }
 
     private static readonly DateTime AhoraEscaneo = new(2026, 11, 8, 9, 0, 0, DateTimeKind.Utc);
@@ -150,7 +150,7 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
         await _rastreos.EscanearAsync();
 
         await using var db = CreateContext();
-        Assert.True(await db.OfertasRastreo.AnyAsync(o => o.Enlace == EnlaceUno));
+        Assert.True(await db.OfertasRastreo.AnyAsync(o => o.Enlace == EnlaceUno, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -317,7 +317,7 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
         var oferta = await OfertaAsync(EnlaceUno);
         var texto = new string('x', GuardarCandidaturaRequest.LargoAnalisis - 1) + "😀 y sigue";
         await using (var db = CreateContext())
-            await db.OfertasRastreo.Where(o => o.Id == oferta.Id).ExecuteUpdateAsync(o => o.SetProperty(x => x.TextoOriginal, texto));
+            await db.OfertasRastreo.Where(o => o.Id == oferta.Id).ExecuteUpdateAsync(o => o.SetProperty(x => x.TextoOriginal, texto), cancellationToken: TestContext.Current.CancellationToken);
 
         var resultado = await _rastreos.DetectarAsync(oferta.Id);
 
@@ -341,7 +341,7 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
         Assert.True(segunda!.YaExistia);
         Assert.Equal(primera!.CandidaturaId, segunda.CandidaturaId);
         await using var db = CreateContext();
-        Assert.Equal(1, await db.Candidaturas.CountAsync());
+        Assert.Equal(1, await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -356,7 +356,7 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
         Assert.Single(resultados.Select(r => r!.CandidaturaId).Distinct());
         Assert.Single(resultados, r => !r!.YaExistia);
         await using var db = CreateContext();
-        Assert.Equal(1, await db.Candidaturas.CountAsync());
+        Assert.Equal(1, await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -370,7 +370,7 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
         Assert.True(resultado!.YaExistia);
         Assert.Equal(existente.Id, resultado.CandidaturaId);
         await using var db = CreateContext();
-        Assert.Equal(1, await db.Candidaturas.CountAsync());
+        Assert.Equal(1, await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -469,9 +469,9 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
         await _rastreos.EscanearAsync();
         await using (var db = CreateContext())
         {
-            var guardado = await db.Rastreos.SingleAsync(r => r.Clave == ClaveSeccion);
+            var guardado = await db.Rastreos.SingleAsync(r => r.Clave == ClaveSeccion, cancellationToken: TestContext.Current.CancellationToken);
             guardado.Clave = "registro:rastreo 03/11 (martes, ejemplo inventado)";
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var resultado = await _rastreos.EscanearAsync();
@@ -768,14 +768,14 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
         var ejecucionId = await EjecucionConInformeAsync(ClaveApp, EstadoEjecucion.EnCurso);
         await using (var db = CreateContext())
         {
-            var ejecucion = await db.EjecucionesAgente.SingleAsync(e => e.Id == ejecucionId);
+            var ejecucion = await db.EjecucionesAgente.SingleAsync(e => e.Id == ejecucionId, cancellationToken: TestContext.Current.CancellationToken);
             if (estado == EstadoEjecucion.Error) ejecucion.Fallar(Reloj.AhoraUtc, "Tardó demasiado.");
             else
             {
                 ejecucion.PedirCancelacion(Reloj.AhoraUtc);
                 ejecucion.ConfirmarCancelacion(Reloj.AhoraUtc, null, null, null);
             }
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         await _rastreos.EscanearAsync();
@@ -860,7 +860,7 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
             }
             Assert.Equal(estado, ejecucion.Estado);
             db.EjecucionesAgente.Add(ejecucion);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             ejecucionId = ejecucion.Id;
         }
         // Tres horas después, un /empleo a mano deja un informe con ese mismo nombre.
@@ -969,8 +969,8 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
         Assert.Equal(["No se ha leído «rastreo_2026-11-08.md» porque ocupa más de 200 KB."], resultado.Avisos);
         Assert.Equal(2, resultado.RastreosNuevos);
         await using var db = CreateContext();
-        Assert.False(await db.Rastreos.AnyAsync(r => r.Clave == ClaveApp));
-        Assert.False(await db.OfertasRastreo.AnyAsync(o => o.Enlace == DeLever));
+        Assert.False(await db.Rastreos.AnyAsync(r => r.Clave == ClaveApp, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.False(await db.OfertasRastreo.AnyAsync(o => o.Enlace == DeLever, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -1040,8 +1040,8 @@ public sealed class RastreosServiceTests : ArnesSqliteTests, IDisposable
         Assert.Null(await _rastreos.MarcarDeLaAppAsync(ClaveApp, ejecucionId));
 
         await using var db = CreateContext();
-        Assert.Equal(2, await db.Rastreos.CountAsync());
-        Assert.False(await db.Rastreos.AnyAsync(r => r.Origen == OrigenRastreo.App || r.EjecucionAgenteId != null));
+        Assert.Equal(2, await db.Rastreos.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.False(await db.Rastreos.AnyAsync(r => r.Origen == OrigenRastreo.App || r.EjecucionAgenteId != null, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
