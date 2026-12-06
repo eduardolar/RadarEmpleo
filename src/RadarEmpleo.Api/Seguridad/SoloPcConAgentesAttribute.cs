@@ -103,6 +103,12 @@ public sealed class DisponibilidadAgentes(IClasificadorCanal clasificador, IOpti
     /// <summary>Si la petición llega por el endpoint «Local» (el PC) y no por el remoto (el móvil).</summary>
     public bool DesdeElPc(HttpContext http) => clasificador.Canal(http) == CanalPeticion.Local;
 
+    /// <summary>
+    /// Si la petición viene de la propia app RadarEmpleo, o de una herramienta (sin <c>Sec-Fetch-Site</c> ni <c>Origin</c>), y
+    /// no de otra web abierta en el navegador (<see cref="Motivo"/> explica las reglas).
+    /// </summary>
+    public bool DesdeRadarEmpleo(HttpContext http) => DesdeRadarEmpleo(http.Request, entorno.IsDevelopment());
+
     private static bool DesdeRadarEmpleo(HttpRequest peticion, bool desarrollo)
     {
         var sitio = peticion.Headers["Sec-Fetch-Site"].ToString();
@@ -114,6 +120,22 @@ public sealed class DisponibilidadAgentes(IClasificadorCanal clasificador, IOpti
         if (sitio.Length > 0 && !sitio.Equals("same-site", StringComparison.OrdinalIgnoreCase)) return false;
         return origen.Equals($"{peticion.Scheme}://{peticion.Host}", StringComparison.OrdinalIgnoreCase)
             || (desarrollo && origen.Equals(OrigenFrontDesarrollo, StringComparison.OrdinalIgnoreCase));
+    }
+}
+
+/// <summary>
+/// Solo deja pasar lo que viene de la propia app RadarEmpleo (<see cref="DisponibilidadAgentes.DesdeRadarEmpleo(HttpContext)"/>),
+/// por cualquier canal: otra web abierta en el navegador (<c>Sec-Fetch-Site: cross-site</c>, o un <c>Origin</c> ajeno) da
+/// 403 con <see cref="DisponibilidadAgentes.MensajeOtroSitio"/>. Es de autorización: va antes de leer el cuerpo (y del 415
+/// de un cuerpo que no es JSON), así que la acción ni se entera.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+public sealed class SoloDesdeLaAppAttribute : Attribute, IAuthorizationFilter
+{
+    public void OnAuthorization(AuthorizationFilterContext contexto)
+    {
+        if (!contexto.HttpContext.RequestServices.GetRequiredService<DisponibilidadAgentes>().DesdeRadarEmpleo(contexto.HttpContext))
+            contexto.Result = SoloPcConAgentesAttribute.Prohibido(DisponibilidadAgentes.MensajeOtroSitio);
     }
 }
 

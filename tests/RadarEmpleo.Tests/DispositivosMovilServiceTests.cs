@@ -137,6 +137,30 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
         Assert.Equal(Enumerable.Repeat("Intento fallido de vincular un móvil: CodigoNoValido.", 2), _registro.Mensajes);
     }
 
+    /// <summary>
+    /// Tras 5 códigos bien formados que no valen en un minuto, ni el bueno vale (429) hasta que pasa la ventana; los mal
+    /// formados no cuentan.
+    /// </summary>
+    [Fact]
+    public async Task Canjear_TrasCincoCodigosQueNoValen_DemasiadosIntentos_YLosMalFormadosNoCuentan()
+    {
+        var codigo = Codigo(_servicio.CrearVinculo("Móvil de Ana"));
+        for (var i = 0; i < 10; i++) Assert.Equal(CodigosMovil.CodigoNoValido, (await CanjeFallido("no-es-un-codigo")).Codigo);
+        for (var i = 0; i < LimiteCanjear.PorMinuto; i++)
+            Assert.Equal(CodigosMovil.CodigoNoValido, (await CanjeFallido(new string((char)('a' + i), ReglasMovil.LargoSecreto))).Codigo);
+        Reloj.Avanzar(TimeSpan.FromSeconds(20));
+
+        var demasiados = await Assert.ThrowsAsync<DemasiadosIntentosException>(() => _servicio.CanjearAsync(codigo));
+
+        Assert.Equal((DispositivosMovilMensajes.DemasiadosIntentos, TimeSpan.FromSeconds(40)), (demasiados.Message, demasiados.Espera));
+        Assert.Equal("Canje rechazado: demasiados intentos fallidos de vincular un móvil.", _registro.Mensajes[^1]);
+        await using (var db = CreateContext())
+            Assert.Equal(0, await db.DispositivosMovil.CountAsync());
+
+        Reloj.Avanzar(TimeSpan.FromSeconds(40));
+        Assert.Equal("Móvil de Ana", (await _servicio.CanjearAsync(codigo)).Nombre);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
