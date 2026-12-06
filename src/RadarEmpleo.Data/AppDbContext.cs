@@ -26,6 +26,7 @@ public class AppDbContext : DbContext
     public DbSet<Preparacion> Preparaciones => Set<Preparacion>();
     public DbSet<Envio> Envios => Set<Envio>();
     public DbSet<DispositivoMovil> DispositivosMovil => Set<DispositivoMovil>();
+    public DbSet<SuscripcionAviso> SuscripcionesAviso => Set<SuscripcionAviso>();
 
     /// <summary>Índice único parcial de un documento vigente por tipo y candidatura.</summary>
     public const string IndiceVigentePorTipo = "IX_Documentos_CandidaturaId_Tipo_Vigente";
@@ -252,6 +253,17 @@ public class AppDbContext : DbContext
             d.Property(x => x.Nombre).HasMaxLength(DispositivoMovil.LargoNombre);
             d.Property(x => x.HashToken).HasMaxLength(DispositivoMovil.LargoHash);
             d.HasIndex(x => x.HashToken).IsUnique();
+        });
+
+        // --- Avisos (F12): una suscripción por móvil; se va con él (al borrarlo y, por el disparador de la migración, al desvincularlo) ---
+        b.Entity<SuscripcionAviso>(s =>
+        {
+            s.ToTable("SuscripcionesAviso");
+            s.Property(x => x.Endpoint).HasMaxLength(SuscripcionAviso.LargoEndpoint);
+            s.Property(x => x.P256dh).HasMaxLength(SuscripcionAviso.LargoP256dh);
+            s.Property(x => x.Auth).HasMaxLength(SuscripcionAviso.LargoAuth);
+            s.HasOne(x => x.DispositivoMovil).WithMany().HasForeignKey(x => x.DispositivoMovilId).OnDelete(DeleteBehavior.Cascade);
+            s.HasIndex(x => x.DispositivoMovilId).IsUnique();
         });
     }
 
