@@ -10,9 +10,10 @@
     />
 
     <section class="rounded-2xl border border-borde-fino bg-surface-container-lowest p-4 sm:p-5">
+      <p role="status" class="sr-only">{{ anuncio() }}</p>
       @switch (estado()) {
         @case ('vinculado') {
-          <div role="status">
+          <div>
             <h2
               #resultado
               tabindex="-1"
@@ -33,7 +34,7 @@
         }
         @case ('error') {
           @if (error(); as error) {
-            <div role="alert">
+            <div>
               <h2 class="mb-2 text-xl font-extrabold">No se ha podido vincular</h2>
               <p class="text-sm font-medium text-error">{{ error.mensaje }}</p>
             </div>
@@ -53,7 +54,7 @@
         }
         @default {
           @if (vinculando()) {
-            <p role="status" class="text-sm text-on-surface-variant">Vinculando este móvil…</p>
+            <p aria-hidden="true" class="text-sm text-on-surface-variant">Vinculando este móvil…</p>
           } @else {
             <h2 class="mb-2 text-xl font-extrabold">
               @if (desvinculado()) {
