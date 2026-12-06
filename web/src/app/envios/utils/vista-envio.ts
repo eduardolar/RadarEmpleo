@@ -10,6 +10,8 @@ export type VistaEnvio =
   | 'enviada'
   | 'sin-confirmar'
   | 'fallido'
+  /** Una solicitud por el portal que Eduardo termina él (LoTerminasTu) */
+  | 'hoja'
   | 'otro';
 
 const VISTA_ESTADO: Partial<Record<EstadoEnvio, VistaEnvio>> = {
@@ -18,6 +20,7 @@ const VISTA_ESTADO: Partial<Record<EstadoEnvio, VistaEnvio>> = {
   Enviada: 'enviada',
   SinConfirmar: 'sin-confirmar',
   Fallido: 'fallido',
+  LoTerminasTu: 'hoja',
 };
 
 /** Esperan algo de ti o de Outlook: mientras, la candidatura no se marca enviada a mano */

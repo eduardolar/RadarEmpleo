@@ -95,6 +95,8 @@ describe('FichaPageComponent', () => {
       .filter((r) => !r.cancelled);
     expect(envios.length).toBeLessThanOrEqual(1);
     envios.forEach((r) => r.flush([]));
+    // Ni los canales por los que ofrece enviarla
+    http.match((r) => /^\/api\/candidaturas\/\d+\/envios\/canales$/.test(r.url));
     http.verify();
   });
 
@@ -107,8 +109,9 @@ describe('FichaPageComponent', () => {
   }
 
   function destacados(): string[] {
+    // El relleno, con mat-flat-button o con [matButton]="'filled'"
     return botonesDeEstado()
-      .filter((b) => b.hasAttribute('mat-flat-button'))
+      .filter((b) => b.classList.contains('mat-mdc-unelevated-button'))
       .map((b) => b.textContent!.trim());
   }
 

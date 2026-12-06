@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   afterRenderEffect,
@@ -29,11 +30,20 @@ import {
 } from '../../../shared/components/dialogo-confirmacion/dialogo-confirmacion';
 import { FechaMadridPipe } from '../../../shared/pipes/fecha-madrid.pipe';
 import { AvisosService } from '../../../shared/services/avisos.service';
-import { CODIGOS_ENVIO, Envio } from '../../interfaces/envio.interface';
+import { CanalEnvio, CanalesEnvio, CODIGOS_ENVIO, Envio } from '../../interfaces/envio.interface';
 import { EnviosService } from '../../services/envios.service';
-import { ETIQUETA_ESTADO_ENVIO, TEXTO_SOLO_PC, textoErrorEnvio } from '../../utils/textos-envio';
+import {
+  ETIQUETA_ESTADO_ENVIO,
+  nombreCanal,
+  TEXTO_DEMO_PORTAL,
+  TEXTO_SOLO_PC,
+  TEXTO_SOLO_PC_PORTAL,
+  textoErrorEnvio,
+  textoErrorPortal,
+} from '../../utils/textos-envio';
 import { envioQueSeVe, VistaEnvio, vistaEnvio } from '../../utils/vista-envio';
 import { abrirDialogoEnviarCorreo } from '../dialogo-enviar-correo/dialogo-enviar-correo';
+import { HojaSolicitud } from '../hoja-solicitud/hoja-solicitud';
 
 export const TEXTO_SOLO_PC_NUEVO =
   'Desde el móvil solo se puede ver. Para enviar la candidatura por correo, abre esta ficha en el ordenador.';
@@ -64,6 +74,7 @@ const COLOR_INSIGNIA: Record<VistaEnvio, string> = {
   enviada: 'bg-ok-suave text-on-ok',
   'sin-confirmar': 'bg-humo-suave text-on-surface',
   fallido: 'bg-error/8 text-error',
+  hoja: 'bg-humo-suave text-on-surface',
   otro: 'bg-surface-container-high text-on-surface',
 };
 
@@ -87,8 +98,9 @@ const CONFIRMACION: Record<Accion, DatosConfirmacion> = {
 };
 
 /**
- * El correo de la candidatura en la ficha: «Revisar y enviar por correo» (Preparada con su preparación
- * Lista) o el último envío según su estado, con lo que se puede hacer desde aquí. Las acciones salen de
+ * El envío de la candidatura en la ficha: «Revisar y enviar por correo» y, si la preparación o el
+ * enlace lo dicen, «Enviar por el portal» (Preparada con su preparación Lista); o el último envío según
+ * su estado, con lo que se puede hacer desde aquí (la hoja de solicitud, si es por un portal). Las acciones salen de
  * los `puede…` del envío (la API los pone a false fuera del PC); desde el móvil solo se ve y se explica
  * que se hace en el ordenador. Tras enviarse no hay «Deshacer»: el correo ya ha salido.
  *
@@ -98,7 +110,13 @@ const CONFIRMACION: Record<Accion, DatosConfirmacion> = {
  * El foco: si el botón que lo tiene desaparece al cambiar de estado, vuelve al marco del panel
  */
 @Component({
-  imports: [MatButtonModule, MatProgressBarModule, FechaMadridPipe],
+  imports: [
+    MatButtonModule,
+    MatProgressBarModule,
+    NgTemplateOutlet,
+    FechaMadridPipe,
+    HojaSolicitud,
+  ],
   selector: 'app-panel-envio',
   templateUrl: './panel-envio.html',
   host: {
@@ -149,6 +167,9 @@ export class PanelEnvio {
     if (!envio) {
       return '';
     }
+    if (envio.canal !== 'Correo' && envio.estado === 'Enviada') {
+      return 'Enviada';
+    }
     return this.vista() === 'rechazado'
       ? ETIQUETA_ESTADO_ENVIO.Fallido
       : ETIQUETA_ESTADO_ENVIO[envio.estado];
@@ -169,10 +190,14 @@ export class PanelEnvio {
   });
   protected readonly ocupado = computed(() => this.operacion() !== null || this.creando());
   protected readonly textoSoloLectura = computed(() => {
+    const envio = this.envio();
+    if (envio && envio.canal !== 'Correo') {
+      return this.demo() ? TEXTO_DEMO_PORTAL : TEXTO_SOLO_PC_PORTAL;
+    }
     if (this.demo()) {
       return TEXTO_DEMO_ENVIO;
     }
-    return this.envio() ? TEXTO_SOLO_PC : TEXTO_SOLO_PC_NUEVO;
+    return envio ? TEXTO_SOLO_PC : TEXTO_SOLO_PC_NUEVO;
   });
   /** Desde el móvil, en la demo (o sin permiso) no sale ningún botón: se explica que se hace en el PC */
   protected readonly soloLectura = computed(() => {
@@ -190,6 +215,8 @@ export class PanelEnvio {
         return !envio?.puedeConfirmar;
       case 'sin-confirmar':
         return !envio?.puedeMarcarEnviada;
+      case 'hoja':
+        return !envio?.puedeDecirQueLaEnviaste;
       default:
         return false;
     }
@@ -202,8 +229,38 @@ export class PanelEnvio {
       this.preparacionLista() &&
       this.desdeElPc(),
   );
-  protected readonly nombre = computed(
-    () => `Correo de la candidatura de ${this.candidatura().empresa}`,
+  /** Los canales solo hacen falta para ofrecer uno nuevo desde el PC */
+  private readonly pideCanales = computed(() =>
+    this.vista() === 'nuevo' && !this.soloLectura() ? this.id() : null,
+  );
+  private readonly canales = linkedSignal<number | null, CanalesEnvio | null>({
+    source: this.pideCanales,
+    computation: () => null,
+  });
+  /** El portal que se ofrece: el previsto en la preparación o, si no, el del enlace de la oferta */
+  protected readonly portal = computed<CanalEnvio | null>(() => {
+    const canales = this.canales();
+    const portal = [canales?.canalPrevisto, canales?.canalSugerido].find(
+      (canal) => canal && canal !== 'Correo' && canales?.permitidos.includes(canal),
+    );
+    return portal ?? null;
+  });
+  /** Con el portal previsto en la preparación, su botón es el relleno y el del correo va con borde */
+  protected readonly portalPrimero = computed(
+    () => this.portal() !== null && this.canales()?.canalPrevisto === this.portal(),
+  );
+  protected readonly nombreCanal = nombreCanal;
+  protected readonly titulo = computed(() => {
+    const canal = this.envio()?.canal ?? (this.portal() ? null : 'Correo');
+    if (canal === 'Correo') {
+      return 'Correo';
+    }
+    return canal ? `Solicitud por ${nombreCanal(canal)}` : 'Envío';
+  });
+  protected readonly nombre = computed(() =>
+    this.titulo() === 'Correo'
+      ? `Correo de la candidatura de ${this.candidatura().empresa}`
+      : `Envío de la candidatura de ${this.candidatura().empresa}`,
   );
 
   /**
@@ -218,6 +275,12 @@ export class PanelEnvio {
   protected readonly errorAccion = linkedSignal<string, string | null>({
     source: this.idYEstado,
     computation: () => null,
+  });
+
+  /** Al crear por el portal, la oferta parecía cerrada: se ofrece «Usar igualmente» */
+  protected readonly ofreceUsarIgualmente = linkedSignal<string, boolean>({
+    source: this.idYEstado,
+    computation: () => false,
   });
 
   /** El envío que se está enviando, para releerlo; null si no hay ninguno */
@@ -247,6 +310,18 @@ export class PanelEnvio {
           // Sin la lista se puede crear igual: un 409 EnvioActivo trae el que haya
           .subscribe({ error: () => undefined }),
       );
+    });
+
+    effect((alLimpiar) => {
+      const id = this.pideCanales();
+      if (id === null) {
+        return;
+      }
+      // Sin canales se ofrece solo el correo, como antes de la F10
+      const peticion = this.envios
+        .canales(id)
+        .subscribe({ next: (canales) => this.canales.set(canales), error: () => undefined });
+      alLimpiar(() => peticion.unsubscribe());
     });
 
     // Mientras Outlook no contesta, se relee cada 5 s durante 2 min como mucho
@@ -327,6 +402,28 @@ export class PanelEnvio {
       .pipe(takeUntilDestroyed(this.destroyRef))
       // El diálogo devuelve el foco al botón que lo abrió, que puede ya no estar
       .subscribe(() => this.recolocarFoco());
+  }
+
+  /**
+   * «Enviar por el portal»: crea la solicitud y el panel enseña su hoja. Si la oferta parece cerrada,
+   * lo dice y ofrece «Usar igualmente»
+   */
+  protected enviarPorPortal(usarIgualmente = false): void {
+    const canal = this.portal();
+    if (this.ocupado() || !canal) {
+      return;
+    }
+    this.errorAccion.set(null);
+    this.ofreceUsarIgualmente.set(false);
+    // Sin cancelar al destruirse: la solicitud creada aparece en la ficha al volver
+    this.envios.crear(this.id(), canal, usarIgualmente).subscribe({
+      error: (error: ErrorApi) => {
+        if (!this.destroyRef.destroyed) {
+          this.errorAccion.set(textoErrorPortal(error));
+          this.ofreceUsarIgualmente.set(error.codigo === CODIGOS_ENVIO.ofertaCerrada);
+        }
+      },
+    });
   }
 
   protected yaEnviada(): void {

@@ -15,7 +15,7 @@
           <span class="insignia-texto">{{ etiqueta() }}</span>
         </span>
       }
-      <h3 class="etiqueta text-on-surface-variant">Correo</h3>
+      <h3 class="etiqueta text-on-surface-variant">{{ titulo() }}</h3>
     </div>
 
     <!-- Siempre en el DOM (vacía sin correo): una región recién insertada no siempre se anuncia -->
@@ -37,8 +37,16 @@
             Enviando el correo a {{ e.para }}…
           }
           @case ('enviada') {
-            Enviado por correo a {{ e.para }} el
+            @if (e.canal === 'Correo') {
+              Enviado por correo a {{ e.para }} el
+            } @else {
+              Enviada por {{ nombreCanal(e.canal) }} el
+            }
             {{ e.fechaEnvio ?? e.fechaEstado | fechaMadrid: 'dia-hora' }}.
+          }
+          @case ('hoja') {
+            La solicitud por {{ nombreCanal(e.canal) }} está preparada: la envías tú desde el
+            portal.
           }
           @case ('sin-confirmar') {
             {{ e.error ? e.error + ' ' : '' }}No sabemos si el correo a {{ e.para }} ha salido.
@@ -66,7 +74,15 @@
           aria-hidden="true"
         />
       }
-      @if (v === 'enviada') {
+      @if (v === 'enviada' && e.canal !== 'Correo') {
+        @if (e.textoConfirmacion) {
+          <p
+            class="panel-envio__confirmacion mt-2 text-sm text-on-surface [overflow-wrap:anywhere]"
+          >
+            <span class="text-on-surface-variant">Confirmación:</span> {{ e.textoConfirmacion }}
+          </p>
+        }
+      } @else if (v === 'enviada') {
         <!-- Salió, pero la API avisa de algo (no se pudo anotar en la ficha) -->
         @if (e.error) {
           <p class="panel-envio__aviso mt-2 text-sm font-medium text-error">{{ e.error }}</p>
@@ -101,8 +117,14 @@
     } @else if (!soloLectura()) {
       <p class="mt-2 text-sm text-on-surface">
         {{ conCarta() ? 'Tu CV y tu carta están listos.' : 'Tu CV está listo.' }}
-        Pulsa «Revisar y enviar por correo»: verás el correo antes de que salga desde tu cuenta de
-        Outlook.
+        @if (portal(); as p) {
+          Pulsa «Enviar por el portal» y tendrás a mano el enlace de {{ nombreCanal(p) }}, los PDF y
+          los textos para solicitar tú. También puedes enviarla por correo desde tu cuenta de
+          Outlook.
+        } @else {
+          Pulsa «Revisar y enviar por correo»: verás el correo antes de que salga desde tu cuenta de
+          Outlook.
+        }
       </p>
     }
 
@@ -119,22 +141,45 @@
       >
         {{ error }}
       </p>
+      @if (ofreceUsarIgualmente()) {
+        <button
+          mat-stroked-button
+          type="button"
+          class="mt-2 min-h-12"
+          disabledInteractive
+          [disabled]="ocupado()"
+          (click)="enviarPorPortal(true)"
+        >
+          Usar igualmente
+        </button>
+      }
+    }
+
+    @if (v === 'hoja' && envio(); as e) {
+      <app-hoja-solicitud [envio]="e" [acciones]="!soloLectura()" />
     }
 
     @if (!soloLectura()) {
       @switch (v) {
         @case ('nuevo') {
-          <div class="mt-3">
+          <!-- El relleno va primero, también para el tabulador -->
+          <div class="mt-3 flex flex-wrap gap-3">
+            @if (portal() && portalPrimero()) {
+              <ng-container [ngTemplateOutlet]="botonPortal" />
+            }
             <button
-              mat-flat-button
               type="button"
               class="boton-enviar min-h-12"
+              [matButton]="portalPrimero() ? 'outlined' : 'filled'"
               disabledInteractive
               [disabled]="ocupado()"
               (click)="abrir()"
             >
               Revisar y enviar por correo
             </button>
+            @if (portal() && !portalPrimero()) {
+              <ng-container [ngTemplateOutlet]="botonPortal" />
+            }
           </div>
         }
         @case ('borrador') {
@@ -210,3 +255,16 @@
     }
   </div>
 }
+
+<ng-template #botonPortal>
+  <button
+    type="button"
+    class="boton-portal min-h-12"
+    [matButton]="portalPrimero() ? 'filled' : 'outlined'"
+    disabledInteractive
+    [disabled]="ocupado()"
+    (click)="enviarPorPortal()"
+  >
+    {{ creando() ? 'Preparando…' : 'Enviar por el portal' }}
+  </button>
+</ng-template>
