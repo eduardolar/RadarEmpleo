@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { CLAVE_TOKEN_MOVIL } from '../../movil/utils/token-guardado';
 import { convertirErrorApi } from './error-api';
 
 function respuesta(status: number, error: unknown): HttpErrorResponse {
@@ -72,6 +73,19 @@ describe('convertirErrorApi', () => {
 
     expect(error.estado).toBe(0);
     expect(error.mensaje).toContain('No se puede conectar con RadarEmpleo');
+  });
+
+  describe('en un móvil vinculado', () => {
+    beforeEach(() => localStorage.setItem(CLAVE_TOKEN_MOVIL, 'token-de-prueba'));
+    afterEach(() => localStorage.removeItem(CLAVE_TOKEN_MOVIL));
+
+    it('sin respuesta, o con un 502-504 sin cuerpo, dice que el PC no responde', () => {
+      const texto =
+        'El PC no responde. Comprueba que RadarEmpleo está abierto en el PC y vuelve a probar.';
+
+      expect(convertirErrorApi(respuesta(0, new ProgressEvent('error'))).mensaje).toBe(texto);
+      expect(convertirErrorApi(respuesta(503, null)).mensaje).toBe(texto);
+    });
   });
 
   it('transporta las extensiones codigo y preparacionActivaId del ProblemDetails', () => {

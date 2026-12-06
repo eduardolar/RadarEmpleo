@@ -1,19 +1,22 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { catchError, MonoTypeOperatorFunction, throwError } from 'rxjs';
+import { leerToken } from '../../movil/utils/token-guardado';
 import { ErrorApi } from '../interfaces/error-api.interface';
+import { errorSinConexion } from './texto-sin-conexion';
 
-const SIN_CONEXION =
-  'No se puede conectar con RadarEmpleo. Comprueba que está abierto en tu ordenador y vuelve a probar.';
 const VOLVER_A_PROBAR = 'Vuelve a probar en un momento.';
 
-// 502-504 sin cuerpo: los da el proxy de ng serve (o Tailscale en el móvil) cuando la API está parada
 const POR_CODIGO: Record<number, string> = {
   404: 'No se ha encontrado.',
   409: 'No se puede hacer esa operación ahora.',
-  502: SIN_CONEXION,
-  503: SIN_CONEXION,
-  504: SIN_CONEXION,
 };
+// 502-504 sin cuerpo: los da el proxy de ng serve (o Tailscale en el móvil) cuando la API está parada
+const SIN_API = new Set([502, 503, 504]);
+
+/** En un móvil vinculado la API es el PC (como en el indicador de Inicio) */
+function sinConexion(): string {
+  return errorSinConexion(leerToken() !== null);
+}
 
 /**
  * Convierte la respuesta de error de la API (ProblemDetails en español) en un mensaje legible y los
@@ -30,7 +33,7 @@ export function convertirErrorApi(error: unknown): ErrorApi {
   }
 
   if (error.status === 0) {
-    return { estado: 0, mensaje: SIN_CONEXION, errores: {} };
+    return { estado: 0, mensaje: sinConexion(), errores: {} };
   }
 
   const problema = esObjeto(error.error) ? error.error : {};
@@ -39,7 +42,10 @@ export function convertirErrorApi(error: unknown): ErrorApi {
   // El título de un 500 solo dice que ha fallado: se sustituye por el mensaje que dice qué hacer
   const titulo = error.status >= 500 ? null : textoNoVacio(problema['title']);
   const mensaje =
-    textoNoVacio(problema['detail']) ?? titulo ?? POR_CODIGO[error.status] ?? inesperado;
+    textoNoVacio(problema['detail']) ??
+    titulo ??
+    POR_CODIGO[error.status] ??
+    (SIN_API.has(error.status) ? sinConexion() : inesperado);
 
   const convertido: ErrorApi = { estado: error.status, mensaje, errores };
   const detalle = textoNoVacio(problema['detail']);
