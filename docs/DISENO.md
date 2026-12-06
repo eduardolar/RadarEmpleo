@@ -1020,6 +1020,22 @@ app solo le prepara una hoja con lo que necesita y nunca abre ni toca el portal.
 - **Móvil y demo**: la hoja se ve y se copia, pero sin el campo ni los botones, con «Desde el móvil
   puedes descargar y copiar…» o «Es la demo: la solicitud se ve, pero no se marca como enviada ni se
   descarta.».
+- **Preguntas del formulario (F10b)**, en la hoja, entre las respuestas habituales y «Cuando la
+  hayas enviado»; solo desde el PC con los agentes (en el móvil y la demo no sale). Un campo «Pega
+  las preguntas del formulario» (una por línea, hasta 30 y 4.000 caracteres, con contador) y
+  «Responder con Claude» (con borde) con «Usa un poco de tu tope diario de Claude.» debajo. Con el
+  tope de hoy agotado, el botón se queda desactivado (`disabledInteractive`) y debajo, enlazado con
+  `aria-describedby`, «Hoy ya has llegado al tope de uso de Claude. Podrás seguir mañana.». En
+  marcha, la tarjeta de `estado-ejecucion` en su lugar (el foco pasa a ella); con otra en marcha, el
+  texto de PreguntasEnMarcha en rojo y se sigue esa. Al terminar se anuncia en un `role="status"`
+  («Claude ha respondido 5 preguntas. 2 necesitan tu respuesta.») y el foco pasa a la primera. Cada
+  pregunta va en un recuadro con borde fino, numerada y con su insignia: *Propuesta* (verde) con la
+  respuesta, «Copiar» y, en pequeño, «De tu CV: «…»» (de las respuestas habituales, sin la cita);
+  *Revísala* (lima) igual y con «Es un tema que decides tú: comprueba que sigue valiendo.»;
+  *Necesita tu respuesta* (rojo suave) con el motivo, el campo «Tu respuesta», «Copiar» y «Guardar
+  en mis respuestas habituales» (pasa a «Guardada» y la hoja vuelve a leer las habituales). Si el
+  perfil ha cambiado mientras tanto, lo dice en rojo, lo vuelve a leer y lo escrito sigue ahí. Todos
+  los botones, de 48 px.
 
 ### Movimiento
 
