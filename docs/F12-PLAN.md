@@ -2,7 +2,7 @@
 
 Plan del arquitecto del 05/12/2026, **aprobado por Eduardo el 05/12/2026 con las opciones recomendadas de las diez decisiones del apartado 7** (resumen al final; el porqué, en [DECISIONES.md](DECISIONES.md#d49), D49 a D52). Sigue a `PLAN-AMPLIACION.md` (fila F12: «Móvil + vista de solo lectura de "Esperan tu OK" y envíos»), a `PLAN.md` §5, §9.2 y §11 y a `DECISIONES.md` D03, D04 y D16. Leído de `origin/main` en `d46b919`.
 
-**Estado a 05/12/2026.** Hecho el PR 2 (#169), con los cuatro menores de la auditoría arreglados. Pasan al PR 3 el límite de 5 canjes por minuto, que será global hasta tener el informe del paso 0 ([D58](DECISIONES.md#d58)), y al PR 6 el aviso de los móviles sin usar en 60 días (la API ya da el último uso).
+**Estado a 05/12/2026.** Hecho el PR 2 (#169), con los cuatro menores de la auditoría arreglados. Pasan al PR 3 el límite de 5 canjes por minuto, que se propone global hasta tener el informe del paso 0 ([D58](DECISIONES.md#d58), pendiente de Eduardo), y al PR 6 el aviso de los móviles sin usar en 60 días (la API ya da el último uso).
 
 ## 1. Resumen
 
