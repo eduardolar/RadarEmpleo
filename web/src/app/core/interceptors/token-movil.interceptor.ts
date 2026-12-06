@@ -43,7 +43,6 @@ export const tokenMovilInterceptor: HttpInterceptorFn = (peticion, siguiente) =>
  * Si la URL es de /api o /health de la propia API (environment.apiUrl; vacía = el mismo origen). Una
  * dirección absoluta a otro sitio, aunque su ruta empiece por /api, no lo es
  */
-export function esDeLaApi(url: string): boolean {
-  const base = environment.apiUrl;
+export function esDeLaApi(url: string, base = environment.apiUrl): boolean {
   return url.startsWith(base) && /^\/(api|health)(?:[/?#]|$)/.test(url.slice(base.length));
 }

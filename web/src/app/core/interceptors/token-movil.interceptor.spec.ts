@@ -169,4 +169,13 @@ describe('esDeLaApi', () => {
     expect(esDeLaApi('/vincular')).toBe(false);
     expect(esDeLaApi('https://otra-web.example/api')).toBe(false);
   });
+
+  it('con una base absoluta, solo esa dirección exacta', () => {
+    const base = 'http://pc:5180';
+
+    expect(esDeLaApi('http://pc:5180/api/x', base)).toBe(true);
+    expect(esDeLaApi('http://pc:5180.evil.com/api', base)).toBe(false);
+    expect(esDeLaApi('http://pc:5180@example.com/api', base)).toBe(false);
+    expect(esDeLaApi('/api', base)).toBe(false);
+  });
 });
