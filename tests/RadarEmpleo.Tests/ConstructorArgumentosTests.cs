@@ -104,6 +104,14 @@ public class ConstructorArgumentosTests
     }
 
     [Fact]
+    public void PrepararEntrevista_VaAlFinalDelEnum()
+    {
+        // F15: al final, para que el valor de las demás no cambie (se guarda como texto, sin migración).
+        Assert.Equal(9, (int)TareaAgente.PrepararEntrevista);
+        Assert.Equal(TareaAgente.PrepararEntrevista, Enum.GetValues<TareaAgente>()[^1]);
+    }
+
+    [Fact]
     public void ResponderFormulario_ListaExactaSinNingunaHerramientaNiMcp()
     {
         // Decisiones de Eduardo del 05/12 (F10b): las preguntas van como datos; 0,30 USD, 3 min y «sonnet».
@@ -118,7 +126,6 @@ public class ConstructorArgumentosTests
             DefinicionesTareas.ResponderFormulario);
         Assert.Same(DefinicionesTareas.ResponderFormulario, DefinicionesTareas.De(TareaAgente.ResponderFormulario));
         Assert.Equal(8, (int)TareaAgente.ResponderFormulario);
-        Assert.Equal(TareaAgente.ResponderFormulario, Enum.GetValues<TareaAgente>()[^1]);
         Assert.Equal(Con("0.30", "--tools", "", "--model", "haiku"), Construir(DefinicionesTareas.ResponderFormulario.ConModelo(" haiku ")));
     }
 
