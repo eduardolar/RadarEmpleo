@@ -207,6 +207,64 @@ public sealed class LecturaDemoApiTests
         Assert.Equal(HttpStatusCode.OK, (await http.PostAsync("/api/importacion/tabla/previsualizar", null, TestContext.Current.CancellationToken)).StatusCode);
     }
 
+    /// <summary>
+    /// Un canal sin marca falla cerrado como el móvil: el archivo, las sugerencias, quitar y vincular dan 403 y el documento
+    /// sigue en la ficha.
+    /// </summary>
+    [Fact]
+    public async Task EnLocal_PorUnCanalDesconocido_LosDocumentosDan403()
+    {
+        using var fabrica = new FabricaApi(canal: CanalPeticion.Desconocido);
+        using var http = fabrica.CreateClient();
+        var s = await SembrarAsync(fabrica);
+
+        using var vincular = new HttpRequestMessage(HttpMethod.Post, $"/api/candidaturas/{s.Candidatura}/documentos")
+        {
+            Content = new StringContent($$"""{"rutaRelativa":"{{CvEjemplo}}"}""", Encoding.UTF8, "application/json")
+        };
+        var peticiones = new[]
+        {
+            new HttpRequestMessage(HttpMethod.Get, $"/api/documentos/{s.Documento}/archivo"),
+            new HttpRequestMessage(HttpMethod.Get, $"/api/documentos/sugeridos?candidaturaId={s.Candidatura}"),
+            new HttpRequestMessage(HttpMethod.Delete, $"/api/documentos/{s.Documento}"),
+            vincular
+        };
+        foreach (var peticion in peticiones)
+        {
+            using (peticion)
+            {
+                var url = $"{peticion.Method} {peticion.RequestUri}";
+                Assert.Equal((url, DisponibilidadAgentes.MensajeSoloElPc),
+                    (url, await ProhibidoAsync(await http.SendAsync(peticion, TestContext.Current.CancellationToken))));
+            }
+        }
+        await using var db = await BdAsync(fabrica);
+        Assert.Equal([s.Documento], await db.Documentos.Where(d => d.CandidaturaId == s.Candidatura).Select(d => d.Id)
+            .ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    /// Por el remoto, vincular da 403 antes de leer el cuerpo: con un formulario o texto plano, 403 y no 415 (el filtro es
+    /// de autorización), y no se crea nada.
+    /// </summary>
+    [Theory]
+    [InlineData("text/plain")]
+    [InlineData("application/x-www-form-urlencoded")]
+    public async Task DesdeElMovil_VincularConUnCuerpoQueNoEsJson_Da403(string tipo)
+    {
+        using var fabrica = new FabricaApi(canal: CanalPeticion.Remoto);
+        using var http = fabrica.CreateClient();
+        var s = await SembrarAsync(fabrica);
+
+        using var respuesta = await http.PostAsync($"/api/candidaturas/{s.Candidatura}/documentos",
+            new StringContent("rutaRelativa=Candidaturas/otro.pdf", Encoding.UTF8, tipo), TestContext.Current.CancellationToken);
+
+        Assert.Equal(DisponibilidadAgentes.MensajeSoloElPc, await ProhibidoAsync(respuesta));
+        await using var db = await BdAsync(fabrica);
+        Assert.Equal([s.Documento], await db.Documentos.Where(d => d.CandidaturaId == s.Candidatura).Select(d => d.Id)
+            .ToListAsync(TestContext.Current.CancellationToken));
+    }
+
     private static async Task<AppDbContext> BdAsync(FabricaApi fabrica) =>
         await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
 
