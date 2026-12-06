@@ -326,6 +326,45 @@ public sealed class ConfiguracionAgentesTests : IDisposable
     }
 
     [Fact]
+    public void ModelosDeLinkedIn_LleganAlEjecutorSinEspaciosCadaUnoElSuyo()
+    {
+        var radar = new OpcionesRadar { RutaBaseDatos = Path.Combine(_raiz, "x.db") };
+        var opciones = ConfiguracionAgentes.Opciones(
+            new OpcionesAgentes { ModeloMejorarLinkedIn = " sonnet ", ModeloMensajeReclutador = " haiku ", CarpetaDatos = _raiz }, radar);
+
+        Assert.Equal(("sonnet", "haiku", (string?)null, (string?)null),
+            (opciones.ModeloMejorarLinkedIn, opciones.ModeloMensajeReclutador, opciones.ModeloPrepararEntrevista, opciones.ModeloResponderFormulario));
+        var deSerie = ConfiguracionAgentes.Opciones(new OpcionesAgentes { ModeloMejorarLinkedIn = " ", CarpetaDatos = _raiz }, radar);
+        Assert.Equal(((string?)null, (string?)null), (deSerie.ModeloMejorarLinkedIn, deSerie.ModeloMensajeReclutador));
+        // Y el manejador lo pondrá con ConModelo: solo cambia el modelo de la definición.
+        Assert.Equal(RadarEmpleo.Services.Agentes.DefinicionesTareas.MensajeReclutador with { Modelo = "haiku" },
+            RadarEmpleo.Services.Agentes.DefinicionesTareas.MensajeReclutador.ConModelo(opciones.ModeloMensajeReclutador));
+    }
+
+    [Theory]
+    [InlineData("ModeloMejorarLinkedIn")]
+    [InlineData("ModeloMensajeReclutador")]
+    public void ModelosDeLinkedIn_UnoQueNoEsUnNombre_NoArranca(string clave)
+    {
+        var agentes = clave == "ModeloMejorarLinkedIn"
+            ? new OpcionesAgentes { ModeloMejorarLinkedIn = "--tools", CarpetaDatos = _raiz }
+            : new OpcionesAgentes { ModeloMensajeReclutador = "--tools", CarpetaDatos = _raiz };
+
+        Assert.Equal($"Agentes:{clave} no es un nombre de modelo válido («sonnet», «haiku», «claude-haiku-4-5»…); déjalo vacío para usar el de por defecto.",
+            Assert.Throws<InvalidOperationException>(() => ConfiguracionAgentes.ExigirModeloValido(agentes)).Message);
+        Assert.Throws<InvalidOperationException>(() => ConfiguracionAgentes.Opciones(agentes, new OpcionesRadar { RutaBaseDatos = Path.Combine(_raiz, "x.db") }));
+    }
+
+    [Fact]
+    public void ModelosDeLinkedIn_EnLaConfiguracionDeSerieVanVacios()
+    {
+        var configuracion = new ConfigurationBuilder()
+            .AddJsonFile(Path.Combine(AppContext.BaseDirectory, "appsettings.json"), optional: false).Build();
+
+        Assert.Equal(("", ""), (configuracion["Agentes:ModeloMejorarLinkedIn"], configuracion["Agentes:ModeloMensajeReclutador"]));
+    }
+
+    [Fact]
     public void ModeloDeMejorarPerfil_EnLaConfiguracionDeSerieVaVacio()
     {
         var configuracion = new ConfigurationBuilder()

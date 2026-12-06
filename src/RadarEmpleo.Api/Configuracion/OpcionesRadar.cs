@@ -185,6 +185,18 @@ public sealed class OpcionesAgentes
     /// </summary>
     public string? ModeloPrepararEntrevista { get; set; }
 
+    /// <summary>
+    /// El <c>--model</c> de «Mejorar mi LinkedIn» (F16a). Vacío: el de por defecto de Claude. Se comprueba al arrancar
+    /// (<see cref="ConfiguracionAgentes.ExigirModeloValido(OpcionesAgentes)"/>).
+    /// </summary>
+    public string? ModeloMejorarLinkedIn { get; set; }
+
+    /// <summary>
+    /// El <c>--model</c> del «Borrador de mensaje al reclutador» (F16b). Vacío: el de su definición («sonnet»). Se comprueba
+    /// al arrancar (<see cref="ConfiguracionAgentes.ExigirModeloValido(OpcionesAgentes)"/>).
+    /// </summary>
+    public string? ModeloMensajeReclutador { get; set; }
+
     /// <summary>Ruta final de <c>claude.exe</c>, con las variables de entorno expandidas.</summary>
     public string RutaClaudeEfectiva() => RadarEmpleo.Services.Agentes.RutasClaude.Efectiva(RutaClaude);
 }
