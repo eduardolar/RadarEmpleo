@@ -197,16 +197,17 @@ public class HtmlATextoTests
         Assert.Equal("", HtmlATexto.Convertir("<html><head><script>x</script></head><body> </body></html>"));
     }
 
+    /// <summary>
+    /// Miles de aperturas sin cierre: con vuelta atrás sería cuadrático. Se compara con una página 16 veces menor en vez
+    /// de un tope fijo de 10 s, que fallaba con el equipo cargado (<see cref="TardaEnProporcion"/>).
+    /// </summary>
     [Fact]
     public void Convertir_UnaPaginaEnormeHechaAMalaIdea_NoSeAtasca()
     {
-        // Miles de aperturas sin cierre: con vuelta atrás sería cuadrático.
-        var html = string.Concat(Enumerable.Repeat("<!--<title><p x='", 100_000)) + string.Concat(Enumerable.Repeat("<li>a", 50_000));
+        static string Pagina(int veces) =>
+            string.Concat(Enumerable.Repeat("<!--<title><p x='", veces)) + string.Concat(Enumerable.Repeat("<li>a", veces / 2));
 
-        var reloj = Stopwatch.StartNew();
-        HtmlATexto.Convertir(html);
-
-        Assert.True(reloj.Elapsed < TimeSpan.FromSeconds(10), $"Ha tardado {reloj.Elapsed}.");
+        TardaEnProporcion(Pagina(100_000 / 16), Pagina(100_000), 16);
     }
 
     /// <summary>El tiempo crece en proporción al tamaño, no al cuadrado (<see cref="TardaEnProporcion"/>).</summary>
