@@ -903,6 +903,8 @@ public sealed class PreparacionesApiTests
         var candidatura = await CandidaturaAsync(fabrica);
         var prep = await PreparacionAsync(fabrica, candidatura, estado == "Lista" ? HastaLista : p => ConFallos(p));
         DocumentosParaRevisar(fabrica, prep, vuelta);
+        var antes = await LeerAsync(await http.GetAsync($"/api/preparaciones/{prep}"), HttpStatusCode.OK);
+        Assert.True(antes.GetProperty("puedeVolverARevisar").GetBoolean());
 
         var p = await LeerAsync(await VolverARevisar(http, prep), HttpStatusCode.OK);
 
@@ -1019,6 +1021,9 @@ public sealed class PreparacionesApiTests
             p.CambiarInformeLista(new InformePreparacion([], []) { Corregidos = [TipoDocumento.CV] }.Serializar());
         });
         DocumentosParaRevisar(fabrica, prep);
+        // Ni se ofrece: el botón llevaría a este 409.
+        var leida = await LeerAsync(await http.GetAsync($"/api/preparaciones/{prep}"), HttpStatusCode.OK);
+        Assert.False(leida.GetProperty("puedeVolverARevisar").GetBoolean());
 
         await Conflicto(await VolverARevisar(http, prep), CodigosPreparacion.NoRevisable, PreparacionesService.MensajeCorregidaAMano);
 

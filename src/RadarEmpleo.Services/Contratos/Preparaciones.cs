@@ -122,7 +122,8 @@ public sealed record AvisoAManoDto(TipoDocumento? Documento, string? Tramo, stri
 /// <param name="PuedeUsarIgualmente">Se enseña «Usarla igualmente» (<c>POST /api/preparaciones/{id}/usar-igualmente</c>):
 /// en <c>ConFallos</c> y sin <paramref name="FallosDeReglas"/>.</param>
 /// <param name="PuedeVolverARevisar">Se enseña «Volver a revisar» (<c>POST /api/preparaciones/{id}/volver-a-revisar</c>): en
-/// <c>Lista</c>, o en <c>ConFallos</c> sin <paramref name="FallosDeReglas"/>. La API puede dar 409 igualmente (no es la última
+/// <c>Lista</c>, o en <c>ConFallos</c> sin <paramref name="FallosDeReglas"/>, si no se ha dado ningún documento por corregido a
+/// mano («Ya lo he corregido»). La API puede dar 409 igualmente (no es la última
 /// de la candidatura, hay un correo preparado…).</param>
 /// <param name="RevisandoOtraVez">Está en <c>Revisando</c> por «Volver a revisar» (no tras redactar o corregir): si sale
 /// mal o se cancela, vuelve a como estaba.</param>

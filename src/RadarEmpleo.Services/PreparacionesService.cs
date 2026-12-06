@@ -476,7 +476,9 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
             p.CosteUsd, p.Error, p.EstadoAlFallar,
             p.FechaAlta, p.Inicio, p.FechaEstado, p.Fin,
             p.PuedeCancelar, p.PuedeReintentar, p.PuedeUsarIgualmente,
-            p.PuedeVolverARevisar, p.RevisandoOtraVez, p.AvisoRevision);
+            // Tras «Ya lo he corregido» la API daría 409 (el revisor no vería la corrección): no se ofrece.
+            p.PuedeVolverARevisar && InformePreparacion.Leer(p.InformeRevisorJson)?.Corregidos is not { Count: > 0 },
+            p.RevisandoOtraVez, p.AvisoRevision);
     }
 
     /// <summary>
