@@ -138,7 +138,11 @@ public sealed class FabricaApi : WebApplicationFactory<Program>
         // La demo solo arranca en Production; en Local, Development, como con «dotnet run».
         builder.UseEnvironment(_modo == "Local" ? "Development" : "Production");
         // Sin la web aunque compilar-web.ps1 haya dejado un wwwroot en el proyecto: los tests que la quieren ponen la suya.
+        // UseWebRoot crea la carpeta vacía (sin index.html, la API no sirve nada). En Development, además, la API mezclaría
+        // los «static web assets» del build (el wwwroot del proyecto) con la carpeta de cada test: con un manifiesto que no
+        // existe, el SDK los deja apagados.
         builder.UseWebRoot(Path.Combine(_carpetaDatos, "sin-web"));
+        builder.UseSetting(WebHostDefaults.StaticWebAssetsKey, Path.Combine(_carpetaDatos, "sin-static-web-assets.json"));
         var configuracion = new Dictionary<string, string?>
         {
             ["RadarEmpleo:RutaBaseDatos"] = _rutaBd,
