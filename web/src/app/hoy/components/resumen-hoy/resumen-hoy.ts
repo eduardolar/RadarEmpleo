@@ -1,17 +1,24 @@
-import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 import { diaCorto, diaLargo } from '../../../shared/utils/fechas-madrid';
 import { ResumenHoy as DatosResumen } from '../../interfaces/panel-hoy.interface';
 import { diasCalendario, siguienteFueraDeSemana } from '../../utils/dias-semana';
+import { FlechaTarjeta } from '../flecha-tarjeta/flecha-tarjeta';
 
-// Una cifra que se puede pulsar: toda la caja es la zona de toque (el ::after del enlace o del botón
-// la cubre), con el fondo algo más claro al pasar el ratón y el anillo de foco en la caja
+// Una tarjeta del mosaico: borde de 2 px, el encabezado arriba y la cifra abajo
+const CLASES_CAJA_FIJA =
+  'flex min-w-0 flex-col justify-between gap-4 rounded-2xl border-2 border-trazo p-4';
+// Una cifra que se puede pulsar: toda la tarjeta es la zona de toque (el ::after del enlace o del
+// botón la cubre). Como las tarjetas-enlace de Más: sombra dura que se levanta al pasar el ratón y se
+// hunde al pulsar, y el anillo de foco alrededor de la tarjeta
 const CLASES_CAJA_PULSABLE =
-  'group relative transition-colors hover:bg-surface-container-high has-focus-visible:ring-[3px] has-focus-visible:ring-primary motion-reduce:transition-none';
+  CLASES_CAJA_FIJA +
+  ' group relative min-h-32 shadow-dura transition-[translate,box-shadow] duration-100 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-dura-lg has-focus-visible:ring-3 has-focus-visible:ring-primary has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-surface has-active:translate-x-1 has-active:translate-y-1 has-active:shadow-none motion-reduce:transition-none motion-reduce:hover:translate-none motion-reduce:has-active:translate-none';
 const CLASES_CIFRA_PULSABLE =
-  "flex w-full cursor-pointer items-start justify-between gap-2 text-left outline-none after:absolute after:inset-0 after:content-['']";
+  "cursor-pointer text-left outline-none after:absolute after:inset-0 after:content-['']";
+// La cifra grande, en la letra de los titulares
+const CLASES_NUMERO = 'font-display text-5xl leading-none font-extrabold tracking-tight';
 
 /**
  * El resumen de Hoy: tres cifras (candidaturas activas, entrevistas pendientes de esta semana y tasa de
@@ -19,7 +26,7 @@ const CLASES_CIFRA_PULSABLE =
  * llevan a donde se ve el detalle y los días filtran la lista; el filtro lo guarda la página.
  */
 @Component({
-  imports: [NgTemplateOutlet, RouterLink, MatButtonModule],
+  imports: [RouterLink, MatButtonModule, FlechaTarjeta],
   selector: 'app-resumen-hoy',
   templateUrl: './resumen-hoy.html',
   host: { class: 'block' },
@@ -40,7 +47,9 @@ export class ResumenHoy {
   readonly filtrarEntrevistas = output<void>();
 
   protected readonly clasesCaja = CLASES_CAJA_PULSABLE;
+  protected readonly clasesCajaFija = CLASES_CAJA_FIJA;
   protected readonly clasesCifra = CLASES_CIFRA_PULSABLE;
+  protected readonly clasesNumero = CLASES_NUMERO;
 
   protected readonly dias = computed(() => diasCalendario(this.resumen().semana, this.hoy()));
 

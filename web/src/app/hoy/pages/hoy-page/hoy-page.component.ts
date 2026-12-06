@@ -1,11 +1,14 @@
+import { MediaMatcher } from '@angular/cdk/layout';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import {
+  afterNextRender,
   afterRenderEffect,
   Component,
   computed,
   effect,
   ElementRef,
   inject,
+  Injector,
   signal,
   untracked,
   viewChild,
@@ -27,6 +30,7 @@ import { diaCorto, diaLargo, diaMadrid } from '../../../shared/utils/fechas-madr
 import { senalPantallaGrande } from '../../../shared/utils/pantalla';
 import { esCampoDeTexto } from '../../../shared/utils/teclado';
 import { DetalleRecordatorio } from '../../components/detalle-recordatorio/detalle-recordatorio';
+import { FlechaTarjeta } from '../../components/flecha-tarjeta/flecha-tarjeta';
 import { ResumenHoy } from '../../components/resumen-hoy/resumen-hoy';
 import { PanelHoy, RecordatorioAgenda } from '../../interfaces/panel-hoy.interface';
 import {
@@ -89,7 +93,7 @@ interface ReelegirPendiente {
  *
  * En pantallas grandes hay un panel a la derecha: enseña el resumen (cifras y semana) o, al elegir
  * una tarjeta, el detalle de ese recordatorio. La elegida va en la URL («?ver=12») para que aguante
- * una recarga. En el móvil el resumen va arriba, plegado, y no hay panel de detalle.
+ * una recarga. En el móvil el resumen va debajo de «Para hoy», sin plegar, y no hay panel de detalle.
  *
  * Las listas se pueden filtrar por tipo (los chips de arriba) y por día (el calendario del resumen)
  * o por esta semana (la cifra de las entrevistas). Los filtros se suman y van en la URL
@@ -107,6 +111,7 @@ interface ReelegirPendiente {
     TarjetaRecordatorio,
     ResumenHoy,
     DetalleRecordatorio,
+    FlechaTarjeta,
   ],
   selector: 'app-hoy-page',
   templateUrl: './hoy-page.component.html',
@@ -119,6 +124,10 @@ export default class HoyPageComponent {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private readonly movimientoReducido = inject(MediaMatcher).matchMedia(
+    '(prefers-reduced-motion: reduce)',
+  );
   private readonly inicio = viewChild.required<ElementRef<HTMLElement>>('inicio');
   private readonly tarjetas = viewChildren(TarjetaRecordatorio);
   private readonly panelLateral = viewChild<ElementRef<HTMLElement>>('panelLateral');
@@ -461,6 +470,9 @@ export default class HoyPageComponent {
     this.diaElegido.set(nuevo);
     this.ponerEnUrl(PARAMETRO_DIA, nuevo);
     this.filtrarPorSemana(false);
+    if (nuevo !== null) {
+      this.irAlFiltro('[data-aviso-dia]');
+    }
   }
 
   /**
@@ -474,6 +486,9 @@ export default class HoyPageComponent {
     this.diaElegido.set(null);
     this.ponerEnUrl(PARAMETRO_DIA, null);
     this.filtrarPorSemana(!quitar);
+    if (!quitar) {
+      this.irAlFiltro('[data-filtros]');
+    }
   }
 
   /** «Quitar filtro» del aviso del día (o de la semana): el botón desaparece, así que el foco pasa a los chips */
@@ -558,6 +573,36 @@ export default class HoyPageComponent {
     if (panel !== null) {
       this.reelegir.set({ id, panel });
     }
+  }
+
+  /**
+   * En el móvil el calendario y las cifras quedan debajo de «Para hoy»: al filtrar desde ellos, lo que
+   * cambia queda fuera de la vista. Se sube a los filtros (el aviso del día o los chips) y el foco se
+   * queda en ellos: en el botón que quita el filtro o en el chip puesto
+   */
+  private irAlFiltro(selector: string): void {
+    if (this.pantallaGrande()) {
+      return;
+    }
+    afterNextRender(
+      () => {
+        const raiz = this.elemento.nativeElement;
+        const destino =
+          raiz.querySelector<HTMLElement>(selector) ?? raiz.querySelector('[data-aviso-dia]');
+        if (!destino) {
+          return;
+        }
+        // jsdom no implementa scrollIntoView
+        destino.scrollIntoView?.({
+          block: 'start',
+          behavior: this.movimientoReducido.matches ? 'instant' : 'smooth',
+        });
+        destino
+          .querySelector<HTMLElement>('[data-quitar-dia], [aria-pressed="true"]')
+          ?.focus({ preventScroll: true });
+      },
+      { injector: this.injector },
+    );
   }
 
   private filtrarPorSemana(activa: boolean): void {

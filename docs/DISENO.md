@@ -358,38 +358,61 @@ mientras no se sabe el modo, no sale.
 hacer hoy?». La ruta es `/inicio`, y `/` y los enlaces viejos a `/hoy` (con sus `?tipo=`, `?dia=` y
 `?ver=`) llevan a ella. El nombre nuevo es el de la pantalla: «Para hoy», «Hechos hoy», «Hoy · 09:00»
 y el atajo «Hoy» del diálogo hablan del día y no cambian. Por dentro (carpetas, clases y
-`/api/panel/hoy`) sigue llamándose «hoy». Columna a la izquierda de `max-w-3xl`, con 32 px entre
-secciones y 8 px entre tarjetas.
+`/api/panel/hoy`) sigue llamándose «hoy».
 
-**Dos columnas desde `lg` (1024 px).** Decisión de Eduardo del 13/11/2026: a la derecha de la lista
-va un panel pegajoso (`<aside>`, `sticky top-6`) de 320 px (380 px desde `xl`), separado 32 px.
-Enseña el **resumen** y, al elegir una tarjeta, el **detalle** de ese recordatorio. Es una sola superficie,
-como las tarjetas: fondo de tarjeta, borde fino y sin sombra dura; lo de dentro son cajas internas
-grises sin marco. Si no cabe en la ventana, se desplaza por dentro. Por debajo de `lg` hay una sola
-columna: el resumen va arriba en una `seccion-plegable` (plegada) y no hay panel de detalle. En el
-estado vacío completo (la taza) no sale ni el panel ni el resumen.
+**Mosaico** (desde el 6/12/2026). Inicio es un mosaico de tarjetas de 2 px de borde y 16 px de
+esquina, de hasta `max-w-6xl`, con 16 px entre tarjetas (20 px desde `sm`). Solo llevan sombra dura
+las que se pulsan; el color queda para lo que pide atención: lima en «Entrevistas esta semana» y
+naranja en «Enviadas sin respuesta». El resto va en neutro.
 
-**Resumen.** Tres cifras y la semana. Desde el 14/11/2026 no es solo para leer: las cifras llevan
-a donde se ve el detalle y los días filtran la lista.
+- **«Para hoy»**, la tarjeta grande: gris de sección (como las columnas del tablero) para que las
+  tarjetas de los recordatorios se lean encima, título de 30 px (36 px desde `sm`) y el total en un
+  bloque lima. Sin sombra dura: no se pulsa.
+- **El lado**: las cifras del resumen y, debajo, «Enviadas sin respuesta». Con un filtro puesto,
+  esta última no sale.
+- **«Próximos 7 días»** en otra tarjeta gris y, debajo, «Más adelante» y «Hechos hoy», plegadas.
+
+**Móvil** (por debajo de `lg`): una sola columna en el orden del HTML, que es el de lectura: «Para
+hoy», las cifras (en dos columnas), las enviadas sin respuesta y el resto. No hay panel de detalle.
+Como el calendario y las cifras quedan debajo de «Para hoy», **al filtrar desde ellos la vista sube**
+al aviso del día (o a los chips, si es la cifra de las entrevistas) con `scrollIntoView({ block:
+'start' })` y el foco se queda en «Quitar filtro» (o en el chip «Entrevistas»), con `preventScroll`.
+El desplazamiento es suave salvo con `prefers-reduced-motion`. Al quitar el filtro no se mueve.
+
+**Dos columnas desde `lg` (1024 px).** Decisión de Eduardo del 13/11/2026: las listas a la
+izquierda y el lado a la derecha, de 288 px (380 px desde `2xl`, 1536 px), para que «Para
+hoy» no se apriete a 1280 px. El lado ocupa todas las filas de la rejilla y la última (`1fr`) se
+estira: no abre huecos entre las listas. **El resumen se pega arriba (`sticky`) solo con ventanas
+de 52 rem de alto o más**: en las bajas se cortaría el calendario. Al elegir una tarjeta, el lado
+enseña su **detalle**: una sola superficie de fondo de tarjeta y borde de 2 px, pegada arriba, que
+si no cabe en la ventana se desplaza por dentro. En el estado vacío completo (la taza) no sale ni el
+lado ni el resumen.
+
+**Resumen.** Tres cifras y la semana, cada una en su tarjeta. Las cifras llevan a donde se ve el
+detalle y los días filtran la lista.
 
 - **Cifras**: «Candidaturas activas» (todas menos descartadas y cerradas), «Entrevistas esta
   semana» (recordatorios de tipo Entrevista **pendientes** de lunes a domingo, también los de un día
   ya pasado sin marcar; una entrevista hecha ya no cuenta) y «Tasa de respuesta»
-  (la definición de Estadísticas). Cifra grande en monoespaciada (30 px, negrita) y debajo su rótulo
-  (`etiqueta`), en cajas grises: dos arriba y la tasa abajo, a todo el ancho, con una línea que dice
-  de dónde sale («2 de 8 enviadas han llegado a entrevista u oferta.»). Sin enviadas no se inventa
-  un 0 %: sale una raya «—» (para el lector de pantalla, «Sin datos») y «Todavía no hay candidaturas
-  enviadas.».
-- **Cifras que se pulsan.** «Candidaturas activas» es un enlace al tablero y «Entrevistas esta
-  semana» un botón (`aria-pressed`) que pone los filtros **Entrevistas + esta semana**: la lista
-  enseña justo las que cuenta. Otro clic quita los dos. Si esta semana no queda ninguna entrevista
-  pendiente, se queda en cifra. Su nombre accesible es «Entrevistas pendientes esta semana: 2. Ver
-  solo esas entrevistas». Siguen pareciendo cifras: se pulsa la caja
-  entera, que aclara el fondo al pasar el ratón y lleva el anillo de foco, y arriba a la derecha
-  hay una flecha gris de 16 px que pasa al color de los enlaces. Con el filtro puesto, la caja
-  lleva un borde interior de 2 px de ese color. El nombre accesible lo dice entero: «Candidaturas
-  activas: 12. Ir al tablero».
-- **Barra de la tasa.** Bajo el porcentaje, una barra de 6 px del color de los enlaces (lima de
+  (la definición de Estadísticas). El rótulo (`etiqueta`) arriba y la cifra grande debajo, en la
+  letra de los titulares (48 px, extranegrita). Dos arriba y la tasa abajo, a todo el ancho, con
+  una línea que dice de dónde sale («2 de 8 enviadas han llegado a entrevista u oferta.»). Sin
+  enviadas no se inventa un 0 %: sale una raya «—» (para el lector de pantalla, «Sin datos») y
+  «Todavía no hay candidaturas enviadas.».
+- **Colores.** «Candidaturas activas» y la tasa, en neutro (fondo de tarjeta). «Entrevistas esta
+  semana» va en **lima solo si se puede pulsar**: si queda alguna pendiente esta semana en la lista.
+  Con la cifra en 0, o sin la entrevista en la lista, va en neutro.
+- **Cifras que se pulsan.** «Candidaturas activas» es un enlace al tablero y la tasa, a
+  Estadísticas. «Entrevistas esta semana» es un botón (`aria-pressed`) que pone los filtros
+  **Entrevistas + esta semana**: la lista enseña justo las que cuenta. Otro clic quita los dos. Si
+  esta semana no queda ninguna entrevista pendiente, se queda en cifra. Se pulsa la tarjeta entera
+  (el `::after` del enlace o del botón la cubre): sombra dura que se levanta al pasar el ratón y se
+  hunde al pulsar, como las tarjetas-enlace de Más, y el anillo de foco alrededor. Arriba a la
+  derecha, una flecha (`app-flecha-tarjeta`, decorativa); en las entrevistas, el **icono de
+  filtrar** y, con el filtro puesto, una **marca ✓ en relleno invertido** y un marco interior de
+  2 px. Los nombres accesibles lo dicen entero: «Candidaturas activas: 12. Ir al tablero»,
+  «Entrevistas pendientes esta semana: 2. Ver solo esas entrevistas».
+- **Barra de la tasa.** Bajo el porcentaje, una barra de 8 px del color de los enlaces (lima de
   noche, `#4d7c0f` de día) sobre una pista gris (`outline-variant`). Es decorativa (`aria-hidden`):
   el número ya está escrito. Sin enviadas no hay barra.
 - **Esta semana**: siete botones de lunes a domingo (L M X J V S D) con el día del mes en
@@ -403,7 +426,6 @@ a donde se ve el detalle y los días filtran la lista.
 - **«Lo siguiente: lun 23 nov →».** Si de aquí al domingo ya no queda nada pendiente y lo hay más
   adelante, bajo el calendario sale esa línea (botón de texto) con el día del primero, que da la
   API (`resumen.siguienteDia`). Pulsarla filtra ese día. El lector de pantalla oye el día entero.
-- Sin relleno lima: ni las cifras, ni el día elegido, ni la barra son botones rellenos.
 
 **Detalle.** Con el panel a la vista, el título de cada tarjeta es un **botón** (`aria-pressed`,
 nombre «Ver detalle: título») en vez del enlace a la ficha, y un clic en cualquier parte de la
@@ -431,9 +453,9 @@ su encabezado y, al cerrarlo, a la tarjeta. La elegida va en la URL (`/inicio?ve
 recarga. Si el recordatorio deja de estar a la vista (hecho, pospuesto o borrado), vuelve el
 resumen. En el móvil el título sigue siendo el enlace a la ficha.
 
-**Secciones.** «Para hoy · N» y «Próximos 7 días · N» son `h2` con el total en monoespaciada. Lo
-secundario («Enviadas sin respuesta», «Más adelante», «Hechos hoy») va plegado en `seccion-plegable`
-con el aspecto suave, y no se pinta si está vacío. Para que salgan en la lista de encabezados del
+**Secciones.** «Para hoy · N» y «Próximos 7 días · N» son `h2` con el total. Lo secundario («Más
+adelante», «Hechos hoy») va plegado en `seccion-plegable` con el aspecto suave, y no se pinta si
+está vacío. Para que salgan en la lista de encabezados del
 lector de pantalla, cada plegable lleva justo antes un `h2` oculto (`sr-only`) con su título: un
 `role="heading"` dentro del `<summary>` no lo respetan todos los lectores, porque el summary ya es un
 botón.
@@ -548,18 +570,20 @@ ofertas» e «Ir al tablero» van con borde.
   normal, del color del trazo.
 - En el panel de detalle todo va con borde o de texto. En la ficha manda el cambio de estado.
 
-**«Para hoy» sin nada: aviso «Todo despejado».** No es una tarjeta: fondo de lima casi transparente
-(`despejado`), raya de 3 px a la izquierda (lima de noche, `#4d7c0f` de día) y texto normal de
+**«Para hoy» sin nada: aviso «Todo despejado».** No es una tarjeta: fondo de papel (sobre el gris de
+la sección), raya de 3 px a la izquierda (lima de noche, `#4d7c0f` de día) y texto normal de
 14 px. Dice «Todo despejado por hoy.» y, si hay algo en los próximos 7 días, «Tu próximo seguimiento
 es el **mié 18 nov** (5 tareas).», con el día del primero y las tareas de **ese día** (no las de
 toda la sección). Si lo primero
 no es un seguimiento dice «Lo próximo es el…», para no llamar seguimiento a una entrevista.
 
-**Enviadas sin respuesta.** El total del título las cuenta todas, también las de más de un mes:
-«Enviadas sin respuesta · 11» con dos filas y «Y 9 más llevan más de un mes sin respuesta.». Si solo
-hay antiguas: «Enviadas sin respuesta · 9» y «Las 9 llevan más de un mes sin respuesta.» (con una,
-«Lleva más de un mes sin respuesta.»). Nunca «· 0» con enviadas esperando. Cada fila es un enlace
-de 48 px a la ficha, sin subrayar, con el mismo cambio de color que los títulos.
+**Enviadas sin respuesta.** Tarjeta naranja (`#fdba74`, igual en los dos modos, con `#111827`
+encima: 10:1), con el rótulo y el total en cifra grande. El total las cuenta todas, también las de
+más de un mes: «11» con dos filas y «Y 9 más llevan más de un mes sin respuesta.». Si solo hay
+antiguas: «9» y «Las 9 llevan más de un mes sin respuesta.» (con una, «Lleva más de un mes sin
+respuesta.»). Nunca 0 con enviadas esperando. Cada fila es un enlace de 48 px a la ficha, separada
+por una raya fina, con una **flecha decorativa a la derecha** (la de las tarjetas de cifras): en el
+móvil no hay ratón que descubra que se pulsa. Al pasar el ratón, subrayado.
 
 **Diálogo de recordatorio.** El de siempre (borde de 2 px y sombra dura). «Para: puesto · empresa»
 es una caja interna gris. Día y hora, en dos columnas desde `sm`.

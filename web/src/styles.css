@@ -79,6 +79,8 @@
   --color-borde-fino-activo: var(--re-borde-fino-activo);
   --color-enlace: var(--re-enlace);
   --color-despejado: var(--re-despejado);
+  --color-naranja: var(--re-naranja);
+  --color-on-naranja: var(--re-on-naranja);
 
   /* Chip del encaje: toma el color del [data-encaje] más cercano (ver «Colores por encaje») */
   --color-encaje: var(--encaje-fondo);
@@ -172,6 +174,10 @@
   --re-borde-fino-activo: light-dark(rgb(77 124 15 / 0.8), rgb(163 230 53 / 0.55));
   --re-enlace: light-dark(#4d7c0f, #a3e635);
   --re-despejado: light-dark(rgb(77 124 15 / 0.06), rgb(163 230 53 / 0.05));
+  /* La tarjeta naranja del mosaico de Inicio (enviadas sin respuesta): igual en los dos modos y
+     siempre con #111827 encima, 10:1 */
+  --re-naranja: #fdba74;
+  --re-on-naranja: #111827;
 }
 
 /* El alto de la franja de la demo (layout/components/aviso-demo): 0 en Local. En Demo, lo restan el
