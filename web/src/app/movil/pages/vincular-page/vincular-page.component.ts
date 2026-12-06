@@ -1,6 +1,7 @@
 import {
   afterNextRender,
   Component,
+  computed,
   DestroyRef,
   ElementRef,
   inject,
@@ -38,6 +39,20 @@ export default class VincularPageComponent {
   protected readonly vinculando = signal(false);
   protected readonly nombre = signal('');
   protected readonly error = signal<ErrorApi | null>(null);
+
+  /** Lo que lee el lector de pantalla, en un único contenedor que no desaparece al cambiar de estado */
+  protected readonly anuncio = computed(() => {
+    if (this.vinculando()) {
+      return 'Vinculando este móvil…';
+    }
+    const error = this.error();
+    if (this.estado() === 'error' && error !== null) {
+      return `No se ha podido vincular. ${error.mensaje}`;
+    }
+    return this.estado() === 'vinculado'
+      ? `Móvil vinculado. En el PC sale como «${this.nombre()}».`
+      : '';
+  });
 
   private readonly resultado = viewChild<ElementRef<HTMLElement>>('resultado');
   private codigo: string | null = null;

@@ -49,14 +49,19 @@ describe('VincularPageComponent', () => {
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/vincular');
     expect(TestBed.inject(Location).path(true)).toBe('/vincular');
-    expect(pagina.textContent).toContain('Vinculando este móvil…');
+    const anuncio = pagina.querySelector('[role="status"]')!;
+    expect(anuncio.textContent).toContain('Vinculando este móvil…');
 
     const peticion = http.expectOne('/api/movil/canjear');
     expect(peticion.request.body).toEqual({ codigo: 'codigo-del-qr' });
     peticion.flush(VINCULADO);
     await harness.fixture.whenStable();
 
-    expect(pagina.querySelector('[role="status"] h2')?.textContent).toContain('Móvil vinculado');
+    expect(pagina.querySelector('h2')?.textContent).toContain('Móvil vinculado');
+    // El mismo contenedor de antes, que no se ha quitado de la página: así el lector lo anuncia
+    expect(pagina.querySelector('[role="status"]')).toBe(anuncio);
+    expect(anuncio.textContent).toContain('Móvil vinculado. En el PC sale como «Móvil de prueba».');
+    expect(pagina.querySelectorAll('[role="status"], [role="alert"]')).toHaveLength(1);
     expect(pagina.textContent).toContain('«Móvil de prueba»');
     expect(pagina.querySelector('a[href="/inicio"]')?.textContent).toContain('Ir a Inicio');
     expect(localStorage.getItem(CLAVE_TOKEN_MOVIL)).toBe(VINCULADO.token);
@@ -78,7 +83,10 @@ describe('VincularPageComponent', () => {
     );
     await harness.fixture.whenStable();
 
-    expect(pagina.querySelector('[role="alert"]')?.textContent).toContain(
+    expect(pagina.querySelector('[role="status"]')?.textContent).toContain(
+      'No se ha podido vincular. Este código ya se ha usado.',
+    );
+    expect(pagina.querySelector('.text-error')?.textContent).toContain(
       'Este código ya se ha usado.',
     );
     expect(pagina.querySelector('button')).toBeNull();
