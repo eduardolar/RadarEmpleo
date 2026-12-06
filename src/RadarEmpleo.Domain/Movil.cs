@@ -93,12 +93,28 @@ public sealed class LimiteCanjear
 
     private DateTime _inicio;
     private int _fallos;
+    private bool _rechazado;
 
-    /// <summary>Lo que falta para poder volver a intentarlo, o null si se puede ya.</summary>
+    /// <summary>Un canje rechazado: lo que falta para poder volver a intentarlo y si es el primer rechazo de la ventana.</summary>
+    public readonly record struct Rechazo(TimeSpan Espera, bool Primero);
+
+    /// <summary>Lo que falta para poder volver a intentarlo, o null si se puede ya. Solo pregunta: no apunta nada.</summary>
     public TimeSpan? Espera(DateTime ahoraUtc)
     {
         Renovar(ahoraUtc);
         return _fallos >= PorMinuto ? _inicio + Ventana - ahoraUtc : null;
+    }
+
+    /// <summary>
+    /// Antes de cada canje: null si se puede intentar; si no, el <see cref="Rechazo"/>, que dice si es el primero de la
+    /// ventana (para avisar en el log una sola vez por bloqueo).
+    /// </summary>
+    public Rechazo? Comprobar(DateTime ahoraUtc)
+    {
+        if (Espera(ahoraUtc) is not { } espera) return null;
+        var primero = !_rechazado;
+        _rechazado = true;
+        return new Rechazo(espera, primero);
     }
 
     /// <summary>Apunta un canje fallido; el primero de la ventana la empieza.</summary>
@@ -116,6 +132,8 @@ public sealed class LimiteCanjear
     private void Renovar(DateTime ahoraUtc)
     {
         var transcurrido = ahoraUtc - _inicio;
-        if (transcurrido >= Ventana || transcurrido <= -Ventana) _fallos = 0;
+        if (transcurrido < Ventana && transcurrido > -Ventana) return;
+        _fallos = 0;
+        _rechazado = false;
     }
 }

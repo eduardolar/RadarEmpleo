@@ -38,6 +38,22 @@ public class LimiteCanjearTests
         Assert.Equal(TimeSpan.FromSeconds(30), limite.Espera(Ahora.AddMinutes(1).AddSeconds(30)));
     }
 
+    /// <summary>Comprobar dice si el rechazo es el primero de la ventana; en la siguiente ventana, otra vez el primero.</summary>
+    [Fact]
+    public void Comprobar_SoloElPrimerRechazoDeCadaVentanaEsElPrimero()
+    {
+        var limite = new LimiteCanjear();
+        Assert.Null(limite.Comprobar(Ahora));
+        for (var i = 0; i < LimiteCanjear.PorMinuto; i++) limite.ApuntarFallo(Ahora);
+
+        Assert.Equal(new LimiteCanjear.Rechazo(TimeSpan.FromSeconds(50), true), limite.Comprobar(Ahora.AddSeconds(10)));
+        Assert.Equal(new LimiteCanjear.Rechazo(TimeSpan.FromSeconds(40), false), limite.Comprobar(Ahora.AddSeconds(20)));
+        Assert.Null(limite.Comprobar(Ahora.AddMinutes(1)));
+
+        for (var i = 0; i < LimiteCanjear.PorMinuto; i++) limite.ApuntarFallo(Ahora.AddMinutes(1));
+        Assert.Equal(new LimiteCanjear.Rechazo(TimeSpan.FromMinutes(1), true), limite.Comprobar(Ahora.AddMinutes(1)));
+    }
+
     /// <summary>Con el reloj hacia atrás más de una ventana (un cambio de hora del sistema), no se queda bloqueado.</summary>
     [Fact]
     public void ConElRelojHaciaAtrasMasDeUnaVentana_NoSeQuedaBloqueado()

@@ -90,10 +90,11 @@ public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> fac
             // La hora, con el cerrojo tomado: así el límite ve los canjes en orden.
             ahora = reloj.AhoraUtc;
             if (hash is null) throw CanjeFallido(DispositivosMovilMensajes.CodigoNoValido, CodigosMovil.CodigoNoValido);
-            if (_limite.Espera(ahora) is { } espera)
+            if (_limite.Comprobar(ahora) is { } rechazo)
             {
-                log.LogWarning("Canje rechazado: demasiados intentos fallidos de vincular un móvil.");
-                throw new DemasiadosIntentosException(DispositivosMovilMensajes.DemasiadosIntentos, espera);
+                // Una vez por bloqueo: una ráfaga no llena el log.
+                if (rechazo.Primero) log.LogWarning("Canje rechazado: demasiados intentos fallidos de vincular un móvil.");
+                throw new DemasiadosIntentosException(DispositivosMovilMensajes.DemasiadosIntentos, rechazo.Espera);
             }
             if (_pendiente is null || !MismoHash(_pendiente.Hash, hash))
                 throw Fallo(DispositivosMovilMensajes.CodigoNoValido, CodigosMovil.CodigoNoValido);

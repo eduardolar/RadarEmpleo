@@ -197,10 +197,13 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
             Assert.Equal(CodigosMovil.CodigoNoValido, (await CanjeFallido(new string((char)('a' + i), ReglasMovil.LargoSecreto))).Codigo);
         Reloj.Avanzar(TimeSpan.FromSeconds(20));
 
+        var avisosAntes = _registro.Mensajes.Count;
         var demasiados = await Assert.ThrowsAsync<DemasiadosIntentosException>(() => _servicio.CanjearAsync(codigo));
+        await Assert.ThrowsAsync<DemasiadosIntentosException>(() => _servicio.CanjearAsync(codigo));
 
         Assert.Equal((DispositivosMovilMensajes.DemasiadosIntentos, TimeSpan.FromSeconds(40)), (demasiados.Message, demasiados.Espera));
-        Assert.Equal("Canje rechazado: demasiados intentos fallidos de vincular un móvil.", _registro.Mensajes[^1]);
+        // El aviso del bloqueo, una sola vez aunque se rechacen dos.
+        Assert.Equal(["Canje rechazado: demasiados intentos fallidos de vincular un móvil."], _registro.Mensajes.Skip(avisosAntes));
         await using (var db = CreateContext())
             Assert.Equal(0, await db.DispositivosMovil.CountAsync());
 
@@ -243,6 +246,7 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
 
         Assert.Equal((LimiteCanjear.PorMinuto, peticiones - LimiteCanjear.PorMinuto),
             (resultados.Count(r => r == 409), resultados.Count(r => r == 429)));
+        Assert.Single(_registro.Mensajes, m => m == "Canje rechazado: demasiados intentos fallidos de vincular un móvil.");
         await using var db = CreateContext();
         Assert.Equal(0, await db.DispositivosMovil.CountAsync());
     }
