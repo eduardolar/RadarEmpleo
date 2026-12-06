@@ -102,6 +102,8 @@ builder.Services.AddSingleton<IClasificadorCanal, ClasificadorCanalKestrel>();
 // Los móviles vinculados (F12): singleton por el código del QR pendiente, que solo vive en memoria.
 builder.Services.Configure<OpcionesMovil>(builder.Configuration.GetSection(OpcionesMovil.Seccion));
 builder.Services.AddSingleton<DispositivosMovilService>();
+// En Local, la dirección del PC en Tailscale entra en AllowedHosts (tailscale serve conserva el Host del móvil).
+ConfiguracionLocal.PermitirDireccionRemota(builder.Services);
 builder.Services.AddScoped<DisponibilidadAgentes>();
 
 // --- Correo (F9): la cuenta de Outlook.com de Eduardo con MSAL y el envío con Graph (o los falsos de las pruebas) ---

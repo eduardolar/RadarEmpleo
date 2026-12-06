@@ -224,7 +224,7 @@ public static class ConfiguracionDemo
 
     public const string MensajeHostsPermitidosLocal =
         "AllowedHosts tiene que decir los nombres concretos por los que se entra a la API (separados por «;», como «localhost;127.0.0.1;[::1]»), nunca «*» ni vacío. "
-        + "Para entrar desde el móvil, añade también el nombre del PC en Tailscale (el de Movil:DireccionRemota, acabado en .ts.net).";
+        + "La dirección del móvil (Movil:DireccionRemota) se añade sola.";
 
     /// <summary>¿Dice <c>AllowedHosts</c> solo nombres concretos? Ni vacío, ni «*», ni comodines como «*.onrender.com».</summary>
     public static bool HostsConcretos(string? hosts)
