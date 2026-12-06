@@ -100,7 +100,7 @@ describe('ngsw-config.json', () => {
     expect(configuracion.dataGroups).toHaveLength(1);
     expect(lecturas.cacheConfig).toMatchObject({
       strategy: 'freshness',
-      timeout: '3s',
+      timeout: '10s',
       maxAge: '7d',
     });
   });
