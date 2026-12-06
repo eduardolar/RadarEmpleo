@@ -199,6 +199,18 @@ describe('RespuestasHabituales', () => {
     expect(elemento().querySelectorAll('li').length).toBe(2);
   });
 
+  it('los contadores no cuentan lo que la validación quita', async () => {
+    await crear(perfilCon(RESPUESTAS), true);
+    await pulsar('Añadir');
+    await escribir('pregunta-habitual', '  Preaviso:  ');
+    await escribir('respuesta-habitual', '  Inmediata  ');
+
+    const contadores = [...elemento().querySelectorAll('.mat-mdc-form-field-hint-end')].map((h) =>
+      h.textContent?.trim(),
+    );
+    expect(contadores).toEqual(['8 de 200', '9 de 1.000']);
+  });
+
   it('Intro en la respuesta la acepta sin meter un salto de línea', async () => {
     await crear(perfilCon(RESPUESTAS), true);
     await pulsar('Editar «Disponibilidad»');
@@ -212,6 +224,22 @@ describe('RespuestasHabituales', () => {
     expect(elemento().querySelector('form')).toBeNull();
     expect(elemento().querySelector('li')?.textContent).toContain('En un mes');
     expect(document.activeElement?.id).toBe('editar-respuesta-0');
+  });
+
+  it('Intro en la pregunta pasa a la respuesta sin enviar ni enseñar errores', async () => {
+    await crear(perfilCon(RESPUESTAS), true);
+    await pulsar('Añadir');
+    await escribir('pregunta-habitual', 'Preaviso');
+
+    const intro = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    elemento().querySelector('#pregunta-habitual')!.dispatchEvent(intro);
+    await fixture.whenStable();
+
+    expect(intro.defaultPrevented).toBe(true);
+    expect(document.activeElement?.id).toBe('respuesta-habitual');
+    expect(elemento().querySelector('form')).not.toBeNull();
+    expect(elemento().querySelector('mat-error')).toBeNull();
+    expect(elemento().querySelectorAll('li').length).toBe(3);
   });
 
   it('Esc cierra la respuesta sin cambiarla y el foco vuelve a su «Editar»', async () => {
@@ -301,7 +329,7 @@ describe('RespuestasHabituales', () => {
     peticion.flush(perfilCon([RESPUESTAS[1]], { hash: 'hash-3' }));
   });
 
-  it('si tras un 409 las respuestas han cambiado fuera, lo avisa y al guardar manda la lista propia', async () => {
+  it('si tras un 409 las respuestas han cambiado fuera, lo avisa una vez y al guardar manda la lista propia', async () => {
     await crear(perfilCon(RESPUESTAS), true);
     await pulsar('Borrar «Disponibilidad»');
     await pulsar('Guardar');
@@ -313,9 +341,11 @@ describe('RespuestasHabituales', () => {
     http.expectOne('/api/perfil').flush(perfilCon(fuera, { hash: 'hash-2' }));
     await fixture.whenStable();
 
-    expect(elemento().querySelector('[role="status"]')?.textContent).toContain(
-      'Estas respuestas han cambiado fuera de la app mientras las editabas.',
+    // Un solo aviso, el del error (que tiene el foco), con lo que se pisaría al guardar
+    expect(elemento().querySelector('[data-error-respuestas]')?.textContent?.trim()).toBe(
+      'Mientras editabas, estas respuestas han cambiado fuera de la app (1 nueva). Tu lista sigue aquí: si pulsas «Guardar» otra vez, sustituye a la que hay ahora.',
     );
+    expect(elemento().querySelector('[role="status"]')?.textContent?.trim()).toBe('');
     expect(elemento().querySelectorAll('li').length).toBe(1);
 
     await pulsar('Guardar');
@@ -324,6 +354,29 @@ describe('RespuestasHabituales', () => {
     peticion.flush(perfilCon([RESPUESTAS[1]], { hash: 'hash-3' }));
     await fixture.whenStable();
     expect(elemento().querySelector('[role="status"]')?.textContent?.trim()).toBe('');
+  });
+
+  it('si las respuestas cambian fuera mientras se editan, avisa de cuántas son nuevas, quitadas o cambiadas', async () => {
+    await crear(perfilCon(RESPUESTAS), true);
+    await pulsar('Borrar «Disponibilidad»');
+
+    TestBed.inject(PerfilService).cargar();
+    http.expectOne('/api/perfil').flush(
+      perfilCon(
+        [
+          { pregunta: '¿Tienes carnet de conducir?', respuesta: 'Sí, B y C' },
+          { pregunta: 'Idiomas', respuesta: 'Inglés B2' },
+          { pregunta: 'Preaviso', respuesta: '15 días' },
+        ],
+        { hash: 'hash-2' },
+      ),
+    );
+    await fixture.whenStable();
+
+    expect(elemento().querySelector('[role="status"]')?.textContent?.trim()).toBe(
+      'Estas respuestas han cambiado fuera de la app mientras las editabas (2 nuevas, 1 quitada y 1 cambiada). Si guardas, tu lista sustituye a la que hay ahora.',
+    );
+    expect(elemento().querySelector('[data-error-respuestas]')).toBeNull();
   });
 
   it('un 400 de una respuesta la abre con el mensaje junto a su campo', async () => {

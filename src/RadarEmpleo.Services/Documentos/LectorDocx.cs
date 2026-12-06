@@ -96,8 +96,11 @@ public static class LectorDocx
 
     /// <summary>
     /// Solo lo que lanzan el zip, el XML y OpenXml cuando el archivo está mal. Un fallo nuestro (un argumento nulo, una
-    /// operación no válida) no se disfraza de «archivo no válido»: sale tal cual.
+    /// operación no válida) no se disfraza de «archivo no válido»: sale tal cual. La excepción es la
+    /// <see cref="InvalidOperationException"/> que lanza el propio OpenXml al cargar las partes cuando una relación apunta a
+    /// una parte que no está en el paquete («Part: /x.xml doesn't exist in the package»): esa sí es del archivo.
     /// </summary>
     private static bool EsDeFormato(Exception ex) =>
-        ex is InvalidDataException or FileFormatException or EndOfStreamException or XmlException or OpenXmlPackageException;
+        ex is InvalidDataException or FileFormatException or EndOfStreamException or XmlException or OpenXmlPackageException
+        || (ex is InvalidOperationException && ex.TargetSite?.DeclaringType?.Assembly == typeof(OpenXmlPart).Assembly);
 }

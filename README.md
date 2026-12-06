@@ -100,7 +100,7 @@ tests/
   RadarEmpleo.Tests      unitarios, de servicios contra SQLite y de la API con WebApplicationFactory
 web/                     front en Angular, una carpeta por funcionalidad
 prompts/                 plantillas y esquemas JSON de las tareas de Claude
-docs/                    plan del proyecto por fases y guía de diseño
+docs/                    historia, decisiones, arquitectura, proceso, guía de diseño y planes (índice en docs/README.md)
 ```
 
 Algunas decisiones que me parecen interesantes:
@@ -179,11 +179,11 @@ Esta parte se encarga del trabajo repetitivo de cada candidatura (adaptar el CV 
 - **LinkedIn e InfoJobs, siempre a mano**: el modo automático es opcional y está desactivado por defecto. Solo existe para el correo y para webs de empresa sin cuenta, con un máximo de 3 envíos al día y nunca a la misma empresa dos veces en un mes. En LinkedIn e InfoJobs no existe.
 - **Con límites**: tope de gasto al día, una tarea a la vez, y la app nunca modifica mis propios archivos del registro.
 
-El diseño completo y sus salvaguardas están en [docs/PLAN-AMPLIACION.md](docs/PLAN-AMPLIACION.md).
+El diseño completo y sus salvaguardas están en [docs/planes/PLAN-AMPLIACION.md](docs/planes/PLAN-AMPLIACION.md).
 
 ## Estado
 
-En desarrollo, por fases. Hechas: tablero y fichas, importación del registro, documentos, rastreos, perfil, la pantalla Inicio con recordatorios, estadísticas, ajustes, editar el perfil, las tareas con Claude (analizar el encaje, leer el texto libre del registro, lanzar el rastreo, preparar el CV y la carta y mejorar el perfil) y el envío por correo con vista previa (el código está terminado; falta la prueba real con Outlook y, hasta entonces, solo envía a la propia cuenta). En marcha: la demo pública con datos inventados. Después, enviar por los portales (ver [Preparar y enviar](#preparar-y-enviar)). El plan completo está en [docs/PLAN.md](docs/PLAN.md) y [docs/PLAN-AMPLIACION.md](docs/PLAN-AMPLIACION.md).
+En desarrollo, por fases. Hechas: tablero y fichas, importación del registro, documentos, rastreos, perfil, la pantalla Inicio con recordatorios, estadísticas, ajustes, editar el perfil, las tareas con Claude (analizar el encaje, leer el texto libre del registro, lanzar el rastreo, preparar el CV y la carta y mejorar el perfil) y el envío por correo con vista previa (el código está terminado; falta la prueba real con Outlook y, hasta entonces, solo envía a la propia cuenta). En marcha: la demo pública con datos inventados. Después, enviar por los portales (ver [Preparar y enviar](#preparar-y-enviar)). El plan completo está en [docs/planes/PLAN.md](docs/planes/PLAN.md) y [docs/planes/PLAN-AMPLIACION.md](docs/planes/PLAN-AMPLIACION.md). Cómo ha ido cada fase, por qué se decidió cada cosa y cómo funciona por dentro está en la [documentación](docs/README.md).
 
 ## Autor
 

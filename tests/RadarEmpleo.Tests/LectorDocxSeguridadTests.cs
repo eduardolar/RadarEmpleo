@@ -759,6 +759,26 @@ public sealed class LectorDocxSeguridadTests
         Assert.IsType<XmlException>(ex.InnerException);
     }
 
+    /// <summary>Un .docx cuya relación de estilos apunta, saliendo del paquete, a una parte que no existe.</summary>
+    internal static MemoryStream ConRelacionAUnaParteQueNoExiste()
+    {
+        using var limpio = Crear(P(R("Visible")));
+        return ConArchivo(limpio, "word/_rels/document.xml.rels", Encoding.UTF8.GetBytes(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
+            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+            "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" " +
+            "Target=\"../../../x.xml\"/></Relationships>"));
+    }
+
+    [Fact]
+    public void Una_relacion_a_una_parte_que_no_existe_se_rechaza_como_archivo_no_valido()
+    {
+        using var docx = ConRelacionAUnaParteQueNoExiste();
+
+        AssertRechazado(docx, "El archivo no es un documento de Word (.docx) válido.");
+        Assert.IsType<InvalidOperationException>(Assert.Throws<ValidacionException>(() => LectorDocx.Tramos(docx)).InnerException);
+    }
+
     [Fact]
     public void Un_archivo_de_mas_de_5_MB_se_rechaza()
     {

@@ -99,7 +99,7 @@ public sealed partial class ComprobarDatosPersonalesTests : IDisposable
     [Fact]
     public void Patrones_LaDocumentacionDeConfiguracionPuedeCitarLaCarpeta()
     {
-        Assert.Empty(Buscar("docs/F7-PLAN.md", @"Desktop\Curriculum"));
+        Assert.Empty(Buscar("docs/planes/cerrados/F7-PLAN.md", @"Desktop\Curriculum"));
         Assert.Empty(Buscar("src/RadarEmpleo.Api/appsettings.Local.example.json", @"%LOCALAPPDATA%\RadarEmpleo\radar.db"));
         Assert.Equal([@"src/Opciones.cs:1 · carpeta Curriculum · D******\********um"], Buscar("src/Opciones.cs", @"Desktop\Curriculum"));
     }

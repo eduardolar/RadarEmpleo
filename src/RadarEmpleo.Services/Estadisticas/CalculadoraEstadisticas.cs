@@ -5,7 +5,7 @@ namespace RadarEmpleo.Services.Estadisticas;
 
 /// <summary>
 /// Las cuentas de las estadísticas, sin base de datos ni reloj: reciben los datos ya leídos. Las
-/// definiciones son las de <c>docs/F6-PLAN.md</c> (apartado 4.3) y no inventan datos.
+/// definiciones son las de <c>docs/planes/cerrados/F6-PLAN.md</c> (apartado 4.3) y no inventan datos.
 /// </summary>
 public static class CalculadoraEstadisticas
 {

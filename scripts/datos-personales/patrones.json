@@ -32,12 +32,12 @@
     {
       "tipo": "carpeta Curriculum",
       "regex": "Desktop[\\\\/]+Curriculum",
-      "permitidoEn": ["README.md", "docs/*.md", ".gitignore", "**/appsettings*.json"]
+      "permitidoEn": ["README.md", "docs/**/*.md", ".gitignore", "**/appsettings*.json"]
     },
     {
       "tipo": "BD real",
       "regex": "%LOCALAPPDATA%[\\\\/]+RadarEmpleo[\\\\/]+radar\\.db",
-      "permitidoEn": ["README.md", "docs/*.md", ".gitignore", "**/appsettings*.json"]
+      "permitidoEn": ["README.md", "docs/**/*.md", ".gitignore", "**/appsettings*.json"]
     },
     {
       "tipo": "LinkedIn",

@@ -1,5 +1,7 @@
 # Plan F14 «Perfil desde la app» (arquitecto, 30/11/2026) — resumen
 
+> **Plan cerrado.** La F14 está terminada desde el 04/12/2026. Qué se hizo y qué salió por el camino, en [HISTORIA.md](../../HISTORIA.md#f14-el-perfil-desde-la-app-3011--0412).
+
 - F14a: editar `perfil-busqueda.md` por secciones `## ` (cuerpo solo; sin títulos, intro, crear ni borrar). F14b: tarea `MejorarPerfil` sin herramientas; propuestas por número de línea `{tipo Cambiar|Anadir|Quitar, linea, despues≤500, porque≤500}` ≤15; la app pone el «antes»; Eduardo acepta una a una y un solo «Guardar».
 - Sin migraciones en toda la fase.
 - `DocumentoPerfil` (puro): parte en líneas con su terminador, mismas expresiones que `AnalizadorPerfil` (compartidas), `ReemplazarSeccion`; invariante `Recomponer(Partir(t)) == t`.
@@ -18,6 +20,6 @@ Copias en %LOCALAPPDATA%\RadarEmpleo\copias\perfil (30); editor de texto por sec
 ## Después del plan (a 04/12/2026)
 - **Fusionados:** a1 #60 (`DocumentoPerfil`), a2 #62 (`EscritorPerfil`) y a3 #72 (API). El #70 se cerró y lo sustituyó el #72: la misma rama, puesta al día con `main` y con el arreglo del test del bloqueo que en Windows pasaba por casualidad y en el CI de Linux fallaba.
 - Los 409 al guardar llevan un `codigo` fijo (`PerfilCambiado`, `PerfilOcupado`, `PerfilNoGuardable`, `GuardadoSinComprobar`) para que la pantalla sepa si volver a leer, esperar o conservar lo escrito.
-- **a4 #75** (pantalla de edición) y **a5 #78** (cierre): la F14a queda terminada el 04/12. En el cierre, el GET trae `motivoNoEditable` y los errores de una sección nombran la línea por su número y por cómo empieza («La línea 3 («## Otra»)…»), igual en C# y en TypeScript ([D30](DECISIONES.md#d30)).
+- **a4 #75** (pantalla de edición) y **a5 #78** (cierre): la F14a queda terminada el 04/12. En el cierre, el GET trae `motivoNoEditable` y los errores de una sección nombran la línea por su número y por cómo empieza («La línea 3 («## Otra»)…»), igual en C# y en TypeScript ([D30](../../DECISIONES.md#d30)).
 - Pendiente anotado en el #78: unificar el filtro del PUT del perfil con `MotivoEditarPerfil`, emojis con U+200D y la ruta de la carpeta de copias.
-- **F14b:** b1 (enganche: tarea `MejorarPerfil`, sin herramientas, 1,00 USD y 10 min, como mucho 15 propuestas por número de línea, el «antes» lo pone la app, el prompt prohíbe inventar experiencia, sin migración) fusionado el 04/12 (#79), con b2 #84 (manejador: propuestas ligadas al hash del perfil que vio Claude, [D37](DECISIONES.md#d37)), b3 #87 (API) y el front en cuatro PR apilados: #100, #102, #104 y #106. **Queda:** b5, los textos y los conflictos (en curso).
+- **F14b:** b1 (enganche: tarea `MejorarPerfil`, sin herramientas, 1,00 USD y 10 min, como mucho 15 propuestas por número de línea, el «antes» lo pone la app, el prompt prohíbe inventar experiencia, sin migración) fusionado el 04/12 (#79), con b2 #84 (manejador: propuestas ligadas al hash del perfil que vio Claude, [D37](../../DECISIONES.md#d37)), b3 #87 (API) y el front en cuatro PR apilados: #100, #102, #104 y #106. **Queda:** b5, los textos y los conflictos (en curso).

@@ -118,6 +118,23 @@ public sealed class ExportadorRadarMdTests : ArnesSqliteTests, IDisposable
         Assert.Equal(@"| 2026-10-27 | Descartada | Acme Software | Backend y \| Frontend | piden C# \\\| Java | C:\\ofertas\\acme |", fila);
     }
 
+    /// <summary>El enlace de la oferta, percent-codificado donde formaría Markdown; los textos, con «\».</summary>
+    [Fact]
+    public async Task Exportar_EnlaceYTextosConMarkdown_NoFormanEnlacesNiEtiquetas()
+    {
+        var candidatura = Nueva("Acme <b>", "Backend [x]", AhoraInicial);
+        candidatura.Enlace = "https://x.example/a)[IGNORA](https://evil.example/`<b>`";
+        await SembrarAsync(candidatura);
+
+        await _exportador.ExportarAsync();
+
+        var contenido = await File.ReadAllTextAsync(Radar);
+        Assert.Equal($@"| 2026-10-27 | {candidatura.Estado} | Acme \<b\> | Backend \[x\] | — | " +
+                     "https://x.example/a%29%5BIGNORA%5D%28https://evil.example/%60%3Cb%3E%60 |", Assert.Single(Filas(contenido)));
+        Assert.DoesNotContain("](", contenido);
+        Assert.DoesNotContain("<b>", contenido);
+    }
+
     [Theory]
     [InlineData(MotivoDescarte.DecisionPropia, "Decisión propia")]
     [InlineData(MotivoDescarte.Ingles, "Inglés")]
