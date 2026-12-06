@@ -4,7 +4,7 @@ import {
   crearConError,
   crearEstadoCorreo,
 } from './estado-correo-de-prueba';
-import { cuentaAtras, describirCorreo, direccionVisible, urlMicrosoft } from './textos-correo';
+import { describirCorreo, direccionVisible, urlMicrosoft } from './textos-correo';
 
 describe('textos del correo', () => {
   it('conectado: de qué cuenta saldrán y cómo se firman', () => {
@@ -45,13 +45,6 @@ describe('textos del correo', () => {
     const { explicacion } = describirCorreo(crearEstadoCorreo({ estado: 'SinConfigurar' }));
     expect(explicacion).toContain('Falta registrar RadarEmpleo en Microsoft');
     expect(explicacion).not.toMatch(/ClientId|Entra|Graph/);
-  });
-
-  it('cuenta atrás en minutos y segundos; por debajo del minuto, solo segundos; nunca negativa', () => {
-    expect(cuentaAtras(14 * 60_000 + 37_000)).toBe('14 min 37 s');
-    expect(cuentaAtras(15 * 60_000)).toBe('15 min');
-    expect(cuentaAtras(45_000)).toBe('45 s');
-    expect(cuentaAtras(-3000)).toBe('0 s');
   });
 
   it('solo da por buena una dirección https de Microsoft', () => {

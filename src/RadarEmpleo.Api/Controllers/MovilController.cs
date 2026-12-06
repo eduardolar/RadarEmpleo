@@ -17,6 +17,11 @@ namespace RadarEmpleo.Api.Controllers;
 [NoEnDemo]
 public class MovilController(DispositivosMovilService dispositivos) : ControllerBase
 {
+    /// <summary>La dirección del PC en Tailscale, o null sin <c>Movil:DireccionRemota</c> (Ajustes explica cómo ponerla).</summary>
+    [HttpGet("configuracion")]
+    [SoloPc]
+    public ConfiguracionMovilDto Configuracion() => dispositivos.Configuracion();
+
     /// <summary>Un código de un solo uso para el QR, que caduca a los 10 minutos (el anterior deja de valer).</summary>
     [HttpPost("vinculos")]
     [SoloPc]

@@ -53,6 +53,9 @@ public sealed class DispositivosMovilService(IDbContextFactory<AppDbContext> fac
         public bool Usado { get; set; }
     }
 
+    /// <summary>La dirección del PC en Tailscale tal como irá en el QR, o null si falta o no vale.</summary>
+    public ConfiguracionMovilDto Configuracion() => new(ReglasMovil.DireccionValida(opciones.Value.DireccionRemota));
+
     /// <summary>
     /// Un código nuevo para vincular un móvil con <paramref name="nombre"/>; el anterior, si lo había, deja de valer. 400 si
     /// el nombre no vale; 409 sin <c>Movil:DireccionRemota</c>.

@@ -148,6 +148,15 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
         Assert.Equal((DispositivosMovilMensajes.SinDireccion, CodigosMovil.SinDireccion), (error.Message, error.Codigo));
     }
 
+    /// <summary>Ajustes enseña la dirección tal como irá en el QR, o explica cómo ponerla si falta o no vale.</summary>
+    [Theory]
+    [InlineData(" Radar-PC.tail0000.ts.net ", "radar-pc.tail0000.ts.net")]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("https://radar-pc.tail0000.ts.net", null)]
+    public void Configuracion_DaLaDireccionLimpia_ONullSiNoVale(string? direccion, string? esperada) =>
+        Assert.Equal(esperada, Nuevo(direccion).Configuracion().DireccionRemota);
+
     [Fact]
     public void CrearVinculo_SinNombre_Da400YNoDejaCodigo()
     {

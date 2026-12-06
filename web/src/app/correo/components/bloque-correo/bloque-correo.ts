@@ -17,11 +17,11 @@ import { filter, Observable, switchMap } from 'rxjs';
 import { ErrorApi } from '../../../core/interfaces/error-api.interface';
 import { SistemaService } from '../../../core/services/sistema.service';
 import { confirmar } from '../../../shared/components/dialogo-confirmacion/dialogo-confirmacion';
+import { cuentaAtras } from '../../../shared/utils/cuenta-atras';
 import { horaMadrid } from '../../../shared/utils/fechas-madrid';
 import { EstadoCorreo } from '../../interfaces/estado-correo.interface';
 import { CorreoService, MARGEN_TRAS_CADUCAR_MS } from '../../services/correo.service';
 import {
-  cuentaAtras,
   describirCorreo,
   DIRECCION_MICROSOFT,
   direccionVisible,
