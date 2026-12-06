@@ -80,27 +80,34 @@ Los agentes vienen apagados. Se encienden con `"Agentes": { "Habilitado": true }
 
 ## Stack
 
-| Parte | Tecnología                                                                       |
-| ----- | -------------------------------------------------------------------------------- |
-| API   | ASP.NET Core Web API (.NET 10), ProblemDetails, OpenAPI                          |
-| Datos | Entity Framework Core + SQLite, con migraciones                                  |
-| Front | Angular 22 (standalone, signals, zoneless), Tailwind 4 y Angular Material        |
-| Tests | xUnit en .NET y Vitest en Angular                                                |
-| CI    | GitHub Actions: compila y pasa los tests de las dos partes en cada push a `main` |
+| Parte | Tecnología                                                                                                                                               |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API   | ASP.NET Core Web API (.NET 10), ProblemDetails, OpenAPI                                                                                                  |
+| Datos | Entity Framework Core + SQLite, con migraciones                                                                                                          |
+| Front | Angular 22 (standalone, signals, zoneless), Tailwind 4 y Angular Material                                                                                |
+| Tests | xUnit en .NET y Vitest en Angular                                                                                                                        |
+| CI    | GitHub Actions, en cada PR y push a `main`: compila y pasa los tests de las dos partes, construye y prueba la imagen de la demo y busca datos personales |
 
 ## Arquitectura
 
 ```text
 src/
-  RadarEmpleo.Domain     entidades, estados y reglas de negocio puras (sin dependencias)
-  RadarEmpleo.Data       DbContext, configuración de EF Core y migraciones
-  RadarEmpleo.Services   casos de uso: candidaturas, importación, documentos, rastreos, perfil, agentes
-  RadarEmpleo.Api        controladores, validación y errores como ProblemDetails
+  RadarEmpleo.Domain        entidades, estados y reglas de negocio puras (sin dependencias)
+  RadarEmpleo.Data          DbContext, configuración de EF Core y migraciones
+  RadarEmpleo.Services      casos de uso: candidaturas, importación, documentos, rastreos, perfil, agentes
+  RadarEmpleo.Api           controladores, validación y errores como ProblemDetails
 tests/
-  RadarEmpleo.Tests      unitarios, de servicios contra SQLite y de la API con WebApplicationFactory
-web/                     front en Angular, una carpeta por funcionalidad
-prompts/                 plantillas y esquemas JSON de las tareas de Claude
-docs/                    historia, decisiones, arquitectura, proceso, guía de diseño y planes (índice en docs/README.md)
+  RadarEmpleo.Tests         unitarios, de servicios contra SQLite y de la API con WebApplicationFactory
+  ClaudeSimulado            hace de claude.exe en los tests, sin Claude y sin red
+  EvaluacionEncaje          mide cuánto acierta el análisis de encaje con ofertas inventadas (se lanza a mano y gasta cupo)
+tools/
+  ComprobarDatosPersonales  busca datos personales en el repositorio, el historial y los datos de la demo
+  RadarEmpleo.Demo          genera la carpeta y la BD de la demo para pasarles el comprobador
+web/                        front en Angular, una carpeta por funcionalidad
+prompts/                    plantillas y esquemas JSON de las tareas de Claude
+scripts/                    comprobar datos personales, regenerar los datos de la demo y pasar a PDF
+datos-ejemplo/              registro, perfil y ofertas inventados para probar la app
+docs/                       historia, decisiones, arquitectura, proceso, guía de diseño y planes (índice en docs/README.md)
 ```
 
 Algunas decisiones que me parecen interesantes:
@@ -161,6 +168,8 @@ Requisitos: .NET 10 SDK y Node 24.
     5. En la app, Ajustes → Correo → «Conectar el correo», abre `microsoft.com/link`, inicia sesión y escribe el código. El token se guarda cifrado para tu usuario de Windows en `%LOCALAPPDATA%\RadarEmpleo\correo` (nunca en la base de datos ni en el repositorio); «Desconectar» lo borra.
 
     Mientras `Correo:SoloACuentaConectada` sea `true` (el valor por defecto), la app solo envía a tu propia dirección: es el modo prueba.
+
+**La demo, con Docker**: `docker build -t radarempleo-demo .` crea una imagen con la API en modo demo, la web y datos inventados que se vuelven a sembrar al arrancar. `render.yaml` la describe para desplegarla en Render.
 
 ## Tests
 
