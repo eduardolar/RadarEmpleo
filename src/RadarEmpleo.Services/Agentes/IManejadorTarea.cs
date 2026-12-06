@@ -104,3 +104,18 @@ public interface IManejadorTarea
             ? AplicarAsync(ejecucion, partes[0].Respuesta, cancelacion)
             : throw new InvalidOperationException("Esta tarea no se lanza por partes.");
 }
+
+/// <summary>
+/// Una tarea que se lanza desde un envío (F10b: ResponderFormulario) con una entrada que no cabe en
+/// <see cref="EjecucionAgente.ParametrosJson"/> ni sale de la BD: lo que Eduardo pega en la hoja. Solo se encola con
+/// <see cref="ColaEjecuciones.EncolarDeEnvioAsync"/>; su <see cref="IManejadorTarea.ValidarAsync"/> rechaza los demás
+/// caminos (lanzarla suelta o reintentarla, que ya no tendría la entrada).
+/// </summary>
+public interface IManejadorTareaDeEnvio : IManejadorTarea
+{
+    /// <summary>
+    /// Comprueba al encolar el envío y devuelve su candidatura, o null si no existe (404). Lanza
+    /// <see cref="ReglaNegocioException"/> (409) si no se puede.
+    /// </summary>
+    Task<int?> ValidarEnvioAsync(int envioId, CancellationToken cancelacion);
+}

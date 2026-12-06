@@ -69,6 +69,8 @@ export const MENSAJE_CODIGO_ENVIO: Record<CodigoEnvio, string> = {
     'Has cambiado el correo conectado. Antes de enviarlo, revisa el correo con la cuenta nueva.',
   CorreoNoConectado: 'Tu correo no está conectado. Conéctalo en Ajustes y vuelve a probar.',
   CorreoSinConfigurar: 'Falta registrar la app en Microsoft (Correo:ClientId).',
+  PreguntasEnMarcha:
+    'Claude ya está respondiendo las preguntas de esta solicitud: espera a que termine para pegar otras.',
   OfertaCerrada:
     'Según el último análisis, la oferta ya no admite candidaturas. Si sigue abierta, pulsa «Enviar por el portal igualmente».',
   EnvioNoEsPortal: 'Este envío es por correo: no tiene hoja de solicitud.',

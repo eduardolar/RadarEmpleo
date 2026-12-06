@@ -486,7 +486,7 @@ public sealed class EnviosService(IDbContextFactory<AppDbContext> factory, ICloc
         if (dto.Adjuntos.FirstOrDefault(a => a.Tipo == TipoAdjunto.Carta) is { } carta
             && documentos.FirstOrDefault(d => d.Id == carta.DocumentoId) is { } documento)
         {
-            textoCarta = semana is null ? null : lector.TextoCarta(documento, semana);
+            textoCarta = semana is null ? null : lector.TextoDocx(documento, semana);
             if (textoCarta is null) avisos.Add(AvisoSinTextoCarta);
         }
         return new HojaSolicitudDto(envio.Id, envio.Canal, envio.Destino, dto.Adjuntos, textoCarta,

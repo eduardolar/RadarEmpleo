@@ -202,21 +202,22 @@ public sealed class LectorAdjuntos(RutasCurriculum rutas, OpcionesCorreo opcione
     }
 
     /// <summary>
-    /// El texto de la carta (<paramref name="cartaPdf"/>) sin formato, sacado del .docx que la preparación deja al lado del PDF
-    /// con el mismo nombre (<see cref="LecturaDocx.TextoPlano"/>), con las mismas reglas de ruta que los PDF. Se abre solo
-    /// para leer y sin bloquear a Word. Null si no está, no se puede leer, no es apto o lleva caracteres que no se ven
+    /// El texto de la carta o del CV (<paramref name="pdf"/>) sin formato, sacado del .docx que la preparación deja al lado
+    /// del PDF con el mismo nombre (<see cref="LecturaDocx.TextoPlano"/>), con las mismas reglas de ruta que los PDF. Se abre
+    /// solo para leer y sin bloquear a Word. Null si no está, no se puede leer, no es apto o lleva caracteres que no se ven
     /// (<see cref="Textos.PrimerInvisibleSalvoEmoji"/>: «tag», ancho cero, controles de dirección, guion blando…): con
-    /// ellos se esconden instrucciones para la IA del portal, y Eduardo copiaría el texto sin verlas. Con null, la hoja
-    /// lleva el aviso de que no se ha podido sacar el texto.
+    /// ellos se esconden instrucciones para la IA del portal o para Claude (el CV va al prompt de ResponderFormulario), y
+    /// Eduardo copiaría el texto sin verlas. Con null, la hoja lleva el aviso de que no se ha podido sacar el texto, y el
+    /// prompt dice que no hay CV.
     /// </summary>
-    public string? TextoCarta(Documento cartaPdf, string carpetaSemana)
+    public string? TextoDocx(Documento pdf, string carpetaSemana)
     {
-        if (!rutas.HayCarpeta || !cartaPdf.RutaRelativa.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) return null;
+        if (!rutas.HayCarpeta || !pdf.RutaRelativa.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) return null;
         var raiz = rutas.Carpeta!;
         var carpeta = Carpeta(carpetaSemana);
         try
         {
-            var ruta = RutaSegura.Resolver(raiz, cartaPdf.RutaRelativa[..^4] + ".docx");
+            var ruta = RutaSegura.Resolver(raiz, pdf.RutaRelativa[..^4] + ".docx");
             if (!EnLaCarpeta(RutaSegura.Relativa(raiz, ruta), carpeta, ".docx")) return null;
             using var archivo = new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             if (!EnLaCarpeta(RutaSegura.ComprobarAbierto(raiz, archivo), carpeta, ".docx")) return null;

@@ -61,6 +61,8 @@ export const CODIGOS_ENVIO = {
   cuentaCambiada: 'CuentaCambiada',
   correoNoConectado: 'CorreoNoConectado',
   correoSinConfigurar: 'CorreoSinConfigurar',
+  /** Claude ya está respondiendo las preguntas del formulario de esta solicitud */
+  preguntasEnMarcha: 'PreguntasEnMarcha',
   /** Por un portal, el último análisis dice que la oferta está cerrada: se puede enviar igualmente */
   ofertaCerrada: 'OfertaCerrada',
   noEsPortal: 'EnvioNoEsPortal',

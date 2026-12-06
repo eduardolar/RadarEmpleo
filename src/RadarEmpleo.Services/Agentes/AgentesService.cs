@@ -62,6 +62,43 @@ public sealed class AgentesService
         return ejecucion;
     }
 
+    /// <summary>El 409 de pegar otras preguntas con Claude respondiendo las de antes.</summary>
+    public const string MensajePreguntasEnMarcha =
+        "Claude ya está respondiendo las preguntas de esta solicitud: espera a que termine para pegar otras.";
+
+    /// <summary>
+    /// Encola una ResponderFormulario con las preguntas pegadas en la hoja de la solicitud <paramref name="envioId"/>. Null si
+    /// el envío no existe. Como MejorarPerfil, con una en marcha para la misma solicitud no la devuelve: 409
+    /// <see cref="CodigosEnvio.PreguntasEnMarcha"/> con su <c>ejecucionId</c>.
+    /// </summary>
+    /// <exception cref="ValidacionException">Las preguntas no valen (<see cref="ReglasFormulario.Partir"/>).</exception>
+    /// <exception cref="ReglaNegocioException">Ya hay una en marcha, el envío no la admite o no se puede encolar (el tope…).</exception>
+    public async Task<EjecucionAgenteDto?> EncolarResponderFormularioAsync(int envioId, string? preguntas, CancellationToken cancelacion = default)
+    {
+        var entrada = string.Join('\n', ReglasFormulario.Partir(preguntas));
+        if (await _cola.EncolarDeEnvioAsync(TareaAgente.ResponderFormulario, envioId, entrada, cancelacion) is not { } encolar) return null;
+        var (encolada, nueva) = encolar;
+        if (!nueva)
+            throw new ReglaNegocioException(MensajePreguntasEnMarcha, CodigosEnvio.PreguntasEnMarcha)
+            {
+                Extensiones = new Dictionary<string, object?> { ["ejecucionId"] = encolada.Id }
+            };
+        return await ObtenerAsync(encolada.Id, cancelacion);
+    }
+
+    /// <summary>
+    /// Lo que ha dejado una ResponderFormulario de la solicitud <paramref name="envioId"/>: sin respuestas mientras no ha
+    /// terminado bien. Null si no existe (o es de otra tarea u otra solicitud).
+    /// </summary>
+    public async Task<RespuestasFormularioDto?> RespuestasFormularioAsync(int envioId, int ejecucionId, CancellationToken cancelacion = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(cancelacion);
+        var ejecucion = await db.EjecucionesAgente.AsNoTracking().FirstOrDefaultAsync(
+            e => e.Id == ejecucionId && e.EnvioId == envioId && e.Tarea == TareaAgente.ResponderFormulario, cancelacion);
+        return ejecucion is null ? null : new RespuestasFormularioDto(ejecucion.Id, envioId, ejecucion.Estado, ejecucion.Error,
+            ejecucion.Estado == EstadoEjecucion.Ok ? ManejadorResponderFormulario.LeerGuardado(ejecucion.ResultadoJson) : []);
+    }
+
     /// <summary>Cancela una ejecución; null si no existe.</summary>
     /// <exception cref="ReglaNegocioException">Ya ha terminado.</exception>
     public async Task<EjecucionAgenteDto?> CancelarAsync(int id, CancellationToken cancelacion = default) =>
@@ -198,8 +235,9 @@ public sealed class AgentesService
             EstadoOfertaDe(e),
             PuedeCancelar: e.Estado == EstadoEjecucion.EnCola || (e.Estado == EstadoEjecucion.EnCurso && !e.CancelacionPedida),
             // Un paso de una preparación se reintenta desde la preparación, no suelto (ColaEjecuciones.ReintentarAsync lo rechaza).
-            // MejorarPerfil, tampoco con editar el perfil apagado (no se podrían guardar sus propuestas).
+            // MejorarPerfil, tampoco con editar el perfil apagado (no se podrían guardar sus propuestas). ResponderFormulario,
+            // nunca: sus preguntas solo estaban en memoria (se pegan otra vez en la hoja).
             PuedeReintentar: e.Estado is EstadoEjecucion.Error or EstadoEjecucion.Cancelada && conManejador[e.Tarea] && e.PreparacionId is null
-                && (e.Tarea != TareaAgente.MejorarPerfil || _opciones.EditarPerfil))).ToList();
+                && (e.Tarea != TareaAgente.MejorarPerfil || _opciones.EditarPerfil) && e.Tarea != TareaAgente.ResponderFormulario)).ToList();
     }
 }
