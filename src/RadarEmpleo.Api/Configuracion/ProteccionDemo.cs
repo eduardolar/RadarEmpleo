@@ -5,13 +5,15 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using RadarEmpleo.Api.Seguridad;
 
 namespace RadarEmpleo.Api.Configuracion;
 
 /// <summary>
 /// Lo que protege la demo publicada del abuso (F13, PR 9): la IP real que pone el proxy de Render (con un número fijo de
 /// saltos), un limitador de peticiones por IP y otro más estricto para las escrituras (ráfaga → 429) y un cuerpo de 64 KB como mucho (→ 413). Solo en la demo:
-/// en Local no se añade nada.
+/// en Local no se añade nada de eso. En los dos modos, las políticas con nombre de cada acción (la de canjear el código
+/// del móvil, <see cref="LimiteCanjear"/>), con el mismo 429.
 /// </summary>
 public static class ProteccionDemo
 {
@@ -33,26 +35,28 @@ public static class ProteccionDemo
     /// <summary>
     /// Registra el limitador: una ventana de un minuto por IP con <c>Demo:PeticionesPorMinuto</c> peticiones y, encadenada,
     /// otra con <c>Demo:EscriturasPorMinuto</c> solo para lo que cambia algo (las lecturas no cuentan en ella), con la misma
-    /// clave por IP. Se lee al resolver las opciones, para que valga también la configuración de los tests.
+    /// clave por IP; solo en la demo. Se lee al resolver las opciones, para que valga también la configuración de los tests.
+    /// En los dos modos, la política de <see cref="LimiteCanjear"/>.
     /// </summary>
     public static void Registrar(IServiceCollection servicios)
     {
-        servicios.AddRateLimiter(_ => { });
-        servicios.AddOptions<RateLimiterOptions>().Configure<IConfiguration>((opciones, configuracion) =>
+        servicios.AddRateLimiter(LimiteCanjear.Registrar);
+        servicios.AddOptions<RateLimiterOptions>().Configure<IConfiguration, IServiceProvider>((opciones, configuracion, proveedor) =>
         {
-            var porMinuto = configuracion.GetValue("Demo:PeticionesPorMinuto", PeticionesPorMinutoPorDefecto);
             opciones.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            opciones.OnRejected = (contexto, cancelacion) =>
+            {
+                contexto.HttpContext.Response.Headers.RetryAfter = "60";
+                return new ValueTask(Problema(contexto.HttpContext, StatusCodes.Status429TooManyRequests, MensajeDemasiadas));
+            };
+            if (!ConfiguracionDemo.EsDemo(proveedor)) return;
+            var porMinuto = configuracion.GetValue("Demo:PeticionesPorMinuto", PeticionesPorMinutoPorDefecto);
             var escriturasPorMinuto = configuracion.GetValue("Demo:EscriturasPorMinuto", EscriturasPorMinutoPorDefecto);
             opciones.GlobalLimiter = PartitionedRateLimiter.CreateChained(
                 PartitionedRateLimiter.Create<HttpContext, string>(http => PorMinuto(Clave(http.Connection.RemoteIpAddress), porMinuto)),
                 PartitionedRateLimiter.Create<HttpContext, string>(http => EsEscritura(http.Request.Method)
                     ? PorMinuto(Clave(http.Connection.RemoteIpAddress), escriturasPorMinuto)
                     : RateLimitPartition.GetNoLimiter("")));
-            opciones.OnRejected = (contexto, cancelacion) =>
-            {
-                contexto.HttpContext.Response.Headers.RetryAfter = "60";
-                return new ValueTask(Problema(contexto.HttpContext, StatusCodes.Status429TooManyRequests, MensajeDemasiadas));
-            };
         });
     }
 
@@ -76,11 +80,16 @@ public static class ProteccionDemo
     /// <summary>
     /// En la demo, al principio de la tubería: la IP del cliente sale de <c>X-Forwarded-For</c> mirando solo los
     /// <c>Demo:SaltosProxy</c> últimos saltos (los que añade el proxy; lo que el cliente ponga delante no cuenta), luego
-    /// el tope del cuerpo y el limitador. En Local no hace nada.
+    /// el tope del cuerpo y el limitador. En Local, solo el limitador, que allí únicamente tiene las políticas con nombre.
     /// </summary>
     public static void Usar(WebApplication app)
     {
-        if (!ConfiguracionDemo.EsDemo(app.Services)) return;
+        if (ConfiguracionDemo.EsDemo(app.Services)) UsarProxyYCuerpo(app);
+        app.UseRateLimiter();
+    }
+
+    private static void UsarProxyYCuerpo(WebApplication app)
+    {
         var opcionesProxy = new ForwardedHeadersOptions
         {
             ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
@@ -91,7 +100,6 @@ public static class ProteccionDemo
         opcionesProxy.KnownProxies.Clear();
         app.UseForwardedHeaders(opcionesProxy);
         app.Use(LimitarCuerpo);
-        app.UseRateLimiter();
     }
 
     /// <summary>

@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using RadarEmpleo.Api.Configuracion;
 using RadarEmpleo.Api.Seguridad;
 using RadarEmpleo.Data;
 using RadarEmpleo.Services;
@@ -124,6 +125,47 @@ public sealed partial class TokenMovilApiTests
 
         await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
         Assert.Equal((0, 0, 0), (await db.Candidaturas.CountAsync(), await db.Recordatorios.CountAsync(), await db.DispositivosMovil.CountAsync()));
+    }
+
+    /// <summary>
+    /// Fuerza bruta del código: 5 canjes por minuto entre todos (por el remoto y por el Local, que detrás de
+    /// <c>tailscale serve</c> no se distinguen por IP); el 6.º da 429, aunque el código sea bueno, y no vincula nada. El resto
+    /// de rutas sigue igual.
+    /// </summary>
+    [Fact]
+    public async Task Canjear_UnaRafaga_ElSextoDa429_SinVincular_YLoDemasSigue()
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var url = (await Leer(await Enviar(http, HttpMethod.Post, "/api/movil/vinculos", json: """{"nombre":"Móvil de Ana"}"""), HttpStatusCode.OK))
+            .GetProperty("url").GetString()!;
+        var codigo = url[(url.IndexOf("#c=", StringComparison.Ordinal) + 3)..];
+
+        for (var i = 0; i < LimiteCanjear.PorMinuto; i++)
+        {
+            var fallido = await Leer(await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear,
+                i % 2 == 0 ? CanalPeticion.Remoto : CanalPeticion.Local, json: """{"codigo":"no-es-el-codigo"}"""), HttpStatusCode.Conflict);
+            Assert.Equal(CodigosMovil.CodigoNoValido, fallido.GetProperty("codigo").GetString());
+        }
+        var rechazada = await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, CanalPeticion.Remoto, json: $$"""{"codigo":"{{codigo}}"}""");
+
+        var problema = await Leer(rechazada, HttpStatusCode.TooManyRequests);
+        Assert.Equal("application/problem+json", rechazada.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("60", rechazada.Headers.RetryAfter?.ToString());
+        Assert.Equal((ProteccionDemo.MensajeDemasiadas, 429), (problema.GetProperty("detail").GetString(), problema.GetProperty("status").GetInt32()));
+        Assert.Equal(HttpStatusCode.TooManyRequests,
+            (await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, json: $$"""{"codigo":"{{codigo}}"}""")).StatusCode);
+
+        // Las demás rutas no cuentan ni se ven afectadas, tampoco las escrituras ni las del mismo controlador.
+        Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Get, "/api/candidaturas")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Get, "/health")).StatusCode);
+        for (var i = 0; i <= LimiteCanjear.PorMinuto; i++)
+            Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Post, "/api/movil/vinculos", json: """{"nombre":"Otro"}""")).StatusCode);
+        Assert.Empty((await Leer(await Enviar(http, HttpMethod.Get, "/api/movil/dispositivos"), HttpStatusCode.OK)).EnumerateArray());
+        await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto));
+
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        Assert.Equal(0, await db.DispositivosMovil.CountAsync());
     }
 
     [Theory]

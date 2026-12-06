@@ -168,7 +168,7 @@ builder.Services.AddHealthChecks().AddCheck<ComprobacionBaseDatos>("base-datos")
 // En la demo, con el servidor ya escuchando: solo por «Publico».
 builder.Services.AddHostedService<ComprobacionEscuchaDemo>();
 builder.Services.AddOpenApi();
-// En la demo publicada: un limitador de peticiones por IP (se usa solo en Demo, más abajo).
+// En la demo publicada: un limitador de peticiones por IP (solo en Demo); en los dos modos, el de canjear el código del móvil.
 ProteccionDemo.Registrar(builder.Services);
 
 var app = builder.Build();
@@ -245,7 +245,7 @@ using (var scope = app.Services.CreateScope())
 app.UseCabecerasSeguridad();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
-// En la demo: la IP real detrás del proxy, el cuerpo de 64 KB como mucho y el limitador por IP. En Local, nada.
+// En la demo: la IP real detrás del proxy, el cuerpo de 64 KB como mucho y el limitador por IP. En Local, solo el de canjear.
 ProteccionDemo.Usar(app);
 // Por el remoto (el móvil), /api y /health solo con el token de un móvil vinculado (F12). La demo no tiene remoto.
 if (app.Services.GetRequiredService<IOptions<OpcionesRadar>>().Value.Modo == ModoEjecucion.Local)
