@@ -94,19 +94,25 @@ public static partial class SalidaResponderFormulario
     /// <summary>
     /// ¿Puede la cita (ya comparable) respaldar la respuesta? Con <see cref="LargoMinimoCita"/> letras y dos palabras como
     /// mínimo («Sí», «Málaga» o «.NET» están en cualquier perfil), y con todos los números de la respuesta: un «25.000 €» no
-    /// se apoya en una cita que dice «22.000».
+    /// se apoya en una cita que dice «22.000», ni «15 años» en una que dice «1,5» (<see cref="Numeros"/>).
     /// </summary>
     private static bool Respalda(string cita, string respuesta) =>
         cita.Count(char.IsLetter) >= LargoMinimoCita
         && cita.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2
-        && Numeros(respuesta).IsSubsetOf(Numeros(cita));
+        && Numeros(SalidaRevisar.Comparable(respuesta)).IsSubsetOf(Numeros(cita));
 
-    /// <summary>Los números del texto, solo sus cifras: «22.000» y «22000» son el mismo.</summary>
+    /// <summary>
+    /// Los números del texto sin separadores de miles (un punto o una coma seguido de tres cifras justas) y con la coma como
+    /// separador decimal: «22.000», «22,000» y «22000» son el mismo, y «1,5» y «1.5» también, pero «1,5» y «15» no.
+    /// </summary>
     private static HashSet<string> Numeros(string texto) =>
-        [.. Numero().Matches(texto).Select(m => new string([.. m.Value.Where(char.IsAsciiDigit)]))];
+        [.. Numero().Matches(texto).Select(m => Miles().Replace(m.Value, "").Replace('.', ','))];
 
-    [GeneratedRegex(@"\d(?:[\d.,]*\d)?", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[0-9](?:[0-9.,]*[0-9])?", RegexOptions.CultureInvariant)]
     private static partial Regex Numero();
+
+    [GeneratedRegex(@"[.,](?=[0-9]{3}(?![0-9]))", RegexOptions.CultureInvariant)]
+    private static partial Regex Miles();
 
     /// <summary>
     /// Los textos (ya comparables) en los que puede estar la cita: cada respuesta habitual (sin su pregunta), el perfil (sin

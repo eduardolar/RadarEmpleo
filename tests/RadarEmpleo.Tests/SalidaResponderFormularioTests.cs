@@ -197,6 +197,28 @@ public class SalidaResponderFormularioTests
                 (EstadoRespuestaFormulario.Propuesta, (string?)null)], respuestas.Select(r => (r.Estado, r.Motivo)));
     }
 
+    [Fact]
+    public void Validar_LosDecimalesCuentan_YLosSeparadoresDeMilesNo()
+    {
+        var datos = Datos with
+        {
+            Preguntas = ["¿Cuántos años has usado Docker?", "¿Cuántos años has usado Python?", "¿Cuántos años has usado SQL Server?"],
+            Cv = "Persona Ejemplo\nDocker: 1,5 años en producción.\nPython: 1.5 años en scripts.\nSQL Server: 1,000 consultas al día y 3 años."
+        };
+
+        var respuestas = SalidaResponderFormulario.Validar(Salida(
+            // «15» no es «1,5».
+            R(1, "15 años.", "Cv", "Docker: 1,5 años en producción."),
+            // «1,5» y «1.5» son el mismo.
+            R(2, "1,5 años.", "Cv", "Python: 1.5 años en scripts."),
+            // «1.000» y «1,000» también: con tres cifras detrás es el separador de miles.
+            R(3, "3 años, unas 1.000 consultas al día.", "Cv", "SQL Server: 1,000 consultas al día y 3 años.")), datos);
+
+        Assert.Equal([EstadoRespuestaFormulario.NecesitaTuRespuesta, EstadoRespuestaFormulario.Propuesta, EstadoRespuestaFormulario.Propuesta],
+            respuestas.Select(r => r.Estado));
+        Assert.Equal(SalidaResponderFormulario.MotivoCitaNoEsta, respuestas[0].Motivo);
+    }
+
     public static TheoryData<string> SalidasNoValidas => new()
     {
         "[]",
