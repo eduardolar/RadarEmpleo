@@ -36,6 +36,8 @@ export const TEXTO_UNA_LINEA = 'Tiene que ir en una sola línea.';
 export const TEXTO_RESPUESTA_NO_GUARDABLE =
   'Esta no se puede guardar así en tus respuestas habituales. Escríbela en tu perfil.';
 export const TEXTO_REVISALA = 'Comprueba que sigue valiendo.';
+/** En el móvil, en vez de «Tu respuesta» */
+export const TEXTO_CONTESTALA_EN_EL_PC = 'Contéstala desde el PC.';
 /** La etiqueta de una que has contestado y guardado */
 export const TEXTO_CONTESTADA = 'Contestada';
 

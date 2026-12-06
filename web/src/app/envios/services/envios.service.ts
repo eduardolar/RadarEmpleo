@@ -122,6 +122,13 @@ export class EnviosService {
       .pipe(conErrorApi());
   }
 
+  /** Las últimas respuestas de Claude de esta solicitud, solo para leerlas (también desde el móvil); null si no hay (204) */
+  ultimasRespuestasFormulario(id: number): Observable<RespuestasFormulario | null> {
+    return this.http
+      .get<RespuestasFormulario | null>(`${URL_ENVIOS}/${id}/preguntas/ultima`)
+      .pipe(conErrorApi());
+  }
+
   /** Lo pide a la API y lo deja en `envios`; con un 404 lo olvida */
   obtener(id: number): Observable<Envio> {
     return defer(() => {

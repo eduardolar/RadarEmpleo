@@ -99,6 +99,24 @@ public sealed class AgentesService
             ejecucion.Estado == EstadoEjecucion.Ok ? ManejadorResponderFormulario.LeerGuardado(ejecucion.ResultadoJson) : []);
     }
 
+    /// <summary>
+    /// Las respuestas de la última ResponderFormulario de la solicitud <paramref name="envioId"/> que terminó bien, para
+    /// verlas y copiarlas desde el móvil sin pasar por las ejecuciones de los agentes. <c>Existe</c> a false si el envío no
+    /// existe; <c>Ultimas</c> a null si no hay ninguna con respuestas.
+    /// </summary>
+    public async Task<(bool Existe, RespuestasFormularioDto? Ultimas)> UltimasRespuestasFormularioAsync(int envioId,
+        CancellationToken cancelacion = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(cancelacion);
+        if (!await db.Envios.AnyAsync(e => e.Id == envioId, cancelacion)) return (false, null);
+        var ejecucion = await db.EjecucionesAgente.AsNoTracking()
+            .Where(e => e.EnvioId == envioId && e.Tarea == TareaAgente.ResponderFormulario && e.Estado == EstadoEjecucion.Ok)
+            .OrderByDescending(e => e.Id).FirstOrDefaultAsync(cancelacion);
+        var respuestas = ManejadorResponderFormulario.LeerGuardado(ejecucion?.ResultadoJson);
+        return (true, ejecucion is null || respuestas.Count == 0 ? null
+            : new RespuestasFormularioDto(ejecucion.Id, envioId, ejecucion.Estado, null, respuestas));
+    }
+
     /// <summary>Cancela una ejecución; null si no existe.</summary>
     /// <exception cref="ReglaNegocioException">Ya ha terminado.</exception>
     public async Task<EjecucionAgenteDto?> CancelarAsync(int id, CancellationToken cancelacion = default) =>

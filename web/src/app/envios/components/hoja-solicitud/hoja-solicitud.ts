@@ -118,9 +118,12 @@ export class HojaSolicitud {
     });
   }
 
-  /** Desde el PC y fuera de la demo, con la solicitud pendiente: también se pueden pegar las preguntas */
+  /**
+   * Desde el PC y fuera de la demo, con la solicitud pendiente: también se pueden pegar las preguntas.
+   * Sin acciones (el móvil, la demo) se ven y se copian las últimas respuestas, si las hay
+   */
   protected readonly conPreguntas = computed(
-    () => this.acciones() && this.envio().puedeDecirQueLaEnviaste,
+    () => !this.acciones() || this.envio().puedeDecirQueLaEnviaste,
   );
 
   protected volverACargar(): void {

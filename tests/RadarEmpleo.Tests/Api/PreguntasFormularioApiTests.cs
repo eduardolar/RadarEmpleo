@@ -7,12 +7,13 @@ using RadarEmpleo.Api.Seguridad;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Agentes;
+using RadarEmpleo.Services.Contratos;
 
 namespace RadarEmpleo.Tests.Api;
 
 /// <summary>
-/// <c>POST /api/envios/{id}/preguntas</c> y <c>GET /api/envios/{id}/preguntas/{ejecucionId}</c> (F10b) con el ejecutor falso:
-/// nunca se lanza Claude. Datos inventados.
+/// <c>POST /api/envios/{id}/preguntas</c>, <c>GET /api/envios/{id}/preguntas/{ejecucionId}</c> y
+/// <c>GET /api/envios/{id}/preguntas/ultima</c> (F10b) con el ejecutor falso: nunca se lanza Claude. Datos inventados.
 /// </summary>
 public class PreguntasFormularioApiTests
 {
@@ -118,5 +119,61 @@ public class PreguntasFormularioApiTests
         var cancelada = await http.GetFromJsonAsync<JsonElement>($"/api/agentes/ejecuciones/{primeraId}", cancellationToken: TestContext.Current.CancellationToken);
         Assert.False(cancelada.GetProperty("puedeReintentar").GetBoolean());
         Assert.Equal(2, await EjecucionesAsync(fabrica));
+    }
+
+    /// <summary>Una ResponderFormulario ya terminada de la solicitud, con estas respuestas si acaba bien.</summary>
+    private static async Task<int> TerminadaAsync(FabricaApi fabrica, int envioId, bool ok, params RespuestaFormularioDto[] respuestas)
+    {
+        await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        var ahora = DateTime.UtcNow;
+        var ejecucion = EjecucionAgente.Nueva(TareaAgente.ResponderFormulario, "{}", 0.30m, 300, null, ahora);
+        ejecucion.EnvioId = envioId;
+        ejecucion.Empezar(ahora, null, null);
+        if (ok) ejecucion.Terminar(ahora, 0.01m, 1, null, "Respondidas.", ManejadorResponderFormulario.Guardar(respuestas), null, null);
+        else ejecucion.Fallar(ahora, "Claude ha fallado.");
+        db.EjecucionesAgente.Add(ejecucion);
+        await db.SaveChangesAsync();
+        return ejecucion.Id;
+    }
+
+    private static RespuestaFormularioDto Propuesta(int numero, string pregunta, string respuesta) =>
+        new(numero, pregunta, EstadoRespuestaFormulario.Propuesta, respuesta, FuenteRespuesta.Perfil, "Zona: Málaga o remoto.", null);
+
+    [Fact]
+    public async Task Ultima_DesdeElMovil_LasDeLaUltimaQueTerminoBienDeEsaSolicitud_204SinNinguna_Y404SiNoExiste()
+    {
+        await using var fabrica = Fabrica(CanalPeticion.Remoto);
+        var http = fabrica.CreateClient();
+        var envioId = await SolicitudAsync(fabrica);
+        var otraId = await SolicitudAsync(fabrica);
+        var sinNingunaId = await SolicitudAsync(fabrica);
+        await TerminadaAsync(fabrica, envioId, true, Propuesta(1, "¿Vieja?", "No"));
+        var buenaId = await TerminadaAsync(fabrica, envioId, true, Propuesta(1, "¿Trabajarías en remoto?", "Sí"),
+            new RespuestaFormularioDto(2, "¿Cuál es tu expectativa salarial?", EstadoRespuestaFormulario.NecesitaTuRespuesta, null, null, null,
+                "El salario lo contestas tú."));
+        // Una que falló después y otra de otra solicitud no cambian lo que se ve.
+        await TerminadaAsync(fabrica, envioId, false);
+        await TerminadaAsync(fabrica, otraId, true, Propuesta(1, "¿De otra?", "Otra"));
+        var antes = await EjecucionesAsync(fabrica);
+
+        var ultima = await http.GetAsync($"/api/envios/{envioId}/preguntas/ultima", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, ultima.StatusCode);
+        var cuerpo = await ultima.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal((buenaId, envioId, "Ok"), (cuerpo.GetProperty("ejecucionId").GetInt32(), cuerpo.GetProperty("envioId").GetInt32(),
+            cuerpo.GetProperty("estado").GetString()));
+        Assert.Equal(
+            [
+                ("¿Trabajarías en remoto?", "Propuesta", "Sí", null),
+                ("¿Cuál es tu expectativa salarial?", "NecesitaTuRespuesta", null, "El salario lo contestas tú.")
+            ],
+            cuerpo.GetProperty("respuestas").EnumerateArray().Select(r => (r.GetProperty("pregunta").GetString(),
+                r.GetProperty("estado").GetString(), r.GetProperty("respuesta").GetString(), r.GetProperty("motivo").GetString())));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await http.GetAsync($"/api/envios/{sinNingunaId}/preguntas/ultima", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/api/envios/999/preguntas/ultima", TestContext.Current.CancellationToken)).StatusCode);
+        // Lo demás sigue cerrado al móvil: ni la ejecución por su id ni las tareas de los agentes.
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.GetAsync($"/api/envios/{envioId}/preguntas/{buenaId}", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.GetAsync($"/api/agentes/ejecuciones/{buenaId}", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(antes, await EjecucionesAsync(fabrica));
     }
 }

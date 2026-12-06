@@ -56,6 +56,7 @@ import {
   origenRespuesta,
   resumenRespuestas,
   TEXTO_CONTESTADA,
+  TEXTO_CONTESTALA_EN_EL_PC,
   TEXTO_PERFIL_CAMBIADO_RESPUESTA,
   TEXTO_RESPUESTA_NO_GUARDABLE,
   TEXTO_REVISALA,
@@ -87,7 +88,8 @@ const COLOR_ETIQUETA: Record<RespuestaFormulario['estado'], string> = {
  * «Pegar las preguntas del formulario» en la hoja de una solicitud por portal (F10b): Claude propone
  * una respuesta por pregunta con de dónde sale, y las que no puede respaldar (o que contestas tú) piden
  * tu respuesta, que se puede guardar en las respuestas habituales. Solo desde el PC con los agentes:
- * sin ellos no se pinta nada. Al entrar retoma la última de la candidatura (en marcha o sus respuestas)
+ * sin ellos no se pinta nada. Al entrar retoma la última de la candidatura (en marcha o sus respuestas).
+ * Con `soloLectura` (el móvil, la demo) solo se ven y se copian las últimas respuestas de la solicitud
  */
 @Component({
   imports: [EstadoEjecucion, MatButtonModule, MatFormFieldModule, MatInputModule],
@@ -110,6 +112,8 @@ export class PreguntasFormulario {
 
   /** Una solicitud por portal pendiente */
   readonly envio = input.required<Envio>();
+  /** Solo ver y copiar las últimas respuestas: sin pedir otras ni guardarlas */
+  readonly soloLectura = input(false);
   /** Se ha guardado una respuesta en el perfil: la hoja vuelve a leer las habituales */
   readonly guardada = output<void>();
 
@@ -117,6 +121,7 @@ export class PreguntasFormulario {
   protected readonly textoTope = TEXTO_TOPE_AGOTADO;
   protected readonly textoRevisala = TEXTO_REVISALA;
   protected readonly textoContestada = TEXTO_CONTESTADA;
+  protected readonly textoContestalaEnElPc = TEXTO_CONTESTALA_EN_EL_PC;
   protected readonly etiqueta = ETIQUETA_RESPUESTA;
   protected readonly colorEtiqueta = COLOR_ETIQUETA;
   protected readonly origen = origenRespuesta;
@@ -198,19 +203,26 @@ export class PreguntasFormulario {
     const e = this.actual();
     return e !== null && !esTerminal(e);
   });
-  protected readonly verFormulario = computed(() => this.puedeLanzar() && !this.enMarcha());
+  protected readonly verFormulario = computed(
+    () => !this.soloLectura() && this.puedeLanzar() && !this.enMarcha(),
+  );
   /** Lo que queda hoy no llega para otra: el botón se ve, desactivado y con el motivo */
   protected readonly topeAgotado = computed(
     () => (this.agentes.estado()?.gasto.disponibleUsd ?? Infinity) < PRESUPUESTO_RESPONDER_USD,
   );
   protected readonly visible = computed(
-    () => this.puedeLanzar() || this.ejecucion() !== null || this.resultado() !== null,
+    () =>
+      this.resultado() !== null ||
+      (!this.soloLectura() && (this.puedeLanzar() || this.ejecucion() !== null)),
   );
 
   constructor() {
     // Una vez por solicitud: al entrar y si la misma hoja pasa a enseñar otra
     let retomadaDe: number | null = null;
     const retomarSiHaceFalta = () => {
+      if (untracked(this.soloLectura)) {
+        return;
+      }
       const id = untracked(this.id);
       if (retomadaDe !== id) {
         retomadaDe = id;
@@ -218,6 +230,22 @@ export class PreguntasFormulario {
       }
     };
     retomarConAgentes(retomarSiHaceFalta);
+    effect((alLimpiar) => {
+      if (!this.soloLectura()) {
+        return;
+      }
+      const id = this.id();
+      const peticion = this.envios.ultimasRespuestasFormulario(id).subscribe({
+        next: (r) => {
+          if (r !== null && r.envioId === id && r.respuestas.length > 0) {
+            this.resultado.set(r);
+          }
+        },
+        // Sin respuestas que enseñar no se pinta nada
+        error: () => undefined,
+      });
+      alLimpiar(() => peticion.unsubscribe());
+    });
     // El campo con el fallo, en rojo y con aria-invalid (MatInput sin formulario no lo sabe solo)
     effect(() => {
       const fallo = this.errorGuardar();

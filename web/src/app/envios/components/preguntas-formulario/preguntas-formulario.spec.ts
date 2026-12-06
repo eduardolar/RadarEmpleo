@@ -17,6 +17,7 @@ import { RespuestasFormulario } from '../../interfaces/envio.interface';
 import { crearEnvio } from '../../utils/envio-de-prueba';
 import {
   MENSAJE_CODIGO_ENVIO,
+  TEXTO_CONTESTALA_EN_EL_PC,
   TEXTO_PERFIL_CAMBIADO_RESPUESTA,
   TEXTO_RESPUESTA_NO_GUARDABLE,
   TEXTO_SIN_PREGUNTAS,
@@ -606,5 +607,87 @@ describe('PreguntasFormulario', () => {
     expect(respuesta(3).querySelector('[role=alert]')!.textContent).toContain(
       'Como mucho puedes guardar 40 respuestas habituales.',
     );
+  });
+
+  describe('en solo lectura (el móvil, la demo)', () => {
+    /** Al entrar: info y las últimas respuestas de la solicitud (null: 204) */
+    async function abrirSoloLectura(
+      ultimas: RespuestasFormulario | null,
+      { agentes = false } = {},
+    ): Promise<void> {
+      vi.useFakeTimers();
+      fixture = TestBed.createComponent(PreguntasFormulario);
+      fixture.componentRef.setInput(
+        'envio',
+        crearEnvio({ canal: 'LinkedIn', estado: 'LoTerminasTu', para: '', asunto: '' }),
+      );
+      fixture.componentRef.setInput('soloLectura', true);
+      document.body.appendChild(fixture.nativeElement);
+      await pasan(0);
+      http.expectOne('/api/sistema/info').flush(crearSistemaInfo({ agentesDisponibles: agentes }));
+      const peticion = http.expectOne(`${URL_PREGUNTAS}/ultima`);
+      expect(peticion.request.method).toBe('GET');
+      peticion.flush(ultimas, ultimas ? {} : { status: 204, statusText: 'No Content' });
+      await pasan(MARGEN_PINTADO_MS);
+      if (agentes) {
+        http.expectOne('/api/agentes/estado').flush(crearEstadoAgentes());
+        await pasan(MARGEN_PINTADO_MS);
+      }
+    }
+
+    it('enseña el resumen y cada respuesta con su estado, sin pegar ni guardar', async () => {
+      await abrirSoloLectura(RESPUESTAS);
+
+      expect(elemento().querySelector('.preguntas-formulario__resumen')!.textContent!.trim()).toBe(
+        '3 respuestas. 1 tienes que contestarla tú.',
+      );
+      expect(respuesta(1).textContent).toContain('4 años.');
+      expect(respuesta(1).textContent).toContain('De tu CV: «Angular (2021-2025)»');
+      expect(respuesta(2).textContent).toContain('Comprueba que sigue valiendo.');
+      const tuya = respuesta(3);
+      expect(tuya.textContent).toContain('Necesita tu respuesta');
+      expect(tuya.textContent).toContain('Esta la contestas tú.');
+      expect(tuya.textContent).toContain(TEXTO_CONTESTALA_EN_EL_PC);
+      expect(tuya.querySelector('button')).toBeNull();
+      expect(elemento().querySelector('textarea')).toBeNull();
+      expect(boton('Responder con Claude')).toBeUndefined();
+      expect(boton('Volver a responder')).toBeUndefined();
+      expect(boton('Guardar en mis respuestas habituales')).toBeUndefined();
+      // Solo los «Copiar», de 48 px
+      const botones = [...elemento().querySelectorAll('button')];
+      expect(botones.map((b) => b.getAttribute('aria-label'))).toEqual([
+        'Copiar la respuesta 1',
+        'Copiar la respuesta 2',
+      ]);
+      expect(botones.every((b) => b.classList.contains('min-h-12'))).toBe(true);
+    });
+
+    it('copia una respuesta y lo anuncia', async () => {
+      await abrirSoloLectura(RESPUESTAS);
+      await pulsar(respuesta(2).querySelector('button')!);
+
+      expect(escribir).toHaveBeenCalledWith('Sí.');
+      expect(estado()).toBe('Respuesta 2 copiada.');
+      expect(respuesta(2).querySelector('button')!.textContent!.trim()).toBe('Copiada');
+    });
+
+    it('sin respuestas (204) no enseña nada', async () => {
+      await abrirSoloLectura(null);
+      expect(elemento().querySelector('section')).toBeNull();
+    });
+
+    it('unas respuestas de otra solicitud no se enseñan', async () => {
+      await abrirSoloLectura({ ...RESPUESTAS, envioId: 6 });
+      expect(elemento().querySelector('section')).toBeNull();
+    });
+
+    it('aunque haya agentes, no retoma la tarea ni deja pegar', async () => {
+      await abrirSoloLectura(RESPUESTAS, { agentes: true });
+
+      http.expectNone((r) => r.url === URL_EJECUCIONES);
+      expect(elemento().querySelector('#preguntas-formulario-texto')).toBeNull();
+      expect(boton('Volver a responder')).toBeUndefined();
+      expect(respuesta(1).textContent).toContain('4 años.');
+    });
   });
 });
