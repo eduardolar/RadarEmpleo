@@ -175,7 +175,7 @@ Total aproximado: 2.550 líneas de código y 2.800 de tests (sin migraciones). *
 | Una web abierta en el PC llama a `localhost:5181` (CSRF, DNS rebinding) | Token en cabecera (preflight sin CORS), `Host` del remoto = `DireccionRemota`, `AllowedHosts` sin comodines | Test de `OPTIONS` con `Origin` ajeno sin `Access-Control-Allow-Origin`; `Host` ajeno → 400 |
 | Robo del token (móvil perdido, foto del QR, XSS) | QR con código de un solo uso de 10 min; «Desvincular» inmediato; bloqueo de pantalla del móvil; Angular sanea el HTML de `marked`; CSP | Tests de canje doble y caducado; revocar y repetir la petición → 401 |
 | El token en logs o en la BD | Solo el hash en BD; el middleware nunca registra la cabecera | Test que captura el log y busca el token |
-| Fuerza bruta del token o del código | 256 bits; log de 401; limitador en `canjear` (5 por minuto por IP) | Ráfaga a `canjear` → 429 |
+| Fuerza bruta del token o del código | 256 bits; log de 401; limitador en `canjear` (5 por minuto **en total**, no por IP, hasta el paso 0: ver abajo) | Ráfaga a `canjear` → 429 (test `Canjear_UnaRafaga_ElSextoDa429_SinVincular_YLoDemasSigue`) |
 | Datos en la caché del móvil | Solo lecturas, 7 días, se borran al desvincular o con un 401 | Prueba 6.9 |
 | Nombre de la máquina publicado por el certificado | D9 antes de activar HTTPS | Mirar en crt.sh qué sale |
 | Otros dispositivos de la tailnet | El token; opcional, ACL de Tailscale que solo deje al móvil | `curl` desde otro dispositivo → 401 |
@@ -210,3 +210,5 @@ Todas las recomendadas (D1-D10):
 8. El `PATCH` de `PLAN.md` §11 no se hace: el PUT con la versión leída ya evita pisar cambios. Tachado del §11.
 9. Nombre neutro de la máquina en Tailscale, antes de activar HTTPS.
 10. La demo pública, instalable como PWA: sustituye al «APK de demo» de la F13 (D9 de `F13-PLAN.md`).
+
+**Limitador de `canjear` (06/12/2026):** 5 por minuto **globales** para todo `canjear` (política `canjear` con `[EnableRateLimiting]`, en Local y en la demo), no por IP: detrás de `tailscale serve` todo llega desde 127.0.0.1 y, hasta tener el informe del paso 0, no se sabe si `X-Forwarded-For` es fiable. Con un solo código pendiente a la vez, el global basta. Al pasarse, 429 con ProblemDetails en español y `Retry-After: 60`. Si el paso 0 confirma que Tailscale pone `X-Forwarded-For` y no se puede falsear desde el móvil, se puede pasar a por IP.
