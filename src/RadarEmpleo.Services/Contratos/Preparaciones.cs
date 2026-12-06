@@ -150,8 +150,8 @@ public sealed record PreparacionDto(
     public const string AvisoRevisionParaElMovil = "La última «Volver a revisar» no ha salido bien. El detalle se ve en el PC.";
 
     /// <summary>
-    /// La misma preparación como la ve el móvil (D6 y D7 de la F12): sin acciones, de los archivos solo el nombre (sin su
-    /// ruta ni su carpeta de Curriculum), de los fallos sin la cita del documento, y el error y el aviso de la revisión con
+    /// La misma preparación como la ve el móvil (D6 y D7 de la F12): sin acciones, de los archivos solo el nombre (los
+    /// documentos con <see cref="DocumentoDto.SoloNombre"/>, como en la ficha), de los fallos sin la cita del documento, y el error y el aviso de la revisión con
     /// un texto fijo (los de verdad pueden nombrar archivos de Curriculum, como <c>FotoCurriculum.Mensaje</c>). Los
     /// cambios, los puentes, las dudas y el veredicto sí van.
     /// </summary>
@@ -161,7 +161,7 @@ public sealed record PreparacionDto(
         AvisoRevision = AvisoRevision is null ? null : AvisoRevisionParaElMovil,
         CvPartidaRuta = CvPartidaRuta[(CvPartidaRuta.LastIndexOf('/') + 1)..],
         Fallos = Fallos.Select(f => f with { Cita = null }).ToList(),
-        Documentos = Documentos.Select(d => d with { RutaRelativa = d.NombreArchivo, Carpeta = "" }).ToList(),
+        Documentos = Documentos.Select(d => d.SoloNombre()).ToList(),
         PuedeCancelar = false,
         PuedeReintentar = false,
         PuedeUsarIgualmente = false,
