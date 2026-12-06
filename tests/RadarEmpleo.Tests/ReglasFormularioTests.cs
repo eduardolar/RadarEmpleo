@@ -203,6 +203,9 @@ public class ReglasFormularioTests
     [InlineData("Al 600 - 123 - 456", true)]
     [InlineData("Al 600 / 123 / 456", true)]
     [InlineData("De 2019 / 2023 a 2024.", false)]
+    [InlineData("De 1.000.000 a 2.000.000 de usuarios", false)]
+    [InlineData("Entre 1.500.000 y 2.000.000", false)]
+    [InlineData("Entre 1.500.000 e 2.000.000 o más", false)]
     public void TieneDatosPersonales_TelefonoDniNieOCorreo(string texto, bool tiene) =>
         Assert.Equal(tiene, ReglasFormulario.TieneDatosPersonales(texto));
 

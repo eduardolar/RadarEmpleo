@@ -113,8 +113,12 @@ public static partial class ReglasFormulario
     public static bool TieneDatosPersonales(string texto) =>
         DatosPersonales().IsMatch(Textos.QuitarInvisibles(texto).Normalize(System.Text.NormalizationForm.FormKC));
 
+    private const string LetraDni = @"(?:[.\-]?[a-z]|[ .\-]?(?-i:[A-HJ-NP-TV-Z]))\b";
+
     // Los separadores del teléfono no son cifras: cada vuelta come una cifra y no hay formas distintas de partirlo (sin ReDoS).
-    [GeneratedRegex(@"\+?\(?\d(?:[ .\-()/‐-―]{0,3}\d){8,}|\b\d{1,2}\.?\d{3}\.?\d{3}[ .\-]?[A-Z]\b|\b[XYZ][ .\-]?\d{7}[ .\-]?[A-Z]\b"
+    // La letra del DNI o NIE va pegada (o tras un punto o guion) en cualquier caja; tras un espacio, solo en mayúscula y de
+    // las que usa el DNI: así «De 1.000.000 a 2.000.000» o «1.500.000 y 2.000.000» no cuentan.
+    [GeneratedRegex(@"\+?\(?\d(?:[ .\-()/‐-―]{0,3}\d){8,}|\b(?:\d{1,2}\.?\d{3}\.?\d{3}|[XYZ][ .\-]?\d{7})" + LetraDni
         + @"|[^\s@]+@[^\s@]+\.[^\s@]+"
         + @"|(?:\b(?:calle|avda|avenida|plaza|paseo)\b|\bc/)[^\n]{1,80}?\b\d{5}\b",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
