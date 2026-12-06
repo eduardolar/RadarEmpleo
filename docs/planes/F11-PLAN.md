@@ -110,7 +110,7 @@ Migración `EnvioAutomatico` con `MigracionConCopia`: tabla `AjustesEnvio` con l
   3. Desenlace: Aceptado → `AnotarExito`, nota «Enviada sola por correo desde RadarEmpleo (modo automático)» y comentario del historial con el mismo texto; Rechazado → EsperaTuOk Manual con el error y `AnotarFallo`; Desconocido (SinConfirmar) → **pausa al momento** (D7); 401 → pausa «Hay que volver a conectar el correo».
   4. Todo con log (id, decisión, regla, código de Graph), nunca cuerpo, token ni adjuntos; destino enmascarado.
 - **`AvisosEnvio`**: tras cada automático (Enviada, SinConfirmar) y cada pausa automática, un correo **a la propia cuenta conectada** por `IEnviadorCorreo`, en texto: «[RadarEmpleo] Enviada sola: {Puesto} – {Empresa}», para, asunto, adjuntos y la hora; sin adjuntos. No es un `Envio`; si falla, solo log (el envío ya está anotado). No sale con `SoloACuentaConectada` apagado a otra dirección: el destino lo pone el servidor.
-- **`EnviosService.ConfirmarAsync`** (Eduardo pulsa «Enviar correo») con un borrador `PrimeraVez` → al salir, `PrimeroConfirmado=true`.
+- **`EnviosService.ConfirmarAsync`** (Eduardo pulsa «Enviar correo») con un borrador `PrimeraVez` → al salir, `PrimeroConfirmado=true`. **Aviso para el PR 5:** `AjustesEnvio.ConfirmarPrimero` no sabe de qué activación es el envío; al confirmar, el servicio solo lo llama si el borrador se creó después de `ActivadoEn` (o se le pasa `ActivadoEn` y lo comprueba él), para que un borrador de una activación anterior no desbloquee la nueva.
 - **Radar**: `envios.md` sin cambio de formato (D11); el modo se ve en la ficha y en el historial.
 
 ### 3.5 Endpoints (los que cambian algo: `[SoloPc]` + JSON, como la F9)
