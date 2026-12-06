@@ -106,12 +106,28 @@ public interface IManejadorTarea
 }
 
 /// <summary>
-/// Una tarea que se lanza desde un envío (F10b: ResponderFormulario) con una entrada que no cabe en
-/// <see cref="EjecucionAgente.ParametrosJson"/> ni sale de la BD: lo que Eduardo pega en la hoja. Solo se encola con
-/// <see cref="ColaEjecuciones.EncolarDeEnvioAsync"/>; su <see cref="IManejadorTarea.ValidarAsync"/> rechaza los demás
-/// caminos (lanzarla suelta o reintentarla, que ya no tendría la entrada).
+/// Una tarea con una entrada que no cabe en <see cref="EjecucionAgente.ParametrosJson"/> ni sale de la BD: lo que Eduardo
+/// pega o escribe en su pantalla. Solo se encola con <see cref="ColaEjecuciones.EncolarConEntradaAsync"/>, que la guarda en
+/// memoria hasta que <see cref="IManejadorTarea.ConstruirAsync"/> la toma (<see cref="ColaEjecuciones.TomarEntrada"/>; si
+/// no está, la app se ha reiniciado y hay que pedirla otra vez). Su <see cref="IManejadorTarea.ValidarAsync"/> rechaza los
+/// demás caminos (lanzarla suelta o reintentarla, que ya no tendría la entrada).
 /// </summary>
-public interface IManejadorTareaDeEnvio : IManejadorTarea
+public interface IManejadorTareaConEntrada : IManejadorTarea
+{
+    /// <summary>
+    /// Comprueba al encolar lo que se pide con su <paramref name="entrada"/> (ya validada campo a campo por quien la monta).
+    /// Devuelve false si no existe (404). Lanza <see cref="ValidacionException"/> (400) o <see cref="ReglaNegocioException"/>
+    /// (409) si no se puede.
+    /// </summary>
+    Task<bool> ValidarEntradaAsync(int? candidaturaId, string entrada, CancellationToken cancelacion);
+}
+
+/// <summary>
+/// Una tarea con entrada (<see cref="IManejadorTareaConEntrada"/>) que se lanza desde un envío (F10b: ResponderFormulario,
+/// con las preguntas que Eduardo pega en la hoja). Se encola con <see cref="ColaEjecuciones.EncolarDeEnvioAsync"/>, que
+/// comprueba antes el envío (<see cref="ValidarEnvioAsync"/>) y de él saca la candidatura.
+/// </summary>
+public interface IManejadorTareaDeEnvio : IManejadorTareaConEntrada
 {
     /// <summary>
     /// Comprueba al encolar el envío y devuelve su candidatura, o null si no existe (404). Lanza

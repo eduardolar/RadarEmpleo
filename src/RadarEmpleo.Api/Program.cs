@@ -95,6 +95,7 @@ builder.Services.AddSingleton<ColaEjecuciones>();
 builder.Services.AddSingleton<OrquestadorPreparacion>();
 builder.Services.AddScoped<AgentesService>();
 builder.Services.AddSingleton(ConfiguracionDemo.Preparacion);
+builder.Services.AddSingleton<CatalogoCvs>();
 builder.Services.AddScoped<PreparacionesService>();
 // La cola solo en Local: en la demo no se construye.
 builder.Services.AddSingleton<IHostedService>(ConfiguracionDemo.ColaDeAgentes);

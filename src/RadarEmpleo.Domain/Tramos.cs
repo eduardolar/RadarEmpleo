@@ -292,9 +292,10 @@ public static partial class ReglasTramo
     [GeneratedRegex(@"(?<![^\s@])[^\s@]+@[^\s@]+\.[^\s@]+", RegexOptions.CultureInvariant, TiempoMaximoMs)]
     private static partial Regex Correo();
 
-    // Nueve cifras o más, juntas o separadas por espacios, puntos, guiones o paréntesis, con o sin «+34».
+    // Nueve cifras o más, juntas o separadas por espacios, puntos, guiones o paréntesis, con o sin «+34». También la usa
+    // ReglasHechos.Nuevos.
     [GeneratedRegex(@"(?<![\p{L}\p{N}])\+?\d(?:[ .\-()]{0,2}\d){8,}(?!\p{L})", RegexOptions.CultureInvariant, TiempoMaximoMs)]
-    private static partial Regex Telefono();
+    internal static partial Regex Telefono();
 
     // Con «http», con «www.» o un dominio suelto («linkedin.com/in/…», «midominio.es»). «.net» y «.io» solo cuentan con
     // una ruta detrás, y «ASP.NET» nunca: son nombres de tecnologías que un CV repite mucho. El dominio se lee de una

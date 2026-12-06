@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using RadarEmpleo.Data;
 using RadarEmpleo.Domain;
@@ -29,9 +28,8 @@ public sealed record OpcionesPreparacion(string? NombreArchivos)
 /// <see cref="ValidacionException"/> (400) y lo que no se puede, <see cref="ReglaNegocioException"/> con su código de
 /// <see cref="CodigosPreparacion"/> (409).
 /// </summary>
-public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext> factory, IClock reloj, OrquestadorPreparacion orquestador,
-    ILectorCurriculum lector, RutasCurriculum rutas, OpcionesPreparacion opciones, PublicadorPreparacion publicador,
-    OpcionesEjecutor ejecutor)
+public sealed class PreparacionesService(IDbContextFactory<AppDbContext> factory, IClock reloj, OrquestadorPreparacion orquestador,
+    CatalogoCvs catalogo, RutasCurriculum rutas, PublicadorPreparacion publicador, OpcionesEjecutor ejecutor)
 {
     public const string CampoRutaCvPartida = "rutaCvPartida", CampoConCarta = "conCarta";
 
@@ -67,9 +65,6 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
     {
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
     };
-
-    [GeneratedRegex("[A-Za-z0-9]+", RegexOptions.CultureInvariant)]
-    private static partial Regex Palabras();
 
     /// <summary>Lo que se puede elegir en el diálogo y si se puede pedir ahora. Null si la candidatura no existe.</summary>
     public async Task<OpcionesPreparacionDto?> OpcionesAsync(int candidaturaId, CancellationToken cancelacion = default)
@@ -189,7 +184,7 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
         if (!preparacion.PuedeReintentar)
             throw new ReglaNegocioException(Preparacion.MensajeNoReintentable, CodigosPreparacion.NoReintentable);
         if (preparacion.FalloAlPublicar) return await PublicarAsync(id, p => p.ReintentarPublicacion(reloj.AhoraUtc), cancelacion);
-        if (await ImpedimentoCandidaturaAsync(db, preparacion.Candidatura, PersonaConfigurada(), cancelacion) is { } impedimento)
+        if (await ImpedimentoCandidaturaAsync(db, preparacion.Candidatura, catalogo.Persona(), cancelacion) is { } impedimento)
             throw impedimento;
         try
         {
@@ -300,9 +295,6 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
 
     // ---------------------------------------------------------------- lo que se puede preparar
 
-    /// <summary>Un CV de partida con el stack de su nombre (si es de la persona configurada).</summary>
-    private sealed record CvOfrecido(CvPartidaDto Dto, string? Stack);
-
     /// <summary>Cómo está la candidatura para prepararla.</summary>
     /// <param name="Impedimento">El 409 que daría pedirla ahora, o null si se puede.</param>
     private readonly record struct Situacion(ReglaNegocioException? Impedimento, IReadOnlyList<CvOfrecido> Cvs, string? Stack,
@@ -315,21 +307,10 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
         if (candidatura is null) return null;
 
         var activaId = await ActivaIdAsync(db, candidaturaId, cancelacion);
-        var persona = PersonaConfigurada();
+        var persona = catalogo.Persona();
         var semana = CarpetasSemana.Nombre(reloj.AhoraUtc);
-        IReadOnlyList<ArchivoDisponible> archivos = [];
-        var ilegibles = false;
-        try
-        {
-            if (rutas.HayCarpeta) archivos = lector.LeerDocumentosDisponibles();
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            ilegibles = true;
-        }
-        var empresas = await db.Empresas.AsNoTracking().Select(e => e.Nombre).ToListAsync(cancelacion);
-        var cvs = CvsPartida(archivos, persona, empresas);
-        var stack = StackSugerido(cvs, candidatura.Puesto);
+        var (archivos, cvs, ilegibles) = await catalogo.LeerAsync(db, persona, cancelacion);
+        var stack = CatalogoCvs.StackSugerido(cvs, candidatura.Puesto);
         // El sugerido (el más nuevo con ese stack, o el más nuevo si no hay stack) va primero.
         var sugerido = cvs.FirstOrDefault(c => stack is not null && string.Equals(c.Stack, stack, StringComparison.OrdinalIgnoreCase)) ?? cvs.FirstOrDefault();
         if (sugerido is not null) cvs = [sugerido, .. cvs.Where(c => c != sugerido)];
@@ -398,54 +379,6 @@ public sealed partial class PreparacionesService(IDbContextFactory<AppDbContext>
         await ActivaIdAsync(db, candidaturaId, cancelacion) is { } id
             ? Activa(id)
             : new ReglaNegocioException(OrquestadorPreparacion.MensajeCambiada, CodigosPreparacion.Cambiada);
-
-    /// <summary>La persona de los nombres, o null si falta en la configuración o no tiene la forma esperada.</summary>
-    private string? PersonaConfigurada()
-    {
-        try
-        {
-            return NombresCandidatura.Persona(opciones.NombreArchivos);
-        }
-        catch (ReglaNegocioException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// Los «CV_*.docx» que se pueden vincular (ya validados por <see cref="RutaSegura"/>), del más nuevo al más viejo, con su
-    /// carta si está al lado (<see cref="NombresCandidatura.CartaDe"/>). Con la persona, el stack es la palabra que sigue a «CV_&lt;Persona&gt;_».
-    /// </summary>
-    private static List<CvOfrecido> CvsPartida(IReadOnlyList<ArchivoDisponible> archivos, string? persona, IReadOnlyList<string> empresas)
-    {
-        var porCarpeta = archivos.ToLookup(a => a.Carpeta, a => a.NombreArchivo);
-        return archivos
-            .Where(a => a.NombreArchivo.StartsWith("CV_", StringComparison.OrdinalIgnoreCase)
-                && a.NombreArchivo.EndsWith(".docx", StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(a => a.FechaModificacion).ThenBy(a => a.RutaRelativa, StringComparer.Ordinal)
-            .Select(a =>
-            {
-                string? stack = null;
-                var prefijo = $"CV_{persona}_";
-                if (persona is not null && a.NombreArchivo.StartsWith(prefijo, StringComparison.OrdinalIgnoreCase))
-                {
-                    var resto = Path.GetFileNameWithoutExtension(a.NombreArchivo)[prefijo.Length..].Split('_', 2);
-                    if (resto.Length == 2 && Palabras().Match(resto[0]) is { Success: true } m && m.Length == resto[0].Length
-                        && resto[0].Length <= NombresCandidatura.LargoStack)
-                        stack = resto[0];
-                }
-                var tieneCarta = NombresCandidatura.CartaDe(a.NombreArchivo, porCarpeta[a.Carpeta], persona, empresas) is not null;
-                return new CvOfrecido(new CvPartidaDto(a.RutaRelativa, a.NombreArchivo, a.Carpeta, a.FechaModificacion, tieneCarta), stack);
-            })
-            .ToList();
-    }
-
-    /// <summary>El stack de algún CV que sale como palabra en el puesto («NET» en «Desarrollador .NET»); el del más nuevo.</summary>
-    private static string? StackSugerido(IReadOnlyList<CvOfrecido> cvs, string puesto)
-    {
-        var palabras = Palabras().Matches(puesto).Select(m => m.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return cvs.Select(c => c.Stack).FirstOrDefault(s => s is not null && palabras.Contains(s));
-    }
 
     // ---------------------------------------------------------------- auxiliares
 

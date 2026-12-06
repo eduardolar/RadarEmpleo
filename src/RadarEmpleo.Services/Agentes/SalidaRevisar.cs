@@ -183,15 +183,8 @@ public static partial class SalidaRevisar
         return new AvisoAMano(documento, tramo, char.ToUpperInvariant(limpio[0]) + limpio[1..]);
     }
 
-    /// <summary>
-    /// El texto como se compara una cita: como se enseña en el prompt (en una línea, sin invisibles, en NFKC salvo «º», «ª» y
-    /// «…», como <see cref="PlantillaPrompt.Nfkc"/>) y con cada tramo de espacios como uno solo.
-    /// </summary>
-    public static string Comparable(string texto) => SinEspaciosDeMas(texto).Trim();
-
-    // Como Comparable, pero sin quitar los espacios de los lados: hacen falta para pegar los tramos de un párrafo.
-    private static string SinEspaciosDeMas(string texto) =>
-        Espacios().Replace(PlantillaPrompt.Nfkc(PlantillaPrompt.QuitarInvisibles(PlantillaPrompt.EnUnaLinea(texto))), " ");
+    /// <summary>El texto como se compara una cita: <see cref="Citas.Comparable"/>.</summary>
+    public static string Comparable(string texto) => Citas.Comparable(texto);
 
     /// <summary>
     /// Los tramos en los que está la cita (ya comparable): con tramo, ese o ninguno; sin tramo, todos los que toca alguna de
@@ -202,7 +195,7 @@ public static partial class SalidaRevisar
         var donde = new HashSet<string>(StringComparer.Ordinal);
         if (tramo is not null)
         {
-            if (SinEspaciosDeMas(tramos.Single(t => t.Id == tramo).Texto).Contains(cita, StringComparison.Ordinal)) donde.Add(tramo);
+            if (Citas.SinEspaciosDeMas(tramos.Single(t => t.Id == tramo).Texto).Contains(cita, StringComparison.Ordinal)) donde.Add(tramo);
             return donde;
         }
 
@@ -212,7 +205,7 @@ public static partial class SalidaRevisar
         foreach (var t in tramos)
         {
             // Con sus bordes: entre «Desarrollador » y «Java» del mismo párrafo está el espacio que el núcleo no lleva.
-            var normal = SinEspaciosDeMas(t.Antes + t.Texto + t.Despues);
+            var normal = Citas.SinEspaciosDeMas(t.Antes + t.Texto + t.Despues);
             var suyo = t.Id[..t.Id.IndexOf('.', StringComparison.Ordinal)];
             var acabaEnEspacio = texto.Length > 0 && texto[^1] == ' ';
             if (parrafo is not null && suyo != parrafo && !acabaEnEspacio && !normal.StartsWith(' '))
