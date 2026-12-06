@@ -70,6 +70,21 @@ public static class ReglasEnvio
     public static string? AvisoMismaEmpresa(Candidatura candidatura, IEnumerable<Candidatura> deLaEmpresa,
         IEnumerable<Envio> envios, DateTime ahoraUtc)
     {
+        if (UltimaAMismaEmpresa(candidatura, deLaEmpresa, envios, ahoraUtc) is not { } ultima) return null;
+
+        var dia = Fechas.UtcAMadrid(ultima.Fecha).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        var empresa = candidatura.Empresa?.Nombre ?? "esta empresa";
+        return $"El {dia} ya enviaste una candidatura a {empresa} («{ultima.Candidatura.Puesto}»): mira que no sea la misma oferta.";
+    }
+
+    /// <summary>
+    /// La otra candidatura enviada a la empresa de <paramref name="candidatura"/> hace menos de
+    /// <see cref="DiasAvisoMismaEmpresa"/> días, y cuándo salió: la más reciente, contando lo mismo que
+    /// <see cref="AvisoMismaEmpresa"/>. Null si no hay ninguna. En el envío automático (F11) no es un aviso: bloquea.
+    /// </summary>
+    public static (Candidatura Candidatura, DateTime Fecha)? UltimaAMismaEmpresa(Candidatura candidatura,
+        IEnumerable<Candidatura> deLaEmpresa, IEnumerable<Envio> envios, DateTime ahoraUtc)
+    {
         var otras = deLaEmpresa.Where(c => c.Id != candidatura.Id && c.EmpresaId == candidatura.EmpresaId)
             .ToDictionary(c => c.Id);
         var aMano = otras.Values.Where(c => c.FechaEnvio is not null).Select(c => (Candidatura: c, Fecha: c.FechaEnvio!.Value));
@@ -80,11 +95,7 @@ public static class ReglasEnvio
         var ultima = aMano.Concat(porCorreo)
             .Where(x => x.Fecha > desde && x.Fecha <= ahoraUtc)
             .OrderByDescending(x => x.Fecha).FirstOrDefault();
-        if (ultima.Candidatura is null) return null;
-
-        var dia = Fechas.UtcAMadrid(ultima.Fecha).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
-        var empresa = candidatura.Empresa?.Nombre ?? "esta empresa";
-        return $"El {dia} ya enviaste una candidatura a {empresa} («{ultima.Candidatura.Puesto}»): mira que no sea la misma oferta.";
+        return ultima.Candidatura is null ? null : ultima;
     }
 
     /// <summary>
