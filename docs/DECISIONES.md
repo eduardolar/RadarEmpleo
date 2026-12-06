@@ -522,12 +522,13 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 - **Consecuencias.** Un conflicto no hace perder nada; decido yo qué versión se queda. PR #172.
 
 <a id="d58"></a>
-## D58 · F12: el límite de canjes del código del móvil será global hasta tener el paso 0 (05/12/2026)
+## D58 · F12: el límite de canjes del código del móvil, global hasta tener el paso 0 (propuesta, 05/12/2026)
 
 - **Contexto.** El plan de la F12 pide limitar `POST /api/movil/canjear` a 5 intentos por minuto por IP. Pero detrás de `tailscale serve` todas las peticiones llegan a la API desde la propia máquina, así que un límite por dirección sería en la práctica uno solo para todos. Ir por `X-Forwarded-For` solo vale si Tailscale la pone siempre y el móvil no la puede falsear, y eso no se sabrá hasta el paso 0 (probar Tailscale de verdad).
-- **Decisión.** Un límite global de 5 canjes por minuto para todo `canjear`, que basta porque solo hay un código pendiente a la vez. Se revisa con el informe del paso 0.
+- **Estado.** Propuesta, pendiente de Eduardo: sale del plan y de la auditoría del #169, pero no está aprobada de forma explícita.
+- **Propuesta.** Un límite global de 5 canjes por minuto para todo `canjear`, que basta porque solo hay un código pendiente a la vez. Se revisa con el informe del paso 0.
 - **Descartado.** Limitar por `RemoteIpAddress`, que detrás del proxy no distingue a nadie, o fiarse de `X-Forwarded-For` sin haberlo comprobado.
-- **Consecuencias.** Alguien que pruebe códigos a ciegas puede impedir un canje durante un minuto, pero no acertar uno: el código tiene 32 bytes al azar y caduca a los 10 minutos. Va en el PR 3 de la F12, junto con endurecer los canales; en el #169 todavía no está.
+- **Consecuencias.** Alguien que pruebe códigos a ciegas puede impedir un canje durante un minuto, pero no acertar uno: el código tiene 32 bytes al azar y caduca a los 10 minutos. Iría en el PR 3 de la F12, junto con endurecer los canales; en el #169 todavía no está.
 
 <a id="d59"></a>
 ## D59 · El Rastreo se vigila con una foto de toda la Curriculum (05/12/2026)
@@ -536,3 +537,11 @@ Las decisiones que han dado forma a RadarEmpleo, al estilo ADR y en corto. Cada 
 - **Decisión.** Antes y después de la tarea, una foto de toda la carpeta (`FotoCurriculum`): ruta, tamaño y fecha de cada archivo, y el hash solo de lo modificado en los últimos segundos. Si cambia, aparece o desaparece algo que no sea su informe, la ejecución queda en Error, nombra las rutas y el informe no se aplica. Lo que escribe la propia app mientras tanto solo se exime si el archivo tiene justo el hash que ella apuntó en `EscriturasDeLaApp`.
 - **Descartado.** Vigilar solo los archivos esperados. Eximir por ruta lo que escribe la app, sin mirar el contenido: Claude podría colar otro archivo en esa ruta.
 - **Consecuencias.** Si cambio algo en la carpeta mientras busca, el rastreo queda en Error aunque no haya pasado nada malo; el mensaje lo dice y no pide reintentar, porque eso vuelve a gastar. PR #167.
+
+<a id="d60"></a>
+## D60 · En la web, solo son enlaces `http:`, `https:` y `mailto:` (05/12/2026)
+
+- **Contexto.** La web pinta como Markdown los informes del Rastreo, que escribe Claude con contenido de webs, y las notas, que en la demo escribe cualquiera. La auditoría vio que un enlace `search-ms:`, `ms-word:` o `file:` salía clicable y abría el Explorador o Word contra un recurso remoto: una vía de phishing.
+- **Decisión.** Una lista de esquemas permitidos, no de prohibidos: solo `http:`, `https:` y `mailto:`, además de los relativos y las anclas. Cualquier otro sale como texto. Se comprueba en el renderer de `markdown.ts` y otra vez al final, sobre el HTML ya leído, para que no importe cómo llegue escrito (entidades, mayúsculas, tabuladores, `<area>`…). Los informes del Rastreo enseñan su HTML escrito, porque el prompt pide que no lleven. En el servidor, `ReglasInformeRastreo` cuenta como enlace «de fuera» cualquier esquema que no sea https a un portal de la lista.
+- **Descartado.** Prohibir solo los esquemas peligrosos conocidos: siempre puede aparecer otro.
+- **Consecuencias.** Un enlace legítimo con otro esquema se ve como texto y hay que copiarlo. El revisor probó más de 40 formas de colar un esquema. PR #164.
