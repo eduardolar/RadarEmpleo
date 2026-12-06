@@ -29,7 +29,7 @@ public sealed class MigracionRecordatoriosHoyTests : IDisposable
     public async Task Migrar_SoloCierraLosSeguimientosPendientesDeEntrevistaYOferta()
     {
         await using (var db = new AppDbContext(_options))
-            await db.GetService<IMigrator>().MigrateAsync(MigracionAnterior);
+            await db.GetService<IMigrator>().MigrateAsync(MigracionAnterior, TestContext.Current.CancellationToken);
 
         using (var comando = _connection.CreateCommand())
         {
@@ -54,10 +54,10 @@ public sealed class MigracionRecordatoriosHoyTests : IDisposable
         }
 
         await using (var db = new AppDbContext(_options))
-            await db.Database.MigrateAsync();
+            await db.Database.MigrateAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         await using var lectura = new AppDbContext(_options);
-        var recordatorios = await lectura.Recordatorios.AsNoTracking().OrderBy(r => r.Id).ToListAsync();
+        var recordatorios = await lectura.Recordatorios.AsNoTracking().OrderBy(r => r.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal([1, 2, 7], recordatorios.Where(r => r.Hecho).Select(r => r.Id));
         // No se sabe cuándo se cerraron: la fecha no se inventa.
         Assert.All(recordatorios, r => Assert.Null(r.FechaHecho));

@@ -56,14 +56,14 @@ public sealed class MigracionTextoOfertaTests : IDisposable
         Assert.True(File.Exists(copia));
         await using (var db = Contexto())
         {
-            var candidatura = await db.Candidaturas.AsNoTracking().SingleAsync();
+            var candidatura = await db.Candidaturas.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal((7, "Desarrollador .NET", "https://www.linkedin.com/jobs/view/1000000001", "Inglés", "- Encaja.", (string?)null),
                 (candidatura.Id, candidatura.Puesto, candidatura.Enlace, candidatura.Pega, candidatura.Analisis, candidatura.TextoOferta));
             Assert.Equal(new DateTime(2026, 11, 9, 9, 0, 0, DateTimeKind.Utc), candidatura.FechaUltimoCambio);
 
             var texto = new string('a', Candidatura.LargoTextoOferta);
-            await db.Candidaturas.Where(c => c.Id == 7).ExecuteUpdateAsync(s => s.SetProperty(c => c.TextoOferta, texto));
-            Assert.Equal(texto, await db.Candidaturas.Select(c => c.TextoOferta).SingleAsync());
+            await db.Candidaturas.Where(c => c.Id == 7).ExecuteUpdateAsync(s => s.SetProperty(c => c.TextoOferta, texto), cancellationToken: TestContext.Current.CancellationToken);
+            Assert.Equal(texto, await db.Candidaturas.Select(c => c.TextoOferta).SingleAsync(cancellationToken: TestContext.Current.CancellationToken));
         }
     }
 }

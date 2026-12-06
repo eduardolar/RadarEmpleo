@@ -30,7 +30,7 @@ public sealed class MigracionHistorialParaDeshacerTests : IDisposable
     public async Task Migrar_DescartadaVigente_SuDescarteSeQuedaConElMotivo()
     {
         await using (var db = new AppDbContext(_options))
-            await db.GetService<IMigrator>().MigrateAsync(MigracionAnterior);
+            await db.GetService<IMigrator>().MigrateAsync(MigracionAnterior, TestContext.Current.CancellationToken);
 
         using (var comando = _connection.CreateCommand())
         {
@@ -54,16 +54,16 @@ public sealed class MigracionHistorialParaDeshacerTests : IDisposable
         }
 
         await using (var db = new AppDbContext(_options))
-            await db.Database.MigrateAsync();
+            await db.Database.MigrateAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         await using var lectura = new AppDbContext(_options);
-        var conMotivo = await lectura.CambiosEstado.AsNoTracking().Where(h => h.MotivoDescarte != null).ToListAsync();
+        var conMotivo = await lectura.CambiosEstado.AsNoTracking().Where(h => h.MotivoDescarte != null).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         var unico = Assert.Single(conMotivo);
         Assert.Equal(4, unico.Id);
         Assert.Equal(MotivoDescarte.Zona, unico.MotivoDescarte);
         Assert.Equal("Bilbao", unico.MotivoDescarteTexto);
         // Los apuntes antiguos no dicen qué seguimiento crearon ni cerraron.
-        Assert.All(await lectura.CambiosEstado.AsNoTracking().ToListAsync(), h =>
+        Assert.All(await lectura.CambiosEstado.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken), h =>
         {
             Assert.Null(h.SeguimientoCreadoId);
             Assert.Null(h.SeguimientoCerradoId);
@@ -75,7 +75,7 @@ public sealed class MigracionHistorialParaDeshacerTests : IDisposable
     {
         // Como las BD de prueba que ya tenían la primera de las dos migraciones.
         await using (var db = new AppDbContext(_options))
-            await db.GetService<IMigrator>().MigrateAsync("20261112140913_MotivoEnHistorial");
+            await db.GetService<IMigrator>().MigrateAsync("20261112140913_MotivoEnHistorial", TestContext.Current.CancellationToken);
         using (var comando = _connection.CreateCommand())
         {
             comando.CommandText = """
@@ -89,10 +89,10 @@ public sealed class MigracionHistorialParaDeshacerTests : IDisposable
         }
 
         await using (var db = new AppDbContext(_options))
-            await db.Database.MigrateAsync();
+            await db.Database.MigrateAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         await using var lectura = new AppDbContext(_options);
-        var apunte = await lectura.CambiosEstado.AsNoTracking().SingleAsync();
+        var apunte = await lectura.CambiosEstado.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(MotivoDescarte.Zona, apunte.MotivoDescarte);
         Assert.Null(apunte.SeguimientoCerradoId);
     }
@@ -101,7 +101,7 @@ public sealed class MigracionHistorialParaDeshacerTests : IDisposable
     public async Task BorrarUnSeguimiento_ElApunteSeQuedaSinElYSinFallar()
     {
         await using (var db = new AppDbContext(_options))
-            await db.Database.MigrateAsync();
+            await db.Database.MigrateAsync(cancellationToken: TestContext.Current.CancellationToken);
         using (var comando = _connection.CreateCommand())
         {
             comando.CommandText = """
@@ -119,6 +119,6 @@ public sealed class MigracionHistorialParaDeshacerTests : IDisposable
         }
 
         await using var lectura = new AppDbContext(_options);
-        Assert.Null((await lectura.CambiosEstado.AsNoTracking().SingleAsync()).SeguimientoCreadoId);
+        Assert.Null((await lectura.CambiosEstado.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).SeguimientoCreadoId);
     }
 }
