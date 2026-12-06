@@ -1,5 +1,5 @@
 # Las acciones del CI van fijadas por SHA: Dependabot propone cada semana subirlas (con la versión en el comentario). Y
-# las imágenes base del Dockerfile de la demo (node, sdk y aspnet de .NET).
+# las imágenes base del Dockerfile de la demo (node, sdk y aspnet de .NET), los paquetes NuGet y los de npm de la web.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -14,6 +14,28 @@ updates:
     # arranca una app de .NET 10. El salto mayor se hace a mano, a la vez que el TargetFramework de los proyectos y las
     # versiones del CI (ci.yml). Con «*» valen todas las imágenes: Dependabot llama a las de MCR «dotnet/sdk» y
     # «dotnet/aspnet», sin el registro, y así no depende de ese nombre.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  # Paquetes NuGet de todos los proyectos (la API, los tests y las herramientas) y npm de la web. Los parches y las
+  # menores llegan juntos en un PR por ecosistema; las mayores, igual que con Docker, se hacen a mano.
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      parches-y-menores:
+        update-types: ["patch", "minor"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      parches-y-menores:
+        update-types: ["patch", "minor"]
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
