@@ -145,9 +145,7 @@
         placeholder="Disponibilidad para incorporarte"
         (keydown.enter)="alPulsarIntroPregunta($event)"
       />
-      <mat-hint align="end">
-        {{ formulario.controls.pregunta.value.length }} de {{ maximoPregunta }}
-      </mat-hint>
+      <mat-hint align="end"> {{ largoPregunta() }} de {{ maximoPregunta }} </mat-hint>
       <mat-error>{{ mensajeError(formulario.controls.pregunta.errors, campoPregunta) }}</mat-error>
     </mat-form-field>
     <mat-form-field floatLabel="always" appearance="outline" subscriptSizing="dynamic">
@@ -163,9 +161,7 @@
         (keydown.enter)="alPulsarIntro($event)"
       ></textarea>
       <mat-hint>En una sola línea: Intro la acepta.</mat-hint>
-      <mat-hint align="end">
-        {{ formulario.controls.respuesta.value.length }} de {{ maximoRespuesta }}
-      </mat-hint>
+      <mat-hint align="end"> {{ largoRespuesta() }} de {{ maximoRespuesta }} </mat-hint>
       <mat-error>
         {{ mensajeError(formulario.controls.respuesta.errors, campoRespuesta) }}
       </mat-error>

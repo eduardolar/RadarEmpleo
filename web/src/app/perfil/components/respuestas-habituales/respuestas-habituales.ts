@@ -172,6 +172,13 @@ export class RespuestasHabituales {
     nombre: 'La respuesta',
     obligatorio: 'La respuesta está vacía.',
   };
+  /** Los contadores miden lo mismo que la validación: sin lo que la API quita */
+  protected largoPregunta(): number {
+    return limpiarPregunta(this.formulario.controls.pregunta.value).length;
+  }
+  protected largoRespuesta(): number {
+    return this.formulario.controls.respuesta.value.trim().length;
+  }
   protected readonly maximoRespuestas = MAXIMO_RESPUESTAS;
   protected readonly maximoPregunta = MAXIMO_PREGUNTA;
   protected readonly maximoRespuesta = conMillares(MAXIMO_RESPUESTA);

@@ -199,6 +199,18 @@ describe('RespuestasHabituales', () => {
     expect(elemento().querySelectorAll('li').length).toBe(2);
   });
 
+  it('los contadores no cuentan lo que la validación quita', async () => {
+    await crear(perfilCon(RESPUESTAS), true);
+    await pulsar('Añadir');
+    await escribir('pregunta-habitual', '  Preaviso:  ');
+    await escribir('respuesta-habitual', '  Inmediata  ');
+
+    const contadores = [...elemento().querySelectorAll('.mat-mdc-form-field-hint-end')].map((h) =>
+      h.textContent?.trim(),
+    );
+    expect(contadores).toEqual(['8 de 200', '9 de 1.000']);
+  });
+
   it('Intro en la respuesta la acepta sin meter un salto de línea', async () => {
     await crear(perfilCon(RESPUESTAS), true);
     await pulsar('Editar «Disponibilidad»');
