@@ -32,6 +32,9 @@ export const TEXTO_TOPE_AGOTADO =
   'Hoy ya has llegado al tope de uso de Claude. Podrás seguir mañana.';
 export const TEXTO_PERFIL_CAMBIADO_RESPUESTA =
   'Tu perfil ha cambiado mientras tanto y ya lo tienes al día. Vuelve a pulsar «Guardar en mis respuestas habituales».';
+export const TEXTO_UNA_LINEA = 'Tiene que ir en una sola línea.';
+export const TEXTO_RESPUESTA_NO_GUARDABLE =
+  'Esta no se puede guardar así en tus respuestas habituales. Escríbela en tu perfil.';
 export const TEXTO_REVISALA = 'Es un tema que decides tú: comprueba que sigue valiendo.';
 
 export const ETIQUETA_RESPUESTA: Record<EstadoRespuestaFormulario, string> = {

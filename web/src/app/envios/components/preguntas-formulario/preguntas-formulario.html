@@ -109,13 +109,17 @@
               </button>
             } @else {
               @if (p.motivo) {
-                <p class="mt-2 [overflow-wrap:anywhere]">{{ p.motivo }}</p>
+                <p class="mt-2 [overflow-wrap:anywhere]" [id]="'motivo-formulario-' + p.numero">
+                  {{ p.motivo }}
+                </p>
               }
               <mat-form-field appearance="outline" subscriptSizing="dynamic" class="mt-2 w-full">
                 <mat-label>Tu respuesta</mat-label>
                 <textarea
                   matInput
                   rows="2"
+                  [id]="'tu-respuesta-' + p.numero"
+                  [aria-describedby]="describir(p)"
                   [attr.maxlength]="maximoRespuesta"
                   [value]="escrita(p.numero)"
                   [readonly]="guardando() === p.numero"
@@ -164,7 +168,11 @@
               </div>
               @if (errorGuardar(); as fallo) {
                 @if (fallo.numero === p.numero) {
-                  <p class="mt-1 font-medium text-error [overflow-wrap:anywhere]" role="alert">
+                  <p
+                    class="mt-1 font-medium text-error [overflow-wrap:anywhere]"
+                    role="alert"
+                    [id]="'error-guardar-' + p.numero"
+                  >
                     {{ fallo.mensaje }}
                   </p>
                 }

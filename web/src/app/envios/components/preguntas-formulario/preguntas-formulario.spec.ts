@@ -16,9 +16,11 @@ import { crearEnvio } from '../../utils/envio-de-prueba';
 import {
   MENSAJE_CODIGO_ENVIO,
   TEXTO_PERFIL_CAMBIADO_RESPUESTA,
+  TEXTO_RESPUESTA_NO_GUARDABLE,
   TEXTO_SIN_PREGUNTAS,
   TEXTO_SOLICITUD_YA_NO_EXISTE,
   TEXTO_TOPE_AGOTADO,
+  TEXTO_UNA_LINEA,
 } from '../../utils/textos-envio';
 import { PreguntasFormulario } from './preguntas-formulario';
 
@@ -369,5 +371,91 @@ describe('PreguntasFormulario', () => {
     expect(respuesta(1).textContent).toContain('4 años.');
     expect(document.activeElement).toBe(document.body);
     expect(estado()).toBe('');
+  });
+
+  it('al entrar, no enseña la tarea en marcha de otra solicitud de la candidatura', async () => {
+    await abrir({ ultima: responder({ estado: 'EnCurso' }) });
+    http
+      .expectOne(`${URL_PREGUNTAS}/9`)
+      .flush({ detail: 'No existe.' }, { status: 404, statusText: 'Not Found' });
+    await pasan(MARGEN_PINTADO_MS);
+
+    expect(elemento().querySelector('app-estado-ejecucion')).toBeNull();
+    expect(elemento().querySelector('[role=alert]')).toBeNull();
+    expect(boton('Responder con Claude')).toBeDefined();
+  });
+
+  it('una respuesta con saltos de línea no se guarda y se dice junto a su campo', async () => {
+    await conRespuestas();
+    const campo = respuesta(3).querySelector('textarea')!;
+    await escribirEn(campo, '40.000 €\nnegociables');
+    await pulsar(boton('Guardar en mis respuestas habituales')!);
+
+    http.expectNone('/api/perfil');
+    const error = respuesta(3).querySelector('[role=alert]')!;
+    expect(error.textContent).toContain(TEXTO_UNA_LINEA);
+    expect(campo.getAttribute('aria-invalid')).toBe('true');
+    expect(campo.getAttribute('aria-describedby')).toContain(error.id);
+    expect(campo.getAttribute('aria-describedby')).toContain('respuesta-formulario-3');
+    expect(campo.getAttribute('aria-describedby')).toContain('motivo-formulario-3');
+  });
+
+  it('un 400 al guardar se dice de esta pregunta, no de su posición en la lista', async () => {
+    await conRespuestas();
+    await escribirEn(respuesta(3).querySelector('textarea')!, '40.000 €');
+    await pulsar(boton('Guardar en mis respuestas habituales')!);
+    http.expectOne('/api/perfil').flush(crearPerfil({ editable: true }));
+    http
+      .expectOne('/api/perfil/respuestas-habituales')
+      .flush(
+        { errors: { 'respuestas[11].pregunta': ['La pregunta 12 está repetida.'] } },
+        { status: 400, statusText: 'Bad Request' },
+      );
+    await pasan(MARGEN_PINTADO_MS);
+
+    const error = respuesta(3).querySelector('[role=alert]')!.textContent!;
+    expect(error).toContain(TEXTO_RESPUESTA_NO_GUARDABLE);
+    expect(error).not.toContain('pregunta 12');
+  });
+
+  it('si mientras se leen las respuestas se pide otra, las de antes no se enseñan', async () => {
+    await abrir();
+    await pegarYResponder();
+    http.expectOne(URL_PREGUNTAS).flush(responder(), { status: 202, statusText: 'Accepted' });
+    await pasan(INTERVALO_SEGUIMIENTO_MS);
+    http.expectOne(`${URL_EJECUCIONES}/9`).flush(responder({ estado: 'Ok' }));
+    await pasan(MARGEN_PINTADO_MS);
+    http.expectOne('/api/agentes/estado').flush(crearEstadoAgentes());
+    const lectura = http.expectOne(`${URL_PREGUNTAS}/9`);
+
+    await pulsar(boton('Responder con Claude')!);
+    http
+      .expectOne(URL_PREGUNTAS)
+      .flush(responder({ id: 10 }), { status: 202, statusText: 'Accepted' });
+    await pasan(MARGEN_PINTADO_MS);
+    lectura.flush(RESPUESTAS);
+    await pasan(MARGEN_PINTADO_MS);
+
+    expect(elemento().querySelector('#respuesta-formulario-1')).toBeNull();
+    expect(elemento().querySelector('app-estado-ejecucion')).not.toBeNull();
+  });
+
+  it('si la hoja pasa a otra solicitud, empieza de cero y retoma la de esa', async () => {
+    await abrir();
+    await escribirEn(
+      elemento().querySelector<HTMLTextAreaElement>('#preguntas-formulario-texto')!,
+      '¿Disponibilidad?',
+    );
+    fixture.componentRef.setInput(
+      'envio',
+      crearEnvio({ id: 6, canal: 'LinkedIn', estado: 'LoTerminasTu', para: '', asunto: '' }),
+    );
+    await pasan(MARGEN_PINTADO_MS);
+    http.expectOne((r) => r.url === URL_EJECUCIONES).flush([]);
+    await pasan(MARGEN_PINTADO_MS);
+
+    expect(
+      elemento().querySelector<HTMLTextAreaElement>('#preguntas-formulario-texto')!.value,
+    ).toBe('');
   });
 });

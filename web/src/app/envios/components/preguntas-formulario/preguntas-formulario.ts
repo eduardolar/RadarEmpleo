@@ -4,6 +4,7 @@ import {
   computed,
   DestroyRef,
   DOCUMENT,
+  effect,
   ElementRef,
   inject,
   Injector,
@@ -11,13 +12,15 @@ import {
   linkedSignal,
   output,
   signal,
+  untracked,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { catchError, finalize, throwError } from 'rxjs';
+import { MatInput, MatInputModule } from '@angular/material/input';
+import { catchError, filter, finalize, map, switchMap, throwError } from 'rxjs';
 import { EstadoEjecucion } from '../../../agentes/components/estado-ejecucion/estado-ejecucion';
 import { EjecucionAgente } from '../../../agentes/interfaces/ejecucion.interface';
 import { AgentesService, esTerminal } from '../../../agentes/services/agentes.service';
@@ -48,10 +51,12 @@ import {
   origenRespuesta,
   resumenRespuestas,
   TEXTO_PERFIL_CAMBIADO_RESPUESTA,
+  TEXTO_RESPUESTA_NO_GUARDABLE,
   TEXTO_REVISALA,
   TEXTO_SIN_PREGUNTAS,
   TEXTO_SOLICITUD_YA_NO_EXISTE,
   TEXTO_TOPE_AGOTADO,
+  TEXTO_UNA_LINEA,
   textoErrorPortal,
 } from '../../utils/textos-envio';
 
@@ -86,6 +91,7 @@ export class PreguntasFormulario {
   private readonly documento = inject(DOCUMENT);
   private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly tarjeta = viewChild(EstadoEjecucion);
+  private readonly campos = viewChildren(MatInput);
 
   /** Una solicitud por portal pendiente */
   readonly envio = input.required<Envio>();
@@ -106,7 +112,10 @@ export class PreguntasFormulario {
   private readonly id = computed(() => this.envio().id);
   protected readonly puedeLanzar = this.agentes.puedeLanzar;
 
-  protected readonly texto = signal('');
+  protected readonly texto = linkedSignal<number, string>({
+    source: this.id,
+    computation: () => '',
+  });
   /** La tarea que se enseña: la pedida aquí o la que seguía en marcha al entrar */
   protected readonly ejecucion = linkedSignal<number, EjecucionAgente | null>({
     source: this.id,
@@ -118,7 +127,10 @@ export class PreguntasFormulario {
     computation: () => null,
   });
   protected readonly lanzando = signal(false);
-  protected readonly errorPedir = signal<string | null>(null);
+  protected readonly errorPedir = linkedSignal<number, string | null>({
+    source: this.id,
+    computation: () => null,
+  });
   protected readonly anuncio = signal('');
 
   // Lo de cada respuesta vuelve a empezar con otra tanda
@@ -159,12 +171,34 @@ export class PreguntasFormulario {
   );
 
   constructor() {
-    let retomado = false;
-    retomarConAgentes(() => {
-      if (!retomado) {
-        retomado = true;
-        this.retomar();
+    // Una vez por solicitud: al entrar y si la misma hoja pasa a enseñar otra
+    let retomadaDe: number | null = null;
+    const retomarSiHaceFalta = () => {
+      const id = untracked(this.id);
+      if (retomadaDe !== id) {
+        retomadaDe = id;
+        this.retomar(id);
       }
+    };
+    retomarConAgentes(retomarSiHaceFalta);
+    // El campo con el fallo, en rojo y con aria-invalid (MatInput sin formulario no lo sabe solo)
+    effect(() => {
+      const fallo = this.errorGuardar();
+      for (const campo of this.campos()) {
+        const conError = fallo !== null && campo.id === `tu-respuesta-${fallo.numero}`;
+        if (campo.errorState !== conError) {
+          campo.errorState = conError;
+          campo.stateChanges.next();
+        }
+      }
+    });
+    effect(() => {
+      this.id();
+      untracked(() => {
+        if (retomadaDe !== null && this.agentes.disponibles()) {
+          retomarSiHaceFalta();
+        }
+      });
     });
   }
 
@@ -181,6 +215,18 @@ export class PreguntasFormulario {
       sin.delete(numero);
       return sin;
     });
+  }
+
+  /** Para el lector de pantalla, junto a «Tu respuesta»: la pregunta, el motivo y el fallo al guardar */
+  protected describir(r: RespuestaFormulario): string {
+    const ids = [`respuesta-formulario-${r.numero}`];
+    if (r.motivo) {
+      ids.push(`motivo-formulario-${r.numero}`);
+    }
+    if (this.errorGuardar()?.numero === r.numero) {
+      ids.push(`error-guardar-${r.numero}`);
+    }
+    return ids.join(' ');
   }
 
   protected escrita(numero: number): string {
@@ -227,6 +273,7 @@ export class PreguntasFormulario {
 
   protected alTerminar(e: EjecucionAgente): void {
     this.ejecucion.set(e);
+    this.errorPedir.set(null);
     // Lo usado ha cambiado: el tope de hoy, al día
     this.agentes.cargarEstado();
     if (e.estado === 'Ok') {
@@ -257,8 +304,12 @@ export class PreguntasFormulario {
     if (!respuesta || this.guardando() !== null || this.guardadas().has(r.numero)) {
       return;
     }
-    this.guardando.set(r.numero);
     this.errorGuardar.set(null);
+    if (/[\r\n]/.test(respuesta)) {
+      this.errorGuardar.set({ numero: r.numero, mensaje: TEXTO_UNA_LINEA });
+      return;
+    }
+    this.guardando.set(r.numero);
     // Sin cancelar al destruirse: un guardado empezado se termina
     this.perfil
       .anadirRespuestaHabitual({ pregunta: r.pregunta, respuesta })
@@ -267,7 +318,9 @@ export class PreguntasFormulario {
         next: () => {
           this.guardadas.update((antes) => new Set(antes).add(r.numero));
           this.anuncio.set(`Respuesta ${r.numero} guardada en tus respuestas habituales.`);
-          this.guardada.emit();
+          if (!this.destroyRef.destroyed) {
+            this.guardada.emit();
+          }
         },
         error: (error: ErrorApi) => {
           // Sí se ha guardado, aunque no se haya podido comprobar
@@ -281,20 +334,33 @@ export class PreguntasFormulario {
       });
   }
 
-  private retomar(): void {
+  /**
+   * La última de la candidatura, si es de esta solicitud: la API no dice de qué envío es, así que se
+   * pregunta por sus respuestas en esta solicitud (404 si es de otra, y entonces no se enseña nada)
+   */
+  private retomar(id: number): void {
+    const libre = () => this.id() === id && this.ejecucion() === null && this.resultado() === null;
     this.agentes
       .ultimaDe('ResponderFormulario', this.envio().candidaturaId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        filter((e) => e !== null && (!esTerminal(e) || e.estado === 'Ok')),
+        switchMap((e) =>
+          this.envios
+            .respuestasFormulario(id, e!.id)
+            .pipe(map((resultado) => ({ e: e!, resultado }))),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe({
-        next: (e) => {
-          // Mientras se preguntaba se ha podido pedir otra
-          if (!e || this.ejecucion() !== null || this.resultado() !== null) {
+        next: ({ e, resultado }) => {
+          // Mientras se preguntaba se ha podido pedir otra (o cambiar de solicitud)
+          if (!libre()) {
             return;
           }
           if (!esTerminal(e)) {
             this.ejecucion.set(e);
-          } else if (e.estado === 'Ok') {
-            this.leer(e.id, false);
+          } else if (resultado.respuestas.length > 0) {
+            this.resultado.set(resultado);
           }
         },
         error: () => undefined,
@@ -308,11 +374,13 @@ export class PreguntasFormulario {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (resultado) => {
-          // Al entrar, una de otra solicitud de la candidatura no tiene nada que enseñar
-          if (resultado.respuestas.length === 0) {
+          // Mientras se leía se ha pedido otra: estas ya no son las que se esperan
+          const otra = this.ejecucion();
+          if ((otra !== null && otra.id !== ejecucionId) || resultado.respuestas.length === 0) {
             return;
           }
           this.ejecucion.set(null);
+          this.errorPedir.set(null);
           this.resultado.set(resultado);
           if (alTerminar) {
             this.anuncio.set(resumenRespuestas(resultado.respuestas));
@@ -392,10 +460,10 @@ export class PreguntasFormulario {
   }
 }
 
+/** Los 400 hablan de la posición en la lista entera («La pregunta 12…»): aquí se dice de esta */
 function textoErrorGuardar(error: ErrorApi): string {
   if (error.codigo === CODIGOS_PERFIL.cambiado) {
     return TEXTO_PERFIL_CAMBIADO_RESPUESTA;
   }
-  const porCampo = Object.values(error.errores).flat();
-  return porCampo.length > 0 ? porCampo.join(' ') : error.mensaje;
+  return error.estado === 400 ? TEXTO_RESPUESTA_NO_GUARDABLE : error.mensaje;
 }
