@@ -115,7 +115,7 @@ public static partial class ReglasFormulario
     [GeneratedRegex(@"(?<Salario>salari|sueldo|retribu|remunera|\bbruto|pretension|expectativas? economica|\bcobrar|"
         + @"(esperas|quieres|pretendes|deseas) ganar|\btarifa|rango economico|"
         + @"\bsalary|(?<!saga )compensation|\bpay\b|\bwage|(daily|hourly|day) rate|expect(ing)? to earn)"
-        + @"|(?<Disponibilidad>(?<!alta )disponibilidad|\bincorpora(cion|rte|rse|rias|ria)\b|preaviso|cuando (puedes|podrias) (empezar|comenzar)|"
+        + @"|(?<Disponibilidad>(?<!alta )disponibilidad|\bincorpor(?!ad[oa]s?\b)|preaviso|cuando (puedes|podrias) (empezar|comenzar)|"
         + @"fecha de (inicio|incorporacion)|disponible para (empezar|comenzar|incorporarte|viajar)|"
         + @"(?<!high )availability|notice period|start date|when can you start)"
         + @"|(?<Permiso>permiso (de|para) (trabajo|trabajar|residencia)|autorizad[oa]s? para trabajar|autorizacion (de|para) (trabajo|trabajar)|"
