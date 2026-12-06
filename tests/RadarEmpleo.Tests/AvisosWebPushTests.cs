@@ -55,6 +55,20 @@ public sealed class AvisosWebPushTests : IDisposable
     }
 
     [FactSoloWindows(MotivoDpapi)]
+    public void UnArchivoQueNoSePuedeAbrir_Da409()
+    {
+        Directory.CreateDirectory(_carpeta);
+        var ruta = Path.Combine(_carpeta, ClavesVapid.Archivo);
+        File.WriteAllBytes(ruta, [1, 2, 3]);
+        using (new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var error = Assert.Throws<ReglaNegocioException>(() => new ClavesVapid(_carpeta).Obtener());
+            Assert.Equal(MensajesAvisos.CodigoNoDisponibles, error.Codigo);
+        }
+        Assert.Equal([1, 2, 3], File.ReadAllBytes(ruta));
+    }
+
+    [FactSoloWindows(MotivoDpapi)]
     public async Task ElEmisor_MandaElAvisoCifradoYFirmado_AlServicioDelMovil()
     {
         var servicio = new ServicioAvisosDePrueba(HttpStatusCode.Created);

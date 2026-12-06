@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using System.Security.Cryptography;
 using RadarEmpleo.Domain;
 using RadarEmpleo.Services.Avisos;
 using RadarEmpleo.Services.Contratos;
@@ -246,6 +247,66 @@ public class AvisosServiceTests : ArnesSqliteTests
 
         Assert.Equal(("endpoint", ReglasAvisos.MensajeEndpoint), (error.Campo, error.Message));
         Assert.Empty(await SuscripcionesAsync());
+    }
+
+    [Fact]
+    public async Task UnaSuscripcionQueRevientaAlMandar_NoCortaLasDemas_NiLasYaAvisadasLoRecibenOtraVez()
+    {
+        await SuscritoAsync("Móvil de Ana");
+        await SuscritoAsync("Tableta de Ana", endpoint: Endpoint + "-roto");
+        await RecordatorioAsync(Nueve);
+        var servicio = new AvisosService(Factory, Reloj, new EmisorQueRevienta(_emisor, Endpoint + "-roto"), NullLogger<AvisosService>.Instance);
+
+        Assert.Equal(1, await servicio.EnviarResumenSiTocaAsync(_ct));
+        Reloj.AhoraUtc = Nueve.AddMinutes(10);
+        Assert.Equal(0, await servicio.EnviarResumenSiTocaAsync(_ct));
+
+        Assert.Equal([Endpoint], _emisor.Avisos.Select(a => a.Destino.Endpoint));
+        var suscripciones = await SuscripcionesAsync();
+        Assert.Equal(new DateOnly?[] { new DateOnly(2026, 10, 28), null }, suscripciones.Select(s => s.UltimoResumen));
+    }
+
+    [Fact]
+    public async Task Suscribir_UnMovilYaDesvinculado_Da409_SinGuardarNada()
+    {
+        var id = await MovilAsync(desvinculado: true);
+
+        var error = await Assert.ThrowsAsync<ReglaNegocioException>(() => _servicio.SuscribirAsync(id, Peticion(), _ct));
+
+        Assert.Equal((MensajesAvisos.MovilDesvinculado, "MovilNoVinculado"), (error.Message, error.Codigo));
+        Assert.Empty(await SuscripcionesAsync());
+    }
+
+    [Fact]
+    public async Task Suscribir_DosALaVezDelMismoMovil_QuedaUnaSola_ConLaUltima()
+    {
+        var id = await MovilAsync();
+        var servicio = new AvisosService(FactoryAntesDeGuardar(async () =>
+        {
+            // La otra petición la crea entre la lectura y el guardado de esta.
+            await using var db = CreateContext();
+            db.SuscripcionesAviso.Add(new SuscripcionAviso
+            {
+                DispositivoMovilId = id, Endpoint = Endpoint + "-otra", P256dh = ReglasAvisosTests.P256dh, Auth = ReglasAvisosTests.Auth,
+                FechaAlta = Nueve
+            });
+            await db.SaveChangesAsync(_ct);
+        }), Reloj, _emisor, NullLogger<AvisosService>.Instance);
+
+        await servicio.SuscribirAsync(id, Peticion(), _ct);
+
+        Assert.Equal(Endpoint, Assert.Single(await SuscripcionesAsync()).Endpoint);
+    }
+
+    /// <summary>Emisor que lanza al mandar a <paramref name="roto"/> (como un cifrado imposible) y pasa lo demás al falso.</summary>
+    private sealed class EmisorQueRevienta(EmisorAvisosFalso falso, string roto) : IEmisorAvisos
+    {
+        public string ClavePublica() => falso.ClavePublica();
+
+        public Task<ResultadoAviso> EnviarAsync(DestinoAviso destino, string contenido, TimeSpan vigencia, CancellationToken cancelacion) =>
+            destino.Endpoint == roto
+                ? throw new CryptographicException("El punto no está en la curva.")
+                : falso.EnviarAsync(destino, contenido, vigencia, cancelacion);
     }
 
     [Fact]

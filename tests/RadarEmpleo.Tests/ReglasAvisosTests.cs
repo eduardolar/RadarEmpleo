@@ -5,8 +5,11 @@ namespace RadarEmpleo.Tests;
 /// <summary><see cref="ReglasAvisos"/>: la hora del resumen (también los días del cambio de hora), su texto y las suscripciones que se admiten.</summary>
 public class ReglasAvisosTests
 {
-    /// <summary>Una clave pública de móvil con la forma buena (0x04 y 64 bytes) y un secreto de 16 bytes, inventados.</summary>
-    public const string P256dh = "BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    /// <summary>
+    /// Una clave pública de móvil buena (0x04 y el punto generador de P-256, que está en la curva) y un secreto de 16 bytes,
+    /// inventados.
+    /// </summary>
+    public const string P256dh = "BGsX0fLhLEJH-Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
     public const string Auth = "AAAAAAAAAAAAAAAAAAAAAA";
 
     [Theory]
@@ -74,6 +77,8 @@ public class ReglasAvisosTests
 
     [Theory]
     [InlineData(null, Auth, "keys.p256dh")]
+    // 0x04 y el punto (0, 0), que no está en la curva.
+    [InlineData("BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", Auth, "keys.p256dh")]
     [InlineData("CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", Auth, "keys.p256dh")]
     [InlineData("BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", Auth, "keys.p256dh")]
     [InlineData("BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", Auth, "keys.p256dh")]

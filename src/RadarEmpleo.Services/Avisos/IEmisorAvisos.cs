@@ -38,6 +38,7 @@ public static class MensajesAvisos
     public const string NoDisponibles = "Los avisos no funcionan en este PC.";
     public const string CodigoNoDisponibles = "AvisosNoDisponibles";
     public const string SoloMovil = "Los avisos se activan desde el móvil, en Ajustes.";
+    public const string MovilDesvinculado = "Este móvil ya no está vinculado. Vincúlalo otra vez desde Ajustes, en el PC.";
 }
 
 /// <summary>

@@ -41,7 +41,7 @@ public sealed class ClavesVapid(string carpeta)
             {
                 datos = ProtectedData.Unprotect(File.ReadAllBytes(Ruta), Entropia, DataProtectionScope.CurrentUser);
             }
-            catch (CryptographicException)
+            catch (Exception e) when (e is CryptographicException or IOException or UnauthorizedAccessException)
             {
                 datos = [];
             }
