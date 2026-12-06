@@ -82,7 +82,7 @@ const NO_SE_HA_PODIDO: Record<Accion, (p: Preparacion) => string> = {
       ? 'No se ha podido volver a copiar los documentos'
       : 'No se ha podido reintentar',
   'usar-igualmente': () => 'No se ha podido dejarla así',
-  'volver-a-revisar': () => 'No se ha podido volver a revisar',
+  'volver-a-revisar': () => 'No se ha podido pedir otra revisión',
   'corregir-CV': () => `No se ha podido sacar el PDF ${DEL_DOCUMENTO.CV}`,
   'corregir-Carta': () => `No se ha podido sacar el PDF ${DEL_DOCUMENTO.Carta}`,
 };
@@ -208,10 +208,9 @@ export class PanelPreparacion {
 
   protected readonly titulo = computed(() => {
     const p = this.preparacion();
-    if (p.activa && !this.perdida()) {
-      return p.revisandoOtraVez
-        ? `Revisando otra vez ${documentosDe(p)}`
-        : `Preparando ${documentosDe(p)}`;
+    // Revisando otra vez ya lo dicen la frase y los pasos: el título sigue siendo el de la preparación
+    if (p.activa && !this.perdida() && !p.revisandoOtraVez) {
+      return `Preparando ${documentosDe(p)}`;
     }
     return p.conCarta ? 'Preparación del CV y la carta' : 'Preparación del CV';
   });
@@ -419,6 +418,7 @@ export class PanelPreparacion {
     textoGastoReintentar(
       this.preparacion(),
       this.puedeUsarIgualmente() && this.usarIgualmenteDisponible(),
+      this.conFallos() && this.puedeVolverARevisar(),
     ),
   );
   /**
@@ -433,9 +433,14 @@ export class PanelPreparacion {
       this.pasoEnvio() !== 'hecho',
   );
   protected readonly textoGastoVolverARevisar = TEXTO_GASTO_PEDIR_REVISION;
-  /** Por qué no salió la última «Volver a revisar»: en reposo, también en el móvil y la demo */
+  /**
+   * Por qué no salió la última «Pedir otra revisión»: en reposo, también en solo lectura (sin agentes: el móvil, la
+   * demo). Ya enviada no viene a cuento
+   */
   protected readonly avisoRevision = computed(() =>
-    this.lista() || this.conFallos() ? textoAvisoRevision(this.preparacion()) : null,
+    (this.lista() || this.conFallos()) && this.pasoEnvio() !== 'hecho'
+      ? textoAvisoRevision(this.preparacion())
+      : null,
   );
   protected readonly textoDuracion = TEXTO_DURACION_PREPARACION;
 
@@ -520,19 +525,18 @@ export class PanelPreparacion {
       return;
     }
     const p = this.preparacion();
-    const gastado = 'Lo que ya ha gastado de tu tope de hoy no se recupera.';
     confirmar(
       this.dialog,
       p.revisandoOtraVez
         ? {
             titulo: 'Cancelar la revisión',
-            mensaje: `Claude dejará de revisar otra vez ${documentosDe(p)} para ${this.empresa()} y la preparación quedará como estaba. ${gastado}`,
+            mensaje: `Claude dejará de revisar ${documentosDe(p)} para ${this.empresa()}; todo seguirá como estaba. Lo ya gastado de tu tope de hoy no se recupera.`,
             confirmar: 'Cancelar la revisión',
             cancelar: 'Seguir revisando',
           }
         : {
             titulo: 'Cancelar la preparación',
-            mensaje: `Claude dejará de preparar ${documentosDe(p)} para ${this.empresa()}. ${gastado}`,
+            mensaje: `Claude dejará de preparar ${documentosDe(p)} para ${this.empresa()}. Lo que ya ha gastado de tu tope de hoy no se recupera.`,
             confirmar: 'Cancelar la preparación',
             cancelar: 'Seguir preparando',
           },
