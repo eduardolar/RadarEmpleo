@@ -142,12 +142,50 @@ describe('HojaSolicitud', () => {
     expect(boton('Descartar')).toBeDefined();
   });
 
-  it('nunca abre la oferta sola, ni al cargar ni al copiar', async () => {
-    await crear(crearHoja());
-    boton('Copiar la carta')!.click();
-    await fixture.whenStable();
+  it('nunca abre la oferta sola: ni al cargar, ni al copiar, ni al decir que se envió', async () => {
+    // Cualquier clic en un enlace a otra pestaña, venga de donde venga, se cuenta y no navega
+    const abiertos: string[] = [];
+    const contar = (evento: Event): void => {
+      const enlace = (evento.target as Element).closest('a[target="_blank"]');
+      if (enlace) {
+        abiertos.push(enlace.getAttribute('href')!);
+        evento.preventDefault();
+      }
+    };
+    document.addEventListener('click', contar, true);
+    try {
+      await crear(crearHoja());
+      document.body.appendChild(elemento());
+      boton('Copiar la carta')!.click();
+      await fixture.whenStable();
+      boton('Ya la he enviado')!.click();
+      http.expectOne('/api/envios/5/ya-la-he-enviado').flush(portal({ estado: 'Enviada' }));
+      await fixture.whenStable();
+      expect(abiertos).toEqual([]);
+      expect(abrirVentana).not.toHaveBeenCalled();
 
-    expect(abrirVentana).not.toHaveBeenCalled();
+      // El contador funciona: al pulsar el enlace sí se cuenta
+      elemento().querySelector<HTMLAnchorElement>('.hoja-solicitud__oferta')!.click();
+      expect(abiertos).toEqual(['https://www.linkedin.example/jobs/view/123']);
+    } finally {
+      document.removeEventListener('click', contar, true);
+      elemento().remove();
+    }
+  });
+
+  it('la carta y las respuestas salen como texto aunque lleven HTML', async () => {
+    const trampa = '<img src="x" onerror="window.__xss = 1">';
+    await crear(
+      crearHoja({
+        textoCarta: trampa,
+        respuestasHabituales: [{ pregunta: trampa, respuesta: trampa }],
+      }),
+    );
+
+    expect(elemento().querySelector('img')).toBeNull();
+    expect(elemento().querySelector('.hoja-solicitud__carta')!.textContent).toContain(trampa);
+    expect(elemento().querySelector('dt')!.textContent).toBe(trampa);
+    expect((window as { __xss?: number }).__xss).toBeUndefined();
   });
 
   it('copia la carta y cada respuesta, y lo anuncia; si no puede, pide copiarlo a mano', async () => {
