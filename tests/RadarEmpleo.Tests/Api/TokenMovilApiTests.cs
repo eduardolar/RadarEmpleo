@@ -190,6 +190,8 @@ public sealed partial class TokenMovilApiTests
         Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Get, "/api/candidaturas")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Get, "/health")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Enviar(http, HttpMethod.Get, "/api/movil/dispositivos")).StatusCode);
+        var configuracion = await Leer(await Enviar(http, HttpMethod.Get, "/api/movil/configuracion"), HttpStatusCode.OK);
+        Assert.Equal(Direccion, configuracion.GetProperty("direccionRemota").GetString());
     }
 
     [Fact]
@@ -207,6 +209,7 @@ public sealed partial class TokenMovilApiTests
         foreach (var (metodo, url, json) in new[]
                  {
                      (HttpMethod.Get, "/api/movil/dispositivos", (string?)null),
+                     (HttpMethod.Get, "/api/movil/configuracion", null),
                      (HttpMethod.Post, "/api/movil/vinculos", """{"nombre":"Otro"}"""),
                      (HttpMethod.Delete, $"/api/movil/dispositivos/{movil.Id}", null)
                  })
@@ -284,11 +287,13 @@ public sealed partial class TokenMovilApiTests
     }
 
     [Fact]
-    public async Task Vincular_SinDireccionRemota_Da409ConCodigo()
+    public async Task SinDireccionRemota_LaConfiguracionVieneVacia_YVincularDa409ConCodigo()
     {
         using var fabrica = new FabricaApi();
         using var http = fabrica.CreateClient();
 
+        var configuracion = await http.GetFromJsonAsync<JsonElement>("/api/movil/configuracion");
+        Assert.Equal(JsonValueKind.Null, configuracion.GetProperty("direccionRemota").ValueKind);
         var error = await Leer(await http.PostAsJsonAsync("/api/movil/vinculos", new { nombre = "Móvil" }), HttpStatusCode.Conflict);
 
         Assert.Equal((DispositivosMovilMensajes.SinDireccion, CodigosMovil.SinDireccion),

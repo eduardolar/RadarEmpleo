@@ -40,6 +40,9 @@ public sealed record MovilVinculadoDto(int Id, string Nombre, string Token)
     public override string ToString() => $"{nameof(MovilVinculadoDto)} {{ {nameof(Id)} = {Id}, {nameof(Nombre)} = {Nombre}, {nameof(Token)} = *** }}";
 }
 
+/// <summary>Si se pueden vincular móviles: la dirección del PC en Tailscale, o null sin configurar.</summary>
+public sealed record ConfiguracionMovilDto(string? DireccionRemota);
+
 /// <summary>Un móvil vinculado en la lista de Ajustes del PC.</summary>
 public sealed record DispositivoMovilDto(int Id, string Nombre, DateTime FechaAlta, DateTime? UltimoUso);
 
