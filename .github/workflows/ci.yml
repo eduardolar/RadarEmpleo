@@ -38,7 +38,7 @@ jobs:
         run: dotnet restore RadarEmpleo.slnx
 
       - name: Compilar
-        run: dotnet build RadarEmpleo.slnx --no-restore --configuration Release
+        run: dotnet build RadarEmpleo.slnx --no-restore --configuration Release -warnaserror
 
       # Con Microsoft.Testing.Platform (global.json). Falla si se descubren menos tests de los esperados: subirlo según
       # crezca la suite.
