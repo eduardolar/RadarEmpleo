@@ -62,13 +62,24 @@ public static partial class ReglasFormulario
     public static bool EsTemaSensible(string pregunta) => Tema(pregunta) is not null;
 
     /// <summary>
-    /// El tema sensible del texto (el primero que aparece), o null si no es de ninguno. Sirve para no contestar una pregunta
-    /// de un tema con la respuesta habitual de otro.
+    /// El tema sensible del texto (el primero que aparece), o null si no es de ninguno.
     /// </summary>
     public static TemaSensible? Tema(string texto)
     {
         var encontrado = TemasSensibles().Match(TextoComparable.Normalizar(texto));
-        if (!encontrado.Success) return null;
+        return encontrado.Success ? TemaDe(encontrado) : null;
+    }
+
+    /// <summary>
+    /// Todos los temas sensibles del texto (vacío si no es de ninguno). Sirve para no contestar una pregunta con la respuesta
+    /// habitual de otra que no cubre todos sus temas: «¿Aceptas un salario de 20.000 €?» no se contesta con la de la
+    /// política de privacidad.
+    /// </summary>
+    public static IReadOnlySet<TemaSensible> Temas(string texto) =>
+        TemasSensibles().Matches(TextoComparable.Normalizar(texto)).Select(TemaDe).OfType<TemaSensible>().ToHashSet();
+
+    private static TemaSensible? TemaDe(Match encontrado)
+    {
         foreach (var tema in Enum.GetValues<TemaSensible>())
             if (encontrado.Groups[tema.ToString()].Success) return tema;
         return null;

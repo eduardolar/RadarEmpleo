@@ -90,6 +90,15 @@ public class ReglasFormularioTests
         Assert.True(ReglasFormulario.EsTemaSensible(pregunta));
     }
 
+    [Fact]
+    public void Temas_TodosLosDelTexto()
+    {
+        Assert.Equal([TemaSensible.Salario, TemaSensible.Consentimiento],
+            ReglasFormulario.Temas("¿Aceptas un salario de 20.000 € brutos?").Order());
+        Assert.Equal([TemaSensible.Consentimiento], ReglasFormulario.Temas("¿Aceptas la política de privacidad?"));
+        Assert.Empty(ReglasFormulario.Temas("¿Tienes carnet de conducir?"));
+    }
+
     [Theory]
     [InlineData("¿Cuántos años de experiencia tienes con .NET?")]
     [InlineData("¿Tienes carnet de conducir?")]

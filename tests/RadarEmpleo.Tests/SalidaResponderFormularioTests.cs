@@ -198,6 +198,25 @@ public class SalidaResponderFormularioTests
     }
 
     [Fact]
+    public void Validar_UnaPreguntaConVariosTemas_SoloConUnaRespuestaHabitualQueLosTengaTodos()
+    {
+        var datos = Datos with
+        {
+            Preguntas = ["¿Aceptas un salario de 20.000 € brutos?"],
+            Habituales = [new RespuestaHabitualDto("¿Aceptas la política de privacidad?", "Sí")]
+        };
+        var salida = Salida(R(1, "Sí", "RespuestasHabituales", "Sí"));
+
+        var conLaDePrivacidad = Assert.Single(SalidaResponderFormulario.Validar(salida, datos));
+        var conUnaDeSalario = Assert.Single(SalidaResponderFormulario.Validar(salida,
+            datos with { Habituales = [.. datos.Habituales, new RespuestaHabitualDto("¿Aceptas el salario de la oferta?", "Sí")] }));
+
+        Assert.Equal((EstadoRespuestaFormulario.NecesitaTuRespuesta, SalidaResponderFormulario.MotivoSensible),
+            (conLaDePrivacidad.Estado, conLaDePrivacidad.Motivo));
+        Assert.Equal((EstadoRespuestaFormulario.Revisala, "- **¿Aceptas el salario de la oferta?**: Sí"), (conUnaDeSalario.Estado, conUnaDeSalario.Cita));
+    }
+
+    [Fact]
     public void Validar_LosDecimalesCuentan_YLosSeparadoresDeMilesNo()
     {
         var datos = Datos with

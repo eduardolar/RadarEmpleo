@@ -12,7 +12,7 @@ namespace RadarEmpleo.Services.Agentes;
 /// es <see cref="MensajesEjecucion.SalidaNoValida"/>. Si lo cumple, cada pregunta queda así:
 /// <list type="bullet">
 /// <item>De un tema que contesta Eduardo (<see cref="ReglasFormulario.EsTemaSensible"/>): solo si la respuesta es literal una
-/// de sus respuestas habituales cuya pregunta es del mismo tema (<see cref="ReglasFormulario.Tema"/>), «Revísala» con esa
+/// de sus respuestas habituales cuya pregunta tiene todos sus temas (<see cref="ReglasFormulario.Temas"/>), «Revísala» con esa
 /// y, como cita, su línea como va en el perfil (para ver de cuál sale); si
 /// no, «Necesita tu respuesta» aunque Claude conteste.</item>
 /// <item>Si no, «Propuesta» solo si su <c>cita</c> está en su <c>fuente</c> (en las respuestas habituales, en la respuesta, no
@@ -68,12 +68,12 @@ public static partial class SalidaResponderFormulario
         RespuestaFormularioDto Necesita(string motivo) =>
             new(numero, pregunta, EstadoRespuestaFormulario.NecesitaTuRespuesta, null, null, null, motivo);
 
-        if (ReglasFormulario.Tema(pregunta) is { } tema)
+        if (ReglasFormulario.Temas(pregunta) is { Count: > 0 } temas)
         {
-            // Solo lo que él mismo escribió, tal cual, para una pregunta del mismo tema: Claude no elige ni retoca nada de
-            // estos temas, ni contesta el salario con la respuesta habitual del carnet.
+            // Solo lo que él mismo escribió, tal cual, para una pregunta con todos sus temas: Claude no elige ni retoca nada de
+            // estos temas, ni contesta el salario con la respuesta habitual del carnet o de la política de privacidad.
             var suya = leida?.Respuesta is { } respuesta
-                ? datos.Habituales.FirstOrDefault(h => ReglasFormulario.Tema(h.Pregunta) == tema
+                ? datos.Habituales.FirstOrDefault(h => ReglasFormulario.Temas(h.Pregunta).IsSupersetOf(temas)
                     && SalidaRevisar.Comparable(h.Respuesta) == SalidaRevisar.Comparable(respuesta))
                 : null;
             return suya is null
