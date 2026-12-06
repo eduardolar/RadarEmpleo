@@ -12,7 +12,7 @@ namespace RadarEmpleo.Services.Agentes;
 /// <list type="bullet">
 /// <item>De un tema que contesta Eduardo (<see cref="ReglasFormulario.EsTemaSensible"/>): solo si la respuesta es literal una
 /// de sus respuestas habituales cuya pregunta es del mismo tema (<see cref="ReglasFormulario.Tema"/>), «Revísala» con esa
-/// y, como cita, su pregunta y su respuesta (para ver de cuál sale); si
+/// y, como cita, su línea como va en el perfil (para ver de cuál sale); si
 /// no, «Necesita tu respuesta» aunque Claude conteste.</item>
 /// <item>Si no, «Propuesta» solo si su <c>cita</c> está en su <c>fuente</c> (en las respuestas habituales, en la respuesta, no
 /// en la pregunta) y la respalda (<see cref="Respalda"/>); si no, «Necesita tu respuesta».</item>
@@ -70,7 +70,7 @@ public static partial class SalidaResponderFormulario
             return suya is null
                 ? Necesita(MotivoSensible)
                 : new(numero, pregunta, EstadoRespuestaFormulario.Revisala, suya.Respuesta, FuenteRespuesta.RespuestasHabituales,
-                    $"{suya.Pregunta}: {suya.Respuesta}", null);
+                    PromptResponderFormulario.LineaHabitual(suya), null);
         }
         if (leida is null) return Necesita(MotivoSinContestar);
         if (leida is not { NecesitaTuAyuda: false, Respuesta.Length: > 0, Fuente: { } fuente, Cita: { } cita }) return Necesita(MotivoSinDatos);
@@ -102,8 +102,8 @@ public static partial class SalidaResponderFormulario
     private static IEnumerable<string> Fuente(FuenteRespuesta fuente, DatosResponderFormulario datos) => fuente switch
     {
         FuenteRespuesta.RespuestasHabituales => datos.Habituales.Select(h => h.Respuesta),
-        FuenteRespuesta.Perfil => [datos.Perfil],
-        _ => datos.Cv is { } cv ? [cv] : []
+        FuenteRespuesta.Perfil => [PromptResponderFormulario.Texto(datos.Perfil)],
+        _ => datos.Cv is { } cv ? [PromptResponderFormulario.Texto(cv)] : []
     };
 
     /// <summary>Las respuestas por su número (la primera de cada uno; las de un número que no se preguntó no cuentan), o null.</summary>

@@ -39,9 +39,9 @@ public static class PromptResponderFormulario
     public static string Montar(DatosResponderFormulario datos, Func<string>? nuevaClave = null)
     {
         var preguntas = string.Join('\n', datos.Preguntas.Select((p, i) => $"{N(i + 1)}. {p}"));
-        var habituales = string.Join('\n', datos.Habituales.Select(h => $"- **{h.Pregunta}**: {h.Respuesta}"));
-        var perfil = PlantillaPrompt.Normalizar(datos.Perfil, unaLinea: false, neutralizar: false);
-        var cv = PlantillaPrompt.Normalizar(datos.Cv, unaLinea: false, neutralizar: false);
+        var habituales = string.Join('\n', datos.Habituales.Select(LineaHabitual));
+        var perfil = Texto(datos.Perfil);
+        var cv = Texto(datos.Cv);
         return PlantillaPrompt.RellenarPorSecciones(Prompts.Plantilla(DefinicionesTareas.ResponderFormulario), new Dictionary<string, DatoPrompt>
         {
             ["empresa"] = new(datos.Empresa, 200),
@@ -56,6 +56,12 @@ public static class PromptResponderFormulario
             ["cv"] = new(cv.Length == 0 ? CvSinLeer : cv, LargoCv, UnaLinea: false)
         }, nuevaClave);
     }
+
+    /// <summary>Una respuesta habitual como va al prompt, igual que en el perfil: «- **Pregunta**: respuesta».</summary>
+    public static string LineaHabitual(RespuestaHabitualDto habitual) => $"- **{habitual.Pregunta}**: {habitual.Respuesta}";
+
+    /// <summary>El perfil o el CV como van al prompt (sin invisibles y en NFKC, sin recortar): donde se busca la cita.</summary>
+    public static string Texto(string? texto) => PlantillaPrompt.Normalizar(texto, unaLinea: false, neutralizar: false);
 
     private static string Lectura(string texto, int largo) =>
         texto.Length > largo ? "solo el principio: es más largo de lo que cabe aquí" : "completo";

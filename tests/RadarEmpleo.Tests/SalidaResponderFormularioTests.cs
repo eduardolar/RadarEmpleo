@@ -106,7 +106,7 @@ public class SalidaResponderFormularioTests
             R(4, "Sí", "Cv", "C# y SQL Server")), Datos);
 
         Assert.Equal(new RespuestaFormularioDto(2, "¿Cuál es tu expectativa salarial?", EstadoRespuestaFormulario.Revisala,
-            "Entre 24.000 y 26.000 € brutos.", FuenteRespuesta.RespuestasHabituales, "Salario: Entre 24.000 y 26.000 € brutos.", null), respuestas[1]);
+            "Entre 24.000 y 26.000 € brutos.", FuenteRespuesta.RespuestasHabituales, "- **Salario**: Entre 24.000 y 26.000 € brutos.", null), respuestas[1]);
         Assert.Equal([SalidaResponderFormulario.MotivoSinContestar, SalidaResponderFormulario.MotivoSinDatos, SalidaResponderFormulario.MotivoSinDatos,
                 SalidaResponderFormulario.MotivoSensible],
             new[] { 0, 2, 3, 4 }.Select(i => respuestas[i].Motivo));
@@ -145,7 +145,7 @@ public class SalidaResponderFormularioTests
             datos with { Habituales = [.. datos.Habituales, new RespuestaHabitualDto("Política de privacidad", "Sí")] }));
 
         Assert.Equal((EstadoRespuestaFormulario.NecesitaTuRespuesta, SalidaResponderFormulario.MotivoSensible), (conLaDelCoche.Estado, conLaDelCoche.Motivo));
-        Assert.Equal((EstadoRespuestaFormulario.Revisala, "Política de privacidad: Sí"), (conLaDePrivacidad.Estado, conLaDePrivacidad.Cita));
+        Assert.Equal((EstadoRespuestaFormulario.Revisala, "- **Política de privacidad**: Sí"), (conLaDePrivacidad.Estado, conLaDePrivacidad.Cita));
     }
 
     public static TheoryData<string> SalidasNoValidas => new()
