@@ -150,7 +150,7 @@ public static class EditorDocx
                 i++;
                 continue;
             }
-            if (char.IsSurrogate(c) || c is '￾' or '￿' || (char.IsControl(c) && c is not ('\t' or '\n')))
+            if (char.IsSurrogate(c) || c is '\uFFFE' or '\uFFFF' || (char.IsControl(c) && c is not ('\t' or '\n')))
                 return false;
         }
         return true;
