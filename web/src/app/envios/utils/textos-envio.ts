@@ -35,7 +35,9 @@ export const TEXTO_PERFIL_CAMBIADO_RESPUESTA =
 export const TEXTO_UNA_LINEA = 'Tiene que ir en una sola línea.';
 export const TEXTO_RESPUESTA_NO_GUARDABLE =
   'Esta no se puede guardar así en tus respuestas habituales. Escríbela en tu perfil.';
-export const TEXTO_REVISALA = 'Es un tema que decides tú: comprueba que sigue valiendo.';
+export const TEXTO_REVISALA = 'Comprueba que sigue valiendo.';
+/** La etiqueta de una que has contestado y guardado */
+export const TEXTO_CONTESTADA = 'Contestada';
 
 export const ETIQUETA_RESPUESTA: Record<EstadoRespuestaFormulario, string> = {
   Propuesta: 'Propuesta',
@@ -61,15 +63,15 @@ export function origenRespuesta(r: Pick<RespuestaFormulario, 'fuente' | 'cita'>)
   return r.cita && r.fuente !== 'RespuestasHabituales' ? `${de}: «${r.cita}»` : de;
 }
 
-/** «Claude ha respondido 5 preguntas. 2 necesitan tu respuesta.» */
+/** «4 respuestas. 2 tienes que contestarlas tú.» */
 export function resumenRespuestas(respuestas: readonly RespuestaFormulario[]): string {
   const n = respuestas.length;
   const tuyas = respuestas.filter((r) => r.estado === 'NecesitaTuRespuesta').length;
-  const total = `Claude ha respondido ${n === 1 ? '1 pregunta' : `${n} preguntas`}.`;
+  const total = `${n} ${n === 1 ? 'respuesta' : 'respuestas'}.`;
   if (tuyas === 0) {
     return total;
   }
-  return `${total} ${tuyas === 1 ? '1 necesita' : `${tuyas} necesitan`} tu respuesta.`;
+  return `${total} ${tuyas} tienes que ${tuyas === 1 ? 'contestarla' : 'contestarlas'} tú.`;
 }
 
 /** «LinkedIn», «InfoJobs», «la web de la empresa» (o «el correo») */

@@ -18,6 +18,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInput, MatInputModule } from '@angular/material/input';
 import { catchError, filter, finalize, map, switchMap, throwError } from 'rxjs';
@@ -30,6 +31,10 @@ import { ErrorApi } from '../../../core/interfaces/error-api.interface';
 import { MAXIMO_RESPUESTA } from '../../../perfil/components/respuestas-habituales/respuestas-habituales';
 import { CODIGOS_PERFIL } from '../../../perfil/interfaces/perfil.interface';
 import { PerfilService } from '../../../perfil/services/perfil.service';
+import {
+  confirmar,
+  DatosConfirmacion,
+} from '../../../shared/components/dialogo-confirmacion/dialogo-confirmacion';
 import { AvisosService } from '../../../shared/services/avisos.service';
 import { conMillares } from '../../../shared/utils/millares';
 import {
@@ -50,6 +55,7 @@ import {
   MAXIMO_PREGUNTAS,
   origenRespuesta,
   resumenRespuestas,
+  TEXTO_CONTESTADA,
   TEXTO_PERFIL_CAMBIADO_RESPUESTA,
   TEXTO_RESPUESTA_NO_GUARDABLE,
   TEXTO_REVISALA,
@@ -63,9 +69,17 @@ import {
 /** El presupuesto de ResponderFormulario (DefinicionesTareas): si no cabe en lo que queda hoy, no se lanza */
 export const PRESUPUESTO_RESPONDER_USD = 0.3;
 
+export const CONFIRMAR_VOLVER_A_RESPONDER: DatosConfirmacion = {
+  titulo: '¿Volver a responder?',
+  mensaje: 'Se borrará lo que has escrito sin guardar.',
+  confirmar: 'Volver a responder',
+  cancelar: 'Cancelar',
+};
+
 const COLOR_ETIQUETA: Record<RespuestaFormulario['estado'], string> = {
   Propuesta: 'bg-ok-suave text-on-ok',
-  Revisala: 'bg-fosforito-suave text-on-fosforito-suave',
+  // Revísala va en ámbar en la plantilla (los colores de «Entrevista»)
+  Revisala: '',
   NecesitaTuRespuesta: 'bg-error/8 text-error',
 };
 
@@ -86,6 +100,7 @@ export class PreguntasFormulario {
   private readonly envios = inject(EnviosService);
   private readonly perfil = inject(PerfilService);
   private readonly avisos = inject(AvisosService);
+  private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly documento = inject(DOCUMENT);
@@ -101,6 +116,7 @@ export class PreguntasFormulario {
   protected readonly avisoGasto = AVISO_GASTO;
   protected readonly textoTope = TEXTO_TOPE_AGOTADO;
   protected readonly textoRevisala = TEXTO_REVISALA;
+  protected readonly textoContestada = TEXTO_CONTESTADA;
   protected readonly etiqueta = ETIQUETA_RESPUESTA;
   protected readonly colorEtiqueta = COLOR_ETIQUETA;
   protected readonly origen = origenRespuesta;
@@ -148,6 +164,27 @@ export class PreguntasFormulario {
     number | null,
     { numero: number; mensaje: string } | null
   >({ source: this.tanda, computation: () => null });
+  /** Con respuestas, el cuadro de pegar se pliega hasta pulsar «Cambiar las preguntas» */
+  private readonly desplegado = linkedSignal<number | null, boolean>({
+    source: this.tanda,
+    computation: () => false,
+  });
+  protected readonly verCampo = computed(() => this.resultado() === null || this.desplegado());
+  protected readonly textoResponder = computed(() =>
+    this.lanzando()
+      ? 'Enviando…'
+      : this.resultado() !== null
+        ? 'Volver a responder'
+        : 'Responder con Claude',
+  );
+  protected readonly resumen = computed(() => {
+    const r = this.resultado();
+    return r ? resumenRespuestas(r.respuestas) : null;
+  });
+  /** Lo escrito en «Tu respuesta» que se perdería al volver a responder */
+  private readonly hayEscritasSinGuardar = computed(() =>
+    [...this.escritas()].some(([n, texto]) => texto.trim() !== '' && !this.guardadas().has(n)),
+  );
   protected readonly ultimaCopiada = linkedSignal<number | null, number | null>({
     source: this.tanda,
     computation: () => null,
@@ -233,14 +270,30 @@ export class PreguntasFormulario {
     return this.escritas().get(numero) ?? '';
   }
 
+  protected cambiarPreguntas(): void {
+    this.desplegado.set(true);
+    this.enfocar('#preguntas-formulario-texto');
+  }
+
   protected pedir(): void {
     if (this.lanzando() || this.topeAgotado()) {
       return;
     }
+    if (this.hayEscritasSinGuardar()) {
+      confirmar(this.dialog, CONFIRMAR_VOLVER_A_RESPONDER)
+        .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
+        .subscribe(() => this.lanzar());
+      return;
+    }
+    this.lanzar();
+  }
+
+  private lanzar(): void {
     const preguntas = this.texto().trim();
     this.errorPedir.set(null);
     if (!preguntas) {
       this.errorPedir.set(TEXTO_SIN_PREGUNTAS);
+      this.desplegado.set(true);
       this.enfocar('#preguntas-formulario-texto');
       return;
     }
@@ -320,6 +373,8 @@ export class PreguntasFormulario {
           this.anuncio.set(`Respuesta ${r.numero} guardada en tus respuestas habituales.`);
           if (!this.destroyRef.destroyed) {
             this.guardada.emit();
+            // El botón se va: el foco, a la confirmación
+            this.enfocarSiSeCae(`#guardada-${r.numero}`);
           }
         },
         error: (error: ErrorApi) => {
@@ -383,8 +438,10 @@ export class PreguntasFormulario {
           this.errorPedir.set(null);
           this.resultado.set(resultado);
           if (alTerminar) {
-            this.anuncio.set(resumenRespuestas(resultado.respuestas));
-            this.enfocarSiSeCae('#respuesta-formulario-1');
+            this.anuncio.set('');
+            // A la primera que tienes que contestar; si no hay, a la primera
+            const tuya = resultado.respuestas.find((x) => x.estado === 'NecesitaTuRespuesta');
+            this.enfocarSiSeCae(tuya ? `#tu-respuesta-${tuya.numero}` : `#respuesta-formulario-1`);
           }
         },
         error: (error: ErrorApi) => {

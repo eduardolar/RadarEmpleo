@@ -5,39 +5,48 @@
     </h4>
 
     @if (verFormulario()) {
-      <mat-form-field
-        floatLabel="always"
-        appearance="outline"
-        subscriptSizing="dynamic"
-        class="w-full"
-      >
-        <mat-label>Pega las preguntas del formulario</mat-label>
-        <textarea
-          matInput
-          id="preguntas-formulario-texto"
-          rows="4"
-          [attr.maxlength]="largoPreguntas"
-          [value]="texto()"
-          [readonly]="lanzando()"
-          (input)="alEscribir($event)"
-        ></textarea>
-        <mat-hint>Una por línea, hasta {{ maximoPreguntas }}.</mat-hint>
-        <mat-hint align="end" class="whitespace-nowrap"
-          >{{ texto().length }}/{{ textoLargoPreguntas }}</mat-hint
+      @if (verCampo()) {
+        <mat-form-field
+          floatLabel="always"
+          appearance="outline"
+          subscriptSizing="dynamic"
+          class="w-full"
         >
-      </mat-form-field>
+          <mat-label>Pega las preguntas del formulario</mat-label>
+          <textarea
+            matInput
+            id="preguntas-formulario-texto"
+            rows="4"
+            [attr.maxlength]="largoPreguntas"
+            [value]="texto()"
+            [readonly]="lanzando()"
+            (input)="alEscribir($event)"
+          ></textarea>
+          <mat-hint>Una por línea, hasta {{ maximoPreguntas }}.</mat-hint>
+          <mat-hint align="end" class="whitespace-nowrap"
+            >{{ texto().length }}/{{ textoLargoPreguntas }}</mat-hint
+          >
+        </mat-form-field>
+      }
       <div>
-        <button
-          mat-stroked-button
-          type="button"
-          class="preguntas-formulario__responder min-h-12"
-          disabledInteractive
-          [disabled]="lanzando() || topeAgotado()"
-          [attr.aria-describedby]="topeAgotado() ? 'preguntas-formulario-tope' : null"
-          (click)="pedir()"
-        >
-          {{ lanzando() ? 'Enviando…' : 'Responder con Claude' }}
-        </button>
+        <div class="flex flex-wrap gap-x-2 gap-y-1">
+          <button
+            mat-stroked-button
+            type="button"
+            class="preguntas-formulario__responder min-h-12"
+            disabledInteractive
+            [disabled]="lanzando() || topeAgotado()"
+            [attr.aria-describedby]="topeAgotado() ? 'preguntas-formulario-tope' : null"
+            (click)="pedir()"
+          >
+            {{ textoResponder() }}
+          </button>
+          @if (!verCampo()) {
+            <button mat-button type="button" class="min-h-12" (click)="cambiarPreguntas()">
+              Cambiar las preguntas
+            </button>
+          }
+        </div>
         @if (topeAgotado()) {
           <p id="preguntas-formulario-tope" class="mt-1 text-on-surface-variant">
             {{ textoTope }}
@@ -67,21 +76,40 @@
       />
     }
 
+    <!-- Siempre en el DOM: una región recién insertada no siempre se anuncia; vacía no ocupa -->
+    <p class="preguntas-formulario__resumen font-medium empty:hidden" role="status">
+      @if (resumen(); as texto) {
+        {{ texto }}
+      }
+    </p>
+
     @if (resultado(); as r) {
       <ol class="preguntas-formulario__respuestas space-y-3">
         @for (p of r.respuestas; track p.numero) {
-          <li class="rounded-md border border-borde-fino p-3" [attr.data-estado]="p.estado">
-            <div class="flex flex-wrap items-start gap-2">
+          <li class="rounded-md border border-borde-fino p-3" [attr.data-respuesta]="p.estado">
+            <!-- En el móvil, la etiqueta encima de la pregunta -->
+            <div class="flex flex-col-reverse items-start gap-2 sm:flex-row">
               <h5
-                class="min-w-0 flex-1 font-medium [overflow-wrap:anywhere] focus:outline-none"
+                class="min-w-0 font-medium [overflow-wrap:anywhere] focus:outline-none sm:flex-1"
                 tabindex="-1"
                 [id]="'respuesta-formulario-' + p.numero"
               >
                 {{ p.numero }}. {{ p.pregunta }}
               </h5>
-              <span class="insignia" [class]="colorEtiqueta[p.estado]">
-                <span class="insignia-texto">{{ etiqueta[p.estado] }}</span>
-              </span>
+              @if (guardadas().has(p.numero)) {
+                <span class="insignia bg-ok-suave text-on-ok">
+                  <span class="insignia-texto">{{ textoContestada }}</span>
+                </span>
+              } @else if (p.estado === 'Revisala') {
+                <!-- El ámbar de los avisos: el del estado «Entrevista» -->
+                <span class="insignia bg-estado-suave text-on-estado" data-estado="Entrevista">
+                  <span class="insignia-texto">{{ etiqueta[p.estado] }}</span>
+                </span>
+              } @else {
+                <span class="insignia" [class]="colorEtiqueta[p.estado]">
+                  <span class="insignia-texto">{{ etiqueta[p.estado] }}</span>
+                </span>
+              }
             </div>
 
             @if (p.respuesta; as respuesta) {
@@ -126,45 +154,59 @@
                   (input)="alEscribirRespuesta(p.numero, $event)"
                 ></textarea>
               </mat-form-field>
-              <div class="mt-1 flex flex-wrap gap-x-2">
-                <button
-                  mat-button
-                  type="button"
-                  class="min-h-12"
-                  disabledInteractive
-                  [disabled]="!escrita(p.numero).trim()"
-                  [attr.aria-label]="
-                    (ultimaCopiada() === p.numero
-                      ? 'Copiada la respuesta '
-                      : 'Copiar la respuesta ') + p.numero
-                  "
-                  (click)="copiarEscrita(p.numero)"
-                >
-                  {{ ultimaCopiada() === p.numero ? 'Copiada' : 'Copiar' }}
-                </button>
-                <button
-                  mat-button
-                  type="button"
-                  class="preguntas-formulario__guardar min-h-12"
-                  disabledInteractive
-                  [disabled]="
-                    !escrita(p.numero).trim() || guardando() !== null || guardadas().has(p.numero)
-                  "
-                  [attr.aria-label]="
-                    guardadas().has(p.numero)
-                      ? 'Respuesta ' + p.numero + ' guardada en tus respuestas habituales'
-                      : 'Guardar la respuesta ' + p.numero + ' en mis respuestas habituales'
-                  "
-                  (click)="guardar(p)"
-                >
-                  {{
-                    guardando() === p.numero
-                      ? 'Guardando…'
-                      : guardadas().has(p.numero)
-                        ? 'Guardada'
+              <div class="mt-1 flex flex-wrap items-center gap-x-2">
+                @if (escrita(p.numero).trim()) {
+                  <button
+                    mat-button
+                    type="button"
+                    class="min-h-12"
+                    [attr.aria-label]="
+                      (ultimaCopiada() === p.numero
+                        ? 'Copiada la respuesta '
+                        : 'Copiar la respuesta ') + p.numero
+                    "
+                    (click)="copiarEscrita(p.numero)"
+                  >
+                    {{ ultimaCopiada() === p.numero ? 'Copiada' : 'Copiar' }}
+                  </button>
+                }
+                @if (guardadas().has(p.numero)) {
+                  <p
+                    class="preguntas-formulario__guardada inline-flex min-h-12 items-center gap-1.5 font-medium text-on-ok focus:outline-none"
+                    tabindex="-1"
+                    [id]="'guardada-' + p.numero"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.2"
+                      class="h-4 w-4 shrink-0"
+                    >
+                      <path stroke-linecap="square" d="m4 10.5 4 4 8-9" />
+                    </svg>
+                    Guardada en tus respuestas habituales
+                  </p>
+                } @else {
+                  <button
+                    mat-button
+                    type="button"
+                    class="preguntas-formulario__guardar min-h-12"
+                    disabledInteractive
+                    [disabled]="!escrita(p.numero).trim() || guardando() !== null"
+                    [attr.aria-label]="
+                      'Guardar la respuesta ' + p.numero + ' en mis respuestas habituales'
+                    "
+                    (click)="guardar(p)"
+                  >
+                    {{
+                      guardando() === p.numero
+                        ? 'Guardando…'
                         : 'Guardar en mis respuestas habituales'
-                  }}
-                </button>
+                    }}
+                  </button>
+                }
               </div>
               @if (errorGuardar(); as fallo) {
                 @if (fallo.numero === p.numero) {
@@ -183,7 +225,7 @@
       </ol>
     }
 
-    <!-- Siempre en el DOM: una región recién insertada no siempre se anuncia -->
+    <!-- Lo copiado y lo guardado. Siempre en el DOM: una región recién insertada no siempre se anuncia -->
     <p class="preguntas-formulario__estado text-on-surface-variant" role="status">
       {{ anuncio() }}
     </p>

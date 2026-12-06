@@ -1,6 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
+import { of } from 'rxjs';
 import { EjecucionAgente } from '../../../agentes/interfaces/ejecucion.interface';
 import { INTERVALO_SEGUIMIENTO_MS } from '../../../agentes/services/agentes.service';
 import {
@@ -22,7 +24,7 @@ import {
   TEXTO_TOPE_AGOTADO,
   TEXTO_UNA_LINEA,
 } from '../../utils/textos-envio';
-import { PreguntasFormulario } from './preguntas-formulario';
+import { CONFIRMAR_VOLVER_A_RESPONDER, PreguntasFormulario } from './preguntas-formulario';
 
 const URL_EJECUCIONES = '/api/agentes/ejecuciones';
 const URL_PREGUNTAS = '/api/envios/5/preguntas';
@@ -63,7 +65,7 @@ const RESPUESTAS: RespuestasFormulario = {
       respuesta: null,
       fuente: null,
       cita: null,
-      motivo: 'Es un tema que contestas tú.',
+      motivo: 'Esta la contestas tú.',
     },
   ],
 };
@@ -73,8 +75,12 @@ describe('PreguntasFormulario', () => {
   let http: HttpTestingController;
   let avisos: { exito: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
   let escribir: ReturnType<typeof vi.fn>;
+  let abrirDialogo: ReturnType<typeof vi.fn>;
+  let respuestaDialogo: boolean;
 
   beforeEach(() => {
+    respuestaDialogo = true;
+    abrirDialogo = vi.fn(() => ({ afterClosed: () => of(respuestaDialogo) }));
     avisos = { exito: vi.fn(), error: vi.fn() };
     escribir = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, 'clipboard', {
@@ -87,6 +93,7 @@ describe('PreguntasFormulario', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: AvisosService, useValue: avisos },
+        { provide: MatDialog, useValue: { open: abrirDialogo } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -202,11 +209,18 @@ describe('PreguntasFormulario', () => {
     expect(document.activeElement?.id).toBe('preguntas-formulario-texto');
   });
 
-  it('al terminar enseña cada respuesta con su estado, lo anuncia y pasa el foco a la primera', async () => {
+  it('al terminar enseña el resumen arriba, cada respuesta con su estado y el foco en la primera que contestas tú', async () => {
     await conRespuestas();
 
-    expect(estado()).toBe('Claude ha respondido 3 preguntas. 1 necesita tu respuesta.');
-    expect(document.activeElement?.id).toBe('respuesta-formulario-1');
+    const resumen = elemento().querySelector('.preguntas-formulario__resumen')!;
+    expect(resumen.getAttribute('role')).toBe('status');
+    expect(resumen.textContent!.trim()).toBe('3 respuestas. 1 tienes que contestarla tú.');
+    expect(
+      resumen.compareDocumentPosition(elemento().querySelector('ol')!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(estado()).toBe('');
+    expect(document.activeElement?.id).toBe('tu-respuesta-3');
     expect(elemento().querySelector('app-estado-ejecucion')).toBeNull();
 
     const propuesta = respuesta(1).textContent!;
@@ -214,13 +228,66 @@ describe('PreguntasFormulario', () => {
     expect(propuesta).toContain('De tu CV: «Angular (2021-2025)»');
     const revisala = respuesta(2).textContent!;
     expect(revisala).toContain('Revísala');
-    expect(revisala).toContain('comprueba que sigue valiendo');
+    expect(revisala).toContain('Comprueba que sigue valiendo.');
+    expect(respuesta(2).querySelector('.insignia')!.getAttribute('data-estado')).toBe('Entrevista');
     const tuya = respuesta(3);
     expect(tuya.textContent).toContain('Necesita tu respuesta');
-    expect(tuya.textContent).toContain('Es un tema que contestas tú.');
+    expect(tuya.textContent).toContain('Esta la contestas tú.');
     expect(tuya.querySelector('textarea')).not.toBeNull();
-    // Se pueden pegar otras
-    expect(boton('Responder con Claude')).toBeDefined();
+    // Se pueden pegar otras: el cuadro, plegado
+    expect(boton('Volver a responder')).toBeDefined();
+    expect(elemento().querySelector('#preguntas-formulario-texto')).toBeNull();
+    await pulsar(boton('Cambiar las preguntas')!);
+    expect(document.activeElement?.id).toBe('preguntas-formulario-texto');
+    expect(boton('Cambiar las preguntas')).toBeUndefined();
+  });
+
+  it('una que salió sola no la contestas tú: el foco va a la primera', async () => {
+    await abrir();
+    await pegarYResponder();
+    http.expectOne(URL_PREGUNTAS).flush(responder(), { status: 202, statusText: 'Accepted' });
+    await pasan(INTERVALO_SEGUIMIENTO_MS);
+    http.expectOne(`${URL_EJECUCIONES}/9`).flush(responder({ estado: 'Ok' }));
+    await pasan(MARGEN_PINTADO_MS);
+    http.expectOne('/api/agentes/estado').flush(crearEstadoAgentes());
+    http
+      .expectOne(`${URL_PREGUNTAS}/9`)
+      .flush({ ...RESPUESTAS, respuestas: RESPUESTAS.respuestas.slice(0, 1) });
+    await pasan(MARGEN_PINTADO_MS);
+
+    expect(elemento().querySelector('.preguntas-formulario__resumen')!.textContent!.trim()).toBe(
+      '1 respuesta.',
+    );
+    expect(document.activeElement?.id).toBe('respuesta-formulario-1');
+  });
+
+  it('«Volver a responder» pregunta antes si hay algo escrito sin guardar', async () => {
+    await conRespuestas();
+    await escribirEn(respuesta(3).querySelector('textarea')!, '40.000 €');
+    respuestaDialogo = false;
+    await pulsar(boton('Volver a responder')!);
+    expect(abrirDialogo).toHaveBeenCalledTimes(1);
+    expect(abrirDialogo.mock.calls[0][1].data).toEqual(CONFIRMAR_VOLVER_A_RESPONDER);
+    http.expectNone(URL_PREGUNTAS);
+
+    respuestaDialogo = true;
+    await pulsar(boton('Volver a responder')!);
+    http.expectOne(URL_PREGUNTAS).flush(responder({ id: 10 }), {
+      status: 202,
+      statusText: 'Accepted',
+    });
+    await pasan(MARGEN_PINTADO_MS);
+    expect(elemento().querySelector('ol')).toBeNull();
+  });
+
+  it('«Volver a responder» sin nada escrito no pregunta', async () => {
+    await conRespuestas();
+    await pulsar(boton('Volver a responder')!);
+    expect(abrirDialogo).not.toHaveBeenCalled();
+    http.expectOne(URL_PREGUNTAS).flush(responder({ id: 10 }), {
+      status: 202,
+      statusText: 'Accepted',
+    });
   });
 
   it('copia la respuesta propuesta y la escrita, y lo anuncia', async () => {
@@ -230,12 +297,12 @@ describe('PreguntasFormulario', () => {
     expect(estado()).toBe('Respuesta 1 copiada.');
     expect(respuesta(1).querySelector('button')!.textContent!.trim()).toBe('Copiada');
 
-    const copiarTuya = respuesta(3).querySelector('button')!;
-    expect(copiarTuya.getAttribute('aria-disabled')).toBe('true');
-    await pulsar(copiarTuya);
-    expect(escribir).toHaveBeenCalledTimes(1);
+    // Sin texto no hay nada que copiar
+    const copiarTuya = () =>
+      [...respuesta(3).querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Copiar');
+    expect(copiarTuya()).toBeUndefined();
     await escribirEn(respuesta(3).querySelector('textarea')!, ' 40.000 € brutos al año ');
-    await pulsar(respuesta(3).querySelector('button')!);
+    await pulsar(copiarTuya()!);
     expect(escribir).toHaveBeenLastCalledWith('40.000 € brutos al año');
   });
 
@@ -257,7 +324,12 @@ describe('PreguntasFormulario', () => {
     peticion.flush(crearPerfil({ editable: true }));
     await pasan(MARGEN_PINTADO_MS);
 
-    expect(boton('Guardada')!.getAttribute('aria-disabled')).toBe('true');
+    // Una confirmación, no un botón: el foco pasa a ella y la etiqueta dice «Contestada»
+    expect(boton('Guardar en mis respuestas habituales')).toBeUndefined();
+    const confirmacion = respuesta(3).querySelector('.preguntas-formulario__guardada')!;
+    expect(confirmacion.textContent).toContain('Guardada en tus respuestas habituales');
+    expect(document.activeElement).toBe(confirmacion);
+    expect(respuesta(3).querySelector('.insignia')!.textContent!.trim()).toBe('Contestada');
     expect(estado()).toBe('Respuesta 3 guardada en tus respuestas habituales.');
     expect(guardada).toHaveBeenCalledTimes(1);
   });
