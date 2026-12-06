@@ -156,6 +156,34 @@ public sealed partial class TokenMovilApiTests
     }
 
     /// <summary>
+    /// Cada 401 del remoto deja en el log el método, la ruta y la IP: la última de <c>X-Forwarded-For</c> (la que pone
+    /// <c>tailscale serve</c>) si es una IP; si no, la de la conexión. Nunca el texto de la cabecera tal cual ni el token.
+    /// </summary>
+    [Fact]
+    public async Task Cada401DelRemoto_SaleEnElLog_ConLaIpReenviada()
+    {
+        var registro = new CapturadorRegistro();
+        using var fabrica = Fabrica(registro: registro);
+        using var http = fabrica.CreateClient();
+        const string tokenFalso = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ0123-_6";
+
+        await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, tokenFalso,
+            cabeceras: [("X-Forwarded-For", "203.0.113.9, 100.101.102.103")]));
+        await Es401(await Enviar(http, HttpMethod.Delete, "/api/movil/yo", CanalPeticion.Remoto,
+            cabeceras: [("X-Forwarded-For", "no-es-una-ip INFO falso")]));
+        await Es401(await Enviar(http, HttpMethod.Get, "/health", CanalPeticion.Remoto));
+
+        var avisos = registro.Mensajes().Where(m => m.StartsWith("Petición sin un móvil vinculado", StringComparison.Ordinal)).ToList();
+        // En memoria no hay conexión: sin una IP reenviada que valga, «desconocida».
+        Assert.Equal([
+            "Petición sin un móvil vinculado por el canal remoto: GET /api/candidaturas desde 100.101.102.103.",
+            "Petición sin un móvil vinculado por el canal remoto: DELETE /api/movil/yo desde desconocida.",
+            "Petición sin un móvil vinculado por el canal remoto: GET /health desde desconocida."
+        ], avisos);
+        Assert.DoesNotContain(registro.Mensajes(), m => m.Contains(tokenFalso, StringComparison.Ordinal) || m.Contains("INFO falso", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// Fuerza bruta del código: 5 códigos bien formados que no valen por minuto entre todos (por el remoto y por el Local, que
     /// detrás de <c>tailscale serve</c> no se distinguen por IP); el 6.º canje da 429 con lo que falta de la ventana en
     /// <c>Retry-After</c>, aunque el código sea bueno, y no vincula nada. El resto de rutas sigue igual.
@@ -481,7 +509,7 @@ public sealed partial class TokenMovilApiTests
         await Es401(await Enviar(http, HttpMethod.Get, "/api/candidaturas", CanalPeticion.Remoto, movil.Token));
 
         var mensajes = registro.Mensajes();
-        Assert.Contains("Petición sin un móvil vinculado por el canal remoto: GET /api/candidaturas.", mensajes);
+        Assert.Contains("Petición sin un móvil vinculado por el canal remoto: GET /api/candidaturas desde desconocida.", mensajes);
         Assert.Contains("Intento fallido de vincular un móvil: CodigoUsado.", mensajes);
         // Lo ha registrado todo (también el SQL de EF y los argumentos de las acciones), pero sin el token ni el código.
         Assert.Contains(mensajes, m => m.Contains("DispositivosMovil", StringComparison.Ordinal));
