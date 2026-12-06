@@ -1,6 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { DatosSinConexionService } from './datos-sin-conexion.service';
+import {
+  CLAVE_BORRADO_PENDIENTE,
+  DatosSinConexionService,
+  REPASO_BORRADO_MS,
+} from './datos-sin-conexion.service';
 
 /** Un Cache Storage en memoria, con lo justo que usa el servicio */
 function crearCaches(contenido: Record<string, string[]>): CacheStorage {
@@ -14,6 +18,7 @@ function crearCaches(contenido: Record<string, string[]>): CacheStorage {
       return {
         keys: async () => [...urls].map((url) => new Request(url)),
         delete: async (peticion: Request) => urls.delete(peticion.url),
+        añadir: (url: string) => urls.add(url),
       } as unknown as Cache;
     },
     urls: (nombre: string) => [...cachés.get(nombre)!],
@@ -28,7 +33,19 @@ describe('DatosSinConexionService', () => {
     localStorage.clear();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
+
+  /** Lo que queda en una caché del Cache Storage en memoria */
+  function urlsDe(caches: CacheStorage, nombre: string): string[] {
+    return (caches as unknown as { urls: (nombre: string) => string[] }).urls(nombre);
+  }
+
+  /** Una respuesta que estaba en camino y se guarda después de borrar */
+  async function guardarTarde(caches: CacheStorage, nombre: string, url: string): Promise<void> {
+    const cache = (await caches.open(nombre)) as unknown as { añadir: (url: string) => void };
+    cache.añadir(url);
+  }
 
   function crear(conServiceWorker = true): DatosSinConexionService {
     TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', children: [] }])] });
@@ -102,5 +119,72 @@ describe('DatosSinConexionService', () => {
     const service = crear();
 
     await expect(service.borrar()).resolves.toBeUndefined();
+  });
+
+  describe('borrado pendiente', () => {
+    const LECTURAS = 'ngsw:/:1:data:lecturas:cache';
+    const FICHA = 'https://pc.example/api/candidaturas/7';
+
+    it('al rato vuelve a borrar lo que llegó tarde y solo entonces quita la marca', async () => {
+      vi.useFakeTimers();
+      const caches = crearCaches({ [LECTURAS]: [FICHA] });
+      vi.stubGlobal('caches', caches);
+      const service = crear();
+
+      await service.borrar();
+      expect(urlsDe(caches, LECTURAS)).toEqual([]);
+      expect(localStorage.getItem(CLAVE_BORRADO_PENDIENTE)).toBe('1');
+
+      await guardarTarde(caches, LECTURAS, FICHA);
+      await vi.advanceTimersByTimeAsync(REPASO_BORRADO_MS - 1);
+      expect(urlsDe(caches, LECTURAS)).toEqual([FICHA]);
+      expect(localStorage.getItem(CLAVE_BORRADO_PENDIENTE)).toBe('1');
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(urlsDe(caches, LECTURAS)).toEqual([]);
+      expect(localStorage.getItem(CLAVE_BORRADO_PENDIENTE)).toBeNull();
+    });
+
+    it('si la app se cerró antes del repaso, borra al abrirla y otra vez al rato', async () => {
+      vi.useFakeTimers();
+      localStorage.setItem(CLAVE_BORRADO_PENDIENTE, '1');
+      const caches = crearCaches({ [LECTURAS]: [FICHA] });
+      vi.stubGlobal('caches', caches);
+
+      crear();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(urlsDe(caches, LECTURAS)).toEqual([]);
+      expect(localStorage.getItem(CLAVE_BORRADO_PENDIENTE)).toBe('1');
+
+      await guardarTarde(caches, LECTURAS, FICHA);
+      await vi.advanceTimersByTimeAsync(REPASO_BORRADO_MS);
+      expect(urlsDe(caches, LECTURAS)).toEqual([]);
+      expect(localStorage.getItem(CLAVE_BORRADO_PENDIENTE)).toBeNull();
+    });
+
+    it('sin marca, al abrir no borra nada', async () => {
+      const caches = crearCaches({ [LECTURAS]: [FICHA] });
+      vi.stubGlobal('caches', caches);
+
+      crear();
+      await Promise.resolve();
+
+      expect(urlsDe(caches, LECTURAS)).toEqual([FICHA]);
+    });
+
+    it('al volver a vincular se cancela el repaso y se quita la marca', async () => {
+      vi.useFakeTimers();
+      const caches = crearCaches({ [LECTURAS]: [] });
+      vi.stubGlobal('caches', caches);
+      const service = crear();
+      await service.borrar();
+
+      service.cancelarBorrado();
+      await guardarTarde(caches, LECTURAS, FICHA);
+      await vi.advanceTimersByTimeAsync(REPASO_BORRADO_MS);
+
+      expect(urlsDe(caches, LECTURAS)).toEqual([FICHA]);
+      expect(localStorage.getItem(CLAVE_BORRADO_PENDIENTE)).toBeNull();
+    });
   });
 });

@@ -94,6 +94,30 @@ describe('MovilService', () => {
     expect(borrar).toHaveBeenCalledTimes(1);
   });
 
+  it('si borrar lo guardado falla, olvidar no deja el error sin atender', async () => {
+    localStorage.setItem(CLAVE_TOKEN_MOVIL, 'codigo-viejo');
+    const service = crear();
+    const fallo = Promise.reject(new Error('Cache Storage roto'));
+    const capturado = vi.spyOn(fallo, 'catch');
+    vi.spyOn(TestBed.inject(DatosSinConexionService), 'borrar').mockReturnValue(fallo);
+
+    expect(service.olvidar('codigo-viejo')).toBe(true);
+
+    expect(capturado).toHaveBeenCalledTimes(1);
+    await expect(capturado.mock.results[0].value).resolves.toBeUndefined();
+  });
+
+  it('volver a vincular cancela el borrado pendiente de lo guardado', () => {
+    const service = crear();
+    const cancelar = vi.spyOn(TestBed.inject(DatosSinConexionService), 'cancelarBorrado');
+
+    service.canjear('codigo-del-qr').subscribe();
+    expect(cancelar).not.toHaveBeenCalled();
+    http.expectOne('/api/movil/canjear').flush(VINCULADO);
+
+    expect(cancelar).toHaveBeenCalledTimes(1);
+  });
+
   it('olvidar no borra el código que otra pestaña acaba de guardar, y pasa a usarlo', () => {
     localStorage.setItem(CLAVE_TOKEN_MOVIL, 'T1');
     const service = crear();

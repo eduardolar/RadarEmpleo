@@ -52,6 +52,7 @@ export class MovilService {
           guardarToken(vinculado.token);
           this._token.set(vinculado.token);
           this._desvinculado.set(false);
+          this.datosSinConexion.cancelarBorrado();
         }),
       );
   }
@@ -88,7 +89,7 @@ export class MovilService {
     borrarToken();
     this._token.set(null);
     this._desvinculado.set(true);
-    void this.datosSinConexion.borrar();
+    this.datosSinConexion.borrar().catch(() => undefined);
     return true;
   }
 }
