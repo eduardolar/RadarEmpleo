@@ -55,7 +55,7 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
     public async Task Inicio_TieneVencidos_DeHoy_YDeLosProximosDias(DateTime ahora)
     {
         Reloj.AhoraUtc = ahora;
-        await Sembrador().SembrarAsync();
+        await Sembrador().SembrarAsync(TestContext.Current.CancellationToken);
 
         var panel = await NuevoRecordatorios().PanelHoyAsync();
 
@@ -80,10 +80,10 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
     [Fact]
     public async Task Siembra_LosSieteEstados_ConHistorialNotasMotivosDocumentosYRastreo()
     {
-        await Sembrador().SembrarAsync();
+        await Sembrador().SembrarAsync(TestContext.Current.CancellationToken);
 
         await using var db = CreateContext();
-        var candidaturas = await db.Candidaturas.Include(c => c.Empresa).Include(c => c.Documentos).ToListAsync();
+        var candidaturas = await db.Candidaturas.Include(c => c.Empresa).Include(c => c.Documentos).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(new Dictionary<EstadoCandidatura, int>
             {
                 [EstadoCandidatura.Detectada] = 5, [EstadoCandidatura.Preparada] = 4, [EstadoCandidatura.Enviada] = 6,
@@ -92,10 +92,10 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
             },
             candidaturas.GroupBy(c => c.Estado).OrderBy(g => g.Key).ToDictionary(g => g.Key, g => g.Count()));
         Assert.All(candidaturas.Where(c => c.Estado == EstadoCandidatura.Descartada), c => Assert.NotNull(c.MotivoDescarte));
-        Assert.Equal(63, await db.CambiosEstado.CountAsync());
+        Assert.Equal(63, await db.CambiosEstado.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
         // Y las del correo y la solicitud por LinkedIn que salieron (SembradorEnviosDemo).
-        Assert.Equal(6, await db.Notas.CountAsync());
-        Assert.Equal(Enum.GetValues<TipoRecordatorio>(), (await db.Recordatorios.Select(r => r.Tipo).Distinct().ToListAsync()).Order());
+        Assert.Equal(6, await db.Notas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(Enum.GetValues<TipoRecordatorio>(), (await db.Recordatorios.Select(r => r.Tipo).Distinct().ToListAsync(cancellationToken: TestContext.Current.CancellationToken)).Order());
         Assert.All(candidaturas, c => Assert.EndsWith(".example.com", new Uri(c.Enlace!).Host));
 
         // Los CV de la ficha están en su sitio, con su hash (los de las preparaciones son de SembradorAgentesDemoTests).
@@ -105,7 +105,7 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
         Assert.All(documentos, d => Assert.Equal((true, hash), (File.Exists(Path.Combine(Curriculum, d.RutaRelativa)), d.HashSha256)));
 
         // El rastreo de hoy: una oferta de una empresa que ya está en el tablero («Puede que ya la tengas») y otra ya pasada.
-        var ofertas = await db.OfertasRastreo.Where(o => o.Rastreo.Clave == "rastreos/rastreo_2026-10-27.md").ToListAsync();
+        var ofertas = await db.OfertasRastreo.Where(o => o.Rastreo.Clave == "rastreos/rastreo_2026-10-27.md").ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(6, ofertas.Count);
         var retama = Assert.Single(ofertas, o => o.Empresa == "Retama Salud");
         Assert.Equal(EstadoOfertaRastreo.Pendiente, retama.Estado);
@@ -129,21 +129,21 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
     [Fact]
     public async Task SembrarDosVeces_DaLoMismo_AunqueEntreMediasSeHayaCambiadoAlgo()
     {
-        await Sembrador().SembrarAsync();
+        await Sembrador().SembrarAsync(TestContext.Current.CancellationToken);
         var primera = await FotoAsync();
 
         await using (var db = CreateContext())
         {
-            var candidatura = await db.Candidaturas.Include(c => c.Recordatorios).FirstAsync();
+            var candidatura = await db.Candidaturas.Include(c => c.Recordatorios).FirstAsync(cancellationToken: TestContext.Current.CancellationToken);
             candidatura.CambiarEstado(EstadoCandidatura.Cerrada, Reloj.AhoraUtc, Origen.Manual);
             db.Candidaturas.Add(Candidatura.Nueva(new Empresa { Nombre = "Visitante", NombreNormalizado = "visitante" }, "Puesto", Reloj.AhoraUtc, Origen.Manual));
-            (await db.Envios.SingleAsync(e => e.Estado == EstadoEnvio.EsperaTuOk)).Cancelar(Reloj.AhoraUtc);
-            await db.SaveChangesAsync();
+            (await db.Envios.SingleAsync(e => e.Estado == EstadoEnvio.EsperaTuOk, cancellationToken: TestContext.Current.CancellationToken)).Cancelar(Reloj.AhoraUtc);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         Directory.CreateDirectory(Path.Combine(Curriculum, "radar"));
         File.WriteAllText(Path.Combine(Curriculum, "radar", "candidaturas.md"), "de un visitante");
         File.WriteAllText(Path.Combine(Curriculum, "radar", "envios.md"), "de un visitante");
-        await Sembrador().SembrarAsync();
+        await Sembrador().SembrarAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(primera, await FotoAsync());
     }
@@ -179,7 +179,7 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
         File.WriteAllText(Path.Combine(Curriculum, PreparadorCarpetaDemo.Marca), "");
         File.WriteAllText(Path.Combine(Curriculum, RutasCurriculum.ArchivoPerfil), "mi perfil");
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Sembrador(esDemo: false).SembrarAsync());
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Sembrador(esDemo: false).SembrarAsync(TestContext.Current.CancellationToken));
         var preparador = Assert.Throws<InvalidOperationException>(() =>
             new PreparadorCarpetaDemo(new OpcionesDemo(false, Curriculum, FabricaApi.CarpetaDatosEjemplo, RutaBd)).Construir(new DateOnly(2026, 10, 27), Reloj.AhoraUtc));
 
@@ -195,12 +195,12 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
         Directory.CreateDirectory(Curriculum);
         File.WriteAllText(Path.Combine(Curriculum, RutasCurriculum.ArchivoPerfil), "mi perfil");
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Sembrador().SembrarAsync());
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Sembrador().SembrarAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(PreparadorCarpetaDemo.MensajeSinMarca, error.Message);
         AssertSoloMiPerfil();
         await using var db = CreateContext();
-        Assert.Equal(0, await db.Candidaturas.CountAsync());
+        Assert.Equal(0, await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     /// <summary>Una Curriculum de otra demo copiada o movida junto a esta BD lleva el id de la otra: no se borra.</summary>
@@ -211,7 +211,7 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
         File.WriteAllText(Path.Combine(Curriculum, RutasCurriculum.ArchivoPerfil), "mi perfil");
         File.WriteAllText(Path.Combine(Curriculum, PreparadorCarpetaDemo.Marca), $"Carpeta de la demo. Id de la demo:\n{new string('0', 32)}\n");
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Sembrador().SembrarAsync());
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Sembrador().SembrarAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(PreparadorCarpetaDemo.MensajeMarcaDeOtraCarpeta, error.Message);
         Assert.Equal([PreparadorCarpetaDemo.Marca, RutasCurriculum.ArchivoPerfil],
@@ -226,7 +226,7 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
     {
         await SembrarUnaCandidaturaPropiaAsync();
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Sembrador().SembrarAsync());
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Sembrador().SembrarAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(SembradorDemo.MensajeBdAjena, error.Message);
         await AssertSoloLaCandidaturaPropiaAsync();
@@ -260,8 +260,8 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
     [Fact]
     public async Task UnaCurriculumConBarraAlFinal_SeSiembra()
     {
-        await Sembrador(curriculum: Curriculum + Path.DirectorySeparatorChar).SembrarAsync();
-        await Sembrador(curriculum: Curriculum + Path.DirectorySeparatorChar).SembrarAsync();
+        await Sembrador(curriculum: Curriculum + Path.DirectorySeparatorChar).SembrarAsync(TestContext.Current.CancellationToken);
+        await Sembrador(curriculum: Curriculum + Path.DirectorySeparatorChar).SembrarAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(IdDeLaDemo, File.ReadAllLines(Path.Combine(Curriculum, PreparadorCarpetaDemo.Marca))[1]);
         Assert.Equal(["Curriculum"], Directory.GetDirectories(_raiz).Select(Path.GetFileName));
@@ -274,14 +274,14 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
     [Fact]
     public async Task SiAlgoCreaLaCarpetaEntreLosDosCambios_LaViejaVuelveASuSitio()
     {
-        await Sembrador().SembrarAsync();
+        await Sembrador().SembrarAsync(TestContext.Current.CancellationToken);
         var antes = await FotoAsync();
 
-        await Assert.ThrowsAsync<IOException>(() => Sembrador(alApartarLaVieja: () => Directory.CreateDirectory(Curriculum)).SembrarAsync());
+        await Assert.ThrowsAsync<IOException>(() => Sembrador(alApartarLaVieja: () => Directory.CreateDirectory(Curriculum)).SembrarAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(antes, await FotoAsync());
         Assert.Equal(["Curriculum"], Directory.GetDirectories(_raiz).Select(Path.GetFileName));
-        await Sembrador().SembrarAsync();
+        await Sembrador().SembrarAsync(TestContext.Current.CancellationToken);
         Assert.Equal(antes, await FotoAsync());
     }
 
@@ -292,13 +292,13 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
     [Fact]
     public async Task SiLaViejaNoPuedeVolver_SalenLosDosFallos_YNoSeBorraNada()
     {
-        await Sembrador().SembrarAsync();
+        await Sembrador().SembrarAsync(TestContext.Current.CancellationToken);
 
         var error = await Assert.ThrowsAsync<AggregateException>(() => Sembrador(alApartarLaVieja: () =>
         {
             Directory.CreateDirectory(Curriculum);
             File.WriteAllText(Path.Combine(Curriculum, "dato.md"), "dato");
-        }).SembrarAsync());
+        }).SembrarAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(PreparadorCarpetaDemo.MensajeSinDeshacer, error.Message.Split(" (")[0]);
         Assert.Equal(2, error.InnerExceptions.Count);
@@ -316,13 +316,13 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
     [Fact]
     public async Task LosRestosDeEstaDemo_SeBorran_YLosDemasNo()
     {
-        await Sembrador().SembrarAsync();
+        await Sembrador().SembrarAsync(TestContext.Current.CancellationToken);
         var propio = Resto("Curriculum.nueva-propio", IdDeLaDemo);
         var otraDemo = Resto("Curriculum.borrando-otra", new string('0', 32));
         var sinMarca = Directory.CreateDirectory(Path.Combine(_raiz, "Curriculum.nueva-sinmarca")).FullName;
         File.WriteAllText(Path.Combine(sinMarca, "dato.md"), "dato");
 
-        await Sembrador().SembrarAsync();
+        await Sembrador().SembrarAsync(TestContext.Current.CancellationToken);
 
         Assert.False(Directory.Exists(propio));
         Assert.Equal(["Curriculum", "Curriculum.borrando-otra", "Curriculum.nueva-sinmarca"],
@@ -479,12 +479,12 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
     [Fact]
     public async Task SinRadar_LaDemoQuedaSembrada_YDevuelveFalse()
     {
-        Assert.False(await Sembrador(exportador: new ExportadorFalso { Resultado = false }).SembrarAsync());
+        Assert.False(await Sembrador(exportador: new ExportadorFalso { Resultado = false }).SembrarAsync(TestContext.Current.CancellationToken));
 
         await using var db = CreateContext();
-        Assert.Equal((25, 5), (await db.Candidaturas.CountAsync(), await db.Envios.CountAsync()));
+        Assert.Equal((25, 5), (await db.Candidaturas.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.Envios.CountAsync(cancellationToken: TestContext.Current.CancellationToken)));
         Assert.False(Directory.Exists(Path.Combine(Curriculum, "radar")));
-        Assert.True(await Sembrador().SembrarAsync());
+        Assert.True(await Sembrador().SembrarAsync(TestContext.Current.CancellationToken));
         Assert.True(File.Exists(Path.Combine(Curriculum, "radar", "envios.md")));
     }
 
@@ -517,7 +517,7 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
         });
         using var http = demo.CreateClient();
 
-        Assert.Equal(25, (await http.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas", FabricaApi.Json))!.Count);
+        Assert.Equal(25, (await http.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!.Count);
         Assert.False(Directory.Exists(Path.Combine(demo.CarpetaCurriculum, "radar")));
     }
 
@@ -527,7 +527,7 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
         using (var demo = new FabricaApi("Demo"))
         {
             using var http = demo.CreateClient();
-            var candidaturas = await http.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas", FabricaApi.Json);
+            var candidaturas = await http.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken);
 
             Assert.Equal(25, candidaturas!.Count);
             Assert.True(File.Exists(Path.Combine(demo.CarpetaCurriculum, PreparadorCarpetaDemo.Marca)));
@@ -536,7 +536,7 @@ public sealed class SembradorDemoTests : ArnesSqliteTests, IDisposable
 
         using var local = new FabricaApi();
         using var enLocal = local.CreateClient();
-        Assert.Empty((await enLocal.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas", FabricaApi.Json))!);
+        Assert.Empty((await enLocal.GetFromJsonAsync<List<CandidaturaResumenDto>>("/api/candidaturas", FabricaApi.Json, cancellationToken: TestContext.Current.CancellationToken))!);
         Assert.False(File.Exists(Path.Combine(local.CarpetaCurriculum, PreparadorCarpetaDemo.Marca)));
         Assert.Empty(local.Services.GetServices<IHostedService>().OfType<ResembradoDemo>());
         Assert.Single(local.Services.GetServices<IHostedService>().OfType<ConfiguracionDemo.SinResembrado>());
