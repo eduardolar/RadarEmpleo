@@ -223,6 +223,9 @@ public sealed partial class TokenMovilApiTests
         var bien = await Enviar(http, HttpMethod.Post, TokenMovilMiddleware.RutaCanjear, CanalPeticion.Remoto,
             json: $$"""{"codigo":"{{codigo}}"}""", cabeceras: [("Sec-Fetch-Site", "same-origin"), ("Origin", "http://localhost")]);
         Assert.Equal("Móvil de Ana", (await Leer(bien, HttpStatusCode.OK)).GetProperty("nombre").GetString());
+        // Lleva el token: ninguna caché lo puede guardar.
+        Assert.Equal("no-store", bien.Headers.CacheControl?.ToString());
+        Assert.False(bien.Headers.Contains("Pragma"));
         await using var db = await fabrica.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
         Assert.Equal(["Móvil de Ana"], await db.DispositivosMovil.Select(d => d.Nombre).ToListAsync());
     }

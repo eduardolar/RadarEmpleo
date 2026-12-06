@@ -32,10 +32,12 @@ public class MovilController(DispositivosMovilService dispositivos) : Controller
     /// <summary>
     /// El móvil canjea el código del QR por su token, que solo se da esta vez. Solo desde la propia app y con JSON: otra web
     /// abierta en el navegador da 403 y otro tipo de contenido 415, sin gastar intentos. Tras
-    /// <see cref="LimiteCanjear.PorMinuto"/> códigos que no valen en un minuto, entre todos los móviles, 429.
+    /// <see cref="LimiteCanjear.PorMinuto"/> códigos que no valen en un minuto, entre todos los móviles, 429. Con
+    /// <c>Cache-Control: no-store</c>: la respuesta lleva el token y no se puede guardar en ninguna caché.
     /// </summary>
     [HttpPost("canjear")]
     [SoloDesdeLaApp]
+    [ResponseCache(NoStore = true)]
     [RequestSizeLimit(CanjearCodigoMovilRequest.TamanoMaximo)]
     [ProducesResponseType<MovilVinculadoDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
