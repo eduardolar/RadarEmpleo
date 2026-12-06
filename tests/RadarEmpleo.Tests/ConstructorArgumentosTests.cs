@@ -73,7 +73,7 @@ public class ConstructorArgumentosTests
         Assert.Same(DefinicionesTareas.Redactar, DefinicionesTareas.De(TareaAgente.Redactar));
         // Las nuevas, al final: el orden de las anteriores no cambia.
         Assert.Equal([TareaAgente.AnalizarEncaje, TareaAgente.ExtraerRegistro, TareaAgente.Rastreo, TareaAgente.Redactar, TareaAgente.Revisar,
-                TareaAgente.MejorarPerfil],
+                TareaAgente.MejorarPerfil, TareaAgente.ResponderFormulario],
             DefinicionesTareas.Todas.Select(d => d.Tarea));
     }
 
@@ -99,9 +99,27 @@ public class ConstructorArgumentosTests
                 Denegadas: null, Modelo: null, NombrePrompt: "mejorar-perfil", SalidaConDatosPersonales: true, Partes: null),
             DefinicionesTareas.MejorarPerfil);
         Assert.Same(DefinicionesTareas.MejorarPerfil, DefinicionesTareas.De(TareaAgente.MejorarPerfil));
-        // Al final del enum: el valor de las demás no cambia.
+        // Al final del enum (antes de ResponderFormulario): el valor de las demás no cambia.
         Assert.Equal(7, (int)TareaAgente.MejorarPerfil);
-        Assert.Equal(TareaAgente.MejorarPerfil, Enum.GetValues<TareaAgente>()[^1]);
+    }
+
+    [Fact]
+    public void ResponderFormulario_ListaExactaSinNingunaHerramientaNiMcp()
+    {
+        // Decisiones de Eduardo del 05/12 (F10b): las preguntas van como datos; 0,30 USD, 3 min y «sonnet».
+        var argumentos = Construir(DefinicionesTareas.ResponderFormulario);
+
+        Assert.Equal(Con("0.30", "--tools", "", "--model", "sonnet"), argumentos);
+        Assert.DoesNotContain("--mcp-config", argumentos);
+        Assert.DoesNotContain("--allowedTools", argumentos);
+        Assert.Equal(
+            new DefinicionTarea(TareaAgente.ResponderFormulario, 0.30m, TimeSpan.FromMinutes(3), CarpetaTrabajo.Ejecucion, Herramientas: "",
+                Permitidas: null, Denegadas: null, Modelo: "sonnet", NombrePrompt: "responder-formulario", SalidaConDatosPersonales: true, Partes: null),
+            DefinicionesTareas.ResponderFormulario);
+        Assert.Same(DefinicionesTareas.ResponderFormulario, DefinicionesTareas.De(TareaAgente.ResponderFormulario));
+        Assert.Equal(8, (int)TareaAgente.ResponderFormulario);
+        Assert.Equal(TareaAgente.ResponderFormulario, Enum.GetValues<TareaAgente>()[^1]);
+        Assert.Equal(Con("0.30", "--tools", "", "--model", "haiku"), Construir(DefinicionesTareas.ResponderFormulario.ConModelo(" haiku ")));
     }
 
     [Theory]

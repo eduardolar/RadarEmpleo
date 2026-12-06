@@ -27,7 +27,11 @@ public class PromptsTests
                 "lecturaPerfil", "perfil", "lecturaCvPartida", "cvPartida", "lecturaCv", "cv", "lecturaCarta", "carta", "lecturaCambios", "cambios"
             ]
         },
-        { "mejorar-perfil", ["lecturaPerfil", "perfil", "lecturaCandidaturas", "candidaturas"] }
+        { "mejorar-perfil", ["lecturaPerfil", "perfil", "lecturaCandidaturas", "candidaturas"] },
+        {
+            "responder-formulario",
+            ["empresa", "puesto", "lecturaPreguntas", "preguntas", "lecturaHabituales", "habituales", "lecturaPerfil", "perfil", "lecturaCv", "cv"]
+        }
     };
 
     private static DefinicionTarea Definicion(string nombre) => DefinicionesTareas.Todas.Single(d => d.NombrePrompt == nombre);

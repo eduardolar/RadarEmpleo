@@ -173,6 +173,12 @@ public sealed class OpcionesAgentes
     /// </summary>
     public string? ModeloMejorarPerfil { get; set; }
 
+    /// <summary>
+    /// El <c>--model</c> de «Responder las preguntas» del formulario de un portal (F10b). Vacío: el de su definición
+    /// («sonnet»). Se comprueba al arrancar (<see cref="ConfiguracionAgentes.ExigirModeloValido(OpcionesAgentes)"/>).
+    /// </summary>
+    public string? ModeloResponderFormulario { get; set; }
+
     /// <summary>Ruta final de <c>claude.exe</c>, con las variables de entorno expandidas.</summary>
     public string RutaClaudeEfectiva() => RadarEmpleo.Services.Agentes.RutasClaude.Efectiva(RutaClaude);
 }
