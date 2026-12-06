@@ -210,34 +210,17 @@ public sealed class LectorAdjuntos(RutasCurriculum rutas, OpcionesCorreo opcione
     /// Eduardo copiaría el texto sin verlas. Con null, la hoja lleva el aviso de que no se ha podido sacar el texto, y el
     /// prompt dice que no hay CV.
     /// </summary>
-    public string? TextoDocx(Documento pdf, string carpetaSemana)
-    {
-        if (!rutas.HayCarpeta || !pdf.RutaRelativa.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) return null;
-        var raiz = rutas.Carpeta!;
-        var carpeta = Carpeta(carpetaSemana);
-        try
-        {
-            var ruta = RutaSegura.Resolver(raiz, pdf.RutaRelativa[..^4] + ".docx");
-            if (!EnLaCarpeta(RutaSegura.Relativa(raiz, ruta), carpeta, ".docx")) return null;
-            using var archivo = new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            if (!EnLaCarpeta(RutaSegura.ComprobarAbierto(raiz, archivo), carpeta, ".docx")) return null;
-            var lectura = LectorDocx.Tramos(archivo);
-            return lectura.Apto && lectura.TextoPlano() is { Length: > 0 } texto && Textos.PrimerInvisibleSalvoEmoji(texto) is null
-                ? texto
-                : null;
-        }
-        catch (Exception error) when (error is ValidacionException or IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
+    public string? TextoDocx(Documento pdf, string carpetaSemana) =>
+        rutas.HayCarpeta && pdf.RutaRelativa.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)
+            ? LectorCvEnviado.TextoDocx(rutas.Carpeta!, pdf.RutaRelativa[..^4] + ".docx", Carpeta(carpetaSemana))
+            : null;
 
     /// <summary>¿Está <paramref name="relativa"/> justo dentro de <paramref name="carpeta"/>, sin subcarpetas?</summary>
-    private static bool EnLaCarpeta(string relativa, string carpeta, string extension = ".pdf")
+    private static bool EnLaCarpeta(string relativa, string carpeta)
     {
         var barra = relativa.LastIndexOf('/');
         return barra > 0 && RutaSegura.Comparador.Equals(relativa[..barra], carpeta)
-               && relativa[(barra + 1)..].EndsWith(extension, StringComparison.OrdinalIgnoreCase);
+               && relativa[(barra + 1)..].EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>El 409 de un documento que no se puede adjuntar; su nombre solo sale si es el de un PDF sin nada raro.</summary>
