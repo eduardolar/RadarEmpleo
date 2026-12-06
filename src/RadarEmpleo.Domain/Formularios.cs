@@ -63,17 +63,23 @@ public static partial class ReglasFormulario
 
     // Sobre el texto ya sin tildes ni mayúsculas, un grupo por tema (con el nombre de TemaSensible). Las raíces sin «\b» al
     // final cubren el plural y los verbos («aceptas»).
-    [GeneratedRegex(@"(?<Salario>salari|sueldo|retribu|remunera|\bbruto|pretensiones|expectativa(s)? economica|\bcobrar|\bsalary|compensation|\bpay\b|\bwage)"
-        + @"|(?<Disponibilidad>disponibilidad|incorporacion|preaviso|availability|notice period|start date)"
-        + @"|(?<Permiso>permiso de (trabajo|residencia)|\bautoriz|\bvisado|\bvisa\b|patrocin|work permit|work authori|right to work|sponsor)"
-        + @"|(?<Edad>\bedad\b|nacimiento|\bage\b|date of birth)"
-        + @"|(?<Salud>discapacidad|minusvalia|diversidad funcional|\bsalud\b|enfermedad|embaraz|baja medica|disabilit|\bhealth|pregnan)"
-        + @"|(?<Identidad>nacionalidad|\bgenero\b|\bsexo\b|estado civil|\bhijos\b|religion|\betnia|\braza\b|orientacion sexual|sindica|"
-        + @"nationality|citizenship|\bgender|\bsex\b|marital|\brace\b|ethnic|veteran)"
-        + @"|(?<Antecedentes>antecedentes|penales|criminal|convict|background check)"
-        + @"|(?<Consentimiento>\bacept|consentimiento|\bconsient|\brgpd\b|\bgdpr\b|proteccion de datos|privacidad|condiciones de uso|\bconsent|privacy|\bagree|\baccept)"
-        + @"|(?<DatosPersonales>\bdni\b|\bnie\b|pasaporte|seguridad social|\biban\b|cuenta bancaria|domicilio|direccion postal|\btelefono|\bmovil\b|"
-        + @"correo electronico|\be-?mail\b|\baddress|\bphone)",
+    [GeneratedRegex(@"(?<Salario>salari|sueldo|retribu|remunera|\bbruto|pretension|expectativas? economica|\bcobrar|esperas ganar|"
+        + @"\bsalary|compensation|\bpay\b|\bwage)"
+        + @"|(?<Disponibilidad>disponibilidad|\bincorpor|preaviso|cuando (puedes|podrias) (empezar|comenzar)|fecha de (inicio|incorporacion)|"
+        + @"availability|notice period|start date|when can you start)"
+        + @"|(?<Permiso>permiso de (trabajo|residencia)|autorizad[oa]s? para trabajar|autorizacion (de|para) trabajar|\bvisado|\bvisa\b|patrocin|"
+        + @"work permit|work authori[sz]ation|authori[sz]ed to work|eligible to work|right to work|sponsor)"
+        + @"|(?<Edad>\bedad\b|nacimiento|cuantos años tienes|\bage\b|date of birth|18 or older|over 18)"
+        + @"|(?<Salud>discapacidad|minusvalia|diversidad funcional|(tu|estado de|problemas? de) salud|enfermedad|embaraz|baja medica|"
+        + @"disabilit|pregnan|medical condition|health (condition|issue|problem))"
+        + @"|(?<Identidad>nacionalidad|\bgenero\b|\bsexo\b|estado civil|\bhijos\b|religio|creencias|ideologia|afiliacion politica|\betnia|\braza\b|"
+        + @"orientacion sexual|sindica|nationality|citizenship|\bgender|\bsex\b|marital|\brace\b|ethnic|\bveteran\b)"
+        + @"|(?<Antecedentes>antecedentes|penales|delitos sexuales|criminal|convict|background check)"
+        + @"|(?<Consentimiento>\bacept|consentimiento|\bconsient|\bautoriz(o|as|a|amos|ar)\b|\brgpd\b|\bgdpr\b|proteccion de datos|privacidad|"
+        + @"condiciones de uso|terminos y condiciones|ceder (tus|mis|los) datos|\bconsent|privacy|\bagree\b|\baccept\b|terms and conditions)"
+        + @"|(?<DatosPersonales>\bdni\b|\bnie\b|pasaporte|seguridad social|\biban\b|cuenta bancaria|domicilio|direccion (postal|completa)|"
+        + @"tu direccion|ciudad de residencia|codigo postal|donde vives|\btelefono|(numero de|telefono) movil|\bcorreo\b|\be-?mail\b|"
+        + @"\baddress|\bphone|zip code|postal code)",
         RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex TemasSensibles();
 
