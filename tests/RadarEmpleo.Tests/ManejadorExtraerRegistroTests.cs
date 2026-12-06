@@ -312,13 +312,13 @@ public sealed class ManejadorExtraerRegistroTests : IDisposable
     [Fact]
     public async Task RegistroBorradoTrasEncolar_DaErrorDeSinRegistroSinClaude()
     {
-        var (encolada, _) = (await _cola.EncolarAsync(TareaAgente.ExtraerRegistro))!.Value;
+        var (encolada, _) = (await _cola.EncolarAsync(TareaAgente.ExtraerRegistro, cancelacion: TestContext.Current.CancellationToken))!.Value;
         File.Delete(_rutas.Registro!);
 
         Assert.True(await _procesador.ProcesarSiguienteAsync(CancellationToken.None));
 
         await using var db = _factory.CreateDbContext();
-        var ejecucion = await db.EjecucionesAgente.AsNoTracking().SingleAsync(e => e.Id == encolada.Id);
+        var ejecucion = await db.EjecucionesAgente.AsNoTracking().SingleAsync(e => e.Id == encolada.Id, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(EstadoEjecucion.Error, ejecucion.Estado);
         Assert.Equal(ManejadorExtraerRegistro.MensajeSinRegistro, ejecucion.Error);
         Assert.Empty(_claude.Peticiones);
@@ -343,12 +343,12 @@ public sealed class ManejadorExtraerRegistroTests : IDisposable
     {
         _claude.Programar(TareaAgente.ExtraerRegistro, new RespuestaFalsa(Salida: Salida([Fila()]), CosteUsd: 0.42m));
         using var procesador = CrearProcesador(new HashDeOtroRegistro(_lector));
-        var (encolada, _) = (await _cola.EncolarAsync(TareaAgente.ExtraerRegistro))!.Value;
+        var (encolada, _) = (await _cola.EncolarAsync(TareaAgente.ExtraerRegistro, cancelacion: TestContext.Current.CancellationToken))!.Value;
 
         Assert.True(await procesador.ProcesarSiguienteAsync(CancellationToken.None));
 
         await using var db = _factory.CreateDbContext();
-        var ejecucion = await db.EjecucionesAgente.AsNoTracking().SingleAsync(e => e.Id == encolada.Id);
+        var ejecucion = await db.EjecucionesAgente.AsNoTracking().SingleAsync(e => e.Id == encolada.Id, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(EstadoEjecucion.Error, ejecucion.Estado);
         Assert.Equal(ManejadorExtraerRegistro.MensajeRegistroCambiandoAlEmpezar, ejecucion.Error);
         Assert.Equal(0m, ejecucion.CosteUsd);
@@ -362,12 +362,12 @@ public sealed class ManejadorExtraerRegistroTests : IDisposable
     {
         _claude.Programar(TareaAgente.ExtraerRegistro, new RespuestaFalsa(Salida: Salida([Fila()]), CosteUsd: 0.42m));
         using var procesador = CrearProcesador(new HashDeOtroRegistro(_lector, hash: null));
-        var (encolada, _) = (await _cola.EncolarAsync(TareaAgente.ExtraerRegistro))!.Value;
+        var (encolada, _) = (await _cola.EncolarAsync(TareaAgente.ExtraerRegistro, cancelacion: TestContext.Current.CancellationToken))!.Value;
 
         Assert.True(await procesador.ProcesarSiguienteAsync(CancellationToken.None));
 
         await using var db = _factory.CreateDbContext();
-        var ejecucion = await db.EjecucionesAgente.AsNoTracking().SingleAsync(e => e.Id == encolada.Id);
+        var ejecucion = await db.EjecucionesAgente.AsNoTracking().SingleAsync(e => e.Id == encolada.Id, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(EstadoEjecucion.Error, ejecucion.Estado);
         Assert.Equal(ManejadorExtraerRegistro.MensajeRegistroSinHashAlEmpezar, ejecucion.Error);
         Assert.Equal(0m, ejecucion.CosteUsd);
@@ -377,14 +377,14 @@ public sealed class ManejadorExtraerRegistroTests : IDisposable
     [Fact]
     public async Task Encolar_SinRegistroOSinCarpetaDa409YConCandidaturaDa400()
     {
-        await Assert.ThrowsAsync<ValidacionException>(() => _cola.EncolarAsync(TareaAgente.ExtraerRegistro, 1));
+        await Assert.ThrowsAsync<ValidacionException>(() => _cola.EncolarAsync(TareaAgente.ExtraerRegistro, 1, TestContext.Current.CancellationToken));
 
         File.Delete(_rutas.Registro!);
-        var sinRegistro = await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.EncolarAsync(TareaAgente.ExtraerRegistro));
+        var sinRegistro = await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.EncolarAsync(TareaAgente.ExtraerRegistro, cancelacion: TestContext.Current.CancellationToken));
         Assert.Equal(ManejadorExtraerRegistro.MensajeSinRegistro, sinRegistro.Message);
 
         Directory.Delete(_rutas.Carpeta!, recursive: true);
-        var sinCarpeta = await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.EncolarAsync(TareaAgente.ExtraerRegistro));
+        var sinCarpeta = await Assert.ThrowsAsync<ReglaNegocioException>(() => _cola.EncolarAsync(TareaAgente.ExtraerRegistro, cancelacion: TestContext.Current.CancellationToken));
         Assert.Equal(RutasCurriculum.MensajeSinCarpeta, sinCarpeta.Message);
 
         await using var db = _factory.CreateDbContext();
@@ -425,14 +425,14 @@ public sealed class ManejadorExtraerRegistroTests : IDisposable
             NullLogger<ProcesadorEjecuciones>.Instance);
         _claude.Programar(TareaAgente.ExtraerRegistro, new RespuestaFalsa(Salida: Salida([])));
 
-        var (encolada, _) = (await cola.EncolarAsync(TareaAgente.ExtraerRegistro))!.Value;
+        var (encolada, _) = (await cola.EncolarAsync(TareaAgente.ExtraerRegistro, cancelacion: TestContext.Current.CancellationToken))!.Value;
         Assert.True(await procesador.ProcesarSiguienteAsync(CancellationToken.None));
 
         Assert.Equal("sonnet", encolada.Modelo);
         var peticion = Assert.Single(_claude.Peticiones);
         Assert.Equal(new[] { "--model", "sonnet" }, peticion.Argumentos.SkipWhile(a => a != "--model").Take(2));
         await using var db = _factory.CreateDbContext();
-        Assert.Equal("sonnet", (await db.EjecucionesAgente.SingleAsync()).Modelo);
+        Assert.Equal("sonnet", (await db.EjecucionesAgente.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).Modelo);
     }
 
     // ---------------------------------------------------------------- por partes

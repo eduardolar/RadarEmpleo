@@ -363,8 +363,8 @@ public sealed class ManejadorRevisarTests : IDisposable
         var id = await RedactadaAsync(conCarta: false);
         await using (var db = _factory.CreateDbContext())
         {
-            (await db.Candidaturas.SingleAsync(c => c.Id == _candidatura)).TextoOferta = Pegado;
-            await db.SaveChangesAsync();
+            (await db.Candidaturas.SingleAsync(c => c.Id == _candidatura, cancellationToken: TestContext.Current.CancellationToken)).TextoOferta = Pegado;
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var (prompt, _) = await RevisarAsync(id, Revision("Lista"));
@@ -421,9 +421,9 @@ public sealed class ManejadorRevisarTests : IDisposable
         var id = await RedactadaAsync();
         await using (var db = _factory.CreateDbContext())
         {
-            var c = await db.Candidaturas.Include(x => x.Recordatorios).SingleAsync(x => x.Id == _candidatura);
+            var c = await db.Candidaturas.Include(x => x.Recordatorios).SingleAsync(x => x.Id == _candidatura, cancellationToken: TestContext.Current.CancellationToken);
             c.CambiarEstado(EstadoCandidatura.Enviada, Ahora, Origen.Manual, programarSeguimiento: false);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var (_, resultado) = await RevisarAsync(id, Revision("Lista"));
@@ -580,8 +580,8 @@ public sealed class ManejadorRevisarTests : IDisposable
         await manejador.ConstruirAsync(ejecucion, Contexto, CancellationToken.None);
         await using (var db = _factory.CreateDbContext())
         {
-            (await db.Preparaciones.SingleAsync(p => p.Id == id)).Cancelar(Ahora);
-            await db.SaveChangesAsync();
+            (await db.Preparaciones.SingleAsync(p => p.Id == id, cancellationToken: TestContext.Current.CancellationToken)).Cancelar(Ahora);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var corregir = await manejador.AplicarAsync(ejecucion, Respuesta(Revision("Corregir", [Fallo("Programador", "p1.t1")])), CancellationToken.None);
@@ -606,7 +606,7 @@ public sealed class ManejadorRevisarTests : IDisposable
         Task<ResultadoTarea>? aplicar = null;
         _alGuardar.Antes = () => aplicar = manejador.AplicarAsync(ejecucion, Respuesta(Revision("Lista")), CancellationToken.None);
 
-        await Orquestador().CancelarAsync(id);
+        await Orquestador().CancelarAsync(id, TestContext.Current.CancellationToken);
         var resultado = await aplicar!;
 
         Assert.Equal(new ResultadoTarea(ManejadorRevisar.MensajeCambiada, null), resultado);
@@ -658,10 +658,10 @@ public sealed class ManejadorRevisarTests : IDisposable
         // Con el tope de la preparación ya gastado: publicar no es un paso de Claude.
         await using (var db = _factory.CreateDbContext())
         {
-            (await db.Preparaciones.SingleAsync(x => x.Id == id)).SumarCoste(_opciones.TopePreparacionUsd);
-            await db.SaveChangesAsync();
+            (await db.Preparaciones.SingleAsync(x => x.Id == id, cancellationToken: TestContext.Current.CancellationToken)).SumarCoste(_opciones.TopePreparacionUsd);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
-        var dto = await Servicio().ReintentarAsync(id);
+        var dto = await Servicio().ReintentarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.Equal((EstadoPreparacion.Lista, (string?)null, (EstadoPreparacion?)null, _opciones.TopePreparacionUsd, p.Paso),
             (dto!.Estado, dto.Error, dto.EstadoAlFallar, dto.CosteUsd, dto.Paso));
@@ -695,7 +695,7 @@ public sealed class ManejadorRevisarTests : IDisposable
         Assert.Equal((true, false), (p.PuedeReintentar, p.PuedeUsarIgualmente));
         Assert.Empty(EnLaSemana());
 
-        var dto = await Servicio().ReintentarAsync(id);
+        var dto = await Servicio().ReintentarAsync(id, TestContext.Current.CancellationToken);
 
         Assert.Equal((EstadoPreparacion.Lista, VeredictoRevision.Lista, false, 0m), (dto!.Estado, dto.Veredicto!.Value, dto.AceptadaPorEduardo, dto.CosteUsd));
         Assert.Equal([Cv + ".pdf", Carta + ".pdf"], dto.Documentos.Select(d => d.RutaRelativa));
@@ -704,7 +704,7 @@ public sealed class ManejadorRevisarTests : IDisposable
         await using (var db = _factory.CreateDbContext())
             Assert.Empty(db.EjecucionesAgente);
         // Otra vez ya no: está Lista.
-        var otra = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().ReintentarAsync(id));
+        var otra = await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio().ReintentarAsync(id, TestContext.Current.CancellationToken));
         Assert.Equal(CodigosPreparacion.NoReintentable, otra.Codigo);
     }
 
