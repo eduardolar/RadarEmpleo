@@ -47,6 +47,22 @@ public sealed class WebEstaticaApiTests : IDisposable
     }
 
     [Fact]
+    public async Task EnLaDemo_LaRaizDaIndexSinCache_YUnaRutaDeLaApiQueNoExisteDa404()
+    {
+        using var fabrica = new FabricaApi("Demo");
+        using var cliente = Cliente(fabrica);
+
+        var raiz = await cliente.GetAsync("/");
+        var noExiste = await cliente.GetAsync("/api/no-existe");
+
+        Assert.Equal(HttpStatusCode.OK, raiz.StatusCode);
+        Assert.Equal("<!doctype html><title>RadarEmpleo</title>", await raiz.Content.ReadAsStringAsync());
+        Assert.True(raiz.Headers.CacheControl?.NoCache, "index.html debería ir con no-cache");
+        Assert.Equal(HttpStatusCode.NotFound, noExiste.StatusCode);
+        Assert.NotEqual("text/html", noExiste.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
     public async Task UnArchivoConHash_SeQuedaComoEstaba()
     {
         using var fabrica = new FabricaApi();
