@@ -169,6 +169,8 @@ Requisitos: .NET 10 SDK y Node 24.
 
     Mientras `Correo:SoloACuentaConectada` sea `true` (el valor por defecto), la app solo envía a tu propia dirección: es el modo prueba.
 
+**La demo, con Docker**: `docker build -t radarempleo-demo .` crea una imagen con la API en modo demo, la web y datos inventados que se vuelven a sembrar al arrancar. `render.yaml` la describe para desplegarla en Render.
+
 ## Tests
 
 ```bash
