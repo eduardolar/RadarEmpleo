@@ -412,7 +412,8 @@ public class PreparacionTests
                 OrigenDocumento.Preparacion, true, Ahora)],
             CosteUsd: 1.25m, Error: null, EstadoAlFallar: null, FechaAlta: Ahora, Inicio: Ahora, FechaEstado: Luego, Fin: Luego,
             PuedeCancelar: false, PuedeReintentar: true, PuedeUsarIgualmente: true,
-            PuedeVolverARevisar: true, RevisandoOtraVez: false, AvisoRevision: "Claude no ha respondido a tiempo.");
+            PuedeVolverARevisar: true, RevisandoOtraVez: false, AvisoRevision: "Claude no ha respondido a tiempo.",
+            RevisionCancelada: false);
 
         var json = JsonSerializer.Serialize(dto, FabricaApi.Json);
 
@@ -431,7 +432,8 @@ public class PreparacionTests
             "costeUsd":1.25,"error":null,"estadoAlFallar":null,"fechaAlta":"2026-11-30T09:00:00Z","inicio":"2026-11-30T09:00:00Z",
             "fechaEstado":"2026-11-30T09:05:00Z","fin":"2026-11-30T09:05:00Z",
             "puedeCancelar":false,"puedeReintentar":true,"puedeUsarIgualmente":true,
-            "puedeVolverARevisar":true,"revisandoOtraVez":false,"avisoRevision":"Claude no ha respondido a tiempo."}
+            "puedeVolverARevisar":true,"revisandoOtraVez":false,"avisoRevision":"Claude no ha respondido a tiempo.",
+            "revisionCancelada":false}
             """.ReplaceLineEndings("");
         Assert.Equal(esperado, json);
     }
@@ -661,8 +663,8 @@ public class PreparacionTests
 
         p.Cancelar(Luego);
 
-        Assert.Equal((EstadoPreparacion.Lista, true, Preparacion.MensajeRevisionCancelada, false),
-            (p.Estado, p.AceptadaPorEduardo, p.AvisoRevision, p.RevisandoOtraVez));
+        Assert.Equal((EstadoPreparacion.Lista, true, Preparacion.MensajeRevisionCancelada, false, true),
+            (p.Estado, p.AceptadaPorEduardo, p.AvisoRevision, p.RevisandoOtraVez, p.RevisionCancelada));
         Assert.Equal(VeredictoRevision.Corregir, p.Veredicto);
 
         // El aviso se va al empezar otro paso.

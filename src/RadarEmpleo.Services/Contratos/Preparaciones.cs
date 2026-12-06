@@ -127,8 +127,10 @@ public sealed record AvisoAManoDto(TipoDocumento? Documento, string? Tramo, stri
 /// de la candidatura, hay un correo preparado…).</param>
 /// <param name="RevisandoOtraVez">Está en <c>Revisando</c> por «Volver a revisar» (no tras redactar o corregir): si sale
 /// mal o se cancela, vuelve a como estaba.</param>
-/// <param name="AvisoRevision">Por qué no salió la última «Volver a revisar» (falló o se canceló); null si no hay nada que
+/// <param name="AvisoRevision">Por qué falló la última «Volver a revisar»; null si no hay nada que
 /// contar. Se borra al empezar otro paso, al quedársela así y al dar un documento por corregido.</param>
+/// <param name="RevisionCancelada">La última «Volver a revisar» la canceló Eduardo: sigue como estaba, sin nada que avisar (y
+/// <paramref name="AvisoRevision"/> es null).</param>
 public sealed record PreparacionDto(
     int Id, int CandidaturaId, EstadoPreparacion Estado, bool Activa, int Paso, int Vuelta, int VueltasMaximas,
     string CvPartidaRuta, string Stack, bool ConCarta, string CarpetaSemana,
@@ -139,7 +141,7 @@ public sealed record PreparacionDto(
     decimal CosteUsd, string? Error, EstadoPreparacion? EstadoAlFallar,
     DateTime FechaAlta, DateTime? Inicio, DateTime FechaEstado, DateTime? Fin,
     bool PuedeCancelar, bool PuedeReintentar, bool PuedeUsarIgualmente,
-    bool PuedeVolverARevisar, bool RevisandoOtraVez, string? AvisoRevision);
+    bool PuedeVolverARevisar, bool RevisandoOtraVez, string? AvisoRevision, bool RevisionCancelada);
 
 /// <summary>
 /// «Ya lo he corregido»: <c>POST /api/preparaciones/{id}/documentos/{tipo}/corregido</c>.

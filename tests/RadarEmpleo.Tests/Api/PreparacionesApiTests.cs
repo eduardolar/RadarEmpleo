@@ -1007,6 +1007,29 @@ public sealed class PreparacionesApiTests
         await SinCambiosAsync(fabrica, prep);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task VolverARevisar_SiLaCancelaEduardo_NoHayAviso_SiFalla_SiLoHay(bool cancelada)
+    {
+        using var fabrica = Fabrica();
+        using var http = fabrica.CreateClient();
+        var candidatura = await CandidaturaAsync(fabrica);
+        var prep = await PreparacionAsync(fabrica, candidatura, p =>
+        {
+            HastaLista(p);
+            p.VolverARevisar(Ahora);
+            if (cancelada) p.Cancelar(Ahora);
+            else p.Fallar(Ahora, "Claude no ha respondido a tiempo.");
+        });
+
+        var leida = await LeerAsync(await http.GetAsync($"/api/preparaciones/{prep}"), HttpStatusCode.OK);
+
+        Assert.Equal(("Lista", cancelada, cancelada ? null : "Claude no ha respondido a tiempo."),
+            (leida.GetProperty("estado").GetString(), leida.GetProperty("revisionCancelada").GetBoolean(),
+                leida.GetProperty("avisoRevision").GetString()));
+    }
+
     [Fact]
     public async Task VolverARevisar_UnaCorregidaAMano_409NoRevisable()
     {

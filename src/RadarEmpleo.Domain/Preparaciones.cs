@@ -215,6 +215,11 @@ public class Preparacion
     public bool PuedeVolverARevisar => Estado == EstadoPreparacion.Lista || PuedeUsarIgualmente;
     /// <summary>Está revisando otra vez (<see cref="VolverARevisar"/>), no como paso tras redactar o corregir.</summary>
     public bool RevisandoOtraVez => EstadoAntesDeRevisar is not null;
+    /// <summary>
+    /// La última revisión otra vez no falló: la canceló Eduardo (<see cref="AvisoRevision"/> es
+    /// <see cref="MensajeRevisionCancelada"/>). No hay nada que avisar, solo que sigue como estaba.
+    /// </summary>
+    public bool RevisionCancelada => AvisoRevision == MensajeRevisionCancelada;
 
     /// <summary>
     /// La ejecución que tiene que estar en cola o en marcha mientras está activa: Redactar en EnCola (será el paso 1, que
