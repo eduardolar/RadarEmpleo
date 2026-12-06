@@ -185,11 +185,12 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
     }
 
     /// <summary>
-    /// Tras 5 códigos bien formados que no valen en un minuto, ni el bueno vale (429) hasta que pasa la ventana; los mal
-    /// formados no cuentan.
+    /// Tras 5 códigos bien formados que no valen en un minuto, lo que no vale da 429 hasta que pasa la ventana (también el
+    /// bueno ya usado), con un solo aviso en el log; los mal formados no cuentan. El bueno y vigente se canjea igual: unos
+    /// códigos falsos no impiden vincular.
     /// </summary>
     [Fact]
-    public async Task Canjear_TrasCincoCodigosQueNoValen_DemasiadosIntentos_YLosMalFormadosNoCuentan()
+    public async Task Canjear_TrasCincoCodigosQueNoValen_DemasiadosIntentos_PeroElBuenoVale_YLosMalFormadosNoCuentan()
     {
         var codigo = Codigo(_servicio.CrearVinculo("Móvil de Ana"));
         for (var i = 0; i < 10; i++) Assert.Equal(CodigosMovil.CodigoNoValido, (await CanjeFallido("no-es-un-codigo")).Codigo);
@@ -198,22 +199,44 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
         Reloj.Avanzar(TimeSpan.FromSeconds(20));
 
         var avisosAntes = _registro.Mensajes.Count;
-        var demasiados = await Assert.ThrowsAsync<DemasiadosIntentosException>(() => _servicio.CanjearAsync(codigo));
+        var demasiados = await Assert.ThrowsAsync<DemasiadosIntentosException>(() => _servicio.CanjearAsync(new string('z', ReglasMovil.LargoSecreto)));
+        await Assert.ThrowsAsync<DemasiadosIntentosException>(() => _servicio.CanjearAsync(new string('y', ReglasMovil.LargoSecreto)));
+        Assert.Equal((DispositivosMovilMensajes.DemasiadosIntentos, TimeSpan.FromSeconds(40)), (demasiados.Message, demasiados.Espera));
+
+        Assert.Equal("Móvil de Ana", (await _servicio.CanjearAsync(codigo)).Nombre);
+        // Ya usado, con el límite agotado: 429 como cualquier otro que no vale, sin decir que era el bueno.
         await Assert.ThrowsAsync<DemasiadosIntentosException>(() => _servicio.CanjearAsync(codigo));
 
-        Assert.Equal((DispositivosMovilMensajes.DemasiadosIntentos, TimeSpan.FromSeconds(40)), (demasiados.Message, demasiados.Espera));
-        // El aviso del bloqueo, una sola vez aunque se rechacen dos.
+        // El aviso del bloqueo, una sola vez aunque se rechacen tres.
         Assert.Equal(["Canje rechazado: demasiados intentos fallidos de vincular un móvil."], _registro.Mensajes.Skip(avisosAntes));
         await using (var db = CreateContext())
-            Assert.Equal(0, await db.DispositivosMovil.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+            Assert.Equal(["Móvil de Ana"], await db.DispositivosMovil.Select(d => d.Nombre).ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         Reloj.Avanzar(TimeSpan.FromSeconds(40));
-        Assert.Equal("Móvil de Ana", (await _servicio.CanjearAsync(codigo)).Nombre);
+        Assert.Equal(CodigosMovil.CodigoUsado, (await CanjeFallido(codigo)).Codigo);
     }
 
     /// <summary>
-    /// Muchos canjes a la vez con códigos que no valen: nunca más de <see cref="LimiteCanjear.PorMinuto"/> fallos (409); el
-    /// resto, 429. Con el reloj del sistema y con uno que va un poco hacia atrás en cada lectura (lo que pasaría si la hora
+    /// Con el límite agotado, el código bueno pero caducado no se canjea: 429 como los demás (no dice que era el bueno).
+    /// </summary>
+    [Fact]
+    public async Task Canjear_ConElLimiteAgotado_ElBuenoCaducadoDa429()
+    {
+        var codigo = Codigo(_servicio.CrearVinculo("Móvil de Ana"));
+        Reloj.Avanzar(ReglasMovil.VigenciaCodigo);
+        for (var i = 0; i < LimiteCanjear.PorMinuto; i++)
+            Assert.Equal(CodigosMovil.CodigoNoValido, (await CanjeFallido(new string((char)('a' + i), ReglasMovil.LargoSecreto))).Codigo);
+
+        await Assert.ThrowsAsync<DemasiadosIntentosException>(() => _servicio.CanjearAsync(codigo));
+
+        await using var db = CreateContext();
+        Assert.Equal(0, await db.DispositivosMovil.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    /// Muchos canjes a la vez, uno con el código bueno y los demás con códigos que no valen: el bueno vincula siempre (llegue
+    /// antes o después de agotar el límite), nunca hay más de <see cref="LimiteCanjear.PorMinuto"/> fallos (409) y el resto da
+    /// 429. Con el reloj del sistema y con uno que va un poco hacia atrás en cada lectura (lo que pasaría si la hora
     /// se leyera fuera del cerrojo y llegara antes la petición que la leyó más tarde).
     /// </summary>
     [Theory]
@@ -224,14 +247,15 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
         IClock reloj = relojHaciaAtras ? new RelojHaciaAtras(AhoraInicial) : new RelojSistema();
         var servicio = new DispositivosMovilService(Factory, reloj,
             Microsoft.Extensions.Options.Options.Create(new OpcionesMovil { DireccionRemota = Direccion }), _registro);
-        servicio.CrearVinculo("Móvil de Ana");
+        var bueno = Codigo(servicio.CrearVinculo("Móvil de Ana"));
         const int peticiones = 64;
 
         var resultados = await Task.WhenAll(Enumerable.Range(0, peticiones).Select(i => Task.Run(async () =>
         {
             try
             {
-                await servicio.CanjearAsync($"{i:D2}".PadRight(ReglasMovil.LargoSecreto, 'x'));
+                // El bueno, hacia la mitad: casi siempre llega con el límite ya agotado.
+                await servicio.CanjearAsync(i == peticiones / 2 ? bueno : $"{i:D2}".PadRight(ReglasMovil.LargoSecreto, 'x'));
                 return 200;
             }
             catch (ReglaNegocioException)
@@ -244,11 +268,11 @@ public class DispositivosMovilServiceTests : ArnesSqliteTests
             }
         })));
 
-        Assert.Equal((LimiteCanjear.PorMinuto, peticiones - LimiteCanjear.PorMinuto),
-            (resultados.Count(r => r == 409), resultados.Count(r => r == 429)));
+        Assert.Equal((200, 1, LimiteCanjear.PorMinuto, peticiones - 1 - LimiteCanjear.PorMinuto),
+            (resultados[peticiones / 2], resultados.Count(r => r == 200), resultados.Count(r => r == 409), resultados.Count(r => r == 429)));
         Assert.Single(_registro.Mensajes, m => m == "Canje rechazado: demasiados intentos fallidos de vincular un móvil.");
         await using var db = CreateContext();
-        Assert.Equal(0, await db.DispositivosMovil.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(["Móvil de Ana"], await db.DispositivosMovil.Select(d => d.Nombre).ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     /// <summary>Un reloj que, en cada lectura, da un milisegundo menos que la anterior.</summary>
