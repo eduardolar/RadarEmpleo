@@ -1,19 +1,16 @@
 @let r = resumen();
 <!-- Las cifras del mosaico de Inicio: una tarjeta por cifra, con su encabezado arriba y la cifra
      grande debajo. Las que llevan a algún sitio se pulsan enteras (el ::after del enlace o del botón
-     cubre la tarjeta), llevan la sombra dura y una flecha; las que no, solo el borde.
+     cubre la tarjeta), llevan la sombra dura y una flecha (las entrevistas, el icono de filtrar); las
+     que no, solo el borde. El color queda para lo que pide atención: las entrevistas, en lima.
      Dos columnas desde el móvil: activas y entrevistas, y debajo la tasa y la semana a lo ancho -->
 <div class="grid grid-cols-2 gap-3 sm:gap-4">
-  <!-- Tinta de día y papel de noche, con la cifra en lima de día -->
-  <div data-cifra class="bg-bloque text-on-bloque" [class]="clasesCaja">
+  <div data-cifra class="bg-surface-container-lowest text-on-surface" [class]="clasesCaja">
     <div class="flex items-start justify-between gap-2">
-      <h3 class="etiqueta text-on-bloque-suave">Candidaturas activas</h3>
-      <ng-container
-        [ngTemplateOutlet]="flecha"
-        [ngTemplateOutletContext]="{ $implicit: 'text-on-bloque-suave' }"
-      />
+      <h3 class="etiqueta text-on-surface-variant">Candidaturas activas</h3>
+      <app-flecha-tarjeta class="text-on-surface-variant" />
     </div>
-    <p data-valor class="text-cifra-bloque" [class]="clasesNumero">
+    <p data-valor [class]="clasesNumero">
       <a
         routerLink="/tablero"
         [class]="clasesCifra"
@@ -23,9 +20,10 @@
     </p>
   </div>
 
-  <!-- Lima si queda alguna entrevista esta semana: es lo importante. Cuenta las que quedan por hacer
-       y, al pulsarla, la lista enseña esas mismas; con el filtro puesto lleva un marco por dentro -->
-  @let conEntrevistas = r.entrevistasSemana > 0;
+  <!-- Lima si queda alguna entrevista esta semana en la lista: es lo importante, y el lima solo va en
+       lo que se puede pulsar. Cuenta las que quedan por hacer y, al pulsarla, la lista enseña esas
+       mismas. Lleva el icono de filtrar; con el filtro puesto, una marca y un marco por dentro -->
+  @let conEntrevistas = r.entrevistasSemana > 0 && entrevistasFiltrables();
   <div
     data-cifra
     class="data-activa:outline-2 data-activa:-outline-offset-8 data-activa:outline-current"
@@ -45,12 +43,34 @@
         Entrevistas esta semana
       </h3>
       @if (entrevistasFiltrables()) {
-        <ng-container
-          [ngTemplateOutlet]="flecha"
-          [ngTemplateOutletContext]="{
-            $implicit: conEntrevistas ? 'text-on-fosforito' : 'text-on-surface-variant',
-          }"
-        />
+        @if (entrevistasFiltradas()) {
+          <!-- Relleno invertido con una marca: el filtro está puesto -->
+          <svg
+            aria-hidden="true"
+            data-icono="filtrado"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.6"
+            stroke-linecap="square"
+            class="h-6 w-6 shrink-0 rounded-sm bg-on-fosforito p-0.5 text-fosforito"
+          >
+            <path d="M4.5 10.5l3.5 3.5 7.5-8" />
+          </svg>
+        } @else {
+          <svg
+            aria-hidden="true"
+            data-icono="filtrar"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linejoin="round"
+            class="h-5 w-5 shrink-0"
+          >
+            <path d="M3 4h14l-5.5 6.5V16l-3 1.5v-7L3 4Z" />
+          </svg>
+        }
       }
     </div>
     <p data-valor [class]="clasesNumero">
@@ -82,10 +102,7 @@
   >
     <div class="flex items-start justify-between gap-2">
       <h3 class="etiqueta text-on-surface-variant">Tasa de respuesta</h3>
-      <ng-container
-        [ngTemplateOutlet]="flecha"
-        [ngTemplateOutletContext]="{ $implicit: 'text-on-surface-variant' }"
-      />
+      <app-flecha-tarjeta class="text-on-surface-variant" />
     </div>
     <div>
       <p data-valor [class]="clasesNumero">
@@ -147,7 +164,7 @@
               [attr.aria-pressed]="dia.dia === diaElegido()"
               [attr.aria-label]="dia.etiqueta"
               [attr.data-hoy]="dia.esHoy ? '' : null"
-              class="group relative flex h-16 w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-md after:absolute after:-inset-x-0.5 after:inset-y-0 after:content-[''] border-2 border-transparent bg-surface-container transition-colors hover:bg-surface-container-high focus-visible:ring-[3px] focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-container-lowest focus-visible:outline-none motion-reduce:transition-none aria-pressed:border-enlace! aria-pressed:bg-despejado data-hoy:border-trazo data-hoy:bg-surface-container-lowest"
+              class="group relative flex h-16 w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-md after:absolute after:-inset-x-0.5 after:inset-y-0 after:content-[''] border-2 border-transparent bg-surface-container transition-colors hover:bg-surface-container-high focus-visible:ring-3 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-container-lowest focus-visible:outline-none motion-reduce:transition-none aria-pressed:border-enlace! aria-pressed:bg-despejado data-hoy:border-trazo data-hoy:bg-surface-container-lowest"
               (click)="elegirDia.emit(dia.dia)"
             >
               <span class="etiqueta text-on-surface-variant">{{ dia.letra }}</span>
@@ -185,19 +202,3 @@
     </div>
   </div>
 </div>
-
-<!-- La flecha de las tarjetas que se pulsan: se mueve un poco al pasar el ratón -->
-<ng-template #flecha let-color>
-  <svg
-    aria-hidden="true"
-    viewBox="0 0 20 20"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="2.2"
-    stroke-linecap="square"
-    class="h-5 w-5 shrink-0 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
-    [class]="color"
-  >
-    <path d="M4 10h11M10.5 5l5 5-5 5" />
-  </svg>
-</ng-template>

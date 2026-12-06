@@ -30,6 +30,7 @@ import { diaCorto, diaLargo, diaMadrid } from '../../../shared/utils/fechas-madr
 import { senalPantallaGrande } from '../../../shared/utils/pantalla';
 import { esCampoDeTexto } from '../../../shared/utils/teclado';
 import { DetalleRecordatorio } from '../../components/detalle-recordatorio/detalle-recordatorio';
+import { FlechaTarjeta } from '../../components/flecha-tarjeta/flecha-tarjeta';
 import { ResumenHoy } from '../../components/resumen-hoy/resumen-hoy';
 import { PanelHoy, RecordatorioAgenda } from '../../interfaces/panel-hoy.interface';
 import {
@@ -110,6 +111,7 @@ interface ReelegirPendiente {
     TarjetaRecordatorio,
     ResumenHoy,
     DetalleRecordatorio,
+    FlechaTarjeta,
   ],
   selector: 'app-hoy-page',
   templateUrl: './hoy-page.component.html',

@@ -1,10 +1,10 @@
-import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 import { diaCorto, diaLargo } from '../../../shared/utils/fechas-madrid';
 import { ResumenHoy as DatosResumen } from '../../interfaces/panel-hoy.interface';
 import { diasCalendario, siguienteFueraDeSemana } from '../../utils/dias-semana';
+import { FlechaTarjeta } from '../flecha-tarjeta/flecha-tarjeta';
 
 // Una tarjeta del mosaico: borde de 2 px, el encabezado arriba y la cifra abajo
 const CLASES_CAJA_FIJA =
@@ -26,7 +26,7 @@ const CLASES_NUMERO = 'font-display text-5xl leading-none font-extrabold trackin
  * llevan a donde se ve el detalle y los días filtran la lista; el filtro lo guarda la página.
  */
 @Component({
-  imports: [NgTemplateOutlet, RouterLink, MatButtonModule],
+  imports: [RouterLink, MatButtonModule, FlechaTarjeta],
   selector: 'app-resumen-hoy',
   templateUrl: './resumen-hoy.html',
   host: { class: 'block' },

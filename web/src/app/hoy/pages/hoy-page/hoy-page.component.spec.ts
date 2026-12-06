@@ -375,6 +375,10 @@ describe('HoyPageComponent', () => {
         'Acme · Dev Angular · enviada hace 12 días',
       );
       expect(fila.classList.contains('min-h-12')).toBe(true);
+      // En el móvil no hay ratón que descubra el enlace: lleva la flecha de las tarjetas, de adorno
+      expect(fila.querySelector('app-flecha-tarjeta svg')!.getAttribute('aria-hidden')).toBe(
+        'true',
+      );
       // 1 de entre 7 y 30 días y 9 de más de un mes: la cifra las cuenta todas
       expect(totalSinRespuesta()).toBe('10');
       expect(texto()).toContain('Y 9 más llevan más de un mes sin respuesta.');
@@ -693,14 +697,12 @@ describe('HoyPageComponent', () => {
       ]);
     });
 
-    it('«Entrevistas esta semana» va en lima solo si queda alguna', async () => {
+    it('«Candidaturas activas» va en neutro: el color es para entrevistas y sin respuesta', async () => {
       await crear({ ...COMPLETO, resumen: RESUMEN });
-      expect(tarjetaDe('Entrevistas').classList.contains('bg-fosforito')).toBe(true);
-    });
 
-    it('sin entrevistas esta semana, la tarjeta no va en lima', async () => {
-      await crear({ ...COMPLETO, resumen: { ...RESUMEN, entrevistasSemana: 0 } });
-      expect(tarjetaDe('Entrevistas').classList.contains('bg-fosforito')).toBe(false);
+      const activas = tarjetaDe('Candidaturas activas');
+      expect(activas.classList.contains('bg-surface-container-lowest')).toBe(true);
+      expect(activas.classList.contains('border-trazo')).toBe(true);
     });
 
     it('la tasa de respuesta lleva a Estadísticas', async () => {
@@ -1892,6 +1894,45 @@ describe('HoyPageComponent', () => {
         proximos: [ENTREVISTA_14, POST_17, POST_17_TARDE, ENTREVISTA_18],
         resumen: crearResumenHoy({ entrevistasSemana: 1 }),
       };
+
+      function tarjetaEntrevistas(): HTMLElement {
+        return [...elemento().querySelectorAll<HTMLElement>('[data-cifra]')].find((caja) =>
+          caja.querySelector('h3')!.textContent!.includes('Entrevistas'),
+        )!;
+      }
+
+      it('va en lima solo si queda alguna, y entonces se puede pulsar', async () => {
+        await crear(CON_ENTREVISTAS);
+
+        expect(tarjetaEntrevistas().classList.contains('bg-fosforito')).toBe(true);
+        expect(tarjetaEntrevistas().querySelector('button[aria-pressed]')).not.toBeNull();
+      });
+
+      it('sin entrevistas esta semana, no va en lima', async () => {
+        await crear({ ...CON_ENTREVISTAS, resumen: crearResumenHoy({ entrevistasSemana: 0 }) });
+
+        expect(tarjetaEntrevistas().classList.contains('bg-fosforito')).toBe(false);
+      });
+
+      it('con la cifra en 1 pero sin la entrevista en la lista, no va en lima', async () => {
+        await crear({ ...COMPLETO, resumen: crearResumenHoy({ entrevistasSemana: 1 }) });
+
+        expect(tarjetaEntrevistas().classList.contains('bg-fosforito')).toBe(false);
+        expect(tarjetaEntrevistas().querySelector('button[aria-pressed]')).toBeNull();
+      });
+
+      it('lleva el icono de filtrar y, con el filtro puesto, la marca', async () => {
+        await crear(CON_ENTREVISTAS);
+        const icono = () => tarjetaEntrevistas().querySelector('[data-icono]');
+        expect(icono()!.getAttribute('data-icono')).toBe('filtrar');
+        expect(icono()!.getAttribute('aria-hidden')).toBe('true');
+
+        cifraEntrevistas()!.click();
+        await fixture.whenStable();
+
+        expect(icono()!.getAttribute('data-icono')).toBe('filtrado');
+        expect(icono()!.getAttribute('aria-hidden')).toBe('true');
+      });
 
       it('filtra las entrevistas de esta semana, las mismas que cuenta, y otro clic lo quita', async () => {
         grande = true;

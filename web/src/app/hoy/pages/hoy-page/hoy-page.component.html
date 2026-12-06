@@ -235,9 +235,11 @@
                   <ul class="flex flex-col">
                     @for (enviada of p.sinRespuesta; track enviada.id) {
                       <li class="border-t border-on-naranja/20">
+                        <!-- La flecha, como en las tarjetas de cifras: en el móvil no hay ratón que
+                             descubra que la fila se pulsa -->
                         <a
                           [routerLink]="['/candidaturas', enviada.id]"
-                          class="flex min-h-12 items-center rounded-sm py-1 text-sm underline-offset-2 hover:underline focus-visible:ring-[3px] focus-visible:ring-on-naranja focus-visible:outline-none"
+                          class="group flex min-h-12 items-center justify-between gap-3 rounded-sm py-1 text-sm underline-offset-2 hover:underline focus-visible:ring-3 focus-visible:ring-on-naranja focus-visible:outline-none"
                         >
                           <!-- Una sola frase, con sus espacios: así la lee entera el lector de
                                pantalla -->
@@ -248,6 +250,7 @@
                               >enviada hace {{ enviada.diasDesdeEnvio }} días</span
                             >
                           </span>
+                          <app-flecha-tarjeta />
                         </a>
                       </li>
                     }
