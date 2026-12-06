@@ -374,11 +374,12 @@ naranja en «Enviadas sin respuesta». El resto va en neutro.
   último. Como «Enviadas sin respuesta» (rótulo, cifra grande y una fila por envío con la flecha),
   pero en neutro. Cada fila es «Empresa · Puesto · lo que falta» («Correo sin enviar», «Envíala por
   LinkedIn», «Necesita tu ayuda», «¿Salió el correo?») y lleva a la ficha. En el móvil, donde la
-  ficha está en lectura, el bloque termina con «Confírmalo en el PC.».
+  ficha está en lectura, el bloque termina con «Resuélvelo en el PC.».
 - **«Próximos 7 días»** en otra tarjeta gris y, debajo, «Más adelante» y «Hechos hoy», plegadas.
 
 **Móvil** (por debajo de `lg`): una sola columna en el orden del HTML, que es el de lectura: «Para
-hoy», «Esperan tu OK», las cifras (en dos columnas), las enviadas sin respuesta y el resto. No hay panel de detalle.
+hoy», «Esperan tu OK», las cifras (en dos columnas), las enviadas sin respuesta y el resto. No hay
+panel de detalle.
 Como el calendario y las cifras quedan debajo de «Para hoy», **al filtrar desde ellos la vista sube**
 al aviso del día (o a los chips, si es la cifra de las entrevistas) con `scrollIntoView({ block:
 'start' })` y el foco se queda en «Quitar filtro» (o en el chip «Entrevistas»), con `preventScroll`.

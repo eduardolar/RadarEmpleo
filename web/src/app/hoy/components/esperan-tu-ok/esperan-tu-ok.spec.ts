@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { SistemaService } from '../../../core/services/sistema.service';
 import { crearSistemaInfo } from '../../../core/utils/sistema-de-prueba';
 import { EnvioEsperaTuOk } from '../../interfaces/panel-hoy.interface';
-import { EsperanTuOk, TEXTO_CONFIRMALO_EN_EL_PC } from './esperan-tu-ok';
+import { EsperanTuOk, TEXTO_RESUELVELO_EN_EL_PC } from './esperan-tu-ok';
 
 const BORRADOR: EnvioEsperaTuOk = {
   id: 5,
@@ -29,15 +29,18 @@ const PORTAL: EnvioEsperaTuOk = {
 describe('EsperanTuOk', () => {
   let fixture: ComponentFixture<EsperanTuOk>;
 
-  async function crear(desdeElPc: boolean): Promise<void> {
+  /** Con `desdeElPc` a null, la información del sistema aún no ha llegado */
+  async function crear(desdeElPc: boolean | null): Promise<void> {
     TestBed.configureTestingModule({
       imports: [EsperanTuOk],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
-    TestBed.inject(SistemaService).cargarInfo();
-    TestBed.inject(HttpTestingController)
-      .expectOne('/api/sistema/info')
-      .flush(crearSistemaInfo({ desdeElPc }));
+    if (desdeElPc !== null) {
+      TestBed.inject(SistemaService).cargarInfo();
+      TestBed.inject(HttpTestingController)
+        .expectOne('/api/sistema/info')
+        .flush(crearSistemaInfo({ desdeElPc }));
+    }
     fixture = TestBed.createComponent(EsperanTuOk);
     fixture.componentRef.setInput('envios', [BORRADOR, PORTAL]);
     await fixture.whenStable();
@@ -62,16 +65,22 @@ describe('EsperanTuOk', () => {
       ['Acme · Dev Angular · Correo sin enviar', '/candidaturas/12'],
       ['Consultora Ejemplo · Desarrollador .NET · Envíala por LinkedIn', '/candidaturas/14'],
     ]);
-    expect(texto()).not.toContain(TEXTO_CONFIRMALO_EN_EL_PC);
+    expect(texto()).not.toContain(TEXTO_RESUELVELO_EN_EL_PC);
   });
 
-  it('en el móvil, sin ningún botón, dice que se confirma en el PC; la ficha se puede leer', async () => {
+  it('en el móvil dice que se resuelve en el PC; la ficha se puede leer', async () => {
     await crear(false);
 
-    expect(elemento().querySelectorAll('button')).toHaveLength(0);
-    expect(elemento().querySelector('[data-confirmalo-en-el-pc]')!.textContent!.trim()).toBe(
-      TEXTO_CONFIRMALO_EN_EL_PC,
+    expect(elemento().querySelector('[data-resuelvelo-en-el-pc]')!.textContent!.trim()).toBe(
+      TEXTO_RESUELVELO_EN_EL_PC,
     );
     expect(filas().map(([, href]) => href)).toEqual(['/candidaturas/12', '/candidaturas/14']);
+  });
+
+  it('mientras no se sabe si es el móvil, no lo dice', async () => {
+    await crear(null);
+
+    expect(elemento().querySelector('[data-resuelvelo-en-el-pc]')).toBeNull();
+    expect(filas()).toHaveLength(2);
   });
 });

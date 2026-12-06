@@ -465,6 +465,14 @@ describe('HoyPageComponent', () => {
 
       expect(texto()).not.toContain('Esperan tu OK');
     });
+
+    it('con el filtro de esta semana tampoco sale', async () => {
+      urlInicial = '/?semana=esta';
+      await crear({ ...COMPLETO, esperanTuOk: [BORRADOR] });
+
+      expect(texto()).toContain('Mostrando esta semana');
+      expect(texto()).not.toContain('Esperan tu OK');
+    });
   });
 
   describe('«Hecho»', () => {

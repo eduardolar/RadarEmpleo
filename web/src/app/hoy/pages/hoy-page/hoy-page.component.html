@@ -236,7 +236,7 @@
                   {{ p.sinRespuesta.length + p.sinRespuestaAntiguas }}
                 </p>
                 @if (p.sinRespuesta.length > 0) {
-                  <ul class="flex flex-col">
+                  <ul role="list" class="flex flex-col">
                     @for (enviada of p.sinRespuesta; track enviada.id) {
                       <li class="border-t border-on-naranja/20">
                         <!-- La flecha, como en las tarjetas de cifras: en el móvil no hay ratón que
