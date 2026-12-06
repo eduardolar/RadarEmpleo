@@ -1017,12 +1017,18 @@ describe('PanelPreparacion', () => {
       expect(alerta()).toBe(
         'No se ha podido pedir otra revisión. Hay un envío en marcha. Si es un borrador, descártalo y vuelve a probar.',
       );
+      // Justo debajo de su línea de gasto, y el botón sigue: descartado el borrador, se puede volver a probar
+      expect(document.getElementById('gasto-volver-a-revisar-1')?.nextElementSibling).toBe(
+        elemento().querySelector('[role="alert"]'),
+      );
+      expect(botones()).toEqual(['Pedir otra revisión']);
       expect(releida).toBe(true);
       http.expectOne('/api/preparaciones/1').flush(crearPreparacion(LISTA));
     });
 
-    it('un 409 de tope no vuelve a leer la ficha y no enseña cifras', () => {
+    it('un 409 de tope quita el botón (el foco va al panel) y deja el mensaje, sin cifras ni releer la ficha', () => {
       crear(LISTA);
+      boton('Pedir otra revisión').focus();
       let releida = false;
       fixture.componentInstance.candidaturaCambiada.subscribe(() => (releida = true));
 
@@ -1039,8 +1045,31 @@ describe('PanelPreparacion', () => {
         'No se ha podido pedir otra revisión. Esta preparación ya ha gastado lo que tenía. Puedes enviarla como está.',
       );
       expect(releida).toBe(false);
+      expect(botones()).toEqual([]);
+      expect(document.activeElement).toBe(marco());
       http.expectOne('/api/preparaciones/1').flush(crearPreparacion(LISTA));
+      fixture.detectChanges();
+      expect(alerta()).toContain('ya ha gastado lo que tenía');
+      expect(botones()).toEqual([]);
     });
+  });
+
+  it('con fallos, el error de pedir otra revisión va abajo, con los demás; SinDocumentos también quita el botón', () => {
+    crear({ estado: 'ConFallos', vuelta: 1, puedeVolverARevisar: true });
+
+    boton('Pedir otra revisión').click();
+    http
+      .expectOne('/api/preparaciones/1/volver-a-revisar')
+      .flush({ codigo: 'SinDocumentos' }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+
+    expect(elemento().querySelector('.panel-preparacion__error-accion')?.textContent?.trim()).toBe(
+      'No se ha podido pedir otra revisión. Ya no están sus documentos en la carpeta.',
+    );
+    expect(botones()).toEqual(['Corregir otra vez', 'Quedármela así']);
+    http
+      .expectOne('/api/preparaciones/1')
+      .flush(crearPreparacion({ estado: 'ConFallos', vuelta: 1, puedeVolverARevisar: true }));
   });
 
   it('perdida: lo dice, sin pasos ni botones', () => {

@@ -56,6 +56,7 @@ import {
   textoErrorCorregido,
   textoErrorPreparacion,
   textoErrorVolverARevisar,
+  CODIGOS_REVISION_DESCARTADA,
   textoGastoReintentar,
   textoEstadoPreparacion,
   textoLista,
@@ -186,7 +187,7 @@ export class PanelPreparacion {
    */
   private readonly fallo = linkedSignal<
     { id: string; preparacion: number },
-    { texto: string; conflicto: boolean; corregir: boolean } | null
+    { texto: string; conflicto: boolean; corregir: boolean; accion: Accion } | null
   >({
     source: () => ({ id: this.idYActividad(), preparacion: this.idPreparacion() }),
     computation: (actual, previo) =>
@@ -202,8 +203,15 @@ export class PanelPreparacion {
     const fallo = this.fallo();
     return fallo?.corregir && this.lista() && this.revisarAMano().length > 0 ? fallo.texto : null;
   });
+  /** El de «Pedir otra revisión» en una Lista, junto a su línea de gasto: abajo quedaría lejos del botón */
+  protected readonly errorPedirRevision = computed(() => {
+    const fallo = this.fallo();
+    return fallo?.accion === 'volver-a-revisar' && this.lista() ? fallo.texto : null;
+  });
   protected readonly errorAccion = computed(() =>
-    this.errorCorregir() === null ? (this.fallo()?.texto ?? null) : null,
+    this.errorCorregir() === null && this.errorPedirRevision() === null
+      ? (this.fallo()?.texto ?? null)
+      : null,
   );
 
   protected readonly titulo = computed(() => {
@@ -425,9 +433,18 @@ export class PanelPreparacion {
    * «Volver a revisar», solo si la API dice que se puede. Ya enviada o con el correo en marcha la API daría 409: no se
    * ofrece
    */
+  /**
+   * Un 409 de tope o de documentos que faltan dice que volver a pedirla no servirá: el botón se quita (el mensaje se
+   * queda). Vale para esta preparación
+   */
+  private readonly revisionDescartada = linkedSignal({
+    source: this.idPreparacion,
+    computation: () => false,
+  });
   protected readonly puedeVolverARevisar = computed(
     () =>
       this.operable() &&
+      !this.revisionDescartada() &&
       (this.lista() || this.conFallos()) &&
       this.preparacion().puedeVolverARevisar &&
       this.pasoEnvio() !== 'hecho',
@@ -614,6 +631,7 @@ export class PanelPreparacion {
                 texto: `${noSeHaPodido}. Vuelve a probar en un momento.`,
                 conflicto: false,
                 corregir,
+                accion,
               });
             }
           } else {
@@ -629,7 +647,15 @@ export class PanelPreparacion {
                   : `${noSeHaPodido}. ${explicacion}`,
               conflicto: error.estado === 409,
               corregir,
+              accion,
             });
+            if (
+              accion === 'volver-a-revisar' &&
+              error.estado === 409 &&
+              CODIGOS_REVISION_DESCARTADA.includes(error.codigo ?? '')
+            ) {
+              this.revisionDescartada.set(true);
+            }
             const cambiada = corregir
               ? CODIGOS_CANDIDATURA_CAMBIADA
               : accion === 'volver-a-revisar'

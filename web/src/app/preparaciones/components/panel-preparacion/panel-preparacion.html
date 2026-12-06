@@ -208,6 +208,15 @@
       <ng-container *ngTemplateOutlet="gastoVolverARevisar" />
     }
   }
+  <!-- Fuera del bloque de arriba: si el 409 quita el botón, el mensaje se queda -->
+  @if (!perdida() && errorPedirRevision(); as error) {
+    <p
+      class="panel-preparacion__error-accion mt-2 text-sm font-medium text-error [overflow-wrap:anywhere]"
+      role="alert"
+    >
+      {{ error }}
+    </p>
+  }
 
   @if (lista()) {
     <p class="mt-2 text-sm text-on-surface-variant [overflow-wrap:anywhere]">
